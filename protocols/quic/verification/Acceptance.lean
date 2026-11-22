@@ -14,6 +14,8 @@ import QuicIntegerMeaning
 import QuicParamWriteRfc
 import QuicWire
 import QuicPacketWire
+import QuicRttRfc
+import QuicRecovery
 
 /-! # RFC acceptance: the QUIC codec
 
@@ -23,8 +25,10 @@ and the shared integer of `WireVarint` it uses): a witness that meets its
 hypotheses, and a refutation with one translated function broken, on one
 concrete input the RFC spec decides. The coverage list at the end names
 the rules of the spec, each with the theorem that covers it or
-"not covered". See `core/verification/README.md`, "The RFC acceptance
-test". -/
+"not covered". The crate's RFC 9002 RTT estimator and probe timers
+(`src/rtt.rs`, `QuicRttRfc`) are checked the same way against the recovery
+rules of the spec (`QuicRecovery`). See `core/verification/README.md`, "The
+RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic
 
@@ -311,9 +315,126 @@ def p0 : quic.TransportParameter := ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usiz
     exact hn heq.1)
   (pin := 3544253246398167323)
 
+/-! ## RFC 9002: the RTT estimator and probe timers (`src/rtt.rs`) -/
+
+open QuicSpec.Recovery
+
+/-- A path with no sample and no backoff. -/
+def q0 : rtt.Quic := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u8⟩
+
+/-- 333 ms initial RTT, 1 ms granularity (RFC 9002 6.2.2 and 6.1.2). -/
+def c0 : rtt.Config := ⟨333#u64, 1#u64⟩
+
+/-- Neither optional ACK-delay policy. -/
+def pol0 : rtt.Choice := ⟨false, false⟩
+
+/-- No sent packets. -/
+def newly0 : fictionet_core.table.Table U64 rtt.Packet 0#usize := ⟨Array.from [] (by simp)⟩
+
+/-- An ACK that newly acknowledges nothing. -/
+def ack0 : rtt.Ack 0#usize :=
+  { space := .Handshake, path := 0#u64, largest := 0#u64, newly := newly0, received_at := 0#u64,
+    processed_at := 0#u64, keys := .Available, confirmation := .Unconfirmed, delay := 0#u128,
+    max_ack_delay := 0#u64, role := .Server, peer_validation := .Pending }
+
+/-- No space with ack-eliciting packets in flight. -/
+def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [none, none, none] (by simp)⟩
+
+#rfc_acceptance QuicRttRfc.rtt_sample_rfc
+  (witness := by
+    obtain ⟨v, hv, -⟩ := TableProofs.ok_of_spec (QuicRttAck.stats_spec ack0)
+    exact ⟨0#usize, ack0, v, hv, trivial⟩)
+  (mutant rtt.sample := fun _ _ => ok (some 0#u64))
+  (refutes := fun claim => by
+    obtain ⟨v, hv, -⟩ := TableProofs.ok_of_spec (QuicRttAck.stats_spec ack0)
+    have h := claim ack0 v hv
+    rw [spec_ok] at h
+    have eliciting := (h 0#u64 rfl).1 rfl
+    simp [ack0, newly0] at eliciting)
+  (pin := 11221931813959143420)
+
+#rfc_acceptance QuicRttRfc.rtt_min_rfc
+  (witness := ⟨q0, pol0, .Initial, false, 0#u64, 0#u128, 0#u64, trivial⟩)
+  (mutant rtt.Quic.update := fun b _ _ _ s _ _ => ok { b with latest := s, sampled := true })
+  (refutes := fun claim => by
+    have h := claim q0 pol0 .Initial false 5#u64 0#u128 0#u64
+    rw [spec_ok] at h
+    have m := h.1
+    simp [MinRttAfterSample, q0] at m)
+  (pin := 864023448983109693)
+
+#rfc_acceptance QuicRttRfc.adjusted_rtt_rfc
+  (witness := ⟨0#u64, 0#u64, 0#u128, Nat.le_refl _, trivial⟩)
+  (mutant rtt.adjusted_value := fun v _ _ => ok v)
+  (refutes := fun claim => by
+    have h := claim 5#u64 5#u64 1#u128 (Nat.le_refl _)
+    rw [spec_ok] at h
+    simp [adjustedRtt] at h
+    norm_num at h)
+  (pin := 6397266245579272576)
+
+#rfc_acceptance QuicRttRfc.ack_delay_used_rfc
+  (witness := ⟨pol0, .Initial, false, 0#u128, 0#u64, trivial⟩)
+  (mutant rtt.used_delay := fun _ _ _ _ _ => ok 1#u128)
+  (refutes := fun claim => by
+    have h := claim pol0 .Handshake true 0#u128 0#u64
+    rw [spec_ok] at h
+    have m := h.1
+    simp [AckDelayUsedOk] at m)
+  (pin := 16262853998747606910)
+
+#rfc_acceptance QuicRttRfc.min_rtt_reset_rfc
+  (witness := ⟨q0, 0#u64, trivial⟩)
+  (mutant rtt.Quic.refresh_minimum := fun b _ => ok b)
+  (refutes := fun claim => by
+    have h := claim q0 5#u64
+    rw [spec_ok] at h
+    simp [MinRttAfterPersistentCongestion, q0] at h)
+  (pin := 7738375555549838492)
+
+#rfc_acceptance QuicRttRfc.pto_rfc
+  (witness := ⟨q0, c0, .Initial, false, 0#u64, 10#u64, 0#u64, by simp [c0], (fun h => by cases h), trivial⟩)
+  (mutant rtt.Quic.pto := fun _ _ _ _ _ _ s => ok (.Deadline s))
+  (refutes := fun claim => by
+    have h := claim q0 c0 .Initial false 0#u64 10#u64 0#u64 (by simp [c0]) (fun h => by cases h)
+    rw [spec_ok] at h
+    have m := (h 0#u64 rfl).1
+    simp [ptoPeriod, q0, c0] at m)
+  (pin := 17185518922513214550)
+
+#rfc_acceptance QuicRttRfc.pto_backoff_rfc
+  (witness := trivial)
+  (mutant rtt.Quic.expire := fun b => ok b)
+  (refutes := fun claim => by
+    have h := claim.1 q0 (by simp [q0])
+    rw [spec_ok] at h
+    have m := h.2 1 0 ⟨0, 0, 0⟩ .initial
+    simp [ptoPeriod, q0] at m)
+  (pin := 4297806152319321063)
+
+#rfc_acceptance QuicRttRfc.pto_arm_rfc
+  (witness := ⟨q0, c0, false, 0#u64, none, cand0, 10#u64, by simp [c0], trivial⟩)
+  (mutant rtt.Quic.arm := fun _ _ _ _ _ _ _ => ok (some (.Lifetime 0#u64)))
+  (refutes := fun claim => by
+    have h := claim q0 c0 false 0#u64 (some 0#u64) cand0 10#u64 (by simp [c0])
+    rw [spec_ok] at h
+    have m := h.1 rfl
+    simp at m)
+  (pin := 13876233899731338934)
+
+#rfc_acceptance QuicRttRfc.initial_rtt_rfc
+  (witness := trivial)
+  (mutant rtt.Config.new := fun _ g => ok (some ⟨100#u64, g⟩))
+  (refutes := fun claim => by
+    have h := claim.2 5#u64 1#u64
+    rw [spec_ok] at h
+    have m := h ⟨100#u64, 1#u64⟩ rfl
+    simp [InitialRttRecommended] at m)
+  (pin := 8196398047853009508)
+
 end QuicAcceptance
 
-#rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
+#rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire, QuicRecovery)
   -- RFC 9000 section 16: the integer.
   QuicSpec.VarintEnc => QuicCodecRfc.varint_read_rfc
   Wire.Varint.Encodes => QuicCodecRfc.varint_read_rfc
@@ -378,3 +499,50 @@ end QuicAcceptance
   QuicSpec.Frame.AckEliciting => not covered
   QuicSpec.Frame.PermittedIn => not covered
   QuicSpec.MayIgnoreCoalesced => not covered
+  -- RFC 9002 section 5: RTT samples and the estimator (`src/rtt.rs`).
+  QuicSpec.Recovery.latestRtt => QuicRttRfc.rtt_sample_rfc
+  QuicSpec.Recovery.RttSampleOk => QuicRttRfc.rtt_sample_rfc
+  QuicSpec.Recovery.RttSampleRecommended => QuicRttRfc.rtt_sample_rfc
+  QuicSpec.Recovery.LocalDelaySubtracted => not covered
+  QuicSpec.Recovery.MinRttAfterSample => QuicRttRfc.rtt_min_rfc
+  QuicSpec.Recovery.MinRttAfterPersistentCongestion => QuicRttRfc.min_rtt_reset_rfc
+  QuicSpec.Recovery.initialEstimator => not covered
+  QuicSpec.Recovery.InitialRttRecommended => QuicRttRfc.initial_rtt_rfc
+  QuicSpec.Recovery.AckDelayUsedOk => QuicRttRfc.ack_delay_used_rfc
+  QuicSpec.Recovery.AckDelayUsedRecommended => QuicRttRfc.ack_delay_used_rfc
+  QuicSpec.Recovery.adjustedRtt => QuicRttRfc.adjusted_rtt_rfc
+  QuicSpec.Recovery.RttUpdateOk => not covered
+  -- RFC 9002 section 6.1: loss detection (no code in the crate).
+  QuicSpec.Recovery.TimeThresholdOk => not covered
+  QuicSpec.Recovery.TimeThresholdRecommended => not covered
+  QuicSpec.Recovery.PacketThresholdRecommended => not covered
+  QuicSpec.Recovery.LossCondition => not covered
+  QuicSpec.Recovery.TimeLossRecommended => not covered
+  QuicSpec.Recovery.LossDeclarationOk => not covered
+  QuicSpec.Recovery.LossTimerRecommended => not covered
+  -- RFC 9002 section 6.2: the probe timeout (`src/rtt.rs`).
+  QuicSpec.Recovery.ptoPeriod => QuicRttRfc.pto_rfc
+  QuicSpec.Recovery.PtoPeriodOk => QuicRttRfc.pto_rfc
+  QuicSpec.Recovery.PtoTimerOk => not covered
+  QuicSpec.Recovery.PtoCountStep => QuicRttRfc.pto_backoff_rfc
+  QuicSpec.Recovery.PtoTimerValue => QuicRttRfc.pto_arm_rfc
+  QuicSpec.Recovery.KeyDiscardTimersOk => not covered
+  QuicSpec.Recovery.PtoRestartRecommended => not covered
+  QuicSpec.Recovery.ProbeOk => not covered
+  QuicSpec.Recovery.ProbeDatagramsOk => not covered
+  QuicSpec.Recovery.ProbeRecommended => not covered
+  QuicSpec.Recovery.KeyDiscardOk => not covered
+  -- RFC 9002 section 7: congestion control (no code in the crate).
+  QuicSpec.Recovery.CongestionSendOk => not covered
+  QuicSpec.Recovery.ProbeCountedOk => not covered
+  QuicSpec.Recovery.Controller.InRecovery => not covered
+  QuicSpec.Recovery.Controller.SlowStart => not covered
+  QuicSpec.Recovery.Controller.EndsRecovery => not covered
+  QuicSpec.Recovery.PersistentCongestion => not covered
+  QuicSpec.Recovery.PersistentCongestionIn => not covered
+  QuicSpec.Recovery.ControllerStep => not covered
+  QuicSpec.Recovery.PersistentCongestionResponseOk => not covered
+  QuicSpec.Recovery.UsesNewReno => not covered
+  QuicSpec.Recovery.ControllerChoiceOk => not covered
+  QuicSpec.Recovery.BurstOk => not covered
+  QuicSpec.Recovery.PacingRecommended => not covered
