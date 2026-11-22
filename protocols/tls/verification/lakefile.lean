@@ -26,3 +26,5 @@ package protoTls where
 @[default_target] lean_lib TlsExtensions
 
 @[default_target] lean_lib TlsMessages
+
+@[default_target] lean_lib TlsHellos
