@@ -456,11 +456,18 @@ impl Frame {
                 if !has(2) {
                     return Err(Error::Shape);
                 }
-                if (self.version == 1) != has(4) {
+                // RFC 5958 Section 2: a publicKey needs version v2; a v2 key
+                // may leave it out.
+                let public = has(4);
+                if (self.version == 0) & public {
                     return Err(Error::Version);
                 }
             }
             EcPrivateKey => {
+                // RFC 5915 Section 3: "MUST always include the parameters field".
+                if !has(2) {
+                    return Err(Error::Shape);
+                }
                 let size = self.fields.get(1).ok_or(Error::Shape)?.len();
                 let allowed = (size == 34) | (size == 50);
                 let constrained = self.curve_len != 0;
@@ -1233,7 +1240,7 @@ mod tests {
     fn versions_match_optional_public_and_prime_fields() -> Result<(), Error> {
         let mut seed_public = vec![0];
         seed_public.extend([7; 32]);
-        for (version, public) in [(0, true), (1, false), (2, false)] {
+        for (version, public) in [(0, true), (2, false)] {
             let bits = if public {
                 tlv(Tag::context(1), &[&seed_public])?
             } else {
@@ -1250,11 +1257,15 @@ mod tests {
                 Err(Error::Version)
             ));
         }
+        let wire = sequence(&[&integer(1)?, &algorithm(oid::ED25519, &[])?, &octets(&[7])?])?;
+        cuts(Kind::PrivateKeyInfo, &wire)?;
         let wire = sequence(&[&integer(0)?, &octets(&[7; 32])?])?;
         assert!(matches!(
             read(Kind::EcPrivateKey, &wire),
             Err(Error::Version)
         ));
+        let wire = sequence(&[&integer(1)?, &octets(&[7; 32])?])?;
+        assert!(matches!(read(Kind::EcPrivateKey, &wire), Err(Error::Shape)));
         for multi in [false, true] {
             let wire = rsa(multi, &[7])?;
             let events = run(Get::new(Kind::RsaPrivateKey), &[&wire])?;
