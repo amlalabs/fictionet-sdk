@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
@@ -75,21 +76,22 @@ def arrive.Conn.agree
     match decoded.options.mss with
     | none => ok default
     | some m => ok (UScalar.cast .U64 m)
-  let i ← seq.min64 peer ours
-  let (i1, i2) ←
+  let (i, i1) ←
     match decoded.options.window_scale with
     | none => ok (0#u8, 0#u8)
     | some shift =>
       do
-      let i3 ← if shift > 14#u8
+      let i2 ← if shift > 14#u8
                  then ok 14#u8
                  else ok shift
-      ok (i3, offered_shift)
-  let (s, i3) ←
+      ok (i2, offered_shift)
+  let (s, i2, options) ←
     match decoded.options.timestamps with
-    | none => ok (conn.Stamps.Off, self.ts_recent)
-    | some t => ok (conn.Stamps.On, t.value)
-  let c ← congestion.Congestion.new i
+    | none => ok (conn.Stamps.Off, self.ts_recent, 0#u64)
+    | some t => ok (conn.Stamps.On, t.value, arrive.TIMESTAMPS_LEN)
+  let i3 ← seq.min64 peer ours
+  let i4 ← i3 - options
+  let c ← congestion.Congestion.new i4
   ok
     {
       self
@@ -97,13 +99,13 @@ def arrive.Conn.agree
         ends := { self.ends with network := n },
         agreed :=
           {
-            send_mss := i,
+            send_mss := i4,
             receive_mss := ours,
-            send_shift := i1,
-            receive_shift := i2,
+            send_shift := i,
+            receive_shift := i1,
             stamps := s
           },
-        ts_recent := i3,
+        ts_recent := i2,
         congestion := c
     }
 

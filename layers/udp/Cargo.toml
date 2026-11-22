@@ -12,5 +12,8 @@ workspace = true
 
 [dependencies]
 fictionet-core = { path = "../../core" }
-fictionet-layer-boundary = { path = "../boundary" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { path = "../../interfaces/datagrams-with-ports" }
 fictionet-proto-udp = { path = "../../protocols/udp" }
+
+[dev-dependencies]

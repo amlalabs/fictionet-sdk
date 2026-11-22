@@ -3,7 +3,7 @@
 //! rules run on them and the row's own fields.
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
-use fictionet_proto_tcp::segment::{Decoded, Permitted};
+use fictionet_proto_tcp::segment::Decoded;
 
 use crate::congestion::{self, Resend};
 use crate::conn::{
@@ -23,6 +23,10 @@ pub const PSH: u8 = 0x08;
 pub const ACK: u8 = 0x10;
 /// URG.
 pub const URG: u8 = 0x20;
+
+/// The octets the Timestamps option takes in a segment's header, padded
+/// (RFC 7323 section 3.2).
+pub const TIMESTAMPS_LEN: u64 = 12;
 
 /// A reset the host sends in answer to a segment (section 3.10.7.1 and the
 /// ACK checks of 3.10.7.2 to 3.10.7.4): its sequence number and, when it
@@ -145,7 +149,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             Some(m) => m as u64,
             None => default,
         };
-        self.agreed.send_mss = min64(peer, ours);
         self.agreed.receive_mss = ours;
         if let Some(shift) = decoded.options.window_scale {
             self.agreed.send_shift = if shift > 14 { 14 } else { shift };
@@ -155,13 +158,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.agreed.receive_shift = 0;
         }
         let stamps = decoded.options.timestamps;
-        if let Some(t) = stamps {
+        // RFC 9293 section 3.7.1: Eff.snd.MSS = min(SendMSS + 20, MMS_S)
+        // - TCPhdrsize - IPoptionsize, with MMS_S the link's (this end's
+        // own MSS plus 20) and TCPhdrsize the twenty octets and the twelve
+        // of the Timestamps option every segment carries once agreed.
+        let options = if let Some(t) = stamps {
             self.agreed.stamps = Stamps::On;
             self.ts_recent = t.value;
+            TIMESTAMPS_LEN
         } else {
             self.agreed.stamps = Stamps::Off;
-        }
-        let _ = matches!(decoded.options.sack_permitted, Permitted::Yes);
+            0
+        };
+        self.agreed.send_mss = min64(peer, ours) - options;
         self.congestion = congestion::Congestion::new(self.agreed.send_mss);
     }
 
