@@ -376,8 +376,8 @@ impl<M: Memory> Link<M> {
 
     /// An ARP packet (RFC 826, "Packet Reception"): the sender merged into
     /// the cache; when this host is the target, added if new, and a request
-    /// answered with a reply to the sender's hardware address.
-    #[cold]
+    /// answered with a reply to the sender's hardware address. Out of
+    /// line, so the frame `arrive` reads for IP stays a few instructions.
     #[inline(never)]
     pub fn arp(&mut self, now: u64, p: &[u8]) {
         if p.len() < ARP_LEN {
