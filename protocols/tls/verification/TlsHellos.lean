@@ -763,4 +763,169 @@ theorem ticket_complete :
   exact this
 
 
+/-! ## `padding` (RFC 7685 section 3) -/
+
+theorem paddingByte_sound :
+    Sound tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire.read_from u8G (fun x => x = 0)
+      (fun _ v x => x.toNat = v.zero.val) := by
+  intro r hw
+  unfold tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with read_code_spec r hw 0#u8 0#u8 as ⟨out, r1, h⟩
+  split_ifs at h with hc hc2
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨hm, rfl⟩ := h
+    err_simp
+    exact ⟨1, by omega, hm, fun v hv => by cases hv⟩
+  · obtain ⟨hm, rfl⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    refine ⟨1, by omega, hm, fun v hv => ?_⟩
+    cases hv
+    obtain ⟨b, l, hbl⟩ : ∃ b l, win r = b :: l := by
+      cases h : win r with
+      | nil => rw [h] at hc; simp at hc
+      | cons b l => exact ⟨b, l, rfl⟩
+    have hb : (win r)[0]! = b := by rw [hbl]; rfl
+    rw [hb] at hc2 ⊢
+    refine ⟨oct b, ⟨trivial, by rw [hbl]; rfl⟩, ?_, rfl⟩
+    have : b.val = 0 := by simp at hc2; omega
+    apply UInt8.toNat_inj.mp; simp [this]
+
+theorem paddingByte_complete :
+    Complete tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire.read_from u8G (fun x => x = 0)
+      (fun _ v x => x.toNat = v.zero.val) := by
+  intro r hw pre tail x hwin hx hq
+  obtain ⟨-, he⟩ := hx
+  have hpre : octs pre = [x] := he.symm
+  obtain ⟨b, hb⟩ : ∃ b, pre = [b] := by
+    cases pre with
+    | nil => simp [octs] at hpre
+    | cons b l =>
+      cases l with
+      | nil => exact ⟨b, rfl⟩
+      | cons c l => simp [octs] at hpre
+  subst hb
+  have hbx : oct b = x := by simpa [octs] using hpre
+  have hb0 : b.val = 0 := by rw [← oct_toNat, hbx, hq]; rfl
+  unfold tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with read_code_spec r hw 0#u8 0#u8 as ⟨out, r1, h⟩
+  have hw0 : (win r)[0]! = b := by rw [hwin]; rfl
+  have hc : ¬ (win r).length < 1 := by rw [hwin]; simp
+  rw [hw0] at h
+  simp only [hc, ↓reduceIte] at h
+  obtain ⟨hm, h'⟩ := h
+  split_ifs at h' with hcond
+  · exfalso; simp at hcond; omega
+  subst h'
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, hm, by show x.toNat = b.val; rw [← hbx]; rfl⟩
+
+/-- What `list_rest` gives: every octet left as items. -/
+def RestPost {T α : Type} (g : Tls.Grammar α) (P : α → Prop) (r : Rd)
+    (out : core.result.Result (tls.wire.List T) tls.Error) (r' : Rd) : Prop :=
+  Moved r r' (win r).length ∧ ∀ l, out = .Ok l → ∃ xs : List α, (∀ x ∈ xs, g.syn x ∧ P x) ∧
+    listIs g r.bytes.val l xs ∧ xs.flatMap g.enc = octs (win r)
+
+theorem list_rest_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α)
+    (P : α → Prop) (rel : List U8 → T → α → Prop) (hs : Sound inst.read_from g P rel)
+    (r : Rd) (hw : Wf r) :
+    tls.wire.Reader.list_rest inst r ⦃ out r' => RestPost g P r out r' ⦄ := by
+  have hw1 := hw.1; have hw2 := hw.2
+  unfold tls.wire.Reader.list_rest
+  step with rest_spec r hw as ⟨sp, r1, hsp, hm⟩
+  subst hsp
+  rw [over_eq _ _ (by simp only; omega) (by simp only; rw [hm.1]; omega)]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hwq : Wf { bytes := r1.bytes, «at» := r.at, «end» := r.end } := by
+    refine ⟨?_, ?_⟩
+    · show r.at.val ≤ r.end.val; omega
+    · show r.end.val ≤ r1.bytes.val.length; rw [hm.1]; omega
+  have hwinq : win { bytes := r1.bytes, «at» := r.at, «end» := r.end } = win r := by
+    simp only [win, hm.1]
+  step with count_items_sound inst g P rel hs _ hwq as ⟨out2, r2, h2⟩
+  cases out2 with
+  | Ok c =>
+    obtain ⟨xs, hxs, hflat, hcount⟩ := h2 c rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+      WP.spec_ok, WP.uncurry'_pair]
+    refine ⟨hm, fun l hl => ?_⟩
+    cases hl
+    refine ⟨xs, hxs, ⟨?_, hcount⟩, by rw [hflat, hwinq]⟩
+    show octs (seg r.bytes.val r.at.val r.end.val) = _
+    rw [hflat, hwinq]; rfl
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, WP.spec_ok,
+      WP.uncurry'_pair]
+    exact ⟨hm, fun l h => by cases h⟩
+
+/-- `list_rest` on valid items. -/
+def RestDone {T α : Type} (g : Tls.Grammar α) (r : Rd) (xs : List α)
+    (out : core.result.Result (tls.wire.List T) tls.Error) (r' : Rd) : Prop :=
+  ∃ l, out = .Ok l ∧ Moved r r' (win r).length ∧ listIs g r.bytes.val l xs
+
+theorem list_rest_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α)
+    (Q : α → Prop) (rel : List U8 → T → α → Prop) (hc : Complete inst.read_from g Q rel)
+    (r : Rd) (hw : Wf r) (xs : List α) (hxs : ∀ x ∈ xs, g.syn x ∧ Q x ∧ g.enc x ≠ [])
+    (hflat : octs (win r) = xs.flatMap g.enc) :
+    tls.wire.Reader.list_rest inst r ⦃ out r' => RestDone g r xs out r' ⦄ := by
+  have hw1 := hw.1; have hw2 := hw.2
+  unfold tls.wire.Reader.list_rest
+  step with rest_spec r hw as ⟨sp, r1, hsp, hm⟩
+  subst hsp
+  rw [over_eq _ _ (by simp only; omega) (by simp only; rw [hm.1]; omega)]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hwq : Wf { bytes := r1.bytes, «at» := r.at, «end» := r.end } := by
+    refine ⟨?_, ?_⟩
+    · show r.at.val ≤ r.end.val; omega
+    · show r.end.val ≤ r1.bytes.val.length; rw [hm.1]; omega
+  have hwinq : win { bytes := r1.bytes, «at» := r.at, «end» := r.end } = win r := by
+    simp only [win, hm.1]
+  step with count_items_complete inst g Q rel hc _ hwq xs hxs (by rw [hwinq]; exact hflat)
+    as ⟨out2, r2, h2⟩
+  obtain ⟨c, rfl, hcount⟩ := h2
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+    WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨_, rfl, hm, ?_, hcount⟩
+  show octs (seg r.bytes.val r.at.val r.end.val) = _
+  rw [← hflat]; rfl
+
+theorem padding_sound (r : Rd) (hw : Wf r) :
+    tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from r ⦃ out r' =>
+      Moved r r' (win r).length ∧ ∀ v, out = .Ok v → Tls.PaddingBody (octs (win r)) ∧
+        spanIs r.bytes.val v.zeros.span (octs (win r)) ⦄ := by
+  unfold tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with list_rest_sound tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    paddingByte_sound r hw as ⟨out, r1, h⟩
+  obtain ⟨hm, hv⟩ := h
+  cases out with
+  | Err e =>
+    err_simp
+    exact ⟨hm, fun v hv => by cases hv⟩
+  | Ok l =>
+    obtain ⟨xs, hxs, hlist, hflat⟩ := hv l rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    refine ⟨hm, fun v hv => ?_⟩
+    cases hv
+    rw [← hflat, flatMap_u8]
+    refine ⟨fun x hx => (hxs x hx).2, ?_⟩
+    show octs (seg r.bytes.val l.span.start.val l.span.end.val) = xs
+    rw [hlist.1, flatMap_u8]
+
+theorem padding_complete (r : Rd) (hw : Wf r) (h : Tls.PaddingBody (octs (win r))) :
+    tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from r ⦃ out r' =>
+      ∃ v, out = .Ok v ∧ Moved r r' (win r).length ∧ spanIs r.bytes.val v.zeros.span (octs (win r)) ⦄ := by
+  unfold tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with list_rest_complete tls.PaddingByte.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    paddingByte_complete r hw (octs (win r)) (fun x hx => ⟨trivial, h x hx, u8_ne x⟩)
+    (by rw [flatMap_u8]) as ⟨out, r1, hh⟩
+  obtain ⟨l, rfl, hm, hlist⟩ := hh
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨_, rfl, hm, ?_⟩
+  show octs (seg r.bytes.val l.span.start.val l.span.end.val) = _
+  rw [hlist.1, flatMap_u8]
+
+
 end TlsHellos
