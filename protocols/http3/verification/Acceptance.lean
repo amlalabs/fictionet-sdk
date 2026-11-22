@@ -2,6 +2,7 @@ import RfcAcceptance
 import Http3Rfc.Basics
 import Http3Rfc.StreamHeader
 import Http3Rfc.FrameRfc
+import Http3Rfc.StreamEmit
 
 /-! # RFC acceptance of the HTTP/3 codec
 
@@ -94,6 +95,36 @@ claim needs an output for it, and that reader gives none. -/
     exact hm (by decide) (by decide))
   (pin := 296038008798018414)
 
+/-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
+
+The witness is the control stream header, type 0x00 in one octet. The
+first refutation is an emitter that refuses every header; the second one
+that accepts every header, on the push type without a push ID. -/
+
+/-- The control stream header, type 0 in one octet. -/
+def control : http3.StreamHeader := ⟨⟨0#u64, 1#u8⟩, none⟩
+
+#rfc_acceptance Http3Rfc.stream_header_emit_rfc
+  (witness := ⟨control, ⟨0, by decide, by decide⟩, (fun _ h => nomatch h),
+    (by simp [control, Http3Spec.StreamType.push]), trivial⟩)
+  (mutant http3.StreamHeader.emitter := fun _ => ok (.Err .Size))
+  (refutes := fun claim => by
+    obtain ⟨put, hput, -⟩ := claim control ⟨0, by decide, by decide⟩ (fun _ h => nomatch h)
+      (by simp [control, Http3Spec.StreamType.push])
+    simp at hput)
+  (pin := 16655339711371766031)
+
+/-- The push stream type, 0x01, with no push ID. -/
+def pushBare : http3.StreamHeader := ⟨⟨1#u64, 1#u8⟩, none⟩
+
+#rfc_acceptance Http3Rfc.stream_header_emit_refuses
+  (witness := ⟨pushBare, by simp [pushBare, Http3Spec.StreamType.push], trivial⟩)
+  (mutant http3.StreamHeader.emitter := fun _ => ok (.Ok (.Kind ⟨0#u64, 0#u8⟩)))
+  (refutes := fun claim => by
+    have := claim pushBare (by simp [pushBare, Http3Spec.StreamType.push])
+    simp at this)
+  (pin := 17134200901309492725)
+
 #rfc_coverage (spec := Http3ProtoSpec)
   Http3Spec.decodeVarint => Http3Rfc.stream_header_rfc
   Http3Spec.isGrease => Http3Rfc.is_reserved_rfc
@@ -106,11 +137,11 @@ claim needs an output for it, and that reader gives none. -/
   Http3Spec.hasDup => Http3Rfc.frame_rfc
   Http3Spec.isReservedH2Setting => Http3Rfc.frame_rfc
   Http3Spec.checkPayload => Http3Rfc.frame_rfc
-  Http3Spec.VarintEncoding => not covered
+  Http3Spec.VarintEncoding => Http3Rfc.stream_header_emit_rfc
   Http3Spec.SettingsEncoding => not covered
   Http3Spec.PayloadEncoding => not covered
   Http3Spec.EncodesFrame => not covered
-  Http3Spec.EncodesUniHeader => not covered
+  Http3Spec.EncodesUniHeader => Http3Rfc.stream_header_emit_rfc
   Http3Spec.SendableFrame => not covered
   Http3Spec.H3Error.code => not covered
   Http3Spec.CanSendCode => not covered
