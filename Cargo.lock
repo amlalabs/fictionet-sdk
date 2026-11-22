@@ -1256,6 +1256,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-core",
  "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-frames",
  "fictionet-layer-ip",
  "fictionet-layer-link",

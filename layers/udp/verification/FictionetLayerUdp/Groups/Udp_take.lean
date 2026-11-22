@@ -15,13 +15,16 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.datagram_read
 public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetLayerUdp.Groups.HEADER
+public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Queue_push
+public import FictionetLayerUdp.Groups.Queue_push_parts
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.unanswerable
+public import FictionetLayerUdp.Groups.checksummed
+public import FictionetLayerUdp.Groups.options_in
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.Udp_find_loop
 @[expose] public section
@@ -85,13 +88,13 @@ def Udp.take
           else
             let source_port ← fictionet_pz.byteorder.U16.get d1.header.source
             let port ← fictionet_pz.byteorder.U16.get d1.header.destination
-            let o ← specific destination d
-            let o1 ←
+            let specific1 ← specific destination d
+            let o ←
               Udp.find coreconvertAsRefMSliceMetaInst
                 coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
                 coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-                self port o
-            match o1 with
+                self port specific1 source source_port
+            match o with
             | none =>
               let b2 ← unanswerable source destination d
               if b2
@@ -100,9 +103,12 @@ def Udp.take
                 ok (fictionet_core.layer.Arrival.Refused { datagram := () },
                   self)
             | some «at» =>
-              let (o2, row_mut_back) ←
+              let options ← options_in d octets
+              let c ← checksummed bytes
+              let i := Slice.len options
+              let (o1, row_mut_back) ←
                 fictionet_corelayerRowsRSocketInst.row_mut self.rows «at»
-              match o2 with
+              match o1 with
               | none =>
                 let t := row_mut_back none
                 ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
@@ -111,11 +117,20 @@ def Udp.take
                   core.slice.index.Slice.index
                     (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
                     { start := HEADER, «end» := length }
+                let s3 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+                let s4 ← lift (Array.to_slice (Std.Array.empty Std.U8))
                 let (_, q) ←
-                  Queue.push coreconvertAsRefMSliceMetaInst
+                  Queue.push_parts coreconvertAsRefMSliceMetaInst
                     coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-                    coreconvertAsMutPSliceU8Inst s1.rx destination source
-                    source_port s2
+                    coreconvertAsMutPSliceU8Inst s1.rx
+                    {
+                      «local» := destination,
+                      remote := source,
+                      port := source_port,
+                      offset := 0#usize,
+                      len := 0#usize,
+                      entry := (Entry.Datagram specific1 c i)
+                    } options s2 s3 s4
                 let t := row_mut_back (some { s1 with rx := q })
                 ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
         else ok (fictionet_core.layer.Arrival.Done, self)
