@@ -5,6 +5,8 @@ import Http3Rfc.FrameRfc
 import Http3Rfc.StreamEmit
 import Http3Rfc.FrameEmitRfc
 import Http3Rfc.FramesRfc
+import Http3Rfc.FrameEmitSound
+import Http3Rfc.FramePriorityRfc
 
 /-! # RFC acceptance of the HTTP/3 codec
 
@@ -139,6 +141,67 @@ whole of the stream's split. -/
     exact hm (by decide) (by decide))
   (pin := 15986805150535106285)
 
+/-! ## The frame reader on `PRIORITY_UPDATE` types (Sections 7.1, 7.2.8, 9)
+
+The refutation is again a reader that ignores every octet, on a whole
+frame of type 0xf0700 (in four octets), length 1, element ID 0: the claim
+needs the reader to refuse it or give it, and that reader does neither. -/
+
+/-- A `PRIORITY_UPDATE` frame for request stream 0 with an empty value. -/
+def priorityFrame : List U8 := [0x80#u8, 0x0f#u8, 0x07#u8, 0x00#u8, 0x01#u8, 0x00#u8]
+
+theorem priorityFrame_split : Http3Spec.splitFrame
+    (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) priorityFrame) =
+    some (⟨984832, [0]⟩, []) := by decide
+
+#rfc_acceptance Http3Rfc.frame_priority_rfc
+  (witness := ⟨[], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
+  (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+      claim priorityFrame (by have := Http3Rfc.usize_big; simp [priorityFrame]; omega)
+    have hs : s.out = none := by
+      obtain ⟨s0, hs0, hat⟩ := Http3Rfc.Frame.parser_at
+      rw [hs0] at hrun
+      simp [priorityFrame, List.foldlM_cons] at hrun
+      subst hrun
+      exact hat.out
+    have ho : o = none := by
+      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      exact hnext.1.symm
+    subst ho
+    rcases hm _ _ priorityFrame_split (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
+    · cases he
+    · cases hf)
+  (pin := 16919313176214539754)
+
+#rfc_acceptance Http3Rfc.frames_priority_rfc
+  (witness := by
+    obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
+    exact ⟨s0, [], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
+  (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+      claim s0 priorityFrame (by have := Http3Rfc.usize_big; simp [priorityFrame]; omega)
+    have hsplit : Http3Spec.splitFrames
+        (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) priorityFrame) =
+        ([⟨984832, [0]⟩], []) := by decide
+    have hs : s.out = none := by
+      obtain ⟨p0, hp0, hat⟩ := Http3Rfc.Frame.reset_at s0
+      rw [hp0] at hrun
+      simp [priorityFrame, List.foldlM_cons] at hrun
+      subst hrun
+      exact hat.out
+    have ho : o = none := by
+      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      exact hnext.1.symm
+    subst ho
+    rcases hm _ _ _ hsplit (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
+    · cases he
+    · cases hf)
+  (pin := 4557731988792990698)
+
 /-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
 
 The witness is the control stream header, type 0x00 in one octet. The
@@ -202,7 +265,66 @@ theorem emptyData_pri : (Http3Spec.Frame.data []).type ≠ 984832 ∧
     simp at hput)
   (pin := 10282214379066301376)
 
+/-! ## Everything the frame writer writes (Sections 7.1, 7.2, 7.2.4, 7.2.4.1, 7.2.8, 10.8)
+
+The witness is the empty DATA frame above, which the writer takes. The
+refutation is a writer that writes the header and skips the payload and
+the check of the length against it: on a DATA header of length 1 it
+writes two octets, where the claim needs the three of a whole frame. -/
+
+theorem noBytes_len : (noBytes.val.length : Int) ≤ Isize.max := by
+  have h := Isize.cMax_bound_concrete.1
+  have h0 : noBytes.val.length = 0 := rfl
+  omega
+
+/-- A DATA header that says one octet follows. -/
+def dataOne : http3.FrameHeader := ⟨⟨0#u64, 1#u8⟩, ⟨1#u64, 1#u8⟩⟩
+
+#rfc_acceptance Http3Rfc.FrameEmitSound.frame_emit_sound
+  (witness := by
+    obtain ⟨put, hput, -⟩ := Http3Rfc.frame_emit_rfc emptyData noBytes (.data []) emptyData_send
+      emptyData_type emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩
+      (by simp [emptyData]) ⟨by decide, by decide, rfl, rfl⟩
+    exact ⟨emptyData, noBytes, put, noBytes_len, hput, trivial⟩)
+  (mutant http3.Frame.emitter := fun f _ => do
+    let r ← http3.FrameHeader.emitter f.header
+    match r with
+    | .Ok s => ok (.Ok ⟨s, .Bytes ⟨noBytes⟩, false, false, false⟩)
+    | .Err e => ok (.Err e))
+  (refutes := fun claim => by
+    obtain ⟨s, Wk, Wl, hes, hh, hlk, hll, -, -⟩ := Http3Rfc.FrameEmit.header_emit dataOne
+      (by decide) (by intro h; simp [Http3Rfc.Frame.OneInt, dataOne] at h)
+      ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩
+    obtain ⟨F, -, -, hrun⟩ := claim ⟨dataOne, .Data ⟨0#usize, 0#usize⟩⟩ noBytes
+      ⟨s, .Bytes ⟨noBytes⟩, false, false, false⟩ noBytes_len (by simp [hes])
+    let out : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    obtain ⟨n, put', out', hemit, hn, -, -⟩ := hrun out (by simp [dataOne, out, Slice.from_val])
+    obtain ⟨n0, put0, out0, hemit0, hn0, -, -⟩ := Http3Rfc.FrameEmit.frame_whole s
+      (.Bytes ⟨noBytes⟩) (Wk ++ Wl) noBytes.val hh (Http3Rfc.FrameEmit.bytes_put noBytes) out
+      (by simp [hlk, hll, dataOne, out, Slice.from_val, show noBytes.val = [] from rfl])
+    rw [hemit0] at hemit
+    simp only [ok.injEq, Prod.mk.injEq] at hemit
+    rw [← hemit.1.1] at hn
+    simp [hlk, hll, dataOne, show noBytes.val = [] from rfl] at hn hn0
+    omega)
+  (pin := 15448452138212790043)
+
 /-! ## Coverage
+
+The writer: `frame_emit_sound` covers every frame `Frame::emitter` takes,
+RFC 9218's `PRIORITY_UPDATE` (0xf0700, 0xf0701) included, which RFC 9114
+reads as an extension frame (`unknown`, section 9); `frame_emit_rfc`, the
+converse, claims nothing of those two types.
+
+The reader: `frame_rfc` and `frames_rfc` cover `splitFrame`, `splitFrames`
+and `checkPayload` for every type but 0xf0700 and 0xf0701, which this crate
+reads by RFC 9218. For those two, `frame_priority_rfc` and
+`frames_priority_rfc` cover the same rules: the frame is consumed exactly
+as `splitFrame` and `splitFrames` cut it, and when the reader gives it, it
+is the `unknown` frame `checkPayload` reads, its payload split at the
+element ID's integer (`decodeVarint`). When the reader refuses one is
+RFC 9218's rule (element ID, printable ASCII, 4096 octets), which no spec
+in `rfc/` holds, so no theorem claims it.
 
 Rules still not covered, and why:
 
@@ -226,11 +348,11 @@ Rules still not covered, and why:
   Http3Spec.isReservedH2Setting => Http3Rfc.frame_rfc
   Http3Spec.checkPayload => Http3Rfc.frame_rfc
   Http3Spec.VarintEncoding => Http3Rfc.stream_header_emit_rfc
-  Http3Spec.SettingsEncoding => Http3Rfc.frame_emit_rfc
-  Http3Spec.PayloadEncoding => Http3Rfc.frame_emit_rfc
-  Http3Spec.EncodesFrame => Http3Rfc.frame_emit_rfc
+  Http3Spec.SettingsEncoding => Http3Rfc.FrameEmitSound.frame_emit_sound
+  Http3Spec.PayloadEncoding => Http3Rfc.FrameEmitSound.frame_emit_sound
+  Http3Spec.EncodesFrame => Http3Rfc.FrameEmitSound.frame_emit_sound
   Http3Spec.EncodesUniHeader => Http3Rfc.stream_header_emit_rfc
-  Http3Spec.SendableFrame => Http3Rfc.frame_emit_rfc
+  Http3Spec.SendableFrame => Http3Rfc.FrameEmitSound.frame_emit_sound
   Http3Spec.H3Error.code => not covered
   Http3Spec.CanSendCode => not covered
   Http3Spec.NoErrorCodeChoice => not covered

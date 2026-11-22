@@ -22,8 +22,10 @@ map from translated values to the spec's is written out in it.
 `encode_rfc`: `MptcpOption::emitter` given any value, then `emit` into room
 for forty octets:
 
-* writes the whole option and says it is done, and on every segment the
-  value's form belongs to and whose flags keep the spec's segment rules
+* writes the whole option and says it is done; there is a segment the
+  value's form belongs to whose flags keep the spec's segment rules, so
+  every option it writes is an RFC encoding on some segment; and on every
+  segment the value's form belongs to and whose flags keep the spec's segment rules
   (`senderSegmentOk`, which the caller chooses), the octets are what
   `MptcpSpec.Encodes` lets a sender emit for the spec's value of it: the
   spec decodes them to that value, and they keep the reserved-zero bits and
@@ -250,6 +252,8 @@ theorem encode_rfc (v : mptcp.MptcpOption) (bytes out : Slice U8) (hout : 40 ≤
     | .Ok e =>
       ∃ n e' out', mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit e out = ok ((n, true), e', out') ∧
         n.val ≤ 40 ∧
+        (∃ (ctx : MptcpSpec.SegFlags), (fits ctx v) ∧
+          MptcpSpec.senderSegmentOk ctx (spec_value ctx bytes.val v)) ∧
         ∀ (ctx : MptcpSpec.SegFlags), (fits ctx v) →
           MptcpSpec.senderSegmentOk ctx (spec_value ctx bytes.val v) →
           MptcpSpec.Encodes ctx (spec_value ctx bytes.val v) (wire (out'.val.take n.val)) ∧
@@ -265,7 +269,7 @@ theorem encode_rfc (v : mptcp.MptcpOption) (bytes out : Slice U8) (hout : 40 ≤
   rcases MptcpOptionEncode.emits v bytes with ⟨l, hrun, hlen, henc⟩ | ⟨err, hrun, href⟩
   · rw [hrun, WP.spec_ok]
     obtain ⟨n, e', out', hemit, hn, htake⟩ := MptcpOptionEmit.emit_enc l out hlen hout
-    refine ⟨n, e', out', hemit, by omega, ?_⟩
+    refine ⟨n, e', out', hemit, by omega, MptcpOptionEncode.writes_segment ⟨l, hrun, hlen, henc⟩, ?_⟩
     intro ctx hfit hseg
     rw [hn, htake]
     have h := henc ctx hfit hseg

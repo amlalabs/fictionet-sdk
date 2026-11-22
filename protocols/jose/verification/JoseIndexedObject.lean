@@ -147,3 +147,49 @@ theorem object_spec {VALUES : Usize} (input : Slice U8) (limits : fictionet_prot
       have objLen := obj.nodes.property
       have docLen := document.index.nodes.property
       simp only [Aeneas.Std.Array.index_usize, Aeneas.Std.Array.getElem?_Usize_eq, same]
+
+/-- The copy loop always returns an object when the document's count fits. -/
+theorem snapshot_loop_total {VALUES : Usize} (s : Slice U8)
+    (i : fictionet_proto_json.parse.Index VALUES) (l : fictionet_proto_json.Limits)
+    (count : Usize) (counted : count = i.len) (fits : count.val ≤ VALUES.val)
+    (nodes : Aeneas.Std.Array fictionet_proto_json.Node VALUES) (index : Usize) :
+    ∃ obj, indexed.snapshot_loop s i l count nodes index = ok (.Ok obj) := by
+  induction hd : count.val - index.val generalizing nodes index with
+  | zero =>
+    rw [indexed.snapshot_loop]
+    have stop : ¬ index < count := by scalar_tac
+    simp [stop]
+  | succ n ih =>
+    have go : index < count := by scalar_tac
+    have inLen : index.val < i.len.val := by rw [← counted]; scalar_tac
+    obtain ⟨node, nodeAt⟩ : ∃ node, i.nodes.val[index.val]? = some node :=
+      ⟨_, List.getElem?_eq_getElem (by have := i.nodes.property; omega)⟩
+    have nodeRun : fictionet_proto_json.Document.node { input := s, index := i, limits := l } index =
+        ok (some node) := by
+      unfold fictionet_proto_json.Document.node
+      have notOut : ¬ index ≥ i.len := by scalar_tac
+      simp only [notOut, ite_false, read_index i index node nodeAt, bind_ok]
+    have nodesLen := nodes.property
+    obtain ⟨a, upd⟩ : ∃ a, Aeneas.Std.Array.update nodes index node = ok a := by
+      simp [Aeneas.Std.Array.update, List.getElem?_eq_getElem (show index.val < nodes.val.length by omega)]
+    obtain ⟨index1, index1Run, index1Val⟩ := ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+    obtain ⟨obj, run⟩ := ih a index1 (by scalar_tac)
+    refine ⟨obj, ?_⟩
+    rw [indexed.snapshot_loop]
+    simp [go, indexed.take_node, nodeRun, index1Run, upd, run]
+
+/-- When the JSON decoder returns a document whose root is an object and
+whose count fits, `IndexedParser::object` returns an object. -/
+theorem object_complete {VALUES : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document VALUES)
+    (decoded : fictionet_proto_json.decode VALUES input limits = ok (.Ok document))
+    (fits : document.index.len.val ≤ VALUES.val) (root : fictionet_proto_json.Node)
+    (rootRun : fictionet_proto_json.Document.node document 0#usize = ok (some root))
+    (rootKind : root.kind = .Object) :
+    ∃ obj, indexed.object VALUES input limits = ok (.Ok obj) := by
+  obtain ⟨obj, run⟩ := snapshot_loop_total document.input document.index document.limits
+    document.index.len rfl fits (Aeneas.Std.Array.repeat VALUES root) 1#usize
+  refine ⟨obj, ?_⟩
+  unfold indexed.object indexed.snapshot
+  simp [decoded, rootRun, fictionet_proto_json.Node.impl.kind, rootKind,
+    fictionet_proto_json.Document.value_count, fits, run]

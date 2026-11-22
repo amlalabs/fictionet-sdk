@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetProtoAsn1.Groups.asn1_Open
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseBytewise_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
