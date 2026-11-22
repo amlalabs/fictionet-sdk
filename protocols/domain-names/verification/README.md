@@ -46,6 +46,6 @@ the crate uses nothing from core. The spec is `rfc/domain-names`.
   of these theorems, and `#rfc_coverage` over every rule of `DomainNames`.
   Not covered: `OutputCase` and `InputCase` (DNS compression and a name
   store's kept case, which this crate has neither of), `AsciiBoundary` (the
-  IDNA owner's obligation), and `percentKey` and `hexValue` (percent-normalized
-  reg-name comparison, optional in RFC 3986 section 6.2.2.2; the crate compares
-  case only).
+  IDNA owner's obligation), and `percentKey` (percent-normalized reg-name
+  comparison, optional in RFC 3986 section 6.2.2.2; the crate compares case
+  only).
