@@ -8,12 +8,14 @@ public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OWED_MAX
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
-public import FictionetLayerLink.Groups.OWED_MAX
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.Link_write_request
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -98,29 +100,30 @@ def ndwire.write
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.emit
-  (self : Link) (_now : Std.U64) (out : Slice Std.U8) :
+  (self : Link) (now : Std.U64) (out : Slice Std.U8) :
   Result (Link × (Slice Std.U8))
   := do
-  if self.owed_len = 0#usize
-  then ok (self, out)
+  let self1 ← Link.advance self now
+  if self1.owed_len = 0#usize
+  then Link.write_request self1 out
   else
-    let owed ← Array.index_usize self.owed self.owed_start
-    let i ← self.owed_start + 1#usize
+    let owed ← Array.index_usize self1.owed self1.owed_start
+    let i ← self1.owed_start + 1#usize
     let i1 ← i % OWED_MAX
-    let i2 ← self.owed_len - 1#usize
+    let i2 ← self1.owed_len - 1#usize
     match owed with
     | Owed.Arp arp =>
       let out1 ←
-        Link.write_arp { self with owed_start := i1, owed_len := i2 } arp out
-      ok ({ self with owed_start := i1, owed_len := i2 }, out1)
+        Link.write_arp { self1 with owed_start := i1, owed_len := i2 } arp out
+      ok ({ self1 with owed_start := i1, owed_len := i2 }, out1)
     | Owed.Nd message =>
-      let out1 ← write_header out message.to self.address IPV6
+      let out1 ← write_header out message.to self1.address IPV6
       let (s, index_mut_back) ←
         core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
           { start := HEADER }
-      let s1 ← ndwire.write message self.address s
+      let s1 ← ndwire.write message self1.address s
       let out2 := index_mut_back s1
-      ok ({ self with owed_start := i1, owed_len := i2 }, out2)
+      ok ({ self1 with owed_start := i1, owed_len := i2 }, out2)
 
 end fictionet_layer_link

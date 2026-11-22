@@ -26,6 +26,8 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wake
   (self : Link) : Result Std.U64 := do
   if self.owed_len > 0#usize
   then ok 0#u64
-  else ok self.due
+  else if self.arp_due < self.due
+       then ok self.arp_due
+       else ok self.due
 
 end fictionet_layer_link

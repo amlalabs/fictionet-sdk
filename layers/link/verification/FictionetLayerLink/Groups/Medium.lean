@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.ArpOut
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,5 +45,7 @@ structure Link where
   owed_len : Std.Usize
   now : Std.U64
   due : Std.U64
+  unheld_until : Std.U64
+  arp_due : Std.U64
 
 end fictionet_layer_link

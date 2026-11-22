@@ -34,6 +34,12 @@ impl Link {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
+        // While the queue of frames owed is full, the message is not read:
+        // the link owes the layer below a frame and has no room for an
+        // answer, and the message is lost as one lost on the wire.
+        if self.owed_len == crate::OWED_MAX {
+            return true;
+        }
         // A test that ended by `now` has its verdict before the message is
         // read (RFC 4862 section 5.4).
         if now >= self.due {

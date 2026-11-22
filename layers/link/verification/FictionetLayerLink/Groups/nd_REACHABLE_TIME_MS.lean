@@ -88,7 +88,9 @@ def Link.new
       owed_start := 0#usize,
       owed_len := 0#usize,
       now := 0#u64,
-      due := core.num.U64.MAX
+      due := core.num.U64.MAX,
+      unheld_until := 0#u64,
+      arp_due := core.num.U64.MAX
     }
 
 end fictionet_layer_link

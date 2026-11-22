@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
+public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +39,10 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.prepare
     then discovery.Link.timers self1 now
     else ok self1
   if self2.owed_len = 0#usize
-  then ok (none, self2)
+  then
+    if self2.now < self2.arp_due
+    then ok (none, self2)
+    else Link.request_header self2
   else
     let o ← Array.index_usize self2.owed self2.owed_start
     let i ← Link.owed_len_of o

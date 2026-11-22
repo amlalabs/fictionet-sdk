@@ -42,6 +42,10 @@ const IPV4: u16 = 0x0800;
 const ARP: u16 = 0x0806;
 /// IPv6's `EtherType`.
 const IPV6: u16 = 0x86dd;
+/// The C-tag's TPID (IEEE 802.1Q table 9-1).
+const TPID_C: u16 = 0x8100;
+/// The VID that is never used in a tag (IEEE 802.1Q table 9-2).
+const VID_RESERVED: u16 = 0x0fff;
 /// An ARP packet for IPv4 over Ethernet: 28 octets.
 const ARP_LEN: usize = 28;
 /// The broadcast address.
@@ -68,16 +72,40 @@ pub enum Medium {
     Ip,
 }
 
+/// What an IPv4 neighbour place holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// Nothing: the place is free.
+    Empty,
+    /// An address being resolved: no link address yet.
+    Unresolved,
+    /// An address with its link address, kept until `until`.
+    Resolved,
+}
+
+/// Whether an ARP request is to go for a place's address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Want {
+    /// None is to go.
+    No,
+    /// One is to go, as soon as the spacing and the cache allow.
+    Yes,
+}
+
 /// One IPv4 neighbour: its address, its link address and until when that
-/// is kept, and when it was last asked for.
+/// is kept, whether a request is to go for it and when one last went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Neighbour {
-    /// The IPv4 address; zero for an empty place.
+    /// What the place holds.
+    pub kept: Kept,
+    /// The IPv4 address, when the place holds one.
     pub address: u32,
-    /// Its link address, while `until` is ahead.
+    /// Its link address, when resolved.
     pub link: [u8; 6],
-    /// The link address is kept until this time; zero while unresolved.
+    /// A resolved link address is kept until this time.
     pub until: u64,
+    /// Whether an ARP request is to go for the address.
+    pub want: Want,
     /// When an ARP request last went for it; `u64::MAX` for never.
     pub asked_at: u64,
 }
@@ -134,9 +162,16 @@ pub struct Link {
     /// The latest time the link was called at: the time its caches are
     /// read at when asked for a header.
     pub now: u64,
-    /// The earliest time a timer of the link runs out; `u64::MAX` for
-    /// none.
+    /// The earliest time a timer of Neighbor Discovery runs out;
+    /// `u64::MAX` for none.
     pub due: u64,
+    /// Until when RFC 826's table may hold a pair the cache had no room
+    /// for: no ARP request goes before then, as one could ask for an
+    /// address the table holds.
+    pub unheld_until: u64,
+    /// The earliest time an ARP request may be ready to go; `u64::MAX`
+    /// for none.
+    pub arp_due: u64,
 }
 
 /// Big-endian 16 bits at `at`.
@@ -159,11 +194,28 @@ const fn six(b: &[u8], at: usize) -> [u8; 6] {
 
 /// An empty neighbour place.
 const NONE: Neighbour = Neighbour {
+    kept: Kept::Empty,
     address: 0,
     link: [0; 6],
     until: 0,
+    want: Want::No,
     asked_at: u64::MAX,
 };
+
+/// When an ARP request may go again after one at `asked_at`: a second
+/// later; at once when none went (`u64::MAX`).
+const fn spaced_from(asked_at: u64) -> u64 {
+    if asked_at == u64::MAX {
+        0
+    } else {
+        asked_at.saturating_add(RETRY_MS)
+    }
+}
+
+/// Whether a request may go at `now` after one at `asked_at`.
+const fn spaced(asked_at: u64, now: u64) -> bool {
+    now >= spaced_from(asked_at)
+}
 
 /// An empty owed place.
 const NOTHING_OWED: Owed = Owed::Arp(ArpOut {
@@ -192,6 +244,8 @@ impl Link {
             owed_len: 0,
             now: 0,
             due: u64::MAX,
+            unheld_until: 0,
+            arp_due: u64::MAX,
         }
     }
 
@@ -208,17 +262,15 @@ impl Link {
         false
     }
 
-    /// Where the neighbour `address` is kept, or `NEIGHBOURS` when it is
-    /// not. Zero, the mark of an empty place, is never kept.
+    /// Where the neighbour `address` is kept, resolved or not, or
+    /// `NEIGHBOURS` when it is not.
     #[must_use]
     pub const fn place_of(&self, address: u32) -> usize {
-        if address == 0 {
-            return NEIGHBOURS;
-        }
         let mut at = 0;
         while at < NEIGHBOURS {
-            let kept = self.neighbours[at].address;
-            if kept == address {
+            let n = self.neighbours[at];
+            let kept = n.kept;
+            if matches!(kept, Kept::Unresolved | Kept::Resolved) & (n.address == address) {
                 return at;
             }
             at += 1;
@@ -226,39 +278,87 @@ impl Link {
         NEIGHBOURS
     }
 
-    /// The place a new neighbour takes: an empty one, else the one kept
-    /// the shortest.
+    /// Whether the place `at` holds a link address at `now`: resolved and
+    /// not yet out of date (RFC 1122 section 2.3.2.1). No place past the
+    /// last holds one.
     #[must_use]
-    pub const fn oldest(&self) -> usize {
-        let empty = self.place_of_empty();
+    pub const fn held(&self, at: usize, now: u64) -> bool {
+        if at >= NEIGHBOURS {
+            return false;
+        }
+        let n = self.neighbours[at];
+        let kept = n.kept;
+        matches!(kept, Kept::Resolved) & (now < n.until)
+    }
+
+    /// Whether the place `at` may take another address at `now`: it holds
+    /// no link address, and no ARP request went for its address within the
+    /// last second, so forgetting the address breaks no spacing.
+    #[must_use]
+    pub const fn free(&self, at: usize, now: u64) -> bool {
+        if self.held(at, now) {
+            return false;
+        }
+        spaced(self.neighbours[at].asked_at, now)
+    }
+
+    /// The place a new address takes at `now`: an empty one, else a free
+    /// one; `NEIGHBOURS` when none is. A held address is never forgotten
+    /// for another: RFC 826's table drops nothing for lack of room.
+    #[must_use]
+    pub const fn free_place(&self, now: u64) -> usize {
+        let empty = self.first_empty();
         if empty < NEIGHBOURS {
             return empty;
         }
-        let mut best = 0;
-        let mut best_until = self.neighbours[0].until;
-        let mut at = 1;
-        while at < NEIGHBOURS {
-            let until = self.neighbours[at].until;
-            if until < best_until {
-                best = at;
-                best_until = until;
-            }
-            at += 1;
-        }
-        best
+        self.first_free(now)
     }
 
     /// The first empty place, or `NEIGHBOURS`.
     #[must_use]
-    pub const fn place_of_empty(&self) -> usize {
+    pub const fn first_empty(&self) -> usize {
         let mut at = 0;
         while at < NEIGHBOURS {
-            if self.neighbours[at].address == 0 {
+            let kept = self.neighbours[at].kept;
+            if matches!(kept, Kept::Empty) {
                 return at;
             }
             at += 1;
         }
         NEIGHBOURS
+    }
+
+    /// The first place free at `now`, or `NEIGHBOURS`.
+    #[must_use]
+    pub const fn first_free(&self, now: u64) -> usize {
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            if self.free(at, now) {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS
+    }
+
+    /// The earliest time a place frees, when none is free now.
+    #[must_use]
+    pub const fn freed_at(&self) -> u64 {
+        let mut earliest = u64::MAX;
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            let n = self.neighbours[at];
+            let kept = n.kept;
+            let mut free_at = spaced_from(n.asked_at);
+            if matches!(kept, Kept::Resolved) & (n.until > free_at) {
+                free_at = n.until;
+            }
+            if free_at < earliest {
+                earliest = free_at;
+            }
+            at += 1;
+        }
+        earliest
     }
 
     /// The link address of the neighbour `address` at `now`, if known:
@@ -267,39 +367,58 @@ impl Link {
     #[must_use]
     pub const fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
         let at = self.place_of(address);
-        if at == NEIGHBOURS {
-            return None;
+        if self.held(at, now) {
+            Some(self.neighbours[at].link)
+        } else {
+            None
         }
-        let n = self.neighbours[at];
-        if now < n.until { Some(n.link) } else { None }
     }
 
-    /// Learns or refreshes `address` at `link` (RFC 826's merge): in its
-    /// place, or, when `insert`, in the place kept the shortest. Answers
-    /// whether it was kept already. The sender zero (an ARP probe, RFC
-    /// 5227) names no neighbour and is not kept.
+    /// RFC 826's merge at `now`: when `address` is held, its link address
+    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1);
+    /// otherwise, when `insert`, the triplet is added, in the address's own
+    /// place or a free one. Answers whether it was held (the merge flag).
+    /// With no place free the triplet is not kept here, though RFC 826's
+    /// table holds it: no ARP request goes until it is out of date.
     pub const fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
-        if address == 0 {
-            return false;
-        }
         let until = now.saturating_add(self.keep_ms);
-        let at = self.place_of(address);
-        if at < NEIGHBOURS {
+        let mut at = self.place_of(address);
+        if self.held(at, now) {
             self.neighbours[at].link = link;
             self.neighbours[at].until = until;
-            self.neighbours[at].asked_at = u64::MAX;
             return true;
         }
-        if matches!(insert, Insert::Yes) {
-            let oldest = self.oldest();
-            self.neighbours[oldest] = Neighbour {
-                address,
-                link,
-                until,
-                asked_at: u64::MAX,
-            };
+        if matches!(insert, Insert::No) {
+            return false;
         }
+        let asked_at = if at < NEIGHBOURS {
+            self.neighbours[at].asked_at
+        } else {
+            u64::MAX
+        };
+        if at == NEIGHBOURS {
+            at = self.free_place(now);
+        }
+        if at == NEIGHBOURS {
+            self.unheld(until);
+            return false;
+        }
+        self.neighbours[at] = Neighbour {
+            kept: Kept::Resolved,
+            address,
+            link,
+            until,
+            want: Want::No,
+            asked_at,
+        };
         false
+    }
+
+    /// RFC 826's table may hold a pair the cache does not until `until`.
+    pub const fn unheld(&mut self, until: u64) {
+        if until > self.unheld_until {
+            self.unheld_until = until;
+        }
     }
 
     /// Queues a frame of the link's own, unless the queue is full; answers
@@ -313,9 +432,11 @@ impl Link {
         false
     }
 
-    /// An ARP packet (RFC 826, "Packet Reception"): the sender merged into
-    /// the cache; when this host is the target, added if new, and a request
-    /// answered with a reply to the sender's hardware address.
+    /// An ARP packet at `now` (RFC 826, "Packet Reception"): with an IPv4
+    /// address to speak it, the sender merged into the cache; when this
+    /// host is the target, added if new, and a request answered with a
+    /// reply to the sender's hardware address. The caller leaves room for
+    /// the reply.
     pub const fn arp(&mut self, now: u64, p: &[u8]) {
         if p.len() < ARP_LEN {
             return;
@@ -323,10 +444,18 @@ impl Link {
         if (be16(p, 0) != 1) | (be16(p, 2) != IPV4) | (p[4] != 6) | (p[5] != 4) {
             return;
         }
+        if self.addresses_len == 0 {
+            return;
+        }
         let sender_link = six(p, 8);
         let sender = be32(p, 14);
         let target = be32(p, 24);
         let merged = self.learn(sender, sender_link, now, Insert::No);
+        if !merged & (now < self.unheld_until) {
+            // The sender may be a pair the cache had no room for: its
+            // timeout restarts in RFC 826's table.
+            self.unheld(now.saturating_add(self.keep_ms));
+        }
         if !self.ours(target) {
             return;
         }
@@ -343,41 +472,105 @@ impl Link {
         }
     }
 
-    /// Resolves the IPv4 neighbour `address` (RFC 826, "Packet
-    /// Generation"): an ARP request, broadcast, unless one went for the
-    /// same address within the last second (RFC 1122 section 2.3.2.1). The
-    /// unit that waits for it stays in the layer above, so the latest
-    /// packet for the address is kept (RFC 1122 section 2.3.2.2).
+    /// Resolves the IPv4 neighbour `address` at `now` (RFC 826, "Packet
+    /// Generation"): an ARP request is to go, broadcast, once no request
+    /// went for the same address within the last second (RFC 1122 section
+    /// 2.3.2.1). The unit that waits for it stays in the layer above, so
+    /// the latest packet for the address is kept (RFC 1122 section
+    /// 2.3.2.2). With no place free, the link wakes when one frees.
     pub const fn resolve4(&mut self, now: u64, address: u32) {
         if self.addresses_len == 0 {
             return;
         }
-        if self.lookup(address, now).is_some() {
-            return;
-        }
         let mut at = self.place_of(address);
         if at < NEIGHBOURS {
-            let asked = self.neighbours[at].asked_at;
-            if (asked != u64::MAX) & (now.saturating_sub(asked) < RETRY_MS) {
+            if self.held(at, now) {
                 return;
             }
         } else {
-            if address == 0 {
+            at = self.free_place(now);
+            if at == NEIGHBOURS {
+                let freed = self.freed_at();
+                self.ask_at(freed);
                 return;
             }
-            at = self.oldest();
             self.neighbours[at] = NONE;
             self.neighbours[at].address = address;
         }
-        let sender = self.addresses[0];
-        if self.owe(Owed::Arp(ArpOut {
-            operation: 1,
-            target_link: [0; 6],
-            target: address,
-            sender,
-        })) {
-            self.neighbours[at].asked_at = now;
+        self.neighbours[at].kept = Kept::Unresolved;
+        self.neighbours[at].want = Want::Yes;
+        let ready = self.ready_at(at);
+        self.ask_at(ready);
+    }
+
+    /// Makes `at` the earliest time an ARP request may be ready if it is
+    /// earlier. `u64::MAX` means none, so a request ready only at the end
+    /// of time is looked at just before it.
+    pub const fn ask_at(&mut self, at: u64) {
+        let at = if at == u64::MAX { u64::MAX - 1 } else { at };
+        if at < self.arp_due {
+            self.arp_due = at;
         }
+    }
+
+    /// When a request for the address of the place `at` may go: a second
+    /// after the last (RFC 1122 section 2.3.2.1), and not before RFC 826's
+    /// table holds no pair the cache does not.
+    #[must_use]
+    pub const fn ready_at(&self, at: usize) -> u64 {
+        let ready = spaced_from(self.neighbours[at].asked_at);
+        if self.unheld_until > ready {
+            self.unheld_until
+        } else {
+            ready
+        }
+    }
+
+    /// The place whose ARP request goes at `now`: the first that wants one
+    /// and is ready; `NEIGHBOURS` for none, or when the link has no IPv4
+    /// address to send one from.
+    #[must_use]
+    pub const fn wanted(&self, now: u64) -> usize {
+        if self.addresses_len == 0 {
+            return NEIGHBOURS;
+        }
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            let n = self.neighbours[at];
+            let kept = n.kept;
+            let want = n.want;
+            if matches!(kept, Kept::Unresolved)
+                & matches!(want, Want::Yes)
+                & (self.ready_at(at) <= now)
+            {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS
+    }
+
+    /// The earliest time a wanted request is ready; `u64::MAX` for none.
+    #[must_use]
+    pub const fn next_arp(&self) -> u64 {
+        if self.addresses_len == 0 {
+            return u64::MAX;
+        }
+        let mut due = u64::MAX;
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            let n = self.neighbours[at];
+            let kept = n.kept;
+            let want = n.want;
+            if matches!(kept, Kept::Unresolved) & matches!(want, Want::Yes) {
+                let ready = self.ready_at(at);
+                if ready < due {
+                    due = ready;
+                }
+            }
+            at += 1;
+        }
+        due
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at
@@ -450,6 +643,101 @@ impl Link {
         p[24..28].copy_from_slice(&arp.target.to_be_bytes());
         out[HEADER + ARP_LEN..].fill(0);
     }
+
+    /// The MAC client data `data` of a frame of Length/Type `kind`
+    /// addressed as `cast`: an IP packet goes up, unless it holds a
+    /// Neighbor Discovery message, read here; an ARP packet is read here.
+    #[inline]
+    fn client<'b>(
+        &mut self,
+        kind: u16,
+        cast: LinkCast,
+        data: &'b [u8],
+    ) -> Arrival<IpInput<&'b [u8]>, Device> {
+        let Some(input) = input_of(kind, cast, data) else {
+            if kind == ARP {
+                self.arp_frame(data);
+            }
+            return Arrival::Done;
+        };
+        if kind == IPV6 {
+            let now = self.now;
+            if self.discovery(now, data) {
+                return Arrival::Done;
+            }
+        }
+        Arrival::Up(input)
+    }
+
+    /// A frame with a C-tag (IEEE 802.1Q clauses 9.3 to 9.6): its own
+    /// Length/Type follows the tag. VID 0xFFF is never used (table 9-2),
+    /// and a frame with it is discarded.
+    #[cold]
+    #[inline(never)]
+    fn tagged<'b>(
+        &mut self,
+        octets: &'b [u8],
+        cast: LinkCast,
+    ) -> Arrival<IpInput<&'b [u8]>, Device> {
+        if be16(octets, 14) & VID_RESERVED == VID_RESERVED {
+            return Arrival::Done;
+        }
+        self.client(be16(octets, 16), cast, &octets[HEADER + 4..])
+    }
+
+    /// An ARP packet from a frame, read at the link's time. While the queue
+    /// of frames owed is full the packet is not read: the link owes the
+    /// layer below a frame and has no room for a reply, and the packet is
+    /// lost as one lost on the wire.
+    const fn arp_frame(&mut self, p: &[u8]) {
+        if self.owed_len == OWED_MAX {
+            return;
+        }
+        let now = self.now;
+        self.arp(now, p);
+    }
+
+    /// The header of the ARP request that goes next, if one is ready at the
+    /// link's time.
+    #[cold]
+    #[inline(never)]
+    const fn request_header(&mut self) -> Option<Header<Device>> {
+        let now = self.now;
+        if now < self.arp_due {
+            return None;
+        }
+        if self.wanted(now) == NEIGHBOURS {
+            self.arp_due = self.next_arp();
+            return None;
+        }
+        Some(Header {
+            len: MIN_FRAME,
+            requested: Device,
+            least: 0,
+        })
+    }
+
+    /// Writes the ARP request that goes next into `out` (RFC 826, "Packet
+    /// Generation"), broadcast and padded to the minimum frame, and notes
+    /// when it went (RFC 1122 section 2.3.2.1).
+    fn write_request(&mut self, out: &mut [u8]) {
+        let now = self.now;
+        let at = self.wanted(now);
+        if at == NEIGHBOURS {
+            return;
+        }
+        let target = self.neighbours[at].address;
+        self.neighbours[at].want = Want::No;
+        self.neighbours[at].asked_at = now;
+        let request = ArpOut {
+            operation: 1,
+            target_link: [0; 6],
+            target,
+            sender: self.addresses[0],
+        };
+        self.write_arp(&request, out);
+        self.arp_due = self.next_arp();
+    }
 }
 
 /// Whether `learn` may take a place for a new neighbour.
@@ -516,7 +804,9 @@ impl<'a> Takes<'a> for Link {
             return arrive_ip(octets);
         }
         self.advance(now);
-        if octets.len() < HEADER {
+        // IEEE 802.3 clause 4.2.4.2.2: a frame shorter than minFrameSize is
+        // a collision fragment, discarded.
+        if octets.len() < MIN_FRAME {
             return Arrival::Done;
         }
         let destination = six(octets, 0);
@@ -525,22 +815,10 @@ impl<'a> Takes<'a> for Link {
             return Arrival::Done;
         }
         let kind = be16(octets, 12);
-        let data = &octets[HEADER..];
-        let Some(input) = input_of(kind, cast, data) else {
-            if kind == ARP {
-                self.arp(now, data);
-            }
-            return Arrival::Done;
-        };
-        let taken = if kind == IPV6 {
-            self.discovery(now, data)
-        } else {
-            false
-        };
-        if taken {
-            return Arrival::Done;
+        if kind == TPID_C {
+            return self.tagged(octets, cast);
         }
-        Arrival::Up(input)
+        self.client(kind, cast, &octets[HEADER..])
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
@@ -574,6 +852,7 @@ impl Layer for Link {
             return;
         }
         self.advance(now);
+        let now = self.now;
         match request.next_hop {
             Address::V4(a) => self.resolve4(now, u32::from_be_bytes(a)),
             Address::V6(a) => self.resolve6(now, u128::from_be_bytes(a)),
@@ -587,7 +866,10 @@ impl Layer for Link {
             self.timers(now);
         }
         if self.owed_len == 0 {
-            return None;
+            if self.now < self.arp_due {
+                return None;
+            }
+            return self.request_header();
         }
         Some(Header {
             len: Self::owed_len_of(&self.owed[self.owed_start]),
@@ -596,8 +878,10 @@ impl Layer for Link {
         })
     }
 
-    fn emit(&mut self, _now: u64, out: &mut [u8]) {
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        self.advance(now);
         if self.owed_len == 0 {
+            self.write_request(out);
             return;
         }
         let owed = self.owed[self.owed_start];
@@ -630,7 +914,13 @@ impl Layer for Link {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.owed_len > 0 { 0 } else { self.due }
+        if self.owed_len > 0 {
+            0
+        } else if self.arp_due < self.due {
+            self.arp_due
+        } else {
+            self.due
+        }
     }
 }
 

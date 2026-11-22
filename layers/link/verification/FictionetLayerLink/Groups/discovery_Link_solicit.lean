@@ -8,7 +8,7 @@ public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.OWED_MAX
+public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.nd_Solicit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

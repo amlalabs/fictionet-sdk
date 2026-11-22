@@ -14,11 +14,12 @@ public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OWED_MAX
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.OWED_MAX
+public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
@@ -189,35 +190,38 @@ def discovery.Link.discovery
   match o with
   | none => ok (false, self)
   | some envelope =>
-    let self1 ←
-      if now >= self.due
-      then discovery.Link.timers self now
-      else ok self
-    let b ← nd.Nd.listens self1.nd envelope.destination
-    if b
-    then
-      let o1 ← ndwire.read p envelope self1.nd
-      match o1 with
-      | none => ok (true, self1)
-      | some read =>
-        match read.header with
-        | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-          ok (true, self1)
-        | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-          let self2 ←
-            discovery.Link.router_advertised self1 now envelope read
-          ok (true, self2)
-        | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
-          let self2 ←
-            discovery.Link.solicited self1 now envelope target read.slla
-          ok (true, self2)
-        | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
-          solicited overrides target =>
-          let self2 ←
-            discovery.Link.advertised self1 now target (router, solicited,
-              overrides) read.tlla
-          ok (true, self2)
-        | fictionet_proto_link.ndp.Header.Redirect _ _ => ok (true, self1)
-    else ok (true, self1)
+    if self.owed_len = OWED_MAX
+    then ok (true, self)
+    else
+      let self1 ←
+        if now >= self.due
+        then discovery.Link.timers self now
+        else ok self
+      let b ← nd.Nd.listens self1.nd envelope.destination
+      if b
+      then
+        let o1 ← ndwire.read p envelope self1.nd
+        match o1 with
+        | none => ok (true, self1)
+        | some read =>
+          match read.header with
+          | fictionet_proto_link.ndp.Header.RouterSolicitation =>
+            ok (true, self1)
+          | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
+            let self2 ←
+              discovery.Link.router_advertised self1 now envelope read
+            ok (true, self2)
+          | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
+            let self2 ←
+              discovery.Link.solicited self1 now envelope target read.slla
+            ok (true, self2)
+          | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
+            solicited overrides target =>
+            let self2 ←
+              discovery.Link.advertised self1 now target (router, solicited,
+                overrides) read.tlla
+            ok (true, self2)
+          | fictionet_proto_link.ndp.Header.Redirect _ _ => ok (true, self1)
+      else ok (true, self1)
 
 end fictionet_layer_link

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
-public import FictionetLayerLink.Groups.Link_resolve4
+public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_advance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,9 +43,9 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.want
     match request.next_hop with
     | fictionet_core.addresses.Address.V4 a =>
       let i ← lift (core.num.U32.from_be_bytes a)
-      Link.resolve4 self1 now i
+      Link.resolve4 self1 self1.now i
     | fictionet_core.addresses.Address.V6 a =>
       let i ← lift (core.num.U128.from_be_bytes a)
-      discovery.Link.resolve6 self1 now i
+      discovery.Link.resolve6 self1 self1.now i
 
 end fictionet_layer_link
