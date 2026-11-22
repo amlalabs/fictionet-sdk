@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.stack_demux_Routed
+public import FictionetCore.Groups.layer_Routed
 public import FictionetCore.Groups.stack_Up
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,14 +27,14 @@ namespace fictionet_core
 /-- [fictionet_core::stack::demux::carried]:
     Source: 'core/src/stack/demux.rs' -/
 def stack.demux.carried
-  {P : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P) (SourceSUpInst
-  : Source S (stack.Up P)) (inputs : S) :
+  {P : Type _} {S : Type _} (layerRoutedInst : layer.Routed P) (SourceSUpInst :
+  Source S (stack.Up P)) (inputs : S) :
   Result (Option Std.U8)
   := do
   let o ← SourceSUpInst.front inputs
   match o with
   | none => ok none
-  | some item => let i ← RoutedInst.protocol item
+  | some item => let i ← layerRoutedInst.protocol item
                  ok (some i)
 
 end fictionet_core

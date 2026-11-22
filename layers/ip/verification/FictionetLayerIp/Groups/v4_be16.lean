@@ -3,9 +3,14 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCore.Groups.layer_PairRefusal
+public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfacePackets.Groups.IpInput
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_walk_loop
@@ -121,9 +126,7 @@ def v4.header_ok4 (p : Slice Std.U8) : Result (Option v4.V4) := do
     Visibility: public -/
 def v4.refused
   (ip : Ip) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8)
-  (why : fictionet_core.layer.PairRefusal
-  (fictionet_interface_datagrams.PortUnreachable Unit)) :
+  (p : Slice Std.U8) (why : Refused) :
   Result Ip
   := do
   let b ←
@@ -148,28 +151,72 @@ def v4.refused
       then
         let code ←
           match why with
-          | fictionet_core.layer.PairRefusal.Neither => ok 2#u8
-          | fictionet_core.layer.PairRefusal.Refused _ => ok 3#u8
+          | Refused.Protocol => ok 2#u8
+          | Refused.Port => ok 3#u8
         v4.unreachable ip h p code
       else ok ip
   else ok ip
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_packets::IpInput<()>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::PortUnreachable<()>>> for fictionet_layer_ip::Ip}::refused]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::refused]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
-  Ip.Insts.Fictionet_coreLayerLayerIpInputTupleUpDatagramTupleTransportErrorTupleIcmpMessageIpSendTupleTupleFrameTupleTakenPairRefusalPortUnreachableTuple.refused
+  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTuple.refused
   (self : Ip) (now : Std.U64)
-  (below : fictionet_interface_packets.IpInput Unit) (octets : Slice Std.U8)
-  (why : fictionet_core.layer.PairRefusal
-  (fictionet_interface_datagrams.PortUnreachable Unit)) :
+  (why : fictionet_core.layer.PairRefusal (fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+  fictionet_interface_datagrams.IcmpMessage))
+  (fictionet_interface_datagrams.PortUnreachable
+  (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) :
   Result Ip
   := do
-  match below with
-  | fictionet_interface_packets.IpInput.Ipv4 _ link =>
-    v4.refused self now link octets why
-  | fictionet_interface_packets.IpInput.Ipv6 _ multicast =>
-    v6.refused self now multicast octets why
-  | fictionet_interface_packets.IpInput.Failure _ => ok self
+  match why with
+  | fictionet_core.layer.PairRefusal.Neither u =>
+    match u with
+    | fictionet_interface_datagrams.Up.Upward u1 =>
+      match u1 with
+      | fictionet_interface_datagrams.Upward.Transport _ d =>
+        let b ← core.slice.Slice.is_empty d.packet
+        let version ←
+          if b
+          then ok 0#u8
+          else do
+               let i ← Slice.index_usize d.packet 0#usize
+               i >>> 4#i32
+        if version = 6#u8
+        then
+          let b1 ←
+            match d.link with
+            | fictionet_interface_packets.LinkCast.Unicast => ok true
+            | fictionet_interface_packets.LinkCast.Multicast => ok false
+            | fictionet_interface_packets.LinkCast.Broadcast => ok false
+          v6.refused self now (¬ b1) d.packet Refused.Protocol
+        else v4.refused self now d.link d.packet Refused.Protocol
+      | fictionet_interface_datagrams.Upward.Error _ _ => ok self
+      | fictionet_interface_datagrams.Upward.None => ok self
+    | fictionet_interface_datagrams.Up.Done _ _ => ok self
+    | fictionet_interface_datagrams.Up.Answer _ _ => ok self
+    | fictionet_interface_datagrams.Up.PathMtu _ _ => ok self
+    | fictionet_interface_datagrams.Up.ProbeDue _ _ => ok self
+    | fictionet_interface_datagrams.Up.RefusedSetting _ _ => ok self
+  | fictionet_core.layer.PairRefusal.Refused pu =>
+    let b ← core.slice.Slice.is_empty pu.datagram.packet
+    let version ←
+      if b
+      then ok 0#u8
+      else
+        do
+        let i ← Slice.index_usize pu.datagram.packet 0#usize
+        i >>> 4#i32
+    if version = 6#u8
+    then
+      let b1 ←
+        match pu.datagram.link with
+        | fictionet_interface_packets.LinkCast.Unicast => ok true
+        | fictionet_interface_packets.LinkCast.Multicast => ok false
+        | fictionet_interface_packets.LinkCast.Broadcast => ok false
+      v6.refused self now (¬ b1) pu.datagram.packet Refused.Port
+    else v4.refused self now pu.datagram.link pu.datagram.packet Refused.Port
 
 end fictionet_layer_ip

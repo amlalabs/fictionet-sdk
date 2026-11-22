@@ -1,20 +1,24 @@
 //! Layers joined by calls: a stack the compiler fuses into one pass.
 //!
-//! A [`Layer`] is one protocol's machine, written alone: it never names the
-//! layer above or below it. Octets that arrive are read where they lie: a
-//! layer reads its header and answers the range of the same octets it hands
-//! up, with what it says of them, and the layer above reads that range in
-//! the same call. Octets that leave are written in place, top first: the
-//! upper layer writes its unit at the offset the lower layers' headers
-//! need, then each lower layer writes its header in front. Nothing is held
-//! between two layers, so nothing is copied between them.
+//! A layer is one protocol's machine, written alone: it never names the
+//! layer above or below it. What crosses between two layers is a record
+//! that carries its own octets: a shared slice of the frame, read where it
+//! lies. A layer reads its header in the record it takes and hands up a
+//! record whose slice is the part of the same octets it is for, with what
+//! it says of them; the layer above reads that record in the same call.
+//! Octets that leave are written in place, top first: the upper layer
+//! writes its unit at the offset the lower layers' headers need, then each
+//! lower layer writes its header in front. Nothing is held between two
+//! layers, so nothing is copied between them.
 //!
-//! [`Chain`] joins a lower and an upper layer into one layer, and [`Pair`]
-//! joins two upper layers over one lower by what the lower says of each
-//! arrival. Both are generic and small, so a whole stack monomorphizes into
-//! one function per entry point: one call for a frame that arrives, one
-//! for the length of the next frame to send and one to write it. A layer
-//! is swapped by changing a type parameter.
+//! A layer is two traits: [`Layer`], what it sends and when it has work,
+//! and [`Takes`], what it takes from below for as long as the frame it came
+//! in lives (`'a`). [`Chain`] joins a lower and an upper layer into one
+//! layer, and [`Pair`] joins two upper layers over one lower by the
+//! protocol number of each arrival. Both are generic and small, so a whole
+//! stack monomorphizes into one function per entry point: one call for a
+//! frame that arrives, one for the length of the next frame to send and one
+//! to write it. A layer is swapped by changing a type parameter.
 //!
 //! Sending takes two calls, because a device asks the length of a frame
 //! before it hands out the buffer to write it into: `prepare` answers the
@@ -35,34 +39,13 @@ pub trait Routed {
     fn protocol(&self) -> u8;
 }
 
-/// A layer of a stack, as calls. Times are milliseconds; `u64::MAX` is
-/// never.
+/// A layer of a stack: what it sends, and when it has work. Times are
+/// milliseconds; `u64::MAX` is never.
 pub trait Layer {
-    /// What the layer below says of the octets it hands this layer.
-    type Below;
-    /// What this layer says of the octets it hands up.
-    type Above;
     /// What the layer above asks of this layer with a unit it sends.
     type Request;
     /// What this layer asks of the layer below with a unit it sends.
     type Requested;
-    /// Why this layer refuses octets the layer below handed it.
-    type Refusal;
-    /// Why the layer above refuses octets this layer handed it.
-    type UpperRefusal;
-
-    /// Takes the octets `octets` from below, with what the layer below
-    /// says of them.
-    fn arrive(
-        &mut self,
-        now: u64,
-        below: &Self::Below,
-        octets: &[u8],
-    ) -> Arrival<Self::Above, Self::Refusal>;
-
-    /// The layer above refused the octets this layer handed up from the
-    /// unit `octets` (the whole unit as this layer took it), for `why`.
-    fn refused(&mut self, now: u64, below: &Self::Below, octets: &[u8], why: Self::UpperRefusal);
 
     /// The header this layer writes in front of a unit the layer above
     /// sends with `request`, its length and what it asks of the layer
@@ -92,6 +75,31 @@ pub trait Layer {
     fn wake(&self) -> u64;
 }
 
+/// What a layer takes from below, for frames that live for `'a`: records
+/// that carry their octets as slices of the frame.
+pub trait Takes<'a>: Layer {
+    /// The record the layer below hands this layer: its octets and what the
+    /// layer below says of them.
+    type Below;
+    /// The record this layer hands up: the part of the octets it is for,
+    /// and what it says of them.
+    type Above;
+    /// Why this layer refuses a record the layer below handed it, with
+    /// that record.
+    type Refusal;
+    /// Why the layer above refuses a record this layer handed it, with that
+    /// record.
+    type UpperRefusal;
+
+    /// Takes the record `below` from the layer below. A refusal hands the
+    /// record back down with why it was refused.
+    fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal>;
+
+    /// The layer above refused a record this layer handed up: `why` holds
+    /// that record and why.
+    fn refused(&mut self, now: u64, why: Self::UpperRefusal);
+}
+
 /// The request of a layer that no layer above sends a unit through.
 ///
 /// Such a layer is the top of a stack: a transport, whose rows take the
@@ -99,26 +107,15 @@ pub trait Layer {
 /// so no `header`, `want` or `wrap` is ever asked of such a layer.
 pub enum NoUnit {}
 
-/// What a layer did with octets from below.
+/// What a layer did with a record from below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrival<A, R> {
     /// Kept or dropped here: nothing goes up.
     Done,
-    /// `octets[start..end]` go up, with what this layer says of them.
-    Up(Range<A>),
+    /// This record goes up.
+    Up(A),
     /// Refused, for the layer below to answer.
     Refused(R),
-}
-
-/// A range of the octets a layer took, and what it says of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Range<A> {
-    /// The first octet.
-    pub start: usize,
-    /// One past the last.
-    pub end: usize,
-    /// What the layer says of them.
-    pub said: A,
 }
 
 /// A length, and what goes with it to the layer below.
@@ -150,13 +147,14 @@ pub enum Pending<R> {
 /// A lower and an upper layer, joined, as one layer.
 ///
 /// The two must fit, and the type says so where the chain is written: the
-/// upper layer takes what the lower hands up, asks of it what it takes
-/// from above, and refuses with what it answers. Two layers in the wrong
-/// order are no chain.
+/// upper layer takes what the lower hands up, refuses with what the lower
+/// answers, and asks of it what it takes from above. Two layers in the
+/// wrong order are no chain.
 pub struct Chain<L, U>
 where
-    L: Layer,
-    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+    L: for<'a> Takes<'a>,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request>,
 {
     /// The lower layer.
     pub lower: L,
@@ -164,16 +162,13 @@ where
     pub upper: U,
     /// What `prepare` chose.
     pub pending: Pending<U::Requested>,
-    /// The range of the last arrival the upper layer handed on up, and what
-    /// the lower layer said of it: where a refusal from above the chain is
-    /// answered.
-    pub passed: Option<Range<L::Above>>,
 }
 
 impl<L, U> Chain<L, U>
 where
-    L: Layer,
-    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+    L: for<'a> Takes<'a>,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request>,
 {
     /// The two layers joined.
     pub const fn new(lower: L, upper: U) -> Self {
@@ -181,49 +176,34 @@ where
             lower,
             upper,
             pending: Pending::Nothing,
-            passed: None,
         }
     }
 }
 
 /// An arrival through two layers: the lower layer's, then the upper
-/// layer's on the range the lower handed up, in the same call.
+/// layer's on the record the lower handed up, in the same call.
 ///
-/// When the upper layer hands the unit on up, the lower layer's range is
-/// kept in `passed`, so a refusal from further up reaches the upper layer
-/// with the octets it read.
+/// A refusal by the upper layer is the lower layer's to answer, on that record.
 #[inline(always)]
-pub fn arrive_through<L, U>(
+pub fn arrive_through<'a, L, U>(
     lower: &mut L,
     upper: &mut U,
-    passed: &mut Option<Range<L::Above>>,
     now: u64,
-    below: &L::Below,
-    octets: &[u8],
+    below: L::Below,
 ) -> Arrival<U::Above, L::Refusal>
 where
-    L: Layer,
-    U: Layer<Below = L::Above, Refusal = L::UpperRefusal>,
+    L: Takes<'a>,
+    U: Takes<'a, Below = L::Above, Refusal = L::UpperRefusal>,
 {
-    match lower.arrive(now, below, octets) {
-        Arrival::Up(range) => {
-            let start = range.start;
-            match upper.arrive(now, &range.said, &octets[start..range.end]) {
-                Arrival::Up(inner) => {
-                    *passed = Some(range);
-                    Arrival::Up(Range {
-                        start: start + inner.start,
-                        end: start + inner.end,
-                        said: inner.said,
-                    })
-                }
-                Arrival::Refused(why) => {
-                    lower.refused(now, below, octets, why);
-                    Arrival::Done
-                }
-                Arrival::Done => Arrival::Done,
+    match lower.arrive(now, below) {
+        Arrival::Up(handed) => match upper.arrive(now, handed) {
+            Arrival::Up(above) => Arrival::Up(above),
+            Arrival::Refused(why) => {
+                lower.refused(now, why);
+                Arrival::Done
             }
-        }
+            Arrival::Done => Arrival::Done,
+        },
         Arrival::Refused(why) => Arrival::Refused(why),
         Arrival::Done => Arrival::Done,
     }
@@ -360,42 +340,12 @@ pub fn wrap_through<L, U>(
 
 impl<L, U> Layer for Chain<L, U>
 where
-    L: Layer,
-    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+    L: for<'a> Takes<'a>,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request>,
 {
-    type Below = L::Below;
-    type Above = U::Above;
     type Request = U::Request;
     type Requested = L::Requested;
-    type Refusal = L::Refusal;
-    type UpperRefusal = U::UpperRefusal;
-
-    #[inline(always)]
-    fn arrive(
-        &mut self,
-        now: u64,
-        below: &L::Below,
-        octets: &[u8],
-    ) -> Arrival<U::Above, L::Refusal> {
-        arrive_through(
-            &mut self.lower,
-            &mut self.upper,
-            &mut self.passed,
-            now,
-            below,
-            octets,
-        )
-    }
-
-    /// A refusal from above the chain: the upper layer's to answer, for
-    /// the range of `octets` it read when it handed the unit on.
-    #[inline(always)]
-    fn refused(&mut self, now: u64, _below: &L::Below, octets: &[u8], why: U::UpperRefusal) {
-        if let Some(range) = &self.passed {
-            self.upper
-                .refused(now, &range.said, &octets[range.start..range.end], why);
-        }
-    }
 
     #[inline(always)]
     fn header(&self, request: &U::Request) -> Option<Header<L::Requested>> {
@@ -439,6 +389,30 @@ where
     }
 }
 
+impl<'a, L, U> Takes<'a> for Chain<L, U>
+where
+    L: for<'b> Takes<'b>,
+    U: for<'b> Takes<'b, Below = <L as Takes<'b>>::Above, Refusal = <L as Takes<'b>>::UpperRefusal>
+        + Layer<Requested = L::Request>,
+{
+    type Below = <L as Takes<'a>>::Below;
+    type Above = <U as Takes<'a>>::Above;
+    type Refusal = <L as Takes<'a>>::Refusal;
+    type UpperRefusal = <U as Takes<'a>>::UpperRefusal;
+
+    #[inline(always)]
+    fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
+        arrive_through(&mut self.lower, &mut self.upper, now, below)
+    }
+
+    /// A refusal from above the chain: the upper layer handed the record
+    /// up, and answers it.
+    #[inline(always)]
+    fn refused(&mut self, now: u64, why: Self::UpperRefusal) {
+        self.upper.refused(now, why);
+    }
+}
+
 /// The rows of a layer that keeps one row per endpoint (a transport's
 /// sockets), wherever the caller keeps them: a place that holds no row of
 /// this kind answers `None`.
@@ -463,12 +437,12 @@ impl<T, S: AsRef<[T]> + AsMut<[T]>> Rows<T> for S {
     }
 }
 
-/// Why a pair of upper layers refused a unit: no layer of the two takes
+/// Why a pair of upper layers refused a record: no layer of the two takes
 /// it, or the one it is for refused it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PairRefusal<R> {
-    /// Neither layer takes units like it.
-    Neither,
+pub enum PairRefusal<B, R> {
+    /// Neither layer takes records like `B`, which goes back down.
+    Neither(B),
     /// The layer it is for refused it.
     Refused(R),
 }
@@ -483,18 +457,17 @@ pub enum Turn {
 }
 
 /// Two upper layers over one lower layer, each named by a number; an
-/// arrival goes to the layer whose number is the protocol its item names
-/// ([`Routed`], core's demux rule), and their
-/// outputs go down in turn.
+/// arrival goes to the layer whose number is the protocol its record names
+/// ([`Routed`]), and their outputs go down in turn.
 ///
 /// The two must fit the same lower layer, and the type says so where the
-/// pair is written: both take what it hands up, ask the same of it, and
-/// refuse with the same answer.
+/// pair is written: both take what it hands up, refuse with the same
+/// answer, and ask the same of it.
 pub struct Pair<A, B>
 where
-    A: Layer,
-    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
-    A::Below: Routed,
+    A: for<'a> Takes<'a, Below: Routed>,
+    B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
+        + Layer<Requested = A::Requested>,
 {
     /// The first layer.
     pub first: A,
@@ -510,9 +483,9 @@ where
 
 impl<A, B> Pair<A, B>
 where
-    A: Layer,
-    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
-    A::Below: Routed,
+    A: for<'a> Takes<'a, Below: Routed>,
+    B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
+        + Layer<Requested = A::Requested>,
 {
     /// The two layers side by side, named `first_number` and
     /// `second_number`.
@@ -527,7 +500,7 @@ where
     }
 }
 
-/// A pair's request: the first layer's or the second's.
+/// One of a pair's two: the first layer's or the second's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Either<X, Y> {
     /// The first layer's.
@@ -538,72 +511,12 @@ pub enum Either<X, Y> {
 
 impl<A, B> Layer for Pair<A, B>
 where
-    A: Layer,
-    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
-    A::Below: Routed,
+    A: for<'a> Takes<'a, Below: Routed>,
+    B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
+        + Layer<Requested = A::Requested>,
 {
-    type Below = A::Below;
-    type Above = Either<A::Above, B::Above>;
     type Request = Either<A::Request, B::Request>;
     type Requested = A::Requested;
-    type Refusal = PairRefusal<A::Refusal>;
-    type UpperRefusal = Either<A::UpperRefusal, B::UpperRefusal>;
-
-    #[inline(always)]
-    fn arrive(
-        &mut self,
-        now: u64,
-        below: &A::Below,
-        octets: &[u8],
-    ) -> Arrival<Either<A::Above, B::Above>, PairRefusal<A::Refusal>> {
-        let number = below.protocol();
-        if number == self.first_number {
-            return match self.first.arrive(now, below, octets) {
-                Arrival::Up(range) => Arrival::Up(Range {
-                    start: range.start,
-                    end: range.end,
-                    said: Either::First(range.said),
-                }),
-                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
-                Arrival::Done => Arrival::Done,
-            };
-        }
-        if number == self.second_number {
-            return match self.second.arrive(now, below, octets) {
-                Arrival::Up(range) => Arrival::Up(Range {
-                    start: range.start,
-                    end: range.end,
-                    said: Either::Second(range.said),
-                }),
-                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
-                Arrival::Done => Arrival::Done,
-            };
-        }
-        Arrival::Refused(PairRefusal::Neither)
-    }
-
-    /// A refusal from above the pair: the layer `arrive` routed the unit to
-    /// answers it, by the same number. A refusal that names the other layer
-    /// refuses nothing that layer handed up, and is dropped.
-    #[inline(always)]
-    fn refused(&mut self, now: u64, below: &A::Below, octets: &[u8], why: Self::UpperRefusal) {
-        let number = below.protocol();
-        match why {
-            Either::First(w) => {
-                if number == self.first_number {
-                    self.first.refused(now, below, octets, w);
-                }
-            }
-            Either::Second(w) => {
-                if number == self.first_number {
-                    return;
-                }
-                if number == self.second_number {
-                    self.second.refused(now, below, octets, w);
-                }
-            }
-        }
-    }
 
     #[inline(always)]
     fn header(&self, request: &Self::Request) -> Option<Header<A::Requested>> {
@@ -620,7 +533,6 @@ where
             Either::Second(r) => self.second.want(now, r),
         }
     }
-
     #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<A::Requested>> {
         let first_go = matches!(self.turn, Turn::First);
@@ -669,5 +581,47 @@ where
         let a = self.first.wake();
         let b = self.second.wake();
         if a < b { a } else { b }
+    }
+}
+
+impl<'a, A, B> Takes<'a> for Pair<A, B>
+where
+    A: for<'b> Takes<'b, Below: Routed>,
+    B: for<'b> Takes<'b, Below = <A as Takes<'b>>::Below, Refusal = <A as Takes<'b>>::Refusal>
+        + Layer<Requested = A::Requested>,
+{
+    type Below = <A as Takes<'a>>::Below;
+    type Above = Either<<A as Takes<'a>>::Above, <B as Takes<'a>>::Above>;
+    type Refusal = PairRefusal<<A as Takes<'a>>::Below, <A as Takes<'a>>::Refusal>;
+    type UpperRefusal = Either<<A as Takes<'a>>::UpperRefusal, <B as Takes<'a>>::UpperRefusal>;
+
+    #[inline(always)]
+    fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
+        let number = below.protocol();
+        if number == self.first_number {
+            return match self.first.arrive(now, below) {
+                Arrival::Up(above) => Arrival::Up(Either::First(above)),
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
+        }
+        if number == self.second_number {
+            return match self.second.arrive(now, below) {
+                Arrival::Up(above) => Arrival::Up(Either::Second(above)),
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
+        }
+        Arrival::Refused(PairRefusal::Neither(below))
+    }
+
+    /// A refusal from above the pair: the layer that handed the record up
+    /// answers it.
+    #[inline(always)]
+    fn refused(&mut self, now: u64, why: Self::UpperRefusal) {
+        match why {
+            Either::First(w) => self.first.refused(now, w),
+            Either::Second(w) => self.second.refused(now, w),
+        }
     }
 }
