@@ -398,8 +398,7 @@ impl<'a> Socket<'a> {
         let Some(ends) = ends_of(source, local.port, remote) else {
             return Err(ConnectError::Unaddressable);
         };
-        let iss = cx.next_iss();
-        match self.conn.open_active(ends, iss, cx.now_ms()) {
+        match self.conn.open_active(ends, cx.now_ms()) {
             Ok(()) => Ok(()),
             Err(_) => Err(ConnectError::InvalidState),
         }

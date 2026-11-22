@@ -167,8 +167,22 @@ pub struct Context {
     now: Instant,
     addrs: IpAddrs,
     routes: Routes,
-    /// The state of the initial sequence numbers of active opens.
-    iss: u64,
+    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
+    /// interface's seed.
+    tcp_key: [u8; 32],
+}
+
+/// The secret key of TCP's ISNs from the interface's seed: its eight
+/// octets, little-endian, then zeros.
+const fn key_of_seed(seed: u64) -> [u8; 32] {
+    let mut key = [0; 32];
+    let octets = seed.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        key[at] = octets[at];
+        at += 1;
+    }
+    key
 }
 
 impl Context {
@@ -215,20 +229,6 @@ impl Context {
             .find(|c| c.contains_addr(destination))
             .or_else(|| self.addrs.iter().find(same))
             .map(IpCidr::address)
-    }
-
-    /// The initial sequence number of an active open now (RFC 9293
-    /// section 3.4.1): the 4-microsecond clock, offset by a value drawn
-    /// from the interface's seed.
-    pub(crate) const fn next_iss(&mut self) -> u32 {
-        // xorshift64*: a new offset for each open.
-        let mut x = self.iss;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.iss = x;
-        let offset = (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32;
-        offset.wrapping_add((self.now_ms() as u32).wrapping_mul(250))
     }
 }
 
@@ -283,7 +283,7 @@ impl Interface {
                 now,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
-                iss: config.random_seed | 1,
+                tcp_key: key_of_seed(config.random_seed),
             },
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
@@ -422,7 +422,7 @@ impl Interface {
         upper.second.source4 = v4;
         upper.second.source6 = v6;
         if !sockets.seeded {
-            upper.first.iss = self.inner.next_iss();
+            upper.first.key = self.inner.tcp_key;
             sockets.seeded = true;
         }
         let mut changed = false;
@@ -592,7 +592,7 @@ impl<'a> SocketSet<'a> {
         Self {
             places: Vec::new(),
             transports: Pair::new(
-                Tcp::new(TcpRows(Vec::new()), 0),
+                Tcp::new(TcpRows(Vec::new()), [0; 32]),
                 fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
                 fictionet_layer_udp::PROTOCOL,

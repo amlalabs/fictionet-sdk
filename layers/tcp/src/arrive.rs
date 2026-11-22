@@ -228,15 +228,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the echoed timestamp when one came) and the retransmission timer
     /// stopped while nothing else is outstanding.
     fn syn_acked(&mut self, seg: &Seg) {
-        if let Some((_, echo)) = seg.stamps {
-            self.sample(echo);
-        }
+        self.sample_from(seg);
         self.rtt = Estimator::begin_data(self.rtt);
         if self.send.una >= self.send.next {
             self.set_retransmit(FAR);
         } else {
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
+        }
+    }
+
+    /// The RTT sample of a segment's echoed timestamp, when Timestamps were
+    /// agreed: without them the option is ignored (RFC 7323 section 3.2).
+    fn sample_from(&mut self, seg: &Seg) {
+        let on = matches!(self.agreed.stamps, Stamps::On);
+        if let Some((_, echo)) = seg.stamps
+            && on
+        {
+            self.sample(echo);
         }
     }
 
@@ -480,9 +489,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send.max < ack {
             self.send.max = ack;
         }
-        if let Some((_, echo)) = seg.stamps {
-            self.sample(echo);
-        }
+        self.sample_from(seg);
         let next = self.send.next;
         self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         if ack >= self.send.max {
