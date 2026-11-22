@@ -22,7 +22,7 @@ namespace fictionet_interface_frames
 /-- [fictionet_interface_frames::Wire]
     Source: 'interfaces/frames/src/lib.rs'
     Visibility: public -/
-@[reducible]
-def Wire := Unit
+structure Wire (B : Type _) where
+  bytes : B
 
 end fictionet_interface_frames
