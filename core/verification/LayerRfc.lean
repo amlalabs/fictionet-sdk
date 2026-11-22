@@ -54,8 +54,9 @@ timed at the call (`Rfc.At (r.clock l now)`).
   up), `Up` (a range inside the octets goes up, and that range's octets are
   what is handed up) or `Refused` (a refusal goes down). Right after an
   `Up`, `refused` with the same arguments, for any refusal of the upper
-  layer, returns and takes that refusal as an input from above (this is the
-  only place `arrive_through` calls it).
+  layer, returns and takes that refusal as an input from above (this is
+  where the joins call it: `arrive_through` right after the upper layer's
+  refusal, `Chain::refused` for the octets its upper layer handed on).
 * `header` changes nothing. When it answers `some hd`, `wrap` on a buffer of
   at least `hd.len` octets returns a buffer as long, whose octets past
   `hd.len` (the unit the upper layer wrote) are left as they were, and its
@@ -104,7 +105,11 @@ exist (`nothing_fails`): its `header` answers `none` with no work pending.
 With any other wake it meets only an RFC spec under which every input can
 be dropped, with nothing owed from the next moment on
 (`nothing_only_drops`); an RFC spec that requires an answer to some input
-by the time it arrives is met by no such layer.
+by the time it arrives is met by no such layer. A layer at the top of a
+stack (a transport) takes no unit from above through calls: its request is
+core's `layer.NoUnit`, which has no value, so the `header` clause asks
+nothing of it and `nothing_only_drops` is what rules out a top layer that
+does nothing.
 
 **Outside the trait.** A layer's own API (sockets on a transport) changes
 its state in calls that are not the trait's; this form says nothing about
