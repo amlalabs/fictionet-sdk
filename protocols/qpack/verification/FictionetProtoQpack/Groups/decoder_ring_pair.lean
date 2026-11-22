@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoHpack.Groups.table_Table_len
 public import FictionetProtoHpack.Groups.table_Table_row
 public import FictionetProtoHpack.Groups.table_Table_value_start
@@ -27,20 +28,34 @@ namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::ring_pair]:
     Source: 'protocols/qpack/src/decoder.rs' -/
 def decoder.ring_pair
-  (table : fictionet_proto_hpack.table.Table) (newer : Std.U64) :
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  fictionet_proto_hpack.table.Row)) (coreconvertAsMutRSliceRowInst :
+  core.convert.AsMut R (Slice fictionet_proto_hpack.table.Row))
+  (table : fictionet_proto_hpack.table.Table O R) (newer : Std.U64) :
   Result (Option decoder.Pair)
   := do
-  let i ← fictionet_proto_hpack.table.Table.len table
+  let i ←
+    fictionet_proto_hpack.table.Table.len coreconvertAsRefOSliceU8Inst
+      coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+      coreconvertAsMutRSliceRowInst table
   let i1 ← lift (UScalar.cast .U64 i)
   if newer >= i1
   then ok none
   else
     let i2 ← lift (UScalar.cast .Usize newer)
-    let o ← fictionet_proto_hpack.table.Table.row table i2
+    let o ←
+      fictionet_proto_hpack.table.Table.row coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst table i2
     match o with
     | none => ok none
     | some row =>
-      let i3 ← fictionet_proto_hpack.table.Table.value_start table row
+      let i3 ←
+        fictionet_proto_hpack.table.Table.value_start
+          coreconvertAsRefOSliceU8Inst coreconvertAsMutOSliceU8Inst
+          coreconvertAsRefRSliceRowInst coreconvertAsMutRSliceRowInst table row
       ok (some
         {
           «name» := (decoder.Piece.Ring row.start row.name),

@@ -21,11 +21,17 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
-def PieceHolds (wire : List U8) (t : fictionet_proto_hpack.table.Table) :
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
+def PieceHolds (wire : List U8) (t : fictionet_proto_hpack.table.Table O R) :
     decoder.Piece → List UInt8 → Prop
   | .Fixed start length, s => start.val + length.val ≤ 2026 ∧ fixedOctets start.val length.val = s
-  | .Ring start length, s => start.val < t.octets.length ∧ length.val ≤ t.octets.length ∧
-      octs (HpackRefines.Ring.read t.octets.val start.val length.val) = s
+  | .Ring start length, s => start.val < (so.view t.octets).length ∧ length.val ≤ (so.view t.octets).length ∧
+      octs (HpackRefines.Ring.read (so.view t.octets).val start.val length.val) = s
   | .Wire text, s => TextHolds wire text s
 
 theorem fixedOctets_length {start length : Nat} (h : start + length ≤ 2026) :
@@ -34,7 +40,7 @@ theorem fixedOctets_length {start length : Nat} (h : start + length ≤ 2026) :
   simp [fixedOctets, octs]
   omega
 
-theorem piece_length_spec {wire : List U8} {t : fictionet_proto_hpack.table.Table}
+theorem piece_length_spec {wire : List U8} {t : fictionet_proto_hpack.table.Table O R}
     {piece : decoder.Piece} {s : List UInt8} (h : PieceHolds wire t piece s) :
     ∃ n, decoder.piece_length piece = ok n ∧ n.val = s.length := by
   cases piece with
@@ -53,10 +59,10 @@ theorem dataOf_length {block : List U8} {start stop : Nat} (_h1 : start ≤ stop
   simp [dataOf, octs]; omega
 
 /-- `fill` writes a piece's octets. -/
-theorem fill_spec (piece : decoder.Piece) (wire : Slice U8) (t : fictionet_proto_hpack.table.Table)
+theorem fill_spec (piece : decoder.Piece) (wire : Slice U8) (t : fictionet_proto_hpack.table.Table O R)
     («to» : Slice U8) (s : List UInt8) (h : PieceHolds wire.val t piece s)
     (hl : «to».length = s.length) :
-    ∃ to', decoder.fill piece wire t «to» = ok to' ∧ octs to'.val = s := by
+    ∃ to', decoder.fill so.r so.m sr.r sr.m piece wire t «to» = ok to' ∧ octs to'.val = s := by
   unfold decoder.fill
   cases piece with
   | Fixed start length =>
