@@ -94,6 +94,22 @@ open fictionet_proto_tcp TcpSegmentCheck
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
   (pin := 11549394716744568948)
 
+#rfc_acceptance TcpSegmentRfc.begin_seal_rfc
+  (witness := ⟨v4, bare, sl [], sl (List.replicate 20 0#u8), sl [], [],
+    by simp [sl, TcpProtoSpec.WireRoundTrip.optionBytes], by simp, trivial⟩)
+  (mutant segment.begin := fun _ _ _ header _ => ok (none, header))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hv⟩ := h v4 bare (sl []) (sl (List.replicate 20 0#u8)) (sl []) []
+      (by simp [sl, TcpProtoSpec.WireRoundTrip.optionBytes]) (by simp)
+    rw [Result.ok.injEq] at hr
+    subst hr
+    revert hv
+    simp [bare, noOptions, v4, sl, TcpProtoSpec.WireRoundTrip.OptionsEncodable,
+      TcpProtoSpec.WireRoundTrip.optionAreaOf, TcpProtoSpec.WireRoundTrip.optionBytes,
+      TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
+  (pin := 7375679993754214486)
+
 #rfc_coverage (spec := TcpProtoSpec, TcpProtoSpec.WireRoundTrip)
   TcpProtoSpec.decode => TcpSegmentRfc.decode_rfc
   TcpProtoSpec.parseHeader => TcpSegmentRfc.decode_rfc
@@ -124,9 +140,11 @@ open fictionet_proto_tcp TcpSegmentCheck
   TcpProtoSpec.Encodes => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.Encodes => TcpSegmentRfc.encode_rfc
   TcpProtoSpec.Encodes => TcpSegmentRfc.write_rfc
+  TcpProtoSpec.Encodes => TcpSegmentRfc.begin_seal_rfc
   TcpProtoSpec.WireRoundTrip.encode => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.WireRoundTrip.encode => TcpSegmentRfc.encode_rfc
   TcpProtoSpec.WireRoundTrip.encode => TcpSegmentRfc.write_rfc
+  TcpProtoSpec.WireRoundTrip.encode => TcpSegmentRfc.begin_seal_rfc
   TcpProtoSpec.WireRoundTrip.sent => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.WireRoundTrip.frame => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.WireRoundTrip.raw => TcpSegmentRfc.encode_with_rfc

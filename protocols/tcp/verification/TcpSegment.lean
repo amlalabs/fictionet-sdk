@@ -18,6 +18,9 @@ and writer, each stated in the terms of the TCP spec (`rfc/tcp`,
   `WireRoundTrip.encode` of the segment given, a correct encoding of it
   (`Encodes`), and the encoder refuses only a segment whose options or
   length the spec cannot send.
+* `begin_seal_rfc`: the header `begin` writes, its checksum taken over the
+  payload by `run` and written by `seal`, is the same encoding in front of
+  the payload.
 
 `Acceptance.lean` checks them. -/
 
@@ -578,5 +581,123 @@ theorem write_rfc (net : segment.Network) (o : segment.Outgoing) (extra : Slice 
           else []) ++ xs
         data := ⟪octets.val.drop length.val⟫ } := by
   exact write_seg net o extra length octets xs hx hxs
+
+theorem begin_seal_seg (net : segment.Network) (o : segment.Outgoing) (extra header payload : Slice U8)
+    (xs : List TcpProtoSpec.TcpOption) (hx : tb extra.val = TcpProtoSpec.WireRoundTrip.optionBytes xs)
+    (hxs : ∀ x ∈ xs, TcpProtoSpec.WireRoundTrip.OptionEncodable x) :
+    ∃ r, segment.begin net o extra header (Slice.len payload) = ok r ∧
+      (fun (s : TcpProtoSpec.Segment) => match r.1 with
+        | some sum =>
+            ∃ t, checksum.Internet.Insts.Fictionet_codecParseBytewise.run sum payload = ok t ∧
+            ∃ sealed, segment.seal r.2 t.2 = ok sealed ∧
+            tb (sealed.val ++ payload.val) = TcpProtoSpec.WireRoundTrip.encode (netOf net) s ∧
+            TcpProtoSpec.Encodes (netOf net) (TcpProtoSpec.WireRoundTrip.sent (netOf net) s)
+              (tb (sealed.val ++ payload.val))
+        | none =>
+            r.2 = header ∧
+            ¬ (o.options.sack_len.val ≤ 4 ∧ TcpProtoSpec.WireRoundTrip.OptionsEncodable s.options ∧
+              header.length = TcpProtoSpec.fixedHeaderLen + (TcpProtoSpec.WireRoundTrip.optionAreaOf s.options).length ∧
+              TcpProtoSpec.fixedHeaderLen + (TcpProtoSpec.WireRoundTrip.optionAreaOf s.options).length +
+                s.data.length ≤ TcpProtoSpec.maxSegmentLen (netOf net)))
+      (segOf o xs payload.val) := by
+  obtain ⟨r, hr, hp⟩ := ok_of_spec (begin_spec net o extra header (Slice.len payload))
+  refine ⟨r, hr, ?_⟩
+  have hxl : extra.val.length = extra.length := rfl
+  have hpl : payload.val.length = payload.length := rfl
+  have hhv : header.val.length = header.length := rfl
+  dsimp only
+  obtain ⟨b, h2⟩ := r
+  cases b with
+  | none =>
+    obtain ⟨he, hn⟩ := hp
+    refine ⟨he, ?_⟩
+    rintro ⟨hs, ⟨-, h40⟩, hlen, hfit⟩
+    apply hn
+    have hal := area_length o xs extra.val hx hs
+    simp only [segOf, tb_length, TcpProtoSpec.fixedHeaderLen] at h40 hlen hfit
+    rw [hal] at h40 hlen hfit
+    simp only [HlOut, Slice.len_val]
+    refine ⟨hs, by omega, by omega, by omega⟩
+  | some sum =>
+    obtain ⟨hh, h2v, hsum⟩ := hp
+    obtain ⟨⟨n, t⟩, hrun, -, ht⟩ := ok_of_spec (run_spec sum payload)
+    simp only at ht
+    have hh3 := holds_foldl payload.val _ _ hsum
+    rw [← ht] at hh3
+    obtain ⟨c, hcv, hc⟩ := ok_of_spec (value_holds _ _ hh3)
+    have hhl := hh
+    simp only [HlOut, Slice.len_val] at hhl
+    obtain ⟨hs, hL, hlen, hmax⟩ := hhl
+    have h2l : h2.length = header.length := by
+      show h2.val.length = header.val.length
+      rw [h2v]; simp [hdrR]; omega
+    obtain ⟨sealed, hseal, hsv⟩ := ok_of_spec (put16_spec h2 16#usize c (by rw [h2l]; simp; omega))
+    refine ⟨(n, t), hrun, sealed, ?_, ?_⟩
+    · unfold segment.seal; rw [hcv, bind_ok]; exact hseal
+    have henc : tb (sealed.val ++ payload.val) =
+        TcpProtoSpec.WireRoundTrip.encode (netOf net) (segOf o xs payload.val) := by
+      have h16 : (16#usize : Usize).val = 16 := rfl
+      have hpv : payload.len.val = payload.val.length := by simp
+      rw [hsv, hc, h2v, h16, hpv]
+      unfold hdrR
+      rw [hxl]
+      exact encode_eq net o xs extra.val payload.val hx hs (by rw [hxl]; omega) header.length
+        (by rw [hxl]; omega)
+    refine ⟨henc, ?_⟩
+    rw [henc]
+    have hal := area_length o xs extra.val hx hs
+    apply TcpProtoSpec.WireRoundTrip.encode_encodes
+    · refine ⟨?_, ?_⟩
+      · intro x hxm
+        simp only [segOf, List.mem_append] at hxm
+        rcases hxm with hxm | hxm
+        · exact optsOf_encodable _ hs x hxm
+        · exact hxs x hxm
+      · simp only [segOf]; rw [hal]; omega
+    · simp only [segOf, tb_length]; rw [hal]; omega
+
+theorem begin_seal_rfc (net : segment.Network) (o : segment.Outgoing) (extra header payload : Slice U8)
+    (xs : List TcpProtoSpec.TcpOption) (hx : ⟪extra.val⟫ = TcpProtoSpec.WireRoundTrip.optionBytes xs)
+    (hxs : ∀ x ∈ xs, TcpProtoSpec.WireRoundTrip.OptionEncodable x) :
+    ∃ r, segment.begin net o extra header (Slice.len payload) = ok r ∧
+      (fun (s : TcpProtoSpec.Segment) => match r.1 with
+        | some sum =>
+            ∃ t, checksum.Internet.Insts.Fictionet_codecParseBytewise.run sum payload = ok t ∧
+            ∃ sealed, segment.seal r.2 t.2 = ok sealed ∧
+            ⟪sealed.val ++ payload.val⟫ = TcpProtoSpec.WireRoundTrip.encode net⟦net⟧ s ∧
+            TcpProtoSpec.Encodes net⟦net⟧ (TcpProtoSpec.WireRoundTrip.sent net⟦net⟧ s) ⟪sealed.val ++ payload.val⟫
+        | none =>
+            r.2 = header ∧
+            ¬ (o.options.sack_len.val ≤ 4 ∧ TcpProtoSpec.WireRoundTrip.OptionsEncodable s.options ∧
+              header.length = TcpProtoSpec.fixedHeaderLen + (TcpProtoSpec.WireRoundTrip.optionAreaOf s.options).length ∧
+              TcpProtoSpec.fixedHeaderLen + (TcpProtoSpec.WireRoundTrip.optionAreaOf s.options).length +
+                s.data.length ≤ TcpProtoSpec.maxSegmentLen net⟦net⟧))
+      { header :=
+          { srcPort := UInt16.ofNat o.source_port.val
+            dstPort := UInt16.ofNat o.destination_port.val
+            seq := UInt32.ofNat o.sequence.val
+            ack := UInt32.ofNat o.acknowledgment.val
+            dataOffset := 0
+            reserved := 0
+            flags := TcpProtoSpec.Flags.ofNat o.flags.val
+            window := UInt16.ofNat o.window.val
+            checksum := 0
+            urgent := UInt16.ofNat o.urgent.val }
+        options :=
+          (match o.options.mss with
+            | some m => [TcpProtoSpec.TcpOption.mss (UInt16.ofNat m.val)] | none => []) ++
+          (match o.options.window_scale with
+            | some c => [TcpProtoSpec.TcpOption.windowScale (UInt8.ofNat c.val)] | none => []) ++
+          (match o.options.timestamps with
+            | some t => [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat t.value.val) (UInt32.ofNat t.echo.val)]
+            | none => []) ++
+          (match o.options.sack_permitted with
+            | .Yes => [TcpProtoSpec.TcpOption.sackPermitted] | .No => []) ++
+          (if 0 < o.options.sack_len.val then
+            [TcpProtoSpec.TcpOption.sack ((o.options.sack.val.take o.options.sack_len.val).map (fun b =>
+              ({ left := UInt32.ofNat b.left.val, right := UInt32.ofNat b.right.val } : TcpProtoSpec.SackBlock)))]
+          else []) ++ xs
+        data := ⟪payload.val⟫ } := by
+  exact begin_seal_seg net o extra header payload xs hx hxs
 
 end TcpSegmentRfc
