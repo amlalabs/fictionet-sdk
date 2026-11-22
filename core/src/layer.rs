@@ -156,6 +156,7 @@ pub enum Arrival<A, R> {
 
 /// A length, and what goes with it to the layer below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct Header<R> {
     /// The octets: a header's, or a whole output's.
     pub len: usize,
@@ -172,6 +173,7 @@ pub struct Header<R> {
 
 /// Which output a chain prepared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub enum Pending<R> {
     /// None.
     Nothing,

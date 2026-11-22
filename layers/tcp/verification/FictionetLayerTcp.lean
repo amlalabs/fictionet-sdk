@@ -181,6 +181,8 @@ public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match
+public import FictionetLayerTcp.Groups.bound_to_peer
+public import FictionetLayerTcp.Groups.Tcp_connection_loop
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout

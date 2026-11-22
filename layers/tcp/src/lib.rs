@@ -389,6 +389,44 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Like [`find`](Self::find), comparing against the incoming `network`
+    /// (peer as source) and ports in place without copying `Network` into
+    /// `Ends` on the hot path.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
+    )]
+    #[inline(always)]
+    fn find_for(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let count = self.rows.count();
+        let mut listener = count;
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                match matches_peer(row, network, source_port, destination_port) {
+                    Match::Connection => return Some(at),
+                    Match::Listener => {
+                        if listener == count {
+                            listener = at;
+                        }
+                    }
+                    Match::No => {}
+                }
+            }
+            at += 1;
+        }
+        if listener < count {
+            Some(listener)
+        } else {
+            None
+        }
+    }
+
     /// The row holding the connection with `ends`, synchronizing or
     /// synchronized; a listener does not count.
     #[must_use]
@@ -488,12 +526,10 @@ impl<M: Memory> Tcp<M> {
             return Arrived::Dropped;
         };
         let seg = seg_of(&decoded, bytes.len());
-        let ends = ends_of(
-            network,
-            decoded.fields.source_port,
-            decoded.fields.destination_port,
-        );
-        let Some(at) = self.find(&ends) else {
+        let source_port = decoded.fields.source_port;
+        let destination_port = decoded.fields.destination_port;
+        let Some(at) = self.find_for(network, source_port, destination_port) else {
+            let ends = ends_of(network, source_port, destination_port);
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
@@ -504,12 +540,15 @@ impl<M: Memory> Tcp<M> {
                 decoded.options.window_scale,
                 seg,
                 bytes,
-                ends,
+                network,
+                source_port,
+                destination_port,
                 now,
             ),
             None => Reply::None,
         };
         if !matches!(reply, Reply::None) {
+            let ends = ends_of(network, source_port, destination_port);
             self.owe(ends, reply);
         }
         Arrived::Row(at)
@@ -738,6 +777,76 @@ enum Match {
     No,
 }
 
+/// How `row` stands to an arriving segment over `network` (peer as source)
+/// with `source_port` and `destination_port`.
+#[inline]
+const fn matches_peer<B>(
+    row: &Conn<B>,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+) -> Match {
+    let state = row.state;
+    if matches!(state, State::Listen) {
+        if (row.ends.local_port == destination_port) & bound_to_peer(row.bound, network) {
+            return Match::Listener;
+        }
+        return Match::No;
+    }
+    if matches!(state, State::Closed) {
+        return Match::No;
+    }
+    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+        return Match::No;
+    }
+    match (row.ends.network, *network) {
+        (
+            Network::V4 {
+                source: local,
+                destination: remote,
+            },
+            Network::V4 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        (
+            Network::V6 {
+                source: local,
+                destination: remote,
+            },
+            Network::V6 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        _ => Match::No,
+    }
+}
+
+/// Whether a listener bound to `bound` takes an arriving segment whose peer
+/// network (peer as source, local as destination) is `network`.
+const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
+    match (bound, network) {
+        (Bound::Any, _) => true,
+        (Bound::V4(a), Network::V4 { destination, .. }) => a == *destination,
+        (Bound::V6(a), Network::V6 { destination, .. }) => a == *destination,
+        _ => false,
+    }
+}
+
 /// How `row` stands to a segment with `ends`.
 const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     let state = row.state;
@@ -808,7 +917,8 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// The segment for `row`, by its state.
 #[allow(
     clippy::inline_always,
-    reason = "inlining into Tcp::take lets DSE eliminate the 88-byte Decoded stack copy"
+    clippy::too_many_arguments,
+    reason = "inlining into Tcp::take lets DSE eliminate Decoded and avoids constructing Ends on established segments"
 )]
 #[inline(always)]
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
@@ -817,7 +927,9 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     window_scale: Option<u8>,
     seg: Seg,
     bytes: &[u8],
-    ends: Ends,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
     now: u64,
 ) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
@@ -830,7 +942,10 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     }
     row.heard(now);
     match row.state {
-        State::Listen => listen(row, mss, window_scale, seg, ends, now),
+        State::Listen => {
+            let ends = ends_of(network, source_port, destination_port);
+            listen(row, mss, window_scale, seg, ends, now)
+        }
         State::SynSent => {
             let shift = row.agreed.receive_shift;
             row.arrive_syn_sent(mss, window_scale, seg, shift)

@@ -269,6 +269,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The RTT sample of a segment's echoed timestamp, when Timestamps were
     /// agreed: without them the option is ignored (RFC 7323 section 3.2).
+    #[inline]
     fn sample_from(&mut self, seg: &Seg) {
         let on = matches!(self.agreed.stamps, Stamps::On);
         if let Some((_, echo)) = seg.stamps
@@ -751,6 +752,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Text was taken in order: an ACK is owed now with no delay set or
     /// for the second segment since the last one, else after the delay
     /// (RFC 9293 section 3.8.6.3).
+    #[inline]
     const fn text_taken(&mut self) {
         self.recv.unacknowledged = self.recv.unacknowledged.saturating_add(1);
         if (self.ack_delay_ms == 0) | (self.recv.unacknowledged >= 2) {

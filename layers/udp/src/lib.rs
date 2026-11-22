@@ -103,6 +103,7 @@ pub struct Reported {
 
 /// What a queue entry holds.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub enum Entry {
     /// A datagram to send.
     Outbound,
@@ -124,6 +125,7 @@ pub enum Entry {
 
 /// One entry in a queue: the other end, and where its octets lie.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub struct Meta {
     /// This host's address: the destination in the IP header of a
     /// received datagram, the source of one to send (unspecified, all
@@ -213,6 +215,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Where data of `len` octets can go, in one run, or `None` when the
     /// queue has no room for it.
+    #[inline]
     #[must_use]
     pub fn place(&self, len: usize) -> Option<usize> {
         let capacity = self.payload.as_ref().len();
@@ -239,6 +242,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Appends a datagram whose data is `data`. Answers whether there was
     /// room.
+    #[inline]
     pub fn push(&mut self, local: Address, remote: Address, port: u16, data: &[u8]) -> bool {
         let Some(at) = self.reserve(local, remote, port, data.len()) else {
             return false;
@@ -249,6 +253,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Appends a datagram of `len` octets whose data is written in place
     /// after: answers where it lies, or `None` when there is no room.
+    #[inline]
     pub fn reserve(
         &mut self,
         local: Address,
@@ -316,6 +321,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// Appends the entry `m` (its `offset` and `len` set here) whose run is
     /// the octets of the four parts, one after another. Answers
     /// whether there was room.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Udp::take eliminates the 112-byte Meta stack copy STLF stall and folds empty slices"
+    )]
+    #[inline(always)]
     pub fn push_parts(
         &mut self,
         m: Meta,
@@ -355,6 +365,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Copies `part` to `at` in the octets, where `place` found room for
     /// it; answers where the next part goes.
+    #[inline]
     fn put(&mut self, at: usize, part: &[u8]) -> usize {
         if part.is_empty() {
             return at;
@@ -399,6 +410,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// Drops the first datagram.
+    #[inline]
     pub fn pop(&mut self) {
         if self.len == 0 {
             return;
