@@ -319,6 +319,9 @@ pub struct Conn<B> {
     pub probe_answered: bool,
     /// Whether keep-alives or the user timeout are on.
     pub idle: Idle,
+    /// The first unacknowledged segment is owed again now: fast
+    /// retransmit (RFC 5681 section 3.2, step 3).
+    pub resend: crate::congestion::Resend,
     /// When the next keep-alive is due.
     pub keep_alive_at: u64,
     /// When the user timeout expires.
@@ -406,6 +409,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             outstanding_since: 0,
             probe_answered: false,
             idle: Idle::Off,
+            resend: crate::congestion::Resend::No,
             keep_alive_at: FAR,
             user_timeout_at: FAR,
         }

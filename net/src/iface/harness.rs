@@ -223,6 +223,25 @@ impl TestSocket {
         let _ = self.set.transports.first.take(&inbound(), &octets, now);
     }
 
+    /// When the TCP layer next has work (smoltcp's `poll_at`): 0 for now,
+    /// `u64::MAX` for never.
+    pub fn wake(&self) -> u64 {
+        self.set.transports.first.earliest()
+    }
+
+    /// Whether a row takes a segment from `source` to `destination`.
+    pub fn accepts_between(&self, repr: &Repr, source: Ipv4Address, destination: Ipv4Address) -> bool {
+        let ends = fictionet_layer_tcp::Ends {
+            network: Network::V4 {
+                source: destination.to_bits(),
+                destination: source.to_bits(),
+            },
+            local_port: repr.dst_port,
+            remote_port: repr.src_port,
+        };
+        self.set.transports.first.find(&ends).is_some()
+    }
+
     /// Whether a row of the layer takes `repr` (smoltcp's `accepts`).
     pub fn accepts(&self, repr: &Repr) -> bool {
         let ends = fictionet_layer_tcp::Ends {

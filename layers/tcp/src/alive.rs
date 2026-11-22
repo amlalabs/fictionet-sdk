@@ -137,7 +137,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The planned segment `plan` is going at `now`, with keep-alives or
     /// the user timeout on: before the row's variables move.
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
-        if plan.seq < self.send.next {
+        let keep_alive = (plan.seq < self.send.next)
+            & (plan.text == 0)
+            & (plan.flags & crate::arrive::FIN == 0);
+        if keep_alive {
             // A keep-alive (SND.NXT-1).
             self.keep_alive_owed = false;
             self.probes_unanswered = self.probes_unanswered.saturating_add(1);
@@ -170,7 +173,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return false;
         }
         if reached(self.user_timeout_at, now) {
-            if (self.send.window == 0) & self.probe_answered {
+            let synchronized = !matches!(self.state, State::SynSent | State::SynReceived);
+            if (self.send.window == 0) & self.probe_answered & synchronized {
                 self.outstanding_since = now;
             } else {
                 self.close_row();
