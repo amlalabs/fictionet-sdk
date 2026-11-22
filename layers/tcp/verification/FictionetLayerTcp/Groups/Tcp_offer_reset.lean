@@ -115,41 +115,6 @@ def Tcp.offer
     else let t := row_mut_back (some row1)
          ok (none, { self with rows := t })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_before]: loop 0:
-    Source: 'layers/tcp/src/lib.rs' -/
-@[rust_loop]
-def Tcp.choose_before_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (first : Std.Usize) (now : Std.U64) («at» : Std.Usize) :
-  Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
-  := do
-  if «at» < first
-  then
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      Tcp.choose_before_loop memoryMemoryInst self1 first now at1
-    | some _ => ok (o, self1)
-  else ok (none, { self with prepared := Prepared.Nothing })
-partial_fixpoint
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_before]:
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Tcp.choose_before
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (first : Std.Usize) (now : Std.U64) :
-  Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
-  := do
-  Tcp.choose_before_loop memoryMemoryInst self first now 0#usize
-
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
@@ -158,23 +123,22 @@ def Tcp.choose_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
   Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) (first : Std.Usize) («at» : Std.Usize)
-  :
+  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
   Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
     Clause0_Buffer Clause0_Rows Clause0_Owed))
   := do
-  if «at» < count
+  if seen < count
   then
     let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
     match o with
     | none =>
+      let seen1 ← seen + 1#usize
       let at1 ← «at» + 1#usize
-      Tcp.choose_loop memoryMemoryInst self1 now count first at1
+      if at1 = count
+      then Tcp.choose_loop memoryMemoryInst self1 now count 0#usize seen1
+      else Tcp.choose_loop memoryMemoryInst self1 now count at1 seen1
     | some _ => ok (o, self1)
-  else
-    if first > 0#usize
-    then Tcp.choose_before memoryMemoryInst self first now
-    else ok (none, { self with prepared := Prepared.Nothing })
+  else ok (none, { self with prepared := Prepared.Nothing })
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose]:
@@ -198,9 +162,9 @@ def Tcp.choose
   else
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-    let first ← if self.turn < count
-                  then ok self.turn
-                  else ok 0#usize
-    Tcp.choose_loop memoryMemoryInst self now count first first
+    let «at» ← if self.turn < count
+                   then ok self.turn
+                   else ok 0#usize
+    Tcp.choose_loop memoryMemoryInst self now count «at» 0#usize
 
 end fictionet_layer_tcp

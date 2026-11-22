@@ -16,13 +16,11 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceRe
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
-public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
-public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.ndwire_View
-public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
+public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_Read
+public import FictionetLayerLink.Groups.ndwire_Envelope
+public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

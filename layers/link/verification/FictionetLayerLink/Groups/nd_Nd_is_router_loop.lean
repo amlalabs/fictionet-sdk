@@ -3,19 +3,18 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.ndwire_Envelope
+public import FictionetLayerLink.Groups.ndwire_read_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
+public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_IsRouter
-public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Neighbour
-public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.ndwire_read_loop
-public import FictionetLayerLink.Groups.nd_Nd_owned
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
+public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
@@ -221,47 +220,6 @@ def discovery.Link.solicited
           ok self2
       else ok self
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::neighbor_discovery]:
-    Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.neighbor_discovery
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (p : Slice Std.U8) (envelope : ndwire.Envelope) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
-  := do
-  let self1 ←
-    if now >= self.due
-    then discovery.Link.timers memoryMemoryInst self now
-    else ok self
-  let b ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
-  if b
-  then
-    let s ← nd.Nd.owned memoryMemoryInst self1.nd
-    let o ← ndwire.read p envelope s
-    match o with
-    | none => ok self1
-    | some read =>
-      match read.header with
-      | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self1
-      | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-        discovery.Link.router_advertised memoryMemoryInst self1 now envelope
-          read
-      | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
-        discovery.Link.solicited memoryMemoryInst self1 now envelope target
-          read.slla
-      | fictionet_proto_link.ndp.Header.NeighborAdvertisement router solicited
-        overrides target =>
-        discovery.Link.advertised memoryMemoryInst self1 now target (router,
-          solicited, overrides) read.tlla
-      | fictionet_proto_link.ndp.Header.Redirect _ _ => ok self1
-  else ok self1
-
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::discovery]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
@@ -282,7 +240,37 @@ def discovery.Link.discovery
   | none => ok (false, self)
   | some envelope =>
     let self1 ←
-      discovery.Link.neighbor_discovery memoryMemoryInst self now p envelope
-    ok (true, self1)
+      if now >= self.due
+      then discovery.Link.timers memoryMemoryInst self now
+      else ok self
+    let b ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
+    if b
+    then
+      let s ← nd.Nd.owned memoryMemoryInst self1.nd
+      let o1 ← ndwire.read p envelope s
+      match o1 with
+      | none => ok (true, self1)
+      | some read =>
+        match read.header with
+        | fictionet_proto_link.ndp.Header.RouterSolicitation =>
+          ok (true, self1)
+        | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
+          let self2 ←
+            discovery.Link.router_advertised memoryMemoryInst self1 now
+              envelope read
+          ok (true, self2)
+        | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
+          let self2 ←
+            discovery.Link.solicited memoryMemoryInst self1 now envelope target
+              read.slla
+          ok (true, self2)
+        | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
+          solicited overrides target =>
+          let self2 ←
+            discovery.Link.advertised memoryMemoryInst self1 now target
+              (router, solicited, overrides) read.tlla
+          ok (true, self2)
+        | fictionet_proto_link.ndp.Header.Redirect _ _ => ok (true, self1)
+    else ok (true, self1)
 
 end fictionet_layer_link

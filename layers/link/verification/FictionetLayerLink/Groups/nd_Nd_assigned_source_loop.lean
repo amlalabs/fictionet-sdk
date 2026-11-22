@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_Nd_owned
+public import FictionetLayerLink.Groups.Neighbour
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

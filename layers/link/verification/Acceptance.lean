@@ -87,14 +87,14 @@ theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.un
   simp [NO_NEIGHBOUR] at h0
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, toAll, allOnes, buffer,
-    xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
+    buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap :=
     fun {M A N O N6 R6 W} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
-    obtain ⟨out', e, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
-      claim Mem x xCache x_cache_view toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
+    obtain ⟨out', e, -, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
+      claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
         (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache
     simp only [ok.injEq, Prod.mk.injEq, true_and] at e
     subst e
@@ -106,7 +106,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.un
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 18403897486373831259)
+  (pin := 14286789684310123909)
 
 end LinkLayerAcceptance
 
