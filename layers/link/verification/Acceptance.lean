@@ -48,10 +48,14 @@ def x : ArrayLink :=
         generation := 0#u64
         dests := Std.Array.repeat 8#usize nd.NO_DEST6
         enabled := .No
+        enabled_at := 0#u64
         dest_next := 0#usize }
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
+    owed_up := Std.Array.repeat 16#usize NOTHING_UP
+    owed_up_start := 0#usize
+    owed_up_len := 0#usize
     now := 0#u64
     due := core.num.U64.MAX
     unheld_until := 0#u64
@@ -78,8 +82,8 @@ def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
     ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
-  rw [LinkStationSend.header_eth _ _ _ rfl]
-  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ _ rfl]
+  rw [LinkStationSend.header_eth _ _ _ allOnes rfl rfl]
+  rw [LinkStationSend.destination_broadcast _ _ _ rfl]
   simp [toAll, MTU, core.option.Option.is_some]
 
 theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →

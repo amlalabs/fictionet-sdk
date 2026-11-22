@@ -5,9 +5,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput};
+use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput, ToIp};
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
@@ -384,7 +385,10 @@ fn other_ipv6_packets_go_up() {
     let mut f = icmp6(OURS, PEER, YOU, ME, 64, &[128, 0, 0, 0, 0, 1, 0, 1]);
     match l.arrive(3000, Wire { bytes: &f }) {
         Arrival::Up(r) => {
-            assert!(matches!(r, IpInput::Ipv6 { bytes, .. } if bytes == &f[HEADER..]))
+            assert!(matches!(
+                r,
+                ToIp::Packet(IpInput::Ipv6 { bytes, .. }) if bytes == &f[HEADER..]
+            ))
         }
         _ => panic!("an echo request goes up to IP"),
     }
@@ -821,4 +825,161 @@ fn an_address_installed_again_is_tested_again() {
         l.nd.solicitations >= solicitations,
         "Router Solicitations do not start over"
     );
+}
+
+fn pull_all(l: &mut Link<Arrays>, now: u64) -> Vec<String> {
+    let mut got = Vec::new();
+    while let Pulled::Up(item) = l.pull(now) {
+        got.push(match item {
+            ToIp::Address(AddressReport::Assigned(a)) => format!("assigned:{a:x}"),
+            ToIp::Address(AddressReport::Duplicate {
+                address,
+                ipv6_disabled,
+            }) => format!("dup:{address:x}:{ipv6_disabled}"),
+            ToIp::Address(other) => format!("other:{other:?}"),
+            ToIp::Parameters(p) => format!("params:{}:{}", p.cur_hop_limit, p.link_mtu),
+            ToIp::Unreachable(u) => format!("unreach:{:?}", u.next_hop),
+            ToIp::Packet(_) => "packet".to_string(),
+        });
+    }
+    got
+}
+
+#[test]
+fn upward_reports_are_pulled_for_dad_parameters_and_unreachability() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    assert!(matches!(l.pull(0), Pulled::Nothing));
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    assert!(pull_all(&mut l, 999).is_empty());
+    let up = pull_all(&mut l, 1000);
+    assert_eq!(up, vec![format!("assigned:{ME:x}")]);
+    assert!(matches!(l.pull(1000), Pulled::Nothing));
+    // Duplicate address pushes Duplicate on pull.
+    install(&mut l, YOU);
+    drain(&mut l, 1000);
+    let dup = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        YOU,
+        ALL_NODES,
+        255,
+        &na(false, false, true, YOU, Some(PEER)),
+    );
+    l.arrive(1010, Wire { bytes: &dup });
+    assert_eq!(pull_all(&mut l, 1010), vec![format!("dup:{YOU:x}:false")]);
+    // RA changing hop limit and MTU pushes Parameters on pull.
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(128, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(2000, Wire { bytes: &adv });
+    assert_eq!(pull_all(&mut l, 2000), vec!["params:128:1400".to_string()]);
+    // Unreachable neighbor after 3 multicast NSs pushes Unreachable on pull.
+    let missing: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0099;
+    l.want(3000, &hop(missing));
+    drain(&mut l, 3000);
+    drain(&mut l, 4000);
+    drain(&mut l, 5000);
+    let up = pull_all(&mut l, 6000);
+    assert_eq!(
+        up,
+        vec![format!("unreach:{:?}", Address::V6(missing.to_be_bytes()))]
+    );
+    assert!(matches!(l.pull(6000), Pulled::Nothing));
+}
+
+#[test]
+fn removing_a_router_clears_its_destination_cache_entries() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    // RA with lifetime 0 removes the router and its Destination Cache entries.
+    let zero = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 0, 0, 0, None, None),
+    );
+    l.arrive(2200, Wire { bytes: &zero });
+    assert!(!l.nd.is_router(ROUTER));
+    assert_eq!(
+        l.nd.first_hop(far),
+        None,
+        "RFC 4861 6.3.5: entries through the removed router are cleared"
+    );
+}
+
+#[test]
+fn an_anycast_target_solicitation_is_answered_without_override() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    assert_eq!(pull_all(&mut l, 0), vec![format!("assigned:{ME:x}")]);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    let sent = not_rs(drain(&mut l, 100));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].flags, 0x40,
+        "RFC 4861 7.2.4: Override MUST be 0 for an anycast target"
+    );
+}
+
+#[test]
+fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
+    let mut l = assigned();
+    let mut msg = ra(64, 1800, 0, 0, Some(PEER), Some(1400));
+    // Append an invalid MTU option (1000 < 1280).
+    msg.extend_from_slice(&[5, 1, 0, 0]);
+    msg.extend_from_slice(&1000u32.to_be_bytes());
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &msg);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(l.nd.link_mtu, 1400);
+}
+
+#[test]
+fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
+    let mut l = assigned();
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(2100, Wire { bytes: &adv });
+    let mut big = hop(ROUTER);
+    big.bytes = 1401;
+    assert!(matches!(
+        l.header(&big),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+    big.bytes = 1400;
+    assert!(matches!(l.header(&big), Sending::Now(_)));
+    assert!(matches!(
+        l.header(&hop(0)),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let bare = made(Medium::Ethernet, OURS, 7);
+    assert!(matches!(
+        bare.header(&hop(YOU)),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
 }

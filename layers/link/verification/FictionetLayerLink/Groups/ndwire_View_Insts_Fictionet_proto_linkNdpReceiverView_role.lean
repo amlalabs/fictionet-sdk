@@ -10,6 +10,7 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecMachine
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetLayerLink.Groups.ndwire_Gathered
+public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_dest_place_in_loop
 public import FictionetLayerLink.Groups.nd_own_place_in_loop

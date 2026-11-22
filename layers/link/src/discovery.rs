@@ -35,16 +35,19 @@ impl<M: Memory> Link<M> {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
-        // While the queue of frames owed is full, the message is not read:
-        // the link owes the layer below a frame and has no room for an
-        // answer, and the message is lost as one lost on the wire.
-        if self.owed_len == self.owed.as_ref().len() {
+        // While the queue of frames owed or upward records is full, the
+        // message is not read: the link owes an output and has no room for
+        // an answer, and the message is lost as one lost on the wire.
+        if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
             return true;
         }
         // A test that ended by `now` has its verdict before the message is
         // read (RFC 4862 section 5.4).
         if now >= self.due {
             self.timers(now);
+            if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
+                return true;
+            }
         }
         if !self.nd.listens(envelope.destination) {
             return true;
@@ -109,7 +112,7 @@ impl<M: Memory> Link<M> {
             source,
             envelope.destination,
             target,
-            false,
+            own.anycast,
             false,
             true,
         );
@@ -190,6 +193,8 @@ impl<M: Memory> Link<M> {
         let before = self.nd.entry(source);
         let after = nd::ra_learn(read.slla, before);
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
+        let old_hop = self.nd.cur_hop_limit;
+        let old_mtu = self.nd.link_mtu;
         if cur_hop_limit != 0 {
             self.nd.cur_hop_limit = cur_hop_limit;
         }
@@ -203,6 +208,9 @@ impl<M: Memory> Link<M> {
         }
         if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
             self.nd.link_mtu = read.mtu;
+        }
+        if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
+            let _ = self.owe_up(crate::OwedUp::Parameters(self.parameters()));
         }
         self.router_lifetime(now, source, router_lifetime);
         if router_lifetime != 0 {
@@ -219,12 +227,13 @@ impl<M: Memory> Link<M> {
         if seconds == 0 {
             if at < self.nd.routers_len() {
                 self.nd.routers.as_mut()[at] = NO_ROUTER6;
+                self.nd.drop_router(router);
                 self.nd.generation += 1;
             }
             return;
         }
         #[allow(clippy::cast_lossless, reason = "From is not const")]
-        let until = now.saturating_add(1000 * (seconds as u64));
+        let until = active_at(now.saturating_add(1000 * (seconds as u64)));
         if at == self.nd.routers_len() {
             at = self.router_victim();
             self.nd.generation += 1;
@@ -287,15 +296,21 @@ impl<M: Memory> Link<M> {
             }
             at += 1;
         }
+        self.nd.drop_router(router);
         self.nd.generation += removed;
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC
     /// 4862 section 5.4.5).
     fn found_duplicate(&mut self, at: usize) {
+        let address = self.nd.own.as_ref()[at].address;
         self.nd.own.as_mut()[at].state = OwnState::Duplicate;
         self.nd.own.as_mut()[at].deadline = u64::MAX;
         self.nd.generation += 1;
+        let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Duplicate {
+            address,
+            ipv6_disabled: false,
+        }));
     }
 
     /// Puts `after`, the new entry of the neighbour `address`, into the
@@ -311,6 +326,9 @@ impl<M: Memory> Link<M> {
     ) {
         if matches!(actions.routers, Routers::Remove) {
             self.remove_router(address);
+        }
+        if matches!(actions.queued, nd::Queued::Unreachable) {
+            let _ = self.owe_up(crate::OwedUp::Unreachable(address));
         }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
@@ -335,14 +353,14 @@ impl<M: Memory> Link<M> {
         if moved | confirms {
             place.sent = 0;
             place.deadline = match en.reach {
-                Reach::Reachable => now.saturating_add(self.nd.reachable_ms),
-                Reach::Delay => now.saturating_add(DELAY_FIRST_PROBE_TIME_MS),
+                Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
+                Reach::Delay => active_at(now.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
                 Reach::Stale | Reach::Incomplete | Reach::Probe => u64::MAX,
             };
         }
         if !matches!(actions.solicit, Solicit::Nothing) {
             place.sent = place.sent.saturating_add(1);
-            place.deadline = now.saturating_add(self.nd.retrans_ms);
+            place.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
         }
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
@@ -476,15 +494,20 @@ impl<M: Memory> Link<M> {
         let ethernet = matches!(self.medium, Medium::Ethernet);
         if ethernet & matches!(self.nd.enabled, nd::Enabled::No) {
             self.nd.enabled = nd::Enabled::Yes;
+            self.nd.enabled_at = now;
             let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
             self.nd.solicitations = 0;
-            self.nd.solicit_at = now.saturating_add(delay);
+            self.nd.solicit_at = active_at(now.saturating_add(delay));
             self.schedule(self.nd.solicit_at);
         }
         let own = self.new_own(now, address, anycast);
+        let assigned_now = matches!(own.state, OwnState::Assigned);
         self.nd.own.as_mut()[self.nd.own_len] = own;
         self.nd.own_len += 1;
         self.nd.generation += 1;
+        if assigned_now {
+            let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(address)));
+        }
     }
 
     /// Withdraws `address`.
@@ -540,10 +563,12 @@ impl<M: Memory> Link<M> {
             matches!(self.medium, Medium::Ethernet) & nd::needs_dad(self.nd.dad_transmits, anycast);
         let mut own = NO_OWN;
         own.address = address;
+        own.anycast = anycast;
         if tested {
+            let at = active_at(now);
             own.state = OwnState::Tentative;
-            own.deadline = now;
-            self.schedule(now);
+            own.deadline = at;
+            self.schedule(at);
         } else {
             own.state = OwnState::Assigned;
         }
@@ -576,6 +601,7 @@ impl<M: Memory> Link<M> {
             let router = self.nd.routers.as_ref()[r];
             if (router.address != 0) & (router.until <= now) {
                 self.nd.routers.as_mut()[r] = NO_ROUTER6;
+                self.nd.drop_router(router.address);
                 self.nd.generation += 1;
             }
             r += 1;
@@ -605,7 +631,7 @@ impl<M: Memory> Link<M> {
                 option: LinkOption::Nothing,
             });
             if sent {
-                let deadline = now.saturating_add(self.nd.retrans_ms);
+                let deadline = active_at(now.saturating_add(self.nd.retrans_ms));
                 let tested = &mut self.nd.own.as_mut()[at];
                 tested.dad.sent += 1;
                 tested.last = now;
@@ -614,10 +640,11 @@ impl<M: Memory> Link<M> {
             return;
         }
         let verdict = nd::dad_done(transmits, self.nd.retrans_ms, own.last, now, own.dad);
-        if matches!(verdict, Verdict::Unique) {
+        if matches!(verdict, Verdict::Unique) & (self.owed_up_len < crate::OWED_UP) {
             self.nd.own.as_mut()[at].state = OwnState::Assigned;
             self.nd.own.as_mut()[at].deadline = u64::MAX;
             self.nd.generation += 1;
+            let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(own.address)));
         }
     }
 
@@ -630,6 +657,15 @@ impl<M: Memory> Link<M> {
             Reach::Stale => return,
         };
         let (after, actions) = nd::nud_step(Some(n.entry), event);
+        if matches!(actions.queued, nd::Queued::Unreachable) & (self.owed_up_len == crate::OWED_UP)
+        {
+            return;
+        }
+        if !matches!(actions.solicit, Solicit::Nothing)
+            & (self.owed_len == self.owed.as_ref().len())
+        {
+            return;
+        }
         self.apply6(now, n.address, after, actions, Confirmed::No);
     }
 
@@ -638,6 +674,16 @@ impl<M: Memory> Link<M> {
     /// address, else from the unspecified address without it; the next
     /// `RTR_SOLICITATION_INTERVAL` later, `MAX_RTR_SOLICITATIONS` in all.
     fn router_solicitation(&mut self, now: u64) {
+        if (self.nd.solicitations == 0)
+            & (now
+                > self
+                    .nd
+                    .enabled_at
+                    .saturating_add(MAX_RTR_SOLICITATION_DELAY_MS))
+        {
+            self.nd.solicit_at = u64::MAX;
+            return;
+        }
         let source = self.nd.assigned_source();
         let option = if source == 0 {
             LinkOption::Nothing
@@ -656,7 +702,7 @@ impl<M: Memory> Link<M> {
         }
         self.nd.solicitations += 1;
         self.nd.solicit_at = if self.nd.solicitations < MAX_RTR_SOLICITATIONS {
-            now.saturating_add(RTR_SOLICITATION_INTERVAL_MS)
+            active_at(now.saturating_add(RTR_SOLICITATION_INTERVAL_MS))
         } else {
             u64::MAX
         };
@@ -695,6 +741,11 @@ impl<M: Memory> Link<M> {
         }
         due
     }
+}
+
+/// An active deadline, never `u64::MAX` (which means no timer).
+const fn active_at(at: u64) -> u64 {
+    if at == u64::MAX { u64::MAX - 1 } else { at }
 }
 
 /// Whether two states are the same.

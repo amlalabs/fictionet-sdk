@@ -51,6 +51,7 @@ structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   generation : Std.U64
   dests : Array nd.Dest6 8#usize
   enabled : nd.Enabled
+  enabled_at : Std.U64
   dest_next : Std.Usize
 
 end fictionet_layer_link

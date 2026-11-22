@@ -679,10 +679,13 @@ pub enum OwnState {
 }
 
 /// One of the interface's IPv6 addresses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Own {
     /// The address.
     pub address: u128,
+    /// Whether it is an anycast address (RFC 4861 section 7.2.4, RFC 4862
+    /// section 5.4).
+    pub anycast: bool,
     /// What became of it.
     pub state: OwnState,
     /// Its test.
@@ -696,6 +699,7 @@ pub struct Own {
 /// No address.
 pub const NO_OWN: Own = Own {
     address: 0,
+    anycast: false,
     state: OwnState::Duplicate,
     dad: Dad {
         sent: 0,
@@ -881,6 +885,8 @@ pub struct Nd<M: Memory> {
     pub dests: [Dest6; DESTS6],
     /// Whether the interface was enabled.
     pub enabled: Enabled,
+    /// When the interface was enabled (its first address installed).
+    pub enabled_at: u64,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).
     pub dest_next: usize,
@@ -952,6 +958,7 @@ impl<M: Memory> Nd<M> {
             routers,
             dests: [NO_DEST6; DESTS6],
             enabled: Enabled::No,
+            enabled_at: 0,
             dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms,
@@ -1265,5 +1272,20 @@ impl<M: Memory> Nd<M> {
             self.dest_next = (self.dest_next + 1) % DESTS6;
         }
         self.dests[at] = Dest6 { destination, hop };
+    }
+
+    /// Drops every Destination Cache entry whose next hop is `router`
+    /// (RFC 4861 sections 6.3.5 and 7.3.3).
+    pub const fn drop_router(&mut self, router: u128) {
+        if router == 0 {
+            return;
+        }
+        let mut at = 0;
+        while at < DESTS6 {
+            if self.dests[at].hop == router {
+                self.dests[at] = NO_DEST6;
+            }
+            at += 1;
+        }
     }
 }

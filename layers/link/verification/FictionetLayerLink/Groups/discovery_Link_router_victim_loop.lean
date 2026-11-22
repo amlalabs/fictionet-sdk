@@ -3,21 +3,26 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
+public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_ra_learn
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
-public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -104,22 +109,25 @@ def discovery.Link.router_lifetime
         memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
           self.nd.routers
       let s1 ← Slice.update s «at» nd.NO_ROUTER6
-      let i1 ← self.nd.generation + 1#u64
       let t := as_mut_back s1
-      ok { self with nd := { self.nd with routers := t, generation := i1 } }
+      let n ←
+        nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
+      let i1 ← n.generation + 1#u64
+      ok { self with nd := { n with generation := i1 } }
     else ok self
   else
     let i ← lift (UScalar.cast .U64 seconds)
     let i1 ← 1000#u64 * i
-    let «until» ← lift (core.num.U64.saturating_add now i1)
-    let i2 ← nd.Nd.routers_len memoryMemoryInst self.nd
+    let i2 ← lift (core.num.U64.saturating_add now i1)
+    let «until» ← discovery.active_at i2
+    let i3 ← nd.Nd.routers_len memoryMemoryInst self.nd
     let (n, at1) ←
-      if «at» = i2
+      if «at» = i3
       then
         do
         let at2 ← discovery.Link.router_victim memoryMemoryInst self
-        let i3 ← self.nd.generation + 1#u64
-        ok ({ self.nd with generation := i3 }, at2)
+        let i4 ← self.nd.generation + 1#u64
+        ok ({ self.nd with generation := i4 }, at2)
       else ok (self.nd, «at»)
     let (s, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
@@ -153,65 +161,131 @@ def discovery.Link.router_advertised
     let self1 ←
       discovery.Link.apply6 memoryMemoryInst self now envelope.source after1
         nd.NO_ACTIONS discovery.Confirmed.No
-    let self2 ←
+    let i ←
       if cur_hop_limit != 0#u8
-      then ok { self1 with nd := { self1.nd with cur_hop_limit } }
-      else ok self1
+      then ok cur_hop_limit
+      else ok self1.nd.cur_hop_limit
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
-    let (t, i, t1, t2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10, a, e, i11)
-      ←
-      if (reachable != 0#u64) && (reachable != self2.nd.base_reachable_ms)
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, i10, i11, a, e, i12,
+      i13) ←
+      if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
         do
-        let (i12, n) ←
+        let (i14, n) ←
           nd.Nd.sample_reachable memoryMemoryInst
-            { self2.nd with base_reachable_ms := reachable } reachable
-        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i12,
+            { self1.nd with base_reachable_ms := reachable, cur_hop_limit := i
+            } reachable
+        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i14,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
           n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation,
-          n.dests, n.enabled, n.dest_next)
+          n.dests, n.enabled, n.enabled_at, n.dest_next)
       else
-        ok (self2.nd.own, self2.nd.own_len, self2.nd.cache, self2.nd.routers,
-          self2.nd.base_reachable_ms, self2.nd.reachable_ms,
-          self2.nd.retrans_ms, self2.nd.cur_hop_limit, self2.nd.link_mtu,
-          self2.nd.dad_transmits, self2.nd.loopback, self2.nd.solicitations,
-          self2.nd.solicit_at, self2.nd.seed, self2.nd.generation,
-          self2.nd.dests, self2.nd.enabled, self2.nd.dest_next)
-    let i12 ←
+        ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
+          self1.nd.base_reachable_ms, self1.nd.reachable_ms,
+          self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
+          self1.nd.loopback, self1.nd.solicitations, self1.nd.solicit_at,
+          self1.nd.seed, self1.nd.generation, self1.nd.dests, self1.nd.enabled,
+          self1.nd.enabled_at, self1.nd.dest_next)
+    let i14 ←
       if retrans_timer != 0#u32
       then ok (core.convert.num.FromU64U32.from retrans_timer)
-      else ok i3
-    let i13 ←
+      else ok i4
+    let i15 ←
       if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
       then ok read.mtu
-      else ok i5
+      else ok i6
+    let self2 ←
+      if (i5 != self1.nd.cur_hop_limit) || (i15 != self1.nd.link_mtu)
+      then
+        do
+        let lp ←
+          discovery.Link.parameters memoryMemoryInst
+            {
+              self1
+                with
+                nd :=
+                  {
+                    own := t,
+                    own_len := i1,
+                    cache := t1,
+                    routers := t2,
+                    base_reachable_ms := i2,
+                    reachable_ms := i3,
+                    retrans_ms := i14,
+                    cur_hop_limit := i5,
+                    link_mtu := i15,
+                    dad_transmits := i7,
+                    loopback := l,
+                    solicitations := i8,
+                    solicit_at := i9,
+                    seed := i10,
+                    generation := i11,
+                    dests := a,
+                    enabled := e,
+                    enabled_at := i12,
+                    dest_next := i13
+                  }
+            }
+        let (_, self3) ←
+          Link.owe_up memoryMemoryInst
+            {
+              self1
+                with
+                nd :=
+                  {
+                    own := t,
+                    own_len := i1,
+                    cache := t1,
+                    routers := t2,
+                    base_reachable_ms := i2,
+                    reachable_ms := i3,
+                    retrans_ms := i14,
+                    cur_hop_limit := i5,
+                    link_mtu := i15,
+                    dad_transmits := i7,
+                    loopback := l,
+                    solicitations := i8,
+                    solicit_at := i9,
+                    seed := i10,
+                    generation := i11,
+                    dests := a,
+                    enabled := e,
+                    enabled_at := i12,
+                    dest_next := i13
+                  }
+            } (OwedUp.Parameters lp)
+        ok self3
+      else
+        ok
+          {
+            self1
+              with
+              nd :=
+                {
+                  own := t,
+                  own_len := i1,
+                  cache := t1,
+                  routers := t2,
+                  base_reachable_ms := i2,
+                  reachable_ms := i3,
+                  retrans_ms := i14,
+                  cur_hop_limit := i5,
+                  link_mtu := i15,
+                  dad_transmits := i7,
+                  loopback := l,
+                  solicitations := i8,
+                  solicit_at := i9,
+                  seed := i10,
+                  generation := i11,
+                  dests := a,
+                  enabled := e,
+                  enabled_at := i12,
+                  dest_next := i13
+                }
+          }
     let self3 ←
-      discovery.Link.router_lifetime memoryMemoryInst
-        {
-          self2
-            with
-            nd :=
-              {
-                own := t,
-                own_len := i,
-                cache := t1,
-                routers := t2,
-                base_reachable_ms := i1,
-                reachable_ms := i2,
-                retrans_ms := i12,
-                cur_hop_limit := i4,
-                link_mtu := i13,
-                dad_transmits := i6,
-                loopback := l,
-                solicitations := i7,
-                solicit_at := i8,
-                seed := i9,
-                generation := i10,
-                dests := a,
-                enabled := e,
-                dest_next := i11
-              }
-        } now envelope.source router_lifetime
+      discovery.Link.router_lifetime memoryMemoryInst self2 now envelope.source
+        router_lifetime
     if router_lifetime != 0#u16
     then
       ok { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX } }

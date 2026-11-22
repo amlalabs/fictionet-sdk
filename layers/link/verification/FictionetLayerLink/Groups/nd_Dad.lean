@@ -32,6 +32,7 @@ structure nd.Dad where
     Visibility: public -/
 structure nd.Own where
   address : Std.U128
+  anycast : Bool
   state : nd.OwnState
   dad : nd.Dad
   deadline : Std.U64

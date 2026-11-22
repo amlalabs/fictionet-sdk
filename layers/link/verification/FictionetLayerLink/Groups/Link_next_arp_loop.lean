@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_ready_at
@@ -38,8 +39,9 @@ def Link.next_arp_loop
   (i1 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i2 : Std.Usize) (i3 : Std.Usize) (i4 : Std.U64) (i5 : Std.U64)
-  (i6 : Std.U64) (i7 : Std.U64) (count : Std.Usize) (due : Std.U64)
+  (i2 : Std.Usize) (i3 : Std.Usize) (a1 : Array OwedUp 16#usize)
+  (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64)
+  (i8 : Std.U64) (i9 : Std.U64) (count : Std.Usize) (due : Std.U64)
   («at» : Std.Usize) :
   Result Std.U64
   := do
@@ -74,18 +76,21 @@ def Link.next_arp_loop
               owed := t2,
               owed_start := i2,
               owed_len := i3,
-              now := i4,
-              due := i5,
-              unheld_until := i6,
-              arp_due := i7
+              owed_up := a1,
+              owed_up_start := i4,
+              owed_up_len := i5,
+              now := i6,
+              due := i7,
+              unheld_until := i8,
+              arp_due := i9
             } «at»
         if ready < due
         then ok ready
         else ok due
       else ok due
     let at1 ← «at» + 1#usize
-    Link.next_arp_loop memoryMemoryInst m a t i t1 i1 n t2 i2 i3 i4 i5 i6 i7
-      count due1 at1
+    Link.next_arp_loop memoryMemoryInst m a t i t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7
+      i8 i9 count due1 at1
   else ok due
 partial_fixpoint
 
@@ -108,7 +113,8 @@ def Link.next_arp
     let count ← Link.neighbours_len memoryMemoryInst self
     Link.next_arp_loop memoryMemoryInst self.medium self.address self.addresses
       self.addresses_len self.neighbours self.keep_ms self.nd self.owed
-      self.owed_start self.owed_len self.now self.due self.unheld_until
-      self.arp_due count core.num.U64.MAX 0#usize
+      self.owed_start self.owed_len self.owed_up self.owed_up_start
+      self.owed_up_len self.now self.due self.unheld_until self.arp_due count
+      core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

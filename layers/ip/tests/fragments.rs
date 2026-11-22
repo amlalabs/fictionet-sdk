@@ -9,7 +9,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
-use fictionet_interface_packets::{IpInput, LinkCast, Taken};
+use fictionet_interface_packets::{IpInput, LinkCast, Taken, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
     NO_CIDR6, NO_MESSAGE, Phase, Slot, Walked, header_ok4, layout, walk,
@@ -69,19 +69,19 @@ fn ip() -> Layer4 {
 }
 
 /// IPv4 in a frame to this host alone.
-fn v4in(p: &[u8]) -> IpInput<&[u8]> {
-    IpInput::Ipv4 {
+fn v4in(p: &[u8]) -> ToIp<&[u8]> {
+    ToIp::Packet(IpInput::Ipv4 {
         bytes: p,
         link: LinkCast::Unicast,
-    }
+    })
 }
 
 /// IPv6 in a frame to this host alone.
-fn v6in(p: &[u8]) -> IpInput<&[u8]> {
-    IpInput::Ipv6 {
+fn v6in(p: &[u8]) -> ToIp<&[u8]> {
+    ToIp::Packet(IpInput::Ipv6 {
         bytes: p,
         multicast: false,
-    }
+    })
 }
 
 /// An IPv4 fragment: offset in eight-octet units, More Fragments, TOS.

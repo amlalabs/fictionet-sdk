@@ -33,7 +33,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
   Result Std.U64
   := do
-  if self.owed_len > 0#usize
+  if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
   then ok 0#u64
   else if self.arp_due < self.due
        then ok self.arp_due

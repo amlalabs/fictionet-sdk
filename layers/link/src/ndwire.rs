@@ -211,7 +211,11 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
                     got.tlla = Some(link);
                 }
             }
-            ndp::NdOption::Mtu(mtu) => got.mtu = mtu,
+            ndp::NdOption::Mtu(mtu)
+                if (mtu >= crate::nd::MIN_LINK_MTU) & (mtu <= crate::nd::MAX_ETHERNET_MTU) =>
+            {
+                got.mtu = mtu;
+            }
             _ => {}
         },
         ndp::Event::End => {}
