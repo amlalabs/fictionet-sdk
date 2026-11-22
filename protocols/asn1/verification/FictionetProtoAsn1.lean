@@ -14,8 +14,6 @@ public import FictionetProtoAsn1.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_c
 public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_MAX_DEPTH
 public import FictionetProtoAsn1.Groups.asn1_MAX_LENGTH_OCTETS
-public import FictionetProtoAsn1.Groups.asn1_MAX_OID_LEN
-public import FictionetProtoAsn1.Groups.asn1_MAX_TIME_LEN
 public import FictionetProtoAsn1.Groups.asn1_HEADER_ROOM
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error

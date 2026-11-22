@@ -65,7 +65,6 @@ structure x509.Get where
   second : Std.U8
   last : Std.U8
   number : Option Std.U128
-  oid_arc : Std.U128
   oid_continued : Bool
   bit_string : x509.BitStringContents
   ascii : Bool
@@ -100,7 +99,6 @@ def x509.Get.new (root : x509.Kind) : Result x509.Get := do
       second := 0#u8,
       last := 0#u8,
       number := (some 0#u128),
-      oid_arc := 0#u128,
       oid_continued := false,
       bit_string := x509.BitStringContents.EMPTY,
       ascii := true,
