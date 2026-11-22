@@ -1,7 +1,5 @@
 //! Owned ranges of the buffers held by a machine.
 
-use crate::Source;
-
 /// An owned buffer and a range of it.
 #[derive(Clone, Debug)]
 pub struct Piece<B> {
@@ -70,6 +68,30 @@ impl<B: AsRef<[u8]>> Piece<B> {
             self.end = self.start;
         }
     }
+
+    /// Takes the first byte of the range, or `None` when the range is
+    /// empty.
+    pub fn take_byte(&mut self) -> Option<u8> {
+        if self.is_empty() {
+            return None;
+        }
+        // `match`, not `?`: Aeneas turns `?` on an Option into an axiom.
+        let byte = match self.bytes.as_ref().get(self.start) {
+            Some(byte) => *byte,
+            None => return None,
+        };
+        self.start = match self.start.checked_add(1) {
+            Some(start) => start,
+            None => return None,
+        };
+        Some(byte)
+    }
+
+    /// Drops the first `n` bytes of the range, or all of them when it holds
+    /// fewer.
+    pub fn skip(&mut self, n: usize) {
+        self.start = self.start.saturating_add(n.min(self.len()));
+    }
 }
 
 impl<B: AsRef<[u8]>> AsRef<[u8]> for Piece<B> {
@@ -93,32 +115,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> AsMut<[u8]> for Piece<B> {
     }
 }
 
-impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
-    fn next(&mut self) -> Option<u8> {
-        if self.is_empty() {
-            return None;
-        }
-        // `match`, not `?`: Aeneas turns `?` on an Option into an axiom.
-        let byte = match self.bytes.as_ref().get(self.start) {
-            Some(byte) => *byte,
-            None => return None,
-        };
-        self.start = match self.start.checked_add(1) {
-            Some(start) => start,
-            None => return None,
-        };
-        Some(byte)
-    }
-
-    fn ready(&self) -> &[u8] {
-        self.as_ref()
-    }
-
-    fn skip(&mut self, n: usize) {
-        self.start = self.start.saturating_add(n.min(self.len()));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,7 +126,7 @@ mod tests {
             for length in 0..=original.len().saturating_sub(start) {
                 let mut piece = Piece::new(original);
                 for _ in 0..start {
-                    let _ = piece.next();
+                    let _ = piece.take_byte();
                 }
                 piece.truncate(length);
                 let replacement = 19;
@@ -161,7 +157,7 @@ mod tests {
         for used in 0..=bytes.len() {
             let mut piece = Piece::new(Plain(&bytes));
             for byte in bytes.iter().take(used) {
-                assert_eq!(piece.next(), Some(*byte));
+                assert_eq!(piece.take_byte(), Some(*byte));
             }
             assert_eq!(
                 piece.as_ref(),
@@ -220,18 +216,18 @@ mod tests {
                     single.skip(used);
                     run.truncate(keep);
                     single.truncate(keep);
-                    let take = skip.min(run.ready().len());
+                    let take = skip.min(run.as_ref().len());
                     run.skip(skip);
                     for _ in 0..take {
-                        single.next();
+                        single.take_byte();
                     }
-                    assert_eq!(run.ready(), single.ready());
+                    assert_eq!(run.as_ref(), single.as_ref());
                     assert_eq!(run.start(), single.start());
                     assert_eq!(run.buffer().as_ref().as_ptr(), bytes.as_ptr());
-                    while let Some(byte) = single.next() {
-                        assert_eq!(run.next(), Some(byte));
+                    while let Some(byte) = single.take_byte() {
+                        assert_eq!(run.take_byte(), Some(byte));
                     }
-                    assert!(run.next().is_none());
+                    assert!(run.take_byte().is_none());
                 }
             }
         }

@@ -10,7 +10,8 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_codec::parse::Span;
-use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_codec::{Down, SM, Source, Up};
+use fictionet_core::Time;
 use fictionet_proto_http1::http1 as proto;
 
 use fictionet_interface_byte_stream::Failure;

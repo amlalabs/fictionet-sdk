@@ -29,7 +29,11 @@
     reason = "the joins must inline: the fused pass is the design"
 )]
 
-use crate::Routed;
+/// An item that carries the number of the protocol it belongs to.
+pub trait Routed {
+    /// The number of the protocol this item belongs to.
+    fn protocol(&self) -> u8;
+}
 
 /// A layer of a stack, as calls. Times are milliseconds; `u64::MAX` is
 /// never.
