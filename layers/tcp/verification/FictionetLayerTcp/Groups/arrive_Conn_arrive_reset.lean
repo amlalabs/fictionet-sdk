@@ -11,9 +11,9 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp

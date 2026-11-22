@@ -14,7 +14,7 @@ public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
-public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.conn_Timers_settle

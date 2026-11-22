@@ -53,12 +53,11 @@ def Tcp.earliest_loop
             coreconvertAsMutBSliceU8Inst row
         let b ←
           match p with
-          | output.Planned.Segment _ => ok true
+          | output.Planned.Segment _ => ok false
           | output.Planned.Held => ok false
-          | output.Planned.Nothing => ok false
+          | output.Planned.Nothing => ok true
         if b
-        then ok 0#u64
-        else
+        then
           let wake1 ←
             if row.timers.wake < wake
             then ok row.timers.wake
@@ -67,6 +66,7 @@ def Tcp.earliest_loop
           Tcp.earliest_loop coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t
             count wake1 at1
+        else ok 0#u64
       else
         let wake1 ←
           if row.timers.wake < wake
