@@ -184,6 +184,9 @@ set_option hygiene false in
 theorem `hv` reads it. -/
 local macro "close_request" : tactic =>
   `(tactic| (rcases r with r | e <;> (try cases r) <;> (try cases e) <;>
+    (try simp only [modbus.read_error, modbus.single_error, modbus.diagnostic_error,
+      modbus.multiple_error, modbus.file_read_error, modbus.file_write_error,
+      modbus.read_write_error, modbus.mei_error, bind_ok]) <;>
     (refine ⟨_, rfl, ?_⟩; exact hv)))
 
 theorem read_pdu_spec (sl : Slice U8) :
@@ -224,7 +227,8 @@ theorem read_pdu_spec (sl : Slice U8) :
       have hbad : fcb.val = 0 ∨ 0x80 ≤ fcb.val := by omega
       simp only [view, Modbus.decodeRequest, Modbus.decodeRequestFields, Modbus.maxPduLength,
         List.length_cons, show ¬data.length + 1 > 253 by omega, ↓reduceIte, hbad]
-    rw [if_pos (decide_eq_true hfc)]
+    have hd : decide (fcb.val ≠ 0 ∧ fcb.val < 128) = true := decide_eq_true hfc
+    simp only [hd, ↓reduceIte]
     obtain ⟨s, hsr, hsv⟩ := rest_spec sl 1#usize
     rw [hsr, bind_ok]
     have hsd : s.val = data := by rw [hsv, hs]; rfl
