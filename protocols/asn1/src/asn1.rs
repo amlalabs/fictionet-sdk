@@ -535,7 +535,8 @@ struct Check {
     digits: u8,
     minimum: u32,
     escape: bool,
-    calendar: [u32; 6],
+    /// The date and time digits read so far, as one decimal number.
+    time_value: u64,
     time_digits: usize,
     time_phase: u8,
     fraction: usize,
@@ -555,7 +556,7 @@ impl Check {
             digits: 0,
             minimum: 0,
             escape: false,
-            calendar: [0; 6],
+            time_value: 0,
             time_digits: 0,
             time_phase: 0,
             fraction: 0,
@@ -714,84 +715,99 @@ impl Check {
         self.time_mark(byte, rules, utc)
     }
     fn time_digit(&mut self, byte: u8, utc: bool) -> Result<(), Error> {
-        let digit = u32::from(byte.saturating_sub(b'0'));
+        let digit = byte.saturating_sub(b'0');
         match self.time_phase {
-            0 => {
-                let year_width = if utc { 2usize } else { 4 };
-                let slot = if self.time_digits < year_width {
-                    0
-                } else {
-                    self.time_digits.saturating_sub(year_width) / 2 + 1
-                };
-                let Some(value) = self.calendar.get_mut(slot) else {
-                    return Err(Error::Time);
-                };
-                let Some(next) = value.checked_mul(10) else {
-                    return Err(Error::Time);
-                };
-                let Some(next) = next.checked_add(digit) else {
-                    return Err(Error::Time);
-                };
-                *value = next;
-                self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
+            0 => self.date_digit(digit, utc),
+            1 => {
+                self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?;
+                Ok(())
             }
-            1 => self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?,
-            2 => {
-                let Some(next) = self.offset.checked_mul(10) else {
-                    return Err(Error::Time);
-                };
-                let Some(next) = next.checked_add(digit) else {
-                    return Err(Error::Time);
-                };
-                self.offset = next;
-                self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
-                if self.offset_digits > 4 {
-                    return Err(Error::Time);
-                }
-            }
-            _ => return Err(Error::Time),
+            2 => self.offset_digit(digit),
+            _ => Err(Error::Time),
+        }
+    }
+    /// A digit of the date and time: `UTCTime` has at most 12 (`YYMMDDhhmmss`),
+    /// `GeneralizedTime` at most 14 (`YYYYMMDDhhmmss`).
+    fn date_digit(&mut self, digit: u8, utc: bool) -> Result<(), Error> {
+        let full = if utc { 12 } else { 14 };
+        if self.time_digits >= full {
+            return Err(Error::Time);
+        }
+        let Some(value) = self.time_value.checked_mul(10) else {
+            return Err(Error::Time);
+        };
+        let Some(value) = value.checked_add(u64::from(digit)) else {
+            return Err(Error::Time);
+        };
+        self.time_value = value;
+        self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
+        Ok(())
+    }
+    /// A digit of the time differential, at most four (hhmm).
+    fn offset_digit(&mut self, digit: u8) -> Result<(), Error> {
+        let Some(next) = self.offset.checked_mul(10) else {
+            return Err(Error::Time);
+        };
+        let Some(next) = next.checked_add(u32::from(digit)) else {
+            return Err(Error::Time);
+        };
+        self.offset = next;
+        self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
+        if self.offset_digits > 4 {
+            return Err(Error::Time);
         }
         Ok(())
     }
     /// A fraction mark, the Z, or an offset sign. Phases: 0 digits, 1
     /// fraction, 2 offset, 3 after the Z.
-    fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
-        match byte {
-            b'.' | b',' => {
-                if self.time_phase != 0 || utc {
-                    return Err(Error::Time);
-                }
-                // DER takes only a period as the fraction mark.
-                if rules == Rules::Der && byte == b',' {
-                    return Err(Error::Time);
-                }
-                self.time_phase = 1;
-            }
-            b'Z' => {
-                if self.time_phase > 1 {
-                    return Err(Error::Time);
-                }
-                if self.time_phase == 1 {
-                    if self.fraction == 0 {
-                        return Err(Error::Time);
-                    }
-                    if rules == Rules::Der && self.last == b'0' {
-                        return Err(Error::Time);
-                    }
-                }
-                self.time_phase = 3;
-            }
-            b'+' | b'-' => {
-                if (self.time_phase > 1) | (rules != Rules::Ber) {
-                    return Err(Error::Time);
-                }
-                if (self.time_phase == 1) & (self.fraction == 0) {
-                    return Err(Error::Time);
-                }
-                self.time_phase = 2;
-            }
-            _ => return Err(Error::Time),
+    const fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
+        if (byte == b'.') | (byte == b',') {
+            return self.fraction_mark(byte, rules, utc);
         }
+        if byte == b'Z' {
+            return self.zone_mark(rules);
+        }
+        if (byte == b'+') | (byte == b'-') {
+            return self.offset_mark(rules);
+        }
+        Err(Error::Time)
+    }
+    /// The decimal mark: `GeneralizedTime` only, after the digits; DER takes
+    /// only a period.
+    const fn fraction_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
+        if (self.time_phase != 0) | utc {
+            return Err(Error::Time);
+        }
+        if matches!(rules, Rules::Der) & (byte == b',') {
+            return Err(Error::Time);
+        }
+        self.time_phase = 1;
+        Ok(())
+    }
+    /// The Z: after the digits, or after a fraction of at least one digit,
+    /// which in DER does not end in 0.
+    const fn zone_mark(&mut self, rules: Rules) -> Result<(), Error> {
+        if self.time_phase > 1 {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & (self.fraction == 0) {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & matches!(rules, Rules::Der) & (self.last == b'0') {
+            return Err(Error::Time);
+        }
+        self.time_phase = 3;
+        Ok(())
+    }
+    /// The sign of a time differential: BER only.
+    const fn offset_mark(&mut self, rules: Rules) -> Result<(), Error> {
+        if (self.time_phase > 1) | matches!(rules, Rules::Der) {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & (self.fraction == 0) {
+            return Err(Error::Time);
+        }
+        self.time_phase = 2;
         Ok(())
     }
     fn time_finish(&self, rules: Rules) -> Result<(), Error> {
@@ -834,31 +850,32 @@ impl Check {
         }
         Ok(())
     }
+    /// The date and time the digits give, with the minutes and seconds BER
+    /// may leave out counted as zero, checked against the calendar.
     fn calendar_finish(&self, utc: bool) -> Result<(), Error> {
-        let [year, month, day, hour, minute, second] = self.calendar;
-        let days = days_in_month(full_year(year, utc)?, month)?;
+        let full = if utc { 12 } else { 14 };
+        let scale = match full - self.time_digits.min(full) {
+            0 => 1,
+            1 => 10,
+            2 => 100,
+            3 => 1000,
+            _ => 10_000,
+        };
+        let Some(value) = self.time_value.checked_mul(scale) else {
+            return Err(Error::Time);
+        };
+        let days = days_in_month(
+            full_year(value / 10_000_000_000, utc),
+            value / 100_000_000 % 100,
+        )?;
+        let day = value / 1_000_000 % 100;
         if day == 0 {
             return Err(Error::Time);
         }
         if day > days {
             return Err(Error::Time);
         }
-        if hour > 23 {
-            return Err(Error::Time);
-        }
-        if minute > 59 {
-            return Err(Error::Time);
-        }
-        let last_second = if utc { 59 } else { 60 };
-        if second > last_second {
-            return Err(Error::Time);
-        }
-        // A positive leap second is 23:59:60 on the last day of a month
-        // (ITU-R TF.460-6 Annex 1 2.2).
-        if (second == 60) & ((hour != 23) | (minute != 59) | (day != days)) {
-            return Err(Error::Time);
-        }
-        Ok(())
+        clock_finish(value % 1_000_000, day == days, utc)
     }
     fn finish(&self, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
@@ -981,21 +998,46 @@ const fn visible(byte: u8) -> bool {
 const fn scalar(code: u32) -> bool {
     (code <= 0x10_FFFF) & ((code < 0xD800) | (code > 0xDFFF))
 }
-/// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
-fn full_year(year: u32, utc: bool) -> Result<u32, Error> {
-    if !utc {
-        return Ok(year);
+/// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
+/// or 60 for a positive leap second, which is 23:59:60 on the last day of
+/// a month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot hold.
+const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error> {
+    let hour = clock / 10_000;
+    let minute = clock / 100 % 100;
+    let second = clock % 100;
+    if hour > 23 {
+        return Err(Error::Time);
     }
-    let century = if year >= 50 { 1900 } else { 2000 };
-    year.checked_add(century).ok_or(Error::Time)
+    if minute > 59 {
+        return Err(Error::Time);
+    }
+    if second < 60 {
+        return Ok(());
+    }
+    if utc {
+        return Err(Error::Time);
+    }
+    if (second == 60) & (hour == 23) & (minute == 59) & last_day {
+        return Ok(());
+    }
+    Err(Error::Time)
 }
-const fn days_in_month(year: u32, month: u32) -> Result<u32, Error> {
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+/// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
+const fn full_year(year: u64, utc: bool) -> u64 {
+    if !utc {
+        return year;
+    }
+    if year >= 50 { year + 1900 } else { year + 2000 }
+}
+/// Gregorian leap years (ISO 8601).
+const fn leap_year(year: u64) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+const fn days_in_month(year: u64, month: u64) -> Result<u64, Error> {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => Ok(31),
         4 | 6 | 9 | 11 => Ok(30),
-        2 if leap => Ok(29),
-        2 => Ok(28),
+        2 => Ok(if leap_year(year) { 29 } else { 28 }),
         _ => Err(Error::Time),
     }
 }
