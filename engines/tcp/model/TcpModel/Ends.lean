@@ -16,7 +16,9 @@ A record's log never holds an ABORT, a segment that reset the connection,
 or a deletion (`Live`): only the step that deletes the record makes them,
 and then the log ends. Every step but those two adds only such entries
 (`LiveExt`), and the two that end the log end it as the rules ask
-(`arrive_reset`, `abort_log`). -/
+(`arrive_reset`, `abort_log`). The model puts each report in the entry
+right after what it reports (`CloseReportNext`), which is in the response
+`CloseReportOk` asks for (`closeReportOk_of_next`). -/
 
 namespace TcpModel.Ends
 
@@ -334,14 +336,33 @@ theorem abort_log (cfg : Config) (now : Nat) (t : Tcb) :
 
 /-! ## `CloseReportOk` and `AbortCallOk`, one entry further -/
 
-/-- What `CloseReportOk` asks of two entries in a row. -/
+/-- `CloseReportOk` with each report in the entry right after what it
+reports, where the model makes it. It gives `rfc/tcp`'s `CloseReportOk`,
+which asks for the report in the response (`closeReportOk_of_next`). -/
+def CloseReportNext (tr : Log) : Prop :=
+  ∀ i, i + 1 < tr.length →
+    (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
+      ∃ t, tr[i + 1]? = some (.report t .aborted)) ∧
+    (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
+      ∃ t', tr[i + 1]? = some (.report t' .closedNormally))
+
+theorem closeReportOk_of_next (tr : Log) (h : CloseReportNext tr) : CloseReportOk tr := by
+  intro i hi
+  obtain ⟨h1, h2⟩ := h i hi
+  refine ⟨fun x m hx ha => ?_, fun t c hx hc => ?_⟩
+  · obtain ⟨t, ht⟩ := h1 x m hx ha
+    exact ⟨i + 1, t, inResponse_next tr i, ht⟩
+  · obtain ⟨t', ht⟩ := h2 t c hx hc
+    exact ⟨i + 1, t', inResponse_next tr i, ht⟩
+
+/-- What `CloseReportNext` asks of two entries in a row. -/
 def Adj (y z : Entry Message) : Prop :=
   (∀ x m, y = .received x m → x.d.action = .reset → ∃ t, z = .report t .aborted) ∧
   (∀ t c, y = .wire (.closed t c) → (c = .finished ∨ c = .timeWaitDone) →
     ∃ t', z = .report t' .closedNormally)
 
-theorem closeReportOk_iff (tr : Log) :
-    CloseReportOk tr ↔ ∀ i y z, tr[i]? = some y → tr[i + 1]? = some z → Adj y z := by
+theorem closeReportNext_iff (tr : Log) :
+    CloseReportNext tr ↔ ∀ i y z, tr[i]? = some y → tr[i + 1]? = some z → Adj y z := by
   constructor
   · intro h i y z hy hz
     have hi : i + 1 < tr.length := (List.getElem?_eq_some_iff.mp hz).1
@@ -367,9 +388,9 @@ theorem closeReportOk_iff (tr : Log) :
       obtain ⟨t', ht⟩ := a2 t c hx hc
       exact ⟨t', by rw [hz, ht]⟩
 
-theorem closeReportOk_snoc (tr : Log) (x : Entry Message) (h : CloseReportOk tr)
-    (hx : ∀ y, tr.getLast? = some y → Adj y x) : CloseReportOk (tr ++ [x]) := by
-  rw [closeReportOk_iff] at h ⊢
+theorem closeReportNext_snoc (tr : Log) (x : Entry Message) (h : CloseReportNext tr)
+    (hx : ∀ y, tr.getLast? = some y → Adj y x) : CloseReportNext (tr ++ [x]) := by
+  rw [closeReportNext_iff] at h ⊢
   intro i y z hy hz
   have hlen : i + 1 < tr.length + 1 := by
     have := (List.getElem?_eq_some_iff.mp hz).1
@@ -394,8 +415,8 @@ theorem adj_of_live {y : Entry Message} (hy : Live y) (z : Entry Message) : Adj 
   · subst hx
     simp [Live, liveB] at hy
 
-theorem closeReportOk_live (L : Log) (h : ∀ e ∈ L, Live e) : CloseReportOk L := by
-  rw [closeReportOk_iff]
+theorem closeReportNext_live (L : Log) (h : ∀ e ∈ L, Live e) : CloseReportNext L := by
+  rw [closeReportNext_iff]
   intro i y z hy _
   exact adj_of_live (h y (List.mem_of_getElem? hy)) z
 
@@ -464,17 +485,17 @@ theorem last_live {L : Log} (hL : ∀ x ∈ L, Live x) (z : Entry Message) :
 
 /-- A live log ended by a deletion and its report. -/
 theorem ends_gone (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (t : Tcb) (why : Gone) :
-    AbortCallOk (L ++ Host.goneEntries now t why) ∧ CloseReportOk (L ++ Host.goneEntries now t why) := by
+    AbortCallOk (L ++ Host.goneEntries now t why) ∧ CloseReportNext (L ++ Host.goneEntries now t why) := by
   cases why with
-  | reset => simpa [Host.goneEntries, Host.goneReports] using ⟨abortCallOk_live L hL, closeReportOk_live L hL⟩
+  | reset => simpa [Host.goneEntries, Host.goneReports] using ⟨abortCallOk_live L hL, closeReportNext_live L hL⟩
   | closed c =>
     have hA0 := abortCallOk_live L hL
-    have hC0 := closeReportOk_live L hL
+    have hC0 := closeReportNext_live L hL
     have hN0 := any_abort_live L hL
     have hA1 : AbortCallOk (L ++ [(Entry.wire (.closed now c) : Entry Message)]) :=
       abortCallOk_snoc _ _ hA0 (fun h => by rw [hN0] at h; cases h)
-    have hC1 : CloseReportOk (L ++ [(Entry.wire (.closed now c) : Entry Message)]) :=
-      closeReportOk_snoc _ _ hC0 (last_live hL _)
+    have hC1 : CloseReportNext (L ++ [(Entry.wire (.closed now c) : Entry Message)]) :=
+      closeReportNext_snoc _ _ hC0 (last_live hL _)
     have hN1 : (L ++ [(Entry.wire (.closed now c) : Entry Message)]).any Entry.abortCall = false := by
       rw [List.any_append, hN0]; rfl
     unfold Host.goneEntries
@@ -486,7 +507,7 @@ theorem ends_gone (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (t : Tcb) (wh
     | finished | timeWaitDone =>
       simp only [Host.goneReports, List.filterMap_cons, List.filterMap_nil, rfcReport, List.map_cons,
         List.map_nil]
-      refine ⟨abortCallOk_snoc _ _ hA1 (fun h => by rw [hN1] at h; cases h), closeReportOk_snoc _ _ hC1 ?_⟩
+      refine ⟨abortCallOk_snoc _ _ hA1 (fun h => by rw [hN1] at h; cases h), closeReportNext_snoc _ _ hC1 ?_⟩
       intro y hy
       simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.some.injEq] at hy
       subst hy
@@ -500,7 +521,7 @@ theorem ends_gone (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (t : Tcb) (wh
       · simp only [List.filterMap_nil, List.map_nil, List.append_nil]
         exact ⟨hA1, hC1⟩
       · simp only [List.filterMap_cons, List.filterMap_nil, rfcReport, List.map_cons, List.map_nil]
-        refine ⟨abortCallOk_snoc _ _ hA1 (fun h => by rw [hN1] at h; cases h), closeReportOk_snoc _ _ hC1 ?_⟩
+        refine ⟨abortCallOk_snoc _ _ hA1 (fun h => by rw [hN1] at h; cases h), closeReportNext_snoc _ _ hC1 ?_⟩
         intro y hy
         simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.some.injEq] at hy
         subst hy
@@ -517,7 +538,7 @@ theorem ends_gone (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (t : Tcb) (wh
       exact ⟨hA1, hC1⟩
 
 /-- An entry neither a reset by the peer nor a deletion that ends the FIN
-handshake: `CloseReportOk` asks nothing after it. -/
+handshake: `CloseReportNext` asks nothing after it. -/
 structure Quiet' (y : Entry Message) : Prop where
   rx : ∀ x m, y = .received x m → x.d.action ≠ .reset
   closed : ∀ t c, y = .wire (.closed t c) → c ≠ .finished ∧ c ≠ .timeWaitDone
@@ -528,8 +549,8 @@ theorem adj_of_quiet' {y : Entry Message} (hy : Quiet' y) (z : Entry Message) : 
     · exact absurd hc (hy.2 t c hx).1
     · exact absurd hc (hy.2 t c hx).2⟩
 
-theorem closeReportOk_quiet' (L : Log) (h : ∀ y ∈ L, Quiet' y) : CloseReportOk L := by
-  rw [closeReportOk_iff]
+theorem closeReportNext_quiet' (L : Log) (h : ∀ y ∈ L, Quiet' y) : CloseReportNext L := by
+  rw [closeReportNext_iff]
   intro i y z hy _
   exact adj_of_quiet' (h y (List.mem_of_getElem? hy)) z
 
@@ -539,13 +560,13 @@ theorem quiet'_of_live {y : Entry Message} (hy : Live y) : Quiet' y :=
 /-- A live log ended by the peer's reset and the report of the abort. -/
 theorem ends_reset (L : Log) (hL : ∀ x ∈ L, Live x) (x : Rx) (m : RecvMore) (now : Nat) :
     AbortCallOk (L ++ [.received x m, .report now .aborted]) ∧
-      CloseReportOk (L ++ [.received x m, .report now .aborted]) := by
+      CloseReportNext (L ++ [.received x m, .report now .aborted]) := by
   rw [show L ++ [.received x m, .report now .aborted] = (L ++ [.received x m]) ++ [.report now .aborted]
     from by simp]
   have hN0 := any_abort_live L hL
   refine ⟨abortCallOk_snoc _ _ (abortCallOk_snoc _ _ (abortCallOk_live L hL)
       (fun h => by rw [hN0] at h; cases h)) (fun h => by rw [List.any_append, hN0] at h; cases h), ?_⟩
-  refine closeReportOk_snoc _ _ (closeReportOk_snoc _ _ (closeReportOk_live L hL) (last_live hL _)) ?_
+  refine closeReportNext_snoc _ _ (closeReportNext_snoc _ _ (closeReportNext_live L hL) (last_live hL _)) ?_
   intro y hy
   simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.some.injEq] at hy
   subst hy
@@ -558,7 +579,7 @@ theorem ends_reset (L : Log) (hL : ∀ x ∈ L, Live x) (x : Rx) (m : RecvMore) 
 theorem ends_abort (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (R : Log)
     (hR : ∀ e ∈ R, ∃ x m, e = .sent x m ∧ x.seg.header.flags.rst = true) (t : Tcb) :
     AbortCallOk (L ++ [.user now .abort] ++ R ++ Host.goneEntries now t (.closed .abort)) ∧
-      CloseReportOk (L ++ [.user now .abort] ++ R ++ Host.goneEntries now t (.closed .abort)) := by
+      CloseReportNext (L ++ [.user now .abort] ++ R ++ Host.goneEntries now t (.closed .abort)) := by
   have hg : Host.goneEntries now t (.closed .abort) = [.wire (.closed now .abort)] := by
     simp [Host.goneEntries, Host.goneReports]
   rw [hg]
@@ -577,7 +598,7 @@ theorem ends_abort (L : Log) (hL : ∀ x ∈ L, Live x) (now : Nat) (R : Log)
         obtain ⟨x, m, rfl, hrst⟩ := hR' e (List.mem_append_right _ (List.mem_singleton_self e))
         exact hrst
     exact abortCallOk_snoc _ _ (h2 R hR) (fun _ => rfl)
-  · apply closeReportOk_quiet'
+  · apply closeReportNext_quiet'
     intro y hy
     simp only [List.mem_append, List.mem_singleton] at hy
     rcases hy with ((hy | rfl) | hy) | rfl
@@ -610,9 +631,9 @@ def StepEnds (now : Nat) (log : Log) (st : Tcb.Step) : Prop :=
     ∀ e ∈ R, ∃ x m, e = .sent x m ∧ x.seg.header.flags.rst = true)
 
 /-- Every live record's log live, every ended log meeting `AbortCallOk` and
-`CloseReportOk`. -/
+`CloseReportNext`. -/
 def HE (s : Host) : Prop :=
-  (∀ p ∈ s.slots, ∀ e ∈ p.2.tcb.log, Live e) ∧ (∀ l ∈ s.finished, AbortCallOk l ∧ CloseReportOk l)
+  (∀ p ∈ s.slots, ∀ e ∈ p.2.tcb.log, Live e) ∧ (∀ l ∈ s.finished, AbortCallOk l ∧ CloseReportNext l)
 
 theorem apply_ends {s : Host} {now : Nat} {h : Handle} {r : Record} {st : Tcb.Step}
     (hs : HE s) (hr : ∀ e ∈ r.tcb.log, Live e) (hst : StepEnds now r.tcb.log st) :
@@ -641,7 +662,7 @@ theorem apply_ends {s : Host} {now : Nat} {h : Handle} {r : Record} {st : Tcb.St
         simp only [Host.setSlot, List.mem_append, List.mem_singleton] at hl'
         rcases hl' with hl' | rfl
         · exact hs.2 l hl'
-        · exact ⟨abortCallOk_live _ hl, closeReportOk_live _ hl⟩
+        · exact ⟨abortCallOk_live _ hl, closeReportNext_live _ hl⟩
     · rw [ht] at hf; cases hf
     · rw [ht] at hf; cases hf
   · rename_i t why ht
@@ -876,8 +897,8 @@ theorem ends_reachable (cfg : HostConfig) {s : Host} (h : Reachable cfg s) :
     (∀ p ∈ s.slots, CloseReportOk p.2.tcb.log ∧ AbortCallOk p.2.tcb.log) ∧
       (∀ l ∈ s.finished, CloseReportOk l ∧ AbortCallOk l) :=
   let he := reachable_ends cfg h
-  ⟨fun p hp => ⟨closeReportOk_live _ (he.1 p hp), abortCallOk_live _ (he.1 p hp)⟩,
-    fun l hl => ⟨(he.2 l hl).2, (he.2 l hl).1⟩⟩
+  ⟨fun p hp => ⟨closeReportOk_of_next _ (closeReportNext_live _ (he.1 p hp)), abortCallOk_live _ (he.1 p hp)⟩,
+    fun l hl => ⟨closeReportOk_of_next _ (he.2 l hl).2, (he.2 l hl).1⟩⟩
 
 #print axioms ends_reachable
 

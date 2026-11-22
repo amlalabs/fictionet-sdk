@@ -140,10 +140,7 @@ def recvBody (a : Agreed) (pe : List (Entry Message) × Entry Message) : Prop :=
     let p := proj pe.1
     let before := (receivedStream pe.1).length
     before + d.length ≤ rcvdData a p ∧
-    (d ≠ [] → ∃ ps, peerSyn p = some ps ∧
-      ∀ i < d.length, ∃ r ∈ rxs p, r.taken = true ∧ ∃ j < r.seg.data.length,
-        r.seg.firstDataSeq + UInt32.ofNat j = ps.seg.header.seq + 1 + UInt32.ofNat (before + i) ∧
-        r.seg.data.getD j 0 = d.getD i 0)
+    ∀ i < d.length, (peerOctets a p)[before + i]? = some (some (d.getD i 0))
   | _ => True
 
 theorem receiveDataOk_iff (a : Agreed) (tr : List (Entry Message)) :

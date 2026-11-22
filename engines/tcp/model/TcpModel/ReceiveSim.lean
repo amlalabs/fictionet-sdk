@@ -737,4 +737,200 @@ theorem other_sim (a : Agreed) (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.E
   | received x => simp [Event.rx?] at h1
   | _ => exact ⟨by rw [receiveState_concat]; rfl, rfl⟩
 
+/-! ## The receiver's octets (`recvOctets`)
+
+`rfc/tcp`'s `ReceiveDataOk` reads what RECEIVE returned against
+`peerOctets`: at each sequence number, the octet the receiver took there
+while it was new (`recvOctetStep`). The model holds nothing out of order, so
+after every entry no octet is held, and an in-order arrival adds to the
+stream exactly the octets `Tcb.takeText` takes. -/
+
+theorem recvOctets_concat (a : Agreed) (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :
+    recvOctets a (p ++ [e]) = recvOctetStep a (recvOctets a p) (p, e) := by
+  simp [recvOctets, withPrefix_concat, List.foldl_append]
+
+theorem receiveState_none_prev (a : Agreed) (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event)
+    (h : receiveState a (p ++ [e]) = none) : receiveState a p = none := by
+  rw [receiveState_concat] at h
+  cases hs : receiveState a p with
+  | none => rfl
+  | some st =>
+    rw [hs] at h
+    exfalso
+    cases e with
+    | received r =>
+      have hne : receiveArrival a p (some st) r ≠ none := by
+        unfold receiveArrival
+        intro h
+        simp only [Option.getD_some] at h
+        split at h
+        · simp at h
+        · split at h <;> simp at h
+      simp only [receiveStep] at h
+      cases hra : receiveArrival a p (some st) r with
+      | none => exact hne hra
+      | some q => rw [hra] at h; simp at h
+    | sent t => simp [receiveStep] at h
+    | _ => simp [receiveStep] at h
+
+/-- Before the receive state exists, nothing is held and the stream is
+empty. -/
+theorem octets_of_none (a : Agreed) :
+    ∀ p : List TcpProtoSpec.Event, receiveState a p = none → recvOctets a p = ⟨[], []⟩ := by
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro _; rfl
+  | append_singleton p e ih =>
+    intro h
+    have hp := receiveState_none_prev a p e h
+    rw [recvOctets_concat, ih hp]
+    cases e with
+    | received r => simp only [recvOctetStep, h]
+    | sent t => simp only [recvOctetStep, h]
+    | _ => rfl
+
+/-- An entry that is neither a segment sent nor one received leaves the
+octets as they were. -/
+theorem octets_other (a : Agreed) (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event)
+    (h1 : e.rx? = none) (h2 : e.tx? = none) : recvOctets a (p ++ [e]) = recvOctets a p := by
+  rw [recvOctets_concat]
+  cases e with
+  | sent x => simp [Event.tx?] at h2
+  | received x => simp [Event.rx?] at h1
+  | _ => rfl
+
+/-- A segment sent, with no octet held, leaves the octets as they were. -/
+theorem octets_sent (a : Agreed) (p : List TcpProtoSpec.Event) (t : Tx) (s : List (Option UInt8))
+    (hp : recvOctets a p = ⟨[], s⟩) : recvOctets a (p ++ [.sent t]) = ⟨[], s⟩ := by
+  rw [recvOctets_concat, hp]
+  cases hc : receiveState a (p ++ [.sent t]) with
+  | none => simp [recvOctetStep, hc]
+  | some c => simp [recvOctetStep, hc]
+
+/-- A segment after which RCV.NXT has not moved and nothing is queued, with
+no octet held before it: the octets are as they were. -/
+theorem octets_still (a : Agreed) (p : List TcpProtoSpec.Event) (r : Rx) (s : List (Option UInt8))
+    (hp : recvOctets a p = ⟨[], s⟩)
+    (h : ∀ c, receiveState a (p ++ [.received r]) = some c →
+      c.queued = [] ∧ c.next = ((receiveState a p).getD
+        { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false }).next) :
+    recvOctets a (p ++ [.received r]) = ⟨[], s⟩ := by
+  rw [recvOctets_concat, hp]
+  cases hc : receiveState a (p ++ [.received r]) with
+  | none => simp [recvOctetStep, hc]
+  | some c =>
+    obtain ⟨hq, hn⟩ := h c hc
+    simp only [recvOctetStep, hc, hq]
+    rw [← hn, UInt32.sub_self]
+    simp
+
+theorem sub_add_off (N f : UInt32) (k : Nat) (h : (N - f).toNat + k < 2 ^ 32) :
+    (N + UInt32.ofNat k - f).toNat = (N - f).toNat + k := by
+  have hN := N.toNat_lt
+  have hf := f.toNat_lt
+  rw [UInt32.toNat_sub] at h
+  rw [UInt32.toNat_sub, UInt32.toNat_sub, UInt32.toNat_add, UInt32.toNat_ofNat']
+  omega
+
+/-- What `List.lookup` finds among the octets a segment brings in. -/
+theorem lookup_fresh (L : List UInt32) (P : UInt32 → Bool) (g : UInt32 → Option UInt8) (y : UInt32) :
+    (L.filterMap fun z => if P z then (g z).map (z, ·) else none).lookup y =
+      if y ∈ L ∧ P y = true then g y else none := by
+  induction L with
+  | nil => simp
+  | cons z L ih =>
+    rw [List.filterMap_cons]
+    by_cases hyz : y = z
+    · subst hyz
+      by_cases hP : P y = true
+      · cases hg : g y with
+        | none => simp [hP, hg, ih]
+        | some v => simp [hP]
+      · simp [hP, ih]
+    · have hb : (y == z) = false := beq_false_of_ne hyz
+      by_cases hP : P z = true
+      · cases hg : g z with
+        | none => simp [hP, ih, hyz]
+        | some v => simp [hP, List.lookup, ih, hyz, hb]
+      · simp [hP, ih, hyz]
+
+theorem range_getElem? (D : List UInt8) (n : Nat) (h : n ≤ D.length) :
+    (List.range n).map (fun k => D[k]?) = (D.take n).map some := by
+  apply List.ext_getElem
+  · simp only [List.length_map, List.length_range, List.length_take]
+    omega
+  · intro i h1 h2
+    simp only [List.length_map, List.length_range] at h1
+    simp [List.getElem?_eq_getElem (show i < D.length by omega)]
+
+/-- The run of positions `after N c` consumed, with the FIN's left out. -/
+theorem got_after (N : UInt32) (c : Nat × Bool) (L : List (UInt32 × UInt8)) (hc : c.1 < 2 ^ 31) :
+    (List.range ((after N c).next - N).toNat).filterMap (fun k =>
+      if (after N c).fin == some (N + UInt32.ofNat k) then none
+      else some (L.lookup (N + UInt32.ofNat k))) =
+    (List.range c.1).map fun k => L.lookup (N + UInt32.ofNat k) := by
+  have hn : ((after N c).next - N).toNat = c.1 + (if c.2 then 1 else 0) := by
+    simp only [after]
+    exact off_sub N _ (by split <;> omega)
+  rw [hn]
+  have hmain : (List.range c.1).filterMap (fun k =>
+      if (after N c).fin == some (N + UInt32.ofNat k) then none
+      else some (L.lookup (N + UInt32.ofNat k))) =
+      (List.range c.1).map fun k => L.lookup (N + UInt32.ofNat k) := by
+    rw [← List.filterMap_eq_map]
+    apply List.filterMap_congr
+    intro k hk
+    rw [List.mem_range] at hk
+    have hne : ((after N c).fin == some (N + UInt32.ofNat k)) = false := by
+      simp only [after]
+      split
+      · apply Bool.eq_false_iff.mpr
+        intro he
+        rw [beq_iff_eq, Option.some.injEq] at he
+        have := congrArg (fun z => (z - N).toNat) he
+        rw [off_sub N _ (by omega), off_sub N _ (by omega)] at this
+        omega
+      · rfl
+    simp only [hne, Bool.false_eq_true, ↓reduceIte, Function.comp_apply]
+  cases hc2 : c.2
+  · simpa using hmain
+  · simp only [↓reduceIte]
+    rw [List.range_succ, List.filterMap_append, hmain]
+    have hfin : (after N c).fin = some (N + UInt32.ofNat c.1) := by simp [after, hc2]
+    simp [hfin]
+
+
+/-- An in-order receiver at RCV.NXT `N`, nothing queued and no octet held,
+taking `c.1` octets of `r` from its octet `skip` on, and its FIN when `c.2`:
+the stream grows by exactly those octets, and nothing is held after. -/
+theorem octets_take (a : Agreed) (p : List TcpProtoSpec.Event) (r : Rx) (s : List (Option UInt8))
+    (N : UInt32) (c : Nat × Bool) (skip : Nat)
+    (hp : recvOctets a p = ⟨[], s⟩)
+    (hold : (receiveState a p).getD
+      { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false } = inOrder N)
+    (htaken : r.taken = true)
+    (hrs : receiveState a (p ++ [.received r]) = some (after N c))
+    (hcW : c.1 < 2 ^ 31)
+    (hpos : ∀ k < c.1, N + UInt32.ofNat k ∈ receivePositions a p r)
+    (hoct : ∀ k < c.1, octetAt r.seg (N + UInt32.ofNat k) = r.seg.data[skip + k]?)
+    (hlen : c.1 ≤ r.seg.data.length - skip) :
+    recvOctets a (p ++ [.received r]) = ⟨[], s ++ ((r.seg.data.drop skip).take c.1).map some⟩ := by
+  rw [recvOctets_concat, hp]
+  have h1 : (inOrder N).next = N := rfl
+  have h2 : (inOrder N).queued = [] := rfl
+  have h3 : (inOrder N).finDone = false := rfl
+  have h4 : (after N c).queued = [] := rfl
+  simp only [recvOctetStep, hrs, hold, htaken, h1, h2, h3, h4, Bool.not_false, Bool.and_self, ↓reduceIte,
+    List.nil_append, List.contains_nil, Bool.not_false, Bool.and_true, List.filter_false]
+  congr 2
+  rw [got_after N c _ hcW, ← range_getElem? _ _ (by rw [List.length_drop]; omega)]
+  apply List.map_congr_left
+  intro k hk
+  rw [List.mem_range] at hk
+  rw [lookup_fresh, List.getElem?_drop, ← hoct k hk]
+  have hle : le32 N (N + UInt32.ofNat k) = true := by
+    rw [le32_iff, off_sub N k (by omega)]
+    omega
+  simp [hpos k hk, hle]
+
 end TcpModel.ReceiveSim
