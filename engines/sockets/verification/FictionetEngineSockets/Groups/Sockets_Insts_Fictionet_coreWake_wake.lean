@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.queue_Queue
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.QUEUE
 @[expose] public section
@@ -47,7 +47,7 @@ def Sockets.Insts.Fictionet_coreWake.wake
     else ok (core.option.Option.is_some self.draining)
   if busy
   then
-    let i ← fictionet_core.queue.Queue.impl.len self.up
+    let i ← told.Sockets.owed_len MemoryInst self
     if i < QUEUE
     then
       let i1 ← fictionet_core.queue.Queue.impl.len self.tcp

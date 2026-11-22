@@ -7,8 +7,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_output_room
 public import FictionetEngineSockets.Groups.unbind_Sockets_held_of_waiting
@@ -66,8 +65,7 @@ def
     match o with
     | none => ok (self, inputs1, did)
     | some u =>
-      let self1 ←
-        Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Udp u)
+      let self1 ← told.Sockets.say_udp MemoryInst self u
       Sockets.Insts.Fictionet_coreSMUpFromUdpIdClause0_DatagramClause0_Message.step_loop
         MemoryInst
         fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst
