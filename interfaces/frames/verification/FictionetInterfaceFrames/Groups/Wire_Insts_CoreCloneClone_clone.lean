@@ -19,10 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
-/-- [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Wire}::clone]:
+/-- [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Wire<B>}::clone]:
     Source: 'interfaces/frames/src/lib.rs'
     Visibility: public -/
-def Wire.Insts.CoreCloneClone.clone (self : Wire) : Result Wire := do
-  ok self
+def Wire.Insts.CoreCloneClone.clone
+  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Wire B) :
+  Result (Wire B)
+  := do
+  let t ← corecloneCloneInst.clone self.bytes
+  ok { bytes := t }
 
 end fictionet_interface_frames

@@ -1,11 +1,11 @@
 //! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
 
 use fictionet_codec::checksum::internet;
-use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_interface_datagrams::{Datagram, PortUnreachable, Specific, Up, Upward};
+use fictionet_core::layer::Arrival;
+use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
-use crate::{Above, Cidr4, Ip, mask4};
+use crate::{Above, Cidr4, Ip, Refused, mask4};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = 20;
@@ -230,7 +230,7 @@ const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
 /// 3.2.1): its header checked; the whole datagram handed up with IP's facts
 /// about it (`interfaces/datagrams`' `Datagram`, its octets read in place),
 /// ICMP answered here.
-pub fn arrive(ip: &mut Ip, now: u64, link: LinkCast, p: &[u8]) -> Arrival<Above, Taken> {
+pub fn arrive<'a>(ip: &mut Ip, now: u64, link: LinkCast, p: &'a [u8]) -> Arrival<Above<'a>, Taken> {
     let _ = now;
     let Some(h) = header_ok4(p) else {
         return Arrival::Done;
@@ -253,20 +253,22 @@ pub fn arrive(ip: &mut Ip, now: u64, link: LinkCast, p: &[u8]) -> Arrival<Above,
         }
         return Arrival::Done;
     }
-    let d = datagram(ip, &h, cast, link);
-    Arrival::Up(Range {
-        start: 0,
-        end: h.total,
-        said: Up::Upward(Upward::Transport {
-            protocol: h.protocol,
-            d,
-        }),
-    })
+    let d = datagram(ip, &h, cast, link, &p[..h.total]);
+    Arrival::Up(Up::Upward(Upward::Transport {
+        protocol: h.protocol,
+        d,
+    }))
 }
 
 /// IP's facts about a datagram for this host (RFC 1122 3.4: `SpecDest`;
 /// 3.2.2: whether an ICMP error may answer it; 3.2.1.3: broadcasts).
-const fn datagram(ip: &Ip, h: &V4, cast: Cast4, link: LinkCast) -> Datagram<()> {
+const fn datagram<'a>(
+    ip: &Ip,
+    h: &V4,
+    cast: Cast4,
+    link: LinkCast,
+    packet: &'a [u8],
+) -> Datagram<&'a [u8]> {
     let ours = matches!(cast, Cast4::Ours);
     let specific = if ours {
         Specific::Destination
@@ -277,7 +279,7 @@ const fn datagram(ip: &Ip, h: &V4, cast: Cast4, link: LinkCast) -> Datagram<()> 
     };
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
     Datagram {
-        packet: (),
+        packet,
         start: h.header as u32,
         end: h.total as u32,
         specific,
@@ -333,13 +335,7 @@ fn echo(ip: &mut Ip, h: &V4, p: &[u8]) {
 /// transport has no port for it (RFC 1122 sections 3.2.2.1 and 4.1.3.1),
 /// unless RFC 1122 section 3.2.2 forbids an error for it (`may_report4`; a
 /// datagram handed up is whole and not ICMP).
-pub fn refused(
-    ip: &mut Ip,
-    now: u64,
-    link: LinkCast,
-    p: &[u8],
-    why: PairRefusal<PortUnreachable<()>>,
-) {
+pub fn refused(ip: &mut Ip, now: u64, link: LinkCast, p: &[u8], why: Refused) {
     let _ = now;
     let Some(h) = header_ok4(p) else {
         return;
@@ -349,8 +345,8 @@ pub fn refused(
         return;
     }
     let code = match why {
-        PairRefusal::Neither => 2,
-        PairRefusal::Refused(_) => 3,
+        Refused::Protocol => 2,
+        Refused::Port => 3,
     };
     unreachable(ip, &h, p, code);
 }

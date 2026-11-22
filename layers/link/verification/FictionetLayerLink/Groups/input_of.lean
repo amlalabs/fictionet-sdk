@@ -25,11 +25,12 @@ namespace fictionet_layer_link
 /-- [fictionet_layer_link::input_of]:
     Source: 'layers/link/src/lib.rs' -/
 def input_of
-  (kind : Std.U16) (cast : fictionet_interface_packets.LinkCast) :
-  Result (Option (fictionet_interface_packets.IpInput Unit))
+  (kind : Std.U16) (cast : fictionet_interface_packets.LinkCast)
+  (bytes : Slice Std.U8) :
+  Result (Option (fictionet_interface_packets.IpInput (Slice Std.U8)))
   := do
   if kind = IPV4
-  then ok (some (fictionet_interface_packets.IpInput.Ipv4 () cast))
+  then ok (some (fictionet_interface_packets.IpInput.Ipv4 bytes cast))
   else
     if kind = IPV6
     then
@@ -38,7 +39,7 @@ def input_of
         | fictionet_interface_packets.LinkCast.Unicast => ok true
         | fictionet_interface_packets.LinkCast.Multicast => ok false
         | fictionet_interface_packets.LinkCast.Broadcast => ok false
-      ok (some (fictionet_interface_packets.IpInput.Ipv6 () (¬ b)))
+      ok (some (fictionet_interface_packets.IpInput.Ipv6 bytes (¬ b)))
     else ok none
 
 end fictionet_layer_link
