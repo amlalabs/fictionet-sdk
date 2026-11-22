@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span_shifted
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.SM
@@ -16,11 +15,8 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
-public import FictionetProtoQpack.Groups.core_option_OptionResult_transpose
-public import FictionetProtoQpack.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoQpack.Groups.qpack_to_usize
 public import FictionetProtoQpack.Groups.qpack_Words
 public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
 @[expose] public section
@@ -38,9 +34,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Encoding]
@@ -185,87 +178,84 @@ def qpack.EncoderStream.advance_byte
     let b ←
       qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq self.state
         qpack.Encoding.Start
-    let (w, parser, e, b1, i) ←
+    let (w, i, e, b1, i1) ←
       if b
       then
         do
-        let i1 ← lift (byte &&& 128#u8)
-        if i1 != 0#u8
+        let i2 ← lift (byte &&& 128#u8)
+        if i2 != 0#u8
         then
-          let i2 ← lift (byte &&& 64#u8)
-          let i3 ← fictionet_proto_prefix_int.prefix_int.Integer.new 6#u8
-          ok (self.words, i3, qpack.Encoding.NameIndex, i2 != 0#u8,
+          let i3 ← lift (byte &&& 64#u8)
+          let i4 ← fictionet_proto_prefix_int.prefix_int.Integer.new 6#u8
+          ok (self.words, i4, qpack.Encoding.NameIndex, i3 != 0#u8,
             self.word_start)
         else
-          let i2 ← lift (byte &&& 64#u8)
-          let (w1, i3, e1, i4) ←
-            if i2 != 0#u8
+          let i3 ← lift (byte &&& 64#u8)
+          let (w1, i4, e1, i5) ←
+            if i3 != 0#u8
             then
               do
               let w2 ← qpack.Words.new 5#u8
               ok (w2, self.number, qpack.Encoding.Name, self.used)
             else
               do
-              let i5 ← fictionet_proto_prefix_int.prefix_int.Integer.new 5#u8
-              let i6 ← lift (byte &&& 32#u8)
+              let i6 ← fictionet_proto_prefix_int.prefix_int.Integer.new 5#u8
+              let i7 ← lift (byte &&& 32#u8)
               let e2 ←
-                if i6 != 0#u8
+                if i7 != 0#u8
                 then ok qpack.Encoding.Capacity
                 else ok qpack.Encoding.Duplicate
-              ok (self.words, i5, e2, self.word_start)
-          ok (w1, i3, e1, self.is_static, i4)
+              ok (self.words, i6, e2, self.word_start)
+          ok (w1, i4, e1, self.is_static, i5)
       else
         ok (self.words, self.number, self.state, self.is_static,
           self.word_start)
     let b2 ←
       qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq e
         qpack.Encoding.ValueStart
-    let (parser1, e1, i1) ←
+    let (w1, e1, i2) ←
       if b2
       then
         do
-        let w1 ← qpack.Words.new 7#u8
-        ok (w1, qpack.Encoding.Value, self.used)
-      else ok (w, e, i)
+        let w2 ← qpack.Words.new 7#u8
+        ok (w2, qpack.Encoding.Value, self.used)
+      else ok (w, e, i1)
     match e1 with
     | qpack.Encoding.Start =>
       ok (core.result.Result.Ok none,
         {
           self
             with
-            words := parser1,
-            number := parser,
+            words := w1,
+            number := i,
             state := qpack.Encoding.Start,
             is_static := b1,
             used := val,
-            word_start := i1
+            word_start := i2
         })
     | qpack.Encoding.Capacity =>
-      let parser2 ←
+      let i3 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser byte
-      let (o1, parser3) ←
+          i byte
+      let (o1, i4) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r1 ← core.option.OptionResult.transpose o1
+          i3
+      let r1 ← qpack.number_found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.Capacity,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
         | some number =>
           ok (core.result.Result.Ok (some (qpack.EncoderInstruction.SetCapacity
@@ -273,55 +263,52 @@ def qpack.EncoderStream.advance_byte
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.Capacity,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option qpack.EncoderInstruction)
-            qpack.Error.Insts.CoreConvertFromError residual
+            (Option qpack.EncoderInstruction) (core.convert.FromSame
+            qpack.Error) residual
         ok (r2,
           {
             self
               with
-              words := parser1,
-              number := parser3,
+              words := w1,
+              number := i4,
               state := qpack.Encoding.Capacity,
               is_static := b1,
               used := val,
-              word_start := i1
+              word_start := i2
           })
     | qpack.Encoding.Duplicate =>
-      let parser2 ←
+      let i3 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser byte
-      let (o1, parser3) ←
+          i byte
+      let (o1, i4) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r1 ← core.option.OptionResult.transpose o1
+          i3
+      let r1 ← qpack.number_found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.Duplicate,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
         | some number =>
           ok (core.result.Result.Ok (some (qpack.EncoderInstruction.Duplicate
@@ -329,115 +316,106 @@ def qpack.EncoderStream.advance_byte
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.Duplicate,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option qpack.EncoderInstruction)
-            qpack.Error.Insts.CoreConvertFromError residual
+            (Option qpack.EncoderInstruction) (core.convert.FromSame
+            qpack.Error) residual
         ok (r2,
           {
             self
               with
-              words := parser1,
-              number := parser3,
+              words := w1,
+              number := i4,
               state := qpack.Encoding.Duplicate,
               is_static := b1,
               used := val,
-              word_start := i1
+              word_start := i2
           })
     | qpack.Encoding.NameIndex =>
-      let parser2 ←
+      let i3 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser byte
-      let (o1, parser3) ←
+          i byte
+      let (o1, i4) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r1 ← core.option.OptionResult.transpose o1
+          i3
+      let r1 ← qpack.number_found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.NameIndex,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
         | some number =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser1,
-                number := parser3,
+                words := w1,
+                number := i4,
                 state := qpack.Encoding.ValueStart,
                 is_static := b1,
                 index := number,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option qpack.EncoderInstruction)
-            qpack.Error.Insts.CoreConvertFromError residual
+            (Option qpack.EncoderInstruction) (core.convert.FromSame
+            qpack.Error) residual
         ok (r2,
           {
             self
               with
-              words := parser1,
-              number := parser3,
+              words := w1,
+              number := i4,
               state := qpack.Encoding.NameIndex,
               is_static := b1,
               used := val,
-              word_start := i1
+              word_start := i2
           })
     | qpack.Encoding.Name =>
-      let parser2 ←
-        qpack.Words.Insts.Fictionet_codecParseBytewise.byte parser1 byte
-      let (o1, parser3) ←
-        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
-          parser2
-      let r1 ← core.option.OptionResult.transpose o1
+      let w2 ← qpack.Words.Insts.Fictionet_codecParseBytewise.byte w1 byte
+      let (o1, w3) ←
+        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next w2
+      let r1 ← qpack.text_found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            fictionet_proto_hpack.hpack.Literal) val1
-            (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser3,
-                number := parser,
+                words := w3,
+                number := i,
                 state := qpack.Encoding.Name,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
         | some text =>
-          let o3 ← fictionet_codec.parse.Span.shifted text.value i1
-          let r2 ← core.option.Option.ok_or o3 qpack.Error.TooLong
+          let o2 ← fictionet_codec.parse.Span.shifted text.value i2
+          let r2 ← core.option.Option.ok_or o2 qpack.Error.TooLong
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -450,13 +428,13 @@ def qpack.EncoderStream.advance_byte
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser,
+                    words := w3,
+                    number := i,
                     state := qpack.Encoding.ValueStart,
                     is_static := b1,
                     «name» := (some { text with value := val2 }),
                     used := val,
-                    word_start := i1
+                    word_start := i2
                 })
             else
               match self.name with
@@ -467,12 +445,12 @@ def qpack.EncoderStream.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser,
+                      words := w3,
+                      number := i,
                       state := qpack.Encoding.Name,
                       is_static := b1,
                       used := val,
-                      word_start := i1
+                      word_start := i2
                   })
               | some «name» =>
                 ok (core.result.Result.Ok (some
@@ -481,12 +459,12 @@ def qpack.EncoderStream.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser,
+                      words := w3,
+                      number := i,
                       state := qpack.Encoding.Name,
                       is_static := b1,
                       used := val,
-                      word_start := i1
+                      word_start := i2
                   })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
@@ -497,12 +475,12 @@ def qpack.EncoderStream.advance_byte
               {
                 self
                   with
-                  words := parser3,
-                  number := parser,
+                  words := w3,
+                  number := i,
                   state := qpack.Encoding.Name,
                   is_static := b1,
                   used := val,
-                  word_start := i1
+                  word_start := i2
               })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -513,55 +491,49 @@ def qpack.EncoderStream.advance_byte
           {
             self
               with
-              words := parser3,
-              number := parser,
+              words := w3,
+              number := i,
               state := qpack.Encoding.Name,
               is_static := b1,
               used := val,
-              word_start := i1
+              word_start := i2
           })
     | qpack.Encoding.ValueStart =>
       ok (core.result.Result.Ok none,
         {
           self
             with
-            words := parser1,
-            number := parser,
+            words := w1,
+            number := i,
             state := qpack.Encoding.ValueStart,
             is_static := b1,
             used := val,
-            word_start := i1
+            word_start := i2
         })
     | qpack.Encoding.Value =>
-      let parser2 ←
-        qpack.Words.Insts.Fictionet_codecParseBytewise.byte parser1 byte
-      let (o1, parser3) ←
-        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
-          parser2
-      let r1 ← core.option.OptionResult.transpose o1
+      let w2 ← qpack.Words.Insts.Fictionet_codecParseBytewise.byte w1 byte
+      let (o1, w3) ←
+        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next w2
+      let r1 ← qpack.text_found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            fictionet_proto_hpack.hpack.Literal) val1
-            (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
             {
               self
                 with
-                words := parser3,
-                number := parser,
+                words := w3,
+                number := i,
                 state := qpack.Encoding.Value,
                 is_static := b1,
                 used := val,
-                word_start := i1
+                word_start := i2
             })
         | some text =>
-          let o3 ← fictionet_codec.parse.Span.shifted text.value i1
-          let r2 ← core.option.Option.ok_or o3 qpack.Error.TooLong
+          let o2 ← fictionet_codec.parse.Span.shifted text.value i2
+          let r2 ← core.option.Option.ok_or o2 qpack.Error.TooLong
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -574,13 +546,13 @@ def qpack.EncoderStream.advance_byte
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser,
+                    words := w3,
+                    number := i,
                     state := qpack.Encoding.ValueStart,
                     is_static := b1,
                     «name» := (some { text with value := val2 }),
                     used := val,
-                    word_start := i1
+                    word_start := i2
                 })
             else
               match self.name with
@@ -591,12 +563,12 @@ def qpack.EncoderStream.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser,
+                      words := w3,
+                      number := i,
                       state := qpack.Encoding.Value,
                       is_static := b1,
                       used := val,
-                      word_start := i1
+                      word_start := i2
                   })
               | some «name» =>
                 ok (core.result.Result.Ok (some
@@ -605,12 +577,12 @@ def qpack.EncoderStream.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser,
+                      words := w3,
+                      number := i,
                       state := qpack.Encoding.Value,
                       is_static := b1,
                       used := val,
-                      word_start := i1
+                      word_start := i2
                   })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
@@ -621,12 +593,12 @@ def qpack.EncoderStream.advance_byte
               {
                 self
                   with
-                  words := parser3,
-                  number := parser,
+                  words := w3,
+                  number := i,
                   state := qpack.Encoding.Value,
                   is_static := b1,
                   used := val,
-                  word_start := i1
+                  word_start := i2
               })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -637,12 +609,12 @@ def qpack.EncoderStream.advance_byte
           {
             self
               with
-              words := parser3,
-              number := parser,
+              words := w3,
+              number := i,
               state := qpack.Encoding.Value,
               is_static := b1,
               used := val,
-              word_start := i1
+              word_start := i2
           })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -701,18 +673,19 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.run
       then ok (0#usize, { self with state := e })
       else
         let i ← lift (core.num.U64.saturating_sub self.words.left 1#u64)
-        let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i
-        match r with
-        | core.result.Result.Ok left =>
+        let o ← qpack.to_usize i
+        match o with
+        | none => ok (0#usize, { self with state := e })
+        | some left =>
           let i1 := Slice.len bytes
           let i2 ← lift (core.cmp.impls.OrdUsize.min i1 left)
           let i3 ←
             lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.used)
           let available ← lift (core.cmp.impls.OrdUsize.min i2 i3)
-          let o ←
+          let o1 ←
             core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
               Std.U8) bytes { «end» := available }
-          match o with
+          match o1 with
           | none => ok (0#usize, { self with state := e })
           | some bytes1 =>
             let (count, w) ←
@@ -720,7 +693,6 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.run
                 bytes1
             let i4 ← lift (core.num.Usize.saturating_add self.used count)
             ok (count, { self with words := w, state := e, used := i4 })
-        | core.result.Result.Err _ => ok (0#usize, { self with state := e })
     else ok (0#usize, { self with state := e })
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}::byte]:

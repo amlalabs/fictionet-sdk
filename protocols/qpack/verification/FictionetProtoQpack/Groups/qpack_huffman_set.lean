@@ -17,18 +17,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
-/-- [core::result::{core::result::Result<T, E>}::or]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::or]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::or"]
-axiom core.result.Result.or
-  {T : Type _} {E : Type _} {F : Type _} :
-  core.result.Result T E → core.result.Result T F → Result
-    (core.result.Result T F)
+/-- [fictionet_proto_qpack::qpack::huffman_set]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.huffman_set (byte : Std.U8) («prefix» : Std.U8) : Result Bool := do
+  if «prefix» < 8#u8
+  then
+    let i ← 1#u8 <<< «prefix»
+    let i1 ← lift (byte &&& i)
+    ok (i1 != 0#u8)
+  else ok false
 
 end fictionet_proto_qpack

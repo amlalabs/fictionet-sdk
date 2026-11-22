@@ -89,7 +89,7 @@ pub enum Reference {
 }
 
 /// A field line representation (`Qpack.Rep`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub enum Representation {
     /// An indexed field line.
     Indexed(Reference),
@@ -111,6 +111,33 @@ pub enum Representation {
         /// The value.
         value: Text,
     },
+}
+
+// Written out, not derived: the derived comparison compares the N bits
+// through references, which Aeneas translates to an axiom.
+impl PartialEq for Representation {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Indexed(a), Self::Indexed(b)) => a == b,
+            (
+                Self::NameReference { never, name, value },
+                Self::NameReference {
+                    never: other_never,
+                    name: other_name,
+                    value: other_value,
+                },
+            ) => never == other_never && name == other_name && value == other_value,
+            (
+                Self::Literal { never, name, value },
+                Self::Literal {
+                    never: other_never,
+                    name: other_name,
+                    value: other_value,
+                },
+            ) => never == other_never && name == other_name && value == other_value,
+            _ => false,
+        }
+    }
 }
 
 /// The name reference of an insert (`Qpack.InsRef`).
