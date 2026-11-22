@@ -2,14 +2,17 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_timeout
-public import FictionetLayerTcp.Groups.seq_reached
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,6 +57,10 @@ def output.Conn.retransmit_timeout
   let i ← if syn
             then ok self.send.iss
             else ok self.send.una
+  let t1 ←
+    if self.send.window = 0#u64
+    then ok { self.timers with persist := now }
+    else ok self.timers
   let i1 ←
     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       {
@@ -61,8 +68,10 @@ def output.Conn.retransmit_timeout
           with
           state := s,
           send := { self.send with next := i },
+          timers := t1,
           rtt := t,
-          congestion := c
+          congestion := c,
+          resend := conn.Resend.No
       }
   let i2 ← lift (core.num.U64.saturating_add now i1)
   ok
@@ -71,9 +80,10 @@ def output.Conn.retransmit_timeout
         with
         state := s,
         send := { self.send with next := i },
-        timers := { self.timers with retransmit := i2 },
+        timers := { t1 with retransmit := i2 },
         rtt := t,
-        congestion := c
+        congestion := c,
+        resend := conn.Resend.No
     }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::tick]:
@@ -97,21 +107,26 @@ def output.Conn.tick
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
     else
-      let b2 ← seq.reached self.timers.retransmit now
-      let self1 ←
-        if b2
-        then
-          output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
-            now
-        else ok { self with now := i, owes := true }
-      let b3 ← seq.reached self1.timers.ack now
-      let (i1, b4) ←
-        if b3
-        then ok (seq.FAR, true)
-        else ok (self1.timers.ack, self1.ack_owed)
-      let t ← conn.Timers.settle { self1.timers with ack := i1 }
-      ok { self1 with timers := t, ack_owed := b4 }
+      let (b2, self1) ←
+        alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self with now := i, owes := true } now
+      if b2
+      then ok self1
+      else
+        let b3 ← seq.reached self1.timers.retransmit now
+        let self2 ←
+          if b3
+          then
+            output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst self1 now
+          else ok self1
+        let b4 ← seq.reached self2.timers.ack now
+        let (i1, b5) ←
+          if b4
+          then ok (seq.FAR, true)
+          else ok (self2.timers.ack, self2.ack_owed)
+        let t ← conn.Timers.settle { self2.timers with ack := i1 }
+        ok { self2 with timers := t, ack_owed := b5 }
   else ok { self with now := i }
 
 end fictionet_layer_tcp

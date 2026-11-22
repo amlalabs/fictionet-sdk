@@ -12,8 +12,8 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamps};
 
 use crate::arrive::{ACK, FIN, PSH, SYN};
-use crate::congestion;
-use crate::conn::{Conn, Fin, Nagle, Stamps, State};
+use crate::congestion::{self, Resend};
+use crate::conn::{Conn, Fin, Nagle, Scaling, Stamps, State};
 use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
@@ -181,11 +181,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         None
     }
 
-    /// Text, the FIN, or an owed acknowledgment, in a synchronized state.
-    /// When the persist timer has run out with text held, the text goes
-    /// anyway: as much as fits, or one octet into a zero window (sections
-    /// 3.8.6.1 and 3.8.6.2.1, the override timeout).
+    /// Text, the FIN, or an owed acknowledgment, in a synchronized state;
+    /// the SYN,ACK first in FIN-WAIT-1 entered from SYN-RECEIVED while it
+    /// is not yet sent or is due again (section 3.10.4), and a fast
+    /// retransmit before new text. When the persist timer has run out with
+    /// text held, the text goes anyway: as much as fits, or one octet into
+    /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
+    /// timeout).
     const fn plan_open(&self) -> Planned {
+        if self.send.next == self.send.iss {
+            return segment_or_nothing(self.plan_syn(SYN | ACK));
+        }
+        if matches!(self.resend, Resend::First) {
+            return Planned::Segment(self.plan_resend());
+        }
         let unsent = self.unsent();
         let text = if unsent > 0 { self.sendable() } else { 0 };
         let fin = self.fin_goes(text);
@@ -211,6 +220,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 text: if fits > 0 { fits } else { 1 },
             });
         }
+        let owed = self.keep_alive_owed;
+        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+            // A keep-alive (section 3.8.4): SEG.SEQ = SND.NXT-1, no data.
+            return Planned::Segment(Plan {
+                flags: ACK,
+                seq: self.send.next - 1,
+                text: 0,
+            });
+        }
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
             None => {
@@ -220,6 +238,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                     Planned::Nothing
                 }
             }
+        }
+    }
+
+    /// Fast retransmit (RFC 5681 section 3.2, step 3): the first
+    /// unacknowledged segment alone, from SND.UNA, at most one SMSS; the
+    /// FIN with it when it is the last outstanding.
+    const fn plan_resend(&self) -> Plan {
+        let s = &self.send;
+        let text = min64(
+            min64(sub0(s.max, s.una), s.buffer.len as u64),
+            self.agreed.send_mss,
+        );
+        let fin = match s.fin {
+            Fin::Sent(at) => s.una + text == at,
+            _ => false,
+        };
+        let mut flags = ACK;
+        if text > 0 {
+            flags |= PSH;
+        }
+        if fin {
+            flags |= FIN;
+        }
+        Plan {
+            flags,
+            seq: s.una,
+            text,
         }
     }
 
@@ -239,7 +284,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if syn {
             options.mss = Some(self.agreed.receive_mss as u16);
-            let scaled = self.agreed.receive_shift > 0;
+            // On a SYN,ACK only when the peer's SYN carried the option
+            // (RFC 7323 section 2.2), which agrees scaling.
+            let scaled = matches!(self.agreed.scaling, Scaling::On);
             if active_syn | scaled {
                 options.window_scale = Some(self.agreed.receive_shift);
             }
@@ -333,8 +380,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The state after the planned segment went at `now`.
     pub fn sent(&mut self, plan: &Plan, now: u64) {
+        if matches!(self.resend, Resend::First) & (plan.seq == self.send.una) {
+            self.resend = Resend::No;
+        }
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
+        if self.idle_on() {
+            self.idle_sent(plan, now);
+        }
         if plan.flags & FIN != 0 {
             self.send.fin = Fin::Sent(plan.seq + plan.text);
             self.after_fin_sent();
@@ -366,6 +419,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.timers.retransmit = now.saturating_add(self.rto_ms());
         }
         self.arm_persist(now);
+        if self.idle_on() {
+            self.arm_idle();
+        }
         self.timers.settle();
         if self.send.next >= LIMIT {
             self.close_row();
@@ -418,6 +474,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.close_row();
             return;
         }
+        if self.idle_due(now) {
+            return;
+        }
         if reached(self.timers.retransmit, now) {
             self.retransmit_timeout(now);
         }
@@ -437,6 +496,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.congestion = congestion::timeout(self.congestion, flight);
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
+        self.resend = Resend::No;
+        if self.send.window == 0 {
+            // Nothing fits a zero window: the octet at SND.UNA goes again as
+            // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
+            self.timers.persist = now;
+        }
         self.timers.retransmit = now.saturating_add(self.rto_ms());
     }
 }

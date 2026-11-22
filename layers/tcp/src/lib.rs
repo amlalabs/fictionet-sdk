@@ -13,6 +13,7 @@
 //! checksum in one pass. The user's calls read and write the buffers in
 //! place.
 
+mod alive;
 mod arrive;
 mod assemble;
 mod congestion;
@@ -25,12 +26,17 @@ mod user;
 pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
-pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
+pub use conn::{
+    Agreed, Answered, Bound, Conn, Ends, Fin, Idle, KeepAlive, MSL_MS, Nagle, Opened, Reset,
+    Scaling, Stamps, State, Timers,
+};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
-pub use user::CallError;
+pub use user::{
+    CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
+};
 
 use core::marker::PhantomData;
 
@@ -389,6 +395,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         if !row.owes {
             return None;
         }
+        if let Reset::Owed { ends, seq } = row.reset {
+            row.reset = Reset::None;
+            self.owe(ends, Reply::Reset(seq));
+            self.prepared = Prepared::Reset;
+            return Some((segment::FIXED_LEN, ends.network));
+        }
         let plan = match row.plan() {
             Planned::Segment(plan) => plan,
             Planned::Held => {
@@ -475,7 +487,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.owes && matches!(row.plan(), Planned::Segment(_)) {
+                if row.owes
+                    && (matches!(row.reset, Reset::Owed { .. })
+                        | matches!(row.plan(), Planned::Segment(_)))
+                {
                     return 0;
                 }
                 if row.timers.wake < wake {
@@ -491,23 +506,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     ///
     /// # Errors
     ///
-    /// `State` when the row is not CLOSED or there is no such row.
+    /// As `Conn::open_active`; `ConnectionDoesNotExist` when there is no
+    /// such row.
     pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<(), CallError> {
         let iss = self.next_iss(now);
         match self.rows.row_mut(at) {
             Some(row) => row.open_active(ends, iss, now),
-            None => Err(CallError::State),
-        }
-    }
-
-    /// Aborts the row at `at`, owing its reset where one is sent.
-    pub fn abort(&mut self, at: usize) {
-        let Some(row) = self.rows.row_mut(at) else {
-            return;
-        };
-        let ends = row.ends;
-        if let Some(seq) = row.abort() {
-            self.owe(ends, Reply::Reset(seq));
+            None => Err(CallError::ConnectionDoesNotExist),
         }
     }
 
@@ -540,7 +545,7 @@ enum Match {
 const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     let state = row.state;
     if matches!(state, State::Listen) {
-        if row.ends.local_port == ends.local_port {
+        if (row.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network) {
             return Match::Listener;
         }
         return Match::No;
@@ -555,6 +560,17 @@ const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     }
 }
 
+/// Whether a row in LISTEN bound to `bound` takes a segment whose ends,
+/// seen from this host, are `network` (the local address the source).
+const fn bound_to(bound: Bound, network: &Network) -> bool {
+    match (bound, network) {
+        (Bound::Any, _) => true,
+        (Bound::V4(a), Network::V4 { source, .. }) => a == *source,
+        (Bound::V6(a), Network::V6 { source, .. }) => a == *source,
+        _ => false,
+    }
+}
+
 /// The segment for `row`, by its state.
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
@@ -566,6 +582,7 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
 ) -> Reply {
     row.tick(now);
+    row.heard(now);
     match row.state {
         State::Listen => listen(row, decoded, seg, ends, iss, now),
         State::SynSent => {
