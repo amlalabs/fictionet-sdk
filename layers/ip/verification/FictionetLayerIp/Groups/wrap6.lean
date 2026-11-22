@@ -25,6 +25,35 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
+/-- [fictionet_layer_ip::wrap6]:
+    Source: 'layers/ip/src/lib.rs' -/
+def wrap6
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (protocol : Std.U8)
+  (hops : Std.U8) (s : Array Std.U8 16#usize) (d : Array Std.U8 16#usize)
+  (out : Slice Std.U8) :
+  Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) × (Slice
+    Std.U8))
+  := do
+  let source ← lift (core.num.U128.from_be_bytes s)
+  let destination ← lift (core.num.U128.from_be_bytes d)
+  let (i, i1, _) := host.last6
+  let (i2, i3, o) ←
+    if (i != source) || (i1 != destination)
+    then
+      do
+      let o1 ← Host.next_hop6_v6 memoryMemoryInst host source destination
+      ok (source, destination, o1)
+    else ok host.last6
+  let out1 ← v6.write_header out protocol hops source destination
+  ok ({ host with last6 := (i2, i3, o) }, out1)
+
 /-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::wrap]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -75,17 +104,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
     match request.destination with
     | fictionet_core.addresses.Address.V4 _ => ok ({ self with host }, out)
     | fictionet_core.addresses.Address.V6 d =>
-      let source ← lift (core.num.U128.from_be_bytes s)
-      let destination ← lift (core.num.U128.from_be_bytes d)
-      let (i, i1, _) := host.last6
-      let (i2, i3, o) ←
-        if (i != source) || (i1 != destination)
-        then
-          do
-          let o1 ← Host.next_hop6_v6 memoryMemoryInst host source destination
-          ok (source, destination, o1)
-        else ok host.last6
-      let out1 ← v6.write_header out request.protocol hops source destination
-      ok ({ self with host := { host with last6 := (i2, i3, o) } }, out1)
+      let (host1, out1) ←
+        wrap6 memoryMemoryInst host request.protocol hops s d out
+      ok ({ self with host := host1 }, out1)
 
 end fictionet_layer_ip

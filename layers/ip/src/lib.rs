@@ -379,20 +379,6 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv6 next hop for a datagram from `source` to `destination`, as a
-    /// raw IPv6 address, from the last one looked up when it went between
-    /// the same addresses.
-    #[inline]
-    #[must_use]
-    pub fn route6_v6(&self, source: u128, destination: u128) -> Option<u128> {
-        if let Some(hop) = self.last6.2
-            && (self.last6.0 == source) & (self.last6.1 == destination)
-        {
-            return Some(hop);
-        }
-        self.next_hop6_v6(source, destination)
-    }
-
-    /// The IPv6 next hop for a datagram from `source` to `destination`, as a
     /// raw IPv6 address: none from an address the interface does not hold.
     #[must_use]
     #[cold]
@@ -416,7 +402,13 @@ impl<M: Memory> Host<M> {
         let Address::V6(s) = *source else {
             return None;
         };
-        if !self.holds6(u128::from_be_bytes(s)) {
+        let src = u128::from_be_bytes(s);
+        if let Some(hop) = self.last6.2
+            && (self.last6.0 == src) & (self.last6.1 == destination)
+        {
+            return Some(Address::v6(hop));
+        }
+        if !self.holds6(src) {
             return None;
         }
         self.next_hop6(destination)
@@ -440,23 +432,18 @@ impl<M: Memory> Host<M> {
                 }),
                 None => None,
             },
-            Address::V6(d) => {
-                let Address::V6(s) = send.source else {
-                    return None;
-                };
-                match self.route6_v6(u128::from_be_bytes(s), u128::from_be_bytes(d)) {
-                    Some(hop) => Some(Header {
-                        len: v6::HEADER,
-                        requested: Frame {
-                            next_hop: Address::v6(hop),
-                            bytes: (),
-                            tos: send.tos,
-                        },
-                        least: 0,
-                    }),
-                    None => None,
-                }
-            }
+            Address::V6(d) => match self.hop6(&send.source, u128::from_be_bytes(d)) {
+                Some(next_hop) => Some(Header {
+                    len: v6::HEADER,
+                    requested: Frame {
+                        next_hop,
+                        bytes: (),
+                        tos: send.tos,
+                    },
+                    least: 0,
+                }),
+                None => None,
+            },
         }
     }
 }
@@ -637,11 +624,7 @@ impl<M: Memory> Layer for Ip<M> {
                 );
             }
             (Address::V6(s), Address::V6(d)) => {
-                let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
-                if (host.last6.0 != source) | (host.last6.1 != destination) {
-                    host.last6 = (source, destination, host.next_hop6_v6(source, destination));
-                }
-                v6::write_header(out, request.protocol, hops, source, destination);
+                wrap6(host, request.protocol, hops, s, d, out);
             }
             _ => {}
         }
@@ -678,6 +661,25 @@ impl<M: Memory> Holds for Ip<M> {
         }
         self.reasm.release();
     }
+}
+
+/// Out-of-line IPv6 header wrap so `Ip::wrap`'s IPv4 fast path stays tiny
+/// and inlines into `Interface::poll`.
+#[cold]
+#[inline(never)]
+fn wrap6<M: Memory>(
+    host: &mut Host<M>,
+    protocol: u8,
+    hops: u8,
+    s: [u8; 16],
+    d: [u8; 16],
+    out: &mut [u8],
+) {
+    let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
+    if (host.last6.0 != source) | (host.last6.1 != destination) {
+        host.last6 = (source, destination, host.next_hop6_v6(source, destination));
+    }
+    v6::write_header(out, protocol, hops, source, destination);
 }
 
 /// How the link addressed an IPv6 packet's frame: to a group (broadcast

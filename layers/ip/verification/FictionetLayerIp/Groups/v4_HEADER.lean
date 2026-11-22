@@ -60,21 +60,16 @@ def Host.header_for
           least := 0#usize
         })
   | fictionet_core.addresses.Address.V6 d =>
-    match send.source with
-    | fictionet_core.addresses.Address.V4 _ => ok none
-    | fictionet_core.addresses.Address.V6 s =>
-      let i ← lift (core.num.U128.from_be_bytes s)
-      let i1 ← lift (core.num.U128.from_be_bytes d)
-      let o ← Host.route6_v6 memoryMemoryInst self i i1
-      match o with
-      | none => ok none
-      | some hop =>
-        let a ← fictionet_core.addresses.Address.v6 hop
-        ok (some
-          {
-            len := v6.HEADER,
-            requested := { next_hop := a, bytes := (), tos := send.tos },
-            least := 0#usize
-          })
+    let i ← lift (core.num.U128.from_be_bytes d)
+    let o ← Host.hop6 memoryMemoryInst self send.source i
+    match o with
+    | none => ok none
+    | some next_hop =>
+      ok (some
+        {
+          len := v6.HEADER,
+          requested := { next_hop, bytes := (), tos := send.tos },
+          least := 0#usize
+        })
 
 end fictionet_layer_ip
