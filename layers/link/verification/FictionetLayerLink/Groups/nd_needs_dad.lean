@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_schedule
@@ -64,42 +65,44 @@ def discovery.Link.install
   (self : Link) (now : Std.U64) (address : Std.U128) (anycast : Bool) :
   Result Link
   := do
-  let i ← nd.Nd.own_place self.nd address
-  if i < nd.ADDRESSES6
-  then ok self
+  let self1 ← discovery.Link.withdraw self address
+  if self1.nd.own_len = nd.ADDRESSES6
+  then ok self1
   else
-    if self.nd.own_len = nd.ADDRESSES6
-    then ok self
-    else
-      let (m, ethernet) ←
-        match self.medium with
-        | Medium.Ethernet => ok (Medium.Ethernet, true)
-        | Medium.Ip => ok (Medium.Ip, false)
-      let self1 ←
-        if ethernet && (self.nd.own_len = 0#usize)
-        then
-          do
-          let (delay, n) ←
-            nd.Nd.draw self.nd nd.MAX_RTR_SOLICITATION_DELAY_MS
-          let i1 ← lift (core.num.U64.saturating_add now delay)
-          Link.schedule
-            {
-              self
-                with
-                medium := m,
-                nd := { n with solicitations := 0#u8, solicit_at := i1 }
-            } i1
-        else ok { self with medium := m }
-      let (own, self2) ← discovery.Link.new_own self1 now address anycast
-      let a ← Array.update self2.nd.own self2.nd.own_len own
-      let i1 ← self2.nd.own_len + 1#usize
-      let i2 ← self2.nd.generation + 1#u64
-      ok
-        {
-          self2
-            with
-            nd := { self2.nd with own := a, own_len := i1, generation := i2 }
-        }
+    let (m, ethernet) ←
+      match self1.medium with
+      | Medium.Ethernet => ok (Medium.Ethernet, true)
+      | Medium.Ip => ok (Medium.Ip, false)
+    let (e, b) ←
+      match self1.nd.enabled with
+      | nd.Enabled.No => ok (nd.Enabled.No, true)
+      | nd.Enabled.Yes => ok (nd.Enabled.Yes, false)
+    let self2 ←
+      if ethernet && b
+      then
+        do
+        let (delay, n) ←
+          nd.Nd.draw { self1.nd with enabled := nd.Enabled.Yes }
+            nd.MAX_RTR_SOLICITATION_DELAY_MS
+        let i ← lift (core.num.U64.saturating_add now delay)
+        Link.schedule
+          {
+            self1
+              with
+              medium := m,
+              nd := { n with solicitations := 0#u8, solicit_at := i }
+          } i
+      else ok { self1 with medium := m, nd := { self1.nd with enabled := e } }
+    let (own, self3) ← discovery.Link.new_own self2 now address anycast
+    let a ← Array.update self3.nd.own self3.nd.own_len own
+    let i ← self3.nd.own_len + 1#usize
+    let i1 ← self3.nd.generation + 1#u64
+    ok
+      {
+        self3
+          with
+          nd := { self3.nd with own := a, own_len := i, generation := i1 }
+      }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::request]:
     Source: 'layers/link/src/discovery.rs'

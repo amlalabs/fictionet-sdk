@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_NO_OWN
@@ -34,7 +35,7 @@ def discovery.Link.withdraw_loop
   Result ((Array nd.Own 4#usize) × Std.Usize × (Array nd.Neighbour6 8#usize)
     × (Array nd.Router6 2#usize) × Std.U64 × Std.U64 × Std.U64 × Std.U8 ×
     Std.U32 × Std.U8 × nd.Loopback × Std.U8 × Std.U64 × Std.U64 × Std.U64
-    × (Array nd.Dest6 8#usize) × Std.Usize)
+    × (Array nd.Dest6 8#usize) × nd.Enabled × Std.Usize)
   := do
   let i ← «at» + 1#usize
   if i < n.own_len
@@ -46,7 +47,7 @@ def discovery.Link.withdraw_loop
     ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms,
       n.reachable_ms, n.retrans_ms, n.cur_hop_limit, n.link_mtu,
       n.dad_transmits, n.loopback, n.solicitations, n.solicit_at, n.seed,
-      n.generation, n.dests, n.dest_next)
+      n.generation, n.dests, n.enabled, n.dest_next)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::withdraw]:
@@ -57,7 +58,8 @@ def discovery.Link.withdraw
   if «at» = nd.ADDRESSES6
   then ok self
   else
-    let (a, i, a1, a2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10, a3, i11) ←
+    let (a, i, a1, a2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10, a3, e, i11)
+      ←
       discovery.Link.withdraw_loop self.nd «at»
     let i12 ← i - 1#usize
     let a4 ← Array.update a i12 nd.NO_OWN
@@ -84,6 +86,7 @@ def discovery.Link.withdraw
               seed := i9,
               generation := i13,
               dests := a3,
+              enabled := e,
               dest_next := i11
             }
       }

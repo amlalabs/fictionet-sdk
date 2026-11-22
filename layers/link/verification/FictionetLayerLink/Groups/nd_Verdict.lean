@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
@@ -128,8 +129,8 @@ def discovery.Link.timers_loop0
     × Std.Usize × (Array nd.Neighbour6 8#usize) × (Array nd.Router6 2#usize)
     × Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 × Std.U8 ×
     nd.Loopback × Std.U8 × Std.U64 × Std.U64 × Std.U64 × (Array nd.Dest6
-    8#usize) × Std.Usize × (Array Owed 8#usize) × Std.Usize × Std.Usize ×
-    Std.U64 × Std.U64 × Std.U64 × Std.U64)
+    8#usize) × nd.Enabled × Std.Usize × (Array Owed 8#usize) × Std.Usize ×
+    Std.Usize × Std.U64 × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < self.nd.own_len
   then
@@ -152,9 +153,9 @@ def discovery.Link.timers_loop0
       self.nd.reachable_ms, self.nd.retrans_ms, self.nd.cur_hop_limit,
       self.nd.link_mtu, self.nd.dad_transmits, self.nd.loopback,
       self.nd.solicitations, self.nd.solicit_at, self.nd.seed,
-      self.nd.generation, self.nd.dests, self.nd.dest_next, self.owed,
-      self.owed_start, self.owed_len, self.now, self.due, self.unheld_until,
-      self.arp_due)
+      self.nd.generation, self.nd.dests, self.nd.enabled, self.nd.dest_next,
+      self.owed, self.owed_start, self.owed_len, self.now, self.due,
+      self.unheld_until, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::timers]: loop 1:
@@ -202,7 +203,7 @@ partial_fixpoint
     Visibility: public -/
 def discovery.Link.timers (self : Link) (now : Std.U64) : Result Link := do
   let (m, a, a1, i, a2, i1, a3, i2, a4, a5, i3, i4, i5, i6, i7, i8, l, i9, i10,
-    i11, i12, a6, i13, a7, i14, i15, i16, i17, i18, i19) ←
+    i11, i12, a6, e, i13, a7, i14, i15, i16, i17, i18, i19) ←
     discovery.Link.timers_loop0 self now 0#usize
   let self1 ←
     discovery.Link.timers_loop1
@@ -231,6 +232,7 @@ def discovery.Link.timers (self : Link) (now : Std.U64) : Result Link := do
             seed := i11,
             generation := i12,
             dests := a6,
+            enabled := e,
             dest_next := i13
           },
         owed := a7,

@@ -590,6 +590,16 @@ pub enum Verdict {
     Unique,
 }
 
+/// Whether the interface is enabled: an address was installed on it
+/// (RFC 4861 section 6.3.7: Router Solicitations start when it is).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enabled {
+    /// Not yet.
+    No,
+    /// Since its first address.
+    Yes,
+}
+
 /// Whether the interface loops back its own multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Loopback {
@@ -838,6 +848,8 @@ pub struct Nd {
     pub generation: u64,
     /// The Destination Cache.
     pub dests: [Dest6; DESTS6],
+    /// Whether the interface was enabled.
+    pub enabled: Enabled,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).
     pub dest_next: usize,
@@ -854,6 +866,7 @@ impl Nd {
             cache: [NO_NEIGHBOUR6; NEIGHBOURS6],
             routers: [NO_ROUTER6; ROUTERS6],
             dests: [NO_DEST6; DESTS6],
+            enabled: Enabled::No,
             dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms: REACHABLE_TIME_MS,
