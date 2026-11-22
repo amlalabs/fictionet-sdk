@@ -36,21 +36,21 @@ namespace fictionet_engine_tcp
 @[global_simps, irreducible]
 def NO_MPTCP : Result types.Mptcp := types.Mptcp.empty
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
     Clause0_Packet)))) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let m ← NO_MPTCP
   let (o, self1) ←
@@ -60,16 +60,15 @@ def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
   | some p => let (request, _) := p
               ok (some request, self1)
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing {M :
   Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Buffer
-  : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} {Clause0_User :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
-  fictionet_core.Source (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent) : fictionet_core.Source (TcpConnection M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (fictionet_core.stack.Down (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
   Clause0_Packet))) := {

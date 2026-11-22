@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoIp.Groups.icmp_Header
+public import FictionetProtoIp.Groups.icmp_ReadHeader
 public import FictionetProtoIp.Groups.icmp_ReadHeader_header_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

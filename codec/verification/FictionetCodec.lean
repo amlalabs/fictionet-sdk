@@ -78,6 +78,7 @@ public import FictionetCodec.Groups.checksum_Internet_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.checksum_Run_Insts_CoreCloneClone_clone
+public import FictionetCodec.Groups.checksum_copy_total_le_loop
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_coreSMU8_step
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCodec.Groups.checksum_Crc

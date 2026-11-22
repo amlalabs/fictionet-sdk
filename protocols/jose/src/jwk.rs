@@ -86,6 +86,27 @@ fn public_members<B: Base64Url, J: JsonObject>(doc: &J, source: &[u8]) -> Result
     })
 }
 
+/// Reads public or private key material from a parsed JWK object.
+fn key_members<B: Base64Url, J: JsonObject>(doc: &J, source: &[u8]) -> Result<Jwk, Error> {
+    let public = public_members::<B, J>(doc, source)?;
+    let d = match doc.member(source, b"d") {
+        None => None,
+        Some(value) => Some(decode_key::<B, J>(doc, source, value)?),
+    };
+    Ok(Jwk { public, d })
+}
+
+/// Reads a public key from a parsed JWK object that has no private seed.
+fn public_key_members<B: Base64Url, J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+) -> Result<PublicJwk, Error> {
+    if let Some(_value) = doc.member(source, b"d") {
+        return Err(Error::Key);
+    }
+    public_members::<B, J>(doc, source)
+}
+
 /// Parses public or private key material from an `AAuth`-profile Ed25519 JWK.
 /// The application supplies the key provenance and any private-key
 /// consistency checks it requires.
@@ -95,12 +116,7 @@ fn public_members<B: Base64Url, J: JsonObject>(doc: &J, source: &[u8]) -> Result
 /// Returns an error for invalid JSON, algorithm, key type, curve or octets.
 pub fn decode_jwk<const VALUES: usize>(source: &[u8], limits: JsonLimits) -> Result<Jwk, Error> {
     let doc = object::<VALUES>(source, limits)?;
-    let public = public_members::<JsonBase64, _>(&doc, source)?;
-    let d = match doc.member(source, b"d") {
-        None => None,
-        Some(value) => Some(decode_key::<JsonBase64, _>(&doc, source, value)?),
-    };
-    Ok(Jwk { public, d })
+    key_members::<JsonBase64, _>(&doc, source)
 }
 
 /// Parses a public `AAuth`-profile Ed25519 JWK.
@@ -113,10 +129,7 @@ pub fn decode_public_jwk<const VALUES: usize>(
     limits: JsonLimits,
 ) -> Result<PublicJwk, Error> {
     let doc = object::<VALUES>(source, limits)?;
-    if let Some(_value) = doc.member(source, b"d") {
-        return Err(Error::Key);
-    }
-    public_members::<JsonBase64, _>(&doc, source)
+    public_key_members::<JsonBase64, _>(&doc, source)
 }
 
 fn write_key_members<B: Base64Url>(key: &PublicJwk, output: &mut [u8]) -> Result<(), Error> {

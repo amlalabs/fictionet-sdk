@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,34 +23,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::end]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::end]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.end
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (start : Std.U64) :
+  Clause0_Bitmap Clause0_Sent) (start : Std.U64) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   if self.logged
   then ok self
   else ok { self with tcb := { self.tcb with now := start } }
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::step_end]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::step_end]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.step_end
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (start : Std.U64) (did : Bool)
+  Clause0_Bitmap Clause0_Sent) (start : Std.U64) (did : Bool)
   (now : fictionet_core.Time) :
   Result ((Option fictionet_core.Time) × (TcpConnection M Clause0_Packet
-    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let (worked, self1) ← TcpConnection.finish_step memoryMemoryInst self did
   let self2 ← TcpConnection.end memoryMemoryInst self1 start

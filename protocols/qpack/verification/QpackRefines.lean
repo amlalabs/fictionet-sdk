@@ -24,3 +24,7 @@ public import QpackRefines.EncoderStream
 public import QpackRefines.Resume
 public import QpackRefines.Law
 public import QpackRefines.Top
+public import QpackRefines.Readers
+public import QpackRefines.Emit
+public import QpackRefines.EmitText
+public import QpackRefines.Errors

@@ -76,11 +76,15 @@ theorem translated_verify_jws_of_checked_header {V : Type}
       key.val (signingInput encode64 header payload) signature = true
   · refine ⟨.Ok decoded.payload_bytes, {workspace with header := outHeader, payload := outPayload},
       fun ws => {ws with json_limits := workspace.json_limits}, ?_, by simp [verdict]⟩
-    simp [jwt.verify_jws, decodedRun, getHeader, getsObject, checks, getSigning, verified, verdict,
+    simp [jwt.verify_jws, jwt.verify_compact,
+      indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject.object,
+      decodedRun, getHeader, getsObject, checks, getSigning, verified, verdict,
       core.result.Result.Insts.CoreOpsTry.branch]
   · refine ⟨.Err .Signature, {workspace with header := outHeader, payload := outPayload},
       fun ws => {ws with json_limits := workspace.json_limits}, ?_, by simp [verdict]⟩
-    simp [jwt.verify_jws, decodedRun, getHeader, getsObject, checks, getSigning, verified, verdict,
+    simp [jwt.verify_jws, jwt.verify_compact,
+      indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject.object,
+      decodedRun, getHeader, getsObject, checks, getSigning, verified, verdict,
       core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- A typed JWS with an agreed JSON interpretation returns the core

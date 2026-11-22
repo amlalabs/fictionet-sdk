@@ -1,6 +1,8 @@
 import RfcAcceptance
 import Http1RfcRefute
 import Http1RfcEncodeWitness
+import Http1RfcFieldWitness
+import Http1RfcHeadWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -144,6 +146,135 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => Witness.field_encode_refuted claim)
   (pin := 321634093590403196)
 
+/-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
+
+#rfc_acceptance field_line_recv
+  (witness := ⟨Witness.lineAB, Witness.rowAB, strictChoices, rfl, rfl, Witness.lineAB_bounds.1,
+    Witness.lineAB_bounds.2, Witness.lineAB_clean, trivial⟩)
+  (mutant http1.field.field_line := fun _ r => ok (.Bad, r))
+  (refutes := fun claim => Witness.field_line_refuted claim)
+  (pin := 2101566314398998833)
+
+#rfc_acceptance field_section_recv
+  (witness := ⟨Witness.lineAB, Witness.rowsAB, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.octetsAB], Witness.rowsAB_length, by decide, rfl, Witness.rowsAB_rows, trivial⟩)
+  (mutant http1.head.field_section := fun _ rows _ =>
+    ok ({ http1.head.Section.EMPTY with bad := true }, rows))
+  (refutes := fun claim => by
+    obtain ⟨out, rows', h, hiff, -⟩ := claim Witness.lineAB Witness.rowsAB 1#usize strictChoices
+      Witness.strict_lines true [Witness.octetsAB] Witness.rowsAB_length (by decide) rfl
+      Witness.rowsAB_rows
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    have := hiff.mpr ⟨_, Witness.sectionAB⟩
+    simp at this)
+  (pin := 7144523779145819024)
+
+/-! ## The fields framing and routing depend on (RFC 9112 6.1, 3.2; RFC 9110 5.3, 7.2, 7.6.1, 7.8) -/
+
+#rfc_acceptance transfer_encoding_recv
+  (witness := ⟨Witness.teSec, Witness.teRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.teL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.teL Witness.teL_len 25#u32 (by simp [Witness.teL]),
+    Witness.one_fit Witness.teL (by simp [Witness.teL]), trivial⟩)
+  (mutant http1.field.transfer_encoding := fun _ _ _ _ => ok Witness.noCodings)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', te, -, -, hall⟩ := claim Witness.teSec Witness.teRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.teL] (Witness.oneRows_length _) (by decide) rfl
+      (Witness.one_rows Witness.teL Witness.teL_len 25#u32 (by simp [Witness.teL]))
+      (Witness.one_fit Witness.teL (by simp [Witness.teL]))
+    obtain ⟨-, hv⟩ := hall Witness.teFields Witness.te_section
+    obtain ⟨found, hf, hiff, -⟩ := hv _ Witness.te_combined
+    simp only [ok.injEq] at hf
+    subst hf
+    exact absurd (hiff.mpr Witness.te_value) (by simp [Witness.noCodings]))
+  (pin := 16876816530567862890)
+
+#rfc_acceptance host_ok_recv
+  (witness := ⟨Witness.hostSec, Witness.hostRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.hostL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.hostL Witness.hostL_len 6#u32 (by simp [Witness.hostL]),
+    ⟨1#u8, 1#u8⟩, trivial⟩)
+  (mutant http1.head.host_ok := fun _ _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', -, hall⟩ := claim Witness.hostSec Witness.hostRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.hostL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.hostL Witness.hostL_len 6#u32 (by simp [Witness.hostL]))
+      ⟨1#u8, 1#u8⟩
+    obtain ⟨b, hb, hiff⟩ := hall _ Witness.host_section
+    simp only [ok.injEq] at hb
+    subst hb
+    exact absurd (hiff.mpr Witness.host_ok_11) (by simp))
+  (pin := 10989684386663559542)
+
+#rfc_acceptance connection_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]), trivial⟩)
+  (mutant http1.field.connection := fun _ _ _ _ =>
+    ok { valid := false, close := false, keep_alive := false, upgrade := false })
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.abL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+    obtain ⟨cn, hcn, hv, -⟩ := hall _ Witness.ab_section
+    simp only [ok.injEq] at hcn
+    subst hcn
+    exact absurd (hv.mpr (Or.inl Witness.ab_no_connection)) (by simp))
+  (pin := 5026914084299232568)
+
+#rfc_acceptance upgrade_recv
+  (witness := ⟨Witness.upSec, Witness.upRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.upL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.upL Witness.upL_len 10#u32 (by simp [Witness.upL]),
+    Witness.one_fit Witness.upL (by simp [Witness.upL]), trivial⟩)
+  (mutant http1.field.upgrade := fun _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.upSec Witness.upRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.upL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.upL Witness.upL_len 10#u32 (by simp [Witness.upL]))
+      (Witness.one_fit Witness.upL (by simp [Witness.upL]))
+    obtain ⟨b, hb, hiff⟩ := hall _ Witness.up_section
+    simp only [ok.injEq] at hb
+    subst hb
+    exact absurd (hiff.mpr ⟨_, _, Witness.up_combined, Witness.up_value, by simp⟩) (by simp))
+  (pin := 1488788085863626413)
+
+#rfc_acceptance expect_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]), trivial⟩)
+  (mutant http1.field.expect := fun _ _ _ _ =>
+    ok { valid := false, continue_100 := false, other := false })
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.abL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+    obtain ⟨ex, hex, hv, -⟩ := hall _ Witness.ab_section
+    simp only [ok.injEq] at hex
+    subst hex
+    exact absurd (hv.mpr (Or.inl Witness.ab_no_expect)) (by simp))
+  (pin := 15165789454029706817)
+
+#rfc_acceptance content_length_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, true,
+    [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]),
+    Witness.one_fit Witness.abL (by simp [Witness.abL]), 65536#u64, trivial⟩)
+  (mutant http1.field.content_length := fun _ _ _ _ => ok .Invalid)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', cl, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines rfl true [Witness.spec Witness.abL] (Witness.oneRows_length _)
+      (by decide) rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+      (Witness.one_fit Witness.abL (by simp [Witness.abL])) 65536#u64
+    obtain ⟨r, hr, hm⟩ := hall _ Witness.ab_section
+    simp only [ok.injEq] at hr
+    subst hr
+    unfold ContentLength at hm
+    rw [Witness.ab_no_cl] at hm
+    cases hm)
+  (pin := 10903839343819932555)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -174,16 +305,25 @@ refuse, and what a sender generates. -/
   Http1Spec.ChunkExtReceived => not covered
   Http1Spec.RecvRequestLine => request_line_recv
   Http1Spec.RecvStatusLine => status_line_recv
-  Http1Spec.RecvFieldLine => not covered
-  Http1Spec.RecvFieldValue => not covered
-  Http1Spec.RecvFieldSection => not covered
+  Http1Spec.RecvFieldLine => field_line_recv
+  Http1Spec.RecvFieldValue => field_line_recv
+  Http1Spec.fieldName => field_line_recv
+  Http1Spec.fieldValue => field_line_recv
+  Http1Spec.RecvFieldSection => field_section_recv
+  Http1Spec.DropLeadingWs => field_section_recv
   Http1Spec.HeadSplit => not covered
   Http1Spec.headDecodes => not covered
   Http1Spec.headFrames => not covered
-  Http1Spec.ContentLength => not covered
-  Http1Spec.TransferEncodingValue => not covered
+  Http1Spec.ContentLength => content_length_recv
+  Http1Spec.contentLengthValue => content_length_recv
+  Http1Spec.TransferEncodingValue => transfer_encoding_recv
+  Http1Spec.ConnectionValue => connection_recv
+  Http1Spec.hasConnectionOption => connection_recv
+  Http1Spec.UpgradeValue => upgrade_recv
+  Http1Spec.expectation => expect_recv
+  Http1Spec.hasExpect100 => expect_recv
   Http1Spec.Framing => not covered
-  Http1Spec.HostOk => not covered
+  Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered
   Http1Spec.RecvRequest => not covered
   Http1Spec.RecvResponse => not covered
