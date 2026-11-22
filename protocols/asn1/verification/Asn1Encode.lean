@@ -5,8 +5,8 @@ import Asn1Properties.Header
 /-!
 # The translated DER header writer meets X.690
 
-`Header::emitter(Der)` for a definite length up to `MAX_INPUT` and a tag
-number from 0 to 30 builds exactly `Asn1Spec.identifierOctets` followed by
+`Header::emitter(Der)` for any definite length and a tag number from 0 to
+30 builds exactly `Asn1Spec.identifierOctets` followed by
 `Asn1Spec.lengthOctets` (X.690 8.1.2.2, 8.1.3, 10.1): `header_encode_rfc`.
 -/
 
@@ -60,6 +60,98 @@ def beDigits (n : Nat) : Nat → List Nat
   | 0 => []
   | r + 1 => n / 256 ^ r % 256 :: beDigits n r
 
+/-- `beDigits n (r + 1)` is `beDigits (n / 256) r` followed by the last
+digit of `n`. -/
+theorem beDigits_succ : ∀ (r n : Nat), beDigits n (r + 1) = beDigits (n / 256) r ++ [n % 256] := by
+  intro r
+  induction r with
+  | zero => intro n; simp [beDigits]
+  | succ r ih =>
+    intro n
+    have h : n / 256 ^ (r + 1) = n / 256 / 256 ^ r := by
+      rw [Nat.div_div_eq_div_mul, ← pow_succ']
+    show n / 256 ^ (r + 1) % 256 :: beDigits n (r + 1) =
+      (n / 256 / 256 ^ r % 256 :: beDigits (n / 256) r) ++ [n % 256]
+    rw [ih, h]
+    rfl
+
+theorem base256_eq_beDigits (n : Nat) :
+    Asn1Spec.base256 n = beDigits n (Asn1Spec.base256 n).length := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    by_cases h : n < 256
+    · rw [Asn1Spec.base256_length_one _ h]
+      simp [beDigits, Nat.mod_eq_of_lt h]
+    · have hb : Asn1Spec.base256 n = Asn1Spec.base256 (n / 256) ++ [n % 256] := by
+        rw [Asn1Spec.base256]
+        simp [h]
+      have ih' := ih (n / 256) (by omega)
+      rw [hb, List.length_append, List.length_singleton, beDigits_succ, ← ih']
+
+theorem base256_split (n : Nat) (h : ¬ n < 256) :
+    Asn1Spec.base256 n = Asn1Spec.base256 (n / 256) ++ [n % 256] := by
+  rw [Asn1Spec.base256]
+  simp [h]
+
+/-- A number from `256 ^ (L - 1)` to below `256 ^ L` has `L` base-256 digits. -/
+theorem base256_length_of : ∀ (L n : Nat), 1 ≤ L → 256 ^ (L - 1) ≤ n → n < 256 ^ L →
+    (Asn1Spec.base256 n).length = L := by
+  intro L
+  induction L with
+  | zero => intro n h; omega
+  | succ L ih =>
+    intro n _ hlo hhi
+    by_cases hL : L = 0
+    · subst hL
+      simp at hhi
+      rw [Asn1Spec.base256_length_one _ hhi]
+      rfl
+    · simp only [Nat.add_sub_cancel] at hlo
+      have h256 : 256 ≤ 256 ^ L := by
+        calc 256 = 256 ^ 1 := rfl
+          _ ≤ 256 ^ L := Nat.pow_le_pow_right (by decide) (by omega)
+      rw [base256_split n (by omega), List.length_append, List.length_singleton]
+      have hpow : 256 ^ (L - 1) * 256 = 256 ^ L := by
+        rw [← pow_succ]
+        congr 1
+        omega
+      rw [ih (n / 256) (by omega) ?_ ?_]
+      · rw [Nat.le_div_iff_mul_le (by decide), hpow]
+        exact hlo
+      · rw [Nat.div_lt_iff_lt_mul (by decide), ← pow_succ]
+        exact hhi
+
+/-- A number below `256 ^ k` has at most `k` base-256 digits. -/
+theorem base256_len_le : ∀ (k n : Nat), 1 ≤ k → n < 256 ^ k → (Asn1Spec.base256 n).length ≤ k := by
+  intro k
+  induction k with
+  | zero => intro n h; omega
+  | succ k ih =>
+    intro n _ hn
+    by_cases h : n < 256
+    · rw [Asn1Spec.base256_length_one _ h]
+      simp
+    · have hk : k ≠ 0 := by
+        intro hk
+        subst hk
+        simp at hn
+        omega
+      rw [base256_split n h, List.length_append, List.length_singleton]
+      have := ih (n / 256) (by omega) (by rw [Nat.div_lt_iff_lt_mul (by decide), ← pow_succ]; exact hn)
+      omega
+
+/-- `usize` is 32 or 64 bits wide. -/
+theorem usize_bits : UScalarTy.Usize.numBits = 32 ∨ UScalarTy.Usize.numBits = 64 := by
+  simp only [UScalarTy.numBits]
+  exact System.Platform.numBits_eq
+
+/-- A `usize` has at most eight base-256 digits. -/
+theorem usize_base256_len (n : Usize) : (Asn1Spec.base256 n.val).length ≤ 8 := by
+  have hlt : n.val < 2 ^ UScalarTy.Usize.numBits := n.bv.isLt
+  have hle : 2 ^ UScalarTy.Usize.numBits ≤ 256 ^ 8 := by
+    rcases usize_bits with h | h <;> rw [h] <;> norm_num
+  exact base256_len_le 8 n.val (by decide) (by omega)
+
 theorem take_set_prefix {α : Type} (l : List α) (w : Nat) (y : α) :
     (l.set w y).take w = l.take w := by
   rw [List.set_eq_take_append_cons_drop]
@@ -70,7 +162,7 @@ theorem take_set_prefix {α : Type} (l : List α) (w : Nat) (y : α) :
 
 /-- The long-form length loop writes the last `k` big-endian octets of `n`. -/
 theorem loop_spec : ∀ (k : Nat) (bytes : Array U8 16#usize) (used n : Usize) (r : U32),
-    r.val = k → k ≤ 3 → used.val + k ≤ 16 →
+    r.val = k → 8 * k ≤ UScalarTy.Usize.numBits → used.val + k ≤ 16 →
     ∃ p : asn1.PutHeader, asn1.Header.finish_emitter_loop bytes used n r = ok (.Ok p) ∧
       p.len.val = used.val + k ∧
       (p.bytes.val.take p.len.val).map (·.val) =
@@ -86,6 +178,7 @@ theorem loop_spec : ∀ (k : Nat) (bytes : Array U8 16#usize) (used n : Usize) (
     simp
   | succ k ih =>
     intro bytes used n r hr hk hu
+    have hbits := usize_bits
     have hr0 : r ≠ 0#u32 := by intro h; subst h; simp at hr
     obtain ⟨r1, hr1, hr1v⟩ : ∃ r1 : U32, r - 1#u32 = ok r1 ∧ r1.val = k := by
       obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U32.sub_spec (x := r) (y := 1#u32) (by simp; omega))
@@ -96,8 +189,6 @@ theorem loop_spec : ∀ (k : Nat) (bytes : Array U8 16#usize) (used n : Usize) (
       exact ⟨z, hz, by rw [hzv, hr1v]; norm_num [Nat.mul_comm]⟩
     obtain ⟨i1, hi1, hi1v⟩ : ∃ i1 : Usize, n >>> i = ok i1 ∧ i1.val = n.val / 256 ^ k := by
       have hb : i.val < UScalarTy.Usize.numBits := by
-        have : 32 ≤ UScalarTy.Usize.numBits := by
-          simp [UScalarTy.numBits]
         omega
       obtain ⟨z, hz, hzv, _⟩ := Library.ok_of_spec (UScalar.ShiftRight_spec n i hb)
       refine ⟨z, hz, ?_⟩
@@ -122,11 +213,12 @@ theorem loop_spec : ∀ (k : Nat) (bytes : Array U8 16#usize) (used n : Usize) (
       simp
 
 /-- The number of long-form length octets the writer computes for a
-length from 128 to `MAX_INPUT`. -/
-theorem width_spec (n : Usize) (hlo : 128 ≤ n.val) (hhi : n.val ≤ 1048576) :
+length of 128 or more. -/
+theorem width_spec (n : Usize) (hlo : 128 ≤ n.val) :
     ∃ i2 width : U32, core.num.Usize.BITS - core.num.Usize.leading_zeros n = ok i2 ∧
       core.num.U32.div_ceil i2 8#u32 = ok width ∧
       width.val = (Asn1Spec.base256 n.val).length ∧
+      8 * width.val ≤ UScalarTy.Usize.numBits ∧
       Asn1Spec.base256 n.val = beDigits n.val width.val := by
   have hnb : n.bv.toNat = n.val := rfl
   have hn0 : n.bv ≠ 0 := by
@@ -135,9 +227,9 @@ theorem width_spec (n : Usize) (hlo : 128 ≤ n.val) (hhi : n.val ≤ 1048576) :
     rw [hnb] at this
     simp at this
     omega
-  have hbits : 32 ≤ UScalarTy.Usize.numBits := by simp [UScalarTy.numBits]
-  have hbits' : UScalarTy.Usize.numBits ≤ 64 := by simp [UScalarTy.numBits]
-  have hLhi : Nat.log 2 n.val < 21 := Nat.log_lt_of_lt_pow (by omega) (by norm_num; omega)
+  have hbits := usize_bits
+  have hlt : n.val < 2 ^ UScalarTy.Usize.numBits := n.bv.isLt
+  have hLhi : Nat.log 2 n.val < UScalarTy.Usize.numBits := Nat.log_lt_of_lt_pow (by omega) hlt
   have hLlo : 7 ≤ Nat.log 2 n.val := Nat.le_log_of_pow_le (by norm_num) (by norm_num; omega)
   have hlz : (core.num.Usize.leading_zeros n).val =
       UScalarTy.Usize.numBits - Nat.log 2 n.val - 1 := by
@@ -161,61 +253,28 @@ theorem width_spec (n : Usize) (hlo : 128 ≤ n.val) (hhi : n.val ≤ 1048576) :
     simp only [UScalar.val]
     norm_num
     omega
-  refine ⟨i2, w, hi2, hw, ?_⟩
-  by_cases h1 : n.val < 256
-  · have hL : Nat.log 2 n.val < 8 := Nat.log_lt_of_lt_pow (by omega) (by norm_num; omega)
-    have hw1 : w.val = 1 := by omega
-    have hb : Asn1Spec.base256 n.val = [n.val] := Asn1Spec.base256_length_one _ h1
-    rw [hw1, hb]
-    simp [beDigits, Nat.mod_eq_of_lt h1]
-  · by_cases h2 : n.val < 65536
-    · have hL1 : 8 ≤ Nat.log 2 n.val := Nat.le_log_of_pow_le (by norm_num) (by norm_num; omega)
-      have hL2 : Nat.log 2 n.val < 16 := Nat.log_lt_of_lt_pow (by omega) (by norm_num; omega)
-      have hw2 : w.val = 2 := by omega
-      have hb : Asn1Spec.base256 n.val = [n.val / 256, n.val % 256] := by
-        rw [Asn1Spec.base256]
-        simp only [show ¬ n.val < 256 from h1, ↓reduceIte]
-        rw [Asn1Spec.base256_length_one _ (by omega)]
-        rfl
-      rw [hw2, hb]
-      simp [beDigits]
-      omega
-    · have hL1 : 16 ≤ Nat.log 2 n.val := Nat.le_log_of_pow_le (by norm_num) (by norm_num; omega)
-      have hw3 : w.val = 3 := by omega
-      have hb : Asn1Spec.base256 n.val = [n.val / 65536, n.val / 256 % 256, n.val % 256] := by
-        rw [Asn1Spec.base256]
-        simp only [show ¬ n.val < 256 from h1, ↓reduceIte]
-        rw [Asn1Spec.base256]
-        simp only [show ¬ n.val / 256 < 256 by omega, ↓reduceIte]
-        rw [Asn1Spec.base256_length_one _ (by omega)]
-        simp only [List.cons_append, List.nil_append, List.cons.injEq, and_true]
-        omega
-      rw [hw3, hb]
-      simp [beDigits]
-      omega
+  have h256 : ∀ x, (256 : Nat) ^ x = 2 ^ (8 * x) := by
+    intro x
+    rw [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul]
+  have hge : 2 ^ Nat.log 2 n.val ≤ n.val := Nat.pow_log_le_self 2 (by omega)
+  have hsucc : n.val < 2 ^ (Nat.log 2 n.val + 1) := Nat.lt_pow_succ_log_self (by decide) _
+  have hlen : (Asn1Spec.base256 n.val).length = w.val := by
+    apply base256_length_of w.val n.val (by omega)
+    · rw [h256]
+      exact le_trans (Nat.pow_le_pow_right (by decide) (by omega)) hge
+    · rw [h256]
+      exact lt_of_lt_of_le hsucc (Nat.pow_le_pow_right (by decide) (by omega))
+  refine ⟨i2, w, hi2, hw, hlen.symm, by omega, ?_⟩
+  rw [← hlen]
+  exact base256_eq_beDigits n.val
 
-theorem base256_len_le3 (n : Nat) (hn : n ≤ 1048576) : (Asn1Spec.base256 n).length ≤ 3 := by
-  rcases (by omega : n < 256 ∨ (256 ≤ n ∧ n < 65536) ∨ 65536 ≤ n) with h | h | h
-  · rw [Asn1Spec.base256_length_one _ h]; simp
-  · rw [Asn1Spec.base256]
-    simp only [show ¬ n < 256 by omega, ↓reduceIte]
-    rw [Asn1Spec.base256_length_one _ (by omega)]; simp
-  · rw [Asn1Spec.base256]
-    simp only [show ¬ n < 256 by omega, ↓reduceIte]
-    rw [Asn1Spec.base256]
-    simp only [show ¬ n / 256 < 256 by omega, ↓reduceIte]
-    rw [Asn1Spec.base256_length_one _ (by omega)]
-    simp
-
-theorem lengthOctets_toNat (n : Nat) (hn : n ≤ 1048576) :
+theorem lengthOctets_toNat (n : Nat) (hn : (Asn1Spec.base256 n).length ≤ 127) :
     (Asn1Spec.lengthOctets n).map UInt8.toNat =
       if n ≤ 127 then [n] else (128 + (Asn1Spec.base256 n).length) :: Asn1Spec.base256 n := by
   unfold Asn1Spec.lengthOctets
   split
   · simp [Asn1Spec.uint8_ofNat_toNat_of_lt n (by omega)]
-  · have hlen : (Asn1Spec.base256 n).length ≤ 3 := by
-      exact base256_len_le3 n hn
-    simp only [List.map_cons, List.map_map]
+  · simp only [List.map_cons, List.map_map]
     rw [Asn1Spec.uint8_ofNat_toNat_of_lt _ (by omega)]
     congr 1
     conv => rhs; rw [← List.map_id (Asn1Spec.base256 n)]
@@ -223,23 +282,23 @@ theorem lengthOctets_toNat (n : Nat) (hn : n ≤ 1048576) :
     intro d hd
     exact Asn1Spec.uint8_ofNat_toNat_of_lt d (Asn1Spec.base256_lt n d hd)
 
-/-- The length half of the writer: after the identifier at `used`, it
-writes the DER length octets of a definite length up to `MAX_INPUT`. -/
+/-- The length half of the writer: after an identifier of up to seven
+octets, it writes the DER length octets of any definite length. -/
 theorem finish_spec (h : asn1.Header) (bytes : Array U8 16#usize) (used n : Usize)
-    (hl : h.length = .Definite n) (hn : n.val ≤ 1048576) (hu : used.val ≤ 11) :
+    (hl : h.length = .Definite n) (hu : used.val ≤ 7) :
     ∃ p : asn1.PutHeader, asn1.Header.finish_emitter h bytes used = ok (.Ok p) ∧
       (p.bytes.val.take p.len.val).map (·.val) =
         (bytes.val.take used.val).map (·.val) ++ (Asn1Spec.lengthOctets n.val).map UInt8.toNat := by
   have hlen : bytes.val.length = 16 := by simp
-  have hbig : ¬ n > asn1.MAX_INPUT := by rw [Asn1HeaderSteps.max_input]; scalar_tac
-  rw [lengthOctets_toNat n.val hn]
+  have h8 := usize_base256_len n
+  rw [lengthOctets_toNat n.val (by omega)]
   by_cases hs : n.val ≤ 127
   · have hs' : n < 128#usize := by scalar_tac
     obtain ⟨u1, hput, hu1⟩ := put_ok (Array.to_slice bytes) used (UScalar.cast .U8 n)
       (by simp [Array.to_slice]; omega)
     refine ⟨⟨Array.from_slice bytes (Slice.set (Array.to_slice bytes) used (UScalar.cast .U8 n)),
       u1, 0#usize⟩, ?_, ?_⟩
-    · simp [asn1.Header.finish_emitter, hl, hbig, hs', lift, Array.to_slice_mut, hput,
+    · simp [asn1.Header.finish_emitter, hl, hs', lift, Array.to_slice_mut, hput,
         Library.result_branch_ok]
     · simp only [hs, ↓reduceIte]
       have hb1 : (Array.from_slice bytes (Slice.set (Array.to_slice bytes) used
@@ -252,10 +311,10 @@ theorem finish_spec (h : asn1.Header) (bytes : Array U8 16#usize) (used n : Usiz
       simp
       omega
   · have hs' : ¬ n < 128#usize := by scalar_tac
-    obtain ⟨i2, width, hi2, hw, hwv, hdig⟩ := width_spec n (by omega) hn
-    have hw3 : width.val ≤ 3 := by
+    obtain ⟨i2, width, hi2, hw, hwv, hwbits, hdig⟩ := width_spec n (by omega)
+    have hw8 : width.val ≤ 8 := by
       rw [hwv]
-      exact base256_len_le3 n.val hn
+      exact h8
     have hw1 : 1 ≤ width.val := by
       rw [hwv]
       have := Asn1Spec.base256_ne_nil n.val
@@ -266,7 +325,7 @@ theorem finish_spec (h : asn1.Header) (bytes : Array U8 16#usize) (used n : Usiz
       rw [UScalar.cast_val_eq]; simp; omega
     have hor : (128#u8 ||| UScalar.cast .U8 width).val = 128 + width.val := by
       rw [UScalar.val_or, hcast]
-      have key : ∀ w, w < 4 → (128 ||| w) = 128 + w := by decide
+      have key : ∀ w, w < 16 → (128 ||| w) = 128 + w := by decide
       exact key _ (by omega)
     obtain ⟨u1, hput, hu1⟩ := put_ok (Array.to_slice bytes) used (128#u8 ||| UScalar.cast .U8 width)
       (by simp [Array.to_slice]; omega)
@@ -274,9 +333,9 @@ theorem finish_spec (h : asn1.Header) (bytes : Array U8 16#usize) (used n : Usiz
       (Slice.set (Array.to_slice bytes) used (128#u8 ||| UScalar.cast .U8 width))
     have hb1 : bytes1.val = bytes.val.set used.val (128#u8 ||| UScalar.cast .U8 width) := by
       simp [bytes1, Array.to_slice, Slice.set_val_eq]
-    obtain ⟨p, hrun, hplen, hval⟩ := loop_spec width.val bytes1 u1 n width rfl hw3 (by omega)
+    obtain ⟨p, hrun, hplen, hval⟩ := loop_spec width.val bytes1 u1 n width rfl hwbits (by omega)
     refine ⟨p, ?_, ?_⟩
-    · simp [asn1.Header.finish_emitter, hl, hbig, hs', lift, Array.to_slice_mut, hi2, hw,
+    · simp [asn1.Header.finish_emitter, hl, hs', lift, Array.to_slice_mut, hi2, hw,
         hput, Library.result_branch_ok]
       exact hrun
     · rw [hval, hb1, hu1, Library.take_set_succ _ _ _ (by omega)]
@@ -284,11 +343,9 @@ theorem finish_spec (h : asn1.Header) (bytes : Array U8 16#usize) (used n : Usiz
         List.singleton_append, hor, ← hwv, ← hdig]
 
 /-- X.690 8.1.2.2, 8.1.3, 10.1, sender side. For a tag number from 0 to 30
-and a definite length up to `MAX_INPUT` (1 MiB), the translated DER header
-writer builds exactly the identifier octets and the length octets the spec
-writes. -/
-theorem header_encode_rfc (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val ≤ 30)
-    (hn : n.val ≤ 1048576) :
+and any definite length, the translated DER header writer builds exactly
+the identifier octets and the length octets the spec writes. -/
+theorem header_encode_rfc (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val ≤ 30) :
     ∃ p : asn1.PutHeader, asn1.Header.emitter ⟨tag, .Definite n⟩ .Der = ok (.Ok p) ∧
       (p.bytes.val.take p.len.val).map (fun b => UInt8.ofNat b.val) =
         Asn1Spec.identifierOctets
@@ -308,7 +365,7 @@ theorem header_encode_rfc (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val �
         (Array.repeat 16#usize 0#u8).val.set 0 b0 := by
     simp [Array.to_slice, Slice.set_val_eq]
   obtain ⟨p, hrun, hval⟩ := finish_spec ⟨tag, .Definite n⟩ (Array.from_slice (Array.repeat 16#usize 0#u8)
-      (Slice.set (Array.to_slice (Array.repeat 16#usize 0#u8)) 0#usize b0)) u1 n rfl hn
+      (Slice.set (Array.to_slice (Array.repeat 16#usize 0#u8)) 0#usize b0)) u1 n rfl
     (by simp at hu1; omega)
   have hlow : ¬ tag.number ≥ 31#u32 := by scalar_tac
   refine ⟨p, ?_, ?_⟩
@@ -336,12 +393,12 @@ theorem class_of_bits_inj (a b : asn1.Class)
   cases a <;> cases b <;> first | rfl | (simp [Asn1Codec.tagClass] at h)
 
 /-- X.690 8.1.2, 8.1.3, 10.1, the round trip. For a tag number from 0 to
-30 and a definite length up to `MAX_INPUT`, the translated DER writer
+30 and any definite length, the translated DER writer
 builds the spec's identifier and length octets, and the translated DER
 reader, fed those octets and anything after them, gives back the same
 header having taken exactly the written octets. -/
 theorem header_round_trip (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val ≤ 30)
-    (hn : n.val ≤ 1048576) (rest : List U8) :
+    (rest : List U8) :
     ∃ (p : asn1.PutHeader) (s s' : asn1.GetHeader),
       asn1.Header.emitter ⟨tag, .Definite n⟩ .Der = ok (.Ok p) ∧
       (p.bytes.val.take p.len.val).map (fun b => UInt8.ofNat b.val) =
@@ -356,12 +413,12 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val �
         ok (some (.Ok (.Last ⟨tag, .Definite n⟩)), s') ∧
       ((p.bytes.val.take p.len.val ++ rest).drop s.octets.val).map (fun b => UInt8.ofNat b.val) =
         rest.map (fun b => UInt8.ofNat b.val) := by
-  obtain ⟨p, hp, hbytes⟩ := header_encode_rfc tag n hnum hn
+  obtain ⟨p, hp, hbytes⟩ := header_encode_rfc tag n hnum
   let t : Asn1Spec.Tag :=
     ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant tag.class).val.toNat, tag.number.val⟩
   have henc : Asn1Spec.LengthEncodable n.val := by
     unfold Asn1Spec.LengthEncodable
-    have := base256_len_le3 n.val hn
+    have := usize_base256_len n
     omega
   have hmap : (p.bytes.val.take p.len.val ++ rest).map (fun b => UInt8.ofNat b.val) =
       Asn1Spec.identifierOctets t tag.constructed ++
@@ -374,7 +431,7 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val �
   have hlen := Asn1Spec.readLength_build n.val henc (rest.map (fun b => UInt8.ofNat b.val))
   obtain ⟨s, s', h, hrun, hnext, ht, hc, ⟨m, hm, hmv⟩, hdrop⟩ :=
     Asn1Header.header_decode_complete _ t tag.constructed _ _ n.val hid hlen
-      (by simp [t]; omega) hn
+      (by simp [t]; omega) (by scalar_tac)
   have hclass : h.tag.class = tag.class := by
     have := congrArg Asn1Spec.Tag.cls ht
     exact (class_of_bits_inj _ _ this).symm
