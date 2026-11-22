@@ -1,6 +1,6 @@
 //! Many upper machines on one lower machine, each chosen by a number the
-//! lower machine's items carry: `Stack::new(ip, Demux::new((On::<6, _>(tcp),
-//! On::<17, _>(udp), On::<1, _>(icmp))))`.
+//! lower machine's items carry: `Demux::new((On::<6, _>(tcp), On::<17, _>(udp),
+//! On::<1, _>(icmp)))`, stepped on IP as its source.
 //!
 //! The lower machine gives up one kind of item. It names no protocol; it
 //! carries a number (`Routed`). A route (`On`) is an upper machine and the
