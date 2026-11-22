@@ -8,7 +8,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_output_room
@@ -127,8 +127,8 @@ def transport.Sockets.tcp_event
         | transport.Kind.Other => ok false
       if b
       then
-        Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Status
-          record info)
+        told.Sockets.say MemoryInst self
+          (fictionet_interface_sockets.Event.Status record info)
       else ok self
   | fictionet_interface_streams.Event.Writable slot _ =>
     let o ← names.Sockets.record_of MemoryInst self slot

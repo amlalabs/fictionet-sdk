@@ -10,7 +10,6 @@ public import FictionetProtoX509.Groups.core_num_U8_trailing_zeros
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii_digit
 public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.core_option_OptionShared0T_copied
-public import FictionetProtoX509.Groups.core_option_OptionResult_transpose
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreCloneClone_clone
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
@@ -24,8 +23,6 @@ public import FictionetProtoX509.Groups.core_slice_Slice_first
 public import FictionetProtoX509.Groups.core_slice_Slice_first_mut
 public import FictionetProtoX509.Groups.core_slice_raw_from_mut
 public import FictionetProtoX509.Groups.Str_Insts_CoreCmpPartialEqStr_eq
-public import FictionetProtoX509.Groups.Pair_Insts_CoreCmpPartialOrdPair_ge
-public import FictionetProtoX509.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoX509.Groups.x509_MAX_CERT
 public import FictionetProtoX509.Groups.x509_MAX_CRL
 public import FictionetProtoX509.Groups.x509_MAX_RDNS
@@ -38,7 +35,6 @@ public import FictionetProtoX509.Groups.x509_MAX_ACCESS_DESCRIPTIONS
 public import FictionetProtoX509.Groups.x509_MAX_REVOKED
 public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
 public import FictionetProtoX509.Groups.x509_MAX_PEM_LINE
-public import FictionetProtoX509.Groups.x509_MAX_PEM_LABEL
 public import FictionetProtoX509.Groups.x509_PEM_CERTIFICATE
 public import FictionetProtoX509.Groups.x509_PEM_CRL
 public import FictionetProtoX509.Groups.x509_ED25519_BYTES
@@ -215,6 +211,7 @@ public import FictionetProtoX509.Groups.x509_GeneralName_emitter
 public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_coreSMTag
 public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_coreSourceResultPairKindUsizeError
 public import FictionetProtoX509.Groups.x509_PutPem
+public import FictionetProtoX509.Groups.x509_byte_at
 public import FictionetProtoX509.Groups.x509_PEM_END
 public import FictionetProtoX509.Groups.x509_PEM_BEGIN
 public import FictionetProtoX509.Groups.x509_BitStringContents_Insts_CoreCloneClone_clone
@@ -245,6 +242,7 @@ public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_CoreDefaultDefault_
 public import FictionetProtoX509.Groups.x509_PemBlocks_check_closure
 public import FictionetProtoX509.Groups.x509_PemBlocks_prefix_byte
 public import FictionetProtoX509.Groups.x509_pem_blank
+public import FictionetProtoX509.Groups.x509_label_byte_refused
 public import FictionetProtoX509.Groups.x509_PemBlocks_label_dash
 public import FictionetProtoX509.Groups.x509_PemBlocks_clear_line
 public import FictionetProtoX509.Groups.x509_PemBlocks_data_byte_closure

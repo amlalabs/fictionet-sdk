@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetProtoIp.Groups.ip_ReadIpv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

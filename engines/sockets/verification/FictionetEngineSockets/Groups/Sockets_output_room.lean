@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.QUEUE
 public import FictionetEngineSockets.Groups.UP_ROOM
@@ -39,7 +39,7 @@ def Sockets.output_room
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
   Result Bool
   := do
-  let i ← fictionet_core.queue.Queue.impl.len self.up
+  let i ← told.Sockets.owed_len MemoryInst self
   let i1 ← i + UP_ROOM
   if i1 <= QUEUE
   then

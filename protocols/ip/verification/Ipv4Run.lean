@@ -221,6 +221,15 @@ theorem internet_ok (b : Slice U8) : ∃ c, fictionet_codec.checksum.internet b 
   have h := CodecMeaning.internet_spec b
   cases hc : fictionet_codec.checksum.internet b <;> simp_all
 
+/-- The option contents check has nothing to read once it is at the end of
+the header. -/
+theorem contents_end (header : Std.Array U8 60#usize) (L : Usize) (d : ip.Direction) (p : Usize)
+    (seen : U8) (h : L.val ≤ p.val) :
+    ip.check_v4_option_contents_loop header L d p seen = ok (.Ok ()) := by
+  rw [ip.check_v4_option_contents_loop]
+  have : ¬ p < L := by scalar_tac
+  simp only [this, ↓reduceIte]
+
 set_option maxHeartbeats 16000000 in
 set_option maxRecDepth 16384 in
 /-- From a state that is not full, `whole_run` takes nothing and changes
@@ -333,7 +342,7 @@ theorem whole_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
   simp (maxSteps := 40000000) [hr, takeBytes, full, bytes,
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte,
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.full, ip.ReadIpv4.advance_byte,
-    ip.ReadIpv4.header_byte, ip.ReadIpv4.finish_byte, hdone, hout, hat', hol, hleft',
+    ip.ReadIpv4.header_byte, ip.ReadIpv4.finish_byte, contents_end, hdone, hout, hat', hol, hleft',
     checked_add_one, usize_ne, hne, length_45, hflags, hpl, hc,
     core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, Array.index_usize,
     Array.getElem?_Usize_eq,

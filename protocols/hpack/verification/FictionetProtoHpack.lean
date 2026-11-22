@@ -41,6 +41,7 @@ public import FictionetProtoHpack.Groups.decoder_meets
 public import FictionetProtoHpack.Groups.decoder_Decoder_indexed
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Literal
+public import FictionetProtoHpack.Groups.hpack_check_coding
 public import FictionetProtoHpack.Groups.hpack_TextState
 public import FictionetProtoHpack.Groups.hpack_literal_value
 public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseParseLiteralError_reset
