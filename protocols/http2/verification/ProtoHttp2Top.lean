@@ -1,4 +1,5 @@
 import ProtoHttp2Read
+import ProtoHttp2Send
 
 /-! # The translated frame reader, octet by octet, against RFC 9113
 
@@ -662,5 +663,125 @@ theorem incomplete_settings_rfc (input : List U8)
   obtain ⟨s'', he⟩ := hend ho
   simp only [hne, ↓reduceIte] at he
   exact ⟨_, s'', he⟩
+
+/-! ## The frame writer against RFC 9113 -/
+
+/- A span inside the storage `st` (`Inside`). -/
+set_option quotPrecheck false in
+local notation "INSIDE " st:max s:max =>
+  (UScalar.val (fictionet_codec.parse.Span.start s) ≤ UScalar.val (fictionet_codec.parse.Span.end s) ∧
+    UScalar.val (fictionet_codec.parse.Span.end s) ≤ List.length st)
+
+/- The spans of a frame lie in the storage, and a SETTINGS list counts its
+settings (`SpansIn`). -/
+set_option quotPrecheck false in
+local notation "SPANSIN " st:max f:max =>
+  (match (http2.Frame.payload f : http2.Payload) with
+   | .Data d pad => INSIDE st d ∧ ∀ p, pad = some p → INSIDE st p
+   | .Headers frag _ pad => INSIDE st frag ∧ ∀ p, pad = some p → INSIDE st p
+   | .Settings l => INSIDE st (http2.SettingList.span l) ∧
+       (http2.SettingList.count l).val * 6 =
+         (fictionet_codec.parse.Span.end (http2.SettingList.span l)).val -
+           (fictionet_codec.parse.Span.start (http2.SettingList.span l)).val
+   | .PushPromise _ frag pad => INSIDE st frag ∧ ∀ p, pad = some p → INSIDE st p
+   | .GoAway _ _ dbg => INSIDE st dbg
+   | .Continuation frag => INSIDE st frag
+   | .Unknown _ b => INSIDE st b
+   | _ => True)
+
+/- The send rules of §5.1.1 and §6 a frame shows by itself (`SendRules`). -/
+set_option quotPrecheck false in
+local notation "SENDRULES " F:max =>
+  (match (F : Http2.Frame) with
+   | .data s _ pad _ => s ≠ 0 ∧ Http2.padSendViolations pad = []
+   | .headers s _ _ pad pri _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧
+       (match pri with | some p => Http2.prioritySendViolations p | none => []) = []
+   | .priority s p => s ≠ 0 ∧ Http2.prioritySendViolations p = []
+   | .rstStream s _ => s ≠ 0
+   | .settings _ ps => ps.flatMap (Http2.settingSendViolations .client) = []
+   | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0
+   | .ping _ _ => True
+   | .goaway _ _ _ => True
+   | .windowUpdate _ inc => inc ≠ 0
+   | .continuation s _ _ => s ≠ 0
+   | .unknown _ _ _ _ => True)
+
+/- A frame a sender may write (`Sendable`). -/
+set_option quotPrecheck false in
+local notation "SENDABLE " st:max f:max =>
+  (SPANSIN st f ∧ (http2.Frame.flags f).val = (MEANING st f).flagBits ∧
+    (http2.Frame.stream f).val = (MEANING st f).streamId ∧
+    (MEANING st f).header.sendValid Http2.maxMaxFrameSize = true ∧
+    Http2.Properties.WellFormed (MEANING st f) ∧ SENDRULES (MEANING st f))
+
+theorem sendable_eq (st : List U8) (f : http2.Frame) : Sendable st f ↔ SENDABLE st f := by
+  unfold Sendable
+  rw [meaning_eq]
+  exact Iff.rfl
+
+theorem encodeHeader_length (h : Http2.FrameHeader) : (Http2.encodeHeader h).length = 9 := by
+  simp [Http2.encodeHeader]
+
+theorem fields_len (e : http2.PutFrame) (fb : List U8) (hl : e.len.val = fb.length)
+    (hf : e.fields.val.take e.len.val = fb) : e.len.val ≤ 8 := by
+  have := congrArg List.length hf
+  rw [List.length_take] at this
+  have h8 : e.fields.val.length = 8 := by simp
+  omega
+
+/-- RFC 9113 §4.1, §6. `Frame::emitter`, given a frame and the storage its
+spans name, accepts it exactly when the spec lets a sender write the frame's
+meaning (`MEANING`, with the octets the spans name): its spans in the
+storage, the flags and stream identifier the spec writes for that meaning, a
+header `Http2.FrameHeader.sendValid` allows at the largest
+SETTINGS_MAX_FRAME_SIZE, fields in their widths
+(`Http2.Properties.WellFormed`), and the send rules a frame shows by itself
+(`Http2.padSendViolations`, `Http2.prioritySendViolations`,
+`Http2.settingSendViolations` for a client, a stream other than 0 for a frame
+of a stream, a promised stream and an increment other than 0). The
+`PutFrame` it builds then writes, into any room large enough, exactly
+`Http2.encode` of that meaning. -/
+theorem frame_emitter_rfc (f : http2.Frame) (storage : Slice U8) :
+    ∃ r, http2.Frame.emitter f storage = ok r ∧
+      ((∃ e, r = .Ok e) ↔ SENDABLE storage.val f) ∧
+      ∀ e, r = .Ok e → ∀ out : Slice U8, (Http2.encode (MEANING storage.val f)).length ≤ out.val.length →
+        ∃ n e' out', http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit e out = ok ((n, true), e', out') ∧
+          octs (out'.val.take n.val) = Http2.encode (MEANING storage.val f) := by
+  obtain ⟨r, hr, hpost⟩ := Library.ok_of_spec (emitter_spec f storage)
+  refine ⟨r, hr, ?_⟩
+  have hw := write_rfc f storage.val
+  rw [← meaning_eq]
+  cases hW : writeN f storage.val with
+  | none =>
+    rw [hW] at hpost hw
+    rcases r with e | err
+    · exact hpost.elim
+    · refine ⟨⟨(fun ⟨e, he⟩ => by cases he), (fun hS => absurd ((sendable_eq _ _).mpr hS) hw)⟩, ?_⟩
+      intro e he
+      cases he
+  | some W =>
+    obtain ⟨kind, fb, c, pad⟩ := W
+    rw [hW] at hpost hw
+    obtain ⟨hS, hbytes, hhdr⟩ := hw
+    rcases r with e | err
+    · obtain ⟨hok, hb, hha, hat, hle, hfe, hc, hp⟩ := hpost
+      refine ⟨⟨fun _ => (sendable_eq _ _).mp hS, fun _ => ⟨e, rfl⟩⟩, ?_⟩
+      intro e' he' out hroom
+      simp only [core.result.Result.Ok.injEq] at he'
+      subst he'
+      have hlen8 := fields_len e fb hle hfe
+      have hencl : (Http2.encode (meaning storage.val f)).length = 9 + fb.length + c.length + pad.length := by
+        unfold Http2.encode
+        rw [List.length_append, ← hhdr, encodeHeader_length, ← hbytes]
+        simp only [List.length_map, List.length_append]
+        omega
+      obtain ⟨n, e', out', hem, htake⟩ := putFrame_emit e hha hat hlen8 out
+        (by rw [hle, hc, hp]; omega)
+      refine ⟨n, e', out', hem, ?_⟩
+      rw [htake, hfe, hc, hp, List.map_append, List.map_append, List.map_append, hb]
+      unfold Http2.encode
+      rw [← hhdr, ← hbytes, List.map_append, List.map_append]
+      simp only [List.append_assoc]
+    · exact hpost.elim
 
 end ProtoHttp2
