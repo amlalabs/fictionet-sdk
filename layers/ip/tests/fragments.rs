@@ -527,3 +527,23 @@ fn the_walk_names_the_next_header_field() {
         )
     );
 }
+
+#[test]
+fn an_echo_from_the_unspecified_address_is_not_answered() {
+    // RFC 4443 4.2: the reply goes to the request's source, and the
+    // unspecified address is never a destination (RFC 4291 2.5.2).
+    let mut l = ip();
+    for source in [YOU6, 0] {
+        let mut echo = vec![128, 0, 0, 0, 0, 7, 0, 1, b'h', b'i'];
+        let sum = checksum6(source, ME6, 58, &echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let p = v6(58, source, ME6, &echo);
+        assert!(done(l.arrive(0, v6in(&p))));
+        assert_eq!(l.prepare(0).is_some(), source != 0);
+        if source != 0 {
+            let h = l.prepare(0).unwrap();
+            let mut out = vec![0u8; h.len];
+            l.emit(0, &mut out);
+        }
+    }
+}

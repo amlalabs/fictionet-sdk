@@ -245,6 +245,55 @@ fn an_echo_is_answered_with_its_data() {
     );
 }
 
+/// An Echo Request of `data` with its checksum.
+fn echo_request(data: &[u8]) -> Vec<u8> {
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(data);
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    echo
+}
+
+#[test]
+fn an_echo_from_this_network_is_not_answered() {
+    // RFC 1122 3.2.1.3: {0, n} is a source only, never a reply's
+    // destination.
+    let mut l = ip();
+    let p = v4(1, 0x0000_0005, ME, &echo_request(b"hi"));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn an_echo_too_long_to_send_whole_is_answered_cut() {
+    // RFC 1122 3.2.2.6: a reply that would need fragmentation is
+    // "truncated to maximum transmission size ... and sent".
+    let limits = Limits::new(1500, 1504);
+    let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    let data: Vec<u8> = (0..100u8).collect();
+    let p = v4(1, YOU, ME, &echo_request(&data));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a reply is owed");
+    assert_eq!(h.len, 68);
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    let reply = header4(&out).expect("a well-formed reply");
+    assert_eq!(
+        (reply.total_len, reply.source, reply.destination),
+        (68, ME, YOU)
+    );
+    assert_eq!(
+        (out[20], out[21], &out[24..28]),
+        (0, 0, &[0x12, 0x34, 0, 1][..])
+    );
+    assert_eq!(&out[28..], &data[..40]);
+    assert_eq!(internet(&out[20..]), 0);
+}
+
 #[test]
 fn a_refusal_is_answered_with_destination_unreachable() {
     let mut l = ip();

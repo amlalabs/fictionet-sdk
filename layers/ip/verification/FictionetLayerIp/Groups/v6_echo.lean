@@ -41,15 +41,18 @@ def v6.echo
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let i ← «at» + 8#usize
-  let data ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) p { start := i, «end» := h.end }
-  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  v6.send memoryMemoryInst host (h.source, h.destination)
-    (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-    (Array.make 3#usize [ data, s, s1 ])
+  if h.source = 0#u128
+  then ok host
+  else
+    let i ← «at» + 8#usize
+    let data ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) p { start := i, «end» := h.end }
+    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    v6.send memoryMemoryInst host (h.source, h.destination)
+      (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+      (Array.make 3#usize [ data, s, s1 ])
 
 /-- [fictionet_layer_ip::v6::echo_whole]:
     Source: 'layers/ip/src/v6.rs' -/

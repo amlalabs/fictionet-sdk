@@ -363,7 +363,29 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
 /// data (RFC 792, RFC 1122 section 3.2.2.6), from the address it was sent
 /// to.
 fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
+    // RFC 1122 3.2.1.3 (a), (b): a this-network source ({0, n}) names no
+    // host a reply can go to.
+    if h.source >> 24 == 0 {
+        return;
+    }
     let data = &p[h.header_len + 8..h.total_len];
+    // RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional
+    // fragmentation that is not implemented, the datagram MUST be
+    // truncated to maximum transmission size ... and sent". This host does
+    // not fragment: the reply's data is cut to what one datagram it sends
+    // carries.
+    let slot = host.icmp.size.saturating_sub(HEADER);
+    let most = if host.payload_max.0 < slot {
+        host.payload_max.0
+    } else {
+        slot
+    };
+    let room = most.saturating_sub(8);
+    let data = if data.len() > room {
+        &data[..room]
+    } else {
+        data
+    };
     let reply = icmp::Message::V4EchoReply(request);
     send(host, (h.destination, h.source), reply, data);
 }

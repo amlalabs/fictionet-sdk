@@ -395,6 +395,11 @@ fn send<M: Memory>(
 /// an Echo Reply of the same identifier, sequence number and data (RFC 4443
 /// section 4.2).
 fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8]) {
+    // RFC 4443 4.2: the reply goes to the request's source; the unspecified
+    // address is never a destination (RFC 4291 2.5.2).
+    if h.source == 0 {
+        return;
+    }
     let data = &p[at + 8..h.end];
     let reply = icmp::Message::V6EchoReply(request);
     send(host, (h.source, h.destination), reply, [data, &[], &[]]);
