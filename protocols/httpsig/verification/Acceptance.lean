@@ -4,6 +4,7 @@ import HttpsigInterface.StringWrite
 import HttpsigInterface.RoundDecimal
 import HttpsigInterface.SignatureFieldWrite
 import HttpsigInterface.DisplayWriteRfc
+import HttpsigInterface.StringDecode
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -175,6 +176,24 @@ theorem empty_utf8 :
     simp at chars)
   (pin := 5330523290731258669)
 
+/-- The span of the one octet `a`. -/
+def aSpan : sf.Span := ⟨0#usize, 1#usize⟩
+
+#rfc_acceptance HttpsigInterface.string_decode_rfc
+  (witness := ⟨labelA, oneOut, aSpan, by simp [aSpan], by simp [aSpan, labelA], by simp [aSpan, oneOut],
+    trivial⟩)
+  (mutant sf.payload.decode_payload := fun _ _ out => ok (.Err .Syntax, out))
+  (refutes := fun claim => by
+    have h := claim labelA oneOut aSpan (by simp [aSpan]) (by simp [aSpan, labelA])
+      (by simp [aSpan, oneOut])
+    have parsed : StructuredFields.parseString ((((labelA.val.drop aSpan.start.val).take
+        (aSpan.end.val - aSpan.start.val)).map fun b => Char.ofNat b.val) ++ ['"']) = some (['a'], []) := by
+      simp [labelA, aSpan, StructuredFields.parseString, StructuredFields.visible]
+    rw [parsed] at h
+    obtain ⟨_, _, run, _⟩ := h
+    simp at run)
+  (pin := 8273539023255607342)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -188,6 +207,7 @@ theorem empty_utf8 :
   StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
   StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
   StructuredFields.displayEscape => HttpsigInterface.display_write_rfc
+  StructuredFields.parseString => HttpsigInterface.string_decode_rfc
   StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
   SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
   SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
