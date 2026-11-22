@@ -329,18 +329,69 @@ fn test_established_retransmit_for_dup_ack() {
     recv(&mut s, 4000, &[text(0, b"abc")]);
 }
 
-#[test]
-fn test_established_retransmit_reset_after_ack() {
-    let mut s = socket_established();
-    s.send(0, &ack(0, 6));
+/// smoltcp's `..._retransmit_reset_after_ack` tests: three six-octet SENDs
+/// into a window of 6, each segment acknowledged before the next. Sender
+/// SWS avoidance (RFC 9293 section 3.8.6.2.1, rfc/tcp's `SenderSwsOk`):
+/// six octets are below Eff.snd.MSS and half the largest window offered
+/// (256), so while more is queued than fits they wait for the override
+/// timeout, one RTO after the window last held them (at 1000 and 2005);
+/// the last six, all that is queued, fit the window with nothing
+/// unacknowledged and go at once (rule 2). smoltcp sends each at once.
+/// `got` is what this end acknowledges of the peer, `fin` whether CLOSE
+/// was called.
+fn retransmit_reset_after_ack(mut s: TestSocket, got: u32, fin: bool) {
+    s.send(
+        0,
+        &Repr {
+            seq_number: REMOTE_SEQ + 1 + got,
+            ..ack(0, 6)
+        },
+    );
     s.send_slice(b"abcdef").unwrap();
     s.send_slice(b"123456").unwrap();
     s.send_slice(b"ABCDEF").unwrap();
-    recv(&mut s, 1000, &[text(0, b"abcdef")]);
-    s.send(1005, &ack(6, 6));
-    recv(&mut s, 1010, &[text(6, b"123456")]);
-    s.send(1015, &ack(12, 6));
-    recv(&mut s, 1020, &[text(12, b"ABCDEF")]);
+    if fin {
+        s.close();
+    }
+    recv_nothing(&mut s, 0);
+    let parts: [(&[u8], u64); 3] = [(b"abcdef", 1000), (b"123456", 2005), (b"ABCDEF", 2010)];
+    for (i, (part, time)) in parts.iter().enumerate() {
+        let sent = 6 * u32::try_from(i).unwrap();
+        let control = if fin & (i == 2) {
+            Control::Fin
+        } else {
+            Control::None
+        };
+        if i < 2 {
+            recv_nothing(&mut s, time - 1);
+        }
+        recv(
+            &mut s,
+            *time,
+            &[Repr {
+                control,
+                payload: part.to_vec(),
+                ..ours(sent, got)
+            }],
+        );
+        s.send(
+            time + 5,
+            &Repr {
+                seq_number: REMOTE_SEQ + 1 + got,
+                ..ack(sent + 6, 6)
+            },
+        );
+        if i == 0 {
+            // The interface polls after what came: the window holds the
+            // next six, and the override timer starts.
+            recv_nothing(&mut s, time + 5);
+        }
+    }
+}
+
+#[test]
+fn test_established_retransmit_reset_after_ack() {
+    retransmit_reset_after_ack(socket_established(), 0, false);
 }
 
 /// smoltcp's `test_established_queue_during_retransmission`: the timeout
@@ -381,77 +432,12 @@ fn test_established_queue_during_retransmission() {
 
 #[test]
 fn test_close_wait_retransmit_reset_after_ack() {
-    let mut s = socket_close_wait();
-    s.send(
-        0,
-        &Repr {
-            seq_number: REMOTE_SEQ + 2,
-            ..ack(0, 6)
-        },
-    );
-    s.send_slice(b"abcdef").unwrap();
-    s.send_slice(b"123456").unwrap();
-    s.send_slice(b"ABCDEF").unwrap();
-    recv(
-        &mut s,
-        1000,
-        &[Repr {
-            payload: b"abcdef".to_vec(),
-            ..ours(0, 1)
-        }],
-    );
-    s.send(
-        1005,
-        &Repr {
-            seq_number: REMOTE_SEQ + 2,
-            ..ack(6, 6)
-        },
-    );
-    recv(
-        &mut s,
-        1010,
-        &[Repr {
-            payload: b"123456".to_vec(),
-            ..ours(6, 1)
-        }],
-    );
-    s.send(
-        1015,
-        &Repr {
-            seq_number: REMOTE_SEQ + 2,
-            ..ack(12, 6)
-        },
-    );
-    recv(
-        &mut s,
-        1020,
-        &[Repr {
-            payload: b"ABCDEF".to_vec(),
-            ..ours(12, 1)
-        }],
-    );
+    retransmit_reset_after_ack(socket_close_wait(), 1, false);
 }
 
 #[test]
 fn test_fin_wait_1_retransmit_reset_after_ack() {
-    let mut s = socket_established();
-    s.send(0, &ack(0, 6));
-    s.send_slice(b"abcdef").unwrap();
-    s.send_slice(b"123456").unwrap();
-    s.send_slice(b"ABCDEF").unwrap();
-    s.close();
-    recv(&mut s, 1000, &[text(0, b"abcdef")]);
-    s.send(1005, &ack(6, 6));
-    recv(&mut s, 1010, &[text(6, b"123456")]);
-    s.send(1015, &ack(12, 6));
-    recv(
-        &mut s,
-        1020,
-        &[Repr {
-            control: Control::Fin,
-            ..text(12, b"ABCDEF")
-        }],
-    );
+    retransmit_reset_after_ack(socket_established(), 0, true);
 }
 
 /// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
@@ -1044,9 +1030,12 @@ fn test_zero_window_probe_exit() {
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
     assert_ne!(s.conn.timers.persist, FAR);
+    // A window of 6 is open, but six octets are below Eff.snd.MSS and half
+    // the largest window: the same timer, now the SWS override timeout
+    // (RFC 9293 section 3.8.6.2.1), lets them go.
     s.send(0, &ack(0, 6));
-    recv(&mut s, 0, &[text(0, b"abcdef")]);
-    assert_eq!(s.conn.timers.persist, FAR);
+    recv_nothing(&mut s, 0);
+    recv(&mut s, 1000, &[text(0, b"abcdef")]);
 }
 
 #[test]
@@ -1056,8 +1045,11 @@ fn test_zero_window_probe_exit_ack() {
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
     recv(&mut s, 1000, &[text(0, b"a")]);
+    // The window opens to 6: held by the sender's SWS avoidance until the
+    // override timeout (RFC 9293 section 3.8.6.2.1).
     s.send(1010, &ack(1, 6));
-    recv(&mut s, 1010, &[text(1, b"bcdef1")]);
+    recv_nothing(&mut s, 1010);
+    recv(&mut s, 2010, &[text(1, b"bcdef1")]);
 }
 
 /// smoltcp's `test_zero_window_probe_not_capped_by_cwnd`: the probe goes

@@ -39,10 +39,50 @@ pub struct Built {
 }
 
 impl Built {
+    /// No segment: what a host keeps before it builds one.
+    pub const NONE: Self = Self {
+        plan: Plan {
+            flags: 0,
+            seq: 0,
+            text: 0,
+        },
+        outgoing: Outgoing {
+            source_port: 0,
+            destination_port: 0,
+            sequence: 0,
+            acknowledgment: 0,
+            flags: 0,
+            window: 0,
+            urgent: 0,
+            options: Summary::absent(),
+        },
+        header: 0,
+    };
+
     /// The whole segment's length.
     #[must_use]
     pub const fn length(&self) -> usize {
         self.header + self.plan.text as usize
+    }
+}
+
+/// What a pull finds a connection owes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Planned {
+    /// This segment.
+    Segment(Plan),
+    /// Nothing now, with text held back (a zero window, or the sender's SWS
+    /// avoidance): the persist timer runs.
+    Held,
+    /// Nothing.
+    Nothing,
+}
+
+/// A segment, or nothing.
+const fn segment_or_nothing(plan: Option<Plan>) -> Planned {
+    match plan {
+        Some(p) => Planned::Segment(p),
+        None => Planned::Nothing,
     }
 }
 
@@ -59,20 +99,39 @@ pub struct Plan {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-    /// The text a segment may carry now from SND.NXT: as much as the send
-    /// window, cwnd and one segment allow, held back while a smaller
-    /// segment would go with data unacknowledged (Nagle).
+    /// The text a segment may carry now from SND.NXT, by the sender's SWS
+    /// avoidance (RFC 9293 section 3.8.6.2.1) with Nagle's bracket
+    /// (section 3.7.4): with U the usable window SND.UNA + SND.WND -
+    /// SND.NXT and D the octets queued and not yet sent, text goes when
+    /// min(D,U) >= Eff.snd.MSS; or, with Nagle off or nothing
+    /// unacknowledged (SND.NXT = SND.UNA), when all of D fits U (every
+    /// SEND is pushed) or min(D,U) is at least half the largest window
+    /// the peer offered (Fs = 1/2). Then as much as the window, cwnd and
+    /// one segment take.
     #[must_use]
     pub const fn sendable(&self) -> u64 {
         let s = &self.send;
+        let unsent = self.unsent();
+        let usable = sub0(s.una + s.window, s.next);
+        let both = min64(unsent, usable);
+        let bracket = matches!(self.nagle, Nagle::Off) | (s.next == s.una);
+        let full = both >= self.agreed.send_mss;
+        let all = bracket & (unsent <= usable);
+        let half = bracket & (2 * both >= s.max_window);
+        if full | all | half {
+            self.fits(unsent)
+        } else {
+            0
+        }
+    }
+
+    /// As much of the `unsent` octets as the send window, cwnd and one
+    /// segment take from SND.NXT.
+    const fn fits(&self, unsent: u64) -> u64 {
+        let s = &self.send;
         let window = min64(s.window, self.congestion.cwnd);
         let room = sub0(s.una + window, s.next);
-        let unsent = self.unsent();
-        let count = min64(min64(room, unsent), self.agreed.send_mss);
-        let flight = s.next > s.una;
-        let small = count < self.agreed.send_mss;
-        let nagle = matches!(self.nagle, Nagle::On) & flight & small;
-        if nagle { 0 } else { count }
+        min64(min64(room, unsent), self.agreed.send_mss)
     }
 
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
@@ -89,11 +148,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub const fn plan(&self) -> Option<Plan> {
+    pub const fn plan(&self) -> Planned {
         match self.state {
-            State::Closed | State::Listen | State::TimeWait => self.plan_ack(),
-            State::SynSent => self.plan_syn(SYN),
-            State::SynReceived => self.plan_syn(SYN | ACK),
+            State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
+            State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
+            State::SynReceived => segment_or_nothing(self.plan_syn(SYN | ACK)),
             _ => self.plan_open(),
         }
     }
@@ -124,15 +183,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// Text, the FIN, or an owed acknowledgment, in a synchronized state;
     /// the SYN,ACK first in FIN-WAIT-1 entered from SYN-RECEIVED while it
-    /// is not yet sent or is due again (section 3.10.4).
-    const fn plan_open(&self) -> Option<Plan> {
+    /// is not yet sent or is due again (section 3.10.4), and a fast
+    /// retransmit before new text. When the persist timer has run out with
+    /// text held, the text goes anyway: as much as fits, or one octet into
+    /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
+    /// timeout).
+    const fn plan_open(&self) -> Planned {
         if self.send.next == self.send.iss {
-            return self.plan_syn(SYN | ACK);
+            return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
         if matches!(self.resend, Resend::First) {
-            return Some(self.plan_resend());
+            return Planned::Segment(self.plan_resend());
         }
-        let text = self.sendable();
+        let unsent = self.unsent();
+        let text = if unsent > 0 { self.sendable() } else { 0 };
         let fin = self.fin_goes(text);
         if (text > 0) | fin {
             let mut flags = ACK;
@@ -142,29 +206,39 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             if fin {
                 flags |= FIN;
             }
-            return Some(Plan {
+            return Planned::Segment(Plan {
                 flags,
                 seq: self.send.next,
                 text,
             });
         }
-        if reached(self.timers.persist, self.now) & (self.unsent() > 0) {
-            return Some(Plan {
+        if reached(self.timers.persist, self.now) & (unsent > 0) {
+            let fits = self.fits(unsent);
+            return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
-                text: 1,
+                text: if fits > 0 { fits } else { 1 },
             });
         }
         let owed = self.keep_alive_owed;
         if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
             // A keep-alive (section 3.8.4): SEG.SEQ = SND.NXT-1, no data.
-            return Some(Plan {
+            return Planned::Segment(Plan {
                 flags: ACK,
                 seq: self.send.next - 1,
                 text: 0,
             });
         }
-        self.plan_ack()
+        match self.plan_ack() {
+            Some(p) => Planned::Segment(p),
+            None => {
+                if unsent > 0 {
+                    Planned::Held
+                } else {
+                    Planned::Nothing
+                }
+            }
+        }
     }
 
     /// Fast retransmit (RFC 5681 section 3.2, step 3): the first
@@ -363,37 +437,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The persist timer runs while text waits on a zero window and
-    /// nothing is outstanding (section 3.8.6.1).
-    /// Nothing goes now at `now`: with text waiting on a zero window and
-    /// nothing outstanding, the persist timer starts (section 3.8.6.1,
-    /// MUST-35), whether the window closed before any text went or the
-    /// text came after it closed.
-    pub const fn stalled(&mut self, now: u64) {
-        if self.send.window != 0 {
+    /// The persist timer runs while text waits with nothing unacknowledged
+    /// (SND.NXT = SND.UNA): on a zero window (section 3.8.6.1), or held
+    /// back by the sender's SWS avoidance (section 3.8.6.2.1, the override
+    /// timeout).
+    const fn arm_persist(&mut self, now: u64) {
+        let held = (self.unsent() > 0) & (self.send.next == self.send.una);
+        if !held {
+            self.timers.persist = FAR;
             return;
         }
-        let synchronized = !matches!(
-            self.state,
-            State::Closed | State::Listen | State::SynSent | State::SynReceived | State::TimeWait
-        );
-        if synchronized {
-            self.arm_persist(now);
-            self.timers.settle();
+        if self.timers.persist == FAR {
+            self.timers.persist = now.saturating_add(self.rto_ms());
         }
     }
 
-    const fn arm_persist(&mut self, now: u64) {
-        let stalled = (self.unsent() > 0) & (self.send.window == 0);
-        // Nothing in flight from SND.NXT on: after a retransmission timeout
-        // moved it back, the probe is the first octet again.
-        let outstanding = self.send.next > self.send.una;
-        if stalled & !outstanding & (self.timers.persist == FAR) {
-            self.timers.persist = now.saturating_add(self.rto_ms());
-        }
-        if !stalled {
-            self.timers.persist = FAR;
-        }
+    /// A pull found text held at `now` and nothing to send: the persist
+    /// timer starts.
+    pub const fn hold(&mut self, now: u64) {
+        self.arm_persist(now);
+        self.timers.settle();
     }
 
     /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections

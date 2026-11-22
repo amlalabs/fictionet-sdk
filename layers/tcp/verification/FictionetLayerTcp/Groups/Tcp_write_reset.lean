@@ -8,6 +8,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.OWED_MAX
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
@@ -75,7 +76,7 @@ def Tcp.write_chosen
       Tcp.write_reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         fictionet_corelayerRowsRConnInst self out
     ok ({ self1 with prepared := Prepared.Nothing }, out1)
-  | Prepared.Row row built =>
+  | Prepared.Row row =>
     let (o, row_mut_back) ←
       fictionet_corelayerRowsRConnInst.row_mut self.rows row
     match o with
@@ -86,12 +87,12 @@ def Tcp.write_chosen
     | some conn =>
       let (b, out1) ←
         output.Conn.write coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst conn built out
+          coreconvertAsMutBSliceU8Inst conn self.built out
       if b
       then
         let conn1 ←
           output.Conn.sent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst conn built.plan now
+            coreconvertAsMutBSliceU8Inst conn self.built.plan now
         let t := row_mut_back (some conn1)
         ok ({ self with rows := t, turn := row, prepared := Prepared.Nothing },
           out1)

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.ring_wrap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,7 +36,7 @@ def ring.Ring.free_mut
     then ok 0#usize
     else do
          let i ← self.start + self.len
-         i % capacity
+         ring.wrap i capacity
   let room ← capacity - self.len
   let i ← capacity - «at»
   let «end» ← if room < i

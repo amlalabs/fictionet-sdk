@@ -322,16 +322,21 @@ fn test_established_send_no_ack_send() {
 }
 
 /// smoltcp's `test_established_send_buf_gt_win`, the peer's window of 16
-/// set by its segment.
+/// set by its segment. smoltcp sends the 16 octets at once.
 #[test]
 fn test_established_send_buf_gt_win() {
     let data32: Vec<u8> = (0u8..32).collect();
     let mut s = socket_established();
     s.send(0, &ack(0, 16));
     s.send_slice(&data32).unwrap();
+    // Sender SWS avoidance (RFC 9293 section 3.8.6.2.1, rfc/tcp's
+    // SenderSwsOk): less than Eff.snd.MSS and than half the largest window
+    // the peer offered (256), with more queued than fits, the text waits
+    // for the override timeout, one RTO.
+    recv_nothing(&mut s, 0);
     recv(
         &mut s,
-        0,
+        1000,
         &[Repr {
             payload: data32[..16].to_vec(),
             ..ours(0, 0)
@@ -908,8 +913,13 @@ fn test_fin_wait_1_fin_with_data_queued() {
     s.send(0, &ack(0, 6));
     s.send_slice(b"abcdef123456").unwrap();
     s.close();
+    // Sender SWS avoidance (RFC 9293 section 3.8.6.2.1, rfc/tcp's
+    // SenderSwsOk): less than Eff.snd.MSS and than half the largest window
+    // the peer offered (256), with more queued than fits, the text waits
+    // for the override timeout, one RTO.
+    recv_nothing(&mut s, 0);
     assert_eq!(
-        s.pull(0),
+        s.pull(1000),
         Some(Repr {
             control: Control::Psh,
             payload: b"abcdef".to_vec(),
