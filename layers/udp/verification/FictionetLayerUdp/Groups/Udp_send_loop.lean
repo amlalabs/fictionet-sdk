@@ -9,6 +9,7 @@ public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.is_unspecified
 public import FictionetLayerUdp.Groups.unspecified
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,23 +85,44 @@ def Udp.send
   let tos ← match req.tos with
               | none => ok 0#u8
               | some t => ok t
-  let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
-  let t ←
-    Udp.send_loop memoryMemoryInst self.rows req.destination req.dst_port
-      req.data «local» req.src_port tos req.ttl count 0#usize
-  ok (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
-    {
-      source := «local»,
-      destination := req.destination,
-      protocol := PROTOCOL,
-      tos,
-      hop_limit := req.ttl,
-      dont_fragment := false,
-      options := (),
-      payload := (),
-      receiver_limit := none,
-      initializing := false
-    } o, { self with rows := t })
+  let drop_unspec ←
+    match o with
+    | none => ok false
+    | some a => is_unspecified a
+  if drop_unspec
+  then
+    ok (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+      {
+        source := «local»,
+        destination := req.destination,
+        protocol := PROTOCOL,
+        tos,
+        hop_limit := req.ttl,
+        dont_fragment := false,
+        options := (),
+        payload := (),
+        receiver_limit := none,
+        initializing := false
+      } o, self)
+  else
+    let count ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+        self.rows
+    let t ←
+      Udp.send_loop memoryMemoryInst self.rows req.destination req.dst_port
+        req.data «local» req.src_port tos req.ttl count 0#usize
+    ok (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+      {
+        source := «local»,
+        destination := req.destination,
+        protocol := PROTOCOL,
+        tos,
+        hop_limit := req.ttl,
+        dont_fragment := false,
+        options := (),
+        payload := (),
+        receiver_limit := none,
+        initializing := false
+      } o, { self with rows := t })
 
 end fictionet_layer_udp

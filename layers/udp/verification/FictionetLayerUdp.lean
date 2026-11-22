@@ -44,6 +44,7 @@ public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_query
+public import FictionetLayerUdp.Groups.is_unspecified
 public import FictionetLayerUdp.Groups.unspecified
 public import FictionetLayerUdp.Groups.Udp_send_loop
 public import FictionetLayerUdp.Groups.overlaps

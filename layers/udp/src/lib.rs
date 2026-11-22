@@ -1141,16 +1141,22 @@ impl<M: Memory> Udp<M> {
             tos,
             hop_limit: req.ttl,
         };
-        let count = self.rows.count();
-        let mut at = 0;
-        while at < count {
-            if let Some(s) = self.rows.row_mut(at)
-                && s.tx
-                    .push(local, req.destination, req.dst_port, entry, req.data)
-            {
-                break;
+        let drop_unspec = match req.source {
+            Some(a) => is_unspecified(&a),
+            None => false,
+        };
+        if !drop_unspec {
+            let count = self.rows.count();
+            let mut at = 0;
+            while at < count {
+                if let Some(s) = self.rows.row_mut(at)
+                    && s.tx
+                        .push(local, req.destination, req.dst_port, entry, req.data)
+                {
+                    break;
+                }
+                at += 1;
             }
-            at += 1;
         }
         SendOutcome::Sent {
             o: IpSend {
@@ -1225,6 +1231,17 @@ const fn unspecified(a: &Address) -> Address {
     match *a {
         Address::V4(_) => Address::V4([0; 4]),
         Address::V6(_) => Address::V6([0; 16]),
+    }
+}
+
+/// Whether `a` is the unspecified address of its family (RFC 1122 3.2.1.3 (a);
+/// RFC 4291 2.5.2). An application that explicitly names it as a send's source
+/// outside an initialization procedure is not naming one of the host's
+/// addresses (RFC 1122 4.1.3.6).
+const fn is_unspecified(a: &Address) -> bool {
+    match *a {
+        Address::V4(o) => u32::from_be_bytes(o) == 0,
+        Address::V6(o) => u128::from_be_bytes(o) == 0,
     }
 }
 
