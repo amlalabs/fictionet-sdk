@@ -70,4 +70,47 @@ theorem maskPrefix_ip6 (n length : Nat) (valid : length ≤ 128) :
 
 #print axioms maskPrefix_ip6
 
+/-- A prefix keeps its value under RFC 4861 section 4.6.2's mask exactly
+when the bits after the Prefix Length are zero: the low `128 - length`
+bits of its number. -/
+theorem maskPrefix_ip6_self (n length : Nat) (valid : length ≤ 128) (hn : n < 2 ^ 128) :
+    Link.Nd.maskPrefix (ip6 n) length = ip6 n ↔ n % 2 ^ (128 - length) = 0 := by
+  rw [maskPrefix_ip6 n length valid]
+  have hm : n &&& (((2 ^ 128 - 1) <<< (128 - length)) % 2 ^ 128) < 2 ^ 128 :=
+    lt_of_le_of_lt Nat.and_le_left hn
+  rw [ip6_injective hm hn]
+  constructor
+  · intro h
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
+    by_cases hi : i < 128 - length
+    · have h1 := congrArg (fun x => Nat.testBit x i) h
+      have hnot : ¬ (128 - length ≤ i) := by omega
+      simp only [Nat.testBit_and, Nat.testBit_mod_two_pow, Nat.testBit_shiftLeft,
+        Nat.testBit_two_pow_sub_one, hnot, decide_false, Bool.false_and,
+        Bool.and_false] at h1
+      simp [hi, ← h1]
+    · simp [hi]
+  · intro h
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [Nat.testBit_and, Nat.testBit_mod_two_pow, Nat.testBit_shiftLeft,
+      Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < 128 - length
+    · have h1 := congrArg (fun x => Nat.testBit x i) h
+      simp only [Nat.testBit_mod_two_pow, Nat.zero_testBit, hi, decide_true,
+        Bool.true_and] at h1
+      simp [h1]
+    · by_cases hb : i < 128
+      · have hge : 128 - length ≤ i := by omega
+        have hlt : i - (128 - length) < 128 := by omega
+        simp [hb, hge, hlt]
+      · have hf : n.testBit i = false := by
+          apply Nat.testBit_lt_two_pow
+          exact lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (by omega))
+        simp [hf]
+
+#print axioms maskPrefix_ip6_self
+
 end LinkNdPrefixFacts
