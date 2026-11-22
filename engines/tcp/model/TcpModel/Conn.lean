@@ -371,6 +371,26 @@ def sendData (now fuel : Nat) (t : Tcb) (acc : List Segment) : Out :=
                     | some x => some x }
       sendData now fuel (arm now t') (acc ++ [s])
 
+/-- The FIN (§3.10.4: after all preceding SENDs are segmentized), in
+FIN-WAIT-1, LAST-ACK or CLOSING, once every octet SENT went out. -/
+def finOut (now : Nat) (o : Out) : Out :=
+  let t := o.tcb
+  if t.closeCalled && !t.finSent && t.sndOff = t.sndBuf.length &&
+      (t.phase = .finWait1 || t.phase = .lastAck || t.phase = .closing) then
+    let seq := t.dataSeq + UInt32.ofNat t.sndOff
+    let s := t.segment seq t.rcvNxt (flags true false true false false) [] []
+    ⟨arm now { t.emit cfg now s with finSent := true, sndNxt := seq + 1, ackOwed := false }, o.segs ++ [s]⟩
+  else o
+
+/-- A zero window with octets waiting and nothing in flight: the timer runs
+for a probe (§3.8.6.1, MUST-35). Then a bare ACK if one is still owed. -/
+def ackOut (now : Nat) (o : Out) : Out :=
+  let t := if o.tcb.sndOff < o.tcb.sndBuf.length && o.tcb.flight = 0 then arm now o.tcb else o.tcb
+  if t.ackOwed then
+    let s := t.ackSegment
+    ⟨{ t.emit cfg now s with ackOwed := false, rcvAdv := t.rcvWnd }, o.segs ++ [s]⟩
+  else ⟨{ t with rcvAdv := if o.segs.isEmpty then t.rcvAdv else t.rcvWnd }, o.segs⟩
+
 /-- Send our SYN while it is due, then data, then the FIN once every octet
 SENT went out (§3.10.4), then a bare ACK if one is still owed. -/
 def output (now : Nat) (t : Tcb) : Out :=
@@ -381,24 +401,7 @@ def output (now : Nat) (t : Tcb) : Out :=
                                      timed := some (t.iss, now), sends := 1 }, [s]⟩
   else if !t.phase.synchronized then
     ⟨t, []⟩
-  else
-    let ⟨t, segs⟩ := sendData cfg now t.sndBuf.length t []
-    -- The FIN (§3.10.4: after all preceding SENDs are segmentized).
-    let ⟨t, segs⟩ :=
-      if t.closeCalled && !t.finSent && t.sndOff = t.sndBuf.length &&
-          (t.phase = .finWait1 || t.phase = .lastAck || t.phase = .closing) then
-        let seq := t.dataSeq + UInt32.ofNat t.sndOff
-        let s := t.segment seq t.rcvNxt (flags true false true false false) [] []
-        (⟨arm now { t.emit cfg now s with finSent := true, sndNxt := seq + 1, ackOwed := false },
-          segs ++ [s]⟩ : Out)
-      else ⟨t, segs⟩
-    -- A zero window with octets waiting and nothing in flight: the timer
-    -- runs for a probe (§3.8.6.1, MUST-35).
-    let t := if t.sndOff < t.sndBuf.length && t.flight = 0 then arm now t else t
-    if t.ackOwed then
-      let s := t.ackSegment
-      ⟨{ t.emit cfg now s with ackOwed := false, rcvAdv := t.rcvWnd }, segs ++ [s]⟩
-    else ⟨{ t with rcvAdv := if segs.isEmpty then t.rcvAdv else t.rcvWnd }, segs⟩
+  else ackOut cfg now (finOut cfg now (sendData cfg now t.sndBuf.length t []))
 
 /-! ## A segment arrives (§3.10.7) -/
 
@@ -461,31 +464,44 @@ def action (t : Tcb) (s : Segment) : RxAction :=
     else if lt32 t.sndNxt s.header.ack then .replyAck
     else .process
 
-/-- Take an acceptable ACK: drop what it acknowledges from the send buffer,
-move SND.UNA, take an RTT measurement if the timed octet is covered
-(RFC 6298 §3), grow cwnd (RFC 5681 §3.1), and restart or stop the timer
-(RFC 6298 §5.2, §5.3). The measurement and the new congestion state go in
-the log. -/
-def takeAck (now : Nat) (a : UInt32) (t : Tcb) : Tcb :=
-  let n := (a - t.sndUna).toNat
-  let synNow := !t.synAcked
-  let n := if t.synAcked then n else n - 1
+/-- SND.UNA moves to the ACK `a` (§3.10.7.4 fifth check): the octets it
+acknowledges leave the send buffer, and our FIN is acknowledged when the
+ACK covers it. -/
+def ackedBy (a : UInt32) (t : Tcb) : Tcb :=
+  let n := if t.synAcked then (a - t.sndUna).toNat else (a - t.sndUna).toNat - 1
   let m := min n t.sndOff
-  let finNow := t.finSent && n > m
-  let acked := n
-  let t1 := { t with sndUna := a, synAcked := true, sndBuf := t.sndBuf.drop m, sndOff := t.sndOff - m,
-                     finAcked := t.finAcked || finNow, sends := 0 }
-  let t2 := match t.timed with
-    | some (y, at') =>
-      if lt32 y a then (measure cfg (now - at') { t1 with timed := none }).note (.rtt now (now - at'))
-      else t1
-    | none => t1
-  let smss := effMss cfg t2
-  let t3 := if synNow then t2
-    else if t2.cwnd < t2.ssthresh then congest cfg now { t2 with cwnd := t2.cwnd + min acked smss }
-    else congest cfg now { t2 with cwnd := t2.cwnd + max 1 (smss * smss / max 1 t2.cwnd) }
-  let t4 := { t3 with rtxAt := none }
-  if flight t4 == 0 then t4 else arm now t4
+  { t with sndUna := a, synAcked := true, sndBuf := t.sndBuf.drop m, sndOff := t.sndOff - m,
+           finAcked := t.finAcked || (t.finSent && n > m), sends := 0 }
+
+/-- RFC 6298 §3: an RTT measurement when the ACK `a` covers the timed octet
+(Karn: only an octet sent once is timed). The sample goes in the log. -/
+def sampleRtt (now : Nat) (a : UInt32) (t : Tcb) : Tcb :=
+  match t.timed with
+  | some (y, at') =>
+    if lt32 y a then (measure cfg (now - at') { t with timed := none }).note (.rtt now (now - at'))
+    else t
+  | none => t
+
+/-- RFC 5681 §3.1: cwnd grows for `acked` octets of new data, by at most
+SMSS in slow start and SMSS*SMSS/cwnd in congestion avoidance. The new
+congestion state goes in the log. -/
+def growCwnd (now acked : Nat) (t : Tcb) : Tcb :=
+  let smss := effMss cfg t
+  if t.cwnd < t.ssthresh then congest cfg now { t with cwnd := t.cwnd + min acked smss }
+  else congest cfg now { t with cwnd := t.cwnd + max 1 (smss * smss / max 1 t.cwnd) }
+
+/-- RFC 6298 §5.2, §5.3: the retransmission timer stops when nothing is in
+flight, else restarts. -/
+def restartTimer (now : Nat) (t : Tcb) : Tcb :=
+  let t := { t with rtxAt := none }
+  if flight t == 0 then t else arm now t
+
+/-- Take an acceptable ACK: SND.UNA moves, an RTT measurement may be taken,
+cwnd grows once our SYN was acknowledged before, and the timer restarts
+or stops. -/
+def takeAck (now : Nat) (a : UInt32) (t : Tcb) : Tcb :=
+  let t2 := sampleRtt cfg now a (ackedBy a t)
+  restartTimer now (if t.synAcked then growCwnd cfg now (a - t.sndUna).toNat t2 else t2)
 
 /-- Update the send window from a segment (§3.10.7.4 fifth check: "If
 SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated. If
@@ -524,48 +540,62 @@ def takeText (t : Tcb) (s : Segment) : Tcb × Nat × Bool :=
   let fresh := s.data.drop (t.rcvNxt - s.firstDataSeq).toNat
   ({ t with rcvBuf := t.rcvBuf ++ fresh.take c.1, rcvNxt := t.rcvNxt + UInt32.ofNat c.1 }, c.1, c.2)
 
+/-- Sixth, the URG bit (§3.8.5, MUST-30..32): RCV.UP moves to the segment's
+urgent pointer when it is further, and the application is told. -/
+def urgent (now : Nat) (t : Tcb) (s : Segment) : Tcb × List Tell :=
+  if s.header.flags.urg && t.phase.synchronized then
+    let up := s.header.seq + UInt32.ofNat s.header.urgent.toNat
+    let r : TcpModel.Report := .Urgent (u64 (up - t.rcvNxt).toNat)
+    let further := match t.rcvUp with
+      | some u => lt32 u up
+      | none => true
+    if further then ({ t with rcvUp := some up }.say now r, [Tell.report r]) else (t, [])
+  else (t, [])
+
+/-- Eighth, the FIN bit, once in order (§3.10.7.4 eighth check): RCV.NXT
+moves over it, the application is told, and the state moves on. -/
+def takeFin (now : Nat) (t : Tcb) (tells : List Tell) : Step :=
+  let t := Tcb.say now .ConnectionClosing { t with rcvNxt := t.rcvNxt + 1, peerFin := true, ackOwed := true }
+  let tells := tells ++ [Tell.report .ConnectionClosing]
+  match t.phase with
+  | .established => Step.keep { t with phase := .closeWait } [] tells
+  | .finWait1 =>
+    if t.finAcked then
+      Step.keep { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none } [] tells
+    else Step.keep { t with phase := .closing } [] tells
+  | .finWait2 =>
+    Step.keep { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none } [] tells
+  | _ => Step.keep t [] tells
+
 /-- The sixth to eighth steps of §3.10.7.4 (URG, text, FIN), once the ACK
 is taken. -/
 def textAndFin (now : Nat) (t : Tcb) (s : Segment) (tells : List Tell) : Step :=
   let fl := s.header.flags
-  -- Sixth, the URG bit (§3.8.5, MUST-30..32).
-  let (t, tells) :=
-    if fl.urg && t.phase.synchronized then
-      let up := s.header.seq + UInt32.ofNat s.header.urgent.toNat
-      let r : TcpModel.Report := .Urgent (u64 (up - t.rcvNxt).toNat)
-      match t.rcvUp with
-      | some u => if lt32 u up then ({ t with rcvUp := some up }.say now r, tells ++ [Tell.report r])
-                  else (t, tells)
-      | none => ({ t with rcvUp := some up }.say now r, tells ++ [Tell.report r])
-    else (t, tells)
-  -- Seventh, the segment text; eighth, the FIN bit.
-  let takes := t.phase = .established || t.phase = .finWait1 || t.phase = .finWait2
-  let (t, n, fin) := if takes then takeText t s else (t, 0, false)
-  let t := if s.data.length > 0 || fl.fin then { t with ackOwed := true } else t
-  let tells := tells ++ (if n > 0 then [Tell.readable t.rcvBuf.length] else [])
-  if fin && !t.peerFin then
-    let t := { t with rcvNxt := t.rcvNxt + 1, peerFin := true, ackOwed := true }.say now .ConnectionClosing
-    let tells := tells ++ [Tell.report .ConnectionClosing]
-    match t.phase with
-    | .established => Step.keep { t with phase := .closeWait } [] tells
-    | .finWait1 =>
-      if t.finAcked then
-        Step.keep { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none } [] tells
-      else Step.keep { t with phase := .closing } [] tells
-    | .finWait2 =>
-      Step.keep { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none } [] tells
-    | _ => Step.keep t [] tells
+  let u := urgent now t s
+  -- Seventh, the segment text (in ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2).
+  let takes := u.1.phase = .established || u.1.phase = .finWait1 || u.1.phase = .finWait2
+  let x := if takes then takeText u.1 s else (u.1, 0, false)
+  let t := { x.1 with ackOwed := x.1.ackOwed || decide (s.data.length > 0) || fl.fin }
+  let tells := tells ++ u.2 ++ (if x.2.1 > 0 then [Tell.readable t.rcvBuf.length] else [])
+  -- Eighth, the FIN bit.
+  if x.2.2 && !t.peerFin then takeFin cfg now t tells
   else if fl.fin && t.phase = .timeWait then
     Step.keep { t with twAt := some (now + 2 * cfg.mslMs), ackOwed := true } [] tells
   else Step.keep t [] tells
+
+/-- The peer's SYN taken in SYN-SENT (§3.10.7.3 fourth check): "RCV.NXT is
+set to SEG.SEQ+1, IRS is set to SEG.SEQ"; SendMSS and the send window come
+from it. -/
+def synTaken (t : Tcb) (s : Segment) : Tcb :=
+  { t with irs := s.header.seq, rcvNxt := s.header.seq + 1, sendMss := peerMss t s,
+           sndWnd := s.header.window.toNat, sndWl1 := s.header.seq, sndWl2 := s.header.ack,
+           ackOwed := true }
 
 /-- SYN-SENT, a SYN to process (§3.10.7.3 fourth check): with an ACK the
 connection is established and the segment's text and FIN are taken; without
 one, crossing SYNs: SYN-RECEIVED, and our <SYN,ACK> goes out. -/
 def synSentProcess (now : Nat) (t : Tcb) (s : Segment) : Step :=
-  let t1 := { t with irs := s.header.seq, rcvNxt := s.header.seq + 1, sendMss := peerMss t s,
-                     sndWnd := s.header.window.toNat, sndWl1 := s.header.seq, sndWl2 := s.header.ack,
-                     ackOwed := true }
+  let t1 := synTaken t s
   if s.header.flags.ack then
     let t2 := takeAck cfg now s.header.ack t1
     let t3 := congest cfg now { t2 with phase := .established, cwnd := initialWindow (effMss cfg t2) }
@@ -573,32 +603,36 @@ def synSentProcess (now : Nat) (t : Tcb) (s : Segment) : Step :=
   else
     Step.keep { t1 with phase := .synReceived, synSent := false, ackOwed := false }
 
+/-- SYN-RECEIVED, the ACK of our SYN (§3.10.7.4 fifth check): the
+connection is established, or FIN-WAIT-1 when a CLOSE made in SYN-RECEIVED
+was queued until ESTABLISHED (§3.10.4); cwnd starts at IW (RFC 5681 §3.1). -/
+def establish (now : Nat) (t : Tcb) (s : Segment) : Tcb :=
+  let t1 := takeWindow s (takeAck cfg now s.header.ack t)
+  congest cfg now { t1 with phase := if t1.closeCalled then .finWait1 else .established,
+                            cwnd := initialWindow (effMss cfg t1) }
+
+/-- Our FIN acknowledged (§3.10.7.4 fifth check): FIN-WAIT-1 moves to
+FIN-WAIT-2, CLOSING to TIME-WAIT. -/
+def finAckedStep (now : Nat) (t : Tcb) : Tcb :=
+  let finDone := t.finSent && t.finAcked
+  if t.phase = .finWait1 && finDone then { t with phase := .finWait2 }
+  else if t.phase = .closing && finDone then
+    { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none }
+  else t
+
 /-- SYN-RECEIVED and the synchronized states, a segment that passed the
 first five checks (§3.10.7.4 fifth to eighth checks). -/
 def otherProcess (now : Nat) (t : Tcb) (s : Segment) : Step :=
   let a := s.header.ack
-  let (t, opened) :=
-    if t.phase = .synReceived then
-      let t1 := takeWindow s (takeAck cfg now a t)
-      -- A CLOSE made in SYN-RECEIVED was queued until ESTABLISHED (§3.10.4).
-      (congest cfg now { t1 with phase := if t1.closeCalled then .finWait1 else .established,
-                                 cwnd := initialWindow (effMss cfg t1) }, true)
-    else (t, false)
+  let opened := t.phase = .synReceived
+  let t := if opened then establish cfg now t s else t
   let before := t.room
-  let t := if ackAcceptable t a then takeAck cfg now a t else t
-  let t := takeWindow s t
+  let t := takeWindow s (if ackAcceptable t a then takeAck cfg now a t else t)
   let tells : List Tell := (if opened then [.opened] else []) ++
     (if t.room > before then [.writable t.room] else [])
-  -- Our FIN acknowledged.
-  let finDone := t.finSent && t.finAcked
-  if t.phase = .lastAck && finDone then ⟨.gone t (.closed .finished), [], tells⟩
-  else
-    let t :=
-      if t.phase = .finWait1 && finDone then { t with phase := .finWait2 }
-      else if t.phase = .closing && finDone then
-        { t with phase := .timeWait, twAt := some (now + 2 * cfg.mslMs), rtxAt := none }
-      else t
-    textAndFin cfg now t s tells
+  -- LAST-ACK: our FIN acknowledged, the connection is deleted.
+  if t.phase = .lastAck && (t.finSent && t.finAcked) then ⟨.gone t (.closed .finished), [], tells⟩
+  else textAndFin cfg now (finAckedStep cfg now t) s tells
 
 /-- A segment for this record (§3.10.7.3, §3.10.7.4): the decision on it
 goes in the log, then it is carried out. `e` is the segment with IP's
