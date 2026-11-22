@@ -12,6 +12,7 @@ public import FictionetProtoSsh.Groups.ssh_fits
 public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_byte
 public import FictionetProtoSsh.Groups.ssh_put_byte
+public import FictionetProtoSsh.Groups.ssh_whole
 public import FictionetProtoSsh.Groups.ssh_exchange_public_key
 public import FictionetProtoSsh.Groups.ssh_exchange_put_public_key
 public import FictionetProtoSsh.Groups.ssh_exchange_Init
@@ -302,10 +303,9 @@ def ssh.exchange.Message.Insts.CoreCmpEq : core.cmp.Eq ssh.exchange.Message
     ssh.exchange.Message.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::parse]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
-    Visibility: public -/
-def ssh.exchange.Message.parse
+/-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::read]:
+    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+def ssh.exchange.Message.read
   (source : Slice Std.U8) :
   Result (core.result.Result (ssh.exchange.Message × Std.Usize) ssh.Error)
   := do
@@ -340,6 +340,32 @@ def ssh.exchange.Message.parse
     | _ =>
       ok (core.result.Result.Err (ssh.Error.Shape
         fictionet_codec.error.Flaw.Tag))
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (ssh.exchange.Message × Std.Usize) (core.convert.FromSame ssh.Error)
+      residual
+
+/-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Message}::parse]:
+    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Visibility: public -/
+def ssh.exchange.Message.parse
+  (source : Slice Std.U8) :
+  Result (core.result.Result (ssh.exchange.Message × Std.Usize) ssh.Error)
+  := do
+  let r ← ssh.exchange.Message.read source
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (message, «at») := val
+    let r1 ← ssh.whole source «at»
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      ok (core.result.Result.Ok (message, val1))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (ssh.exchange.Message × Std.Usize) (core.convert.FromSame ssh.Error)
+        residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (ssh.exchange.Message × Std.Usize) (core.convert.FromSame ssh.Error)
