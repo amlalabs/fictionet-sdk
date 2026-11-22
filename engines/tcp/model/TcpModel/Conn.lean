@@ -503,20 +503,26 @@ def peerMss (t : Tcb) (s : Segment) : Nat :=
   | v :: _ => v
   | [] => defaultSendMss t.version
 
-/-- The text of an acceptable segment, in the states that take it
-(§3.10.7.4 seventh check): the octets from RCV.NXT on, as many as the window
-holds, when the segment starts at or before RCV.NXT; a segment that starts
-later is dropped and acknowledged. Returns the octets taken and whether the
-segment's FIN is now in order and in the window. -/
-def takeText (t : Tcb) (s : Segment) : Tcb × Nat × Bool :=
-  let first := s.firstDataSeq
-  if lt32 t.rcvNxt first then (t, 0, false)
+/-- How much of a segment's text a receiver at RCV.NXT `rcvNxt` with RCV.WND
+`rcvWnd` takes (§3.10.7.4 first and seventh steps): the octets from
+RCV.NXT on, as many as the window holds, when the segment starts at or
+before RCV.NXT (a segment that starts later is dropped and acknowledged);
+and whether its FIN, which follows them, is in order and in the window. -/
+def textCount (rcvNxt : UInt32) (rcvWnd : Nat) (s : Segment) : Nat × Bool :=
+  if lt32 rcvNxt s.firstDataSeq then (0, false)
   else
-    let skip := (t.rcvNxt - first).toNat
-    let fresh := s.data.drop skip
-    let n := min fresh.length t.rcvWnd
-    let t' := { t with rcvBuf := t.rcvBuf ++ fresh.take n, rcvNxt := t.rcvNxt + UInt32.ofNat n }
-    (t', n, s.header.flags.fin && skip ≤ s.data.length && decide (fresh.length < t.rcvWnd))
+    let skip := (rcvNxt - s.firstDataSeq).toNat
+    (min (s.data.length - skip) rcvWnd,
+      s.header.flags.fin && decide (skip ≤ s.data.length) && decide (s.data.length - skip < rcvWnd))
+
+/-- The text of an acceptable segment, in the states that take it
+(§3.10.7.4 seventh check): the octets `textCount` says, from RCV.NXT on,
+join the receive buffer and RCV.NXT moves over them. Returns them and
+whether the segment's FIN is now in order and in the window. -/
+def takeText (t : Tcb) (s : Segment) : Tcb × Nat × Bool :=
+  let c := textCount t.rcvNxt t.rcvWnd s
+  let fresh := s.data.drop (t.rcvNxt - s.firstDataSeq).toNat
+  ({ t with rcvBuf := t.rcvBuf ++ fresh.take c.1, rcvNxt := t.rcvNxt + UInt32.ofNat c.1 }, c.1, c.2)
 
 /-- The sixth to eighth steps of §3.10.7.4 (URG, text, FIN), once the ACK
 is taken. -/
