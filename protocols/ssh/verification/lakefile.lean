@@ -53,3 +53,11 @@ package protoSsh where
 @[default_target] lean_lib SshRfcWrite
 
 @[default_target] lean_lib SshRfcWriteCheck
+
+@[default_target] lean_lib SshModes
+
+@[default_target] lean_lib SshModesCheck
+
+@[default_target] lean_lib SshAuthWrite
+
+@[default_target] lean_lib SshAuthWriteCheck

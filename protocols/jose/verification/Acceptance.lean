@@ -217,7 +217,6 @@ def emptyJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ _ _ := ok false
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -311,7 +310,7 @@ theorem model_decodes_only (text output final : Slice U8) (n : Usize)
 
 /-- The empty view copies no string. -/
 theorem emptyJson_copies (i : Usize) (output final : Slice U8) (n : Usize)
-    (h : emptyJson.copy_string () none0 i output = ok (.Ok n, final)) :
+    (h : emptyJson.copy_text () none0 i output = ok (.Ok n, final)) :
     final.length = output.length ∧ n.val ≤ output.length ∧
       (fun _ => JoseProtoSpec.Value.other) i = .text (final.val.take n.val) := by
   simp [emptyJson] at h
@@ -349,12 +348,11 @@ def jwkJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (jwkValue i = .text query.val))
-  copy_string _ _ i output :=
+  has_string _ _ _ _ := ok false
+  copy_text _ _ i output :=
     match jwkValue i with
     | .text t => put t output
     | _ => ok (.Err .Json, output)
-  has_string _ _ _ _ := ok false
-  copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
   number_order _ _ _ _ := ok (.Err .Json)
 
@@ -376,7 +374,7 @@ theorem jwk_found (n : Bytes) : (jwkHandle n).map jwkValue = JoseProtoSpec.looku
   simp only [JoseProtoSpec.lookup, jwkMembers, List.find?, a', b', c', d', Option.map_none]
 
 theorem jwk_copies (i : Usize) (output final : Slice U8) (n : Usize)
-    (h : jwkJson.copy_string () none0 i output = ok (.Ok n, final)) :
+    (h : jwkJson.copy_text () none0 i output = ok (.Ok n, final)) :
     final.length = output.length ∧ n.val ≤ output.length ∧ jwkValue i = .text (final.val.take n.val) := by
   simp only [jwkJson] at h
   cases hv : jwkValue i with
@@ -411,7 +409,7 @@ theorem jwk_decode_x : jwk.decode_key model jwkJson () none0 3#usize = ok (.Ok k
     have := x0_length
     simp [text0, Array.to_slice]
     omega)
-  have copy : jwkJson.copy_string () none0 3#usize text0 = ok (.Ok n, out) := by
+  have copy : jwkJson.copy_text () none0 3#usize text0 = ok (.Ok n, out) := by
     simp only [jwkJson, v3]
     exact copyRun
   have outSize : out.val.length = (43#usize : Usize).val := by
@@ -511,7 +509,7 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
       emptyJson_string emptyJson_copies model_decodes_only ⟨key0, none⟩ rfl
     simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
       JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
-  (pin := 15972255735962541914)
+  (pin := 7806055394626510114)
 
 #rfc_acceptance JoseJwkRfc.public_key_members_rfc
   (witness := ⟨Unit, Unit, model, jwkJson, (), none0, jwkMembers, jwkValue, jwkHandle, jwk_unique,
@@ -524,7 +522,7 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
       emptyJson_string emptyJson_copies model_decodes_only key0 rfl
     simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
       JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
-  (pin := 4032516596033373449)
+  (pin := 16641569925450383504)
 
 /-- The model decoder always returns. -/
 theorem model_progress (text output : Slice U8) :
@@ -557,7 +555,6 @@ def hdrJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (hdrValue i = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -797,7 +794,6 @@ def expiredJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (expiredValue i = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -908,7 +904,6 @@ def jwtJson : json.JsonObject Bool where
   strings _ _ := ok false
   string_eq doc _ i query :=
     ok (decide ((if doc then hdrValue i else .other) = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none

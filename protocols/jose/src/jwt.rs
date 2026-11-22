@@ -151,7 +151,8 @@ pub fn parse_claims<J: JsonObject>(doc: &J, source: &[u8]) -> Result<RegisteredC
 /// The recipient that validates a JWT's claims.
 #[derive(Clone, Copy, Debug)]
 pub struct Recipient<'a> {
-    /// The ASCII name by which a present `aud` claim must identify this recipient.
+    /// The name, as UTF-8 octets, by which a present `aud` claim must identify
+    /// this recipient.
     pub audience: &'a [u8],
     /// The recipient's clock, in seconds since 1970-01-01T00:00:00Z.
     pub now: u64,
