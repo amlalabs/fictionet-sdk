@@ -29,7 +29,7 @@ public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
 public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_advances
 public import FictionetEngineTcp.Groups.PROTOCOL
 @[expose] public section

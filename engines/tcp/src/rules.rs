@@ -30,15 +30,14 @@ use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::{Ends, Owes, Reset, Sent};
 use crate::types::{
-    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Options, Payload, Report, Route, SackBlock,
-    Segment, State, Threshold, Timestamps, flags,
+    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Options, Payload, Permitted, Report, Route,
+    SackBlock, Segment, State, Threshold, Timestamps, flags,
 };
-use crate::wire::{Reading, segment_of};
+use crate::wire::{Arrival, Reading, segment_of};
 use crate::{
     Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Opening, Reply, TcpConnection,
     TransportError, Upward, carries, send_of,
 };
-use fictionet_proto_tcp::segment::Decoded;
 
 /// A segment as the event under way made it, before `decorate`
 /// (`TcpSpec.Effect.segment`): only what `decorate` keeps. `decorate`
@@ -753,7 +752,7 @@ impl<M: Memory> TcpConnection<M> {
         let cwr = has(p.flags, flags::CWR);
         let echoed = if has(p.flags, flags::ACK) { !cwr } else { cwr };
         t.ecn_active = t.ecn_enabled & ece & echoed;
-        t.sack_peer = t.sack_enabled & p.options.sack_permitted;
+        t.sack_peer = t.sack_enabled & matches!(p.options.sack_permitted, Permitted::Yes);
         t.send_scale = if scaling {
             let shift = match offered {
                 Some(s) => s,
@@ -882,8 +881,14 @@ impl<M: Memory> TcpConnection<M> {
         t.rcv_window = sub0(t.rcv_window, drained);
         t.unacked_bytes += drained;
         // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
-        // arrived since the last ACK, so the count stops at 2.
-        if (t.local_mss as u128 <= p.payload.wide_len()) & (t.unacked_segments < 2) {
+        // arrived since the last ACK, so the count stops at 2. A full-sized
+        // segment is the most the peer can send to this side: Eff.snd.MSS
+        // (section 3.7.1), the MSS this side offered less the TCP options
+        // every segment carries, the Timestamps option's twelve octets once
+        // it is in use (RFC 7323 section 3.2).
+        let stamps = if t.timestamps_active { 12 } else { 0 };
+        let full = sub0(t.local_mss, stamps);
+        if (full as u128 <= p.payload.wide_len()) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
@@ -3201,7 +3206,7 @@ impl<M: Memory> TcpConnection<M> {
     ) -> bool {
         match upward {
             Upward::Transport { d, .. } => match reading {
-                Reading::Segment(decoded) => self.arrived(d, decoded),
+                Reading::Segment(arrival) => self.arrived(d, arrival),
                 _ => false,
             },
             Upward::Error { e, .. } => {
@@ -3215,20 +3220,17 @@ impl<M: Memory> TcpConnection<M> {
     /// A segment: the local address it was addressed to is the
     /// connection's once none is known (MUST-45), and its sockets are the
     /// connection's while it has no other (`met`).
-    /// Its header is the decoding `decoded` of its octets, its text the
+    /// Its header is the decoding of its octets (`Arrival`), its text the
     /// octets after the header, read in place (`segment_of`).
-    fn arrived(&mut self, d: Datagram<M>, decoded: &Decoded) -> bool {
-        let (source, destination) = d.ends();
-        let (broadcast, source_valid) = crate::wire::verdicts::<M>(&d, (&source, &destination));
-        let envelope = valid_envelope(decoded.fields.flags, broadcast, source_valid);
+    fn arrived(&mut self, d: Datagram<M>, arrival: &Arrival) -> bool {
         let facts = Facts {
-            envelope,
+            envelope: arrival.envelope,
             ce: crate::wire::ce::<M>(&d),
         };
-        let mut segment = segment_of(d.packet, d.start, d.end, decoded);
+        let mut segment = segment_of(d.packet, d.start, d.end, &arrival.decoded);
         segment.payload.normalize_bounds();
-        self.addressed(destination);
-        self.met(&source, &segment);
+        self.addressed(arrival.destination);
+        self.met(&arrival.source, &segment);
         // IP hands up the options in place (`Datagram::options`); the return
         // route of a completed source route is not read from them.
         let refresh = self.segment(&mut segment, facts, &None);
@@ -3442,7 +3444,7 @@ impl<M: Memory> TcpConnection<M> {
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
         if syn & self.tcb.sack_enabled {
-            p.options.sack_permitted = true;
+            p.options.sack_permitted = Permitted::Yes;
         } else if !rst & ack {
             let (blocks, len) = self.report_blocks(text);
             if len > 0 {
