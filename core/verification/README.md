@@ -110,40 +110,6 @@ and every Lean package that requires it.
   refines the RFC spec. `Layer.RefinesRfc.reach`: every state a world brings
   it to has an RFC log the RFC allows, and what it handed over is what that
   log made.
-- `LayerRfc.lean`: the same form for the layers of `core/src/layer.rs`,
-  which hold nothing between two layers and are joined by calls
-  (`Calls.MeetsRfc`, over the translated trait `layer.Layer`). A layer's
-  items are what crossed its four sides in order (`Calls.Ev`): from below
-  what the lower layer said and the octets, up the range it hands up, from
-  above a unit with its request or a refusal of what it handed up, down a
-  unit with its request or its own refusal. `Calls.Kept`: the log is
-  allowed, took exactly the inputs, read, and made exactly the outputs
-  handed over, in order (nothing is held between layers). Each call
-  returns and is timed at the call; `arrive` takes its input, `refused`
-  right after an `Up` takes the refusal, `wrap` takes the unit and writes
-  the header in front of it, `emit` writes exactly the length `prepare`
-  answered; `header` answers `none` only while the layer has work
-  (`Calls.Busy`); with `prepare` none and no wake the log is `Finished`;
-  deadlines are met. `Calls.nothing_fails`: the layer that does nothing
-  meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
-  one that lets every input be dropped. `Calls.MeetsRfc.reach` and
-  `Calls.RefinesRfc.reach`: every state the calls a stack makes bring it to
-  (`Calls.Reach`) keeps the form.
-- `LayerJoin.lean`: the joins of `core/src/layer.rs`, with nothing about
-  any protocol and no spec between two layers. `Calls.chain_lawful`: a
-  `Chain` keeps each part's invariant with the parts `Linked` (what the
-  lower handed up is what the upper took, what the lower took from above is
-  what the upper handed down). `Calls.pair_lawful`: a `Pair` keeps a
-  `Merge` of its parts by number (`Merge.belows_first`,
-  `Merge.belows_second`: each upper layer received exactly the items whose
-  number is its own). `chain_reach_joined`, `chain_pair_reach_joined` and
-  `stack_reach_joined` (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`): from the
-  per-layer `Calls.MeetsRfc` alone, every state reached has each part's
-  log allowed by its own RFC spec and adjacent parts joined (`Joined`,
-  `JoinedPair`). `iface_reach_joined` is the shape `net/src/iface.rs`
-  builds, `Chain (Chain l₁ l₂) (Pair u₁ u₂)`: there `Chain::refused` drops a
-  refusal from the pair (`chain_refused_keeps`), so `l₂` takes from above
-  only the units the pair handed down.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
@@ -228,11 +194,9 @@ fails the package.
    `codec/verification/prelude` or `core/verification/serial-spec`), a
    generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
    `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
-   core. Definitions of `core/verification` itself (the `Refines`,
-   `RfcRefines` and `LayerRfc` forms an engine or layer theorem uses) are
-   unfolded, checked the same way, and named in the report; so are its
-   inductive types and structures (`Rfc`, `Reading`, `Calls.MeetsRfc`), by
-   their type and their constructors' types. Anything else is refused: a definition in
+   core. Definitions of `core/verification` itself (the `Refines` and
+   `RfcRefines` forms an engine theorem uses) are unfolded, checked the same
+   way, and named in the report. Anything else is refused: a definition in
    the package's own folder, however it is named, is a restated copy of the
    rules. Write the map between translated values and the RFC spec's values
    inside the statement (a `fun`, a structure literal, a `match`), or as a
