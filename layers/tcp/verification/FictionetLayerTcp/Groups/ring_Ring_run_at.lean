@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_copy_total_le_loop
-public import FictionetProtoTcp.Groups.segment_fixed_sum
+public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring
