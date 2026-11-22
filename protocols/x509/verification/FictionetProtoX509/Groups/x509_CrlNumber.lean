@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
 public import FictionetProtoX509.Groups.x509_check_ids_loop
@@ -145,17 +144,8 @@ def x509.CrlNumber.found
     | x509.Kind.AccessDescription => ok none
     | x509.Kind.AuthorityInfoAccess => ok none
     | x509.Kind.CrlNumber =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        ok (some { number := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          x509.CrlNumber residual
+      let s ← Array.index_usize fields 0#usize
+      ok (some { number := s })
     | x509.Kind.CrlReason => ok none
     | x509.Kind.Oid => ok none
     | x509.Kind.Integer => ok none

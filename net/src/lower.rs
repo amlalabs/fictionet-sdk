@@ -1,20 +1,20 @@
 //! What an interface runs under the transports, by its device's medium: IP
 //! alone on an IP device (`Medium::Ip`), or IP over Fictionet's Ethernet
 //! link (`fictionet_engine_link::Link`: RFC 894 framing and RFC 826 address
-//! resolution) on an Ethernet device, the link joined under IP by core's
-//! stack.
+//! resolution) on an Ethernet device, IP pulling what the link receives for
+//! it and the link pulling what IP sends.
 //!
 //! Either way the transports meet IP the same way ([`crate::stack::Below`]),
 //! and the device meets the lowest machine: IP's datagrams, or the link's
 //! frames, encoded straight into the device's buffer.
 
-use fictionet_core::{Convert, Down, Holds, SM, Source, Stack, Time, Up, Wake};
+use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_engine_link::{Config as LinkConfig, Link};
 use fictionet_interface_packets::{FromIp as ToLink, IpInput, LinkCast, ToIp};
 
 use crate::phy::{Device, TxToken};
 use crate::pool::{Packet, Packets};
-use crate::stack::{Below, Ip, IpOutput, Moving, Requests, busy};
+use crate::stack::{Below, Ip, IpOutput, IpUp, Moving, Requests, busy};
 
 /// The link's memory: on the heap, over the thread's packet pools.
 type LinkMemory = fictionet_heap::Link<Packets>;
@@ -22,13 +22,202 @@ type LinkMemory = fictionet_heap::Link<Packets>;
 /// A frame on the wire, as the link takes and gives it.
 type Frame = fictionet_engine_link::Frame<LinkMemory>;
 
-/// The Ethernet link under IP, joined by core's stack: what the link
-/// receives for IP goes up to it, and what IP sends goes down to the link.
-pub type Ethernet = Stack<
-    Link<LinkMemory>,
+/// The Ethernet link under IP. IP pulls what the link receives for it, and
+/// the link pulls what IP sends.
+pub struct Ethernet {
+    link: Link<LinkMemory>,
+    ip: Ip,
+}
+
+/// The wakes of the link and of IP, each as read after it last stepped.
+struct Wakes {
+    link: Option<Time>,
+    ip: Option<Time>,
+}
+
+/// The machine that took the inputs of a step.
+#[derive(Clone, Copy)]
+enum Entry {
+    /// The link, from the device.
+    Link,
+    /// IP, from the transports.
     Ip,
-    Convert<ToIp<Packet>, ToIp<Packet>, ToLink<Packet>, ToLink<Packet>>,
->;
+}
+
+// The join's methods are `inline`: each is compiled with the per-packet
+// path that calls it. Out of line, every row of `benches/against.rs` took
+// more instructions per call.
+impl Ethernet {
+    /// IP over `link`.
+    #[inline]
+    pub const fn new(link: Link<LinkMemory>, ip: Ip) -> Self {
+        Self { link, ip }
+    }
+
+    /// From the device: the link takes `inputs`, then the two settle.
+    #[inline]
+    fn step_below<S: Source<Up<Frame>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        let answer = SM::<Up<Frame>>::step(&mut self.link, now, inputs);
+        self.settle(now, Entry::Link, answer)
+    }
+
+    /// Whether the link holds an item for IP that IP has room for.
+    #[inline]
+    fn link_offers(&self) -> bool {
+        if !Holds::<Up<ToIp<Packet>>>::holds(&self.link) {
+            return false;
+        }
+        match Source::<Up<ToIp<Packet>>>::front(&self.link) {
+            Some(item) => Room::<Up<ToIp<Packet>>>::room_for(&self.ip, item),
+            None => Room::<Up<ToIp<Packet>>>::room(&self.ip),
+        }
+    }
+
+    /// Whether IP holds an item for the link that the link has room for.
+    #[inline]
+    fn ip_offers(&self) -> bool {
+        if !Holds::<Down<ToLink<Packet>>>::holds(&self.ip) {
+            return false;
+        }
+        match Source::<Down<ToLink<Packet>>>::front(&self.ip) {
+            Some(item) => Room::<Down<ToLink<Packet>>>::room_for(&self.link, item),
+            None => Room::<Down<ToLink<Packet>>>::room(&self.link),
+        }
+    }
+
+    /// Reads both wakes after a step.
+    #[inline]
+    fn read_wakes(&self, wakes: &mut Wakes) {
+        wakes.link = self.link.wake();
+        wakes.ip = self.ip.wake();
+    }
+
+    /// IP pulls from the link, when IP's own work is due or the link holds
+    /// an item IP has room for. Whether IP did something.
+    #[inline]
+    fn up_to_ip(&mut self, now: Time, wakes: &mut Wakes) -> bool {
+        if !Time::due(wakes.ip, now) && !self.link_offers() {
+            return false;
+        }
+        let answer = SM::<Up<ToIp<Packet>>>::step(&mut self.ip, now, &mut self.link);
+        self.read_wakes(wakes);
+        busy(answer, now)
+    }
+
+    /// The link pulls from IP, when the link's own work is due or IP holds
+    /// an item the link has room for. Whether the link did something.
+    #[inline]
+    fn down_to_link(&mut self, now: Time, wakes: &mut Wakes) -> bool {
+        if !Time::due(wakes.link, now) && !self.ip_offers() {
+            return false;
+        }
+        let answer = SM::<Down<ToLink<Packet>>>::step(&mut self.link, now, &mut self.ip);
+        self.read_wakes(wakes);
+        busy(answer, now)
+    }
+
+    /// After `entry` stepped on its inputs and answered `answer`: IP and the
+    /// link pull from each other, each only when it has a reason, until
+    /// neither has one, the pull away from `entry` first. `Some(now)` if any
+    /// step did something, else the earlier wake.
+    #[inline]
+    fn settle(&mut self, now: Time, entry: Entry, answer: Option<Time>) -> Option<Time> {
+        let mut did = busy(answer, now);
+        // A step that did nothing answered its machine's wake, so that wake
+        // is not read again.
+        let mut wakes = match entry {
+            Entry::Link => Wakes {
+                link: if did { self.link.wake() } else { answer },
+                ip: self.ip.wake(),
+            },
+            Entry::Ip => Wakes {
+                link: self.link.wake(),
+                ip: if did { self.ip.wake() } else { answer },
+            },
+        };
+        loop {
+            let moved = match entry {
+                Entry::Link => {
+                    let up = self.up_to_ip(now, &mut wakes);
+                    up | self.down_to_link(now, &mut wakes)
+                }
+                Entry::Ip => {
+                    let down = self.down_to_link(now, &mut wakes);
+                    down | self.up_to_ip(now, &mut wakes)
+                }
+            };
+            if !moved {
+                break;
+            }
+            did = true;
+        }
+        if did {
+            return Some(now);
+        }
+        Time::earliest(wakes.link, wakes.ip)
+    }
+}
+
+/// From the transports: IP takes their requests, then the two settle.
+impl SM<Down<Requests>> for Ethernet {
+    #[inline]
+    fn step<S: Source<Down<Requests>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        let answer = SM::<Down<Requests>>::step(&mut self.ip, now, inputs);
+        self.settle(now, Entry::Ip, answer)
+    }
+}
+
+/// Upward: what IP hands the transports.
+impl Source<Up<IpUp>> for Ethernet {
+    #[inline]
+    fn next(&mut self) -> Option<Up<IpUp>> {
+        Source::<Up<IpUp>>::next(&mut self.ip)
+    }
+
+    #[inline]
+    fn ready(&self) -> &[Up<IpUp>] {
+        Source::<Up<IpUp>>::ready(&self.ip)
+    }
+
+    #[inline]
+    fn skip(&mut self, n: usize) {
+        Source::<Up<IpUp>>::skip(&mut self.ip, n);
+    }
+
+    #[inline]
+    fn front(&self) -> Option<&Up<IpUp>> {
+        Source::<Up<IpUp>>::front(&self.ip)
+    }
+
+    #[inline]
+    fn discard(&mut self) {
+        Source::<Up<IpUp>>::discard(&mut self.ip);
+    }
+
+    #[inline]
+    fn octets(&self) -> (&[u8], &[u8]) {
+        Source::<Up<IpUp>>::octets(&self.ip)
+    }
+}
+
+impl Holds<Up<IpUp>> for Ethernet {
+    #[inline]
+    fn holds(&self) -> bool {
+        Holds::<Up<IpUp>>::holds(&self.ip)
+    }
+}
+
+/// An item that can pass between the link and IP is work that waits for
+/// no moment, so the wake is then the first moment there is.
+impl Wake for Ethernet {
+    #[inline]
+    fn wake(&self) -> Option<Time> {
+        if self.link_offers() || self.ip_offers() {
+            return Some(Time(0));
+        }
+        Time::earliest(self.link.wake(), self.ip.wake())
+    }
+}
 
 /// The machines under the transports.
 pub enum Wire {
@@ -135,7 +324,7 @@ impl Lower for Ethernet {
             return false;
         }
         let mut none = Moving::<Up<Frame>>(None);
-        busy(SM::<Up<Frame>>::step(self, now, &mut none), now)
+        busy(self.step_below(now, &mut none), now)
     }
 
     /// Octets that are no Ethernet frame are dropped.
@@ -144,28 +333,28 @@ impl Lower for Ethernet {
             return;
         };
         let mut one = Moving(Some(Up(frame)));
-        let _ = SM::<Up<Frame>>::step(self, now, &mut one);
+        let _ = self.step_below(now, &mut one);
     }
 
-    /// What IP sends reaches the link only when the stack is stepped from
-    /// above, so it is stepped on nothing first; each frame is then
-    /// encoded into the device's buffer.
+    /// What IP sends reaches the link only when IP is stepped from above,
+    /// so it is stepped on nothing first; each frame is then encoded into
+    /// the device's buffer.
     fn transmit<D: Device + ?Sized>(
         &mut self,
         now: Time,
         timestamp: crate::time::Instant,
         device: &mut D,
     ) -> bool {
-        if Holds::<Down<IpOutput>>::holds(self.upper()) {
+        if Holds::<Down<IpOutput>>::holds(&self.ip) {
             let mut none = Moving::<Down<Requests>>(None);
             let _ = SM::<Down<Requests>>::step(self, now, &mut none);
         }
         let mut sent = false;
-        while Holds::<Down<Frame>>::holds(self) {
+        while Holds::<Down<Frame>>::holds(&self.link) {
             let Some(token) = device.transmit(timestamp) else {
                 break;
             };
-            let Some(Down(frame)) = Source::<Down<Frame>>::next(self) else {
+            let Some(Down(frame)) = Source::<Down<Frame>>::next(&mut self.link) else {
                 break;
             };
             let len = frame_len(&frame);
@@ -179,7 +368,7 @@ impl Lower for Ethernet {
     }
 
     fn sends(&self) -> bool {
-        Holds::<Down<Frame>>::holds(self) || Holds::<Down<IpOutput>>::holds(self.upper())
+        Holds::<Down<Frame>>::holds(&self.link) || Holds::<Down<IpOutput>>::holds(&self.ip)
     }
 }
 

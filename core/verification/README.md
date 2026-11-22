@@ -16,60 +16,15 @@ and every Lean package that requires it.
 - `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
   its room, wake and `Progress` laws; the room question carries the item,
   `roomBelow a x`, and an outlet fits a taker, `Outlet.fits`, when it holds
-  an item and the taker has room for whichever item it gives next) and the
-  spec of a lower and an upper
-  machine as one machine (`Spec.stack`), which is again a two-way machine's
-  spec. A step of the pair is one `Talk.settle`: the first machine takes the
-  inputs, then each machine steps only for a reason (its work is waiting, or
-  its neighbor holds an item it has room for) until both are at rest.
-  `Spec.stack_laws`: the pair's spec keeps the laws when what each machine
-  guarantees its neighbor is, through the adapter, what the neighbor assumes.
-  `Spec.stack_progress`: it keeps the progress laws when the two machines
-  never wait on each other (`Spec.Free`). A pair's steps end because of a
-  rank on the two machines together (`Joint`), which each adjacent pair owes.
-  `Calm` is a law on one machine that gives every pair of calm machines its
-  rank (`Calm.joint`) and makes their pair calm (`Calm.stack`). `Starts` is
-  what a constructor owes. `Spec.over` and `Spec.ofTransitions` build a spec
-  from another spec or from a protocol's transitions. Reads no translation.
-- `Stack.lean`: what it means for a translated machine to refine its spec
-  (`Layer`, `Refines`), one theorem per translated function of
-  `core/src/stack.rs`, and `stack_refines`: a `Stack` of two machines that
-  refine their specs refines the pair's spec. The Rust stack asks the taker
-  about the item the giver shows (`Room::room_for`), so the theorem takes
-  `Spec.Even`: the taker answers alike for every item the giver may give
-  next, which every pair of givers that give one item at a time has
-  (`Spec.Even.of_determined`), and every pair of rooms that do not look at
-  the item (`Spec.Even.of_rooms`). `stack_starts`: two machines
-  that start in their specs start, stacked, in the pair's. `Refines.reach`:
-  every state a world can bring a refining machine to is one its spec
-  reaches.
-- `Fork.lean`: one lower machine with two faces and an upper machine on
-  each, over the translation of `core/src/stack/fork.rs`. A machine has two
-  faces when two specs over one state describe it and share its lower sides
-  (`Faces`). A stack on one face of such a machine has two faces again
-  (`Spec.aside`, `Spec.aside_laws`, `Spec.aside_progress`,
-  `Spec.aside_faces`, `aside_refines`), and so has a stack under an upper
-  machine with two faces (`Spec.stack_faces`), which can then be a fork's
-  lower machine. The fork is the first step taken twice,
-  so `fork_refines` is `stack_refines` and `aside_refines`, each used
-  twice: the fork refines its spec on both faces, over one relation, for
-  any joint rank of the lower machine with the first upper and of that pair
-  with the second. `Spec.fork_faces`: the fork has two faces like its lower
-  machine. `fork_starts`: three machines that start in their specs start,
-  joined, in the fork's. `Faces.reach`: moves on both faces in any order
-  keep the relation. `Calm.aside` gives the second joint rank for calm
-  machines (`fork_refines_calm`). `fork_step_first` and the theorems after
-  it: the functions of the Rust `Fork` are the two layers' functions. No
-  machine in the tree has two faces yet, so `Faces` has no instance here.
-  A third upper machine on the lower machine's third face
-  (`Stack::new(Fork::new(..), third)` in Rust): the fork seen from that
-  face is `Spec.aside` taken twice (`Spec.forkBase`, `fork_base_refines`),
-  and two asides of one pair are two faces (`Spec.aside_faces_aside`).
-  `three_refines` is `fork_refines`, then `stack_refines` once and
-  `aside_refines` twice; `three_refines_calm`, `three_progress` and
-  `three_progress_room` are its calm and no deadlock forms.
-  `three_step_first` and the theorems after it: the stack's `step_first`,
-  `step_second`, `next_first` and `next_second` are the layers' functions.
+  an item and the taker has room for whichever item it gives next).
+  `Starts` is what a constructor owes. `Spec.over` and `Spec.ofTransitions`
+  build a spec from another spec or from a protocol's transitions. Reads no
+  translation.
+- `Refinement.lean`: what it means for a translated machine to refine its
+  spec (`Layer`, `Refines`), the theorems for core's small translated
+  functions a neighbor reads (`busy_spec`, `due_spec`, `earliest_spec`,
+  `offers_spec`), and `Refines.reach`: every state a world can bring a
+  refining machine to is one its spec reaches.
 - `Demux.lean`: the demux of `core/src/stack/demux.rs`, several upper
   machines on one lower machine, chosen by the number each item carries.
   Its spec: an item numbered `N` goes to the machine registered under `N`

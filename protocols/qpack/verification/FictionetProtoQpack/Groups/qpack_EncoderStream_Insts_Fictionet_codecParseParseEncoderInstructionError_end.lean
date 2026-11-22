@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
 public import FictionetProtoQpack.Groups.qpack_Encoding
-public import FictionetProtoQpack.Groups.qpack_show_index
+public import FictionetProtoQpack.Groups.qpack_index_length_loop
 public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_codecParseParseEncoderInstructionError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::EncoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::EncoderStream}::end]:
