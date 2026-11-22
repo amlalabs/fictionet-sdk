@@ -41,22 +41,67 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_qpack
 open QpackRefines QpackWitnesses
 
+/-! ## The decoder's memory in the witnesses: arrays
+
+No table (a maximum capacity of 0): no octets, the one row `layout` gives
+for them, no scratch octets, eight held rows; an arena of 4096 octets and
+its 128 rows. -/
+
+def exOctets : Array U8 0#usize := Array.repeat 0#usize 0#u8
+def exRing : Array fictionet_proto_hpack.table.Row 1#usize :=
+  Array.repeat 1#usize ⟨0#usize, 0#usize, 0#usize⟩
+def exScratch : Array U8 0#usize := Array.repeat 0#usize 0#u8
+def exHeld : Array decoder.Held 8#usize := Array.repeat 8#usize ⟨0#u64, 0#u64, 0#u64⟩
+def exLines : Array U8 4096#usize := Array.repeat 4096#usize 0#u8
+def exRows : Array decoder.Line 128#usize :=
+  Array.repeat 128#usize ⟨0#usize, 0#usize, 0#usize, false⟩
+
+abbrev aO := HpackRefines.Store.array U8 0#usize
+abbrev aR := HpackRefines.Store.array fictionet_proto_hpack.table.Row 1#usize
+abbrev aS := HpackRefines.Store.array U8 0#usize
+abbrev aH := HpackRefines.Store.array decoder.Held 8#usize
+abbrev aLO := HpackRefines.Store.array U8 4096#usize
+abbrev aLL := HpackRefines.Store.array decoder.Line 128#usize
+
+theorem exOctets_length : (aO.view exOctets).length = 0 := HpackRefines.Store.array_length _
+theorem exRing_length : (aR.view exRing).length = (aO.view exOctets).length / 32 + 1 := by
+  rw [HpackRefines.Store.array_length, HpackRefines.Store.array_length]; rfl
+theorem exScratch_length : (aS.view exScratch).length = (aO.view exOctets).length := by
+  rw [HpackRefines.Store.array_length, HpackRefines.Store.array_length]
+theorem exHeld_length : (aH.view exHeld).length < Usize.max := by
+  rw [HpackRefines.Store.array_length]; have := usize_big; show 8 < Usize.max; omega
+theorem exRows_length : (aLL.view exRows).length = (aLO.view exLines).length / 32 := by
+  rw [HpackRefines.Store.array_length, HpackRefines.Store.array_length]; rfl
+
+theorem exL : 9 ≤ lim.octets_max.val ∧ lim.octets_max.val + 2 ≤ Usize.max := by
+  have := usize_big; simp [lim]; omega
+
 #rfc_acceptance decoder_rfc
-  (witness := ⟨0#usize, 0#usize, 8#usize, lim, .Reject,
-    by have := usize_big; simp; omega, by have := usize_big; simp; omega, lim_valid, trivial⟩)
-  (mutant decoder.Decoder.decode_section := fun d _ _ out => ok (.Failed .Connection, d, out))
+  (witness := ⟨Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
+    Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
+    aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
+    aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
+    aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
+    exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
+    exHeld_length, exL, trivial⟩)
+  (mutant decoder.Decoder.decode_section :=
+    fun _ _ _ _ _ _ _ _ _ _ _ _ d _ _ out => ok (.Failed .Connection, d, out))
   (refutes := fun claim => by
     obtain ⟨R, F, ⟨d, -, hR⟩, hwb, -, hdec, -⟩ :=
-      claim 0#usize 0#usize 8#usize lim .Reject (by have := usize_big; simp; omega)
-        (by have := usize_big; simp; omega) lim_valid
-    obtain ⟨out, -, hF, -⟩ := hwb 4096#usize
+      claim aO.r aO.m aO.view aO.as_ref aO.as_mut aR.r aR.m aR.view aR.as_ref aR.as_mut
+        aS.r aS.m aS.view aS.as_ref aS.as_mut aH.r aH.m aH.view aH.as_ref aH.as_mut
+        aLO.r aLO.m aLO.view aLO.as_ref aLO.as_mut aLL.r aLL.m aLL.view aLL.as_ref aLL.as_mut
+        exOctets exRing exScratch exHeld 0#usize lim .Reject exRing_length exScratch_length
+        exHeld_length exL
+    obtain ⟨out, -, hF, -⟩ := hwb exLines exRows exRows_length
     obtain ⟨o, d', out', h, -, -, hm⟩ :=
       hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -, -⟩ := h
+    rw [exOctets_length] at hm
     have := hm.1.symm.trans b1_spec
     simp at this)
-  (pin := 10687882487219832081)
+  (pin := 17833467797334143071)
 
 /-! ## The readers (Sections 4.1, 4.3, 4.4 and 4.5.2 to 4.5.6)
 
@@ -190,23 +235,33 @@ The refutation is the decoder that fails every section as a connection
 error, on Appendix B.1, which decodes: no error is allowed for it. -/
 
 #rfc_acceptance decoder_errors_rfc
-  (witness := ⟨0#usize, 0#usize, 8#usize, lim, .Reject,
-    by have := usize_big; simp; omega, by have := usize_big; simp; omega, lim_valid, trivial⟩)
-  (mutant decoder.Decoder.decode_section := fun d _ _ out => ok (.Failed .Connection, d, out))
+  (witness := ⟨Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
+    Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
+    aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
+    aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
+    aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
+    exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
+    exHeld_length, exL, trivial⟩)
+  (mutant decoder.Decoder.decode_section :=
+    fun _ _ _ _ _ _ _ _ _ _ _ _ d _ _ out => ok (.Failed .Connection, d, out))
   (refutes := fun claim => by
     obtain ⟨R, F, ⟨d, -, hR⟩, hwb, -, hdec, -⟩ :=
-      claim 0#usize 0#usize 8#usize lim .Reject (by have := usize_big; simp; omega)
-        (by have := usize_big; simp; omega) lim_valid
-    obtain ⟨out, -, hF⟩ := hwb 4096#usize
+      claim aO.r aO.m aO.view aO.as_ref aO.as_mut aR.r aR.m aR.view aR.as_ref aR.as_mut
+        aS.r aS.m aS.view aS.as_ref aS.as_mut aH.r aH.m aH.view aH.as_ref aH.as_mut
+        aLO.r aLO.m aLO.view aLO.as_ref aLO.as_mut aLL.r aLL.m aLL.view aLL.as_ref aLL.as_mut
+        exOctets exRing exScratch exHeld 0#usize lim .Reject exRing_length exScratch_length
+        exHeld_length exL
+    obtain ⟨out, -, hF⟩ := hwb exLines exRows exRows_length
     obtain ⟨o, d', out', h, -, -, hall⟩ :=
       hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -, -⟩ := h
+    rw [exOctets_length] at hall
     obtain ⟨e, he, -⟩ := hall .Connection rfl ⟨.decompressionFailed, .connection⟩ rfl
       (by decide) (fun _ => rfl)
     have := he.symm.trans b1_spec
     simp at this)
-  (pin := 1696812235140356145)
+  (pin := 5822673926949096897)
 
 #rfc_coverage (spec := QpackProtoSpec, QpackDecodeSpec)
   Qpack.BlockedSectionHeld => not covered
