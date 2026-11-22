@@ -10,6 +10,7 @@ import HttpsigInterface.DisplayDecodeRfc
 import HttpsigInterface.LowercaseRfc
 import HttpsigInterface.SchemeRfc
 import HttpsigInterface.FieldNormalization
+import HttpsigInterface.CombineRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -301,6 +302,19 @@ def lowerA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
     simp at run)
   (pin := 631670195251617828)
 
+/-- No fields. -/
+def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.combine_rfc
+  (witness := ⟨lowerA, lowerA, lowerA, noFields, .header, by decide, by simp [noFields],
+    by simp [noFields], trivial⟩)
+  (mutant signature.value.combine_signature_lines := fun _ _ _ out => ok (.Err .Invalid, out))
+  (refutes := fun claim => by
+    obtain ⟨_, run⟩ := (claim lowerA lowerA lowerA noFields .header (by decide) (by simp [noFields])
+      (by simp [noFields])).1 (by simp [noFields, StructuredFields.fieldValues])
+    simp at run)
+  (pin := 9466021992952323909)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -330,10 +344,8 @@ def lowerA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
   StructuredFields.ItemWithin => HttpsigInterface.minimum_rfc
   StructuredFields.ParametersWithin => HttpsigInterface.minimum_rfc
   StructuredFields.BareWithin => HttpsigInterface.minimum_rfc
-  -- Combining field lines (RFC 9651 §4.2): signature::value::combine_signature_lines does it
-  -- for MessageSignatures::parse, proved only against a model in this folder
-  -- (SignatureSections.lean), not against the spec.
-  StructuredFields.combine => not covered
+  -- Combining field lines (RFC 9110 §5.2, RFC 9651 §4.2) over RFC 9421 §2.1 values.
+  StructuredFields.combine => HttpsigInterface.combine_rfc
   -- Ignoring unknown Dictionary members: the crate has no code for it; callers pick members.
   StructuredFields.knownMembers => not covered
   -- Access by key: signature::lookup is proved only against the arena chain model.

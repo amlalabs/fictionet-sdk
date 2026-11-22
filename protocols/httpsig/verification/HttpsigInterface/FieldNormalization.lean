@@ -1069,4 +1069,31 @@ theorem field_value_rfc (value out : Slice U8) :
       (by simp [List.slice]) (by simp; omega)
     exact ⟨encoded, by simp [signature.value.write_normalized, trim, loop]⟩
 
+/-- A field line value has a scan exactly when `asciiOctets` accepts the
+    specification's `unfold (trimOWS value)` (RFC 9421 §2.1). -/
+theorem ascii_field_unfolding_iff (value : List U8) :
+    (∃ bytes, FieldUnfolding .Ascii (trimmedFieldValue value) bytes) ↔
+      ∃ s, SignatureBase.asciiOctets
+        (SignatureBase.unfold (SignatureBase.trimOWS (value.map fieldOctet))) = some s := by
+  rw [← trimmed_field_value_spec]
+  have asciiIff : (∃ s, SignatureBase.asciiOctets
+      (SignatureBase.unfold ((trimmedFieldValue value).map fieldOctet)) = some s) ↔
+      (∀ c ∈ SignatureBase.unfold ((trimmedFieldValue value).map fieldOctet), specAscii c = true) := by
+    simp only [SignatureBase.asciiOctets, specAscii]
+    split
+    · rename_i all
+      exact ⟨fun _ => List.all_eq_true.mp all, fun _ => ⟨_, rfl⟩⟩
+    · rename_i notAll
+      refine ⟨fun ⟨_, h⟩ => by contradiction, fun good => absurd (List.all_eq_true.mpr good) notAll⟩
+  rw [asciiIff]
+  constructor
+  · rintro ⟨bytes, unfolding⟩ c member
+    rw [← unfolding.unfolds] at member
+    obtain ⟨b, inside, rfl⟩ := List.mem_map.mp member
+    exact (ascii_allowed b).mpr (unfolding.allowed (by simp) b inside)
+  · intro good
+    exact field_run_of_ascii (trimmedFieldValue value).length (trimmedFieldValue value) []
+      (Nat.le_refl _) (by simp) (trimmedFieldValue value).length (by simp)
+      (by simpa [SignatureBase.unfold] using good)
+
 end HttpsigInterface
