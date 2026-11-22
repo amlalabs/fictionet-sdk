@@ -130,6 +130,7 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1BridgeHeadResponse
 @[default_target] lean_lib Http1BridgeUnfold
+@[default_target] lean_lib Http1BridgeSendRange
 
 @[default_target] lean_lib Http1BridgeEncoderField
 
