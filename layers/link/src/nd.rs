@@ -1144,6 +1144,20 @@ impl<M: Memory> Nd<M> {
         0
     }
 
+    /// Whether the interface has any tentative IPv6 address undergoing DAD.
+    #[must_use]
+    pub fn has_tentative(&self) -> bool {
+        let owned = self.owned();
+        let mut at = 0;
+        while at < owned.len() {
+            if matches!(owned[at].state, OwnState::Tentative) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// Where the neighbour `address` is kept, or `cache_len()`.
     #[must_use]
     pub fn place(&self, address: u128) -> usize {

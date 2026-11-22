@@ -423,7 +423,7 @@ impl<M: Memory> Link<M> {
         let last_ns = if fresh { When::Never } else { before.last_ns };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
             actions.solicit
-        } else if fresh {
+        } else if moved {
             Solicit::Nothing
         } else {
             before.want_ns
@@ -500,7 +500,7 @@ impl<M: Memory> Link<M> {
     /// no assigned address to send it from. The unit that waits for it
     /// stays in the layer above.
     pub fn resolve6(&mut self, now: u64, address: u128) {
-        if (address == 0) | nd::is_multicast(address) {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
         if self.nd.place(address) < self.nd.cache_len() {
@@ -615,8 +615,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Withdraws `address`.
+    /// Withdraws `address` and drops any queued Neighbor Advertisements
+    /// targeting it (RFC 4861 section 7.2.4, RFC 4862 section 2).
     fn withdraw(&mut self, address: u128) {
+        self.drop_owed_na(address);
         let mut at = self.nd.own_place(address);
         if at == self.nd.own_len {
             return;
@@ -630,6 +632,28 @@ impl<M: Memory> Link<M> {
         self.nd.own.as_mut()[self.nd.own_len] = NO_OWN;
         self.nd.generation += 1;
         self.due = self.next_due();
+    }
+
+    /// Drops any queued Neighbor Advertisement targeting `address`.
+    fn drop_owed_na(&mut self, address: u128) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let drop_it = match item {
+                Owed::Nd(out) => match out.header {
+                    ndp::Header::NeighborAdvertisement { target, .. } => target == address,
+                    _ => false,
+                },
+                Owed::Arp(_) => false,
+            };
+            if drop_it {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
     }
 
     /// What became of the address `address` IP installed

@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_NO_OWN
+public import FictionetLayerLink.Groups.after
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,31 +62,32 @@ def discovery.Link.withdraw
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let «at» ← nd.Nd.own_place memoryMemoryInst self.nd address
-  if «at» = self.nd.own_len
-  then ok self
+  let self1 ← discovery.Link.drop_owed_na memoryMemoryInst self address
+  let «at» ← nd.Nd.own_place memoryMemoryInst self1.nd address
+  if «at» = self1.nd.own_len
+  then ok self1
   else
     let t ←
-      discovery.Link.withdraw_loop memoryMemoryInst self.nd.own self.nd.own_len
-        «at»
-    let i ← self.nd.own_len - 1#usize
+      discovery.Link.withdraw_loop memoryMemoryInst self1.nd.own
+        self1.nd.own_len «at»
+    let i ← self1.nd.own_len - 1#usize
     let (s, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
     let s1 ← Slice.update s i nd.NO_OWN
-    let i1 ← self.nd.generation + 1#u64
+    let i1 ← self1.nd.generation + 1#u64
     let t1 := as_mut_back s1
     let i2 ←
       discovery.Link.next_due memoryMemoryInst
         {
-          self
+          self1
             with
-            nd := { self.nd with own := t1, own_len := i, generation := i1 }
+            nd := { self1.nd with own := t1, own_len := i, generation := i1 }
         }
     ok
       {
-        self
+        self1
           with
-          nd := { self.nd with own := t1, own_len := i, generation := i1 },
+          nd := { self1.nd with own := t1, own_len := i, generation := i1 },
           due := i2
       }
 

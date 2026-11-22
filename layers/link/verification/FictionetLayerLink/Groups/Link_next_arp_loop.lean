@@ -84,8 +84,12 @@ def Link.next_arp_loop
               unheld_since := w,
               arp_due := i8
             } «at»
-        if ready < due
-        then ok ready
+        let ready1 ←
+          if ready = core.num.U64.MAX
+          then core.num.U64.MAX - 1#u64
+          else ok ready
+        if ready1 < due
+        then ok ready1
         else ok due
       else ok due
     let at1 ← «at» + 1#usize

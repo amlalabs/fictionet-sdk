@@ -823,6 +823,11 @@ impl<M: Memory> Link<M> {
             let want = n.want;
             if matches!(kept, Kept::Unresolved) & matches!(want, Want::Yes) {
                 let ready = self.ready_at(at);
+                let ready = if ready == u64::MAX {
+                    u64::MAX - 1
+                } else {
+                    ready
+                };
                 if ready < due {
                     due = ready;
                 }
@@ -1233,8 +1238,10 @@ impl<M: Memory> Layer for Link<M> {
                 }
             }
             Address::V6(a) => {
-                if (u128::from_be_bytes(a) == 0)
-                    | ((self.nd.assigned_source() == 0) & (self.due == u64::MAX))
+                let addr = u128::from_be_bytes(a);
+                if (addr == 0)
+                    | (addr == 1)
+                    | ((self.nd.assigned_source() == 0) & !self.nd.has_tentative())
                 {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }

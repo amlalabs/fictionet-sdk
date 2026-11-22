@@ -6,6 +6,9 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.nd_OwnState
+public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
@@ -37,6 +40,44 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::has_tentative]: loop 0:
+    Source: 'layers/link/src/nd.rs'
+    Visibility: public -/
+@[rust_loop]
+def nd.Nd.has_tentative_loop
+  (owned : Slice nd.Own) («at» : Std.Usize) : Result Bool := do
+  let i := Slice.len owned
+  if «at» < i
+  then
+    let o ← Slice.index_usize owned «at»
+    let b ←
+      match o.state with
+      | nd.OwnState.Tentative => ok true
+      | nd.OwnState.Assigned => ok false
+      | nd.OwnState.Duplicate => ok false
+    if b
+    then ok true
+    else let at1 ← «at» + 1#usize
+         nd.Nd.has_tentative_loop owned at1
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::has_tentative]:
+    Source: 'layers/link/src/nd.rs'
+    Visibility: public -/
+def nd.Nd.has_tentative
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Bool
+  := do
+  let owned ← nd.Nd.owned memoryMemoryInst self
+  nd.Nd.has_tentative_loop owned 0#usize
+
 /-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::header]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
@@ -94,9 +135,10 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
               fictionet_interface_datagrams.SendRefusal.LocalNetwork)
           else ok fictionet_core.layer.Sending.Later
         | fictionet_core.addresses.Address.V6 a1 =>
-          let i ← lift (core.num.U128.from_be_bytes a1)
-          let i1 ← nd.Nd.assigned_source memoryMemoryInst n
-          if (i = 0#u128) || ((i1 = 0#u128) && (self.due = core.num.U64.MAX))
+          let addr ← lift (core.num.U128.from_be_bytes a1)
+          let i ← nd.Nd.assigned_source memoryMemoryInst n
+          let b2 ← nd.Nd.has_tentative memoryMemoryInst n
+          if ((addr = 0#u128) || (addr = 1#u128)) || ((i = 0#u128) && (¬ b2))
           then
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.LocalNetwork)

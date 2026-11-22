@@ -60,7 +60,7 @@ theorem rs_dst_eq :
 theorem rs_encodes_example :
     Link.Nd.Encodes Link.Examples.soliciting .none .rs [] Link.Examples.rsIp Link.Examples.rsWire := by
   refine ⟨Link.Examples.soliciting_wellFormed, by decide, by decide, by decide, by decide,
-    by decide, ?_, by decide +kernel, by simp, rfl, by decide, ?_⟩
+    by decide, ?_, by decide +kernel, by simp, rfl, by decide, by decide, by decide, by decide, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals rfl
@@ -340,7 +340,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     exact hm (by decide) Link.Examples.soliciting .none [] Link.Examples.rsWire
       (by decide) rs_encodes_example)
-  (pin := 7960665169221888719)
+  (pin := 3951074167070375239)
 
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc

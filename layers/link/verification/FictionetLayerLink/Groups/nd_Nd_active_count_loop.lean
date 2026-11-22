@@ -95,7 +95,7 @@ def discovery.Link.resolve6
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   let b ← nd.is_multicast address
-  if (address = 0#u128) || b
+  if ((address = 0#u128) || (address = 1#u128)) || b
   then ok self
   else
     let i ← nd.Nd.place memoryMemoryInst self.nd address

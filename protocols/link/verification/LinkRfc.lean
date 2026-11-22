@@ -750,25 +750,57 @@ private theorem solicits_of_kind (H : ndp.Header)
     LinkNdOptionRead.solicits H = true := by
   cases H <;> simp [LinkNdOptionRead.solicits, Link.Nd.Body.kind] at hk ⊢
 
-private theorem sent_header_ra_reachable (hop : U8) (managed other : Bool)
-    (lifetime : U16) (reachable retrans : U32)
-    (hsent : ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) = ok (.Ok ())) :
-    reachable.val ≤ 3600000 := by
+private theorem sent_header_env_ok (H : ndp.Header) (env : ndp.Envelope)
+    (hsent : ndp.sent_header H env = ok (.Ok ())) :
+    env.destination ≠ 0#u128 ∧ env.destination ≠ 1#u128 ∧ env.source ≠ 1#u128 := by
   unfold ndp.sent_header at hsent
-  dsimp only at hsent
+  by_cases hd0 : env.destination = 0#u128
+  · simp [hd0] at hsent
+  · by_cases hd1 : env.destination = 1#u128
+    · simp [hd1] at hsent
+    · by_cases hs1 : env.source = 1#u128
+      · simp [hd0, hd1, hs1] at hsent
+      · exact ⟨hd0, hd1, hs1⟩
+
+private theorem sent_header_ra_reachable (hop : U8) (managed other : Bool)
+    (lifetime : U16) (reachable retrans : U32) (env : ndp.Envelope)
+    (hsent : ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) env = ok (.Ok ())) :
+    reachable.val ≤ 3600000 := by
+  obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok _ env hsent
+  unfold ndp.sent_header at hsent
+  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hsent
   split_ifs at hsent with h1 h2
   · simp only [ok.injEq] at hsent; cases hsent
   · simp only [ok.injEq] at hsent; cases hsent
   · scalar_tac
 
-private theorem sent_header_ns_nonzero (target : U128)
-    (hsent : ndp.sent_header (.NeighborSolicitation target) = ok (.Ok ())) :
-    target ≠ 0#u128 := by
+private theorem sent_header_ns_ok (target : U128) (env : ndp.Envelope)
+    (hsent : ndp.sent_header (.NeighborSolicitation target) env = ok (.Ok ())) :
+    target ≠ 0#u128 ∧ target ≠ 1#u128 := by
+  obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok _ env hsent
   unfold ndp.sent_header at hsent
-  dsimp only at hsent
+  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hsent
   split at hsent
   · simp only [ok.injEq] at hsent; cases hsent
-  · assumption
+  · simp only [ok.injEq] at hsent; cases hsent
+  · exact ⟨‹_›, ‹_›⟩
+
+private theorem ip6_isLoopback (x : U128) :
+    Link.Nd.isLoopback (LinkWire.ip6 x.val) = decide (x = 1#u128) := by
+  have h1 : Link.Nd.loopback = LinkWire.ip6 1 := by decide
+  rw [Link.Nd.isLoopback, h1]
+  by_cases hx : x = 1#u128
+  · subst hx; simp
+  · have hne : LinkWire.ip6 x.val ≠ LinkWire.ip6 1 := by
+      intro heq
+      have hb := congrArg (fun v : Link.Nd.Ip6 => v.toList.map Link.toWire) heq
+      rw [LinkWire.ip6_bytes x.val, LinkWire.ip6_bytes 1] at hb
+      have hv := congrArg Wire.beNat hb
+      rw [Wire.beNat_beBytes, Wire.beNat_beBytes,
+        Nat.mod_eq_of_lt (by have := x.hmax; simpa [U128.max, U128.numBits] using this),
+        Nat.mod_eq_of_lt (by decide)] at hv
+      exact hx (UScalar.eq_of_val_eq hv)
+    simp [hx, hne]
 
 /-- The whole-message ND encoder (`ndp::PutMessage`), on every envelope,
 header and option buffer, against RFC 4861 (`Link.Nd.Encodes`):
@@ -915,12 +947,19 @@ theorem nd_put_message_rfc (env : ndp.Envelope) (H : ndp.Header) (options : Slic
       exact hslla hunspec (solicits_of_kind H hk)
     · intro s cause hwf hmtu hlink hpol
       refine ⟨hwf, ?_, ?_, hcode, ?_, ?_, ?_, hcsum, fun o ho => ⟨hok_opts o ho, hlink o ho⟩,
-        by rw [hhop, hhop255]; rfl, hmtu, ?_⟩
+        by rw [hhop, hhop255]; rfl, ?_, ?_, ?_, hmtu, ?_⟩
       · rw [← kindOf_eq H, List.length_map, List.length_append, hw_len]; omega
       · rw [← kindOf_eq H]; exact hty
       · rw [← kindOf_eq H, ← bodyOf_eq H]; exact hbody
       · rw [← kindOf_eq H]; exact hopts_flat
       · rw [← kindOf_eq H]; exact hres
+      · obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok H env hsent
+        rw [hdst, ip6At_beBytes, LinkNdAddressFacts.unspecified _ env.destination.hmax, decide_eq_false_iff_not]
+        intro h0; exact hd0 (UScalar.eq_of_val_eq h0)
+      · obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok H env hsent
+        rw [hdst, ip6At_beBytes, ip6_isLoopback, decide_eq_false_iff_not]; exact hd1
+      · obtain ⟨hd0, hd1, hs1⟩ := sent_header_env_ok H env hsent
+        rw [hsrc, ip6At_beBytes, ip6_isLoopback, decide_eq_false_iff_not]; exact hs1
       · clear hw_len hr hfits hsol0 hwrites hlen hty hcode hbody hopts_flat hres hcsum hok_opts hmtu hlink
         cases H with
         | RouterSolicitation =>
@@ -937,19 +976,21 @@ theorem nd_put_message_rfc (env : ndp.Envelope) (H : ndp.Header) (options : Slic
             · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hrv; cases hrv
             · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hrv
               cases hrv
-              exact sent_header_ra_reachable hop managed other lifetime reachable retrans hsent
+              exact sent_header_ra_reachable hop managed other lifetime reachable retrans env hsent
           exact ⟨hadv, hll, hass, hmax_lo, hmax_hi, hmin_lo, hmin_hi,
             hlife_lo.imp id (fun h => ⟨h, hlife_hi⟩), hreach, hmtu_opt, hcause⟩
         | NeighborSolicitation target =>
           obtain ⟨hsrc_ok, hdst_ok, hslla_req⟩ := hpol
           have hnm : Link.Nd.isMulticast (LinkNdEmitRfc.addr target) = false := hav.1
+          obtain ⟨hne0, hne1⟩ := sent_header_ns_ok target env hsent
+          have haddr_eq : LinkNdEmitRfc.addr target = LinkWire.ip6 target.val :=
+            ip6At_beBytes target.val
           have hnu : Link.Nd.isUnspecified (LinkNdEmitRfc.addr target) = false := by
-            have hne0 := sent_header_ns_nonzero target hsent
-            have haddr_eq : LinkNdEmitRfc.addr target = LinkWire.ip6 target.val :=
-              ip6At_beBytes target.val
             rw [haddr_eq, LinkNdAddressFacts.unspecified _ target.hmax, decide_eq_false_iff_not]
             intro h0; exact hne0 (UScalar.eq_of_val_eq h0)
-          exact ⟨hsrc_ok, hdst_ok, hnm, hnu,
+          have hnl : Link.Nd.isLoopback (LinkNdEmitRfc.addr target) = false := by
+            rw [haddr_eq, ip6_isLoopback, decide_eq_false_iff_not]; exact hne1
+          exact ⟨hsrc_ok, hdst_ok, hnm, hnu, hnl,
             fun hu => ⟨hslla hu rfl, hav.2 hu⟩, hslla_req⟩
         | NeighborAdvertisement router solicited override target =>
           obtain ⟨hass, hrole, hcause⟩ := hpol
