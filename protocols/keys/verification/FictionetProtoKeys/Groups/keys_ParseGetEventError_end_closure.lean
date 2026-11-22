@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoKeys.Groups.keys_Error
-public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

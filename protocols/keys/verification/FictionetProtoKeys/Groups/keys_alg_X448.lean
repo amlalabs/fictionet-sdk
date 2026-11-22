@@ -21,12 +21,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_keys
-/-- [core::slice::{[T]}::first_mut]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_mut]
+/-- [fictionet_proto_keys::keys::alg::X448]
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_mut"]
-axiom core.slice.Slice.first_mut
-  {T : Type _} : Slice T → Result ((Option T) × (Option T → Slice T))
+@[global_simps, irreducible] def keys.alg.X448 : Std.U8 := 5#u8
 
 end fictionet_proto_keys

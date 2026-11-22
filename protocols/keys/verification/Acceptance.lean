@@ -1,6 +1,7 @@
 import RfcAcceptance
 import KeysChecks
 import KeysProperties
+import KeysParse
 
 /-! # RFC acceptance: private keys
 
@@ -32,7 +33,7 @@ theorem usize_max_ge : 4294967295 ≤ Usize.max := by
     obtain ⟨f, _, _, h⟩ := claim [] 0#usize (Nat.zero_le _)
     have := h.mpr (by simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength])
     simp at this)
-  (pin := 9846519143950382028)
+  (pin := 15752180545898229477)
 
 /-- The contents of the RFC 5480 secp256r1 identifier. -/
 def p256 : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
@@ -43,7 +44,7 @@ def p256 : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
   (refutes := fun claim => by
     obtain ⟨f, _, h, _⟩ := claim [] 0#usize (Nat.zero_le _)
     exact absurd (h.mp rfl) (by decide +kernel))
-  (pin := 11723991378957379595)
+  (pin := 14510813948539399902)
 
 /-- The contents of the RFC 8017 rsaEncryption identifier. -/
 def rsa : List UInt8 := [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]
@@ -71,7 +72,7 @@ theorem ed25519_node : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) ed25519) Ke
     obtain ⟨f, _, h, _⟩ := claim ed25519 Keys.oidEd25519 0#usize
       (by have := usize_max_ge; simp [ed25519]; omega) ed25519_node
     exact absurd (h.mp rfl) (by decide))
-  (pin := 6454617649927528676)
+  (pin := 2901035105163338379)
 
 /-- BIT STRING contents with no unused bits hold the bits of their octets. -/
 theorem octets_bits_tagged (c : Asn1Spec.TagClass) (n : Nat) (rest : List UInt8) :
@@ -111,65 +112,12 @@ theorem point_ok : ∀ e, ¬ Keys.EcPublicMust (some .p256) (point.flatMap Asn1S
       (octets_bits point)
     have := (h.mpr point_ok).2
     simp at this)
-  (pin := 9743340321766148758)
-
-/-- A frame of kind `kind` holding the spans `fields`. -/
-def frame (kind : keys.Kind) (fields : List fictionet_codec.parse.Span) (h : fields.length = 10)
-    (curve_len : Usize := 0#usize) : keys.Frame :=
-  { result := .Ok (), out := none, kind, fields := Std.Array.make 10#usize fields h,
-    next := 0#usize, slot := 0#usize, version := 0#u8, first := 0#u8, second := 0#u8,
-    nonzero := false, length := 0#usize, oid := none, algorithm := 0#u8, curve_len }
-
-/-- A one-octet span. -/
-def one : fictionet_codec.parse.Span := ⟨0#usize, 1#usize⟩
-
-/-- An RSAPrivateKey frame whose nine INTEGER fields are recorded and whose
-otherPrimeInfos is absent. -/
-def twoPrime : keys.Frame :=
-  frame .RsaPrivateKey [one, one, one, one, one, one, one, one, one,
-    fictionet_codec.parse.Span.EMPTY] rfl
-
-/-- An empty otherPrimeInfos frame. -/
-def primes : keys.Frame := frame .OtherPrimeInfos (List.replicate 10 fictionet_codec.parse.Span.EMPTY) rfl
-
-theorem twoPrime_8 :
-    keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call twoPrime 8#usize =
-      ok true := by
-  simp [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call, twoPrime, frame, one,
-    core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once,
-    fictionet_codec.parse.Span.is_empty, fictionet_codec.parse.Span.EMPTY, Std.Array.to_slice,
-    Std.Array.make_val, lift, Slice.from_val]
-
-theorem twoPrime_9 :
-    keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call twoPrime 9#usize =
-      ok false := by
-  simp [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call, twoPrime, frame, one,
-    core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once,
-    fictionet_codec.parse.Span.is_empty, fictionet_codec.parse.Span.EMPTY, Std.Array.to_slice,
-    Std.Array.make_val, lift, Slice.from_val]
-
-/-- A two-prime key of version `v`. -/
-def rsaKey (v : Int) : Keys.RsaPrivateKey := ⟨v, 0, 0, 0, 0, 0, 0, 0, 0, none⟩
+  (pin := 7632925450101853354)
 
 theorem version_node (a : UInt8) (h : a.toNat < 128) :
     Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) [a]) a.toNat :=
   ⟨[a], rfl, ⟨by simp, fun _ _ _ he => by simp at he⟩, by
     simp [Asn1Spec.twosComplement, Asn1Spec.bigEndian]; omega⟩
-
-#rfc_acceptance KeysChecks.rsa_versions_rfc
-  (witness := ⟨rsaKey 0, [0], twoPrime, primes, 0#usize, false,
-    by have := usize_max_ge; simp; omega, version_node 0 (by decide), rfl, twoPrime_8, twoPrime_9,
-    by simp [rsaKey], rfl, fun _ h => by simp [rsaKey] at h, trivial⟩)
-  (mutant keys.Frame.finish := fun _ => ok (.Ok ()))
-  (refutes := fun claim => by
-    obtain ⟨f, _, h⟩ := claim (rsaKey 2) [2] twoPrime primes 0#usize false
-      (by have := usize_max_ge; simp; omega) (version_node 2 (by decide)) rfl twoPrime_8
-      twoPrime_9 (by simp [rsaKey]) rfl (fun _ h => by simp [rsaKey] at h)
-    have := h.mp ⟨rfl, rfl, fun _ => rfl⟩ .unsupportedVersion
-    simp [Keys.RsaKeyMust, rsaKey] at this)
-  (pin := 10111003751752182628)
 
 #rfc_acceptance KeysChecks.ec_public_key_rfc
   (witness := ⟨0 :: point, point.flatMap Asn1Spec.octetBits, .p256, 32#usize, 0#usize,
@@ -182,7 +130,7 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
       (octets_bits_tagged .contextSpecific 1 point)
     have := (h.mpr point_ok).2
     simp at this)
-  (pin := 16539048109731605843)
+  (pin := 1741654783511463619)
 
 /-- The Ed25519 public key of the RFC 8410 Section 10.3 example. -/
 def edPublic : List UInt8 :=
@@ -207,95 +155,140 @@ theorem edPublic_ok : ∀ e, ¬ Keys.CurvePublicMust .ed25519 (edPublic.flatMap 
       (octets_bits_tagged .contextSpecific 1 edPublic)
     have := (h.mpr edPublic_ok).2
     simp at this)
-  (pin := 7864332954801977299)
+  (pin := 9509181403685149681)
 
-/-- A frame field query, evaluated. -/
-macro "field_call" : tactic => `(tactic| simp [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call,
-    frame, one, core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-    keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once,
-    fictionet_codec.parse.Span.is_empty, fictionet_codec.parse.Span.EMPTY, Std.Array.to_slice,
-    Std.Array.make_val, lift, Slice.from_val])
 
-/-- A OneAsymmetricKey frame whose version, algorithm and privateKey are
-recorded, with no publicKey. -/
-def v1Frame : keys.Frame :=
-  frame .PrivateKeyInfo [one, one, one, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY] rfl
+/-! ## The parser, event by event (`KeysParse`) -/
 
-/-- The same with a publicKey. -/
-def v2Frame : keys.Frame :=
-  frame .PrivateKeyInfo [one, one, one, fictionet_codec.parse.Span.EMPTY, one,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY] rfl
+/-- A run whose every step keeps an accepted state accepted. -/
+theorem fold_const {F : core.result.Result Unit keys.Error × keys.Get →
+      fictionet_codec.parse.Fed fictionet_proto_asn1.asn1.Event × Option Std.U8 →
+      Result (core.result.Result Unit keys.Error × keys.Get)}
+    (hF : ∀ g e, F (.Ok (), g) e = ok (.Ok (), g)) :
+    ∀ (l : List (fictionet_codec.parse.Fed fictionet_proto_asn1.asn1.Event × Option Std.U8)) (g : keys.Get),
+      l.foldlM F (.Ok (), g) = ok (.Ok (), g)
+  | [], _ => rfl
+  | e :: l, g => by simp [List.foldlM, hF, fold_const hF l g]
 
-/-- An Ed25519 OneAsymmetricKey of version `v`, with the publicKey `pub`. -/
-def oak (v : Int) (pub : Option (List Bool)) : Keys.RawOak :=
-  ⟨v, ⟨Keys.oidEd25519, none⟩, [], none, pub, []⟩
+/-- A header with the tag `t`. -/
+def hdr (t : fictionet_proto_asn1.asn1.Tag) : fictionet_proto_asn1.asn1.Header := ⟨t, .Indefinite⟩
 
-#rfc_acceptance KeysChecks.oak_version_rfc
-  (witness := ⟨.der, oak 0 none, [0], v1Frame, 0#usize, false,
-    by have := usize_max_ge; simp; omega, version_node 0 (by decide), rfl,
-    by simp [v1Frame]; field_call, by simp [v1Frame]; field_call, by simp [oak], trivial⟩)
-  (mutant keys.Frame.finish := fun _ => ok (.Ok ()))
+/-- An empty span. -/
+def sp0 : fictionet_codec.parse.Span := ⟨0#usize, 0#usize⟩
+
+#rfc_acceptance KeysParse.curve_private_key_rfc
+  (witness := ⟨.ed25519, seed, hdr ⟨.Universal, false, 4#u32⟩, sp0, sp0, sp0, ⟨.Universal, false, 4#u32⟩,
+    rfl, by have := usize_max_ge; simp [seed]; omega, (KeysParse.get_new _).choose,
+    (KeysParse.get_new _).choose_spec.1, trivial⟩)
+  (mutant keys.Get.event := fun g _ _ => ok (.Ok (.More (.Contents ⟨0#usize, 0#usize⟩)), g))
   (refutes := fun claim => by
-    obtain ⟨f, _, h⟩ := claim .der (oak 0 (some [])) [0] v2Frame 0#usize true
-      (by have := usize_max_ge; simp; omega) (version_node 0 (by decide)) rfl
-      (by simp [v2Frame]; field_call) (by simp [v2Frame]; field_call) (by simp [oak])
-    have := (h.mp ⟨rfl, rfl⟩).2
-    exact this ((KeysChecks.oak_version_mismatch _ _).mpr ⟨by simp [oak], by simp [oak]⟩))
-  (pin := 2229796020376402975)
+    obtain ⟨g0, hg0, -⟩ := KeysParse.get_new .Ed25519PrivateKey
+    obtain ⟨r, g, hrun, hiff⟩ := claim .ed25519 [] (hdr ⟨.Universal, false, 4#u32⟩) sp0 sp0 sp0
+      ⟨.Universal, false, 4#u32⟩ rfl (by simp) g0 hg0
+    rw [fold_const] at hrun
+    · simp only [ok.injEq, Prod.mk.injEq] at hrun
+      have := hiff.mp hrun.1.symm .privateKeyLength
+      simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength] at this
+    · intro g e; simp)
+  (pin := 4647830593689937282)
 
-/-- The span of a 34-octet TLV. -/
-def tlv34 : fictionet_codec.parse.Span := ⟨0#usize, 34#usize⟩
+/-- The RFC 8410 Section 10.3 example private key: `04 20` and the seed. -/
+def edKey : List UInt8 := 0x04 :: 0x20 :: seed
 
-/-- A stand-alone ECPrivateKey frame on P-256 with a 32-octet privateKey and
-its parameters, or without them. -/
-def ecFrame (params : Bool) : keys.Frame :=
-  frame .EcPrivateKey [one, tlv34, if params then one else fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
-    fictionet_codec.parse.Span.EMPTY] rfl 32#usize
-
-/-- A P-256 ECPrivateKey with a 32-octet key, with or without parameters. -/
-def ecKey (params : Bool) : Keys.EcPrivateKey :=
-  ⟨1, List.replicate 32 7, if params then some (.prim ⟨.universal, 6⟩ p256) else none, none⟩
-
-theorem tlv34_len : fictionet_codec.parse.Span.len tlv34 = ok 34#usize := by
-  simp only [fictionet_codec.parse.Span.len, tlv34]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  have hmax := usize_max_ge
-  have hpow := Usize.max_succ_eq_pow
-  change (BitVec.ofNat _ (max 0 ((34#usize).val - (0#usize).val))).toNat = (34#usize).val
-  rw [BitVec.toNat_ofNat]
-  simp only [Nat.zero_max]
-  simp
-  apply Nat.mod_eq_of_lt
-  omega
-
-#rfc_acceptance KeysChecks.ec_private_key_rfc
-  (witness := ⟨ecKey true, ecFrame true, true, tlv34, 34#usize, rfl, by simp [ecFrame]; field_call,
-    by simp [ecKey], by simp [ecFrame, frame], tlv34_len, by simp [ecKey],
-    fun _ => ⟨.p256, by decide +kernel, by decide, rfl⟩, trivial⟩)
-  (mutant keys.Frame.finish := fun _ => ok (.Ok ()))
+#rfc_acceptance KeysParse.one_asymmetric_key_rfc
+  (witness := ⟨hdr ⟨.Universal, true, 16#u32⟩, hdr ⟨.Universal, false, 2#u32⟩, hdr ⟨.Universal, true, 16#u32⟩,
+    hdr ⟨.Universal, false, 6#u32⟩, hdr ⟨.Universal, false, 4#u32⟩, hdr ⟨.ContextSpecific, false, 1#u32⟩,
+    sp0, [0], ed25519, edKey, [], none, false, 0, Keys.oidEd25519, [], rfl, rfl, rfl, rfl, rfl, rfl,
+    version_node 0 (by decide), ed25519_node, fun _ h => by simp at h, fun _ h => by simp at h,
+    fun h => by simp at h, by decide, by decide,
+    by have := usize_max_ge; simp; omega, by have := usize_max_ge; simp [ed25519]; omega,
+    by have := usize_max_ge; simp [edKey, seed]; omega, by simp,
+    fun _ h => by simp at h, (KeysParse.get_new _).choose, (KeysParse.get_new _).choose_spec.1, trivial⟩)
+  (mutant keys.Get.event := fun g _ _ => ok (.Ok (.More (.Contents ⟨0#usize, 0#usize⟩)), g))
   (refutes := fun claim => by
-    have h := (claim (ecKey false) (ecFrame false) false tlv34 34#usize rfl
-      (by simp [ecFrame]; field_call) (by simp [ecKey]) (by simp [ecFrame, frame]) tlv34_len
-      (by simp [ecKey]) (fun h => by simp [ecKey] at h)).mp rfl
-    exact h.1 (by simp [Keys.EcKeyMust, ecKey]))
-  (pin := 6662333196640381473)
+    obtain ⟨g0, hg0, -⟩ := KeysParse.get_new .PrivateKeyInfo
+    obtain ⟨r, g, hrun, hiff⟩ := claim (hdr ⟨.Universal, true, 16#u32⟩) (hdr ⟨.Universal, false, 2#u32⟩)
+      (hdr ⟨.Universal, true, 16#u32⟩) (hdr ⟨.Universal, false, 6#u32⟩) (hdr ⟨.Universal, false, 4#u32⟩)
+      (hdr ⟨.ContextSpecific, false, 1#u32⟩) sp0 [0] ed25519 edKey (0 :: edPublic) none true 0
+      Keys.oidEd25519 (edPublic.flatMap Asn1Spec.octetBits) rfl rfl rfl rfl rfl rfl
+      (version_node 0 (by decide)) ed25519_node (fun _ h => by simp at h) (fun _ h => by simp at h)
+      (fun _ => octets_bits_tagged .contextSpecific 1 edPublic) (by decide) (by decide)
+      (by have := usize_max_ge; simp; omega) (by have := usize_max_ge; simp [ed25519]; omega)
+      (by have := usize_max_ge; simp [edKey, seed]; omega) (by have := usize_max_ge; simp [edPublic]; omega)
+      (fun _ h => by simp at h) g0 hg0
+    rw [fold_const] at hrun
+    · simp only [ok.injEq, Prod.mk.injEq] at hrun
+      have := (hiff.mp hrun.1.symm).1
+      exact this ((KeysChecks.oak_version_mismatch _ _).mpr ⟨rfl, by simp⟩)
+    · intro g e; simp)
+  (pin := 18200243312365255003)
+/-- A P-256 private key of 32 octets. -/
+def ecPriv : List UInt8 := List.replicate 32 7
+
+#rfc_acceptance KeysParse.ec_private_key_rfc
+  (witness := ⟨hdr ⟨.Universal, true, 16#u32⟩, hdr ⟨.Universal, false, 2#u32⟩, hdr ⟨.Universal, false, 4#u32⟩,
+    sp0, [1], ecPriv, [], some (hdr ⟨.ContextSpecific, true, 0#u32⟩, hdr ⟨.Universal, false, 6#u32⟩, p256), none,
+    1, [], Keys.standardKeyMath, rfl, rfl, rfl, fun _ h => by cases h; exact ⟨rfl, rfl⟩,
+    fun _ h => by simp at h, version_node 1 (by decide), fun h => absurd rfl h,
+    by have := usize_max_ge; simp; omega, by have := usize_max_ge; simp [ecPriv]; omega, by simp,
+    fun _ h => by cases h; have := usize_max_ge; simp [p256]; omega,
+    (KeysParse.get_new _).choose, (KeysParse.get_new _).choose_spec.1, trivial⟩)
+  (mutant keys.Get.event := fun g _ _ => ok (.Ok (.More (.Contents ⟨0#usize, 0#usize⟩)), g))
+  (refutes := fun claim => by
+    obtain ⟨g0, hg0, -⟩ := KeysParse.get_new .EcPrivateKey
+    obtain ⟨r, g, hrun, hiff⟩ := claim (hdr ⟨.Universal, true, 16#u32⟩) (hdr ⟨.Universal, false, 2#u32⟩)
+      (hdr ⟨.Universal, false, 4#u32⟩) sp0 [2] ecPriv [] none none 2 [] Keys.standardKeyMath rfl rfl rfl
+      (fun _ h => by simp at h) (fun _ h => by simp at h) (version_node 2 (by decide)) (fun h => absurd rfl h)
+      (by have := usize_max_ge; simp; omega) (by have := usize_max_ge; simp [ecPriv]; omega) (by simp)
+      (fun _ h => by simp at h) g0 hg0
+    rw [fold_const] at hrun
+    · simp only [ok.injEq, Prod.mk.injEq] at hrun
+      have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
+      simp [Keys.EcKeyMust] at this
+    · intro g e; simp)
+  (pin := 13343764205905048854)
+
+/-- A two-prime RSAPrivateKey of version `v` whose INTEGERs are all 1. -/
+def rsaOnes (v : Int) : Keys.RsaPrivateKey := ⟨v, 1, 1, 1, 1, 1, 1, 1, 1, none⟩
+
+/-- Eight INTEGERs with the contents `01`. -/
+def ones : List (fictionet_proto_asn1.asn1.Header × List UInt8) :=
+  List.replicate 8 (hdr ⟨.Universal, false, 2#u32⟩, [1])
+
+theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.asn1.Header × List UInt8) (i : Int) =>
+    it.1.tag = ({ «class» := .Universal, constructed := false, number := 2#u32 } : fictionet_proto_asn1.asn1.Tag) ∧
+    Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) it.2) i ∧ it.2.length ≤ Usize.max) ones
+    [(rsaOnes v).modulus, (rsaOnes v).publicExponent, (rsaOnes v).privateExponent, (rsaOnes v).prime1,
+      (rsaOnes v).prime2, (rsaOnes v).exponent1, (rsaOnes v).exponent2, (rsaOnes v).coefficient] := by
+  have h1 : Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) [1]) 1 := version_node 1 (by decide)
+  have hl : [(1 : UInt8)].length ≤ Usize.max := by have := usize_max_ge; simp; omega
+  simp only [ones, rsaOnes, List.replicate]
+  repeat (first | exact .nil | refine .cons ⟨rfl, h1, hl⟩ ?_)
+
+#rfc_acceptance KeysParse.rsa_versions_rfc
+  (witness := ⟨hdr ⟨.Universal, true, 16#u32⟩, hdr ⟨.Universal, false, 2#u32⟩, sp0, [0], ones, none, rsaOnes 0,
+    rfl, rfl, version_node 0 (by decide), by have := usize_max_ge; simp; omega, ones_shape 0, trivial,
+    (KeysParse.get_new _).choose, (KeysParse.get_new _).choose_spec.1, trivial⟩)
+  (mutant keys.Get.event := fun g _ _ => ok (.Ok (.More (.Contents ⟨0#usize, 0#usize⟩)), g))
+  (refutes := fun claim => by
+    obtain ⟨g0, hg0, -⟩ := KeysParse.get_new .RsaPrivateKey
+    obtain ⟨r, g, hrun, hiff, -⟩ := claim (hdr ⟨.Universal, true, 16#u32⟩) (hdr ⟨.Universal, false, 2#u32⟩) sp0
+      [2] ones none (rsaOnes 2) rfl rfl (version_node 2 (by decide)) (by have := usize_max_ge; simp; omega)
+      (ones_shape 2) trivial g0 hg0
+    rw [fold_const] at hrun
+    · simp only [ok.injEq, Prod.mk.injEq] at hrun
+      have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
+      simp [Keys.RsaKeyMust, rsaOnes] at this
+    · intro g e; simp)
+  (pin := 9948640854682383459)
 
 #rfc_coverage (spec := KeysProtoSpec)
-  Keys.CurveKeyMust => KeysChecks.ed25519_private_key_rfc
-  Keys.CurvePublicMust => KeysChecks.ed25519_public_key_rfc
-  Keys.RsaKeyMust => KeysChecks.rsa_versions_rfc
-  Keys.EcPointLengthOk => KeysChecks.ec_point_rfc
-  Keys.EcPointPrefixOk => KeysChecks.ec_point_rfc
-  Keys.EcPublicMust => KeysChecks.ec_point_rfc
+  Keys.CurveKeyMust => KeysParse.curve_private_key_rfc
+  Keys.CurvePublicMust => KeysParse.one_asymmetric_key_rfc
+  Keys.EcPointLengthOk => KeysParse.one_asymmetric_key_rfc
+  Keys.EcPointPrefixOk => KeysParse.one_asymmetric_key_rfc
+  Keys.EcPublicMust => KeysParse.one_asymmetric_key_rfc
+  Keys.RsaKeyMust => KeysParse.rsa_versions_rfc
   Keys.AlgIdTlv => not covered
   Keys.AlgMay => not covered
   Keys.AlgMust => not covered

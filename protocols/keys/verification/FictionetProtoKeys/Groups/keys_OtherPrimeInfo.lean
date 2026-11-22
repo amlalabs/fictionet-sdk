@@ -9,7 +9,8 @@ public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_trai
 public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_Put
 public import FictionetProtoKeys.Groups.keys_Put_new_loop0
 @[expose] public section
@@ -170,6 +171,9 @@ def keys.OtherPrimeInfo.found
         core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
           keys.OtherPrimeInfo residual
     | keys.Kind.Ed25519PrivateKey => ok none
+    | keys.Kind.X25519PrivateKey => ok none
+    | keys.Kind.X448PrivateKey => ok none
+    | keys.Kind.Ed448PrivateKey => ok none
     | keys.Kind.AlgorithmIdentifier => ok none
     | keys.Kind.Attributes => ok none
     | keys.Kind.Attribute => ok none

@@ -8,7 +8,9 @@ public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreCloneClone_
 public import FictionetProtoKeys.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_Frame_Insts_CoreCloneClone_clone
+public import FictionetProtoKeys.Groups.keys_RsaPublic_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +48,17 @@ def keys.Get.Insts.CoreCloneClone.clone
       (fictionet_codec.parse.Fed.Insts.CoreCloneClone
       fictionet_proto_asn1.asn1.Event.Insts.CoreCloneClone)
       keys.Error.Insts.CoreCloneClone) self.out
-  ok { root := k, der := v, frames := a, depth := i, done := b, out := o }
+  let rp ← keys.RsaPublic.Insts.CoreCloneClone.clone self.rsa
+  ok
+    {
+      root := k,
+      der := v,
+      frames := a,
+      depth := i,
+      done := b,
+      out := o,
+      rsa := rp
+    }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Get}]
     Source: 'protocols/keys/src/keys.rs' -/

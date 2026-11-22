@@ -11,10 +11,10 @@ public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoKeys.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoKeys.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoKeys.Groups.core_result_Result_is_err
 public import FictionetProtoKeys.Groups.keys_Error
-public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Frame_finish_closure
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_Get_give
+public import FictionetProtoKeys.Groups.keys_Kind_tag
 public import FictionetProtoKeys.Groups.keys_Get_validate_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,43 +44,36 @@ def keys.Get.take_event
     fictionet_proto_asn1.asn1.Event) keys.Error)) × keys.Get)
   := do
   let b := core.option.Option.is_none self.out
-  let (k, v, a, i, b1, o) ←
+  let self1 ←
     if b
     then
       if self.done
-      then
-        ok (self.root, self.der, self.frames, self.depth, self.done, self.out)
+      then ok self
       else
         do
-        let (o1, v1) ←
+        let (o, v) ←
           fictionet_proto_asn1.asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
             self.der
-        match o1 with
-        | none =>
-          ok (self.root, v1, self.frames, self.depth, self.done, self.out)
+        match o with
+        | none => ok { self with der := v }
         | some event =>
-          let (self1, out) ←
+          let (self2, out) ←
             match event with
             | core.result.Result.Ok event1 =>
               do
-              let (out1, self2) ←
-                keys.Get.event { self with der := v1 } event1 none
-              ok (self2, out1)
+              let (out1, self3) ←
+                keys.Get.event { self with der := v } event1 none
+              ok (self3, out1)
             | core.result.Result.Err error =>
               do
               let e ←
                 core.convert.IntoFrom.into
                   keys.Error.Insts.CoreConvertFromError error
-              ok ({ self with der := v1 }, core.result.Result.Err e)
-          let b2 ← core.result.Result.is_err out
-          let b3 ← if b2
-                     then ok true
-                     else ok self1.done
-          ok (self1.root, self1.der, self1.frames, self1.depth, b3, some out)
-    else ok (self.root, self.der, self.frames, self.depth, self.done, self.out)
-  let (o1, o2) := core.option.Option.take o
-  ok (o1,
-    { root := k, der := v, frames := a, depth := i, done := b1, out := o2 })
+              ok ({ self with der := v }, core.result.Result.Err e)
+          keys.Get.give self2 out
+    else ok self
+  let (o, o1) := core.option.Option.take self1.out
+  ok (o, { self1 with out := o1 })
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate]: loop 0:
     Source: 'protocols/keys/src/keys.rs' -/

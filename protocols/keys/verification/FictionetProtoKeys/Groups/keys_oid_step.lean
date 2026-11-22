@@ -85,11 +85,10 @@ def keys.Frame.advance_byte
 def keys.Frame.Insts.Fictionet_coreSMU8.step_loop
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
   (self : keys.Frame) (inputs : I) (did : Bool) :
-  Result ((core.result.Result Unit keys.Error) × (Option (core.result.Result
-    (keys.Kind × Std.Usize) keys.Error)) × keys.Kind × (Array
+  Result ((core.result.Result Unit keys.Error) × keys.Kind × (Array
     fictionet_codec.parse.Span 10#usize) × Std.Usize × Std.Usize × Std.U8 ×
     Std.U8 × Std.U8 × Bool × Std.Usize × (Option Std.U128) × Std.U8 ×
-    Std.Usize × I × Bool)
+    Std.Usize × Std.Usize × I × Bool)
   := do
   let b ← core.result.Result.is_ok self.result
   if b
@@ -97,17 +96,17 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step_loop
     let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
     match o with
     | none =>
-      ok (self.result, self.out, self.kind, self.fields, self.next, self.slot,
+      ok (self.result, self.kind, self.fields, self.next, self.slot,
         self.version, self.first, self.second, self.nonzero, self.length,
-        self.oid, self.algorithm, self.curve_len, inputs1, did)
+        self.oid, self.algorithm, self.curve_len, self.key_len, inputs1, did)
     | some byte =>
       let (r, self1) ← keys.Frame.advance_byte self byte
       keys.Frame.Insts.Fictionet_coreSMU8.step_loop fictionet_coreSourceIU8Inst
         { self1 with result := r } inputs1 true
   else
-    ok (self.result, self.out, self.kind, self.fields, self.next, self.slot,
+    ok (self.result, self.kind, self.fields, self.next, self.slot,
       self.version, self.first, self.second, self.nonzero, self.length,
-      self.oid, self.algorithm, self.curve_len, inputs, did)
+      self.oid, self.algorithm, self.curve_len, self.key_len, inputs, did)
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Frame}::step]:
@@ -118,7 +117,7 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step
   (self : keys.Frame) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × keys.Frame × I)
   := do
-  let (r, o, k, a, i, i1, i2, i3, i4, b, i5, o1, i6, i7, inputs1, did) ←
+  let (r, k, a, i, i1, i2, i3, i4, b, i5, o, i6, i7, i8, inputs1, did) ←
     keys.Frame.Insts.Fictionet_coreSMU8.step_loop fictionet_coreSourceIU8Inst
       self inputs false
   if did
@@ -126,7 +125,6 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step
     ok (some now,
       {
         result := r,
-        out := o,
         kind := k,
         fields := a,
         next := i,
@@ -136,15 +134,15 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step
         second := i4,
         nonzero := b,
         length := i5,
-        oid := o1,
+        oid := o,
         algorithm := i6,
-        curve_len := i7
+        curve_len := i7,
+        key_len := i8
       }, inputs1)
   else
     ok (none,
       {
         result := r,
-        out := o,
         kind := k,
         fields := a,
         next := i,
@@ -154,9 +152,10 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step
         second := i4,
         nonzero := b,
         length := i5,
-        oid := o1,
+        oid := o,
         algorithm := i6,
-        curve_len := i7
+        curve_len := i7,
+        key_len := i8
       }, inputs1)
 
 end fictionet_proto_keys
