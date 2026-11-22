@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Items
 public import FictionetProtoSsh.Groups.ssh_check_tags_loop
-public import FictionetProtoSsh.Groups.ssh_MAX_NAME
+public import FictionetProtoSsh.Groups.ssh_NAME_START
 public import FictionetProtoSsh.Groups.ssh_ascii8
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
