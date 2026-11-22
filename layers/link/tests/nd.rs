@@ -793,3 +793,21 @@ fn a_redirect_from_another_router_is_discarded() {
     );
     assert_eq!(l.nd.entry(YOU), None);
 }
+
+#[test]
+fn an_address_installed_again_is_tested_again() {
+    let mut l = assigned();
+    install(&mut l, ME);
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "rfc/link: installed again, it replaces the one held and is tested"
+    );
+    let solicitations = l.nd.solicitations;
+    drain(&mut l, 3000);
+    drain(&mut l, 4000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+    assert!(
+        l.nd.solicitations >= solicitations,
+        "Router Solicitations do not start over"
+    );
+}

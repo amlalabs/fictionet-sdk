@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

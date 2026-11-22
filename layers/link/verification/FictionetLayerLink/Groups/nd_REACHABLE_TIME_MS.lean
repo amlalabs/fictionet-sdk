@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
@@ -64,6 +65,7 @@ def nd.Nd.new (seed : Std.U64) : Result nd.Nd := do
         seed := i,
         generation := 0#u64,
         dests := a3,
+        enabled := nd.Enabled.No,
         dest_next := 0#usize
       } nd.REACHABLE_TIME_MS
   ok { nd with reachable_ms := i1 }

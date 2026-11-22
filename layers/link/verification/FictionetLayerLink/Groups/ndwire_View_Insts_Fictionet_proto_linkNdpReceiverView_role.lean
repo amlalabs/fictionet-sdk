@@ -10,7 +10,7 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBy
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_proxied

@@ -438,12 +438,12 @@ impl Link {
     }
 
     /// IP installs or withdraws an IPv6 address (`AddressRequest`, RFC 4862
-    /// section 5.4). A new unicast address is tested before it is
-    /// assigned; an anycast address is not tested (RFC 4862 section 5.4:
+    /// section 5.4). A unicast address, new or installed again, is tested
+    /// before it is assigned; an anycast address is not tested (RFC 4862 section 5.4:
     /// "Duplicate Address Detection MUST NOT be performed on anycast
     /// addresses"), nor any on a bare IP link, which has no Neighbor
-    /// Discovery, or when `DupAddrDetectTransmits` is zero. An address held
-    /// already keeps its state. The first address on Ethernet starts the
+    /// Discovery, or when `DupAddrDetectTransmits` is zero. The first
+    /// address ever installed on Ethernet enables the interface and starts the
     /// Router Solicitations, the first after a random delay of up to a
     /// second (RFC 4861 section 6.3.7). A withdrawn address leaves the
     /// interface.
@@ -458,14 +458,16 @@ impl Link {
 
     /// Installs `address`.
     const fn install(&mut self, now: u64, address: u128, anycast: bool) {
-        if self.nd.own_place(address) < ADDRESSES6 {
-            return;
-        }
+        // An address installed again replaces the one held, its test
+        // started over (RFC 4862 section 5.4: an address is tested before
+        // it is assigned).
+        self.withdraw(address);
         if self.nd.own_len == ADDRESSES6 {
             return;
         }
         let ethernet = matches!(self.medium, Medium::Ethernet);
-        if ethernet & (self.nd.own_len == 0) {
+        if ethernet & matches!(self.nd.enabled, nd::Enabled::No) {
+            self.nd.enabled = nd::Enabled::Yes;
             let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
             self.nd.solicitations = 0;
             self.nd.solicit_at = now.saturating_add(delay);
