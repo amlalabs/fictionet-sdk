@@ -6,7 +6,6 @@ public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_Payload_len
 @[expose] public section

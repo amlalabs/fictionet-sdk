@@ -16,9 +16,8 @@ public import FictionetEngineTcp.Groups.host_Reaches
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.wire_decode
-public import FictionetEngineTcp.Groups.wire_verdicts
 public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.rules_Raw_segment
 public import FictionetEngineTcp.Groups.TcpConnection_park
 public import FictionetEngineTcp.Groups.host_Tcp_fact_room
@@ -158,26 +157,24 @@ def host.Tcp.receive
       let r ← wire.decode source destination s
       match r with
       | core.result.Result.Ok decoded =>
-        let (broadcast, source_valid) ←
-          wire.verdicts MemoryInst.memoryMemoryInst d (source, destination)
-        let b2 ←
-          rules.valid_envelope decoded.fields.flags broadcast source_valid
-        if b2
+        let arrival ←
+          wire.arrival MemoryInst.memoryMemoryInst d decoded source destination
+        if arrival.envelope
         then
           let sp ← host.pair_of (source, destination) decoded
           let r1 ← host.Tcp.route MemoryInst self sp
           match r1 with
           | host.Reaches.Tcb id =>
-            let b3 ←
+            let b2 ←
               host.Tcp.impl.parked MemoryInst
                 { self with located := (some id) } id
-            if b3
+            if b2
             then
               host.Tcp.drop MemoryInst { self with located := (some id) }
                 host.DropReason.Full
             else
               host.Tcp.segment_to MemoryInst { self with located := (some id) }
-                id now d decoded
+                id now d arrival
           | host.Reaches.Listen id =>
             host.Tcp.listening MemoryInst self id d decoded
           | host.Reaches.Closed => host.Tcp.closed MemoryInst self d decoded

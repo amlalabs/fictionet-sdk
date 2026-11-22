@@ -7,7 +7,6 @@ public import FictionetInterfaceDatagrams.Groups.Datagram_ends
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_Mptcp_of_area_loop0_loop0
@@ -18,7 +17,8 @@ public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.host_Tcp_path
 public import FictionetEngineTcp.Groups.host_Tcp_iss_offset
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
+public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_advances
 public import FictionetEngineTcp.Groups.PROTOCOL
@@ -81,7 +81,7 @@ def host.Tcp.segment_to
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (id : Clause0_Handle)
   (now : fictionet_core.Time)
   (d : fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)
-  (decoded : fictionet_proto_tcp.segment.Decoded) :
+  (arrival : wire.Arrival) :
   Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
     Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
@@ -90,7 +90,7 @@ def host.Tcp.segment_to
     fictionet_interface_datagrams.Datagram.bytes
       MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
       d
-  let mptcp ← host.mptcp_of s decoded
+  let mptcp ← host.mptcp_of s arrival.decoded
   let b ← types.Mptcp.is_empty mptcp
   if b
   then
@@ -98,7 +98,7 @@ def host.Tcp.segment_to
       host.Tcp.below MemoryInst self id now
         (fictionet_interface_datagrams.Up.Upward
         (fictionet_interface_datagrams.Upward.Transport PROTOCOL d))
-        (wire.Reading.Segment decoded)
+        (wire.Reading.Segment arrival)
     if b1
     then ok self1
     else host.Tcp.drop MemoryInst self1 host.DropReason.Full
@@ -110,7 +110,7 @@ def host.Tcp.segment_to
         host.Tcp.below MemoryInst self id now
           (fictionet_interface_datagrams.Up.Upward
           (fictionet_interface_datagrams.Upward.Transport PROTOCOL d))
-          (wire.Reading.Segment decoded)
+          (wire.Reading.Segment arrival)
       if b2
       then host.Tcp.hold_fact MemoryInst self1 id mptcp
       else host.Tcp.drop MemoryInst self1 host.DropReason.Full
@@ -154,7 +154,7 @@ def host.Tcp.take_parked
             config1
         let t1 := get_mut_back (some { row with engine := tc })
         ok (t1, taken1)
-  let decoded ←
+  let arrival ←
     if taken
     then
       do
@@ -168,16 +168,19 @@ def host.Tcp.take_parked
           d
       let r ← wire.decode source destination s
       match r with
-      | core.result.Result.Ok decoded1 => ok (some decoded1)
+      | core.result.Result.Ok decoded =>
+        let a ←
+          wire.arrival MemoryInst.memoryMemoryInst d decoded source destination
+        ok (some a)
       | core.result.Result.Err _ => ok none
     else ok none
-  match decoded with
+  match arrival with
   | none =>
     let self1 ←
       host.Tcp.drop MemoryInst { self with rows := t } host.DropReason.Refused
     host.Tcp.after MemoryInst self1 id
-  | some decoded1 =>
-    host.Tcp.segment_to MemoryInst { self with rows := t } id now d decoded1
+  | some arrival1 =>
+    host.Tcp.segment_to MemoryInst { self with rows := t } id now d arrival1
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::sized]:
     Source: 'engines/tcp/src/host/mod.rs' -/
