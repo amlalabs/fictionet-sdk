@@ -26,57 +26,22 @@ pub enum State {
     TimeWait,
 }
 
-/// RFC 2018 section 3: one SACK block, as the wire carries it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SackBlock {
-    pub left: u32,
-    pub right: u32,
-}
+/// RFC 2018 section 3: one SACK block, as the wire carries it; RFC 7323
+/// section 3.2: the timestamp pair; whether a SACK-Permitted option came.
+/// The codec's records (`fictionet_proto_tcp::segment`).
+pub use fictionet_proto_tcp::segment::{Permitted, SackBlock, Timestamps};
 
 /// The most SACK blocks forty option octets can carry.
-pub const MAX_SACK: usize = 4;
+pub const MAX_SACK: usize = fictionet_proto_tcp::segment::SACK_MAX;
 
-/// RFC 7323 section 3.2: the timestamp pair.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Timestamps {
-    pub value: u32,
-    pub echo: u32,
-}
-
-/// A segment's options as the engine reads and writes them. The meaning is
-/// the spec's option list in this order: MSS, Window Scale, Timestamps,
-/// SACK-Permitted, then one SACK option with every block. The engine only
-/// reads the first of each kind and all SACK blocks, so this is all of what
-/// a decoded option list can mean to it; the layer below collects it.
-#[derive(Copy, Debug)]
-pub struct Options {
-    pub mss: Option<u16>,
-    pub window_scale: Option<u8>,
-    pub timestamps: Option<Timestamps>,
-    pub sack_permitted: bool,
-    pub sack: [SackBlock; MAX_SACK],
-    pub sack_len: u8,
-}
-
-impl Options {
-    /// No options.
-    pub const fn absent() -> Self {
-        Self {
-            mss: None,
-            window_scale: None,
-            timestamps: None,
-            sack_permitted: false,
-            sack: [SackBlock { left: 0, right: 0 }; MAX_SACK],
-            sack_len: 0,
-        }
-    }
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Self::absent()
-    }
-}
+/// A segment's options as the engine reads and writes them: the codec's
+/// summary (`fictionet_proto_tcp::segment::Summary`), which the decoder
+/// gives and the encoder takes as it is. The meaning is the spec's option
+/// list in this order: MSS, Window Scale, Timestamps, SACK-Permitted, then
+/// one SACK option with every block. The engine only reads the first of
+/// each kind and all SACK blocks, so this is all of what a decoded option
+/// list can mean to it; the layer below collects it.
+pub type Options = fictionet_proto_tcp::segment::Summary;
 
 /// The octets of a segment: none, one range of a buffer (an arrival's
 /// text, or the packet a sent segment's text was written into), or, for a
@@ -113,7 +78,7 @@ pub const fn options_octets(options: &Options) -> usize {
     if options.timestamps.is_some() {
         n += 10;
     }
-    if options.sack_permitted {
+    if matches!(options.sack_permitted, Permitted::Yes) {
         n += 2;
     }
     if options.sack_len > 0 {
@@ -506,12 +471,6 @@ pub const fn route_octets(route: &Option<Route>) -> u32 {
 
 // Clones written out as copies: a derived clone would call `Option`'s
 // clone, which Aeneas's library does not define.
-
-impl Clone for Options {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
 
 impl Clone for IcmpError {
     fn clone(&self) -> Self {

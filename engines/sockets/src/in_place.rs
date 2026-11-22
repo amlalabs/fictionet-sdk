@@ -14,7 +14,7 @@ use crate::{Memory, Sockets, Writing, streams};
 
 impl<M: Memory> Sockets<M> {
     /// The slot of a connection the user holds and has not aborted.
-    fn held_slot(&self, connection: Id) -> Option<Id> {
+    pub(crate) fn held_slot(&self, connection: Id) -> Option<Id> {
         if matches!(self.writing_of(connection), Writing::Aborted) {
             return None;
         }

@@ -7,7 +7,7 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Sockets_output_room
+public import FictionetEngineSockets.Groups.UP_ROOM
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

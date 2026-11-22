@@ -114,7 +114,7 @@ def host.Tcp.read_after
         do
         let (owed1, row2) ←
           host.owes MemoryInst.memoryMemoryInst { row with deadline := wake }
-            state
+            state self.config.readiness
         ok (row2, owed1)
       | host.Look.Queued => ok ({ row with deadline := wake }, row.telling)
     let b1 ←

@@ -5,13 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetProtoTcp.Groups.segment_HEADER_MAX
 public import FictionetProtoTcp.Groups.segment_Outgoing
-public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetProtoTcp.Groups.segment_SACK_MAX
-public import FictionetProtoTcp.Groups.segment_SackBlock
-public import FictionetProtoTcp.Groups.segment_Timestamps
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 public import FictionetEngineTcp.Groups.types_put_route_loop
@@ -32,63 +28,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::wire::summary_of]: loop 0:
-    Source: 'engines/tcp/src/wire.rs'
-    Visibility: public -/
-@[rust_loop]
-def wire.summary_of_loop
-  (options : types.Options)
-  (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (index : Std.Usize) :
-  Result (types.Options × (Array fictionet_proto_tcp.segment.SackBlock
-    4#usize))
-  := do
-  if index < fictionet_proto_tcp.segment.SACK_MAX
-  then
-    let sb ← Array.index_usize options.sack index
-    let a ←
-      Array.update sack index ({ left := sb.left, right := sb.right } :
-        fictionet_proto_tcp.segment.SackBlock)
-    let index1 ← index + 1#usize
-    wire.summary_of_loop options a index1
-  else ok (options, sack)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::wire::summary_of]:
-    Source: 'engines/tcp/src/wire.rs'
-    Visibility: public -/
-def wire.summary_of
-  (options : types.Options) : Result fictionet_proto_tcp.segment.Summary := do
-  let sack := Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
-  let (options1, sack1) ← wire.summary_of_loop options sack 0#usize
-  let o ←
-    match options1.timestamps with
-    | none => ok none
-    | some stamps =>
-      ok (some ({ value := stamps.value, echo := stamps.echo } :
-        fictionet_proto_tcp.segment.Timestamps))
-  if options1.sack_permitted
-  then
-    ok
-      {
-        mss := options1.mss,
-        window_scale := options1.window_scale,
-        timestamps := o,
-        sack_permitted := fictionet_proto_tcp.segment.Permitted.Yes,
-        sack := sack1,
-        sack_len := options1.sack_len
-      }
-  else
-    ok
-      {
-        mss := options1.mss,
-        window_scale := options1.window_scale,
-        timestamps := o,
-        sack_permitted := fictionet_proto_tcp.segment.Permitted.No,
-        sack := sack1,
-        sack_len := options1.sack_len
-      }
-
 /-- [fictionet_engine_tcp::wire::wire_of]:
     Source: 'engines/tcp/src/wire.rs'
     Visibility: public -/
@@ -96,7 +35,6 @@ def wire.wire_of
   (source_port : Std.U16) (destination_port : Std.U16) (h : rules.Header) :
   Result fictionet_proto_tcp.segment.Outgoing
   := do
-  let s ← wire.summary_of h.options
   ok
     {
       source_port,
@@ -106,7 +44,7 @@ def wire.wire_of
       flags := h.flags,
       window := h.window,
       urgent := h.urgent,
-      options := s
+      options := h.options
     }
 
 /-- [fictionet_engine_tcp::host::written_reset]:

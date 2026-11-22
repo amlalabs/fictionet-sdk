@@ -5,6 +5,8 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.transport_user_event
+public import FictionetEngineSockets.Groups.holding_Sockets_last_held
 public import FictionetEngineSockets.Groups.transport_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
