@@ -1221,9 +1221,11 @@ dependencies = [
 name = "fictionet-layer-link"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
+ "fictionet-proto-link",
 ]
 
 [[package]]
@@ -1258,6 +1260,7 @@ dependencies = [
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-frames",
+ "fictionet-interface-packets",
  "fictionet-layer-ip",
  "fictionet-layer-link",
  "fictionet-layer-tcp",

@@ -753,6 +753,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
             Some((len, network)) => Some(Header {
                 len,
                 requested: send_of(&network),
+                least: 0,
             }),
             None => None,
         }

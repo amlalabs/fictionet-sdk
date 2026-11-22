@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-
 /-- [fictionet_layer_link::HEADER]
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/

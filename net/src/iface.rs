@@ -10,8 +10,12 @@
 //! buffer by another.
 //!
 //! What differs from smoltcp:
-//! - IPv6 neighbours are reached through their solicited-node group's
-//!   link address: neighbour discovery is not yet in the link layer.
+//! - An IPv6 address on Ethernet is tested for duplicates before it is
+//!   used (RFC 4862 section 5.4): IP holds only the addresses the link
+//!   found unique, and the link's Router Advertisements give the default
+//!   router when no IPv6 route is set.
+//! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
+//!   894).
 //! - Fragments are dropped: reassembly is not yet in the IP layer.
 //! - The layers count whole milliseconds.
 
@@ -19,6 +23,7 @@ use fictionet_core::layer::{
     Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
 use fictionet_interface_frames::Wire;
+use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
 use fictionet_layer_tcp::{Conn, Tcp, ToIp};
@@ -276,6 +281,8 @@ pub struct Interface {
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination: the MTU less the
     /// header IP writes (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
+    /// The link's count of address and router changes IP last took.
+    generation: u64,
 }
 
 impl core::fmt::Debug for Interface {
@@ -299,7 +306,7 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let link = Link::new(medium, address);
+        let link = Link::new(medium, address, config.random_seed);
         let ip = Ip::new(IpConfig::new(mtu));
         let mut iface = Self {
             inner: Context {
@@ -314,6 +321,7 @@ impl Interface {
             pending: Pending::Nothing,
             sources: (0, 0),
             sizes: (0, 0),
+            generation: 0,
         };
         iface.configure();
         iface
@@ -372,11 +380,14 @@ impl Interface {
         &mut self.inner.routes
     }
 
-    /// Gives the link and IP layers the addresses and routes.
+    /// Gives the link and IP layers the addresses and routes: IPv4's to
+    /// both, IPv6's to the link as `AddressRequest`s (each new one
+    /// installed, each dropped one withdrawn), and to IP once the link
+    /// reports it assigned (`configure6`).
     fn configure(&mut self) {
+        let now = self.inner.now_ms();
         let config = &mut self.lower.upper.config;
         config.v4_len = 0;
-        config.v6_len = 0;
         let link = &mut self.lower.lower;
         link.addresses_len = 0;
         for cidr in self.inner.addrs.iter() {
@@ -394,19 +405,64 @@ impl Interface {
                         link.addresses_len += 1;
                     }
                 }
-                IpAddress::Ipv6(a) => {
-                    if config.v6_len < config.v6.len() {
-                        config.v6[config.v6_len] = Cidr6 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        config.v6_len += 1;
-                    }
-                }
+                IpAddress::Ipv6(a) => link.request(
+                    now,
+                    AddressRequest::Install {
+                        address: a.to_bits(),
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                ),
+            }
+        }
+        let mut at = 0;
+        while at < link.nd.own_len {
+            let held = link.nd.own[at].address;
+            let kept = self
+                .inner
+                .addrs
+                .iter()
+                .any(|c| matches!(c.address(), IpAddress::Ipv6(a) if a.to_bits() == held));
+            if kept {
+                at += 1;
+            } else {
+                link.request(now, AddressRequest::Withdraw(held));
             }
         }
         config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
-        config.gateway6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
+        self.configure6();
+        self.inner.routes.changed = false;
+    }
+
+    /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
+    /// section 5.4) and the default router: the route set, else one the
+    /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
+    fn configure6(&mut self) {
+        let link = &self.lower.lower;
+        let config = &mut self.lower.upper.config;
+        config.v6_len = 0;
+        for cidr in self.inner.addrs.iter() {
+            let IpAddress::Ipv6(a) = cidr.address() else {
+                continue;
+            };
+            let address = a.to_bits();
+            if !matches!(link.report(address), Some(AddressReport::Assigned(_))) {
+                continue;
+            }
+            if config.v6_len < config.v6.len() {
+                config.v6[config.v6_len] = Cidr6 {
+                    address,
+                    prefix: cidr.prefix_len(),
+                };
+                config.v6_len += 1;
+            }
+        }
+        config.gateway6 = match self.inner.routes.ipv6 {
+            Some(router) => router.to_bits(),
+            None => link.nd.default_router(),
+        };
+        self.generation = link.nd.generation;
         self.lower.upper.configured();
         self.sources = self.first_addresses();
         let mtu = self.lower.upper.config.mtu;
@@ -414,7 +470,16 @@ impl Interface {
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
             mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         );
-        self.inner.routes.changed = false;
+    }
+
+    /// Takes the link's new address states and routers to IP, if any
+    /// changed; answers whether they did.
+    fn sync6(&mut self) -> bool {
+        if self.lower.lower.nd.generation == self.generation {
+            return false;
+        }
+        self.configure6();
+        true
     }
 
     /// The interface's first address of each family, the source of a
@@ -464,17 +529,25 @@ impl Interface {
             });
             changed = true;
         }
-        while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
-            let Some(tx) = device.transmit(timestamp) else {
-                self.pending = Pending::Nothing;
+        loop {
+            while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
+                let Some(tx) = device.transmit(timestamp) else {
+                    self.pending = Pending::Nothing;
+                    break;
+                };
+                let lower = &mut self.lower;
+                let pending = &mut self.pending;
+                tx.consume(next.len, |buf| {
+                    emit_through(lower, upper, pending, now, buf);
+                });
+                changed = true;
+            }
+            // An address the link found unique, or a router it learned,
+            // lets units wait no longer: IP takes them and the layers send
+            // again.
+            if !self.sync6() {
                 break;
-            };
-            let lower = &mut self.lower;
-            let pending = &mut self.pending;
-            tx.consume(next.len, |buf| {
-                emit_through(lower, upper, pending, now, buf);
-            });
-            changed = true;
+            }
         }
         if changed {
             PollResult::SocketStateChanged
