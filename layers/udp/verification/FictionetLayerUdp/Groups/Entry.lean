@@ -25,7 +25,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 @[discriminant isize]
 inductive Entry where
-| Outbound : Entry
+| Outbound : Std.U16 → Std.U8 → Option Std.U8 → Entry
 | Datagram :
   Option fictionet_core.addresses.Address →
   Checksummed →

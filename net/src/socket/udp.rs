@@ -15,7 +15,7 @@
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
-use fictionet_layer_udp::{Meta, Queue, Socket as Row};
+use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row};
 
 use crate::phy::PacketMeta;
 use crate::storage::ManagedSlice;
@@ -293,6 +293,16 @@ impl<'a> Socket<'a> {
         self.hop_limit = hop_limit;
     }
 
+    /// The entry of a datagram this socket queues: its port, IP's default
+    /// TOS, and the socket's hop limit.
+    const fn outbound(&self) -> Entry {
+        Entry::Outbound {
+            source_port: self.row.port,
+            tos: 0,
+            hop_limit: self.hop_limit,
+        }
+    }
+
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
@@ -331,7 +341,11 @@ impl<'a> Socket<'a> {
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
         let (local, remote) = self.addresses_for(&meta)?;
-        let Some(at) = self.row.tx.reserve(local, remote, meta.endpoint.port, size) else {
+        let Some(at) =
+            self.row
+                .tx
+                .reserve(local, remote, meta.endpoint.port, self.outbound(), size)
+        else {
             return Err(SendError::BufferFull);
         };
         Ok(&mut self.row.tx.payload.as_mut()[at..at + size])
@@ -365,7 +379,11 @@ impl<'a> Socket<'a> {
     ) -> Result<(), SendError> {
         let meta = meta.into();
         let (local, remote) = self.addresses_for(&meta)?;
-        if self.row.tx.push(local, remote, meta.endpoint.port, data) {
+        if self
+            .row
+            .tx
+            .push(local, remote, meta.endpoint.port, self.outbound(), data)
+        {
             Ok(())
         } else {
             Err(SendError::BufferFull)

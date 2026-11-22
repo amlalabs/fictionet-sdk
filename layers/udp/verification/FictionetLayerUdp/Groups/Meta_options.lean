@@ -25,7 +25,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 def Meta.options (self : Meta) : Result Std.Usize := do
   match self.entry with
-  | Entry.Outbound => ok 0#usize
+  | Entry.Outbound _ _ _ => ok 0#usize
   | Entry.Datagram _ _ options => ok options
 
 end fictionet_layer_udp

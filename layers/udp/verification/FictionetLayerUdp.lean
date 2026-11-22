@@ -77,6 +77,12 @@ public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_refuse
+public import FictionetLayerUdp.Groups.Udp_query
+public import FictionetLayerUdp.Groups.unspecified
+public import FictionetLayerUdp.Groups.Udp_send_loop
+public import FictionetLayerUdp.Groups.overlaps
+public import FictionetLayerUdp.Groups.Udp_bind_loop
+public import FictionetLayerUdp.Groups.Udp_call
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_wake
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_wrap
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_emit

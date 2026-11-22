@@ -5,10 +5,12 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward,
+    Control, Datagram, IcmpMessage, LinkCast, Query, Reply, Specific, TransportError, Up, Upward,
 };
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest, FromUdp};
-use fictionet_layer_udp::{FromIp, Meta, Queue, Socket, Udp};
+use fictionet_interface_datagrams_with_ports::{
+    BindOutcome, BindRefusal, BindRequest, FromUdp, SendRequest, ToUdp,
+};
+use fictionet_layer_udp::{Entry, FromIp, Meta, Queue, Socket, Udp};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
@@ -23,6 +25,15 @@ fn row(port: u16) -> Row {
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
         tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
+    }
+}
+
+/// A send's entry from `port`, with IP's TOS and TTL.
+fn out(port: u16) -> Entry {
+    Entry::Outbound {
+        source_port: port,
+        tos: 0,
+        hop_limit: None,
     }
 }
 
@@ -167,7 +178,11 @@ fn queued_datagrams_are_written_with_their_checksum() {
     u.source4 = ME;
     u.size4_max = 1480;
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
-    assert!(u.rows[0].tx.push(Address::V4([0; 4]), you, 4000, b"answer"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::V4([0; 4]), you, 4000, out(53), b"answer")
+    );
     let h = u.prepare(0).expect("a datagram to send");
     assert_eq!(h.len, 14);
     assert_eq!(
@@ -189,18 +204,18 @@ fn queued_datagrams_are_written_with_their_checksum() {
 fn a_queue_wraps_and_refuses_when_full() {
     let mut q: Queue<Vec<Meta>, Vec<u8>> = Queue::new(vec![Meta::EMPTY; 4], vec![0; 16]);
     let (a, b) = (Address::v4(1), Address::v4(2));
-    assert!(q.push(a, b, 1, &[1; 10]));
+    assert!(q.push(a, b, 1, out(1), &[1; 10]));
     assert!(
-        !q.push(a, b, 1, &[2; 10]),
+        !q.push(a, b, 1, out(1), &[2; 10]),
         "no room for a second run of ten"
     );
     q.pop();
-    assert!(q.push(a, b, 1, &[3; 10]));
+    assert!(q.push(a, b, 1, out(1), &[3; 10]));
     assert_eq!(q.front_data(), &[3; 10]);
     for _ in 0..3 {
-        assert!(q.push(a, b, 1, &[]));
+        assert!(q.push(a, b, 1, out(1), &[]));
     }
-    assert!(!q.push(a, b, 1, &[]), "four entries");
+    assert!(!q.push(a, b, 1, out(1), &[]), "four entries");
 }
 
 /// A change to IP's facts about a datagram.
@@ -302,21 +317,25 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     let none = Address::V4([0; 4]);
     let mut u = layer();
     u.size4_max = 28 + 8;
-    assert!(u.rows[0].tx.push(none, you, 4000, b"no source yet"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(none, you, 4000, out(53), b"no source yet")
+    );
     assert!(
         u.prepare(0).is_none(),
         "RFC 1122 3.3.4.3: no source address"
     );
     assert_eq!(u.rows[0].tx.len, 0);
     u.source4 = ME;
-    assert!(u.rows[0].tx.push(you, you, 4000, b"not ours"));
+    assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
     assert!(
         u.rows[0]
             .tx
-            .push(none, Address::v6(2), 4000, b"two families")
+            .push(none, Address::v6(2), 4000, out(53), b"two families")
     );
-    assert!(u.rows[0].tx.push(none, you, 4000, &[0; 29]));
-    assert!(u.rows[0].tx.push(me, you, 4000, &[7; 28]));
+    assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
+    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
     let h = u.prepare(0).expect("the last one fits");
     assert_eq!(h.len, 36);
     assert_eq!(u.rows[0].tx.len, 1);
@@ -540,4 +559,149 @@ fn a_socket_with_a_remote_takes_only_from_it_and_port_zero_is_refused() {
     let p = packet(you, me, &udp(you, me, 4000, 53, b"x", Checksum::Computed));
     assert!(matches!(u.arrive(0, below(&p)), Arrival::Done));
     assert_eq!(u.rows[0].rx.len, 1);
+}
+
+/// A send from port `from` to YOU, port 4000.
+fn send_req(from: u16, data: &[u8]) -> ToUdp<usize, &[u8]> {
+    ToUdp::Send(SendRequest {
+        src_port: from,
+        source: None,
+        destination: Address::v4(YOU),
+        dst_port: 4000,
+        data,
+        options: &[],
+        ttl: Some(9),
+        tos: Some(4),
+        checksum_off: false,
+    })
+}
+
+#[test]
+fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
+    let mut u = layer();
+    let mut out = [0u8; 64];
+    let req = |port| BindRequest {
+        address: None,
+        port,
+        remote: None,
+    };
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(53)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::InUse),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(0)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::PortZero),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(54)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            handle: Some(1)
+        })
+    ));
+    assert_eq!(u.rows[1].port, 54);
+    assert!(
+        u.call(0, ToUdp::Bind(req(55)), &mut out).is_none(),
+        "no socket is free"
+    );
+}
+
+#[test]
+fn a_send_goes_with_its_own_port_tos_and_ttl_even_after_close() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(0, send_req(53, b"hi"), &mut out),
+        Some(FromUdp::Sent(_))
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Close(0), &mut out),
+        Some(FromUdp::Closed(0))
+    ));
+    assert_eq!(u.rows[0].port, 0);
+    let h = u.prepare(0).expect("the send is still queued");
+    assert_eq!((h.requested.tos, h.requested.hop_limit), (4, Some(9)));
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert_eq!(&frame[..2], &53u16.to_be_bytes(), "its own Source Port");
+    assert_eq!(&frame[8..], b"hi");
+}
+
+#[test]
+fn a_receive_through_call_copies_the_datagram() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let mut u = layer();
+    let p = packet(you, me, &udp(you, me, 4000, 53, b"abc", Checksum::Computed));
+    u.arrive(0, below(&p));
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received {
+            handle: 0,
+            held: Some(_)
+        })
+    ));
+    assert_eq!(&out[..3], b"abc");
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received {
+            handle: 0,
+            held: None
+        })
+    ));
+}
+
+#[test]
+fn queries_answer_for_the_interface() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let mut out = [0u8; 4];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::SrcAddr {
+                remote: Address::v4(YOU),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::SrcAddr {
+            local_address: Some(Address::V4(a))
+        })) if a == ME.to_be_bytes()
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::SrcAddr {
+                remote: Address::v6(2),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::SrcAddr {
+            local_address: None
+        }))
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::MaxSizes {
+                local_address: Address::v4(ME),
+                remote: Address::v4(YOU),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::MaxSizes { send: 1480, .. }))
+    ));
 }

@@ -35,9 +35,6 @@ def Socket.close
   let q ←
     Queue.clear coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self.rx
-  let q1 ←
-    Queue.clear coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self.tx
-  ok { port := 0#u16, address := none, remote := none, rx := q, tx := q1 }
+  ok { self with port := 0#u16, address := none, remote := none, rx := q }
 
 end fictionet_layer_udp

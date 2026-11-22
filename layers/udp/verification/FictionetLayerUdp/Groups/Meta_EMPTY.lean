@@ -34,7 +34,7 @@ def Meta.EMPTY : Meta :=
     port := 0#u16,
     offset := 0#usize,
     len := 0#usize,
-    entry := Entry.Outbound
+    entry := (Entry.Outbound 0#u16 0#u8 none)
   }
 
 end fictionet_layer_udp
