@@ -96,6 +96,7 @@ structure Config where
   gateway6 : Std.U128
   hop_limit : Std.U8
   mtu : Std.Usize
+  reassembly_timeout_ms : Std.U64
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Config}::clone]:
     Source: 'layers/ip/src/lib.rs'
@@ -135,20 +136,23 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
     then
       if self.hop_limit = other.hop_limit
       then
-        let b ←
-          core.array.equality.PartialEqArray.eq
-            Cidr4.Insts.CoreCmpPartialEqCidr4 self.v4 other.v4
-        if b
+        if self.reassembly_timeout_ms = other.reassembly_timeout_ms
         then
-          if self.v4_len = other.v4_len
+          let b ←
+            core.array.equality.PartialEqArray.eq
+              Cidr4.Insts.CoreCmpPartialEqCidr4 self.v4 other.v4
+          if b
           then
-            let b1 ←
-              core.array.equality.PartialEqArray.eq
-                Cidr6.Insts.CoreCmpPartialEqCidr6 self.v6 other.v6
-            if b1
+            if self.v4_len = other.v4_len
             then
-              if self.v6_len = other.v6_len
-              then ok (self.mtu = other.mtu)
+              let b1 ←
+                core.array.equality.PartialEqArray.eq
+                  Cidr6.Insts.CoreCmpPartialEqCidr6 self.v6 other.v6
+              if b1
+              then
+                if self.v6_len = other.v6_len
+                then ok (self.mtu = other.mtu)
+                else ok false
               else ok false
             else ok false
           else ok false
@@ -194,7 +198,8 @@ def Config.new (mtu : Std.Usize) : Result Config := do
       gateway4 := 0#u32,
       gateway6 := 0#u128,
       hop_limit := 64#u8,
-      mtu
+      mtu,
+      reassembly_timeout_ms := 60000#u64
     }
 
 end fictionet_layer_ip
