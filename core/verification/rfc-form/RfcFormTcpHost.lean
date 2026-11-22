@@ -94,7 +94,7 @@ def Ev.addressed : Ev Message → Bool
 /-- The local port, remote port and local address of the segment the event
 takes or gives: of a segment sent, of one received, and as the header reads
 of octets dropped or reset. -/
-def Ev.ends : Ev Message → Option (UInt16 × UInt16 × Nat)
+def Ev.ends : Ev Message → Option (UInt16 × UInt16 × AddressesRoutes.Address)
   | .entry (.sent x m) => some (x.seg.header.srcPort, x.seg.header.dstPort, m.localAddress)
   | .entry (.received x m) => some (x.seg.header.dstPort, x.seg.header.srcPort, m.localAddress)
   | .dropped _ s _ | .reset _ s _ =>
@@ -192,7 +192,7 @@ inductive HostEv (Message : Type) where
   /-- Octets dropped before any record saw them, for the error they have. -/
   | discarded (t : Nat) (source destination : Address) (s : SegmentIn) (e : DecodeError)
   /-- A passive OPEN that returned an error. -/
-  | refused (t : Nat) (l : Awaits Address) (localAddress : Option Nat) (why : OpenRefusal)
+  | refused (t : Nat) (l : Awaits Address) (localAddress : Option Address) (why : OpenRefusal)
 
 /-- What IP hands the host. -/
 inductive Below (Message : Type) where
@@ -282,7 +282,7 @@ def OpensOk (p : Pair Address) : Option Opens → Option UserCall → Prop
   | none, none => True
   | some (.active port remote), some (.openActive ..) =>
     p.localSocket.port = port ∧ p.remoteSocket = remote
-  | some (.passive l), some (.openPassive la) => la = l.address.map AddressesRoutes.Address.value
+  | some (.passive l), some (.openPassive la) => la = l.address
   | _, _ => False
 
 /-- An event fits the pair `p`: a segment it takes or gives is for the
@@ -291,7 +291,7 @@ connection") and its local address, and what an OPEN names fits. -/
 def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
   (∀ lp rp la, x.ev.ends = some (lp, rp, la) →
     lp = p.localSocket.port ∧ rp = p.remoteSocket.port ∧
-      la = p.localSocket.address.value) ∧
+      la = p.localSocket.address) ∧
   OpensOk p x.opens x.ev.openCall
 
 /-- An event of a connection log for `p`: the pair it names, if any, is
@@ -392,11 +392,14 @@ def awaitsAt (nm : Nat) (pre : List (HostEv Message)) : Option (Awaits Address) 
       | _ => none
     else none).getLast?
 
-/-- The connection log has a passive OPEN. -/
+/-- The connection log's latest OPEN is passive (aligned with
+`TcpProtoSpec.listening`: an active OPEN on a LISTEN record transitions it
+out of listening immediately, RFC 9293 §3.10.1). -/
 def listens (l : List (Ev Message)) : Bool :=
-  (entries l).any fun e => match e with
-    | .user _ (.openPassive _) => true
-    | _ => false
+  lastCall (entries l) (fun c => match c with
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none) == some true
 
 /-- What a record holds after its first `k` own events: a TCB of its pair
 when its connection log has not ended and is past LISTEN (`Phase.start`);
@@ -478,24 +481,51 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
   | .discarded _ src dst s e =>
     ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
       some net ∧ Received net s.bytes (.drop e)
-  | .refused _ l la _ => la = l.address.map AddressesRoutes.Address.value
+  | .refused _ l la _ => la = l.address
 
 /-- The host's log as `rfc/tcp`'s `HostEntry` log: each record's endpoint
-log entries, and the refused passive OPENs. -/
+log entries (carrying the local port when an OPEN names it), and the
+refused passive OPENs. -/
 def hostEntries : List (HostEv Message) → List (HostEntry Message)
   | [] => []
-  | .conn nm x :: rest => (entries [x.ev]).map (HostEntry.conn nm) ++ hostEntries rest
+  | .conn nm x :: rest =>
+    let port : Option UInt16 := match x.opens with
+      | some (.passive l) => some l.port
+      | some (.active p _) => some p
+      | none => none
+    (entries [x.ev]).map (fun e => HostEntry.conn nm e port) ++ hostEntries rest
   | .refused t l _ why :: rest => HostEntry.refused t l.port why :: hostEntries rest
   | _ :: rest => hostEntries rest
 
+/-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
+* MUST-41: a passive OPEN starts a new record with no earlier event.
+* MUST-42: a `.portInUse` refusal at index `i` is justified by some record
+  whose *current* incarnation at `log.take i` is live, bound to `l.port`
+  (either listening on `l.port` or a live TCB on `l.port`), and not in
+  `SYN-SENT` or `SYN-RECEIVED`. -/
+def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
+  (∀ (i : Nat) (nm : Nat) (x : Tagged Message), log[i]? = some (HostEv.conn nm x) →
+    (∃ (t : Nat) (la : Option AddressesRoutes.Address),
+      x.ev = Ev.entry (Entry.user t (UserCall.openPassive la))) →
+    ∀ j < i, ∀ (x' : Tagged Message), log[j]? ≠ some (HostEv.conn nm x')) ∧
+  (∀ (i : Nat) (t : Nat) (l : Lookup.Awaits AddressesRoutes.Address)
+      (la : Option AddressesRoutes.Address),
+    log[i]? = some (HostEv.refused t l la OpenRefusal.portInUse) →
+    let pre := log.take i
+    ∃ nm ∈ names pre, ∃ c evs,
+      current (cs nm) (subLog nm pre).length = some (c, evs) ∧
+      ended (proj (entries evs)) = false ∧
+      phase c.agreed (proj (entries evs)) ≠ .synSent ∧
+      phase c.agreed (proj (entries evs)) ≠ .synReceived ∧
+      ((phase c.agreed (proj (entries evs)) = .start ∧ listens evs = true ∧
+          ∃ aw, awaitsAt nm pre = some aw ∧ aw.port = l.port) ∨
+       (phase c.agreed (proj (entries evs)) ≠ .start ∧ c.pair.localSocket.port = l.port)))
+
 /-- The host rules of the log: every event's after the events before it,
-and `HostOpenOk` of its OPEN log, with each record's agreed values those of
-its first connection log. -/
+and per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`). -/
 def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
-  ∀ agreedOf : Nat → Agreed,
-    (∀ nm ∈ names log, ∀ c rest, cs nm = c :: rest → agreedOf nm = c.agreed) →
-      HostOpenOk agreedOf (hostEntries log)
+  IncHostOpenOk log cs
 
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`. -/
@@ -516,6 +546,22 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   down := HostEv.down
   time := HostEv.time
 
+/- RFC 9293 §3.9.2, verbatim:
+
+  When received options are passed up to TCP from the IP layer, a TCP
+  implementation MUST ignore options that it does not understand (MUST-
+  50).
+-/
+
+/-- MUST-50 safety hyperproperty on whole-host logs: changing, adding, or
+removing IP options TCP does not understand on any received segment leaves
+a host log the implementation can produce. -/
+def HostIpOptionsIgnored (runs : List (HostEv Message) → Prop) : Prop :=
+  ∀ log i nm x rx m opts, runs log →
+    log[i]? = some (.conn nm x) → x.ev = .entry (.received rx m) →
+    opts.filter ipOptionUnderstood = m.ipOptions.filter ipOptionUnderstood →
+    runs (log.set i (.conn nm { x with ev := .entry (.received rx { m with ipOptions := opts }) }))
+
 /-! ## Facts -/
 
 section Facts
@@ -533,8 +579,7 @@ theorem form_finished_allowed {log : List (HostEv Message)}
 /-- The empty log is allowed: a host that has done nothing holds no record. -/
 theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
   ⟨fun _ => [], ⟨fun _ h => by simp [names] at h, ⟨fun _ _ h => by simp at h,
-    fun _ _ => ⟨fun _ _ _ _ h => by simp [hostEntries] at h,
-      fun _ _ _ h => by simp [hostEntries] at h⟩⟩⟩⟩
+    ⟨fun _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩⟩⟩⟩
 
 /-- The empty log is finished. -/
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by

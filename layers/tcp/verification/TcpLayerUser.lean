@@ -157,8 +157,8 @@ theorem open_passive_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
 refusal of SEND, CLOSE, ABORT and a passive OPEN is one the RFC allows,
 given an endpoint log the row reads as (see the module's notes). -/
 theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
-    (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
-    (prior : TcpProtoSpec.RefusedOk net tr)
+    (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
+    (prior : TcpProtoSpec.RefusedOk net a tr)
     (closedR : c.state = conn.State.Closed → ¬ LIVE tr)
     (listenR : c.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
@@ -169,14 +169,14 @@ theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
     (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
       c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
       c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None)
-    (data : TcpProtoSpec.Bytes) (localAddress : Option Nat) :
-    (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (data : TcpProtoSpec.Bytes) (localAddress : Option AddressesRoutes.Address) :
+    (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.send data false true) (RFCERR e)])) ∧
-    (∀ e, user.Conn.close_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.close_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.close (RFCERR e)])) ∧
-    (∀ e, user.Conn.abort_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.abort_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.abort (RFCERR e)])) ∧
-    (∀ e, user.Conn.open_passive_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.open_passive_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress) (RFCERR e)])) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro e h
@@ -289,9 +289,10 @@ a multicast or limited broadcast address (`Network.remoteGroup`); and it
 is refused so wherever the remote is one ("MUST reject"). The log's
 network is the OPEN's addresses. -/
 theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
-    (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (localAddress : Option Nat)
+    (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
+    (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)
-    (prior : TcpProtoSpec.RefusedOk net tr)
+    (prior : TcpProtoSpec.RefusedOk net a tr)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
       LIVE tr ∧ TcpProtoSpec.listening tr = false)
     (port : ends.remote_port ≠ 0#u16)
@@ -301,7 +302,7 @@ theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Netwo
     (addresses : net = match ends.network with
       | .V4 s d => TcpProtoSpec.Network.ipv4 s.bv d.bv
       | .V6 s d => TcpProtoSpec.Network.ipv6 s.bv d.bv) :
-    (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
         (RFCERR e)])) ∧
     ((c.state = conn.State.Closed ∨ c.state = conn.State.Listen) → net.remoteGroup = true →
@@ -319,7 +320,7 @@ theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Netwo
     have hcases := open_active_refusals c ends e _ hu hg port h
     rcases hcases with ⟨rfl, h1, h2⟩ | ⟨rfl, hrg⟩
     · exact heldR h1 h2
-    · exact Or.inr hrg
+    · exact Or.inr (by simp [TcpProtoSpec.Network.remoteInvalid, hrg])
   · intro hs hgrp
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs

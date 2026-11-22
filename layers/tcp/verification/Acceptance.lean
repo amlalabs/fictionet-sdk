@@ -73,8 +73,14 @@ class) from 0.0.0.1, port 80. -/
 def groupEnds : conn.Ends :=
   { network := .V4 1#u32 3758096385#u32, local_port := 1#u16, remote_port := 80#u16 }
 
-theorem no_refusals (net : TcpProtoSpec.Network) :
-    TcpProtoSpec.RefusedOk (Message := Unit) net [] := by
+def testAgreed : TcpProtoSpec.Agreed where
+  sendMss := 536
+  rcvShift := 0
+  sndShift := 0
+  tsOk := false
+
+theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
+    TcpProtoSpec.RefusedOk (Message := Unit) net a [] := by
   intro pe h; simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux] at h
 
 #rfc_acceptance TcpLayerUser.calls_sockets
@@ -87,29 +93,29 @@ theorem no_refusals (net : TcpProtoSpec.Network) :
   (pin := 632710891318009993)
 
 #rfc_acceptance TcpLayerUser.calls_rfc
-  (witness := ⟨Unit, Unit, closedRow, .ipv4 0 0, [], 0, no_refusals _, by simp,
+  (witness := ⟨Unit, Unit, closedRow, .ipv4 0 0, testAgreed, [], 0, no_refusals _ _, by simp,
     by simp [closedRow], by simp [closedRow], by simp [closedRow], by simp [closedRow],
     by simp [closedRow], [], none, trivial⟩)
   (mutant user.Conn.send_refusal := fun _ => ok (some .ConnectionClosing))
   (refutes := fun claim => by
-    have h := (claim closedRow (.ipv4 0 0) ([] : List (TcpProtoSpec.Entry Unit)) 0 (no_refusals _)
-      (by simp) (by simp [closedRow]) (by simp [closedRow]) (by simp [closedRow])
+    have h := (claim closedRow (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0
+      (no_refusals _ _) (by simp) (by simp [closedRow]) (by simp [closedRow]) (by simp [closedRow])
       (by simp [closedRow]) (by simp [closedRow]) [] none).1 .ConnectionClosing rfl
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 1011180415072348667)
+  (pin := 4727175382304224749)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
-  (witness := ⟨Unit, Unit, closedRow, .ipv4 1 3758096385, [], 0, none, groupEnds, no_refusals _,
-    by simp [closedRow], by simp [groupEnds], by simp [groupEnds], rfl, trivial⟩)
+  (witness := ⟨Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
+    no_refusals _ _, by simp [closedRow], by simp [groupEnds], by simp [groupEnds], rfl, trivial⟩)
   (mutant user.Conn.open_active_refusal := fun _ _ => ok none)
   (refutes := fun claim => by
-    have h := (claim closedRow (.ipv4 1 3758096385) ([] : List (TcpProtoSpec.Entry Unit)) 0 none
-      groupEnds (no_refusals _) (by simp [closedRow]) (by simp [groupEnds]) (by simp [groupEnds])
-      rfl).2 (Or.inl rfl) (by decide)
+    have h := (claim closedRow (.ipv4 1 3758096385) testAgreed ([] : List (TcpProtoSpec.Entry Unit))
+      0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
+      (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 2033298291691397000)
+  (pin := 15097275111942764795)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, heldRow, [], 0, [], by
@@ -124,7 +130,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 13103234640574530697)
+  (pin := 6949728748011117518)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -309,7 +315,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 3115641310646281979)
+  (pin := 2697437830616296316)
 
 /-! ## The segment out -/
 
@@ -616,7 +622,7 @@ def toGroup : fictionet_proto_tcp.segment.Network := .V4 1#u32 3758096385#u32
       TcpProtoSpec.Network.localGroup] at h
     revert h
     decide)
-  (pin := 4781225671976944514)
+  (pin := 18052496444853195240)
 
 /-! ## ICMP errors (`TcpLayerIcmp`) -/
 
@@ -796,7 +802,7 @@ theorem listen_ack_reply :
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 14935391085847496751)
+  (pin := 12816494831594837429)
 
 #rfc_acceptance TcpLayerDispatch.closed_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
@@ -811,7 +817,7 @@ theorem listen_ack_reply :
     have hcl := hnone rfl
     simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
     exact absurd hcl (by decide))
-  (pin := 3423144096204289498)
+  (pin := 17930238723936983984)
 
 #rfc_acceptance TcpLayerDispatch.listen_rfc
   (witness := ⟨Slice U8, asRef, asMut, listenRow, dummyDecoded, ackSegR, row.ends, 0#u64,
@@ -856,12 +862,6 @@ def synSentRow : conn.Conn (Slice U8) :=
       { row.send with
         iss := 4294967296#u64, una := 4294967296#u64,
         «next» := 4294967297#u64, «max» := 4294967297#u64 } }
-
-def testAgreed : TcpProtoSpec.Agreed where
-  sendMss := 536
-  rcvShift := 0
-  sndShift := 0
-  tsOk := false
 
 def testLocalCfg : TcpProtoSpec.LocalConfig where
   mmsR := 1460
@@ -937,7 +937,7 @@ theorem syn_sent_bad_ack :
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
     exact absurd (hrst hact).1 (by simp))
-  (pin := 5870069500950408984)
+  (pin := 4460046497979892971)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -977,7 +977,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have h := claim 1460#u64 0#u64 rfl
     revert h
     decide)
-  (pin := 3269002867043456279)
+  (pin := 17754406049883105124)
 
 #rfc_acceptance TcpLayerCongestion.loss_threshold_rfc
   (witness := ⟨10000#u64, 1460#u64, 5000#u64, lt_10000, trivial⟩)
@@ -997,7 +997,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 1622449436584672495)
+  (pin := 13904466921622695269)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -1039,42 +1039,42 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
 #rfc_acceptance TcpLayerCalls.call_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
     testHost, testHost, 0#u64, missingName, .Close, .Gone .ConnectionDoesNotExist,
-    .ipv4 0 0, [], 0, [], none, fun _ => testHost.rows, missing_row_mut, call_missing, trivial⟩)
+    .ipv4 0 0, testAgreed, [], 0, [], none, fun _ => testHost.rows, missing_row_mut, call_missing, trivial⟩)
   (mutant Tcp.call := fun _ s _ _ _ => ok (.Taken, s))
   (refutes := fun claim => by
     have h := (claim (mem := testMem) testHost testHost 0#u64 missingName .Close .Taken
-      (.ipv4 0 0) ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
+      (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
       missing_row_mut rfl).1 rfl
     exact absurd h (by simp))
-  (pin := 16463843779581427759)
+  (pin := 15678224311731649440)
 
 #rfc_acceptance TcpLayerCalls.connect_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
     testHost, testHost, 1#usize, groupEnds, 0#u64, .Err .InsufficientResources,
-    .ipv4 1 3758096385, [], 0, none, none, fun _ => testHost.rows,
-    missing_row_mut, connect_missing, no_refusals _, trivial⟩)
+    .ipv4 1 3758096385, testAgreed, [], 0, none, none, fun _ => testHost.rows,
+    missing_row_mut, connect_missing, no_refusals _ _, trivial⟩)
   (mutant Tcp.connect := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
   (refutes := fun claim => by
     have h := (claim (mem := testMem) testHost testHost 1#usize groupEnds 0#u64
-      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 1 3758096385)
+      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 1 3758096385) testAgreed
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
-      missing_row_mut rfl (no_refusals _)).1 rfl
+      missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 2759847478297060008)
+  (pin := 6594146510817638933)
 
 #rfc_acceptance TcpLayerCalls.listen_call_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
     testHost, testHost, 1#usize, 80#u16, .Any, .Err .InsufficientResources,
-    .ipv4 0 0, [], 0, none, none, fun _ => testHost.rows,
-    missing_row_mut, listen_missing, no_refusals _, trivial⟩)
+    .ipv4 0 0, testAgreed, [], 0, none, none, fun _ => testHost.rows,
+    missing_row_mut, listen_missing, no_refusals _ _, trivial⟩)
   (mutant Tcp.listen := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
   (refutes := fun claim => by
     have h := (claim (mem := testMem) testHost testHost 1#usize 80#u16 .Any
-      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 0 0)
+      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 0 0) testAgreed
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
-      missing_row_mut rfl (no_refusals _)).1 rfl
+      missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 14551695300485177966)
+  (pin := 3238359469701162366)
 
 #rfc_acceptance TcpLayerCalls.take_dispatch_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
@@ -1088,7 +1088,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       (fun _ _ => by simp [testMem, sliceRows, testHost, sl1]) plain_syns_of rfl).1
       (by simp [testHost, lawfulOwed, sl1])
     exact absurd h.1 (by simp))
-  (pin := 9547175053687898289)
+  (pin := 11670566666178682347)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
@@ -1120,6 +1120,6 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 12359919992349437530)
+  (pin := 269161185101052944)
 
 end TcpLayerAcceptance

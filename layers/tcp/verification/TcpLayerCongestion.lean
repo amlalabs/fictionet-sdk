@@ -82,7 +82,7 @@ theorem initial_window_rfc (mss iw : U64)
     (h : congestion.initial_window mss = ok iw) :
     iw.val = TcpProtoSpec.initialWindow mss.val := by
   unfold congestion.initial_window at h
-  unfold TcpProtoSpec.initialWindow
+  unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
   split at h
   · rename_i h1
     have h1' : mss.val > 2190 := h1
@@ -125,6 +125,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (tr : List (TcpProtoSpec.Entry Message)) (x : TcpProtoSpec.Rx) (m : TcpProtoSpec.RecvMore),
       tr.getLast? = some (.received x m) →
       TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = true →
+      (TcpProtoSpec.lossEpisode a tr.dropLast).1 = none →
       TcpProtoSpec.inRecovery a tr.dropLast =
         (match c.recovery with | .Fast => true | _ => false) →
       congestion.new_ack c bytes una next = ok c' →
@@ -156,28 +157,24 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       c'.cwnd.val ≤ c.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- new_ack
-    intro bytes una next c' tr x m hlast hacks hrec h
+    intro bytes una next c' tr x m hlast hacks hloss hrec h
     unfold congestion.new_ack at h
     unfold TcpProtoSpec.CongestionStepOk
-    simp only [hlast, hacks, ↓reduceIte, hrec]
+    simp only [hlast, hacks, hloss, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hrec]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr, bind_ok, ↓reduceIte] at h
       have e := ok_inj h
       subst e
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-      split
-      · trivial
-      · simp
+      simp
     | None | Timeout =>
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       split at h
       · have e := ok_inj h
         subst e
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        split
-        · trivial
-        · simp
+        simp
       · split at h
         · obtain ⟨i, hi, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -186,18 +183,14 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hmin := min64_val hi
           have hadd := add_ok_val hi1
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-          split
-          · trivial
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            show i1.val ≤ c.cwnd.val + c.mss.val
-            omega
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          show i1.val ≤ c.cwnd.val + c.mss.val
+          omega
         · split at h
           · have e := ok_inj h
             subst e
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-            split
-            · trivial
-            · simp
+            simp
           · obtain ⟨quot, _, h⟩ := bind_ok_inv h
             obtain ⟨i, _, h⟩ := bind_ok_inv h
             obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -207,11 +200,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have hmin := min64_val hi1
             have hadd := add_ok_val hi2
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-            split
-            · trivial
-            · simp only [Bool.false_eq_true, ↓reduceIte]
-              show i2.val ≤ c.cwnd.val + c.mss.val
-              omega
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            show i2.val ≤ c.cwnd.val + c.mss.val
+            omega
   · -- duplicate_ack
     intro flight c' res tr x m hlast hacks hdup hrec hcnt hfl h
     unfold congestion.duplicate_ack at h

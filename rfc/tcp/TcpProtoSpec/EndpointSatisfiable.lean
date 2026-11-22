@@ -125,7 +125,7 @@ the local address IP selected, the RTT measurements, the congestion state
 and the report of the normal close between its segments. -/
 def wit : List (Entry Unit) :=
   [.user 0 (.openActive none false none),
-   .sourceSelected 0 0x0a000001,
+   .sourceSelected 0 (.v4 0x0a000001#32),
    .sent openSyn sendMore,
    .received peerSynAck recvMore,
    .rtt 10 9,
@@ -152,7 +152,7 @@ theorem wit_length : wit.length = 21 := rfl
 
 theorem wit_prefixes : prefixes wit =
     [([], ((.user 0 (.openActive none false none)) : Entry Unit)),
-     (wit.take 1, ((.sourceSelected 0 0x0a000001) : Entry Unit)),
+     (wit.take 1, ((.sourceSelected 0 (.v4 0x0a000001#32)) : Entry Unit)),
      (wit.take 2, ((.sent openSyn sendMore) : Entry Unit)),
      (wit.take 3, ((.received peerSynAck recvMore) : Entry Unit)),
      (wit.take 4, ((.rtt 10 9) : Entry Unit)),
@@ -174,7 +174,7 @@ theorem wit_prefixes : prefixes wit =
      (wit.take 20, ((.report twEnd .closedNormally) : Entry Unit))] := rfl
 
 theorem w0 : wit[0]? = some ((.user 0 (.openActive none false none)) : Entry Unit) := rfl
-theorem w1 : wit[1]? = some ((.sourceSelected 0 0x0a000001) : Entry Unit) := rfl
+theorem w1 : wit[1]? = some ((.sourceSelected 0 (.v4 0x0a000001#32)) : Entry Unit) := rfl
 theorem w2 : wit[2]? = some ((.sent openSyn sendMore) : Entry Unit) := rfl
 theorem w3 : wit[3]? = some ((.received peerSynAck recvMore) : Entry Unit) := rfl
 theorem w4 : wit[4]? = some ((.rtt 10 9) : Entry Unit) := rfl
@@ -223,7 +223,11 @@ macro "wit_prefix_rule" : tactic => `(tactic| (
 
 theorem ecfg_valid : ecfg.Valid := by
   unfold EndpointConfig.Valid
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
+    by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
+    by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
+    by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
+    ?_, ?_, ?_, ?_, ?_, by unfold ecfg; decide +kernel⟩
   · intro cap h
     simp [ecfg] at h
   · intro r2 h
@@ -234,8 +238,11 @@ theorem ecfg_valid : ecfg.Valid := by
     simp only [ecfg, Option.some.injEq] at h
     subst h
     trivial
-  · unfold ecfg
-    decide +kernel
+  · intro ms h
+    simp only [ecfg, Option.some.injEq, Threshold.elapsed.injEq] at h
+    omega
+  · intro n h
+    simp [ecfg] at h
 
 theorem wit_shape : ShapeOk wit := by
   intro e he
@@ -333,7 +340,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
     wit_at j hz'
     all_goals
       obtain ⟨rfl, rfl⟩ := hz'
-      exact forall_occupies _ _ (by decide +kernel)
+      exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
   · obtain ⟨rfl, rfl⟩ := h
     refine ⟨finAcked, recvMore, by decide, rfl, by decide +kernel, 14, ourFin, sendMore, by decide, rfl,
       by decide +kernel, ⟨1006, by decide +kernel⟩, rfl, .inl ?_⟩
@@ -345,7 +352,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
     wit_at j hz'
     all_goals
       obtain ⟨rfl, rfl⟩ := hz'
-      exact forall_occupies _ _ (by decide +kernel)
+      exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
 
 /-- Every segment sent once and acknowledged is measured: the SYN at 4,
 "hello" at 9, the FIN at 16. -/
@@ -392,16 +399,21 @@ theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
 
 theorem wit_congestion : CongestionRecordsOk exNet agreed wit := by
   unfold CongestionRecordsOk CongestionStepOk
-  wit_prefix_rule
+  refine ⟨?_, fun i t h => by wit_at i h, ?_⟩
+  · wit_prefix_rule
+  · intro i x m h _ hrec
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hrec (by decide +kernel)
 
 /-- The sums of `CaPerRttOk` are all zero: the one congestion record comes
 before any acknowledgment it could follow. -/
 theorem wit_caPerRtt : CaPerRttOk agreed wit := by
-  intro i j s n x m hij hs hx _ _ smss _
+  intro i j s n x m hij hs hx _ _
   wit_at i hs <;> wit_at j hx
   all_goals obtain ⟨rfl, rfl⟩ := hs
   all_goals obtain ⟨rfl, rfl⟩ := hx
-  all_goals exact Nat.le_trans (Nat.le_of_eq (by decide +kernel)) (Nat.zero_le smss)
+  all_goals exact Nat.le_trans (Nat.le_of_eq (by decide +kernel)) (Nat.zero_le _)
 
 theorem wit_cwndBound : CwndBoundOk agreed wit := by
   unfold CwndBoundOk
@@ -413,11 +425,34 @@ theorem wit_eceTimer : EceTimerOk ecfg.rto agreed wit := by
   all_goals obtain ⟨rfl, rfl⟩ := h
   all_goals exact absurd hece (by decide +kernel)
 
+theorem wit_cwndReduced : CwndReducedOk agreed wit := by
+  refine ⟨?_, fun i t h => by wit_at i h⟩
+  intro i t c pc h hpc
+  wit_at i h
+  obtain ⟨rfl, rfl⟩ := h
+  exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
+
 theorem wit_urgentReport : UrgentReportOk agreed wit := by
-  intro i x m h _ _ u hu
+  intro i x m h _ _ _ _ _ ps _ _ u hu
   wit_at i h
   all_goals obtain ⟨rfl, rfl⟩ := h
   all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+
+theorem wit_sendUrgent : SendUrgentOk agreed wit := by
+  unfold SendUrgentOk
+  rw [wit_prefixes]
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  and_intros
+  all_goals (try dsimp only)
+  all_goals (intro _ _ iss _; rfl)
+
+theorem wit_windowUpdateBacked : WindowUpdateBackedOk agreed wit := by
+  intro i x m h _ hba _ h0
+  wit_at i h
+  all_goals obtain ⟨rfl, rfl⟩ := h
+  all_goals first
+    | exact absurd hba (by decide +kernel)
+    | exact absurd h0 (by decide +kernel)
 
 theorem wit_open : OpenOk exNet wit := by
   refine ⟨?_, fun i t c e h => by wit_at i h⟩
@@ -435,7 +470,7 @@ theorem wit_open : OpenOk exNet wit := by
     all_goals obtain ⟨rfl, rfl⟩ := hx
     all_goals first
       | exact absurd hsyn (by decide +kernel)
-      | exact ⟨1, 0, 0x0a000001, by decide, by decide, rfl, fun n hn => by
+      | exact ⟨1, 0, .v4 0x0a000001#32, by decide, by decide, rfl, fun n hn => by
           rw [w2] at hn
           cases hn
           rfl⟩
@@ -448,8 +483,7 @@ theorem wit_push : PushOk ecfg agreed wit := by
   wit_prefix_rule
 
 theorem wit_icmp : IcmpOk ecfg agreed wit := by
-  intro i t e h
-  wit_at i h
+  refine ⟨fun i t c h => by wit_at i h, fun i t e h => by wit_at i h⟩
 
 theorem wit_ipFields : IpFieldsOk ecfg wit := by
   unfold IpFieldsOk
@@ -521,7 +555,7 @@ theorem wit_abortClose : AbortCloseOk exNet agreed wit := by
   intro i t h
   wit_at i h
 
-theorem wit_refused : RefusedOk exNet wit := by
+theorem wit_refused : RefusedOk exNet agreed wit := by
   unfold RefusedOk
   wit_prefix_rule
 
@@ -540,18 +574,37 @@ theorem wit_valid :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg agreed wit :=
   ⟨wit_shape, wit_times, ecfg_valid, proj_wit ▸ conn_valid, wit_rttClear, wit_retransmitTiming,
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
-   wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_closeReport, wit_urgentReport,
-   wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
-   wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose,
+   wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_cwndReduced, wit_closeReport,
+   wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_open, wit_push, wit_icmp,
+   wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute, wit_sendData,
+   wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose,
    wit_refused, wit_closeCall⟩
+
+theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
+  refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h⟩
+  · intro i x m h ha
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd ha (by decide +kernel)
+  · intro i t c h _
+    wit_at i h
+    obtain ⟨rfl, rfl⟩ := h
+    decide
+  · intro i x m h _ _ _ _ ps _ _ u hu
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+  · intro i t h _ _ hph
+    wit_at i h
+    all_goals exact absurd hph (by decide +kernel)
 
 /-- **Satisfiable, finished.** The connection is complete with nothing left
 to do: its protocol log is finished, and the application's CLOSE was
 carried out by the FIN. -/
 theorem wit_finished :
     EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed wit :=
-  ⟨wit_valid, proj_wit ▸ conn_finished, fun _ => .inl (by decide +kernel), fun h => absurd h (by decide),
-   fun i t y h => by wit_at i h, fun i t l r h _ _ => by
+  ⟨wit_valid, proj_wit ▸ conn_finished, wit_noPending, fun _ => .inl (by decide +kernel),
+   fun h => absurd h (by decide), fun i t y h => by wit_at i h, fun i t l r h _ _ => by
      wit_at i h
      all_goals exact .inl ⟨2, openSyn, sendMore, by decide, w2, by decide +kernel⟩⟩
 
@@ -576,7 +629,7 @@ theorem close_silent_not_finished :
     ¬EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed
       (wit.take 14) := by
   intro h
-  have := h.2.2.1 (by decide +kernel)
+  have := h.2.2.2.1 (by decide +kernel)
   revert this
   decide +kernel
 
@@ -591,7 +644,7 @@ theorem abort_silent_not_finished :
     ¬EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed
       aborted := by
   intro h
-  have := h.2.2.2.1 (by decide +kernel)
+  have := h.2.2.2.2.1 (by decide +kernel)
   revert this
   decide +kernel
 
@@ -613,11 +666,11 @@ nothing has no SYN and has not ended, so its log is not finished. -/
 theorem open_silent_not_finished :
     ¬EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed (wit.take 2) := by
   intro h
-  rcases h.2.2.2.2.2 0 0 none none rfl (by decide) (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hend
+  rcases h.2.2.2.2.2.2 0 0 none none rfl (by decide) (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hend
   · have hlen := (List.getElem?_eq_some_iff.1 hx).1
     simp only [List.length_take, wit_length] at hlen
     obtain rfl : j = 1 := by omega
-    have h1 : (wit.take 2)[1]? = some (.sourceSelected 0 0x0a000001) := rfl
+    have h1 : (wit.take 2)[1]? = some (.sourceSelected 0 (.v4 0x0a000001#32)) := rfl
     rw [h1] at hx
     cases hx
   · exact absurd hend (by decide +kernel)
@@ -677,7 +730,7 @@ finished: SND.UNA (1001) is still outstanding and the connection is open. -/
 theorem timeout_silent_not_finished :
     ¬EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed expired := by
   intro h
-  rcases h.2.2.2.2.1 8 2000 1001 rfl (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hout | hend
+  rcases h.2.2.2.2.2.1 8 2000 1001 rfl (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hout | hend
   · have hlen : j < expired.length := (List.getElem?_eq_some_iff.1 hx).1
     have : expired.length = 9 := rfl
     omega

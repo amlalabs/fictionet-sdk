@@ -137,7 +137,8 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (s s' : Tcp M Bf Rw Ow) (now : U64) (nm : Name)
     (call : fictionet_interface_streams.Call Unit)
     (ans : fictionet_interface_streams.Called (fictionet_interface_streams.Call Unit) user.CallError)
-    (net : TcpProtoSpec.Network) (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
+    (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
+    (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
     (data : TcpProtoSpec.Bytes)
     (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows nm.row = ok (o, back))
@@ -145,7 +146,7 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (o = none → ans = .Gone .ConnectionDoesNotExist) ∧
     (∀ r, o = some r → r.generation ≠ nm.generation → ans = .Gone .ConnectionDoesNotExist) ∧
     (∀ r, o = some r → r.generation = nm.generation →
-      TcpProtoSpec.RefusedOk net tr →
+      TcpProtoSpec.RefusedOk net a tr →
       (r.state = .Closed → ¬ (LIVE tr)) →
       (r.state = .Listen → TcpProtoSpec.listening tr = true) →
       (r.state ≠ .Closed → r.state ≠ .Listen → LIVE tr ∧ TcpProtoSpec.listening tr = false) →
@@ -157,18 +158,18 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
       (match (generalizing := false) call with
        | .Send _ _ =>
            (∀ e, ans = .Refused e →
-             TcpProtoSpec.RefusedOk net
+             TcpProtoSpec.RefusedOk net a
                (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.send data false true) (RFCERR e)])) ∧
            (ans = .Taken → TcpProtoSpec.SendAfterCloseOk tr →
              TcpProtoSpec.SendAfterCloseOk
                (tr ++ [TcpProtoSpec.Entry.user t (TcpProtoSpec.UserCall.send data false true)]))
        | .Close =>
            ∀ e, ans = .Refused e →
-             TcpProtoSpec.RefusedOk net
+             TcpProtoSpec.RefusedOk net a
                (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.close (RFCERR e)])
        | .Abort =>
            ∀ e, ans = .Refused e →
-             TcpProtoSpec.RefusedOk net
+             TcpProtoSpec.RefusedOk net a
                (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.abort (RFCERR e)])
        | .Receive _ => True)) := by
   unfold Tcp.call at hcall
@@ -191,7 +192,7 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     simp only [hb, Bool.false_eq_true, ↓reduceIte] at hcall
     obtain ⟨i, _, hcall⟩ := bind_ok_inv hcall
     obtain ⟨⟨row1, done1⟩, hstep, hcall⟩ := bind_ok_inv hcall
-    have hcalls := TcpLayerUser.calls_rfc r net tr t prior closedR listenR heldR finR finHeld afterFin data none
+    have hcalls := TcpLayerUser.calls_rfc r net a tr t prior closedR listenR heldR finR finHeld afterFin data none
     cases call with
     | Send count urg =>
       simp only [lift, bind_ok] at hstep
@@ -337,16 +338,17 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
 theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (s s' : Tcp M Bf Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64)
     (res : core.result.Result Name user.CallError)
-    (net : TcpProtoSpec.Network) (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
-    (localAddress : Option Nat)
+    (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
+    (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
+    (localAddress : Option AddressesRoutes.Address)
     (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at' = ok (o, back))
     (hconn : Tcp.connect mem s at' ends now = ok (res, s'))
-    (prior : TcpProtoSpec.RefusedOk net tr) :
+    (prior : TcpProtoSpec.RefusedOk net a tr) :
     (o = none →
       res = .Err .InsufficientResources ∧
       (¬ (LIVE tr) →
-        TcpProtoSpec.RefusedOk net
+        TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
@@ -355,7 +357,7 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
       (match ends.network with | .V4 _ d => d ≠ 0#u32 | .V6 _ d => d ≠ 0#u128) →
       net = net⟦ends.network⟧ →
       (∀ e, res = .Err e →
-        TcpProtoSpec.RefusedOk net
+        TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
             (RFCERR e)])) ∧
       ((r.state = .Closed ∨ r.state = .Listen) → net.remoteGroup = true →
@@ -372,7 +374,7 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
   · intro r ho heldR hport hrem haddr
     rw [ho] at hconn
     obtain ⟨⟨r1, row1⟩, hoa, hconn⟩ := bind_ok_inv hconn
-    have hoa_rfc := TcpLayerUser.open_active_rfc r net tr t localAddress ends prior heldR hport hrem haddr
+    have hoa_rfc := TcpLayerUser.open_active_rfc r net a tr t localAddress ends prior heldR hport hrem haddr
     unfold user.Conn.open_active at hoa
     have href_eq : user.Conn.open_active_refusal { r with owes := true } ends =
         user.Conn.open_active_refusal r ends := by
@@ -418,16 +420,17 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
 theorem listen_call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (s s' : Tcp M Bf Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound)
     (res : core.result.Result Name user.CallError)
-    (net : TcpProtoSpec.Network) (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
-    (localAddress : Option Nat)
+    (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
+    (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
+    (localAddress : Option AddressesRoutes.Address)
     (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at' = ok (o, back))
     (hlis : Tcp.listen mem s at' port bound = ok (res, s'))
-    (prior : TcpProtoSpec.RefusedOk net tr) :
+    (prior : TcpProtoSpec.RefusedOk net a tr) :
     (o = none →
       res = .Err .InsufficientResources ∧
       (¬ (LIVE tr) →
-        TcpProtoSpec.RefusedOk net
+        TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
@@ -439,7 +442,7 @@ theorem listen_call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
       (r.state = .FinWait1 ∨ r.state = .FinWait2 ∨ r.state = .Closing ∨
         r.state = .LastAck ∨ r.state = .TimeWait → r.send.fin ≠ .None) →
       ∀ e, res = .Err e →
-        TcpProtoSpec.RefusedOk net
+        TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress)
             (RFCERR e)])) := by
   unfold Tcp.listen at hlis
@@ -455,7 +458,7 @@ theorem listen_call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
   · intro r ho closedR listenR heldR finR finHeld afterFin e hres
     rw [ho] at hlis
     obtain ⟨⟨r1, row1⟩, hop, hlis⟩ := bind_ok_inv hlis
-    have hcalls := TcpLayerUser.calls_rfc r net tr t prior closedR listenR heldR finR finHeld afterFin [] localAddress
+    have hcalls := TcpLayerUser.calls_rfc r net a tr t prior closedR listenR heldR finR finHeld afterFin [] localAddress
     unfold user.Conn.open_passive at hop
     obtain ⟨opt, hopt, hop⟩ := bind_ok_inv hop
     cases hr1 : r1 with

@@ -75,13 +75,24 @@ def agreed : Agreed := { sendMss := 1460, rcvShift := 0, sndShift := 0, tsOk := 
 /-- `AckCountOk` needs checking only up to the log's length: past it,
 `tr.take n` is the whole log. -/
 theorem ackCountOk_of_bounded (a : Agreed) (tr : List Event)
-    (h : ∀ n ≤ tr.length, acksSpent a (tr.take n) ≤ (rxs (tr.take n)).length) : AckCountOk a tr := by
-  intro n
-  by_cases hn : n ≤ tr.length
-  · exact h n hn
-  · have := h tr.length (Nat.le_refl _)
-    rw [List.take_of_length_le (by omega)]
-    rwa [List.take_length] at this
+    (h : (∀ n ≤ tr.length, acksSpent a (tr.take n) ≤ (rxs (tr.take n)).length) ∧
+      (withPrefix tr).all (fun pe => match pe.2 with
+        | .sent t => !(bareAck a pe.1 t.seg && !windowUpdate a pe.1 t.seg) || decide (0 < (ackAllowance a pe.1).1)
+        | _ => true) = true) : AckCountOk a tr := by
+  refine ⟨fun n => ?_, fun pe hpe => ?_⟩
+  · by_cases hn : n ≤ tr.length
+    · exact h.1 n hn
+    · have := h.1 tr.length (Nat.le_refl _)
+      rw [List.take_of_length_le (by omega)]
+      rwa [List.take_length] at this
+  · have hall := List.all_eq_true.mp h.2 pe hpe
+    cases he : pe.2 with
+    | sent t =>
+      rw [he] at hall
+      intro hb hw
+      simp [hb, hw] at hall
+      exact hall
+    | _ => trivial
 
 /-- MUST-40 holds when every arrival that must be acknowledged is
 acknowledged by a send within 500 ms, and nothing between the arrival and
