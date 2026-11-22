@@ -1,6 +1,8 @@
 import RfcAcceptance
 import ModbusRfc
 import ModbusRfcCheck
+import ModbusRequest
+import ModbusCoilsEmit
 
 /-! # RFC acceptance: the Modbus codec
 
@@ -327,6 +329,38 @@ Not covered, with the reason:
   client chooses for its target ([TCP] 4.4.1.2, used by `ClientSend`); the
   ADU encoder and the frame reader carry the byte they are given unchanged
   (`encode_adu_rfc`, `frame_rfc`), and choosing it is the client's. -/
+#rfc_acceptance ModbusRequest.read_pdu_function_code_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant modbus.read_pdu := fun _ => ok (.Err .Empty))
+  (refutes := by
+    intro h
+    have := (h (sl [0#u8])).2 0#u8 [] (by simp) (by simp) (by simp [Modbus.RequestFunctionCode])
+    simp at this)
+  (pin := 1347509366223699893)
+
+#rfc_acceptance ModbusRequest.read_pdu_user_defined_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant modbus.read_pdu := fun _ => ok (.Err .Empty))
+  (refutes := by
+    intro h
+    obtain ⟨span, hs, -⟩ := (h (sl [65#u8])).1 65#u8 [] (by simp) (by simp)
+      (by simp [Modbus.UserDefinedCode])
+    simp at hs)
+  (pin := 10828107054115202858)
+
+#rfc_acceptance ModbusCoilsEmit.encode_write_coils_rfc
+  (witness := ⟨0#u16, 0#u16, sl [], trivial⟩)
+  (mutant modbus.encode_write_coils := fun _ _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hm⟩ := h 0#u16 1#u16 (sl [1#u8])
+    rw [Result.ok.injEq] at ho
+    subst ho
+    apply hm
+    simp [Modbus.Request.Valid, Modbus.Request.FieldsValid, Modbus.Request.staticAddressOk,
+      Modbus.unpackBits, Modbus.bitsOfByte, Modbus.ceil8])
+  (pin := 4647248636888188946)
+
 #rfc_coverage (spec := ModbusProtoSpec)
   Modbus.decodeFrame => ModbusRfc.frame_rfc
   Modbus.encodeAdu => ModbusRfc.encode_adu_rfc
@@ -342,9 +376,9 @@ Not covered, with the reason:
   Modbus.readStream => ModbusRfc.frame_stream_rfc
   Modbus.Request.Valid => ModbusRfc.encode_read_valid_rfc
   Modbus.Request.FieldsValid => ModbusRfc.encode_read_valid_rfc
-  Modbus.RequestFunctionCode => not covered
-  Modbus.RequestPaddingZero => not covered
-  Modbus.UserDefinedCode => not covered
+  Modbus.RequestFunctionCode => ModbusRequest.read_pdu_function_code_rfc
+  Modbus.RequestPaddingZero => ModbusCoilsEmit.encode_write_coils_rfc
+  Modbus.UserDefinedCode => ModbusRequest.read_pdu_user_defined_rfc
   Modbus.UnitIdOk => not covered
   Modbus.DirectUnitId => not covered
   Modbus.SerialSlaveAddress => not covered
