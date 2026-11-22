@@ -23,3 +23,6 @@ package layerTcp where
 -- RFC 9293 section 3.10.7.4, RFC 7323 section 5.3, RFC 5961: an arriving
 -- segment in the synchronized states and SYN-RECEIVED against rfc/tcp.
 @[default_target] lean_lib TcpLayerArrive
+
+-- RFC 9293 sections 3.1 and 3.8.6.2.1: the segment a pull writes against rfc/tcp.
+@[default_target] lean_lib TcpLayerSegmentOut
