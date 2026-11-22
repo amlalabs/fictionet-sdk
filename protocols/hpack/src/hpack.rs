@@ -166,17 +166,37 @@ impl Literal {
     ///
     /// # Errors
     ///
-    /// Returns an error if the span is outside the input or its length does not fit the wire format.
+    /// Returns an error if the span is outside the input or its length does not fit the wire format,
+    /// and [`Error::Huffman`] if the literal is marked Huffman coded and the span is not a Huffman
+    /// code (RFC 7541 Section 5.2: with H set, the data is the Huffman encoding of the string).
     pub fn emitter<'a>(&self, input: &'a [u8]) -> Result<PutText<'a>, Error> {
         let bytes = self.value.of(input).ok_or(Error::Text)?;
         if bytes.len() as u128 > u128::from(u64::MAX) {
             return Err(Error::TooLong);
         }
+        check_coding(self.huffman, bytes)?;
         let length = bytes.len() as u64;
         Ok(Seq::new(
             PutInteger::new(7, if self.huffman { 128 } else { 0 }, length)?,
             huffman::Body::Plain(PutBytes::new(bytes)),
         ))
+    }
+}
+
+/// Refuses a span marked Huffman coded that is not a Huffman code: one holding EOS, or ending in
+/// padding longer than seven bits or of bits that are not ones (RFC 7541 Section 5.2). A Rust slice
+/// holds at most `isize::MAX` octets, so the length check never refuses one; it keeps
+/// `huffman::decoded_len`'s count of decoded symbols within `usize`.
+fn check_coding(coded: bool, bytes: &[u8]) -> Result<(), Error> {
+    if !coded {
+        return Ok(());
+    }
+    if bytes.len() > usize::MAX / 2 {
+        return Err(Error::TooLong);
+    }
+    match huffman::decoded_len(bytes) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(Error::Huffman),
     }
 }
 
@@ -794,6 +814,32 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn huffman_literals_that_do_not_decode_are_refused() {
+        // EOS (thirty ones) inside the data, then padding of zero bits after `0` (00000).
+        for coded in [&[0xff_u8, 0xff, 0xff, 0xff][..], &[0x00][..]] {
+            let literal = Literal {
+                value: Span {
+                    start: 0,
+                    end: coded.len(),
+                },
+                huffman: true,
+            };
+            assert!(matches!(literal.emitter(coded), Err(Error::Huffman)));
+            let field = Representation::Literal {
+                name: Name::Index(1),
+                value: literal,
+                indexing: Indexing::Without,
+            };
+            assert!(matches!(field.emitter(coded), Err(Error::Huffman)));
+            let raw = Literal {
+                huffman: false,
+                ..literal
+            };
+            assert!(raw.emitter(coded).is_ok());
+        }
     }
 
     #[test]
