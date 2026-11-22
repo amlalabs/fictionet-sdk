@@ -8,10 +8,9 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_Get_take_event
@@ -33,9 +32,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_keys::keys::Event>, fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Get}::next]:
     Source: 'protocols/keys/src/keys.rs'
@@ -46,10 +42,10 @@ def keys.Get.Insts.Fictionet_coreSourceResultFedEventError.next
     keys.Error)) × keys.Get)
   := do
   let (o, self1) ← keys.Get.take_event self
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
+  match o with
+  | none => ok (none, self1)
+  | some r =>
+    match r with
     | core.result.Result.Ok out =>
       let last ← fictionet_codec.parse.Fed.is_last out
       let e ← fictionet_codec.parse.Fed.found out
@@ -164,12 +160,6 @@ def keys.Get.Insts.Fictionet_coreSourceResultFedEventError.next
               (keys.Event.Close frame.kind span frame.fields))), self1)
     | core.result.Result.Err error =>
       ok (some (core.result.Result.Err error), self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (core.result.Result (fictionet_codec.parse.Fed keys.Event) keys.Error)
-        residual
-    ok (o1, self1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_keys::keys::Event>, fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Get}]
     Source: 'protocols/keys/src/keys.rs' -/
