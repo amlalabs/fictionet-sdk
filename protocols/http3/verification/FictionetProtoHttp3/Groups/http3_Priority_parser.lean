@@ -20,17 +20,7 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Priority}::EMPTY]
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def http3.Priority.EMPTY : http3.Priority :=
-  { urgency := none, incremental := none }
-
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Priority}::parser]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/

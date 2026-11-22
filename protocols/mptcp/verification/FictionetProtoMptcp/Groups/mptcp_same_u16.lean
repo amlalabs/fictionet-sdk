@@ -17,15 +17,17 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
+namespace fictionet_proto_mptcp
+/-- [fictionet_proto_mptcp::mptcp::same_u16]:
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
+def mptcp.same_u16
+  (a : Option Std.U16) (b : Option Std.U16) : Result Bool := do
+  match a with
+  | none => match b with
+            | none => ok true
+            | some _ => ok false
+  | some a1 => match b with
+               | none => ok false
+               | some b1 => ok (a1 = b1)
 
-namespace fictionet_proto_http3
-/-- [core::num::{i64}::checked_neg]:
-    Source: '/rustc/library/core/src/num/int_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{i64}::checked_neg]
-    Visibility: public -/
-@[rust_fun "core::num::{i64}::checked_neg"]
-axiom core.num.I64.checked_neg : Std.I64 → Result (Option Std.I64)
-
-end fictionet_proto_http3
+end fictionet_proto_mptcp

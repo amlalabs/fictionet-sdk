@@ -97,8 +97,18 @@ pub enum Error {
     Version,
 }
 
+/// Whether two optional 16-bit fields are equal, written out: the standard
+/// library's `Option::eq` translates to an axiom.
+const fn same_u16(a: Option<u16>, b: Option<u16>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a == b,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Key fields selected by MP_CAPABLE's length.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub enum Keys {
     Absent,
     Sender(u64),
@@ -112,6 +122,47 @@ pub enum Keys {
         data_level_length: u16,
         checksum: Option<u16>,
     },
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Keys {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Absent, Self::Absent) => true,
+            (Self::Sender(a), Self::Sender(b)) => a == b,
+            (
+                Self::Both {
+                    sender: a_sender,
+                    receiver: a_receiver,
+                },
+                Self::Both {
+                    sender: b_sender,
+                    receiver: b_receiver,
+                },
+            ) => a_sender == b_sender && a_receiver == b_receiver,
+            (
+                Self::Data {
+                    sender: a_sender,
+                    receiver: a_receiver,
+                    data_level_length: a_length,
+                    checksum: a_checksum,
+                },
+                Self::Data {
+                    sender: b_sender,
+                    receiver: b_receiver,
+                    data_level_length: b_length,
+                    checksum: b_checksum,
+                },
+            ) => {
+                a_sender == b_sender
+                    && a_receiver == b_receiver
+                    && a_length == b_length
+                    && same_u16(a_checksum, b_checksum)
+            }
+            _ => false,
+        }
+    }
 }
 
 /// MP_CAPABLE version, capability bits and keys. The extensibility bit B
@@ -170,7 +221,7 @@ impl Sequence {
 }
 
 /// A DSS mapping. The checksum is present only when negotiated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Mapping {
     pub data_sequence_number: Sequence,
     pub subflow_sequence_number: u32,
@@ -178,12 +229,41 @@ pub struct Mapping {
     pub checksum: Option<u16>,
 }
 
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Mapping {
+    fn eq(&self, other: &Self) -> bool {
+        self.data_sequence_number == other.data_sequence_number
+            && self.subflow_sequence_number == other.subflow_sequence_number
+            && self.data_level_length == other.data_level_length
+            && same_u16(self.checksum, other.checksum)
+    }
+}
+
 /// Data acknowledgment, mapping and DATA_FIN.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Dss {
     pub data_ack: Option<Sequence>,
     pub mapping: Option<Mapping>,
     pub data_fin: bool,
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` fields with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Dss {
+    fn eq(&self, other: &Self) -> bool {
+        let same_ack = match (self.data_ack, other.data_ack) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        let same_mapping = match (self.mapping, other.mapping) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        same_ack && same_mapping && self.data_fin == other.data_fin
+    }
 }
 
 impl Capable {
@@ -222,12 +302,28 @@ pub enum Address {
 }
 
 /// An advertised address; no HMAC means an echo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct AddAddr {
     pub address_id: u8,
     pub address: Address,
     pub port: Option<u16>,
     pub hmac: Option<[u8; 8]>,
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` fields with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for AddAddr {
+    fn eq(&self, other: &Self) -> bool {
+        let same_hmac = match (self.hmac, other.hmac) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        self.address_id == other.address_id
+            && self.address == other.address
+            && same_u16(self.port, other.port)
+            && same_hmac
+    }
 }
 
 /// One complete MPTCP option. REMOVE_ADDR spans count from Kind.
@@ -1310,6 +1406,23 @@ mod tests {
             ));
         }
         values
+    }
+
+    /// The written-out `PartialEq`s (`Keys`, `Mapping`, `Dss`, `AddAddr`)
+    /// agree with field-by-field equality, read from the derived `Debug`,
+    /// which prints every field.
+    #[test]
+    fn written_out_equality_compares_every_field() {
+        let options: Vec<MptcpOption> = samples().into_iter().map(|(value, _)| value).collect();
+        let mut equal_pairs = 0usize;
+        for a in &options {
+            for b in &options {
+                let same = std::format!("{a:?}") == std::format!("{b:?}");
+                assert_eq!(a == b, same, "{a:?} against {b:?}");
+                equal_pairs += usize::from(same);
+            }
+        }
+        assert!(equal_pairs < options.len() * options.len());
     }
 
     #[test]
