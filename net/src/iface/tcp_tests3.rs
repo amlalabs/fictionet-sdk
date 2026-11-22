@@ -371,6 +371,9 @@ fn retransmit_reset_after_ack(mut s: TestSocket, got: u32, fin: bool) {
             &[Repr {
                 control,
                 payload: part.to_vec(),
+                // The peer's FIN, when taken, moved RCV.NXT and not the
+                // right edge (RFC 9293 3.8.6.2.2, MUST-39).
+                window_len: 64 - u16::try_from(got).unwrap(),
                 ..ours(sent, got)
             }],
         );
@@ -634,13 +637,21 @@ fn test_retransmit_fin_wait() {
             ..ack(0, 256)
         },
     );
-    recv(&mut s, 0, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
     recv_nothing(&mut s, 999);
     recv(
         &mut s,
         1000,
         &[Repr {
             control: Control::Fin,
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -650,6 +661,7 @@ fn test_retransmit_fin_wait() {
         3000,
         &[Repr {
             control: Control::Fin,
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -696,7 +708,7 @@ fn test_recv_out_of_recv_win() {
         &mut s,
         10,
         &[Repr {
-            window_len: 1,
+            window_len: 0,
             ..ours(0, 64)
         }],
     );
@@ -717,7 +729,7 @@ fn test_close_wait_no_window_update() {
         &mut s,
         0,
         &[Repr {
-            window_len: 60,
+            window_len: 59,
             ..ours(0, 5)
         }],
     );
@@ -741,7 +753,7 @@ fn test_time_wait_no_window_update() {
         &mut s,
         0,
         &[Repr {
-            window_len: 60,
+            window_len: 59,
             ..ours(1, 5)
         }],
     );
@@ -1224,6 +1236,7 @@ fn test_last_ack_timeout() {
         100,
         &[Repr {
             control: Control::Fin,
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1483,7 +1496,14 @@ fn test_rx_close_fin_with_hole() {
             ..data(9, b"")
         },
     );
-    recv(&mut s, 0, &[ours(0, 3)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
     assert_eq!(s.state(), State::Established);
     s.send(
         0,
@@ -1580,7 +1600,14 @@ fn test_delayed_ack_win() {
     })
     .unwrap();
     recv_nothing(&mut s, 0);
-    recv(&mut s, 11, &[ours(0, 3)]);
+    recv(
+        &mut s,
+        11,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
 }
 
 #[test]
@@ -1599,6 +1626,7 @@ fn test_delayed_ack_reply() {
         0,
         &[Repr {
             payload: b"xyz".to_vec(),
+            window_len: 61,
             ..ours(0, 3)
         }],
     );

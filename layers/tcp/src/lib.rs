@@ -388,6 +388,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
     /// the host owes, else a row's, each row in turn. Its length and
     /// addresses.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
@@ -413,6 +418,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
     /// for `emit`: its length and addresses. A row found to owe none is
     /// marked so, and passed over until something makes it owe one.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
@@ -423,36 +433,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         if !row.owes {
             return None;
         }
-        if let Reset::Owed { ends, seq } = row.reset {
-            row.reset = Reset::None;
-            self.owe(ends, Reply::Reset(seq));
-            self.prepared = Prepared::Reset;
-            return Some((segment::FIXED_LEN, ends.network));
+        if !matches!(row.reset, Reset::None) {
+            return self.offer_reset(at);
         }
-        if row.syn_unsent() {
-            row.seat_iss(isn(&self.key, &row.ends, now));
+        if !plan_row(row, &self.key, &mut self.built, now) {
+            return None;
         }
-        let plan = match row.plan() {
-            Planned::Segment(plan) => plan,
-            Planned::Held => {
-                row.owes = false;
-                row.hold(now);
-                return None;
-            }
-            Planned::Nothing => {
-                row.owes = false;
-                return None;
-            }
-        };
-        if now > row.now {
-            row.now = now;
-        }
-        let Some(built) = row.build(&plan) else {
+        self.prepared = Prepared::Row(at);
+        Some((self.built.length(), row.ends.network))
+    }
+
+    /// The reset an ABORT left owed on the row at `at`, moved to the host's
+    /// owed segments and chosen. Out of line: an abort is rare, and the walk
+    /// over rows stays a few instructions where it is made.
+    #[inline(never)]
+    fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
+        let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        self.built = built;
-        self.prepared = Prepared::Row(at);
-        Some((built.length(), row.ends.network))
+        let Reset::Owed { ends, seq } = row.reset else {
+            return None;
+        };
+        row.reset = Reset::None;
+        self.owe(ends, Reply::Reset(seq));
+        self.prepared = Prepared::Reset;
+        Some((segment::FIXED_LEN, ends.network))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -479,7 +484,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
-                    conn.sent(&self.built.plan, now);
+                    conn.sent(&self.built, now);
                 }
                 // The row after it is looked at first next: a row that
                 // always has a segment holds up no other row's.
@@ -510,7 +515,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// The earliest moment the host has work with no new input: now, when
-    /// a segment is owed; else the earliest deadline of its rows.
+    /// a segment is owed or held text waits for its persist timer to
+    /// start; else the earliest deadline of its rows.
     #[must_use]
     pub fn earliest(&self) -> u64 {
         if self.owed_len > 0 {
@@ -521,9 +527,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
+                // A reset or segment owed, or text held whose persist timer
+                // the next pull starts (`offer`): work now.
                 if row.owes
                     && (matches!(row.reset, Reset::Owed { .. })
-                        | matches!(row.plan(), Planned::Segment(_)))
+                        | !matches!(row.plan(), Planned::Nothing))
                 {
                     return 0;
                 }
@@ -604,6 +612,43 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
+/// Plans the segment `row`, marked as owing one, owes at `now`, and builds
+/// it into `built`: answers whether there is one. A row found to owe none
+/// is marked so. A row whose first SYN is still to go has its ISS chosen
+/// first, from the ISN key `key`. Out of line, so a pull that finds every
+/// row clear is a few instructions where it is made.
+#[inline(never)]
+fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &mut Conn<B>,
+    key: &[u8; 32],
+    built: &mut Built,
+    now: u64,
+) -> bool {
+    if row.syn_unsent() {
+        row.seat_iss(isn(key, &row.ends, now));
+    }
+    let plan = match row.plan() {
+        Planned::Segment(plan) => plan,
+        Planned::Held => {
+            row.owes = false;
+            row.hold(now);
+            return false;
+        }
+        Planned::Nothing => {
+            row.owes = false;
+            return false;
+        }
+    };
+    if now > row.now {
+        row.now = now;
+    }
+    let Some(b) = row.build(&plan) else {
+        return false;
+    };
+    *built = b;
+    true
+}
+
 /// The segment for `row`, by its state.
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
@@ -613,7 +658,14 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     ends: Ends,
     now: u64,
 ) -> Reply {
-    row.tick(now);
+    // The row's clock steps to `now`; its timers run only when one is due
+    // (`Conn::tick` does both).
+    if now > row.now {
+        row.now = now;
+    }
+    if reached(row.timers.wake, now) {
+        row.tick(now);
+    }
     row.heard(now);
     match row.state {
         State::Listen => listen(row, decoded, seg, ends, now),
@@ -691,7 +743,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "the check that every row is clear is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         match self.choose(now) {
             Some((len, network)) => Some(Header {

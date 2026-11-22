@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.ring_Ring_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +34,47 @@ def conn.Conn.receive_window
   Result Std.U64
   := do
   seq.sub0 self.recv.edge self.recv.next
+
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::window_offered]:
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+def conn.Conn.window_offered
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result Std.U64
+  := do
+  let kept ←
+    conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self
+  let room ←
+    conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self
+  let i ←
+    conn.Conn.update_step coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self
+  let i1 ← kept + i
+  if room >= i1
+  then ok room
+  else ok kept
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::offer_window]:
+    Source: 'layers/tcp/src/arrive.rs'
+    Visibility: public -/
+def arrive.Conn.offer_window
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result (conn.Conn B)
+  := do
+  let i ←
+    conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self
+  let i1 ← i >>> self.agreed.receive_shift
+  let field ← seq.min64 i1 65535#u64
+  let i2 ← field <<< self.agreed.receive_shift
+  let edge ← self.recv.next + i2
+  let i3 ← seq.max64 self.recv.edge edge
+  ok { self with recv := { self.recv with edge := i3 } }
 
 end fictionet_layer_tcp

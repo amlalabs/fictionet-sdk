@@ -57,10 +57,10 @@ def Tcp.earliest_loop
             coreconvertAsMutBSliceU8Inst { row with reset := r }
         let b1 ←
           match p with
-          | output.Planned.Segment _ => ok true
+          | output.Planned.Segment _ => ok false
           | output.Planned.Held => ok false
-          | output.Planned.Nothing => ok false
-        if b || b1
+          | output.Planned.Nothing => ok true
+        if b || (¬ b1)
         then ok 0#u64
         else
           let wake1 ←

@@ -12,6 +12,12 @@ public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
+public import FictionetLayerTcp.Groups.output_Conn_arm_persist
+public import FictionetLayerTcp.Groups.output_Conn_options
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
@@ -191,5 +197,46 @@ def output.Conn.plan
       output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self
     output.segment_or_nothing o
+
+/-- [fictionet_layer_tcp::plan_row]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def plan_row
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (row : conn.Conn B) (key : Array Std.U8 32#usize) (built : output.Built)
+  (now : Std.U64) :
+  Result (Bool × (conn.Conn B) × output.Built)
+  := do
+  let b ←
+    user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst row
+  let row1 ←
+    if b
+    then
+      do
+      let i ← isn key row.ends now
+      user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst row i
+    else ok row
+  let p ←
+    output.Conn.plan coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      row1
+  match p with
+  | output.Planned.Segment plan =>
+    let i ← if now > row1.now
+              then ok now
+              else ok row1.now
+    let o ←
+      output.Conn.build coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { row1 with now := i } plan
+    match o with
+    | none => ok (false, { row1 with now := i }, built)
+    | some b1 => ok (true, { row1 with now := i }, b1)
+  | output.Planned.Held =>
+    let row2 ←
+      output.Conn.hold coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { row1 with owes := false } now
+    ok (false, row2, built)
+  | output.Planned.Nothing => ok (false, { row1 with owes := false }, built)
 
 end fictionet_layer_tcp

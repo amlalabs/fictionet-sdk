@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,15 +40,11 @@ def output.Conn.window_field
     let i2 ← seq.min64 i1 65535#u64
     ok (UScalar.cast .U16 i2)
   else
-    let edge ← seq.sub0 self.recv.edge self.recv.next
-    let room ←
-      conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self
-    let offered ← if room > edge
-                    then ok room
-                    else ok edge
-    let i1 ← offered >>> self.agreed.receive_shift
-    let i2 ← seq.min64 i1 65535#u64
-    ok (UScalar.cast .U16 i2)
+    let i1 ←
+      conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self
+    let i2 ← i1 >>> self.agreed.receive_shift
+    let i3 ← seq.min64 i2 65535#u64
+    ok (UScalar.cast .U16 i3)
 
 end fictionet_layer_tcp

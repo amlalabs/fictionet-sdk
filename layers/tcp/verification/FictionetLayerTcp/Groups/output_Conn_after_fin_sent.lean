@@ -8,16 +8,17 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
-public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.congestion_idle_restart
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,7 +64,7 @@ def output.Conn.after_fin_sent
 def output.Conn.sent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) (now : Std.U64) :
+  (self : conn.Conn B) (built : output.Built) (now : Std.U64) :
   Result (conn.Conn B)
   := do
   let (r, b) ←
@@ -71,12 +72,12 @@ def output.Conn.sent
     | conn.Resend.No => ok (conn.Resend.No, false)
     | conn.Resend.First => ok (conn.Resend.First, true)
   let r1 ←
-    if b && (plan.seq = self.send.una)
+    if b && (built.plan.seq = self.send.una)
     then ok conn.Resend.No
     else ok r
-  let i ← lift (plan.flags &&& arrive.FIN)
+  let i ← lift (built.plan.flags &&& arrive.FIN)
   let fin ← lift (core.convert.num.FromU64Bool.from (i != 0#u8))
-  let i1 ← lift (plan.flags &&& arrive.SYN)
+  let i1 ← lift (built.plan.flags &&& arrive.SYN)
   let syn ← lift (core.convert.num.FromU64Bool.from (i1 != 0#u8))
   let b1 ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
@@ -85,19 +86,19 @@ def output.Conn.sent
     if b1
     then
       alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with resend := r1 } plan now
+        coreconvertAsMutBSliceU8Inst { self with resend := r1 } built.plan now
     else ok { self with resend := r1 }
-  let i2 ← lift (plan.flags &&& arrive.FIN)
+  let i2 ← lift (built.plan.flags &&& arrive.FIN)
   let self2 ←
     if i2 != 0#u8
     then
       do
-      let i3 ← plan.seq + plan.text
+      let i3 ← built.plan.seq + built.plan.text
       output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
         { self1 with send := { self1.send with fin := (conn.Fin.Sent i3) } }
     else ok self1
-  let i3 ← plan.seq + plan.text
+  let i3 ← built.plan.seq + built.plan.text
   let i4 ← i3 + syn
   let «end» ← i4 + fin
   let i5 ←
@@ -107,24 +108,38 @@ def output.Conn.sent
   let i6 ← if «end» > self2.send.max
              then ok «end»
              else ok self2.send.max
-  let i7 ← lift (plan.flags &&& arrive.ACK)
+  let i7 ← lift (built.plan.flags &&& arrive.ACK)
   let self3 ←
     if i7 != 0#u8
     then
-      arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
-        {
-          self2
-            with
-            send := { self2.send with next := i5, max := i6 },
-            recv := { self2.recv with unacknowledged := 0#u8 },
-            last_ack_sent := self2.recv.next,
-            timers := { self2.timers with ack := seq.FAR },
-            ack_owed := false
-        }
+      if syn > 0#u64
+      then
+        arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          {
+            self2
+              with
+              send := { self2.send with next := i5, max := i6 },
+              recv := { self2.recv with unacknowledged := 0#u8 },
+              last_ack_sent := self2.recv.next,
+              timers := { self2.timers with ack := seq.FAR },
+              ack_owed := false
+          }
+      else
+        arrive.Conn.offered coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          {
+            self2
+              with
+              send := { self2.send with next := i5, max := i6 },
+              recv := { self2.recv with unacknowledged := 0#u8 },
+              last_ack_sent := self2.recv.next,
+              timers := { self2.timers with ack := seq.FAR },
+              ack_owed := false
+          } built.outgoing.window
     else ok { self2 with send := { self2.send with next := i5, max := i6 } }
   let self4 ←
-    if plan.text > 0#u64
+    if built.plan.text > 0#u64
     then
       do
       let i8 ← seq.sub0 now self3.last_send
@@ -147,7 +162,7 @@ def output.Conn.sent
             last_send := now
         }
     else ok self3
-  let i8 ← plan.text + syn
+  let i8 ← built.plan.text + syn
   let i9 ← i8 + fin
   let i10 ←
     if (i9 > 0#u64) && (self4.timers.retransmit = seq.FAR)

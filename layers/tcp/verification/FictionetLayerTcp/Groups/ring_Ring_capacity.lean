@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.seq_min64
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +32,21 @@ def ring.Ring.capacity
   := do
   let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
   ok (Slice.len s)
+
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::update_step]:
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+def conn.Conn.update_step
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result Std.U64
+  := do
+  let i ←
+    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self.recv.buffer
+  let i1 ← i / 2#usize
+  let i2 ← lift (UScalar.cast .U64 i1)
+  seq.min64 i2 self.agreed.send_mss
 
 end fictionet_layer_tcp

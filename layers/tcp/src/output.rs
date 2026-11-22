@@ -296,15 +296,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The window field of a segment with control bits `flags`: the room
-    /// offered, scaled except on a SYN (RFC 7323 section 2.2).
+    /// on a SYN, unscaled (RFC 7323 section 2.2); else `window_offered`,
+    /// scaled.
     fn window_field(&self, flags: u8) -> u16 {
         if flags & SYN != 0 {
             return min64(self.room(), 65535) as u16;
         }
-        let edge = sub0(self.recv.edge, self.recv.next);
-        let room = self.room();
-        let offered = if room > edge { room } else { edge };
-        min64(offered >> self.agreed.receive_shift, 65535) as u16
+        min64(self.window_offered() >> self.agreed.receive_shift, 65535) as u16
     }
 
     /// The header of the planned segment.
@@ -378,8 +376,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The state after the planned segment went at `now`.
-    pub fn sent(&mut self, plan: &Plan, now: u64) {
+    /// The state after the built segment went at `now`: the window it
+    /// offered is the one offered from now on.
+    pub fn sent(&mut self, built: &Built, now: u64) {
+        let plan = &built.plan;
         if matches!(self.resend, Resend::First) & (plan.seq == self.send.una) {
             self.resend = Resend::No;
         }
@@ -404,7 +404,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.ack_owed = false;
             self.recv.unacknowledged = 0;
             self.timers.ack = FAR;
-            self.offer_window();
+            if syn > 0 {
+                self.offer_window();
+            } else {
+                self.offered(built.outgoing.window);
+            }
         }
         if plan.text > 0 {
             if sub0(now, self.last_send) > self.rto_ms() {
