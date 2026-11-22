@@ -5,6 +5,7 @@ import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
 import Http1RfcBodyWitness
+import Http1RfcH16
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -418,6 +419,18 @@ open Http1Spec Http1Rfc
     exact Witness.ab_not_close (hiff.mp rfl))
   (pin := 6462355643247374022)
 
+/-! ## The IPv6 pieces (RFC 3986 3.2.2: `h16 ":"`) -/
+
+#rfc_acceptance Http1Rfc.H16.piece_h16c
+  (witness := ⟨Http1Rfc.H16.aColon, trivial⟩)
+  (mutant http1.uri.piece := fun _ _ => ok { «at» := 2#usize, count := 1#usize, compressed := false, «open» := false, done := false, refused := true })
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff⟩ := claim Http1Rfc.H16.aColon
+    simp only [ok.injEq] at hr
+    subst hr
+    exact absurd (hiff.mpr Http1Rfc.H16.aColon_h16c).1 (by decide))
+  (pin := 16809107114253632360)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -595,7 +608,7 @@ covered either, for these reasons, group by group:
   Http1Spec.ipv6address => not covered
   Http1Spec.ipvFuture => not covered
   Http1Spec.h16 => not covered
-  Http1Spec.h16c => not covered
+  Http1Spec.h16c => Http1Rfc.H16.piece_h16c
   Http1Spec.h16pre => not covered
   Http1Spec.ls32 => not covered
   Http1Spec.dcolon => not covered
