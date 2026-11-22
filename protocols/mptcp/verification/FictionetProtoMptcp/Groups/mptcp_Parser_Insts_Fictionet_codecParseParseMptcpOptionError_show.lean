@@ -58,55 +58,50 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.show
         capable.checksum_required)
     let view5 ←
       fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
-        (toStr "extensibility")) place.at (fictionet_codec.view.Value.Flag
-        capable.extensibility)
-    let view6 ←
-      fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
         (toStr "no_new_subflows")) place.at (fictionet_codec.view.Value.Flag
         capable.no_new_subflows)
-    let view7 ←
+    let view6 ←
       match capable.keys with
       | mptcp.Keys.Absent =>
-        fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
+        fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
           (toStr "keys")) place.at (fictionet_codec.view.Value.Word (toStr
           "absent"))
       | mptcp.Keys.Sender sender =>
         do
         let i2 ← lift (core.convert.num.FromU128U64.from sender)
-        fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
+        fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
           (toStr "sender")) place.at (fictionet_codec.view.Value.Number i2)
       | mptcp.Keys.Both sender receiver =>
         do
         let i2 ← lift (core.convert.num.FromU128U64.from sender)
-        let view8 ←
-          fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
+        let view7 ←
+          fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
             (toStr "sender")) place.at (fictionet_codec.view.Value.Number i2)
         let i3 ← lift (core.convert.num.FromU128U64.from receiver)
-        fictionet_codecviewViewInst.field view8 (fictionet_codec.view.Name.Is
+        fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
           (toStr "receiver")) place.at (fictionet_codec.view.Value.Number i3)
       | mptcp.Keys.Data sender receiver data_level_length checksum =>
         do
         let i2 ← lift (core.convert.num.FromU128U64.from sender)
-        let view8 ←
-          fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
+        let view7 ←
+          fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
             (toStr "sender")) place.at (fictionet_codec.view.Value.Number i2)
         let i3 ← lift (core.convert.num.FromU128U64.from receiver)
-        let view9 ←
-          fictionet_codecviewViewInst.field view8 (fictionet_codec.view.Name.Is
+        let view8 ←
+          fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
             (toStr "receiver")) place.at (fictionet_codec.view.Value.Number i3)
         let i4 ← lift (core.convert.num.FromU128U16.from data_level_length)
-        let view10 ←
-          fictionet_codecviewViewInst.field view9 (fictionet_codec.view.Name.Is
+        let view9 ←
+          fictionet_codecviewViewInst.field view8 (fictionet_codec.view.Name.Is
             (toStr "data_level_length")) place.at
             (fictionet_codec.view.Value.Number i4)
         match checksum with
-        | none => ok view10
+        | none => ok view9
         | some checksum1 =>
           let i5 ← lift (core.convert.num.FromU128U16.from checksum1)
-          fictionet_codecviewViewInst.field view10
-            (fictionet_codec.view.Name.Is (toStr "checksum")) place.at
-            (fictionet_codec.view.Value.Number i5)
-    fictionet_codecviewViewInst.close view7
+          fictionet_codecviewViewInst.field view9 (fictionet_codec.view.Name.Is
+            (toStr "checksum")) place.at (fictionet_codec.view.Value.Number i5)
+    fictionet_codecviewViewInst.close view6
   | mptcp.MptcpOption.Join join =>
     match join with
     | mptcp.Join.Syn backup address_id token random =>
@@ -276,5 +271,14 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.show
     let i ← lift (core.convert.num.FromU128U8.from reason)
     fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
       (toStr "reason")) place.at (fictionet_codec.view.Value.Number i)
+  | mptcp.MptcpOption.Experimental low_nibble payload =>
+    let i ← lift (core.convert.num.FromU128U8.from low_nibble)
+    let view1 ←
+      fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
+        (toStr "low_nibble")) place.at (fictionet_codec.view.Value.Number i)
+    let span ← fictionet_codec.view.Place.span place payload
+    let v ← fictionet_codec.view.Place.bytes place span
+    fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
+      (toStr "payload")) span v
 
 end fictionet_proto_mptcp

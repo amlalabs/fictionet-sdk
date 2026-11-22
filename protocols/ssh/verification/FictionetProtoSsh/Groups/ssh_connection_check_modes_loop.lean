@@ -31,30 +31,34 @@ namespace fictionet_proto_ssh
 @[rust_loop]
 def ssh_connection.check_modes_loop
   (data : Slice Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result Unit ssh.Error)
+  Result (core.result.Result Std.Usize ssh.Error)
   := do
   let r ← ssh.byte data «at»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let (opcode, _) := val
-    if (opcode = 0#u8) || (opcode >= 160#u8)
-    then ok (core.result.Result.Ok ())
+    let (opcode, next) := val
+    if opcode = 0#u8
+    then ok (core.result.Result.Ok next)
     else
-      let r1 ←
-        ssh.fixed ssh_connection.TerminalMode.Insts.Fictionet_pzFromBytes data
-          «at»
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let (_, next) := val1
-        ssh_connection.check_modes_loop data next
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame ssh.Error) residual
+      if opcode >= 160#u8
+      then let i := Slice.len data
+           ok (core.result.Result.Ok i)
+      else
+        let r1 ←
+          ssh.fixed ssh_connection.TerminalMode.Insts.Fictionet_pzFromBytes
+            data «at»
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let (_, after) := val1
+          ssh_connection.check_modes_loop data after
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.Usize (core.convert.FromSame ssh.Error) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame ssh.Error) residual
+      Std.Usize (core.convert.FromSame ssh.Error) residual
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh_connection::check_modes]:
@@ -62,7 +66,7 @@ partial_fixpoint
     Visibility: public -/
 @[reducible]
 def ssh_connection.check_modes
-  (data : Slice Std.U8) : Result (core.result.Result Unit ssh.Error) := do
+  (data : Slice Std.U8) : Result (core.result.Result Std.Usize ssh.Error) := do
   ssh_connection.check_modes_loop data 0#usize
 
 end fictionet_proto_ssh

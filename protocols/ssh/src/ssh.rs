@@ -632,7 +632,10 @@ pub const fn check_positive(data: &[u8]) -> Result<(), Error> {
 /// `Room` when `out` has fewer than `data.len()` octets from `at`.
 #[inline]
 pub fn put(out: &mut [u8], at: usize, data: &[u8]) -> Result<usize, Error> {
-    if (at > out.len()) | (out.len() - at < data.len()) {
+    if at > out.len() {
+        return Err(Error::Room);
+    }
+    if out.len() - at < data.len() {
         return Err(Error::Room);
     }
     let end = at + data.len();
@@ -2066,6 +2069,14 @@ pub(crate) mod tests {
         for data in [&b"@domain"[..], b"a@b.", b"x@3com.example", b"a@b-c.d1"] {
             assert_eq!(Content::Name.check(data), Ok(()));
         }
+    }
+
+    /// A write past the end of `out` is refused, not a panic.
+    #[test]
+    fn put_past_the_end_is_refused() {
+        assert_eq!(put(&mut [0; 2], 3, &[]), Err(Error::Room));
+        assert_eq!(put(&mut [0; 2], 2, &[1]), Err(Error::Room));
+        assert_eq!(put(&mut [0; 2], 2, &[]), Ok(2));
     }
 
     /// RFC 4251 section 5: "applications MUST NOT store values other than 0
