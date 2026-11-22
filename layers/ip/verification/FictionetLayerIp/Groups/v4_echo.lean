@@ -15,6 +15,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
@@ -71,12 +72,30 @@ def v4.echo
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let i ← h.header_len + 8#usize
-  let data ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) p { start := i, «end» := h.total_len }
-  v4.send memoryMemoryInst host (h.destination, h.source)
-    (fictionet_proto_ip.icmp.Message.V4EchoReply request) data
+  let i ← h.source >>> 24#i32
+  if i = 0#u32
+  then ok host
+  else
+    let i1 ← h.header_len + 8#usize
+    let data ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) p { start := i1, «end» := h.total_len }
+    let slot ← lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
+    let (most, _) := host.payload_max
+    let most1 ← if most < slot
+                  then ok most
+                  else ok slot
+    let room ← lift (core.num.Usize.saturating_sub most1 8#usize)
+    let i2 := Slice.len data
+    let data1 ←
+      if i2 > room
+      then
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
+          { «end» := room }
+      else ok data
+    v4.send memoryMemoryInst host (h.destination, h.source)
+      (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
 
 /-- [fictionet_layer_ip::v4::echo_whole]:
     Source: 'layers/ip/src/v4.rs' -/
