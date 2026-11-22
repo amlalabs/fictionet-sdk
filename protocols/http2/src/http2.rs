@@ -236,12 +236,14 @@ impl Dependency {
     }
 }
 /// The refusal of a setting's value, or `None` when the value is allowed
-/// (RFC 9113 section 6.5.2, RFC 8441 section 3). `INITIAL_WINDOW_SIZE` above
-/// 2^31-1 is a `FLOW_CONTROL_ERROR`, so it has its own refusal; `ENABLE_PUSH`,
-/// `MAX_FRAME_SIZE` and `ENABLE_CONNECT_PROTOCOL` out of range are `PROTOCOL_ERROR`.
+/// (RFC 9113 section 6.5.2). `INITIAL_WINDOW_SIZE` above 2^31-1 is a
+/// `FLOW_CONTROL_ERROR`, so it has its own refusal; `ENABLE_PUSH` and
+/// `MAX_FRAME_SIZE` out of range are `PROTOCOL_ERROR`. Every other
+/// identifier is unknown to this crate, and section 6.5.2 has its value
+/// ignored.
 const fn setting_fault(id: u16, value: u32) -> Option<Error> {
     match id {
-        2 | 8 if value > 1 => Some(Error::Setting),
+        2 if value > 1 => Some(Error::Setting),
         4 if value > MAX_WINDOW => Some(Error::SettingWindow),
         5 if value < DEFAULT_FRAME_SIZE as u32 || value > MAX_FRAME_SIZE as u32 => {
             Some(Error::Setting)
@@ -469,10 +471,31 @@ impl FrameHeader {
             6 | 7 => 8,
             _ => 0,
         };
-        if (self.length as usize) < fields {
+        // A padded frame needs room here for its Pad Length octet only:
+        // whether it holds its other fields and its padding is known once
+        // that octet is read (`pad_fault`).
+        let least = if pad == 1 { 1 } else { fields };
+        if (self.length as usize) < least {
             return Err(Error::Length);
         }
         Ok(fields)
+    }
+}
+
+/// The refusal of the pad length `pad` of a frame of `length` octets whose
+/// Pad Length octet and fixed fields take `fields` octets, or `None` when
+/// the payload holds them: padding as long as the payload or longer is a
+/// `PROTOCOL_ERROR` (RFC 9113 sections 6.1, 6.2 and 6.6), and a payload
+/// too small for the fields and the padding is a `FRAME_SIZE_ERROR`
+/// (section 4.2).
+const fn pad_fault(length: u32, fields: usize, pad: usize) -> Option<Error> {
+    let length = length as usize;
+    if pad >= length {
+        Some(Error::Padding)
+    } else if length - pad < fields {
+        Some(Error::Length)
+    } else {
+        None
     }
 }
 
@@ -771,6 +794,9 @@ impl FrameParser {
                     && self.seen.flags & 8 != 0
                 {
                     self.pad = usize::from(byte);
+                    if let Some(fault) = pad_fault(self.seen.length, self.want, self.pad) {
+                        return Err(fault);
+                    }
                 } else {
                     self.fields = self.fields << 8 | u64::from(byte);
                 }
@@ -882,10 +908,15 @@ impl FrameParser {
         HEADER_LEN
     }
 
-    /// The fixed fields still to come, when all of them are in `bytes`:
-    /// the pad length first for a padded frame, the rest as one big-endian
-    /// number (RFC 9113 section 6).
+    /// The fixed fields still to come, when all of them are in `bytes`, as
+    /// one big-endian number (RFC 9113 section 6). A padded frame's Pad
+    /// Length octet comes first and goes through `byte`, which checks it
+    /// against the payload.
     fn read_fields(&mut self, bytes: &[u8]) -> usize {
+        if self.fields_read == 0 && matches!(self.seen.kind, 0 | 1 | 5) && self.seen.flags & 8 != 0
+        {
+            return 0;
+        }
         let count = self.want - self.fields_read;
         let Some(octets) = bytes.get(..count) else {
             return 0;
@@ -893,14 +924,9 @@ impl FrameParser {
         let Some(read) = self.read.checked_add(count) else {
             return 0;
         };
-        let padded = matches!(self.seen.kind, 0 | 1 | 5) && self.seen.flags & 8 != 0;
         let mut i = 0;
         while i < octets.len() {
-            if self.fields_read == 0 && padded {
-                self.pad = usize::from(octets[i]);
-            } else {
-                self.fields = self.fields << 8 | u64::from(octets[i]);
-            }
+            self.fields = self.fields << 8 | u64::from(octets[i]);
             self.fields_read += 1;
             i += 1;
         }
