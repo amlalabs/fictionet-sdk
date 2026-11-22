@@ -26,7 +26,7 @@ pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
-pub use output::{Built, Plan, shift_for};
+pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
@@ -363,9 +363,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         if !row.owes {
             return None;
         }
-        let Some(plan) = row.plan() else {
-            row.owes = false;
-            return None;
+        let plan = match row.plan() {
+            Planned::Segment(plan) => plan,
+            Planned::Held => {
+                row.owes = false;
+                row.hold(now);
+                return None;
+            }
+            Planned::Nothing => {
+                row.owes = false;
+                return None;
+            }
         };
         if now > row.now {
             row.now = now;
@@ -441,7 +449,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.owes && row.plan().is_some() {
+                if row.owes && matches!(row.plan(), Planned::Segment(_)) {
                     return 0;
                 }
                 if row.timers.wake < wake {
