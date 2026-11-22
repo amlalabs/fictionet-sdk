@@ -3,6 +3,7 @@ import Ipv6HeaderRfc
 import IcmpHeaderRfc
 import Ipv4HeaderRfc
 import Ipv4Encode
+import Ipv4Datagram
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -111,6 +112,16 @@ def h0 : ip.Ipv4 :=
     exact valid .badVersion ⟨by decide, by decide⟩)
   (pin := 3154865358321429834)
 
+#rfc_acceptance Ipv4Datagram.ipv4_datagram_decode
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ip.read_ipv4 := fun _ => ok (.Ok h0))
+  (refutes := fun claim => by
+    have h := claim (sl [])
+    rw [WP.spec_ok] at h
+    obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
+    cases he)
+  (pin := 13577081978007248226)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -125,9 +136,9 @@ def h0 : ip.Ipv4 :=
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
   -- IPv4: the reader covers every error of the header itself (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag` and every option error); a datagram shorter than Total Length (`.truncated`) and `.fragmentMisaligned` (may-reject) need the datagram after the header, which the reader leaves to its caller, so `Ipv4HasError`, `Ipv4MustReject` and `Ipv4Valid` are not stated whole. `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
-  FictionetSpec.Ip.Ipv4HasError => not covered
-  FictionetSpec.Ip.Ipv4MustReject => not covered
-  FictionetSpec.Ip.Ipv4Valid => not covered
+  FictionetSpec.Ip.Ipv4HasError => Ipv4Datagram.ipv4_datagram_decode
+  FictionetSpec.Ip.Ipv4MustReject => Ipv4Datagram.ipv4_datagram_decode
+  FictionetSpec.Ip.Ipv4Valid => Ipv4Datagram.ipv4_datagram_decode
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
   -- IPv6: the readers cover the fixed header (`.truncated` below forty octets, `.badVersion`); the Payload Length bound and the extension chain walk (`ipv6Walk`) belong to the caller of these per-header codecs.
   FictionetSpec.Ip.Ipv6HasError => not covered

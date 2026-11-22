@@ -37,7 +37,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     have h := (claim true).octetCase 65#u8
     revert h
     decide +kernel)
-  (pin := 8355391281339712172)
+  (pin := 9760809424493938335)
 
 #rfc_acceptance DomainNameProofs.label_valid_spec
   (witness := ⟨ascii "A", trivial⟩)
@@ -68,7 +68,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     subst ha
     revert hm
     decide +kernel)
-  (pin := 18194597033052876232)
+  (pin := 11626319308520318225)
 
 #rfc_acceptance DomainNameProofs.fold_case_spec
   (witness := ⟨65#u8, trivial⟩)

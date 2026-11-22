@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.decoder_Decoder
 public import FictionetProtoHpack.Groups.table_Table_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,14 +31,20 @@ def decoder.lower
                   then ok limit
                   else ok least
 
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::set_limit]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::set_limit]:
     Source: 'protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.set_limit
-  (self : decoder.Decoder) (limit : Std.Usize) :
-  Result (Bool × decoder.Decoder)
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) (limit : Std.Usize) :
+  Result (Bool × (decoder.Decoder O R))
   := do
-  let i ← table.Table.room self.table
+  let i ←
+    table.Table.room coreconvertAsRefOSliceU8Inst coreconvertAsMutOSliceU8Inst
+      coreconvertAsRefRSliceRowInst coreconvertAsMutRSliceRowInst self.table
   if limit > i
   then ok (false, self)
   else
