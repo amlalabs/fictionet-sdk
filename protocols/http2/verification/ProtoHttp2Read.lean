@@ -1,0 +1,749 @@
+import ProtoHttp2Op
+import ProtoHttp2Emit
+import Http2Connection
+import Http2Wire
+
+/-! # What the reader decides about one frame, against RFC 9113
+
+`rustRead` is what the translated reader comes to on one frame
+(`op_frame`). Here it is set against `Http2ProtoSpec` and
+`Http2Connection`: a frame it gives is the meaning the spec decodes, and a
+refusal carries the code of a rule the frame breaks. -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_http2
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
+namespace ProtoHttp2
+
+set_option quotPrecheck false in
+/-- The spec's octets for translated octets. -/
+local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
+
+@[simp] theorem mk_bv_toNat (b : U8) : (⟨b.bv⟩ : UInt8).toNat = b.val := rfl
+
+theorem bit_eq (n i : Nat) : Http2.bit n i = bitN n i := by
+  unfold Http2.bit bitN
+  cases h : n / 2 ^ i % 2 == 1 <;> simp_all
+
+/-! ## The header -/
+
+/-- The spec's header for the nine header octets `h9`: the fields the
+reader keeps, and the reserved bit, which it drops. -/
+def specHdr (h9 : List U8) : Http2.FrameHeader :=
+  ⟨(hdrOf h9).length.val, (hdrOf h9).kind.val, (hdrOf h9).flags.val,
+    decide (128 ≤ (h9.getD 5 0#u8).val), (hdrOf h9).stream.val⟩
+
+theorem parse_hdr (a0 a1 a2 a3 a4 a5 a6 a7 a8 : U8) (r : List U8) :
+    Http2.parseHeader (octs ([a0, a1, a2, a3, a4, a5, a6, a7, a8] ++ r)) =
+      some (specHdr [a0, a1, a2, a3, a4, a5, a6, a7, a8], octs r) := by
+  have := u8_lt a0; have := u8_lt a1; have := u8_lt a2
+  have := u8_lt a5; have := u8_lt a6; have := u8_lt a7; have := u8_lt a8
+  simp only [List.cons_append, List.nil_append, List.map_cons, Http2.parseHeader, specHdr, hdrOf,
+    Option.some.injEq, Prod.mk.injEq, and_true]
+  simp only [Http2.beNat, List.foldl_cons, List.foldl_nil, mk_bv_toNat, u32_val, Nat.zero_mul,
+    Nat.zero_add, List.getD_cons_succ, List.getD_cons_zero, ge_iff_le]
+  congr 1
+  · omega
+  · omega
+
+theorem specHdr_length (h9 : List U8) : (specHdr h9).length = (hdrOf h9).length.val := rfl
+theorem specHdr_type (h9 : List U8) : (specHdr h9).type = (hdrOf h9).kind.val := rfl
+theorem specHdr_flags (h9 : List U8) : (specHdr h9).flags = (hdrOf h9).flags.val := rfl
+theorem specHdr_stream (h9 : List U8) : (specHdr h9).streamId = (hdrOf h9).stream.val := rfl
+
+theorem hdr_length_lt (h9 : List U8) (h : h9.length = 9) : (hdrOf h9).length.val < 2 ^ 24 := by
+  match h9, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+    have := u8_lt a0; have := u8_lt a1; have := u8_lt a2
+    simp only [hdrOf, u32_val]
+    omega
+
+theorem hdr_stream_lt (h9 : List U8) (h : h9.length = 9) : (hdrOf h9).stream.val < 2 ^ 31 := by
+  match h9, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+    simp only [hdrOf, u32_val]
+    omega
+
+/-! ## The rules one frame breaks by itself -/
+
+/-- The rules on a received frame's own content that §6.5.2, §6.6 and §6.9
+state, as `Http2.receiveViolationsAt` lists them for the connection state
+`c`: the values of the settings of a SETTINGS frame without ACK, the
+promised identifier of a PUSH_PROMISE, the increment of a WINDOW_UPDATE. -/
+def contentViolations (c : Http2.Conn) (h : Http2.FrameHeader) (p : Http2.Bytes) :
+    List Http2.Violation :=
+  match Http2.decodeFrame h p with
+  | some (.settings false ps) => Http2.settingsViolations c ps
+  | some (.pushPromise _ _ _ promised _) => Http2.pushViolations c promised
+  | some (.windowUpdate s inc) => Http2.windowUpdateViolations c s inc
+  | _ => []
+
+/-- The rules a received frame breaks by itself, for the connection state
+`c`: its size and layout (`Http2.frameViolations`, at the largest
+SETTINGS_MAX_FRAME_SIZE), its stream identifier
+(`Http2.streamIdViolations`) and its content (`contentViolations`). -/
+def readViolations (c : Http2.Conn) (h : Http2.FrameHeader) (p : Http2.Bytes) :
+    List Http2.Violation :=
+  Http2.frameViolations Http2.maxMaxFrameSize h p ++ Http2.streamIdViolations h ++
+    contentViolations c h p
+
+/-- A refusal the RFC backs: for every connection state, a rule the frame
+breaks by itself has the refusal's code. -/
+def Backed (e : http2.Error) (h : Http2.FrameHeader) (p : Http2.Bytes) : Prop :=
+  ∀ c : Http2.Conn, ∃ v ∈ readViolations c h p, codeOf e = some v.code
+
+theorem backed_frame {e : http2.Error} {h : Http2.FrameHeader} {p : Http2.Bytes}
+    (v : Http2.Violation) (hv : v ∈ Http2.frameViolations Http2.maxMaxFrameSize h p)
+    (hc : codeOf e = some v.code) : Backed e h p :=
+  fun _ => ⟨v, by simp [readViolations, hv], hc⟩
+
+theorem backed_stream {e : http2.Error} {h : Http2.FrameHeader} {p : Http2.Bytes}
+    (v : Http2.Violation) (hv : v ∈ Http2.streamIdViolations h)
+    (hc : codeOf e = some v.code) : Backed e h p :=
+  fun _ => ⟨v, by simp [readViolations, hv], hc⟩
+
+theorem backed_content {e : http2.Error} {h : Http2.FrameHeader} {p : Http2.Bytes}
+    (hv : ∀ c, ∃ v ∈ contentViolations c h p, codeOf e = some v.code) : Backed e h p := by
+  intro c
+  obtain ⟨v, hv, hc⟩ := hv c
+  exact ⟨v, by simp [readViolations, hv], hc⟩
+
+theorem mem_structural {m : Nat} {h : Http2.FrameHeader} {p : Http2.Bytes} {v : Http2.Violation}
+    (hv : v ∈ Http2.structuralViolations h p) : v ∈ Http2.frameViolations m h p := by
+  simp [Http2.frameViolations, hv]
+
+/-! ## Refusals from the header -/
+
+theorem stream_rfc (h : Http2.FrameHeader) (p : Http2.Bytes)
+    (hs : streamOkN h.type h.streamId = false) : Backed .Stream h p := by
+  have hk : h.type = 0 ∨ h.type = 1 ∨ h.type = 2 ∨ h.type = 3 ∨ h.type = 4 ∨ h.type = 5 ∨
+      h.type = 6 ∨ h.type = 7 ∨ h.type = 8 ∨ h.type = 9 ∨ 10 ≤ h.type := by omega
+  have conn_code : ∀ r, (Http2.Violation.conn r .protocolError).code = .protocolError := fun _ => rfl
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk | hk | hk | hk
+  all_goals first
+    | (have h0 : h.streamId = 0 := by
+         simp [streamOkN, hk] at hs; omega
+       refine backed_stream (.conn .streamIdZero .protocolError) ?_ rfl
+       simp [Http2.streamIdViolations, hk, h0, Http2.FrameType.ofNat])
+    | (have h0 : h.streamId ≠ 0 := by
+         simp [streamOkN, hk] at hs; omega
+       refine backed_stream (.conn .streamIdNonZero .protocolError) ?_ rfl
+       simp [Http2.streamIdViolations, hk, h0, Http2.FrameType.ofNat])
+    | (exfalso
+       simp [streamOkN, hk] at hs
+       done)
+    | (exfalso
+       have h1 : ¬ (h.type = 0 ∨ h.type = 1 ∨ h.type = 2 ∨ h.type = 3 ∨ h.type = 5 ∨ h.type = 9) := by
+         omega
+       have h2 : ¬ (h.type = 4 ∨ h.type = 6 ∨ h.type = 7) := by omega
+       simp only [streamOkN, h1, h2, ↓reduceIte] at hs
+       simp at hs)
+
+/-- The flags a header sets, on numbers. -/
+theorem hdr_padded (h : Http2.FrameHeader) : h.padded = bitN h.flags 3 := bit_eq _ _
+theorem hdr_prio (h : Http2.FrameHeader) : h.priorityFlag = bitN h.flags 5 := bit_eq _ _
+theorem hdr_ack (h : Http2.FrameHeader) : h.ack = bitN h.flags 0 := bit_eq _ _
+theorem hdr_endStream (h : Http2.FrameHeader) : h.endStream = bitN h.flags 0 := bit_eq _ _
+theorem hdr_endHeaders (h : Http2.FrameHeader) : h.endHeaders = bitN h.flags 2 := bit_eq _ _
+
+theorem sizeV_code (r : Http2.Rule) (t : Http2.FrameType) (s : Nat) :
+    (Http2.sizeViolation r t s).code = .frameSizeError := rfl
+
+/-- §4.2, §6: a header `FrameHeader::fields` refuses for its length breaks a
+size rule of the frame, whatever its payload. -/
+theorem length_rfc (h : Http2.FrameHeader) (p : Http2.Bytes) (hl : p.length = h.length)
+    (hlen : lengthOkN h.type h.flags h.length = false ∨
+      h.length < (if paddedN h.type h.flags then 1 else fixedN h.type h.flags)) :
+    Backed .Length h p := by
+  obtain ⟨l, t, f, r, s⟩ := h
+  simp only at hl hlen ⊢
+  have hk : t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨ t = 5 ∨
+      t = 6 ∨ t = 7 ∨ t = 8 ∨ t = 9 ∨ 10 ≤ t := by omega
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk | hk | hk | hk
+  · -- DATA
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine backed_frame (Http2.sizeViolation .padLengthMissing .data s) (mem_structural ?_) rfl
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded, hp,
+        hl, h0]
+    · exfalso; simp [lengthOkN, paddedN, fixedN, hp] at hlen
+  · -- HEADERS
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine backed_frame (Http2.sizeViolation .padLengthMissing .headers s) (mem_structural ?_) rfl
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded, hp,
+        hl, h0]
+    · have h5 : l < (if bitN f 5 = true then 5 else 0) := by
+        simpa [lengthOkN, paddedN, fixedN, hp] using hlen
+      refine backed_frame (Http2.sizeViolation .tooSmall .headers s) (mem_structural ?_) rfl
+      simp only [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations,
+        hdr_padded, hdr_prio, hp, Bool.false_eq_true, ↓reduceIte, hl]
+      simp [h5]
+  · -- PRIORITY
+    subst hk
+    have h5 : l ≠ 5 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine backed_frame (Http2.sizeViolation .priorityLength .priority s) (mem_structural ?_) rfl
+    simp [Http2.structuralViolations, Http2.FrameType.ofNat, hl, h5]
+  · -- RST_STREAM
+    subst hk
+    have h4 : l ≠ 4 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine backed_frame (.conn .rstStreamLength .frameSizeError) (mem_structural ?_) rfl
+    simp [Http2.structuralViolations, Http2.FrameType.ofNat, hl, h4]
+  · -- SETTINGS
+    subst hk
+    by_cases ha : bitN f 0 = true
+    · have h0 : l ≠ 0 := by simp [lengthOkN, fixedN, paddedN, ha] at hlen; omega
+      refine backed_frame (.conn .settingsAckLength .frameSizeError) (mem_structural ?_) rfl
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, hdr_ack, ha, hl, h0]
+    · have h6 : l % 6 ≠ 0 := by simp [lengthOkN, fixedN, paddedN, ha] at hlen; omega
+      refine backed_frame (.conn .settingsLength .frameSizeError) (mem_structural ?_) rfl
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, hdr_ack, ha, hl, h6]
+  · -- PUSH_PROMISE
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine backed_frame (Http2.sizeViolation .padLengthMissing .pushPromise s)
+        (mem_structural ?_) rfl
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded, hp,
+        hl, h0]
+    · have h4 : l < 4 := by simpa [lengthOkN, paddedN, fixedN, hp] using hlen
+      refine backed_frame (Http2.sizeViolation .tooSmall .pushPromise s) (mem_structural ?_) rfl
+      simp only [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations,
+        hdr_padded, hp, Bool.false_eq_true, ↓reduceIte, hl]
+      simp [h4]
+  · -- PING
+    subst hk
+    have h8 : l ≠ 8 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine backed_frame (.conn .pingLength .frameSizeError) (mem_structural ?_) rfl
+    simp [Http2.structuralViolations, Http2.FrameType.ofNat, hl, h8]
+  · -- GOAWAY
+    subst hk
+    have h8 : l < 8 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine backed_frame (Http2.sizeViolation .tooSmall .goaway s) (mem_structural ?_) rfl
+    simp [Http2.structuralViolations, Http2.FrameType.ofNat, hl, h8]
+  · -- WINDOW_UPDATE
+    subst hk
+    have h4 : l ≠ 4 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine backed_frame (.conn .windowUpdateLength .frameSizeError) (mem_structural ?_) rfl
+    simp [Http2.structuralViolations, Http2.FrameType.ofNat, hl, h4]
+  · -- CONTINUATION
+    subst hk
+    exfalso; simp [lengthOkN, fixedN, paddedN] at hlen
+  · exfalso
+    have : ¬ t = 2 := by omega
+    have : ¬ (t = 3 ∨ t = 8) := by omega
+    have : ¬ t = 4 := by omega
+    have : ¬ t = 6 := by omega
+    have : ¬ t = 7 := by omega
+    have : ¬ (t = 0 ∨ t = 1 ∨ t = 5) := by omega
+    have : ¬ t = 0 := by omega
+    have : ¬ t = 1 := by omega
+    have : ¬ (t = 3 ∨ t = 8) := by omega
+    have : ¬ t = 5 := by omega
+    have : ¬ (t = 6 ∨ t = 7) := by omega
+    simp [lengthOkN, fixedN, paddedN, *] at hlen
+
+theorem headD_octs (p : List U8) : (((octs p).headD 0 : UInt8)).toNat = (p.headD 0#u8).val := by
+  cases p <;> rfl
+
+/-- §6.1, §6.2, §6.6: a Pad Length octet `pad_fault` refuses breaks a
+padding rule of the frame. -/
+theorem pad_rfc (h : Http2.FrameHeader) (p : Http2.Bytes) (hl : p.length = h.length)
+    (h1 : 1 ≤ h.length) (hpd : paddedN h.type h.flags = true) (e : http2.Error)
+    (hpf : padFaultN h.length (fixedN h.type h.flags) (Http2.padLengthOf p) = some e) :
+    Backed e h p := by
+  obtain ⟨l, t, f, r, s⟩ := h
+  simp only at hl h1 hpd hpf ⊢
+  have hk : t = 0 ∨ t = 1 ∨ t = 5 := by simp [paddedN] at hpd; omega
+  have hb : bitN f 3 = true := by simp [paddedN] at hpd; exact hpd.2
+  have hn : ¬ l = 0 := by omega
+  unfold padFaultN at hpf
+  by_cases hp1 : l ≤ Http2.padLengthOf p
+  · simp only [hp1, ↓reduceIte, Option.some.injEq] at hpf
+    subst hpf
+    refine backed_frame (.conn .padTooLong .protocolError) (mem_structural ?_) rfl
+    rcases hk with hk | hk | hk <;> subst hk <;>
+      simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded,
+        hb, hl, hp1, hn]
+  · simp only [hp1, ↓reduceIte] at hpf
+    by_cases hp2 : l - Http2.padLengthOf p < fixedN t f
+    · simp only [hp2, ↓reduceIte, Option.some.injEq] at hpf
+      subst hpf
+      rcases hk with hk | hk | hk <;> subst hk
+      · refine backed_frame (Http2.sizeViolation .tooSmall .data s) (mem_structural ?_) rfl
+        have : l < 1 + 0 + Http2.padLengthOf p := by simp [fixedN, paddedN, hb] at hp2; omega
+        simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded,
+          hb, hl, hp1, this, hn]
+      · refine backed_frame (Http2.sizeViolation .tooSmall .headers s) (mem_structural ?_) rfl
+        have : l < 1 + (if Http2.FrameHeader.priorityFlag ⟨l, 1, f, r, s⟩ then 5 else 0) +
+            Http2.padLengthOf p := by
+          rw [hdr_prio]; simp only at hp2 ⊢
+          by_cases h5 : bitN f 5 = true <;> simp [fixedN, paddedN, hb, h5] at hp2 ⊢ <;> omega
+        simp only [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations,
+          hdr_padded, hb, ↓reduceIte, Bool.false_eq_true, hl]
+        simp [hp1, this, hn]
+      · refine backed_frame (Http2.sizeViolation .tooSmall .pushPromise s) (mem_structural ?_) rfl
+        have : l < 1 + 4 + Http2.padLengthOf p := by simp [fixedN, paddedN, hb] at hp2; omega
+        simp [Http2.structuralViolations, Http2.FrameType.ofNat, Http2.padViolations, hdr_padded,
+          hb, hl, hp1, this, hn]
+    · simp [hp2] at hpf
+
+/-! ## The meaning of a frame the reader gives -/
+
+/-- The octets a span names, counted from the first octet `fr` of the
+frame. -/
+def spanOf (fr : List U8) (s : fictionet_codec.parse.Span) : Http2.Bytes :=
+  octs ((fr.drop s.start.val).take (s.«end».val - s.start.val))
+
+/-- The priority fields of a `Dependency`: the Exclusive bit and Stream
+Dependency in its four node octets, and the Weight. -/
+def depMeaning (d : http2.Dependency) : Http2.Priority :=
+  ⟨decide (2 ^ 31 ≤ Wire.beNat d.node.val), Wire.beNat d.node.val % 2 ^ 31, d.weight.val⟩
+
+/-- The spec's frame for a frame the reader gives, whose spans count from
+the first octet `fr` of the frame. The settings of a SETTINGS frame are the
+octets its list's span names, read as §6.5.1 lays them out. -/
+def meaning (fr : List U8) (f : http2.Frame) : Http2.Frame :=
+  let s := f.stream.val
+  let fl := f.flags.val
+  match f.payload with
+  | .Data d pad => .data s (bitN fl 0) (pad.map (spanOf fr)) (spanOf fr d)
+  | .Headers frag pri pad =>
+    .headers s (bitN fl 0) (bitN fl 2) (pad.map (spanOf fr)) (pri.map depMeaning) (spanOf fr frag)
+  | .Priority d => .priority s (depMeaning d)
+  | .Reset code => .rstStream s (Http2.ErrorCode.ofNat code.val)
+  | .Settings l => .settings (bitN fl 0) (Http2.decodeSettings (spanOf fr l.span))
+  | .PushPromise pr frag pad => .pushPromise s (bitN fl 2) (pad.map (spanOf fr)) pr.val (spanOf fr frag)
+  | .Ping a => .ping (bitN fl 0) (octs a.val)
+  | .GoAway last code dbg => .goaway last.val (Http2.ErrorCode.ofNat code.val) (spanOf fr dbg)
+  | .WindowUpdate inc => .windowUpdate s inc.val
+  | .Continuation frag => .continuation s (bitN fl 2) (spanOf fr frag)
+  | .Unknown k b => .unknown k.val fl s (spanOf fr b)
+
+theorem span_eq (h9 p : List U8) (h9l : h9.length = 9) (a b : Nat) (ha : 9 ≤ a) (hab : a ≤ b)
+    (hb : b ≤ 9 + 16777215 + 16777215) :
+    spanOf (h9 ++ p) ⟨uz a, uz b⟩ = octs ((p.drop (a - 9)).take (b - a)) := by
+  have := max_big
+  simp only [spanOf, uz_val_of a (by omega), uz_val_of b (by omega)]
+  congr 2
+  rw [show a = 9 + (a - 9) by omega, ← List.drop_drop]
+  rw [show (h9 ++ p).drop 9 = p by rw [← h9l]; exact List.drop_left]
+  congr 1
+  omega
+
+theorem ping_bytes (l : List U8) (h : l.length = 8) :
+    (core.num.U64.to_be_bytes (u64 (Wire.beNat l))).val = l := by
+  have hlt := Wire.beNat_lt l
+  rw [h] at hlt
+  have hv : (u64 (Wire.beNat l)).val = Wire.beNat l := by
+    rw [u64_val]; exact Nat.mod_eq_of_lt (by simpa using hlt)
+  have number : Wire.beNat (core.num.U64.to_be_bytes (u64 (Wire.beNat l))).val = Wire.beNat l := by
+    rw [← CodecMeaning.u64_from_be_bytes, Pz.be64_from_to, hv]
+  have bytes := Wire.beBytes_beNat (core.num.U64.to_be_bytes (u64 (Wire.beNat l))).val
+  have size : (core.num.U64.to_be_bytes (u64 (Wire.beNat l))).val.length = 8 := by simp
+  rw [size, number] at bytes
+  rw [← bytes]
+  have := Wire.beBytes_beNat l
+  rw [h] at this
+  exact this
+
+theorem node_beNat (n : Nat) : Wire.beNat (core.num.U32.to_be_bytes (u32 n)).val = n % 2 ^ 32 := by
+  have := Wire.beNat_beBytes 4 (u32 n).val
+  rw [CodecMeaning.u32_to_be_bytes, this, u32_val]
+  have h4 : (256 : Nat) ^ 4 = 2 ^ 32 := by decide
+  rw [h4, Nat.mod_mod]
+
+/-- What `rustRead` passes on the way to a frame. -/
+theorem rustRead_frame {h9 p : List U8} {f : http2.Frame} (hr : rustRead h9 p = .frame f) :
+    ∃ w pad fv B, fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+        (hdrOf h9).stream.val = .Ok w ∧
+      beginBodyC (afterFields h9 w pad fv) = .ok B ∧ bodyOutcome B (p.drop w) = .frame f ∧
+      ((paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = true ∧ pad = (p.headD 0#u8).val ∧
+          padFaultN (hdrOf h9).length.val w pad = none ∧ fv = Wire.beNat ((p.drop 1).take (w - 1))) ∨
+        (paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = false ∧ pad = 0 ∧
+          fv = Wire.beNat (p.take w))) := by
+  unfold rustRead at hr
+  split at hr
+  · cases hr
+  · rename_i w hw
+    by_cases pd : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = true
+    · simp only [pd, ↓reduceIte] at hr
+      split at hr
+      · cases hr
+      · rename_i hpf
+        split at hr
+        · cases hr
+        · rename_i B hB
+          refine ⟨w, _, _, B, hw, hB, ?_, Or.inl ⟨pd, rfl, hpf, rfl⟩⟩
+          cases hbo : bodyOutcome B (p.drop w) <;> rw [hbo] at hr <;> simp [Outcome.after] at hr
+          rw [hr]
+    · have pd' : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = false := by simpa using pd
+      simp only [pd', Bool.false_eq_true, ↓reduceIte] at hr
+      split at hr
+      · cases hr
+      · rename_i B hB
+        refine ⟨w, _, _, B, hw, hB, ?_, Or.inr ⟨pd', rfl, rfl⟩⟩
+        cases hbo : bodyOutcome B (p.drop w) <;> rw [hbo] at hr <;> simp [Outcome.after] at hr
+        rw [hr]
+
+theorem bodyOutcome_frame {B : Cfg} {q : List U8} {f : http2.Frame} (h : bodyOutcome B q = .frame f) :
+    f = frameOf B ∧ (B.seen.kind.val = 4 → firstFault (q.take B.left) 0 = none) ∧
+      firstNonzero (q.drop B.left) = none := by
+  unfold bodyOutcome at h
+  split at h
+  · cases h
+  · rename_i hff
+    split at h
+    · cases h
+    · rename_i hz
+      simp only [Outcome.frame.injEq] at h
+      refine ⟨h.symm, fun hk => ?_, hz⟩
+      simpa [hk] using hff
+
+theorem beNat_octs (l : List U8) : Http2.beNat (octs l) = Wire.beNat l := wire_beNat l
+
+theorem dep_eq (X : List U8) (hX : X.length = 5) :
+    depMeaning (depOf (Wire.beNat X)) = Http2.decodePriority (octs X) := by
+  match X, hX with
+  | [a, b, c, d, e], _ =>
+    have := u8_lt a; have := u8_lt b; have := u8_lt c; have := u8_lt d; have := u8_lt e
+    have hn : Wire.beNat [a, b, c, d, e] / 256 % 2 ^ 32 = Wire.beNat [a, b, c, d] := by
+      simp only [Wire.beNat, List.foldl_cons, List.foldl_nil]
+      omega
+    have hw : Wire.beNat [a, b, c, d, e] % 2 ^ 8 = e.val := by
+      simp only [Wire.beNat, List.foldl_cons, List.foldl_nil]
+      omega
+    simp only [depMeaning, depOf, node_beNat, hn, u8_val, hw]
+    have h4 : Http2.beNat ((octs [a, b, c, d, e]).take 4) = Wire.beNat [a, b, c, d] := by
+      rw [← beNat_octs]; rfl
+    have h1 : Http2.beNat (((octs [a, b, c, d, e]).drop 4).take 1) = e.val := by
+      simp [Http2.beNat]
+    simp only [Http2.decodePriority, h4, h1, ge_iff_le]
+
+theorem goaway_last (X : List U8) (hX : X.length = 8) :
+    (u32 (Wire.beNat X / 2 ^ 32 % 2 ^ 31)).val = Http2.beNat ((octs X).take 4) % 2 ^ 31 := by
+  match X, hX with
+  | [a, b, c, d, e, f, g, h], _ =>
+    have := u8_lt a; have := u8_lt b; have := u8_lt c; have := u8_lt d
+    have := u8_lt e; have := u8_lt f; have := u8_lt g; have := u8_lt h
+    simp only [List.map_cons, List.map_nil, List.take_succ_cons, List.take_zero, Http2.beNat,
+      Wire.beNat, List.foldl_cons, List.foldl_nil, mk_bv_toNat, u32_val]
+    omega
+
+theorem goaway_code (X : List U8) (hX : X.length = 8) :
+    (u32 (Wire.beNat X)).val = Http2.beNat (((octs X).drop 4).take 4) := by
+  match X, hX with
+  | [a, b, c, d, e, f, g, h], _ =>
+    have := u8_lt a; have := u8_lt b; have := u8_lt c; have := u8_lt d
+    have := u8_lt e; have := u8_lt f; have := u8_lt g; have := u8_lt h
+    simp only [List.map_cons, List.map_nil, List.take_succ_cons, List.take_zero,
+      List.drop_succ_cons, List.drop_zero, Http2.beNat,
+      Wire.beNat, List.foldl_cons, List.foldl_nil, mk_bv_toNat, u32_val]
+    omega
+
+theorem four_val (X : List U8) (hX : X.length = 4) :
+    (u32 (Wire.beNat X)).val = Http2.beNat (octs X) := by
+  rw [beNat_octs, u32_val]
+  have := Wire.beNat_lt X
+  rw [hX] at this
+  exact Nat.mod_eq_of_lt (by simpa using this)
+
+theorem four_mod (X : List U8) :
+    (u32 (Wire.beNat X % 2 ^ 31)).val = Http2.beNat (octs X) % 2 ^ 31 := by
+  rw [beNat_octs, u32_val]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem take_all {α : Type} (l : List α) (n : Nat) (h : l.length ≤ n) : l.take n = l :=
+  List.take_of_length_le h
+
+theorem padFaultN_ok {len w pl : Nat} (h : padFaultN len w pl = none) : pl < len ∧ w ≤ len - pl := by
+  unfold padFaultN at h
+  split_ifs at h with h1 h2
+  exact ⟨by omega, by omega⟩
+
+/-- The padded part of a payload, as `splitPadded` cuts it. -/
+theorem split_padded (p : List U8) (pad : Nat) (hp : (p.headD 0#u8).val = pad) (hl : pad < p.length) :
+    Http2.splitPadded true (octs p) =
+      (octs ((p.drop 1).take (p.length - 1 - pad)), some (octs ((p.drop (p.length - pad)).take pad))) := by
+  have hpl : Http2.padLengthOf (octs p) = pad := by rw [Http2.padLengthOf, headD_octs, hp]
+  simp only [Http2.splitPadded, ↓reduceIte, hpl, List.map_drop, List.map_take, List.length_map,
+    List.length_drop, List.drop_drop]
+  refine Prod.ext rfl ?_
+  simp only [Option.some.injEq]
+  rw [take_all _ _ (by simp; omega)]
+  congr 2
+  omega
+
+theorem split_unpadded (p : Http2.Bytes) : Http2.splitPadded false p = (p, none) := rfl
+
+/-- The facts about the Pad Length octet a frame passes with. -/
+def PadFacts (kind flags len w pad fv : Nat) (p : List U8) : Prop :=
+  (paddedN kind flags = true ∧ pad = (p.headD 0#u8).val ∧ padFaultN len w pad = none ∧
+      fv = Wire.beNat ((p.drop 1).take (w - 1))) ∨
+    (paddedN kind flags = false ∧ pad = 0 ∧ fv = Wire.beNat (p.take w))
+
+/-- §6: the frame the reader builds once its fields are read is the meaning
+`Http2.decodeBody` gives the frame. -/
+theorem decode_rfc (h9 p : List U8) (h9l : h9.length = 9)
+    (hpl : p.length = (hdrOf h9).length.val) (w pad fv : Nat) (pl : http2.Payload)
+    (hf : fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+      (hdrOf h9).stream.val = .Ok w)
+    (hpd : PadFacts (hdrOf h9).kind.val (hdrOf h9).flags.val (hdrOf h9).length.val w pad fv p)
+    (hpay : payloadOf (afterFields h9 w pad fv) (9 + w) (9 + (hdrOf h9).length.val - pad)
+      (9 + (hdrOf h9).length.val) ((hdrOf h9).length.val - pad - w) = .Ok pl) :
+    Http2.decodeBody (specHdr h9) (octs p) =
+      meaning (h9 ++ p) ⟨(hdrOf h9).stream, (hdrOf h9).flags, pl⟩ := by
+  have hmf := max_frame
+  obtain ⟨hw, hlen, hpad1, hpad0, hlok, -, -⟩ := fieldsN_ok hf
+  have hfx := fixedN_le (hdrOf h9).kind.val (hdrOf h9).flags.val
+  have hsp := span_eq h9 p h9l
+  simp only [afterFields, c0, payloadOf] at hpay
+  unfold Http2.decodeBody
+  simp only [specHdr, hdr_padded, hdr_prio, hdr_endStream, hdr_endHeaders, hdr_ack]
+  have hk : (hdrOf h9).kind.val = 0 ∨ (hdrOf h9).kind.val = 1 ∨ (hdrOf h9).kind.val = 2 ∨ (hdrOf h9).kind.val = 3 ∨ (hdrOf h9).kind.val = 4 ∨ (hdrOf h9).kind.val = 5 ∨
+      (hdrOf h9).kind.val = 6 ∨ (hdrOf h9).kind.val = 7 ∨ (hdrOf h9).kind.val = 8 ∨ (hdrOf h9).kind.val = 9 ∨ 10 ≤ (hdrOf h9).kind.val := by omega
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk | hk | hk | hk
+  · -- DATA
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    rcases hpd with ⟨pd, hpv, hpf, -⟩ | ⟨pd, hpv, -⟩
+    · obtain ⟨hpl1, hpl2⟩ := padFaultN_ok hpf
+      have hb : bitN (hdrOf h9).flags.val 3 = true := by simpa [paddedN] using pd
+      have hw1 : w = 1 := by rw [hw]; simp [fixedN, pd]
+      subst hw1
+      rw [hb, split_padded p pad hpv.symm (by omega)]
+      simp only [pd, ↓reduceIte, Option.map_some]
+      rw [hsp _ _ (by omega) (by omega) (by omega), hsp _ _ (by omega) (by omega) (by omega)]
+      have e1 : 9 + (hdrOf h9).length.val - (9 + (hdrOf h9).length.val - pad) = pad := by omega
+      have e2 : 9 + (hdrOf h9).length.val - pad - 9 = p.length - pad := by omega
+      have e3 : 9 + (hdrOf h9).length.val - pad - (9 + 1) = p.length - 1 - pad := by omega
+      simp only [e1, e2, e3, Nat.add_sub_cancel_left]
+    · have hb : bitN (hdrOf h9).flags.val 3 = false := by simpa [paddedN] using pd
+      subst hpv
+      rw [hb, split_unpadded]
+      simp only [pd, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+      have hw0 : w = 0 := by rw [hw]; simp [fixedN, pd]
+      subst hw0
+      rw [hsp _ _ (by omega) (by omega) (by omega)]
+      congr 1
+      simp only [Nat.sub_self, List.drop_zero, Nat.sub_zero, Nat.add_sub_cancel_left]
+      rw [take_all _ _ (by omega)]
+  · -- HEADERS
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    rcases hpd with ⟨pd, hpv, hpf, hfv⟩ | ⟨pd, hpv, hfv⟩
+    · obtain ⟨hpl1, hpl2⟩ := padFaultN_ok hpf
+      have hb : bitN (hdrOf h9).flags.val 3 = true := by simpa [paddedN] using pd
+      rw [hb, split_padded p pad hpv.symm (by omega)]
+      simp only [pd, ↓reduceIte, Option.map_some]
+      by_cases h5 : bitN (hdrOf h9).flags.val 5 = true
+      · have hw6 : w = 6 := by rw [hw]; simp [fixedN, pd, h5]
+        subst hw6
+        simp only [h5, ↓reduceIte, Option.map_some]
+        rw [hsp _ _ (by omega) (by omega) (by omega), hsp _ _ (by omega) (by omega) (by omega)]
+        have e1 : 9 + (hdrOf h9).length.val - (9 + (hdrOf h9).length.val - pad) = pad := by omega
+        have e2 : 9 + (hdrOf h9).length.val - pad - 9 = p.length - pad := by omega
+        have e3 : 9 + (hdrOf h9).length.val - pad - (9 + 6) = p.length - pad - 6 := by omega
+        have c5 : ((p.drop 1).take (p.length - 1 - pad)).take 5 = (p.drop 1).take 5 := by
+          rw [List.take_take]; congr 1; omega
+        have cd : ((p.drop 1).take (p.length - 1 - pad)).drop 5 = (p.drop 6).take (p.length - pad - 6) := by
+          rw [List.drop_take, List.drop_drop]; congr 1; omega
+        have hX : ((p.drop 1).take 5).length = 5 := by simp; omega
+        rw [hfv, show 6 - 1 = 5 from rfl, dep_eq _ hX]
+        simp only [e1, e2, e3, Nat.add_sub_cancel_left, ← List.map_take, ← List.map_drop, c5, cd]
+      · have hw1 : w = 1 := by rw [hw]; simp [fixedN, pd, h5]
+        subst hw1
+        simp only [h5, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+        rw [hsp _ _ (by omega) (by omega) (by omega), hsp _ _ (by omega) (by omega) (by omega)]
+        have e1 : 9 + (hdrOf h9).length.val - (9 + (hdrOf h9).length.val - pad) = pad := by omega
+        have e2 : 9 + (hdrOf h9).length.val - pad - 9 = p.length - pad := by omega
+        have e3 : 9 + (hdrOf h9).length.val - pad - (9 + 1) = p.length - 1 - pad := by omega
+        simp only [e1, e2, e3, Nat.add_sub_cancel_left]
+    · have hb : bitN (hdrOf h9).flags.val 3 = false := by simpa [paddedN] using pd
+      have hwl := hpad0 pd
+      subst hpv
+      rw [hb, split_unpadded]
+      simp only [pd, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+      by_cases h5 : bitN (hdrOf h9).flags.val 5 = true
+      · have hw5 : w = 5 := by rw [hw]; simp [fixedN, pd, h5]
+        subst hw5
+        simp only [h5, ↓reduceIte, Option.map_some]
+        rw [hsp _ _ (by omega) (by omega) (by omega)]
+        have hX : (p.take 5).length = 5 := by simp; omega
+        rw [hfv, dep_eq _ hX]
+        simp only [Nat.sub_zero, Nat.add_sub_cancel_left, ← List.map_take, ← List.map_drop]
+        have e3 : 9 + (hdrOf h9).length.val - (9 + 5) = p.length - 5 := by omega
+        rw [e3, take_all (p.drop 5) _ (by simp)]
+      · have hw0 : w = 0 := by rw [hw]; simp [fixedN, pd, h5]
+        subst hw0
+        simp only [h5, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+        rw [hsp _ _ (by omega) (by omega) (by omega)]
+        simp only [Nat.sub_zero, Nat.add_sub_cancel_left, Nat.sub_self, List.drop_zero]
+        rw [take_all _ _ (by omega)]
+  · -- PRIORITY
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    have hl5 : (hdrOf h9).length.val = 5 := by simpa [lengthOkN] using hlok
+    rcases hpd with ⟨pd, -⟩ | ⟨-, -, hfv⟩
+    · simp [paddedN] at pd
+    · have hw5 : w = 5 := by rw [hw]; simp [fixedN]
+      subst hw5
+      rw [hfv, take_all p 5 (by omega), dep_eq p (by omega)]
+  · -- RST_STREAM
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    have hl4 : (hdrOf h9).length.val = 4 := by simpa [lengthOkN] using hlok
+    rcases hpd with ⟨pd, -⟩ | ⟨-, -, hfv⟩
+    · simp [paddedN] at pd
+    · have hw4 : w = 4 := by rw [hw]; simp [fixedN]
+      subst hw4
+      rw [hfv, take_all p 4 (by omega), four_val p (by omega)]
+  · -- SETTINGS
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    rcases hpd with ⟨pd, -⟩ | ⟨-, hpv, -⟩
+    · simp [paddedN] at pd
+    · have hw0 : w = 0 := by rw [hw]; simp [fixedN]
+      subst hw0; subst hpv
+      rw [hsp _ _ (by omega) (by omega) (by omega)]
+      simp only [Nat.sub_zero, Nat.add_sub_cancel_left, Nat.sub_self, List.drop_zero]
+      rw [take_all _ _ (by omega)]
+  · -- PUSH_PROMISE
+    simp +decide only [hk, ↓reduceIte] at hpay
+    by_cases hz : fv % 2147483648 = 0
+    · simp [hz] at hpay
+    rw [ite_f _ _ (show ¬ (fv % 2 ^ 31 = 0) by simpa using hz)] at hpay
+    simp only [core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    rcases hpd with ⟨pd, hpv, hpf, hfv⟩ | ⟨pd, hpv, hfv⟩
+    · obtain ⟨hpl1, hpl2⟩ := padFaultN_ok hpf
+      have hb : bitN (hdrOf h9).flags.val 3 = true := by simpa [paddedN] using pd
+      have hw5 : w = 5 := by rw [hw]; simp [fixedN, pd]
+      subst hw5
+      rw [hb, split_padded p pad hpv.symm (by omega)]
+      simp only [pd, ↓reduceIte, Option.map_some]
+      rw [hsp _ _ (by omega) (by omega) (by omega), hsp _ _ (by omega) (by omega) (by omega)]
+      have e1 : 9 + (hdrOf h9).length.val - (9 + (hdrOf h9).length.val - pad) = pad := by omega
+      have e2 : 9 + (hdrOf h9).length.val - pad - 9 = p.length - pad := by omega
+      have e3 : 9 + (hdrOf h9).length.val - pad - (9 + 5) = p.length - pad - 5 := by omega
+      have c4 : ((p.drop 1).take (p.length - 1 - pad)).take 4 = (p.drop 1).take 4 := by
+        rw [List.take_take]; congr 1; omega
+      have cd : ((p.drop 1).take (p.length - 1 - pad)).drop 4 = (p.drop 5).take (p.length - pad - 5) := by
+        rw [List.drop_take, List.drop_drop]; congr 1; omega
+      rw [hfv, show 5 - 1 = 4 from rfl, four_mod]
+      simp only [e1, e2, e3, Nat.add_sub_cancel_left, ← List.map_take, ← List.map_drop, c4, cd]
+    · have hb : bitN (hdrOf h9).flags.val 3 = false := by simpa [paddedN] using pd
+      have hwl := hpad0 pd
+      subst hpv
+      have hw4 : w = 4 := by rw [hw]; simp [fixedN, pd]
+      subst hw4
+      rw [hb, split_unpadded]
+      simp only [pd, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+      rw [hsp _ _ (by omega) (by omega) (by omega), hfv, four_mod]
+      simp only [Nat.sub_zero, Nat.add_sub_cancel_left, ← List.map_take, ← List.map_drop]
+      have e3 : 9 + (hdrOf h9).length.val - (9 + 4) = p.length - 4 := by omega
+      rw [e3, take_all (p.drop 4) _ (by simp)]
+  · -- PING
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    have hl8 : (hdrOf h9).length.val = 8 := by simpa [lengthOkN] using hlok
+    rcases hpd with ⟨pd, -⟩ | ⟨-, -, hfv⟩
+    · simp [paddedN] at pd
+    · have hw8 : w = 8 := by rw [hw]; simp [fixedN]
+      subst hw8
+      rw [hfv, take_all p 8 (by omega), ping_bytes p (by omega)]
+  · -- GOAWAY
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    have hl8 : 8 ≤ (hdrOf h9).length.val := by simpa [lengthOkN] using hlok
+    rcases hpd with ⟨pd, -⟩ | ⟨-, hpv, hfv⟩
+    · simp [paddedN] at pd
+    · have hw8 : w = 8 := by rw [hw]; simp [fixedN]
+      subst hw8; subst hpv
+      have hX : (p.take 8).length = 8 := by simp; omega
+      rw [hfv, goaway_last _ hX, goaway_code _ hX, hsp _ _ (by omega) (by omega) (by omega)]
+      have t4 : (octs (p.take 8)).take 4 = (octs p).take 4 := by
+        simp [List.take_take]
+      have d4 : ((octs (p.take 8)).drop 4).take 4 = ((octs p).drop 4).take 4 := by
+        simp [List.drop_take, List.take_take]
+      rw [t4, d4]
+      simp only [Nat.sub_zero, Nat.add_sub_cancel_left, ← List.map_drop]
+      have e3 : 9 + (hdrOf h9).length.val - (9 + 8) = p.length - 8 := by omega
+      rw [e3, take_all (p.drop 8) _ (by simp)]
+  · -- WINDOW_UPDATE
+    simp +decide only [hk, ↓reduceIte] at hpay
+    by_cases hz : fv % 2147483648 = 0
+    · simp [hz] at hpay
+    simp [hz] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 hlok ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    have hl4 : (hdrOf h9).length.val = 4 := by simpa [lengthOkN] using hlok
+    rcases hpd with ⟨pd, -⟩ | ⟨-, -, hfv⟩
+    · simp [paddedN] at pd
+    · have hw4 : w = 4 := by rw [hw]; simp [fixedN]
+      subst hw4
+      rw [hfv, take_all p 4 (by omega)]
+      have h4 := four_mod p
+      simp only [Nat.reducePow] at h4 ⊢
+      rw [h4]
+  · -- CONTINUATION
+    simp +decide only [hk, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [hk] at hw hpd hpad0 hpad1 ⊢
+    simp only [Http2.FrameType.ofNat, meaning]
+    rcases hpd with ⟨pd, -⟩ | ⟨-, hpv, -⟩
+    · simp [paddedN] at pd
+    · have hw0 : w = 0 := by rw [hw]; simp [fixedN]
+      subst hw0; subst hpv
+      rw [hsp _ _ (by omega) (by omega) (by omega)]
+      simp only [Nat.sub_zero, Nat.add_sub_cancel_left, Nat.sub_self, List.drop_zero]
+      rw [take_all _ _ (by omega)]
+  · -- a type RFC 9113 does not define
+    have n0 : ¬ (hdrOf h9).kind.val = 0 := by omega
+    have n1 : ¬ (hdrOf h9).kind.val = 1 := by omega
+    have n2 : ¬ (hdrOf h9).kind.val = 2 := by omega
+    have n3 : ¬ (hdrOf h9).kind.val = 3 := by omega
+    have n4 : ¬ (hdrOf h9).kind.val = 4 := by omega
+    have n5 : ¬ (hdrOf h9).kind.val = 5 := by omega
+    have n6 : ¬ (hdrOf h9).kind.val = 6 := by omega
+    have n7 : ¬ (hdrOf h9).kind.val = 7 := by omega
+    have n8 : ¬ (hdrOf h9).kind.val = 8 := by omega
+    have n9 : ¬ (hdrOf h9).kind.val = 9 := by omega
+    simp only [n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, ↓reduceIte, core.result.Result.Ok.injEq] at hpay
+    subst hpay
+    rw [Http2.Properties.frameType_ofNat_unknown hk]
+    simp only [meaning]
+    have hw0 : w = 0 := by
+      rw [hw]; simp [fixedN, paddedN, n0, n1, n2, n3, n4, n5, n6, n7, n8, n9]
+    subst hw0
+    rcases hpd with ⟨pd, -⟩ | ⟨-, hpv, -⟩
+    · simp [paddedN, n0, n1, n5] at pd
+    · subst hpv
+      rw [hsp _ _ (by omega) (by omega) (by omega)]
+      simp only [Nat.sub_zero, Nat.add_sub_cancel_left, Nat.sub_self, List.drop_zero]
+      rw [take_all _ _ (by omega)]
+
+end ProtoHttp2

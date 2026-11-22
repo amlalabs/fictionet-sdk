@@ -43,3 +43,6 @@ package protoHttp2 where
 
 -- What the reader decides about one frame.
 @[default_target] lean_lib ProtoHttp2Op
+
+-- What the reader decides about one frame, against RFC 9113.
+@[default_target] lean_lib ProtoHttp2Read
