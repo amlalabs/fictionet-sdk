@@ -147,20 +147,6 @@ pub fn reading<M: Memory>(item: &IpUp<M>) -> Reading {
     }
 }
 
-/// The header fields of a segment to send.
-pub const fn wire_of(source_port: u16, destination_port: u16, h: &crate::rules::Header) -> Wire {
-    Wire {
-        source_port,
-        destination_port,
-        sequence: h.seq,
-        acknowledgment: h.ack,
-        flags: h.flags,
-        window: h.window,
-        urgent: h.urgent,
-        options: h.options,
-    }
-}
-
 /// The headers of the segment `fields` from `source` to `destination`,
 /// written in `octets` in front of its text's place `[at, at + length)`,
 /// with the MPTCP options `extra` after its own, after the IP option of

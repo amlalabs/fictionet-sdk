@@ -60,16 +60,9 @@ pub struct Raw<B> {
 }
 
 /// A decorated segment's header (`TcpSpec.decorate`): everything of the
-/// segment but its payload.
-#[derive(Clone, Copy)]
-pub struct Header {
-    pub seq: u32,
-    pub ack: u32,
-    pub flags: u8,
-    pub window: u16,
-    pub urgent: u16,
-    pub options: Options,
-}
+/// segment but its payload, as the codec writes it (`segment::Outgoing`),
+/// so it is written as it is built.
+pub type Header = fictionet_proto_tcp::segment::Outgoing;
 
 /// RFC 9293 section 3.8.6.3 (`TcpSpec.AckNeed`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -341,7 +334,7 @@ impl<M: Memory> TcpConnection<M> {
         };
         self.logged = true;
         let h = self.decorated(&r, stamps, false);
-        self.record_segment(&h, 0);
+        self.record_segment(&h, 0, None);
         let first = self.owes.reply & self.owes.reset.is_none();
         self.owes.reply_first = first;
         self.owes.reset = Some(Reset {
@@ -3397,8 +3390,10 @@ impl<M: Memory> TcpConnection<M> {
         options.window_scale = r.window_scale;
         options.timestamps = r.timestamps;
         let mut h = Header {
-            seq: r.seq,
-            ack: r.ack,
+            source_port: self.tcb.local_port,
+            destination_port: self.tcb.remote_port,
+            sequence: r.seq,
+            acknowledgment: r.ack,
             flags: r.flags,
             window: r.window,
             urgent: 0,
@@ -3417,7 +3412,7 @@ impl<M: Memory> TcpConnection<M> {
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
         if ack & !rst {
-            p.ack = wire(t.rcv_next);
+            p.acknowledgment = wire(t.rcv_next);
             p.window = if syn {
                 min64(65535, t.rcv_window) as u16
             } else {
@@ -3480,12 +3475,16 @@ impl<M: Memory> TcpConnection<M> {
             // `new_data` reads the retransmission queue: read only when ECN
             // is active.
             let on = self.tcb.ecn_active & self.tcb.cwr_pending;
-            self.new_data_when(on, p.flags, p.seq, text, new)
+            self.new_data_when(on, p.flags, p.sequence, text, new)
         };
         // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
         // but a reset that starts before SND.UP carries URG and the
         // pointer, a SYN sent again after urgent data was written included.
-        let up = if rst { None } else { self.tcb.urgent_at(p.seq) };
+        let up = if rst {
+            None
+        } else {
+            self.tcb.urgent_at(p.sequence)
+        };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {
             p.flags |= flags::ECE;
@@ -3507,17 +3506,17 @@ impl<M: Memory> TcpConnection<M> {
     /// 7323 sections 2.4, 4.3 and 5.4, RFC 2018 section 4, RFC 3168 section
     /// 6.1.2). Each part reads only fields no earlier part writes, as
     /// `TcpSpec.recordSegment` reads the TCB before the segment.
-    fn record_segment(&mut self, p: &Header, text: u64) {
+    fn record_segment(&mut self, p: &Header, text: u64, entry: Option<usize>) {
         let rst = has(p.flags, flags::RST);
         let syn = has(p.flags, flags::SYN);
         let ack = has(p.flags, flags::ACK);
         if !rst & ack {
-            record_ack(&mut self.tcb, p.ack, p.window, syn);
+            record_ack(&mut self.tcb, p.acknowledgment, p.window, syn);
         }
         if !rst {
-            self.stamp_entry(p, text);
+            self.stamp_entry(p, text, entry);
         }
-        record_clock(&mut self.tcb, p.seq, p.options.timestamps.is_some());
+        record_clock(&mut self.tcb, p.sequence, p.options.timestamps.is_some());
         if !rst & !syn & ack {
             record_sacks(&mut self.tcb, &p.options);
         }
@@ -3526,13 +3525,19 @@ impl<M: Memory> TcpConnection<M> {
 
     /// RFC 7323 section 4: a segment with sequence space stamps the queue
     /// entry holding its end with its timestamp, or clears the entry's
-    /// stamp when it carried none (`TcpSpec.entryEnd`).
-    fn stamp_entry(&mut self, p: &Header, text: u64) {
+    /// stamp when it carried none (`TcpSpec.entryEnd`). A new entry's
+    /// segment ends where the entry ends: `entry` is its place, found when
+    /// it was taken off what is owed (`next_entry`).
+    fn stamp_entry(&mut self, p: &Header, text: u64, entry: Option<usize>) {
         let length = flags_length(p.flags, text);
         if length > 0 {
-            let end = lift_seq(self.tcb.snd_next, p.seq) + length;
+            let end = lift_seq(self.tcb.snd_next, p.sequence) + length;
             if self.tcb.snd_una < end {
-                if let Some(j) = self.sent.find_holding(end) {
+                let found = match entry {
+                    Some(j) => Some(j),
+                    None => self.sent.find_holding(end),
+                };
+                if let Some(j) = found {
                     let ts = match p.options.timestamps {
                         Some(ts) => Some((ts.value, self.tcb.now)),
                         None => None,
@@ -3579,8 +3584,9 @@ impl<M: Memory> TcpConnection<M> {
         })
     }
 
-    /// The segment `r` built now: decorated with the state of now (`new`:
-    /// a new entry of the retransmission queue), what it announces recorded
+    /// The segment `r` built now: decorated with the state of now (`entry`:
+    /// the retransmission queue's place of the new entry it is, when it is
+    /// one), what it announces recorded
     /// (`record_segment`), and its SEND: the text copied from the send
     /// buffer into one packet of the pool, with room in front for the
     /// headers (`header_room`), the header written in front of it, after
@@ -3591,39 +3597,42 @@ impl<M: Memory> TcpConnection<M> {
     pub(crate) fn built(
         &mut self,
         r: &Raw<M::Packet>,
-        new: bool,
+        entry: Option<usize>,
         held: &Mptcp,
         cover: Cover,
     ) -> Option<(IpSend<M>, bool)> {
+        let new = match entry {
+            Some(_) => true,
+            None => false,
+        };
         let stamps = self.stamps();
         let h = self.decorated(r, stamps, new);
         let length = payload_length(&r.payload);
         let text = length > 0;
         // `new_data` reads the retransmission queue: read only when ECN is
         // active.
-        let ect = self.new_data_when(self.tcb.ecn_active, h.flags, h.seq, text, new);
+        let ect = self.new_data_when(self.tcb.ecn_active, h.flags, h.sequence, text, new);
         let Some(ends) = self.ends(ect) else {
             return None;
         };
-        self.record_segment(&h, length);
+        self.record_segment(&h, length, entry);
         if has(h.flags, flags::ACK) & !has(h.flags, flags::RST) {
             self.acknowledged();
         }
-        let carried = carries(held, cover, h.flags, h.seq, length);
+        let carried = carries(held, cover, h.flags, h.sequence, length);
         let extra: &[u8] = if carried { held.octets() } else { &[] };
         let room = self.header_room();
         let end = room + length as usize;
         let Some(mut packet) = self.packets.take(end) else {
             return None;
         };
-        let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &h);
         let route = self.tcb.source_route;
         let octets = packet.as_mut();
         let Some(mut framed) = crate::wire::framed(
             octets,
             (room, length as usize),
             (&ends.source, &ends.destination),
-            &fields,
+            &h,
             extra,
             &route,
         ) else {
@@ -3652,7 +3661,6 @@ impl<M: Memory> TcpConnection<M> {
     /// encoding.
     pub(crate) fn built_reset(&mut self, reset: &Reset) -> Option<IpSend<M>> {
         let ends = reset.ends;
-        let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &reset.header);
         let room = self.header_room();
         let Some(packet) = self.packets.take(room) else {
             return None;
@@ -3661,7 +3669,7 @@ impl<M: Memory> TcpConnection<M> {
             packet,
             room,
             (&ends.source, &ends.destination),
-            &fields,
+            &reset.header,
             &reset.route,
         ) else {
             return None;
