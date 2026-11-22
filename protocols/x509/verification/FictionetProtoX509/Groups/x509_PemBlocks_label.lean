@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoX509.Groups.core_slice_Slice_first_mut
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_PemBlocks_label_dash
@@ -112,25 +111,13 @@ def x509.PemBlocks.end_line
     | core.ops.control_flow.ControlFlow.Continue val =>
       if (self.state = 0#u8) && self.boundary.suffix
       then
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.labels)
-        let (o, first_mut_back) ← core.slice.Slice.first_mut s
-        match o with
-        | none =>
-          let s1 := first_mut_back none
-          let a := to_slice_mut_back s1
-          ok (core.result.Result.Err x509.Error.Pem, { self with labels := a })
-        | some _ =>
-          let s1 := first_mut_back (some val)
-          let a := to_slice_mut_back s1
-          let self1 ←
-            x509.PemBlocks.clear_line
-              {
-                self
-                  with
-                  state := 1#u8, labels := a, frame_len := self.line_len
-              }
-          ok (core.result.Result.Ok (some (fictionet_codec.parse.Fed.More
-            (x509.PemEvent.Begin val))), self1)
+        let a ← Array.update self.labels 0#usize val
+        let self1 ←
+          x509.PemBlocks.clear_line
+            { self with state := 1#u8, labels := a, frame_len := self.line_len
+            }
+        ok (core.result.Result.Ok (some (fictionet_codec.parse.Fed.More
+          (x509.PemEvent.Begin val))), self1)
       else
         let self1 ← x509.PemBlocks.clear_line self
         ok (core.result.Result.Ok none, self1)

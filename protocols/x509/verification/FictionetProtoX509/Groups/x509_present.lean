@@ -3,14 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoX509.Groups.core_slice_Slice_first
-public import FictionetProtoX509.Groups.core_slice_Slice_first_mut
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
-public import FictionetProtoX509.Groups.x509_Frame_complete_closure_3
-public import FictionetProtoX509.Groups.x509_Frame_complete_closure_2
-public import FictionetProtoX509.Groups.x509_Frame_complete_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,32 +26,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_x509
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}]
+/-- [fictionet_proto_x509::x509::present]:
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Frame.complete.closure := Unit
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
-def
-  x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
-  (c : x509.Frame.complete.closure) (tupled_args : fictionet_codec.parse.Span)
-  :
-  Result Bool
-  := do
-  if tupled_args.start != fictionet_codec.parse.Span.EMPTY.start
-  then ok true
-  else ok (tupled_args.end != fictionet_codec.parse.Span.EMPTY.end)
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
-  : core.ops.function.FnOnce x509.Frame.complete.closure
-  fictionet_codec.parse.Span Bool := {
-  call_once :=
-    x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
-}
+def x509.present (span : fictionet_codec.parse.Span) : Result Bool := do
+  ok ((span.start != fictionet_codec.parse.Span.EMPTY.start) || (span.end !=
+    fictionet_codec.parse.Span.EMPTY.end))
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete]:
     Source: 'protocols/x509/src/x509.rs' -/
@@ -95,40 +69,17 @@ def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   | x509.Kind.IssuerAltName => ok (self.count != 0#usize)
   | x509.Kind.SubjectKeyIdentifier => ok true
   | x509.Kind.AuthorityKeyIdentifier =>
-    let s ← lift (Array.to_slice self.fields)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-        fictionet_codec.parse.Span) s 1#usize
-    let b ←
-      core.option.Option.is_some_and
-        x509.Frame.complete.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
-        o ()
-    let s1 ← lift (Array.to_slice self.fields)
-    let o1 ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-        fictionet_codec.parse.Span) s1 2#usize
-    let b1 ←
-      core.option.Option.is_some_and
-        x509.Frame.complete.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
-        o1 ()
+    let s ← Array.index_usize self.fields 1#usize
+    let b ← x509.present s
+    let s1 ← Array.index_usize self.fields 2#usize
+    let b1 ← x509.present s1
     ok (b = b1)
   | x509.Kind.DistributionPoint =>
-    let s ← lift (Array.to_slice self.fields)
-    let o ← core.slice.Slice.first s
-    let b ←
-      core.option.Option.is_some_and
-        x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
-        o ()
-    if b
-    then ok true
-    else
-      let s1 ← lift (Array.to_slice self.fields)
-      let o1 ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s1 2#usize
-      core.option.Option.is_some_and
-        x509.Frame.complete.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
-        o1 ()
+    let s ← Array.index_usize self.fields 0#usize
+    let b ← x509.present s
+    let s1 ← Array.index_usize self.fields 2#usize
+    let b1 ← x509.present s1
+    ok (b || b1)
   | x509.Kind.DistributionPointName => ok (self.next = 1#usize)
   | x509.Kind.CrlDistributionPoints => ok (self.count != 0#usize)
   | x509.Kind.AccessDescription => ok (self.next = 2#usize)
@@ -216,18 +167,8 @@ def x509.Frame.finish
       | x509.Kind.Raw => ok (x509.Kind.Raw, true)
     if b1
     then
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.fields)
-      let (o, first_mut_back) ← core.slice.Slice.first_mut s
-      match o with
-      | none =>
-        let s1 := first_mut_back none
-        let a := to_slice_mut_back s1
-        ok (core.result.Result.Err x509.Error.Shape,
-          { self with kind := k, fields := a })
-      | some _ =>
-        let s1 := first_mut_back (some self.body)
-        let a := to_slice_mut_back s1
-        ok (core.result.Result.Ok (), { self with kind := k, fields := a })
+      let a ← Array.update self.fields 0#usize self.body
+      ok (core.result.Result.Ok (), { self with kind := k, fields := a })
     else ok (core.result.Result.Ok (), { self with kind := k })
   else ok (core.result.Result.Err x509.Error.Shape, self)
 
