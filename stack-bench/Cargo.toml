@@ -27,7 +27,7 @@ fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
-smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp"] }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "reassembly-buffer-size-4096", "socket-tcp", "socket-tcp-reno", "socket-udp"] }
 
 [[bench]]
 name = "direct"

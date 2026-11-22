@@ -420,6 +420,78 @@ macro_rules! program {
                         assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
                     }
                 }
+
+                /// Sustained stream with deterministic adjacent-packet reordering.
+                pub fn stream_reordered(&mut self, total: usize) {
+                    self.now += 1;
+                    let now = Instant::from_millis(self.now);
+                    let mut sent = 0;
+                    let mut recv = 0;
+                    while recv < total {
+                        if sent < total {
+                            let c = self.sa.get_mut::<tcp::Socket<'_>>(self.client);
+                            if c.can_send() {
+                                sent += c.send_slice(&self.tx_buf[sent..total]).unwrap();
+                            }
+                        }
+                        self.a.poll(now, &mut self.da, &mut self.sa);
+                        {
+                            let mut link = self.db.rx.borrow_mut();
+                            let pairs = link.queue.len() / 2;
+                            for p in 0..pairs {
+                                link.queue.swap(2 * p, 2 * p + 1);
+                            }
+                        }
+                        self.b.poll(now, &mut self.db, &mut self.sb);
+                        let s = self.sb.get_mut::<tcp::Socket<'_>>(self.server);
+                        while s.can_recv() {
+                            recv += s.recv_slice(&mut self.rx_buf[recv..total]).unwrap();
+                        }
+                    }
+                    self.poll_until_quiet();
+                    assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+                }
+
+                /// Sustained stream with deterministic mid-burst packet drop & recovery.
+                pub fn stream_loss_recovery(&mut self, total: usize) {
+                    self.now += 1;
+                    let mut sent = 0;
+                    let mut recv = 0;
+                    let mut dropped = false;
+                    while recv < total {
+                        let now = Instant::from_millis(self.now);
+                        if sent < total {
+                            let c = self.sa.get_mut::<tcp::Socket<'_>>(self.client);
+                            if c.can_send() {
+                                sent += c.send_slice(&self.tx_buf[sent..total]).unwrap();
+                            }
+                        }
+                        self.a.poll(now, &mut self.da, &mut self.sa);
+                        if !dropped {
+                            let mut link = self.db.rx.borrow_mut();
+                            if link.queue.len() >= 2
+                                && let Some(pkt) = link.queue.pop_front()
+                            {
+                                link.spare.push(pkt);
+                                dropped = true;
+                            }
+                        }
+                        self.b.poll(now, &mut self.db, &mut self.sb);
+                        let s = self.sb.get_mut::<tcp::Socket<'_>>(self.server);
+                        while s.can_recv() {
+                            recv += s.recv_slice(&mut self.rx_buf[recv..total]).unwrap();
+                        }
+                        if recv < total
+                            && self.da.rx.borrow().queue.is_empty()
+                            && self.db.rx.borrow().queue.is_empty()
+                        {
+                            self.now += 50;
+                        }
+                    }
+                    assert!(dropped, "expected deterministic mid-burst drop");
+                    self.poll_until_quiet();
+                    assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+                }
             }
         }
     };
@@ -555,5 +627,37 @@ fn udp_burst_8(bencher: Bencher<'_, '_>, stack: &str) {
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
         bench.run(|| world.udp_burst(8, 256));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn tcp_reorder_16k(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("tcp_reorder_16k {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
+        bench.run(|| world.stream_reordered(16 * 1024));
+    } else {
+        let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
+        bench.run(|| world.stream_reordered(16 * 1024));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn tcp_loss_recovery_16k(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("tcp_loss_recovery_16k {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
+        world.stream(16 * 1024);
+        bench.run(|| world.stream_loss_recovery(16 * 1024));
+    } else {
+        let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
+        world.stream(16 * 1024);
+        bench.run(|| world.stream_loss_recovery(16 * 1024));
     }
 }

@@ -36,22 +36,26 @@ def user.Conn.consume
   let r ←
     ring.Ring.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv.buffer count
+  let i ←
+    if (r.len = 0#usize) && (self.recv.early.len = 0#usize)
+    then ok 0#usize
+    else ok r.start
   let room ←
     conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      { self with recv := { self.recv with buffer := r } }
+      { self with recv := { self.recv with buffer := { r with start := i } } }
   let offered ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
-      { self with recv := { self.recv with buffer := r } }
+      { self with recv := { self.recv with buffer := { r with start := i } } }
   let step ←
     conn.Conn.update_step coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
-      { self with recv := { self.recv with buffer := r } }
-  let i ← 2#u64 * offered
-  let i1 ←
+      { self with recv := { self.recv with buffer := { r with start := i } } }
+  let i1 ← 2#u64 * offered
+  let i2 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst r
-  let i2 ← lift (UScalar.cast .U64 i1)
+      coreconvertAsMutBSliceU8Inst { r with start := i }
+  let i3 ← lift (UScalar.cast .U64 i2)
   let (s, synchronized) ←
     match self.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
@@ -65,8 +69,8 @@ def user.Conn.consume
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let i3 ← offered + step
-  if (synchronized && (i <= i2)) && (room >= i3)
+  let i4 ← offered + step
+  if (synchronized && (i1 <= i3)) && (room >= i4)
   then
     ok
       {
@@ -75,8 +79,15 @@ def user.Conn.consume
           state := s,
           owes := true,
           ack_owed := true,
-          recv := { self.recv with buffer := r }
+          recv := { self.recv with buffer := { r with start := i } }
       }
-  else ok { self with state := s, recv := { self.recv with buffer := r } }
+  else
+    ok
+      {
+        self
+          with
+          state := s,
+          recv := { self.recv with buffer := { r with start := i } }
+      }
 
 end fictionet_layer_tcp

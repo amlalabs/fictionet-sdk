@@ -24,6 +24,90 @@ fn pattern(len: usize, seed: u8) -> Vec<u8> {
     out
 }
 
+fn ones_complement(parts: &[&[u8]]) -> u16 {
+    let mut sum: u32 = 0;
+    for part in parts {
+        for pair in part.chunks(2) {
+            let hi = u32::from(pair[0]) << 8;
+            let lo = if pair.len() > 1 {
+                u32::from(pair[1])
+            } else {
+                0
+            };
+            sum += hi | lo;
+        }
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+fn make_v4_udp_fragments(payload: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let src = [10u8, 0, 0, 1];
+    let dst = [10u8, 0, 0, 2];
+    let udp_len = 8 + payload.len();
+    let mut udp = Vec::with_capacity(udp_len);
+    udp.extend_from_slice(&5000u16.to_be_bytes());
+    udp.extend_from_slice(&5001u16.to_be_bytes());
+    udp.extend_from_slice(&(udp_len as u16).to_be_bytes());
+    udp.extend_from_slice(&[0, 0]);
+    udp.extend_from_slice(payload);
+    let len_be = (udp_len as u16).to_be_bytes();
+    let pseudo = [
+        src[0], src[1], src[2], src[3], dst[0], dst[1], dst[2], dst[3], 0, 17, len_be[0], len_be[1],
+    ];
+    let csum = ones_complement(&[&pseudo, &udp]);
+    let csum = if csum == 0 { 0xffff } else { csum };
+    udp[6..8].copy_from_slice(&csum.to_be_bytes());
+
+    let split = 1480usize;
+    let build_frag = |flags_off: u16, body: &[u8]| -> Vec<u8> {
+        let total = 20 + body.len();
+        let mut pkt = Vec::with_capacity(total);
+        pkt.extend_from_slice(&[
+            0x45,
+            0,
+            (total >> 8) as u8,
+            total as u8,
+            0,
+            1,
+            (flags_off >> 8) as u8,
+            flags_off as u8,
+            64,
+            17,
+            0,
+            0,
+            src[0],
+            src[1],
+            src[2],
+            src[3],
+            dst[0],
+            dst[1],
+            dst[2],
+            dst[3],
+        ]);
+        let hsum = ones_complement(&[&pkt[..20]]);
+        pkt[10..12].copy_from_slice(&hsum.to_be_bytes());
+        pkt.extend_from_slice(body);
+        pkt
+    };
+    let frag1 = build_frag(0x2000, &udp[..split]);
+    let frag2 = build_frag((split / 8) as u16, &udp[split..]);
+    (frag1, frag2)
+}
+
+#[inline]
+fn stamp_v4_id(pkt: &mut [u8], id: u16) {
+    pkt[4] = (id >> 8) as u8;
+    pkt[5] = id as u8;
+    pkt[10] = 0;
+    pkt[11] = 0;
+    let sum = ones_complement(&[&pkt[..20]]);
+    pkt[10] = (sum >> 8) as u8;
+    pkt[11] = sum as u8;
+}
+
 mod direct {
     use std::collections::VecDeque;
 
@@ -50,12 +134,13 @@ mod direct {
     };
     use fictionet_proto_tcp::segment::Network;
 
-    use crate::pattern;
+    use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
 
-    const REASSEMBLY_DATA: usize = 1504;
+    const REASSEMBLY_DATA: usize = 3072;
     const TCP_BUF: usize = 65535;
     const UDP_META: usize = 16;
     const UDP_BYTES: usize = 16384;
+    const MAX_TCP_FLOWS: usize = 4;
 
     struct WireQueue {
         queue: VecDeque<Vec<u8>>,
@@ -85,26 +170,28 @@ mod direct {
         type MessageBytes = Vec<u8>;
     }
 
-    struct SingleTcpRow([Conn<Vec<u8>>; 1]);
-    impl Rows<Conn<Vec<u8>>> for SingleTcpRow {
+    struct TcpFlowRows {
+        rows: Vec<Conn<Vec<u8>>>,
+    }
+    impl Rows<Conn<Vec<u8>>> for TcpFlowRows {
         #[inline]
         fn count(&self) -> usize {
-            1
+            self.rows.len()
         }
         #[inline]
         fn row(&self, at: usize) -> Option<&Conn<Vec<u8>>> {
-            if at == 0 { Some(&self.0[0]) } else { None }
+            self.rows.get(at)
         }
         #[inline]
         fn row_mut(&mut self, at: usize) -> Option<&mut Conn<Vec<u8>>> {
-            if at == 0 { Some(&mut self.0[0]) } else { None }
+            self.rows.get_mut(at)
         }
     }
 
     struct DirectTcp;
     impl TcpMemory for DirectTcp {
         type Buffer = Vec<u8>;
-        type Rows = SingleTcpRow;
+        type Rows = TcpFlowRows;
         type Owed = [TcpOwed; RESETS];
     }
 
@@ -144,7 +231,8 @@ mod direct {
     }
 
     #[allow(clippy::too_many_lines, reason = "benchmark stack fixture setup")]
-    fn make_stack(ethernet: bool, last: u8, udp_port: u16) -> Stack {
+    fn make_stack(ethernet: bool, last: u8, udp_port: u16, tcp_flows: usize) -> Stack {
+        debug_assert!((1..=MAX_TCP_FLOWS).contains(&tcp_flows));
         let (medium, mac) = if ethernet {
             (LinkMedium::Ethernet, [2, 0, 0, 0, 0, last])
         } else {
@@ -186,10 +274,14 @@ mod direct {
         }));
         ip.configured();
 
-        let mut conn = Conn::closed(vec![0; TCP_BUF], vec![0; TCP_BUF]);
-        conn.ack_delay_ms = 0;
+        let mut rows = Vec::with_capacity(tcp_flows);
+        for _ in 0..tcp_flows {
+            let mut conn = Conn::closed(vec![0; TCP_BUF], vec![0; TCP_BUF]);
+            conn.ack_delay_ms = 0;
+            rows.push(conn);
+        }
         let tcp_cfg = TcpConfig {
-            connections: 1,
+            connections: tcp_flows,
             receive_bytes: TCP_BUF,
             send_bytes: TCP_BUF,
             resets: RESETS,
@@ -199,7 +291,7 @@ mod direct {
         let tcp = Tcp::new(
             &tcp_cfg,
             TcpArenas {
-                rows: SingleTcpRow([conn]),
+                rows: TcpFlowRows { rows },
                 owed: [NO_RESET; RESETS],
             },
             key,
@@ -265,13 +357,23 @@ mod direct {
     }
 
     #[inline]
-    const fn tcp_row_mut(stack: &mut Stack) -> &mut Conn<Vec<u8>> {
-        &mut stack.upper.first.rows.0[0]
+    fn tcp_row_mut(stack: &mut Stack) -> &mut Conn<Vec<u8>> {
+        &mut stack.upper.first.rows.rows[0]
     }
 
     #[inline]
-    const fn tcp_row(stack: &Stack) -> &Conn<Vec<u8>> {
-        &stack.upper.first.rows.0[0]
+    fn tcp_row(stack: &Stack) -> &Conn<Vec<u8>> {
+        &stack.upper.first.rows.rows[0]
+    }
+
+    #[inline]
+    fn tcp_row_at_mut(stack: &mut Stack, idx: usize) -> &mut Conn<Vec<u8>> {
+        &mut stack.upper.first.rows.rows[idx]
+    }
+
+    #[inline]
+    fn tcp_row_at(stack: &Stack, idx: usize) -> &Conn<Vec<u8>> {
+        &stack.upper.first.rows.rows[idx]
     }
 
     #[inline]
@@ -295,34 +397,49 @@ mod direct {
         b_to_a: WireQueue,
         now: u64,
         port: u16,
+        frag_id: u16,
         ipv6: bool,
+        tcp_flows: usize,
         tx_buf: Vec<u8>,
         reply_buf: Vec<u8>,
         rx_buf: Vec<u8>,
+        frag1: Vec<u8>,
+        frag2: Vec<u8>,
     }
 
     impl World {
         #[allow(clippy::too_many_lines, reason = "benchmark world setup")]
         pub fn new(ethernet: bool, ipv6: bool, connect: bool) -> Self {
+            Self::with_flows(ethernet, ipv6, connect, 1)
+        }
+
+        #[allow(clippy::too_many_lines, reason = "benchmark world setup")]
+        pub fn with_flows(ethernet: bool, ipv6: bool, connect: bool, tcp_flows: usize) -> Self {
+            let tx_buf = pattern(65536, 0x5a);
+            let (frag1, frag2) = make_v4_udp_fragments(&tx_buf[..2400]);
             let mut world = Self {
-                a: make_stack(ethernet, 1, 5000),
-                b: make_stack(ethernet, 2, 5001),
+                a: make_stack(ethernet, 1, 5000, tcp_flows),
+                b: make_stack(ethernet, 2, 5001, tcp_flows),
                 a_to_b: WireQueue::new(),
                 b_to_a: WireQueue::new(),
                 now: 0,
                 port: 10000,
+                frag_id: 1,
                 ipv6,
-                tx_buf: pattern(65536, 0x5a),
+                tcp_flows,
+                tx_buf,
                 reply_buf: pattern(256, 0xa5),
                 rx_buf: vec![0; 65536],
+                frag1,
+                frag2,
             };
             if connect {
-                world.connect_pair(10000);
+                world.connect_all(10000);
             }
             world
         }
 
-        const fn ends(&self, local_port: u16) -> Ends {
+        const fn ends(&self, local_port: u16, remote_port: u16) -> Ends {
             let network = if self.ipv6 {
                 Network::V6 {
                     source: v6_bits(1),
@@ -337,23 +454,29 @@ mod direct {
             Ends {
                 network,
                 local_port,
-                remote_port: 80,
+                remote_port,
             }
         }
 
-        fn connect_pair(&mut self, local_port: u16) {
-            tcp_row_mut(&mut self.b)
-                .open_passive(80, Bound::Any)
-                .unwrap();
-            let ends = self.ends(local_port);
-            tcp_row_mut(&mut self.a)
-                .open_active(ends, self.now)
-                .unwrap();
-            for _ in 0..4 {
+        fn connect_all(&mut self, base_local_port: u16) {
+            for idx in 0..self.tcp_flows {
+                let remote_port = 80 + idx as u16;
+                let local_port = base_local_port + idx as u16;
+                tcp_row_at_mut(&mut self.b, idx)
+                    .open_passive(remote_port, Bound::Any)
+                    .unwrap();
+                let ends = self.ends(local_port, remote_port);
+                tcp_row_at_mut(&mut self.a, idx)
+                    .open_active(ends, self.now)
+                    .unwrap();
+            }
+            for _ in 0..8 {
                 self.poll_until_quiet();
             }
-            assert_eq!(tcp_row(&self.a).state, TcpState::Established);
-            assert_eq!(tcp_row(&self.b).state, TcpState::Established);
+            for idx in 0..self.tcp_flows {
+                assert_eq!(tcp_row_at(&self.a, idx).state, TcpState::Established);
+                assert_eq!(tcp_row_at(&self.b, idx).state, TcpState::Established);
+            }
         }
 
         fn poll_until_quiet(&mut self) {
@@ -454,7 +577,7 @@ mod direct {
             tcp_row_mut(&mut self.b)
                 .open_passive(80, Bound::Any)
                 .unwrap();
-            let ends = self.ends(port);
+            let ends = self.ends(port, 80);
             tcp_row_mut(&mut self.a)
                 .open_active(ends, self.now)
                 .unwrap();
@@ -537,6 +660,197 @@ mod direct {
                 assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
             }
         }
+
+        /// Sustained stream with deterministic adjacent-packet reordering on
+        /// the client-to-server wire queue (exercises early reassembly & SACK).
+        pub fn stream_reordered(&mut self, total: usize) {
+            self.now += 1;
+            let mut sent = 0;
+            let mut recv = 0;
+            while recv < total {
+                if sent < total {
+                    let c = tcp_row_mut(&mut self.a);
+                    if c.send.buffer.room() > 0 {
+                        sent += c.send(&self.tx_buf[sent..total]).unwrap();
+                    }
+                }
+                poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
+                let q = &mut self.a_to_b.queue;
+                let pairs = q.len() / 2;
+                for p in 0..pairs {
+                    q.swap(2 * p, 2 * p + 1);
+                }
+                poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
+                recv += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[recv..total]);
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+        }
+
+        /// Sustained stream with deterministic single-packet loss mid-burst,
+        /// exercising 3-dup-ACK fast retransmit & recovery.
+        pub fn stream_loss_recovery(&mut self, total: usize) {
+            self.now += 1;
+            let mut sent = 0;
+            let mut recv = 0;
+            let mut dropped = false;
+            while recv < total {
+                if sent < total {
+                    let c = tcp_row_mut(&mut self.a);
+                    if c.send.buffer.room() > 0 {
+                        sent += c.send(&self.tx_buf[sent..total]).unwrap();
+                    }
+                }
+                poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
+                if !dropped
+                    && self.a_to_b.queue.len() >= 2
+                    && let Some(pkt) = self.a_to_b.queue.pop_front()
+                {
+                    self.a_to_b.spare.push(pkt);
+                    dropped = true;
+                }
+                poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
+                recv += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[recv..total]);
+                if recv < total && self.a_to_b.queue.is_empty() && self.b_to_a.queue.is_empty() {
+                    self.now += 50;
+                }
+            }
+            assert!(dropped, "expected deterministic mid-burst drop");
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+        }
+
+        /// Out-of-order IPv4 fragmentation & reassembly of a 2,400-byte UDP
+        /// datagram across two RFC 791 fragments over a 1,500 B MTU.
+        pub fn ipv4_frag_reasm(&mut self) {
+            self.now += 1;
+            let id = self.frag_id;
+            self.frag_id = self.frag_id.wrapping_add(1).max(1);
+            stamp_v4_id(&mut self.frag1, id);
+            stamp_v4_id(&mut self.frag2, id);
+            for src in [&self.frag2, &self.frag1] {
+                let mut pkt = self.a_to_b.spare.pop().unwrap_or_default();
+                pkt.clear();
+                pkt.extend_from_slice(src);
+                self.a_to_b.queue.push_back(pkt);
+            }
+            poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
+            let ub = udp_row_mut(&mut self.b);
+            let data = ub.rx.front_data();
+            let n = data.len();
+            self.rx_buf[..n].copy_from_slice(data);
+            ub.rx.pop();
+            assert_eq!(n, 2400);
+            assert_eq!(&self.rx_buf[..2400], &self.tx_buf[..2400]);
+        }
+
+        /// Mixed 4-flow workload: 4 KiB TCP stream (flow 0), two bidirectional
+        /// TCP RPC ping-pongs (flows 1 & 2), and a 4x 256 B UDP burst (flow 3).
+        #[allow(
+            clippy::too_many_lines,
+            clippy::similar_names,
+            reason = "mixed 4-flow benchmark"
+        )]
+        pub fn mixed_4flows(&mut self) {
+            self.now += 1;
+            let (local, remote) = self.udp_addrs();
+            {
+                let ua = udp_row_mut(&mut self.a);
+                for i in 0..4 {
+                    let off = i * 256;
+                    assert!(
+                        ua.tx
+                            .push(local, remote, 5001, &self.tx_buf[off..off + 256])
+                    );
+                }
+            }
+            let mut s0_sent = tcp_row_at_mut(&mut self.a, 0)
+                .send(&self.tx_buf[..4096])
+                .unwrap();
+            assert_eq!(
+                tcp_row_at_mut(&mut self.a, 1)
+                    .send(&self.tx_buf[..128])
+                    .unwrap(),
+                128
+            );
+            assert_eq!(
+                tcp_row_at_mut(&mut self.a, 2)
+                    .send(&self.tx_buf[..256])
+                    .unwrap(),
+                256
+            );
+
+            let mut s0_got = 0usize;
+            let mut r1_req = 0usize;
+            let mut r1_sent = false;
+            let mut r1_rep = 0usize;
+            let mut r2_req = 0usize;
+            let mut r2_sent = false;
+            let mut r2_rep = 0usize;
+            let mut r1_buf = [0u8; 128];
+            let mut r2_buf = [0u8; 256];
+
+            while s0_got < 4096 || r1_rep < 128 || r2_rep < 256 {
+                if s0_sent < 4096 {
+                    let c = tcp_row_at_mut(&mut self.a, 0);
+                    if c.send.buffer.room() > 0 {
+                        s0_sent += c.send(&self.tx_buf[s0_sent..4096]).unwrap();
+                    }
+                }
+                poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
+                poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
+                s0_got += tcp_read_all(
+                    tcp_row_at_mut(&mut self.b, 0),
+                    &mut self.rx_buf[s0_got..4096],
+                );
+                if r1_req < 128 {
+                    r1_req += tcp_read_all(tcp_row_at_mut(&mut self.b, 1), &mut r1_buf[r1_req..]);
+                    if r1_req == 128 && !r1_sent {
+                        assert_eq!(&r1_buf, &self.tx_buf[..128]);
+                        assert_eq!(
+                            tcp_row_at_mut(&mut self.b, 1)
+                                .send(&self.reply_buf[..128])
+                                .unwrap(),
+                            128
+                        );
+                        r1_sent = true;
+                    }
+                }
+                if r2_req < 256 {
+                    r2_req += tcp_read_all(tcp_row_at_mut(&mut self.b, 2), &mut r2_buf[r2_req..]);
+                    if r2_req == 256 && !r2_sent {
+                        assert_eq!(&r2_buf, &self.tx_buf[..256]);
+                        assert_eq!(
+                            tcp_row_at_mut(&mut self.b, 2)
+                                .send(&self.reply_buf[..256])
+                                .unwrap(),
+                            256
+                        );
+                        r2_sent = true;
+                    }
+                }
+                if r1_sent && r1_rep < 128 {
+                    r1_rep += tcp_read_all(tcp_row_at_mut(&mut self.a, 1), &mut r1_buf[r1_rep..]);
+                }
+                if r2_sent && r2_rep < 256 {
+                    r2_rep += tcp_read_all(tcp_row_at_mut(&mut self.a, 2), &mut r2_buf[r2_rep..]);
+                }
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..4096], &self.tx_buf[..4096]);
+            assert_eq!(&r1_buf, &self.reply_buf[..128]);
+            assert_eq!(&r2_buf, &self.reply_buf[..256]);
+            let ub = udp_row_mut(&mut self.b);
+            for i in 0..4 {
+                let off = i * 256;
+                let data = ub.rx.front_data();
+                let n = data.len();
+                self.rx_buf[..n].copy_from_slice(data);
+                ub.rx.pop();
+                assert_eq!(n, 256);
+                assert_eq!(&self.rx_buf[..256], &self.tx_buf[off..off + 256]);
+            }
+        }
     }
 }
 
@@ -544,6 +858,7 @@ mod smol {
     use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::rc::Rc;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
     use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -551,7 +866,13 @@ mod smol {
     use smoltcp::time::Instant;
     use smoltcp::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
-    use crate::pattern;
+    use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
+
+    static SMOL_TS_NOW: AtomicU32 = AtomicU32::new(1);
+
+    fn smol_ts_now() -> u32 {
+        SMOL_TS_NOW.load(Ordering::Relaxed)
+    }
 
     struct Link {
         queue: VecDeque<Vec<u8>>,
@@ -671,19 +992,39 @@ mod smol {
         sb: SocketSet<'static>,
         client: SocketHandle,
         server: SocketHandle,
+        clients: Vec<SocketHandle>,
+        servers: Vec<SocketHandle>,
         ua: SocketHandle,
         ub: SocketHandle,
         now: i64,
         port: u16,
+        frag_id: u16,
         ipv6: bool,
         tx_buf: Vec<u8>,
         reply_buf: Vec<u8>,
         rx_buf: Vec<u8>,
+        frag1: Vec<u8>,
+        frag2: Vec<u8>,
     }
 
     impl World {
         #[allow(clippy::too_many_lines, reason = "benchmark world setup")]
         pub fn new(ethernet: bool, ipv6: bool, connect: bool) -> Self {
+            Self::with_options(ethernet, ipv6, connect, 1, false)
+        }
+
+        #[allow(
+            clippy::too_many_lines,
+            clippy::fn_params_excessive_bools,
+            reason = "benchmark world setup"
+        )]
+        pub fn with_options(
+            ethernet: bool,
+            ipv6: bool,
+            connect: bool,
+            tcp_flows: usize,
+            matched_ts_reno: bool,
+        ) -> Self {
             let medium = if ethernet {
                 Medium::Ethernet
             } else {
@@ -692,25 +1033,39 @@ mod smol {
             let (mut da, mut db) = pipes(medium);
             let a = iface(&mut da, 1);
             let b = iface(&mut db, 2);
-            let mut sa = SocketSet::new(Vec::with_capacity(2));
-            let mut sb = SocketSet::new(Vec::with_capacity(2));
+            let mut sa = SocketSet::new(Vec::with_capacity(tcp_flows + 1));
+            let mut sb = SocketSet::new(Vec::with_capacity(tcp_flows + 1));
 
-            let mut srv = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0; 65535]),
-                tcp::SocketBuffer::new(vec![0; 65535]),
-            );
-            srv.set_ack_delay(None);
-            if connect {
-                srv.listen(80).unwrap();
+            let mut clients = Vec::with_capacity(tcp_flows);
+            let mut servers = Vec::with_capacity(tcp_flows);
+            for idx in 0..tcp_flows {
+                let mut srv = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                );
+                srv.set_ack_delay(None);
+                if matched_ts_reno {
+                    srv.set_congestion_control(tcp::CongestionControl::Reno);
+                    srv.set_tsval_generator(Some(smol_ts_now));
+                }
+                if connect {
+                    srv.listen(80 + idx as u16).unwrap();
+                }
+                servers.push(sb.add(srv));
+
+                let mut cli = tcp::Socket::new(
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                    tcp::SocketBuffer::new(vec![0; 65535]),
+                );
+                cli.set_ack_delay(None);
+                if matched_ts_reno {
+                    cli.set_congestion_control(tcp::CongestionControl::Reno);
+                    cli.set_tsval_generator(Some(smol_ts_now));
+                }
+                clients.push(sa.add(cli));
             }
-            let server = sb.add(srv);
-
-            let mut cli = tcp::Socket::new(
-                tcp::SocketBuffer::new(vec![0; 65535]),
-                tcp::SocketBuffer::new(vec![0; 65535]),
-            );
-            cli.set_ack_delay(None);
-            let client = sa.add(cli);
+            let client = clients[0];
+            let server = servers[0];
 
             let meta = || vec![udp::PacketMetadata::EMPTY; 16];
             let mut client_udp = udp::Socket::new(
@@ -727,6 +1082,9 @@ mod smol {
             server_udp.bind(5001).unwrap();
             let ub = sb.add(server_udp);
 
+            let tx_buf = pattern(65536, 0x5a);
+            let (frag1, frag2) = make_v4_udp_fragments(&tx_buf[..2400]);
+
             let mut world = Self {
                 a,
                 b,
@@ -736,29 +1094,45 @@ mod smol {
                 sb,
                 client,
                 server,
+                clients,
+                servers,
                 ua,
                 ub,
                 now: 0,
                 port: 10000,
+                frag_id: 1,
                 ipv6,
-                tx_buf: pattern(65536, 0x5a),
+                tx_buf,
                 reply_buf: pattern(256, 0xa5),
                 rx_buf: vec![0; 65536],
+                frag1,
+                frag2,
             };
             if connect {
                 let dst = world.peer_ip();
-                world
-                    .sa
-                    .get_mut::<tcp::Socket<'_>>(world.client)
-                    .connect(world.a.context(), (dst, 80), 10000)
-                    .unwrap();
-                for _ in 0..4 {
+                for idx in 0..tcp_flows {
+                    world
+                        .sa
+                        .get_mut::<tcp::Socket<'_>>(world.clients[idx])
+                        .connect(
+                            world.a.context(),
+                            (dst, 80 + idx as u16),
+                            10000 + idx as u16,
+                        )
+                        .unwrap();
+                }
+                for _ in 0..8 {
                     world.poll_until_quiet();
                 }
-                assert!(
-                    world.sa.get::<tcp::Socket<'_>>(world.client).may_send(),
-                    "connected"
-                );
+                for idx in 0..tcp_flows {
+                    assert!(
+                        world
+                            .sa
+                            .get::<tcp::Socket<'_>>(world.clients[idx])
+                            .may_send(),
+                        "connected"
+                    );
+                }
             }
             world
         }
@@ -784,6 +1158,7 @@ mod smol {
 
         pub fn segment(&mut self, len: usize) -> usize {
             self.now += 1;
+            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             assert_eq!(
                 self.sa
@@ -809,6 +1184,7 @@ mod smol {
 
         pub fn stream(&mut self, total: usize) {
             self.now += 1;
+            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             let mut sent = 0;
             let mut recv = 0;
@@ -965,6 +1341,215 @@ mod smol {
                 let (n, _) = ub.recv_slice(&mut self.rx_buf[..len]).unwrap();
                 assert_eq!(n, len);
                 assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
+            }
+        }
+
+        pub fn stream_reordered(&mut self, total: usize) {
+            self.now += 1;
+            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
+            let now = Instant::from_millis(self.now);
+            let mut sent = 0;
+            let mut recv = 0;
+            while recv < total {
+                if sent < total {
+                    let c = self.sa.get_mut::<tcp::Socket<'_>>(self.client);
+                    if c.can_send() {
+                        sent += c.send_slice(&self.tx_buf[sent..total]).unwrap();
+                    }
+                }
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                {
+                    let mut link = self.db.rx.borrow_mut();
+                    let pairs = link.queue.len() / 2;
+                    for p in 0..pairs {
+                        link.queue.swap(2 * p, 2 * p + 1);
+                    }
+                }
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                let s = self.sb.get_mut::<tcp::Socket<'_>>(self.server);
+                while s.can_recv() {
+                    recv += s.recv_slice(&mut self.rx_buf[recv..total]).unwrap();
+                }
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+        }
+
+        pub fn stream_loss_recovery(&mut self, total: usize) {
+            self.now += 1;
+            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
+            let mut sent = 0;
+            let mut recv = 0;
+            let mut dropped = false;
+            while recv < total {
+                let now = Instant::from_millis(self.now);
+                if sent < total {
+                    let c = self.sa.get_mut::<tcp::Socket<'_>>(self.client);
+                    if c.can_send() {
+                        sent += c.send_slice(&self.tx_buf[sent..total]).unwrap();
+                    }
+                }
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                if !dropped {
+                    let mut link = self.db.rx.borrow_mut();
+                    if link.queue.len() >= 2
+                        && let Some(pkt) = link.queue.pop_front()
+                    {
+                        link.spare.push(pkt);
+                        dropped = true;
+                    }
+                }
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                let s = self.sb.get_mut::<tcp::Socket<'_>>(self.server);
+                while s.can_recv() {
+                    recv += s.recv_slice(&mut self.rx_buf[recv..total]).unwrap();
+                }
+                if recv < total
+                    && self.da.rx.borrow().queue.is_empty()
+                    && self.db.rx.borrow().queue.is_empty()
+                {
+                    self.now += 50;
+                    SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
+                }
+            }
+            assert!(dropped, "expected deterministic mid-burst drop");
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
+        }
+
+        pub fn ipv4_frag_reasm(&mut self) {
+            self.now += 1;
+            let id = self.frag_id;
+            self.frag_id = self.frag_id.wrapping_add(1).max(1);
+            stamp_v4_id(&mut self.frag1, id);
+            stamp_v4_id(&mut self.frag2, id);
+            {
+                let mut link = self.db.rx.borrow_mut();
+                for src in [&self.frag2, &self.frag1] {
+                    let mut pkt = link.spare.pop().unwrap_or_default();
+                    pkt.clear();
+                    pkt.extend_from_slice(src);
+                    link.queue.push_back(pkt);
+                }
+            }
+            let now = Instant::from_millis(self.now);
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            let (n, _) = self
+                .sb
+                .get_mut::<udp::Socket<'_>>(self.ub)
+                .recv_slice(&mut self.rx_buf[..2400])
+                .unwrap();
+            assert_eq!(n, 2400);
+            assert_eq!(&self.rx_buf[..2400], &self.tx_buf[..2400]);
+        }
+
+        #[allow(
+            clippy::too_many_lines,
+            clippy::similar_names,
+            reason = "mixed 4-flow benchmark"
+        )]
+        pub fn mixed_4flows(&mut self) {
+            self.now += 1;
+            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
+            let now = Instant::from_millis(self.now);
+            let to = (self.peer_ip(), 5001);
+            {
+                let ua = self.sa.get_mut::<udp::Socket<'_>>(self.ua);
+                for i in 0..4 {
+                    let off = i * 256;
+                    ua.send_slice(&self.tx_buf[off..off + 256], to).unwrap();
+                }
+            }
+            let mut s0_sent = self
+                .sa
+                .get_mut::<tcp::Socket<'_>>(self.clients[0])
+                .send_slice(&self.tx_buf[..4096])
+                .unwrap();
+            assert_eq!(
+                self.sa
+                    .get_mut::<tcp::Socket<'_>>(self.clients[1])
+                    .send_slice(&self.tx_buf[..128])
+                    .unwrap(),
+                128
+            );
+            assert_eq!(
+                self.sa
+                    .get_mut::<tcp::Socket<'_>>(self.clients[2])
+                    .send_slice(&self.tx_buf[..256])
+                    .unwrap(),
+                256
+            );
+
+            let mut s0_got = 0usize;
+            let mut r1_req = 0usize;
+            let mut r1_sent = false;
+            let mut r1_rep = 0usize;
+            let mut r2_req = 0usize;
+            let mut r2_sent = false;
+            let mut r2_rep = 0usize;
+            let mut r1_buf = [0u8; 128];
+            let mut r2_buf = [0u8; 256];
+
+            while s0_got < 4096 || r1_rep < 128 || r2_rep < 256 {
+                if s0_sent < 4096 {
+                    let c = self.sa.get_mut::<tcp::Socket<'_>>(self.clients[0]);
+                    if c.can_send() {
+                        s0_sent += c.send_slice(&self.tx_buf[s0_sent..4096]).unwrap();
+                    }
+                }
+                self.a.poll(now, &mut self.da, &mut self.sa);
+                self.b.poll(now, &mut self.db, &mut self.sb);
+                {
+                    let s0 = self.sb.get_mut::<tcp::Socket<'_>>(self.servers[0]);
+                    while s0.can_recv() {
+                        s0_got += s0.recv_slice(&mut self.rx_buf[s0_got..4096]).unwrap();
+                    }
+                }
+                if r1_req < 128 {
+                    let s1 = self.sb.get_mut::<tcp::Socket<'_>>(self.servers[1]);
+                    while s1.can_recv() {
+                        r1_req += s1.recv_slice(&mut r1_buf[r1_req..]).unwrap();
+                    }
+                    if r1_req == 128 && !r1_sent {
+                        assert_eq!(&r1_buf, &self.tx_buf[..128]);
+                        assert_eq!(s1.send_slice(&self.reply_buf[..128]).unwrap(), 128);
+                        r1_sent = true;
+                    }
+                }
+                if r2_req < 256 {
+                    let s2 = self.sb.get_mut::<tcp::Socket<'_>>(self.servers[2]);
+                    while s2.can_recv() {
+                        r2_req += s2.recv_slice(&mut r2_buf[r2_req..]).unwrap();
+                    }
+                    if r2_req == 256 && !r2_sent {
+                        assert_eq!(&r2_buf, &self.tx_buf[..256]);
+                        assert_eq!(s2.send_slice(&self.reply_buf[..256]).unwrap(), 256);
+                        r2_sent = true;
+                    }
+                }
+                if r1_sent && r1_rep < 128 {
+                    let c1 = self.sa.get_mut::<tcp::Socket<'_>>(self.clients[1]);
+                    while c1.can_recv() {
+                        r1_rep += c1.recv_slice(&mut r1_buf[r1_rep..]).unwrap();
+                    }
+                }
+                if r2_sent && r2_rep < 256 {
+                    let c2 = self.sa.get_mut::<tcp::Socket<'_>>(self.clients[2]);
+                    while c2.can_recv() {
+                        r2_rep += c2.recv_slice(&mut r2_buf[r2_rep..]).unwrap();
+                    }
+                }
+            }
+            self.poll_until_quiet();
+            assert_eq!(&self.rx_buf[..4096], &self.tx_buf[..4096]);
+            assert_eq!(&r1_buf, &self.reply_buf[..128]);
+            assert_eq!(&r2_buf, &self.reply_buf[..256]);
+            let ub = self.sb.get_mut::<udp::Socket<'_>>(self.ub);
+            for i in 0..4 {
+                let off = i * 256;
+                let (n, _) = ub.recv_slice(&mut self.rx_buf[..256]).unwrap();
+                assert_eq!(n, 256);
+                assert_eq!(&self.rx_buf[..256], &self.tx_buf[off..off + 256]);
             }
         }
     }
@@ -1154,4 +1739,116 @@ fn ipv6_udp_64(bencher: Bencher<'_, '_>, stack: &str) {
 #[divan::bench(args = STACKS)]
 fn ipv6_udp_1400(bencher: Bencher<'_, '_>, stack: &str) {
     bench_udp(bencher, stack, "ipv6_udp_1400", 1400, false, true);
+}
+
+// --- Feature-matched smoltcp (Timestamps + Reno) vs direct Fictionet ---
+
+#[divan::bench(args = STACKS)]
+fn segment_matched_ts_reno(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("segment_matched_ts_reno {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 1, true);
+        bench.run(|| assert_eq!(world.segment(64), 64));
+    } else {
+        let mut world = direct::World::new(false, false, true);
+        bench.run(|| assert_eq!(world.segment(64), 64));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn bulk_matched_ts_reno(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("bulk_matched_ts_reno {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 1, true);
+        bench.run(|| assert_eq!(world.segment(1460), 1460));
+    } else {
+        let mut world = direct::World::new(false, false, true);
+        bench.run(|| assert_eq!(world.segment(1460), 1460));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn tcp_stream_16k_matched(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("tcp_stream_16k_matched {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 1, true);
+        bench.run(|| world.stream(16 * 1024));
+    } else {
+        let mut world = direct::World::new(false, false, true);
+        bench.run(|| world.stream(16 * 1024));
+    }
+}
+
+// --- Reordering / SACK, packet loss / recovery, IPv4 fragmentation, mixed multi-flow ---
+
+#[divan::bench(args = STACKS)]
+fn tcp_reorder_16k(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("tcp_reorder_16k {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 1, true);
+        bench.run(|| world.stream_reordered(16 * 1024));
+    } else {
+        let mut world = direct::World::new(false, false, true);
+        bench.run(|| world.stream_reordered(16 * 1024));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn tcp_loss_recovery_16k(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("tcp_loss_recovery_16k {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 1, true);
+        // Open cwnd past 4 segments before steady-state measurement so every call hits fast recovery.
+        world.stream(16 * 1024);
+        bench.run(|| world.stream_loss_recovery(16 * 1024));
+    } else {
+        let mut world = direct::World::new(false, false, true);
+        world.stream(16 * 1024);
+        bench.run(|| world.stream_loss_recovery(16 * 1024));
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn ipv4_frag_reasm_2400(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("ipv4_frag_reasm_2400 {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::new(false, false, false);
+        bench.run(|| world.ipv4_frag_reasm());
+    } else {
+        let mut world = direct::World::new(false, false, false);
+        bench.run(|| world.ipv4_frag_reasm());
+    }
+}
+
+#[divan::bench(args = STACKS)]
+fn mixed_4flows(bencher: Bencher<'_, '_>, stack: &str) {
+    let bench = Bench::new(bencher)
+        .case(format!("mixed_4flows {stack}"))
+        .items(1)
+        .steady_state();
+    if stack == "smoltcp" {
+        let mut world = smol::World::with_options(false, false, true, 3, false);
+        bench.run(|| world.mixed_4flows());
+    } else {
+        let mut world = direct::World::with_flows(false, false, true, 3);
+        bench.run(|| world.mixed_4flows());
+    }
 }
