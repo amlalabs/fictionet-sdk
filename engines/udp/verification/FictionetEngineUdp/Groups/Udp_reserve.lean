@@ -10,6 +10,7 @@ public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
 public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.pseudo_addresses
 public import FictionetEngineUdp.Groups.Udp_tos_value
 public import FictionetEngineUdp.Groups.Udp_owns_loop
 @[expose] public section
@@ -80,101 +81,112 @@ def Udp.send
   match r with
   | core.result.Result.Ok found =>
     let (source, sender) := found
-    let s ←
-      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-        req.options
-    let i := Slice.len s
-    let s1 ←
-      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-        req.data
-    let i1 := Slice.len s1
-    let i2 ← i + i1
-    let length ← i2 + fictionet_proto_udp.udp.HEADER_LEN
-    let (o, t) ←
-      memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets length
+    let o ← pseudo_addresses source req.destination
     match o with
     | none =>
       ok
         {
           self
             with
-            packets := t,
             answer :=
               (some
                 (Answer.Refused
-                fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit))
+                fictionet_interface_datagrams_with_ports.SendRefusal.FamilyMismatch))
         }
-    | some packet =>
-      let (b, self1) ←
-        Udp.reserve memoryMemoryInst { self with packets := t } sender
-      if b
-      then
-        let tos ← Udp.tos_value memoryMemoryInst req
-        match req.source with
-        | none =>
-          ok
-            {
-              self1
-                with
-                answer :=
-                  (some
-                    (Answer.Sent
-                    source
-                    req.destination
-                    tos
-                    req.ttl
-                    SourceFrom.Udp)),
-                pending :=
-                  (some
-                    (OwedIp.Send
-                    packet
-                    source
-                    req.destination
-                    req.src_port
-                    req.dst_port
-                    req.data
-                    req.options
-                    req.ttl
-                    tos
-                    req.checksum_off))
-            }
-        | some _ =>
-          ok
-            {
-              self1
-                with
-                answer :=
-                  (some
-                    (Answer.Sent
-                    source
-                    req.destination
-                    tos
-                    req.ttl
-                    SourceFrom.Application)),
-                pending :=
-                  (some
-                    (OwedIp.Send
-                    packet
-                    source
-                    req.destination
-                    req.src_port
-                    req.dst_port
-                    req.data
-                    req.options
-                    req.ttl
-                    tos
-                    req.checksum_off))
-            }
-      else
+    | some addresses =>
+      let s ←
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+          req.options
+      let i := Slice.len s
+      let s1 ←
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+          req.data
+      let i1 := Slice.len s1
+      let i2 ← i + i1
+      let length ← i2 + fictionet_proto_udp.udp.HEADER_LEN
+      let (o1, t) ←
+        memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets length
+      match o1 with
+      | none =>
         ok
           {
-            self1
+            self
               with
+              packets := t,
               answer :=
                 (some
                   (Answer.Refused
                   fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit))
           }
+      | some packet =>
+        let (b, self1) ←
+          Udp.reserve memoryMemoryInst { self with packets := t } sender
+        if b
+        then
+          let tos ← Udp.tos_value memoryMemoryInst req
+          match req.source with
+          | none =>
+            ok
+              {
+                self1
+                  with
+                  answer :=
+                    (some
+                      (Answer.Sent
+                      source
+                      req.destination
+                      tos
+                      req.ttl
+                      SourceFrom.Udp)),
+                  pending :=
+                    (some
+                      (OwedIp.Send
+                      packet
+                      addresses
+                      req.src_port
+                      req.dst_port
+                      req.data
+                      req.options
+                      req.ttl
+                      tos
+                      req.checksum_off))
+              }
+          | some _ =>
+            ok
+              {
+                self1
+                  with
+                  answer :=
+                    (some
+                      (Answer.Sent
+                      source
+                      req.destination
+                      tos
+                      req.ttl
+                      SourceFrom.Application)),
+                  pending :=
+                    (some
+                      (OwedIp.Send
+                      packet
+                      addresses
+                      req.src_port
+                      req.dst_port
+                      req.data
+                      req.options
+                      req.ttl
+                      tos
+                      req.checksum_off))
+              }
+        else
+          ok
+            {
+              self1
+                with
+                answer :=
+                  (some
+                    (Answer.Refused
+                    fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit))
+            }
   | core.result.Result.Err e =>
     ok { self with answer := (some (Answer.Refused e)) }
 
