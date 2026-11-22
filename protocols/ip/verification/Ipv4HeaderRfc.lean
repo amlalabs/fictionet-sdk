@@ -1255,6 +1255,83 @@ theorem checked_w (m : List U8) (st : Start m) {E : Ipv4Error}
       rw [hl_w m ne, cv_w]; exact cv
   · exact ⟨.truncated, trunc_w m st (by omega)⟩
 
+/-- Framing stops only on a missing or a bad option length. -/
+theorem frame_error_shape (pos : Nat) (l : Bytes) :
+    ∀ e, (frameIpv4Options pos l).error = some e →
+      ∃ p, e = .optionNoLength p ∨ e = .optionBadLength p := by
+  induction pos, l using frameIpv4Options.induct with
+  | case1 pos => intro e h; simp [frameIpv4Options] at h
+  | case2 pos t rest h0 =>
+    intro e h; rw [frameIpv4Options.eq_def] at h; simp only [h0, ↓reduceIte] at h; cases h
+  | case3 pos t rest h0 h1 ih =>
+    intro e h; rw [frameIpv4Options.eq_def] at h; simp only [h1, ↓reduceIte] at h
+    exact ih e h
+  | case4 pos t h0 h1 =>
+    intro e h; rw [frameIpv4Options.eq_def] at h; simp only [h0, h1, ↓reduceIte] at h
+    cases h; exact ⟨pos, Or.inl rfl⟩
+  | case5 pos t h0 h1 len data bad =>
+    intro e h; rw [frameIpv4Options.eq_def] at h; simp only [h0, h1, bad, ↓reduceIte] at h
+    cases h; exact ⟨pos + 1, Or.inr rfl⟩
+  | case6 pos t h0 h1 len data good ih =>
+    intro e h; rw [frameIpv4Options.eq_def] at h; simp only [h0, h1, good, ↓reduceIte] at h
+    exact ih e h
+
+/-- A header whose options area the walk does not accept has a bad checksum,
+an option without its length, an option of a bad length, or padding that is
+not zero. -/
+theorem unclean_or (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length) (nc : ¬ CleanArea m (hl4 m)) :
+    Ipv4HasError (wire m) .badChecksum ∨ ∃ p, Ipv4HasError (wire m) (.optionNoLength p) ∨
+      Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p) := by
+  obtain ⟨ne, v, h20⟩ := st
+  by_cases cv : ChecksumVerifies (wire (m.take (hl4 m)))
+  · have tr := trusted_w m ⟨ne, v, h20⟩ hm cv
+    rw [clean_w m _ h20 hm] at nc
+    have ar : slice (wire m) 20 (v4HeaderLen (wire m) - 20) = slice (wire m) 20 (hl4 m - 20) := by
+      rw [hl_w m ne]
+    right
+    cases he : (frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).error with
+    | some e =>
+      have k := (Witness.frame_error_kind _ _ e he).1
+      have err : Ipv4HasError (wire m) e := (Witness.hasError_option k).mpr ⟨tr, by rw [ar]; exact Or.inl he⟩
+      obtain ⟨p, hp⟩ := frame_error_shape _ _ e he
+      rcases hp with rfl | rfl
+      · exact ⟨p, Or.inl err⟩
+      · exact ⟨p, Or.inr (Or.inl err)⟩
+    | none =>
+      have : ∃ k, k < (frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).padding.length ∧
+          byteAt (frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).padding k ≠ 0 := by
+        by_contra hn
+        apply nc
+        refine ⟨he, fun k hk => ?_⟩
+        by_contra hz
+        exact hn ⟨k, hk, hz⟩
+      obtain ⟨k, hk, hz⟩ := this
+      refine ⟨(frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).padStart + k, Or.inr (Or.inr ?_)⟩
+      refine (Witness.hasError_option rfl).mpr ⟨tr, ?_⟩
+      rw [ar]
+      exact Or.inr (Or.inr (Or.inr (Or.inr ⟨k, hk, hz, rfl⟩)))
+  · left
+    show _ ∧ _ ∧ _ ∧ _
+    refine ⟨by rw [len_w]; omega, by rw [ihl_w m ne]; unfold hl4 at h20; omega,
+      by rw [len_w, hl_w m ne]; exact hm, ?_⟩
+    rw [hl_w m ne, cv_w]; exact cv
+
+/-- Once the version and IHL hold, the error `E` the reader found, a cut
+header or a bad checksum. -/
+theorem checked_or (m : List U8) (st : Start m) {E : Ipv4Error}
+    (hE : hl4 m ≤ m.length → ChecksumVerifies (wire (m.take (hl4 m))) → Ipv4HasError (wire m) E) :
+    Ipv4HasError (wire m) E ∨ Ipv4HasError (wire m) .truncated ∨ Ipv4HasError (wire m) .badChecksum := by
+  by_cases hm : hl4 m ≤ m.length
+  · by_cases cv : ChecksumVerifies (wire (m.take (hl4 m)))
+    · exact Or.inl (hE hm cv)
+    · obtain ⟨ne, v, h20⟩ := st
+      refine Or.inr (Or.inr ?_)
+      show _ ∧ _ ∧ _ ∧ _
+      refine ⟨by rw [len_w]; omega, by rw [ihl_w m ne]; unfold hl4 at h20; omega,
+        by rw [len_w, hl_w m ne]; exact hm, ?_⟩
+      rw [hl_w m ne, cv_w]; exact cv
+  · exact Or.inr (Or.inl (trunc_w m st (by omega)))
+
 /-! ## The header the reader gives -/
 
 theorem next_none (s : ip.ReadIpv4) (h : s.out = none) :
@@ -1399,8 +1476,20 @@ theorem ipv4_header_decode (m : List U8) :
         | some (.Ok (.More _)) => False
         | some (.Err e) =>
           (∃ E, Ipv4HasError (wire m) E) ∧
-          (e = .Version → Ipv4HasError (wire m) .badVersion) ∧
-          (e = .Checksum → Ipv4HasError (wire m) .badChecksum)
+          (match e with
+           | .Version => Ipv4HasError (wire m) .badVersion
+           | .Length =>
+             Ipv4HasError (wire m) .badIhl ∨ Ipv4HasError (wire m) .badTotalLength ∨
+               Ipv4HasError (wire m) .truncated ∨ Ipv4HasError (wire m) .badChecksum
+           | .Reserved =>
+             Ipv4HasError (wire m) .reservedFlag ∨ Ipv4HasError (wire m) .truncated ∨
+               Ipv4HasError (wire m) .badChecksum
+           | .Checksum => Ipv4HasError (wire m) .badChecksum
+           | .Option =>
+             Ipv4HasError (wire m) .truncated ∨ Ipv4HasError (wire m) .badChecksum ∨
+               ∃ p, Ipv4HasError (wire m) (.optionNoLength p) ∨
+                 Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p)
+           | _ => False)
         | none => Ipv4HasError (wire m) .truncated ⦄ ⦄ := by
   apply WP.spec_bind (pre_new m)
   intro p hp
@@ -1418,43 +1507,46 @@ theorem ipv4_header_decode (m : List U8) :
   · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
     have bv : Ipv4HasError (wire m) .badVersion :=
       ⟨by rw [len_w]; cases m <;> simp_all, by rw [ver_w m ne]; exact v⟩
-    exact ⟨⟨_, bv⟩, fun _ => bv, nofun⟩
+    exact ⟨⟨_, bv⟩, bv⟩
   · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
     have bi : Ipv4HasError (wire m) .badIhl :=
       ⟨by rw [len_w]; cases m <;> simp_all, by rw [ihl_w m ne]; unfold hl4 at l; omega⟩
-    exact ⟨⟨_, bi⟩, nofun, nofun⟩
+    exact ⟨⟨_, bi⟩, Or.inl bi⟩
   · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
-    refine ⟨checked_w m st (E := .reservedFlag) (fun hm cv => ⟨trusted_w m st hm cv, ?_⟩),
-      nofun, nofun⟩
-    rw [rsv_w m h6]
-    simp only [decide_eq_true_eq]
-    omega
+    have rf : hl4 m ≤ m.length → ChecksumVerifies (wire (m.take (hl4 m))) →
+        Ipv4HasError (wire m) .reservedFlag := fun hm cv => ⟨trusted_w m st hm cv, by
+      rw [rsv_w m h6]
+      simp only [decide_eq_true_eq]
+      omega⟩
+    exact ⟨checked_w m st rf, checked_or m st rf⟩
   · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
-    refine ⟨?_, nofun, nofun⟩
     by_cases hm : hl4 m ≤ m.length
-    · apply unclean_w m st hm
-      rintro ⟨τ, h', -⟩
-      rw [opts_prefix m (k + 1) (hl4 m) (by omega), orun_append, hn] at h'
-      cases h'
-    · exact ⟨.truncated, trunc_w m st (by omega)⟩
+    · have nc : ¬ CleanArea m (hl4 m) := by
+        rintro ⟨τ, h', -⟩
+        rw [opts_prefix m (k + 1) (hl4 m) (by omega), orun_append, hn] at h'
+        cases h'
+      exact ⟨unclean_w m st hm nc, Or.inr (unclean_or m st hm nc)⟩
+    · have tr := trunc_w m st (by omega)
+      exact ⟨⟨.truncated, tr⟩, Or.inl tr⟩
   · obtain ⟨ne, v, h20⟩ := st
     have st : Start m := ⟨ne, v, h20⟩
     have hlw := hl_w m ne
     have tlw := tl_w m (by omega)
     rcases fin with ⟨o, nc⟩ | ⟨cl, short, o⟩ | ⟨cl, le, nc, o⟩ | ⟨cl, le, cv, o, hold, len, pay⟩
     · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
-      exact ⟨unclean_w m st hm nc, nofun, nofun⟩
+      exact ⟨unclean_w m st hm nc, Or.inr (unclean_or m st hm nc)⟩
     · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
-      refine ⟨checked_w m st (E := .badTotalLength) (fun hm cv => ⟨trusted_w m st hm cv, ?_⟩),
-        nofun, nofun⟩
-      rw [tlw, hlw]; exact short
+      have bt : hl4 m ≤ m.length → ChecksumVerifies (wire (m.take (hl4 m))) →
+          Ipv4HasError (wire m) .badTotalLength := fun hm cv => ⟨trusted_w m st hm cv, by
+        rw [tlw, hlw]; exact short⟩
+      exact ⟨checked_w m st bt, Or.inr (checked_or m st bt)⟩
     · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
       have bc : Ipv4HasError (wire m) .badChecksum := by
         show _ ∧ _ ∧ _ ∧ _
         refine ⟨by rw [len_w]; omega, by rw [ihl_w m ne]; unfold hl4 at h20; omega,
           by rw [len_w, hlw]; exact hm, ?_⟩
         rw [hlw, cv_w]; exact nc
-      exact ⟨⟨_, bc⟩, nofun, fun _ => bc⟩
+      exact ⟨⟨_, bc⟩, bc⟩
     · rw [next_ok s o, header_eq, bind_ok, WP.spec_ok, WP.uncurry'_pair]
       obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := fields m s.header (hl4 m) h20 hm hold
       obtain ⟨fe, fp⟩ := (clean_w m (hl4 m) h20 hm).mp cl

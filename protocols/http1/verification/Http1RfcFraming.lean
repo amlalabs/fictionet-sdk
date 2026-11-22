@@ -1,4 +1,5 @@
 import Http1RfcContentLength
+import Http1BridgeHeadResponse
 
 /-! # The framing of a message, against RFC 9112 6.3
 
@@ -6,8 +7,9 @@ import Http1RfcContentLength
 together with the readers of Transfer-Encoding and Content-Length it calls:
 `framing_recv` says the body length it gives is the spec's `Framing`
 (RFC 9112 6.3 items 3 to 8) for the message, a request or a response whose
-length items 1 and 2 do not decide (those `head::bodiless` decides before
-`framing` is called). -/
+length items 1 and 2 do not decide. `response_framing_recv` adds those two
+items for a response: `head::bodiless`, called before `framing`, decides them
+as `Framing` does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1 fictionet_codec
@@ -24,7 +26,10 @@ strict recipient accepts (a message with both Transfer-Encoding and
 Content-Length, an invalid Transfer-Encoding, and a list of one repeated
 Content-Length value each refused), `head::framing` gives the body length
 the spec's `Framing` gives the message: the same framing error, or the same
-kind of body, with a length over `most` reported as exceeding it. The
+kind of body, with a length over `most` reported as exceeding it; for a
+chunked body or one read until the close, `codings` counts the codings of the
+spec's list, the ones still on the content (the translation keeps their
+number, and the field's octets hold the codings themselves). The
 message is a request, or a response whose length items 1 and 2 do not
 decide. The lines, with a comma for each, fit in a `usize`. -/
 theorem framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
@@ -64,8 +69,8 @@ theorem framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
                 | .None, .none => True
                 | .Tunnel, .tunnel => True
                 | .Switched, .switched => True
-                | .Chunked, .chunked _ => True
-                | .UntilClose, .untilClose _ => True
+                | .Chunked, .chunked tcs => framed.codings.val = tcs.length
+                | .UntilClose, .untilClose tcs => framed.codings.val = tcs.length
                 | .Length n, .length n' => n.val = n'
                 | _, _ => False)
             | _, _ => False := by
@@ -141,9 +146,10 @@ theorem framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
       rfl
   rw [(framingF_iff ch _ r).mp hr, hctx]
   have hk := hfa.kind
-  revert hk
+  have hcod := hfa.codings
+  revert hk hcod
   generalize framingF ch ⟨request, [], 200, fs⟩ = fr
-  intro hk
+  intro hk hcod
   cases hfk : framed.kind with
   | Err e =>
     rw [hfk] at hk
@@ -158,8 +164,86 @@ theorem framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
       refine ⟨fun hex => ?_, fun hex => ?_⟩
       · simp only [Http1Bridge.Head.KindResultAgrees, hex] at hk
         exact hk
-      · simp only [Http1Bridge.Head.KindResultAgrees, hex] at hk
-        cases k <;> cases k' <;> simp_all [Http1Bridge.Head.KindAgrees]
+      · have hc := hcod k' rfl
+        simp only [Http1Bridge.Head.KindResultAgrees, hex] at hk
+        cases k <;> cases k' <;> simp_all [Http1Bridge.Head.KindAgrees, codingsOf]
+
+/-- RFC 9112 6.3 items 1 to 8, RFC 9110 8.6, 5.3, for a response: over a
+field section the strict recipient accepts, with `head::asked` reading the
+method of the request it answers, `head::bodiless` decides the body when items
+1 and 2 do (a response to HEAD, a 1xx, 204 or 304 status, a 2xx to CONNECT),
+and gives no body, a tunnel or a protocol switch exactly as the spec's
+`Framing` does; otherwise it gives nothing and `head::framing` gives what
+`Framing` gives for the response, as `framing_recv` states it. The lines,
+with a comma for each, fit in a `usize`. -/
+theorem response_framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
+    (ch : Choices) (hch : StrictLines ch) (hrep : ch.repeatedCl = .reject)
+    (hboth : ch.bothClTe = .reject) (hinv : ch.invalidTeUntilClose = false) (afterStart : Bool)
+    (fls : List Bytes)
+    (hlen : count.val ≤ rows.val.length) (hsmall : count.val < 2 ^ 32)
+    (hn : fls.length = count.val)
+    (hrows : ∀ k, k < count.val → ∃ row, rows.val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ sec.val.length ∧ row.next.val = 0 ∧
+      fls[k]? = some (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x))
+    (hfit : (fls.map List.length).sum + fls.length ≤ Usize.max) (most : U64)
+    (m : Slice U8) (st : U16) :
+    ∃ (out : http1.head.Section) (rows' : Slice http1.lines.Row),
+      http1.head.field_section sec rows count = ok (out, rows') ∧
+      ∀ (fs : List Field), RecvFieldSection ch afterStart false fls fs →
+        ∃ a, http1.head.asked m = ok a ∧
+          ((∃ k, http1.head.bodiless a st = ok (some k) ∧
+              ∀ r, Framing ch ⟨false, m.val.map (fun b : U8 => UInt8.ofNat b.val), st.val, fs⟩ r →
+                match k, r with
+                | .None, .ok .none => True
+                | .Tunnel, .ok .tunnel => True
+                | .Switched, .ok .switched => True
+                | _, _ => False) ∨
+           (http1.head.bodiless a st = ok none ∧
+            ∃ framed, http1.head.framing sec rows' out false false most = ok framed ∧
+              ∀ r, Framing ch ⟨false, m.val.map (fun b : U8 => UInt8.ofNat b.val), st.val, fs⟩ r →
+                match framed.kind, r with
+                | .Err e, .error e' =>
+                  (match e with
+                    | .TeNotChunkedFinal => FramingError.teNotChunkedFinal
+                    | .InvalidContentLength => FramingError.invalidContentLength
+                    | .BothClTe => FramingError.bothClTe
+                    | .RepeatedCl => FramingError.repeatedClRejected
+                    | .InvalidTransferEncoding => FramingError.invalidTransferEncoding) = e'
+                | .Ok k, .ok k' =>
+                  (framed.exceeds = true → ∃ n, k' = .length n ∧ most.val < n) ∧
+                  (framed.exceeds = false →
+                    match k, k' with
+                    | .None, .none => True
+                    | .Tunnel, .tunnel => True
+                    | .Switched, .switched => True
+                    | .Chunked, .chunked tcs => framed.codings.val = tcs.length
+                    | .UntilClose, .untilClose tcs => framed.codings.val = tcs.length
+                    | .Length n, .length n' => n.val = n'
+                    | _, _ => False)
+                | _, _ => False)) := by
+  have hplain : (([] : Bytes) == str "HEAD" || isInformational 200 || (200 : Nat) == 204 ||
+      (200 : Nat) == 304) = false ∧ (([] : Bytes) == str "CONNECT" && isSuccessful 200) = false :=
+    by decide
+  obtain ⟨out, rows', hsec, hall⟩ := framing_recv sec rows count ch hch hrep hboth hinv afterStart
+    fls hlen hsmall hn hrows hfit most false [] 200 (fun _ => hplain)
+  refine ⟨out, rows', hsec, ?_⟩
+  intro fs hrecv
+  obtain ⟨a, ha, hb⟩ := Http1Bridge.Head.bodiless_spec ch m st fs
+  refine ⟨a, ha, ?_⟩
+  have hm : m.val.map (fun b : U8 => UInt8.ofNat b.val) = Http1Bridge.sb m := rfl
+  rw [hm]
+  rcases hb with ⟨k, k', hbk, hfk, hag⟩ | ⟨hbn, hfe⟩
+  · refine Or.inl ⟨k, hbk, fun r hr => ?_⟩
+    rw [(framingF_iff ch _ r).mp hr, hfk]
+    rcases Http1Bridge.Head.bodiless_kind a st k hbk with rfl | rfl | rfl <;> cases k' <;>
+      simp_all [Http1Bridge.Head.KindAgrees]
+  · obtain ⟨framed, hfr, hag⟩ := hall fs hrecv
+    refine Or.inr ⟨hbn, framed, hfr, fun r hr => hag r ?_⟩
+    rw [framingF_iff, ← hfe]
+    exact (framingF_iff ch _ r).mp hr
 
 theorem bool_of_iff {b : Bool} {P : Prop} {c : Bool} (h1 : b = true ↔ P) (h2 : c = true ↔ P) :
     b = c := by

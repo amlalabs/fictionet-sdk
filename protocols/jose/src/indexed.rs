@@ -121,7 +121,7 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
             let Some(span) = node.name() else {
                 return None;
             };
-            if ascii_eq(&source[span.start + 1..span.end - 1], name) {
+            if text_eq(source, span.start + 1, name) {
                 return Some(index);
             }
             cursor = node.next_sibling();
@@ -178,20 +178,7 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
         if !matches!(kind, JsonKind::String) {
             return false;
         }
-        let span = node.span();
-        ascii_eq(&source[span.start + 1..span.end - 1], expected)
-    }
-
-    fn copy_string(&self, source: &[u8], value: Value, output: &mut [u8]) -> Result<usize, Error> {
-        let Some(node) = self.node(value) else {
-            return Err(Error::Json);
-        };
-        let kind = node.kind();
-        if !matches!(kind, JsonKind::String) {
-            return Err(Error::Json);
-        }
-        let span = node.span();
-        copy_ascii(&source[span.start + 1..span.end - 1], output)
+        text_eq(source, node.span().start + 1, expected)
     }
 
     fn has_string(&self, source: &[u8], value: Value, expected: &[u8]) -> bool {
@@ -219,8 +206,7 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
         if !matches!(kind, JsonKind::String) {
             return Err(Error::Json);
         }
-        let span = node.span();
-        copy_utf8(source, span.start + 1, span.end - 1, output)
+        copy_utf8(source, node.span().start + 1, output)
     }
 
     fn element(&self, value: Value, index: usize) -> Option<Value> {
@@ -257,19 +243,64 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
     }
 }
 
-/// Copies the scalars of `source[start..end]`, a string interior already
-/// validated by the JSON codec, as UTF-8.
-fn copy_utf8(source: &[u8], start: usize, end: usize, output: &mut [u8]) -> Result<usize, Error> {
+/// Copies the characters of the JSON string whose body starts at `start`,
+/// read with the JSON codec up to the closing quote, as UTF-8.
+fn copy_utf8(source: &[u8], start: usize, output: &mut [u8]) -> Result<usize, Error> {
     let mut at = start;
     let mut pos = 0;
-    while at < end {
+    while at < source.len() {
+        if source[at] == b'"' {
+            return Ok(pos);
+        }
         let Ok((next, scalar)) = string_scalar(source, at) else {
             return Err(Error::Json);
         };
         pos = put_utf8(output, pos, scalar)?;
         at = next;
     }
-    Ok(pos)
+    Err(Error::Json)
+}
+
+/// Whether the JSON string whose body starts at `start`, read with the JSON
+/// codec up to the closing quote, is the UTF-8 octets `expected` after
+/// escape processing (RFC 7515 §10.13).
+fn text_eq(source: &[u8], start: usize, expected: &[u8]) -> bool {
+    let mut at = start;
+    let mut pos = 0;
+    while at < source.len() {
+        if source[at] == b'"' {
+            return pos == expected.len();
+        }
+        let Ok((next, scalar)) = string_scalar(source, at) else {
+            return false;
+        };
+        let Some(after) = utf8_eq(expected, pos, scalar) else {
+            return false;
+        };
+        at = next;
+        pos = after;
+    }
+    false
+}
+
+/// The position after `expected[pos..]`'s first character when that
+/// character is the UTF-8 encoding of `scalar`.
+const fn utf8_eq(expected: &[u8], pos: usize, scalar: u32) -> Option<usize> {
+    let mut octets = [0; 4];
+    let Ok(width) = put_utf8(&mut octets, 0, scalar) else {
+        return None;
+    };
+    if expected.len() - pos < width {
+        return None;
+    }
+    let mut k = 0;
+    while k < width {
+        if octets[k] != expected[pos + k] {
+            return None;
+        }
+        k += 1;
+    }
+    Some(pos + width)
 }
 
 /// Writes the UTF-8 encoding of a Unicode scalar value at `pos`.
@@ -311,93 +342,4 @@ const fn utf8_width(scalar: u32) -> usize {
         return 3;
     }
     4
-}
-
-fn ascii_eq(input: &[u8], expected: &[u8]) -> bool {
-    let mut at = 0;
-    let mut pos = 0;
-    while at < input.len() {
-        if pos == expected.len() {
-            return false;
-        }
-        let Ok((next, octet)) = ascii_byte(input, at) else {
-            return false;
-        };
-        if octet != expected[pos] {
-            return false;
-        }
-        at = next;
-        pos += 1;
-    }
-    pos == expected.len()
-}
-
-fn copy_ascii(input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
-    let mut at = 0;
-    let mut pos = 0;
-    while at < input.len() {
-        if pos == output.len() {
-            return Err(Error::Capacity);
-        }
-        let (next, octet) = ascii_byte(input, at)?;
-        output[pos] = octet;
-        at = next;
-        pos += 1;
-    }
-    Ok(pos)
-}
-
-const fn hex(octet: u8) -> Result<u8, Error> {
-    if octet >= b'0' && octet <= b'9' {
-        return Ok(octet - b'0');
-    }
-    let lower = octet | 0x20;
-    if lower >= b'a' && lower <= b'f' {
-        return Ok(lower - b'a' + 10);
-    }
-    Err(Error::Json)
-}
-
-fn unicode_ascii(input: &[u8], at: usize) -> Result<(usize, u8), Error> {
-    if input.len() - at < 6 {
-        return Err(Error::Json);
-    }
-    if input[at + 2] != b'0' {
-        return Err(Error::Json);
-    }
-    if input[at + 3] != b'0' {
-        return Err(Error::Json);
-    }
-    let high = hex(input[at + 4])?;
-    if high > 7 {
-        return Err(Error::Json);
-    }
-    let low = hex(input[at + 5])?;
-    Ok((at + 6, high * 16 + low))
-}
-
-// Input is the interior of a string already validated by the JSON codec.
-fn ascii_byte(input: &[u8], at: usize) -> Result<(usize, u8), Error> {
-    let octet = input[at];
-    if octet > 127 {
-        return Err(Error::Json);
-    }
-    if octet != b'\\' {
-        return Ok((at + 1, octet));
-    }
-    if input.len() - at < 2 {
-        return Err(Error::Json);
-    }
-    let escaped = input[at + 1];
-    let decoded = match escaped {
-        b'u' => return unicode_ascii(input, at),
-        b'"' | b'\\' | b'/' => escaped,
-        b'b' => 8,
-        b't' => 9,
-        b'n' => 10,
-        b'f' => 12,
-        b'r' => 13,
-        _ => return Err(Error::Json),
-    };
-    Ok((at + 2, decoded))
 }
