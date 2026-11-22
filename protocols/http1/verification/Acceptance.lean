@@ -139,6 +139,17 @@ open Http1Spec Http1Rfc
     cases this)
   (pin := 15130962290719504123)
 
+#rfc_acceptance port_rfc
+  (witness := ⟨Witness.port80, 0#usize, trivial⟩)
+  (mutant http1.uri.port := fun _ _ => ok 0#usize)
+  (refutes := fun claim => by
+    obtain ⟨e, he, hiff⟩ := claim Witness.port80 0#usize
+    simp only [ok.injEq] at he
+    subst he
+    exact absurd ((hiff 2 (by decide) Witness.port80_bound).mp
+      ((port_iff_digits _).mpr Witness.port80_digits)) (by decide))
+  (pin := 2803512914578882358)
+
 #rfc_acceptance media_type_rfc
   (witness := ⟨Witness.textPlain, trivial⟩)
   (mutant http1.send.media_type := fun _ => ok false)
@@ -458,14 +469,14 @@ covered either, for these reasons, group by group:
 * ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`, `DIGIT`,
   `RWS`, `BWS` and the like): no rule of their own; the grammars the
   accepted theorems state are built from them.
-* Parts of start-lines and URIs (`scheme`, `host`, `port`, `regName`, the IP
+* Parts of start-lines and URIs (`scheme`, `host`, `regName`, the IP
   address grammars, the paths, `query`, `Authority.Valid`, `AbsUri.Valid`,
   `AbsUri.httpHostOk`, `Target.Valid`, `Target.fitsMethod`, `Version.Valid`,
   `reasonPhrase`): decided only inside `RequestLine.Valid`,
   `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
   `status_line_rfc`, `host_value_rfc`). The readers of `uri.rs` for each
   part are bridged to this package's scanners, with no theorem stating one
-  part against its rule alone.
+  part against its rule alone, except `port` (`port_rfc`).
 * Value grammars: `QuotedString`, `TokenOrQuoted`, `parameter(s)`,
   `TransferParameter` and `TransferCodingParseB` are read only inside
   `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
@@ -588,7 +599,7 @@ covered either, for these reasons, group by group:
   Http1Spec.scheme => not covered
   Http1Spec.userinfo => not covered
   Http1Spec.host => not covered
-  Http1Spec.port => not covered
+  Http1Spec.port => port_rfc
   Http1Spec.regName => not covered
   Http1Spec.ipLiteral => not covered
   Http1Spec.ipv4address => not covered
