@@ -46,15 +46,24 @@ pub trait Layer {
     type Request;
     /// What this layer asks of the layer below with a unit it sends.
     type Requested;
+    /// Why a unit can never be sent: the error indication a SEND returns
+    /// (RFC 1122 3.4; RFC 791 3.3: "Error = error in arguments or local
+    /// network error"). One type all through a stack: a layer passes the
+    /// layer below's on as its own.
+    type Unsendable;
 
     /// The header this layer writes in front of a unit the layer above
-    /// sends with `request`: its length, what it asks of the layer below,
-    /// and the least length of the output it starts; `None` while it
-    /// cannot send it now (an address not yet resolved).
-    fn header(&self, request: &Self::Request) -> Option<Header<Self::Requested>>;
+    /// sends with `request` ([`Sending::Now`]: its length, what it asks of
+    /// the layer below, and the least length of the output it starts);
+    /// [`Sending::Later`] while it cannot send it yet (an address not yet
+    /// resolved); [`Sending::Never`] when it never can (no route, no
+    /// source address, a unit over the MTU, a family the link cannot
+    /// send).
+    fn header(&self, request: &Self::Request) -> Sending<Self::Requested, Self::Unsendable>;
 
-    /// The layer above has a unit for `request` that `header` refused:
-    /// this layer starts what lets it send it (a resolution).
+    /// The layer above has a unit for `request` that `header` answered
+    /// [`Sending::Later`] for: this layer starts what lets it send it (a
+    /// resolution).
     fn want(&mut self, now: u64, request: &Self::Request);
 
     /// This layer's own next output, if it owes one at `now`: its length
@@ -65,6 +74,11 @@ pub trait Layer {
     /// Writes the output `prepare` answered into `out`, exactly as long,
     /// and records that it went.
     fn emit(&mut self, now: u64, out: &mut [u8]);
+
+    /// The output `prepare` answered can never go: the layer below answered
+    /// [`Sending::Never`] for it, for `why`. This layer drops it and
+    /// answers `why` as its RFC says of a SEND that returned that error.
+    fn unsent(&mut self, now: u64, why: Self::Unsendable);
 
     /// Writes this layer's header for `request` into the front of `out`,
     /// whose rest holds the unit the layer above wrote; `out` is as long as
@@ -153,6 +167,18 @@ pub enum Arrival<A, R> {
     Refused(R),
 }
 
+/// What `header` answers for a unit the layer above would send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sending<R, F> {
+    /// It can go now, behind this header.
+    Now(Header<R>),
+    /// Not yet: `want` starts what lets it go (an address resolution).
+    Later,
+    /// Never, for this reason: the layer above drops it
+    /// ([`Layer::unsent`]).
+    Never(F),
+}
+
 /// A length, and what goes with it to the layer below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header<R> {
@@ -199,7 +225,7 @@ pub struct Chain<L, U>
 where
     L: for<'a> Takes<'a>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     /// The lower layer.
     pub lower: L,
@@ -213,7 +239,7 @@ impl<L, U> Chain<L, U>
 where
     L: for<'a> Takes<'a>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     /// The two layers joined.
     pub const fn new(lower: L, upper: U) -> Self {
@@ -302,19 +328,23 @@ pub fn header_through<L, U>(
     lower: &L,
     upper: &U,
     request: &U::Request,
-) -> Option<Header<L::Requested>>
+) -> Sending<L::Requested, L::Unsendable>
 where
     L: Layer,
-    U: Layer<Requested = L::Request>,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
-    let Some(inner) = upper.header(request) else {
-        return None;
+    let inner = match upper.header(request) {
+        Sending::Now(inner) => inner,
+        Sending::Later => return Sending::Later,
+        Sending::Never(why) => return Sending::Never(why),
     };
-    let Some(outer) = lower.header(&inner.requested) else {
-        return None;
+    let outer = match lower.header(&inner.requested) {
+        Sending::Now(outer) => outer,
+        Sending::Later => return Sending::Later,
+        Sending::Never(why) => return Sending::Never(why),
     };
     let inner_least = outer.len + inner.least;
-    Some(Header {
+    Sending::Now(Header {
         len: outer.len + inner.len,
         requested: outer.requested,
         least: if outer.least < inner_least {
@@ -331,7 +361,9 @@ where
 ///
 /// When the lower layer
 /// cannot send the upper's output yet, it is told (`want`), and its own
-/// output, if that made one, goes instead.
+/// output, if that made one, goes instead. When it never can, the upper
+/// layer drops that output (`unsent`), and the lower layer's own goes
+/// instead, if it has one.
 #[inline(always)]
 pub fn prepare_through<L, U>(
     lower: &mut L,
@@ -341,7 +373,7 @@ pub fn prepare_through<L, U>(
 ) -> Option<Header<L::Requested>>
 where
     L: Layer,
-    U: Layer<Requested = L::Request>,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     if let Some(own) = lower.prepare(now) {
         *pending = Pending::Lower;
@@ -351,21 +383,29 @@ where
         *pending = Pending::Nothing;
         return None;
     };
-    if let Some(outer) = lower.header(&unit.requested) {
-        let end = outer.len + unit.len;
-        *pending = Pending::Upper {
-            header: outer.len,
-            request: unit.requested,
-            end,
-        };
-        return Some(Header {
-            len: if end < outer.least { outer.least } else { end },
-            requested: outer.requested,
-            least: 0,
-        });
+    match lower.header(&unit.requested) {
+        Sending::Now(outer) => {
+            let end = outer.len + unit.len;
+            *pending = Pending::Upper {
+                header: outer.len,
+                request: unit.requested,
+                end,
+            };
+            Some(Header {
+                len: if end < outer.least { outer.least } else { end },
+                requested: outer.requested,
+                least: 0,
+            })
+        }
+        Sending::Later => {
+            lower.want(now, &unit.requested);
+            prepare_lower(lower, pending, now)
+        }
+        Sending::Never(why) => {
+            upper.unsent(now, why);
+            prepare_lower(lower, pending, now)
+        }
     }
-    lower.want(now, &unit.requested);
-    prepare_lower(lower, pending, now)
 }
 
 /// The lower layer's own output, after it was told what the upper layer
@@ -397,7 +437,7 @@ pub fn emit_through<L, U>(
     out: &mut [u8],
 ) where
     L: Layer,
-    U: Layer<Requested = L::Request>,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     match pending {
         Pending::Lower => lower.emit(now, out),
@@ -418,6 +458,27 @@ pub fn emit_through<L, U>(
     *pending = Pending::Nothing;
 }
 
+/// The output `prepare_through` chose can never go: the layer whose output
+/// it is drops it, for `why`.
+#[inline(always)]
+pub fn unsent_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    pending: &mut Pending<U::Requested>,
+    now: u64,
+    why: L::Unsendable,
+) where
+    L: Layer,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+{
+    match pending {
+        Pending::Lower => lower.unsent(now, why),
+        Pending::Upper { .. } => upper.unsent(now, why),
+        Pending::Nothing => {}
+    }
+    *pending = Pending::Nothing;
+}
+
 /// Writes the headers of two layers for `request` into the front of `out`:
 /// the upper layer's behind the lower layer's, then the lower layer's.
 #[inline(always)]
@@ -429,12 +490,12 @@ pub fn wrap_through<L, U>(
     out: &mut [u8],
 ) where
     L: Layer,
-    U: Layer<Requested = L::Request>,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
-    let Some(inner) = upper.header(request) else {
+    let Sending::Now(inner) = upper.header(request) else {
         return;
     };
-    let Some(outer) = lower.header(&inner.requested) else {
+    let Sending::Now(outer) = lower.header(&inner.requested) else {
         return;
     };
     upper.wrap(now, request, &mut out[outer.len..]);
@@ -445,21 +506,23 @@ impl<L, U> Layer for Chain<L, U>
 where
     L: for<'a> Takes<'a>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     type Request = U::Request;
     type Requested = L::Requested;
+    type Unsendable = L::Unsendable;
 
     #[inline(always)]
-    fn header(&self, request: &U::Request) -> Option<Header<L::Requested>> {
+    fn header(&self, request: &U::Request) -> Sending<L::Requested, L::Unsendable> {
         header_through(&self.lower, &self.upper, request)
     }
 
     #[inline(always)]
     fn want(&mut self, now: u64, request: &U::Request) {
         match self.upper.header(request) {
-            Some(inner) => self.lower.want(now, &inner.requested),
-            None => self.upper.want(now, request),
+            Sending::Now(inner) => self.lower.want(now, &inner.requested),
+            Sending::Later => self.upper.want(now, request),
+            Sending::Never(_) => {}
         }
     }
 
@@ -476,6 +539,17 @@ where
             &mut self.pending,
             now,
             out,
+        );
+    }
+
+    #[inline(always)]
+    fn unsent(&mut self, now: u64, why: L::Unsendable) {
+        unsent_through(
+            &mut self.lower,
+            &mut self.upper,
+            &mut self.pending,
+            now,
+            why,
         );
     }
 
@@ -499,7 +573,7 @@ impl<L, U> Holds for Chain<L, U>
 where
     L: for<'a> Takes<'a>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     type Answer = <U as Holds>::Answer;
 
@@ -512,7 +586,7 @@ impl<'a, L, U> Takes<'a> for Chain<L, U>
 where
     L: for<'b> Takes<'b>,
     U: for<'b> Takes<'b, Below = <L as Takes<'b>>::Above, Refusal = <L as Takes<'b>>::UpperRefusal>
-        + Layer<Requested = L::Request>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
 {
     type Below = <L as Takes<'a>>::Below;
     type Above = <U as Takes<'a>>::Above;
@@ -594,7 +668,7 @@ pub struct Pair<A, B>
 where
     A: for<'a> Takes<'a, Below: Routed>,
     B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
-        + Layer<Requested = A::Requested>,
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>,
 {
     /// The first layer.
     pub first: A,
@@ -615,7 +689,7 @@ impl<A, B> Pair<A, B>
 where
     A: for<'a> Takes<'a, Below: Routed>,
     B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
-        + Layer<Requested = A::Requested>,
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>,
 {
     /// The two layers side by side, named `first_number` and
     /// `second_number`.
@@ -644,13 +718,14 @@ impl<A, B> Layer for Pair<A, B>
 where
     A: for<'a> Takes<'a, Below: Routed>,
     B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
-        + Layer<Requested = A::Requested>,
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>,
 {
     type Request = Either<A::Request, B::Request>;
     type Requested = A::Requested;
+    type Unsendable = A::Unsendable;
 
     #[inline(always)]
-    fn header(&self, request: &Self::Request) -> Option<Header<A::Requested>> {
+    fn header(&self, request: &Self::Request) -> Sending<A::Requested, A::Unsendable> {
         match request {
             Either::First(r) => self.first.header(r),
             Either::Second(r) => self.second.header(r),
@@ -699,6 +774,20 @@ where
         }
     }
 
+    /// The output `prepare` answered can never go: the layer whose turn it
+    /// was drops it, and the turn passes as after `emit`.
+    #[inline(always)]
+    fn unsent(&mut self, now: u64, why: A::Unsendable) {
+        let first_go = matches!(self.turn, Turn::First);
+        if first_go {
+            self.first.unsent(now, why);
+            self.turn = Turn::Second;
+        } else {
+            self.second.unsent(now, why);
+            self.turn = Turn::First;
+        }
+    }
+
     #[inline(always)]
     fn wrap(&mut self, now: u64, request: &Self::Request, out: &mut [u8]) {
         match request {
@@ -721,7 +810,7 @@ impl<A, B> Holds for Pair<A, B>
 where
     A: for<'a> Takes<'a, Below: Routed>,
     B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
-        + Layer<Requested = A::Requested>,
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>,
 {
     type Answer = Either<<A as Holds>::Answer, <B as Holds>::Answer>;
 
@@ -751,7 +840,7 @@ impl<'a, A, B> Takes<'a> for Pair<A, B>
 where
     A: for<'b> Takes<'b, Below: Routed>,
     B: for<'b> Takes<'b, Below = <A as Takes<'b>>::Below, Refusal = <A as Takes<'b>>::Refusal>
-        + Layer<Requested = A::Requested>,
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>,
 {
     type Below = <A as Takes<'a>>::Below;
     type Above = Either<<A as Takes<'a>>::Above, <B as Takes<'a>>::Above>;

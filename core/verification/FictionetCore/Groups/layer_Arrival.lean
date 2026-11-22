@@ -39,8 +39,9 @@ inductive layer.Arrival (A : Type _) (R : Type _) where
 structure layer.Takes (Self : Type _) (Self_Below : Type _) (Self_Above :
   Type _) (Self_Refusal : Type _) (Self_UpperRefusal : Type _)
   (Self_Clause0_Request : Type _) (Self_Clause0_Requested : Type _)
-  (Self_Clause1_Answer : Type _) where
+  (Self_Clause0_Unsendable : Type _) (Self_Clause1_Answer : Type _) where
   LayerInst : layer.Layer Self Self_Clause0_Request Self_Clause0_Requested
+    Self_Clause0_Unsendable
   HoldsInst : layer.Holds Self Self_Clause1_Answer
   arrive : Self → Std.U64 → Self_Below → Result ((layer.Arrival
     Self_Above Self_Refusal) × Self)

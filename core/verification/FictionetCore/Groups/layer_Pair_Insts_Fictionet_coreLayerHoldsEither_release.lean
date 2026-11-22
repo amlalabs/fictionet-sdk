@@ -27,35 +27,38 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause3_Clause1_Answer, Clause1_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause3_Clause1_Answer, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause1_Answer, Clause2_Request>}::release]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause2_Clause1_Answer, Clause0_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}::release]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release
-  {A : Type _} {B : Type _} {Clause1_Above : Type _} {Clause1_UpperRefusal :
-  Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
-  Type _} {Clause1_Clause1_Answer : Type _} {Clause2_Request : Type _}
-  {Clause3_Below : Type _} {Clause3_Above : Type _} {Clause3_Refusal : Type _}
-  {Clause3_UpperRefusal : Type _} {Clause3_Clause0_Request : Type _}
-  {Clause3_Clause0_Requested : Type _} {Clause3_Clause1_Answer : Type _}
-  (RoutedInst : layer.Routed Clause3_Below) (TakesInst : layer.Takes B
-  Clause3_Below Clause1_Above Clause3_Refusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
-  (LayerInst : layer.Layer B Clause2_Request Clause3_Clause0_Requested)
-  (TakesInst1 : layer.Takes A Clause3_Below Clause3_Above Clause3_Refusal
-  Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-  Clause3_Clause1_Answer)
-  (self : layer.Pair A B Clause3_Below Clause3_Above Clause3_Refusal
-  Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-  Clause3_Clause1_Answer Clause1_Above Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer
-  Clause2_Request) (now : Std.U64)
-  (refused : Option (layer.Either Clause3_Clause1_Answer
-  Clause1_Clause1_Answer)) :
-  Result (layer.Pair A B Clause3_Below Clause3_Above Clause3_Refusal
-    Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-    Clause3_Clause1_Answer Clause1_Above Clause1_UpperRefusal
-    Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer
-    Clause2_Request)
+  {A : Type _} {B : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
+  Type _} {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested :
+  Type _} {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer :
+  Type _} {Clause1_Request : Type _} {Clause2_Below : Type _} {Clause2_Above :
+  Type _} {Clause2_Refusal : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  (TakesInst : layer.Takes B Clause2_Below Clause0_Above Clause2_Refusal
+  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
+  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (LayerInst : layer.Layer B
+  Clause1_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+  (TakesInst1 : layer.Takes A Clause2_Below Clause2_Above Clause2_Refusal
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer) (RoutedInst : layer.Routed
+  Clause2_Below)
+  (self : layer.Pair A B Clause2_Below Clause2_Above Clause2_Refusal
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Above
+  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
+  Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request)
+  (now : Std.U64)
+  (refused : Option (layer.Either Clause2_Clause1_Answer
+  Clause0_Clause1_Answer)) :
+  Result (layer.Pair A B Clause2_Below Clause2_Above Clause2_Refusal
+    Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+    Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Above
+    Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
+    Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request)
   := do
   match self.holder with
   | layer.Turn.First =>
@@ -79,30 +82,33 @@ def layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release
     let t ← TakesInst.HoldsInst.release self.second now kept
     ok { self with second := t }
 
-/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause3_Clause1_Answer, Clause1_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause3_Clause1_Answer, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause1_Answer, Clause2_Request>}]
+/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause2_Clause1_Answer, Clause0_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
 def layer.Pair.Insts.Fictionet_coreLayerHoldsEither {A : Type _} {B : Type _}
-  {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
-  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
-  {Clause1_Clause1_Answer : Type _} {Clause2_Request : Type _} {Clause3_Below :
-  Type _} {Clause3_Above : Type _} {Clause3_Refusal : Type _}
-  {Clause3_UpperRefusal : Type _} {Clause3_Clause0_Request : Type _}
-  {Clause3_Clause0_Requested : Type _} {Clause3_Clause1_Answer : Type _}
-  (RoutedInst : layer.Routed Clause3_Below) (TakesInst : layer.Takes B
-  Clause3_Below Clause1_Above Clause3_Refusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
-  (LayerInst : layer.Layer B Clause2_Request Clause3_Clause0_Requested)
-  (TakesInst1 : layer.Takes A Clause3_Below Clause3_Above Clause3_Refusal
-  Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-  Clause3_Clause1_Answer) : layer.Holds (layer.Pair A B Clause3_Below
-  Clause3_Above Clause3_Refusal Clause3_UpperRefusal Clause3_Clause0_Request
-  Clause3_Clause0_Requested Clause3_Clause1_Answer Clause1_Above
-  Clause1_UpperRefusal Clause1_Clause0_Request Clause1_Clause0_Requested
-  Clause1_Clause1_Answer Clause2_Request) (layer.Either Clause3_Clause1_Answer
-  Clause1_Clause1_Answer) := {
-  release := layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release RoutedInst
-    TakesInst LayerInst TakesInst1
+  {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
+  {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
+  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
+  {Clause1_Request : Type _} {Clause2_Below : Type _} {Clause2_Above : Type _}
+  {Clause2_Refusal : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  (TakesInst : layer.Takes B Clause2_Below Clause0_Above Clause2_Refusal
+  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
+  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (LayerInst : layer.Layer B
+  Clause1_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable)
+  (TakesInst1 : layer.Takes A Clause2_Below Clause2_Above Clause2_Refusal
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer) (RoutedInst : layer.Routed
+  Clause2_Below) : layer.Holds (layer.Pair A B Clause2_Below Clause2_Above
+  Clause2_Refusal Clause2_UpperRefusal Clause2_Clause0_Request
+  Clause2_Clause0_Requested Clause2_Clause0_Unsendable Clause2_Clause1_Answer
+  Clause0_Above Clause0_UpperRefusal Clause0_Clause0_Request
+  Clause0_Clause0_Requested Clause0_Clause0_Unsendable Clause0_Clause1_Answer
+  Clause1_Request) (layer.Either Clause2_Clause1_Answer Clause0_Clause1_Answer)
+  := {
+  release := layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release TakesInst
+    LayerInst TakesInst1 RoutedInst
 }
 
 end fictionet_core
