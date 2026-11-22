@@ -1014,18 +1014,23 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
 /// MaxRtrAdvInterval is the advertising router's duty. A receiver takes
 /// any value (section 6.1.2 sets no bound).
 fn sent_header(header: Header) -> Result<(), Error> {
-    if let Header::RouterAdvertisement {
-        router_lifetime,
-        reachable_time,
-        ..
-    } = header
-    {
-        if reachable_time > 3_600_000 {
-            return Err(Error::ReachableTime);
+    match header {
+        Header::RouterAdvertisement {
+            router_lifetime,
+            reachable_time,
+            ..
+        } => {
+            if reachable_time > 3_600_000 {
+                return Err(Error::ReachableTime);
+            }
+            if (router_lifetime >= 1) & (router_lifetime <= 3) {
+                return Err(Error::RouterLifetime);
+            }
         }
-        if (router_lifetime >= 1) & (router_lifetime <= 3) {
-            return Err(Error::RouterLifetime);
+        Header::NeighborSolicitation { target: 0 } => {
+            return Err(Error::Target);
         }
+        _ => {}
     }
     Ok(())
 }

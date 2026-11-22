@@ -983,3 +983,101 @@ fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
         Sending::Never(SendRefusal::LocalNetwork)
     ));
 }
+
+#[test]
+fn conflicting_na_without_override_does_not_demote_router() {
+    // Audit C4: RFC 4861 7.2.5 — an ignored conflicting NA (O=0, different
+    // TLLA) MUST NOT clear IsRouter or remove the router from the Default
+    // Router List.
+    let mut l = assigned();
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(2100, Wire { bytes: &adv });
+    assert!(l.nd.is_router(ROUTER));
+    let conflicting = icmp6(
+        OURS,
+        OTHER,
+        ROUTER,
+        ME,
+        255,
+        &na(false, true, false, ROUTER, Some(OTHER)),
+    );
+    l.arrive(
+        2200,
+        Wire {
+            bytes: &conflicting,
+        },
+    );
+    assert!(
+        l.nd.is_router(ROUTER),
+        "RFC 4861 7.2.5: ignored NA must not demote router"
+    );
+    let en = l.nd.entry(ROUTER).unwrap();
+    assert_eq!(en.router, IsRouter::Yes);
+    assert_eq!(en.link, PEER);
+}
+
+#[test]
+fn redirect_from_non_router_neighbor_is_discarded() {
+    // Audit C5: RFC 4861 8.1 — a Redirect MUST be from the current first-hop
+    // router for the destination; a direct on-link host neighbor is not a
+    // router even if it is cached as next hop for itself.
+    let mut l = assigned();
+    let adv = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(2100, Wire { bytes: &adv });
+    assert!(!l.nd.is_router(YOU));
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER] = 0x60;
+    out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
+    out[HEADER + 24..HEADER + 40].copy_from_slice(&YOU.to_be_bytes());
+    l.wrap(2100, &hop(YOU), &mut out);
+    let m = redirect(ROUTER, YOU, Some(OTHER));
+    let f = icmp6(OURS, PEER, YOU, ME, 255, &m);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.entry(ROUTER),
+        None,
+        "RFC 4861 8.1: Redirect from non-router host must be discarded"
+    );
+}
+
+#[test]
+fn install_rejects_unspecified_loopback_and_multicast() {
+    // Audit m4: unspecified, loopback, and multicast addresses are not valid
+    // unicast/anycast interface addresses.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, 0);
+    install(&mut l, 1);
+    install(&mut l, ALL_NODES);
+    assert_eq!(l.report(0), None);
+    assert_eq!(l.report(1), None);
+    assert_eq!(l.report(ALL_NODES), None);
+    assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn stale_to_delay_preserves_evictable_cache_slot() {
+    // Audit C3: keep at least one evictable slot so active entries cannot
+    // exhaust the 8-slot neighbor cache and deadlock resolution.
+    let mut l = assigned();
+    // Fill 7 INCOMPLETE slots.
+    for i in 10u128..17 {
+        let addr = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        l.want(3000, &hop(addr));
+    }
+    // Learn an 8th neighbor via NS -> STALE.
+    let eighth = 0xfe80_0000_0000_0000_0000_0000_0000_0020;
+    let f = icmp6(OURS, PEER, eighth, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
+    // `header` must return `Sending::Later` so wrapping to `eighth` does not
+    // promote it to DELAY (which would make 8/8 cache slots active).
+    assert!(matches!(l.header(&hop(eighth)), Sending::Later));
+    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
+}

@@ -5,8 +5,15 @@ public import FictionetLayerLink.Groups.ndwire_Gathered
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_IsRouter
+public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_cache_is_router_in_loop
+public import FictionetLayerLink.Groups.nd_router_in_loop
 public import FictionetLayerLink.Groups.nd_dest_place_in_loop
 public import FictionetLayerLink.Groups.nd_own_place_in_loop
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_proxied
@@ -25,11 +32,7 @@ public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_IsRouter
-public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
@@ -60,7 +63,7 @@ public import FictionetLayerLink.Groups.nd_in_state
 public import FictionetLayerLink.Groups.nd_same
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
-public import FictionetLayerLink.Groups.nd_Nd_earliest_loop
+public import FictionetLayerLink.Groups.nd_Nd_earliest_inactive_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_stale_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
@@ -89,11 +92,12 @@ public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
 public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.nd_NO_OWN
@@ -102,7 +106,9 @@ public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
+public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
@@ -116,8 +122,6 @@ public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
-public import FictionetLayerLink.Groups.TPID_C
-public import FictionetLayerLink.Groups.VID_RESERVED
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
 public import FictionetLayerLink.Groups.NEIGHBOURS
@@ -144,7 +148,6 @@ public import FictionetLayerLink.Groups.OWED
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
-public import FictionetLayerLink.Groups.be16
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
@@ -189,6 +192,7 @@ public import FictionetLayerLink.Groups.Link_arp_frame
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
 public import FictionetLayerLink.Groups.Link_request_header
 public import FictionetLayerLink.Groups.Link_write_request
+public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Insert_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCmpPartialEqInsert_eq
@@ -282,4 +286,7 @@ public import FictionetLayerLink.Groups.ndwire_Read_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCmpPartialEqLinkOption_eq
+public import FictionetLayerLink.Groups.ndwire_TargetLink_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.ndwire_TargetLink_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerLink.Groups.ndwire_TargetLink_Insts_CoreCmpPartialEqTargetLink_eq
 public import FictionetLayerLink.Groups.ndwire_NdOut_Insts_CoreCloneClone_clone

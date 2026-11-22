@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

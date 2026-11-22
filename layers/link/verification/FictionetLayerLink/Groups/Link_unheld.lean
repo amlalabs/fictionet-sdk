@@ -70,9 +70,18 @@ def Link.learn
       memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
         self.neighbours
     let (n, index_mut_back) ← Slice.index_mut_usize s «at»
-    let s1 := index_mut_back { n with link, «until» }
-    let t := as_mut_back s1
-    ok (true, { self with neighbours := t })
+    let i ← core.num.U64.MAX - self.keep_ms
+    if now > i
+    then
+      let s1 := index_mut_back { n with link, «until» }
+      let t := as_mut_back s1
+      let self1 ←
+        Link.unheld memoryMemoryInst { self with neighbours := t } now
+      ok (true, self1)
+    else
+      let s1 := index_mut_back { n with link, «until» }
+      let t := as_mut_back s1
+      ok (true, { self with neighbours := t })
   else
     let b1 ←
       match insert with
@@ -103,17 +112,36 @@ def Link.learn
         let (s, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
             self.neighbours
-        let s1 ←
-          Slice.update s at1
-            ({
-               kept := Kept.Resolved,
-               address,
-               link,
-               «until»,
-               want := Want.No,
-               asked
-             } : Neighbour)
-        let t := as_mut_back s1
-        ok (false, { self with neighbours := t })
+        let (_, index_mut_back) ← Slice.index_mut_usize s at1
+        let i ← core.num.U64.MAX - self.keep_ms
+        if now > i
+        then
+          let s1 :=
+            index_mut_back
+              {
+                kept := Kept.Resolved,
+                address,
+                link,
+                «until»,
+                want := Want.No,
+                asked
+              }
+          let t := as_mut_back s1
+          let self1 ←
+            Link.unheld memoryMemoryInst { self with neighbours := t } now
+          ok (false, self1)
+        else
+          let s1 :=
+            index_mut_back
+              {
+                kept := Kept.Resolved,
+                address,
+                link,
+                «until»,
+                want := Want.No,
+                asked
+              }
+          let t := as_mut_back s1
+          ok (false, { self with neighbours := t })
 
 end fictionet_layer_link

@@ -5,11 +5,11 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
+public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium

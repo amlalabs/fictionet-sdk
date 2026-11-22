@@ -2,11 +2,19 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.nd_ALL_NODES
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.elapsed
+public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.nd_Nd_resolved
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.ring_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,47 +40,165 @@ def after («at» : Std.Usize) (size : Std.Usize) : Result Std.Usize := do
   then ok i
   else ok 0#usize
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_expired_anycast]: loop 0:
-    Source: 'layers/link/src/discovery.rs'
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::pop_owed]:
+    Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[rust_loop]
-def discovery.Link.drop_expired_anycast_loop
+def Link.pop_owed
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (t : Clause0_Owed) (i : Std.Usize)
-  (i1 : Std.Usize) (now : Std.U64) (size : Std.Usize) :
-  Result (Std.Usize × Std.Usize)
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (offset : Std.Usize) :
+  Result (Owed × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
   := do
-  if i1 > 0#usize
-  then
-    let s ← memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t
-    let front ← Slice.index_usize s i
-    let expired ←
-      match front with
-      | Owed.Arp _ => ok false
-      | Owed.Nd out =>
-        match out.anycast_at with
-        | When.Never => ok false
-        | When.At t1 =>
-          do
-          let i2 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-          elapsed now t1 i2
-    if expired
-    then
-      let i2 ← after i size
-      let i3 ← i1 - 1#usize
-      discovery.Link.drop_expired_anycast_loop memoryMemoryInst t i2 i3 now
-        size
-    else ok (i, i1)
-  else ok (i, i1)
-partial_fixpoint
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+  let size := Slice.len s
+  let idx ← ring_at self.owed_start offset size
+  let item ← Slice.index_usize s idx
+  let (t, i) ←
+    if offset = 0#usize
+    then do
+         let i1 ← after self.owed_start size
+         ok (self.owed, i1)
+    else
+      do
+      let (s1, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
+          self.owed
+      let s2 ← shift_owed s1 self.owed_start self.owed_len offset
+      let t1 := as_mut_back s2
+      ok (t1, self.owed_start)
+  let i1 ← self.owed_len - 1#usize
+  ok (item, { self with owed := t, owed_start := i, owed_len := i1 })
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_expired_anycast]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]: loop 0:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
-def discovery.Link.drop_expired_anycast
+@[rust_loop]
+def discovery.Link.prune_owed_loop
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (size : Std.Usize) (k : Std.Usize) :
+  Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
+    Clause0_Neighbours × Std.U64 × (nd.Nd M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize × (Array OwedUp
+    16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × When ×
+    Std.U64)
+  := do
+  if k < self.owed_len
+  then
+    let idx ← ring_at self.owed_start k size
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+    let item ← Slice.index_usize s idx
+    match item with
+    | Owed.Arp _ =>
+      let k1 ← k + 1#usize
+      discovery.Link.prune_owed_loop memoryMemoryInst self now size k1
+    | Owed.Nd out =>
+      let (w, expired) ←
+        match out.anycast_at with
+        | When.Never => ok (When.Never, false)
+        | When.At t =>
+          do
+          let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+          let expired1 ← elapsed now t i
+          ok (out.anycast_at, expired1)
+      if expired
+      then
+        let (_, self1) ← Link.pop_owed memoryMemoryInst self k
+        discovery.Link.prune_owed_loop memoryMemoryInst self1 now size k
+      else
+        if out.destination = nd.ALL_NODES
+        then
+          let k1 ← k + 1#usize
+          discovery.Link.prune_owed_loop memoryMemoryInst self now size k1
+        else
+          let o ← nd.Nd.resolved memoryMemoryInst self.nd out.destination
+          match o with
+          | none =>
+            let is_resolve ←
+              match out.target_link with
+              | ndwire.TargetLink.Known => ok false
+              | ndwire.TargetLink.Resolve => ok true
+            if is_resolve
+            then
+              let o1 ← nd.Nd.entry memoryMemoryInst self.nd out.destination
+              let b := core.option.Option.is_none o1
+              if b
+              then
+                let (_, self1) ← Link.pop_owed memoryMemoryInst self k
+                discovery.Link.prune_owed_loop memoryMemoryInst self1 now size
+                  k
+              else
+                let k1 ← k + 1#usize
+                discovery.Link.prune_owed_loop memoryMemoryInst self now size
+                  k1
+            else
+              let self1 ←
+                discovery.Link.resolve6 memoryMemoryInst self now
+                  out.destination
+              let o1 ← nd.Nd.entry memoryMemoryInst self1.nd out.destination
+              let b := core.option.Option.is_none o1
+              if b
+              then
+                let (_, self2) ← Link.pop_owed memoryMemoryInst self1 k
+                discovery.Link.prune_owed_loop memoryMemoryInst self2 now size
+                  k
+              else
+                let (s1, as_mut_back) ←
+                  memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
+                    self1.owed
+                let s2 ←
+                  Slice.update s1 idx (Owed.Nd
+                    {
+                      out
+                        with
+                        anycast_at := w,
+                        target_link := ndwire.TargetLink.Resolve
+                    })
+                let k1 ← k + 1#usize
+                let t := as_mut_back s2
+                discovery.Link.prune_owed_loop memoryMemoryInst
+                  { self1 with owed := t } now size k1
+          | some link =>
+            let (s1, as_mut_back) ←
+              memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
+                self.owed
+            let s2 ←
+              Slice.update s1 idx (Owed.Nd
+                {
+                  out
+                    with
+                    «to» := link,
+                    anycast_at := w,
+                    target_link := ndwire.TargetLink.Known
+                })
+            let k1 ← k + 1#usize
+            let t := as_mut_back s2
+            discovery.Link.prune_owed_loop memoryMemoryInst
+              { self with owed := t } now size k1
+  else
+    ok (self.medium, self.address, self.addresses, self.addresses_len,
+      self.neighbours, self.keep_ms, self.nd, self.owed, self.owed_start,
+      self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
+      self.now, self.due, self.unheld_since, self.arp_due)
+partial_fixpoint
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]:
+    Source: 'layers/link/src/discovery.rs'
+    Visibility: public -/
+def discovery.Link.prune_owed
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
@@ -86,9 +212,27 @@ def discovery.Link.drop_expired_anycast
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let size := Slice.len s
-  let (i, i1) ←
-    discovery.Link.drop_expired_anycast_loop memoryMemoryInst self.owed
-      self.owed_start self.owed_len now size
-  ok { self with owed_start := i, owed_len := i1 }
+  let (m, a, t, i, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8) ←
+    discovery.Link.prune_owed_loop memoryMemoryInst self now size 0#usize
+  ok
+    {
+      medium := m,
+      address := a,
+      addresses := t,
+      addresses_len := i,
+      neighbours := t1,
+      keep_ms := i1,
+      nd := n,
+      owed := t2,
+      owed_start := i2,
+      owed_len := i3,
+      owed_up := a1,
+      owed_up_start := i4,
+      owed_up_len := i5,
+      now := i6,
+      due := i7,
+      unheld_since := w,
+      arp_due := i8
+    }
 
 end fictionet_layer_link

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_NO_DEST6
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6

@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,6 +46,8 @@ structure nd.Own where
 structure ndwire.View where
   own : Slice nd.Own
   dests : Slice nd.Dest6
+  cache : Slice nd.Neighbour6
+  routers : Slice nd.Router6
 
 /-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::configured_mtu]:
     Source: 'layers/link/src/ndwire.rs'

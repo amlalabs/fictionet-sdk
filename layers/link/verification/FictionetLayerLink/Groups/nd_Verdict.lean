@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
@@ -211,6 +211,7 @@ def discovery.Link.timers_loop1
             memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
               self.nd.cache
           let (entry, index_mut_back) ← Slice.index_mut_usize s2 place
+          let i2 ← lift (core.num.U8.saturating_add entry.sent 1#u8)
           let b1 ←
             match n.entry.reach with
             | nd.Reach.Incomplete => ok true
@@ -218,18 +219,25 @@ def discovery.Link.timers_loop1
             | nd.Reach.Stale => ok false
             | nd.Reach.Delay => ok false
             | nd.Reach.Probe => ok true
-          let (i2, back) ←
+          let (i3, back) ←
             if b1
             then
               do
-              let i3 ←
-                lift (core.num.U64.saturating_add n.since self.nd.retrans_ms)
-              let i4 ← discovery.active_at i3
-              ok (i4, fun s3 => s3)
+              let i4 ←
+                lift (core.num.U64.saturating_add now self.nd.retrans_ms)
+              let i5 ← discovery.active_at i4
+              ok (i5, fun s3 => s3)
             else ok (entry.deadline, fun s3 => s3)
           let s3 :=
             index_mut_back
-              { entry with deadline := i2, want_ns := nd.Solicit.Nothing }
+              {
+                entry
+                  with
+                  since := now,
+                  deadline := i3,
+                  sent := i2,
+                  want_ns := nd.Solicit.Nothing
+              }
           let s4 := back s3
           let t := as_mut_back s4
           ok { self with nd := { self.nd with cache := t } }

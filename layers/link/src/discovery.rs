@@ -12,7 +12,7 @@ use crate::nd::{
     NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
     Reach, Routers, Solicit, Verdict,
 };
-use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
+use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read, TargetLink};
 use crate::{Link, Medium, Memory, Owed, When};
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
@@ -31,7 +31,7 @@ impl<M: Memory> Link<M> {
     /// Discovery message, which is taken here (acted on when valid and for
     /// this interface, else silently discarded) and not handed up.
     #[inline(never)]
-    pub fn discovery(&mut self, now: u64, from: [u8; 6], p: &[u8]) -> bool {
+    pub fn discovery(&mut self, now: u64, _from: [u8; 6], p: &[u8]) -> bool {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
@@ -52,12 +52,19 @@ impl<M: Memory> Link<M> {
         if !self.nd.listens(envelope.destination) {
             return true;
         }
-        let Some(read) = ndwire::read(p, &envelope, self.nd.owned(), &self.nd.dests) else {
+        let Some(read) = ndwire::read(
+            p,
+            &envelope,
+            self.nd.owned(),
+            &self.nd.dests,
+            self.nd.cache.as_ref(),
+            self.nd.routers.as_ref(),
+        ) else {
             return true;
         };
         match read.header {
             ndp::Header::NeighborSolicitation { target } => {
-                self.solicited(now, from, &envelope, target, read.slla);
+                self.solicited(now, &envelope, target, read.slla);
             }
             ndp::Header::NeighborAdvertisement {
                 router,
@@ -85,14 +92,7 @@ impl<M: Memory> Link<M> {
     /// and 7.2.4; RFC 4862 section 5.4.3): for a tentative address, the
     /// test's; for an assigned one, the source learned and the solicitation
     /// answered.
-    fn solicited(
-        &mut self,
-        now: u64,
-        from: [u8; 6],
-        envelope: &Envelope,
-        target: u128,
-        slla: Option<[u8; 6]>,
-    ) {
+    fn solicited(&mut self, now: u64, envelope: &Envelope, target: u128, slla: Option<[u8; 6]>) {
         let source = envelope.source;
         let at = self.nd.own_place(target);
         if at == self.nd.own_len {
@@ -123,14 +123,19 @@ impl<M: Memory> Link<M> {
             false,
             true,
         );
-        let to = if reply.destination == ALL_NODES {
-            nd::group_link(ALL_NODES)
+        let mut to = [0u8; 6];
+        let mut target_link = TargetLink::Known;
+        if reply.destination == ALL_NODES {
+            to = nd::group_link(ALL_NODES);
+        } else if let Some(link) = self.nd.resolved(reply.destination) {
+            to = link;
         } else {
-            match self.nd.resolved(reply.destination) {
-                Some(link) => link,
-                None => from,
+            self.resolve6(now, reply.destination);
+            if self.nd.entry(reply.destination).is_none() {
+                return;
             }
-        };
+            target_link = TargetLink::Resolve;
+        }
         let option = if reply.tlla.is_some() {
             LinkOption::Target
         } else {
@@ -152,6 +157,7 @@ impl<M: Memory> Link<M> {
             } else {
                 When::Never
             },
+            target_link,
         });
     }
 
@@ -443,6 +449,14 @@ impl<M: Memory> Link<M> {
                 Reach::Stale | Reach::Incomplete | Reach::Probe => u64::MAX,
             };
         }
+        if !matches!(place.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
+            place.want_ns = Solicit::Nothing;
+            place.sent = place.sent.saturating_add(1);
+            place.since = now;
+            if matches!(en.reach, Reach::Incomplete | Reach::Probe) {
+                place.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+            }
+        }
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
         if !matches!(place.want_ns, Solicit::Nothing) {
@@ -495,6 +509,9 @@ impl<M: Memory> Link<M> {
         if self.nd.assigned_source() == 0 {
             return;
         }
+        if self.nd.active_count() + 1 >= self.nd.cache_len() {
+            return;
+        }
         if self.nd.victim() == self.nd.cache_len() {
             return;
         }
@@ -522,7 +539,9 @@ impl<M: Memory> Link<M> {
     /// STALE entry turns DELAY (section 7.3.3).
     #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128, destination: u128) {
-        self.nd.set_dest(destination, address);
+        if !nd::is_multicast(address) & !nd::is_multicast(destination) & (destination != 0) {
+            self.nd.set_dest(destination, address);
+        }
         let at = self.nd.place(address);
         if at == self.nd.cache_len() {
             return;
@@ -565,6 +584,9 @@ impl<M: Memory> Link<M> {
 
     /// Installs `address`.
     fn install(&mut self, now: u64, address: u128, anycast: bool) {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
+            return;
+        }
         // An address installed again replaces the one held, its test
         // started over (RFC 4862 section 5.4: an address is tested before
         // it is assigned).
@@ -679,8 +701,10 @@ impl<M: Memory> Link<M> {
                 if !matches!(n.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
                     let entry = &mut self.nd.cache.as_mut()[place];
                     entry.want_ns = Solicit::Nothing;
+                    entry.sent = entry.sent.saturating_add(1);
+                    entry.since = now;
                     if matches!(n.entry.reach, Reach::Incomplete | Reach::Probe) {
-                        entry.deadline = active_at(n.since.saturating_add(self.nd.retrans_ms));
+                        entry.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
                     }
                 } else if matches!(n.want_ns, Solicit::Nothing) & (n.deadline <= now) {
                     self.neighbour_timer(now, n);
@@ -740,25 +764,80 @@ impl<M: Memory> Link<M> {
         self.apply6(now, n.address, after, actions, Confirmed::No);
     }
 
-    /// Drops any leading queued anycast NA whose RFC 4861 section 7.2.4
-    /// response window already passed (caller missed `wake = 0`).
-    pub fn drop_expired_anycast(&mut self, now: u64) {
+    /// Removes any queued anycast NA whose RFC 4861 section 7.2.4 response
+    /// window passed, updates unicast NAs whose destination has resolved, and
+    /// drops unicast NAs whose Neighbor Discovery resolution failed.
+    pub fn prune_owed(&mut self, now: u64) {
         let size = self.owed.as_ref().len();
-        while self.owed_len > 0 {
-            let front = self.owed.as_ref()[self.owed_start];
-            let expired = match front {
-                Owed::Nd(out) => match out.anycast_at {
-                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
-                    When::Never => false,
-                },
-                Owed::Arp(_) => false,
-            };
-            if !expired {
-                return;
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
+                Owed::Arp(_) => {
+                    k += 1;
+                }
+                Owed::Nd(mut out) => {
+                    let expired = match out.anycast_at {
+                        When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                        When::Never => false,
+                    };
+                    if expired {
+                        let _ = self.pop_owed(k);
+                    } else if out.destination == ALL_NODES {
+                        k += 1;
+                    } else if let Some(link) = self.nd.resolved(out.destination) {
+                        out.to = link;
+                        out.target_link = TargetLink::Known;
+                        self.owed.as_mut()[idx] = Owed::Nd(out);
+                        k += 1;
+                    } else {
+                        let is_resolve = matches!(out.target_link, TargetLink::Resolve);
+                        if is_resolve {
+                            if self.nd.entry(out.destination).is_none() {
+                                let _ = self.pop_owed(k);
+                            } else {
+                                k += 1;
+                            }
+                        } else {
+                            self.resolve6(now, out.destination);
+                            if self.nd.entry(out.destination).is_none() {
+                                let _ = self.pop_owed(k);
+                            } else {
+                                out.target_link = TargetLink::Resolve;
+                                self.owed.as_mut()[idx] = Owed::Nd(out);
+                                k += 1;
+                            }
+                        }
+                    }
+                }
             }
-            self.owed_start = crate::after(self.owed_start, size);
-            self.owed_len -= 1;
         }
+    }
+
+    /// Offset in `0..self.owed_len` of the first queued frame ready to emit
+    /// (ARP, multicast NA, or resolved unicast NA), or `self.owed_len` when
+    /// every queued frame is awaiting Neighbor Cache resolution.
+    #[must_use]
+    pub fn ready_owed_offset(&self) -> usize {
+        let places = self.owed.as_ref();
+        let size = places.len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = places[idx];
+            match item {
+                Owed::Arp(_) => return k,
+                Owed::Nd(out) => {
+                    let tl = out.target_link;
+                    if matches!(tl, TargetLink::Known) {
+                        return k;
+                    }
+                }
+            }
+            k += 1;
+        }
+        self.owed_len
     }
 
     /// The first tentative address whose DAD solicitation is ready at `now`,
@@ -861,6 +940,7 @@ impl<M: Memory> Link<M> {
             to: nd::group_link(group),
             option: LinkOption::Nothing,
             anycast_at: When::Never,
+            target_link: TargetLink::Known,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
@@ -890,6 +970,7 @@ impl<M: Memory> Link<M> {
             to,
             option: LinkOption::Source,
             anycast_at: When::Never,
+            target_link: TargetLink::Known,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
@@ -923,6 +1004,7 @@ impl<M: Memory> Link<M> {
             to: nd::group_link(ALL_ROUTERS),
             option,
             anycast_at: When::Never,
+            target_link: TargetLink::Known,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);

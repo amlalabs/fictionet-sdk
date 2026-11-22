@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_cache_is_router_in_loop
+public import FictionetLayerLink.Groups.nd_router_in_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,6 +69,27 @@ def nd.first_hop_in
     else let d ← Slice.index_usize dests «at»
          ok (some d.hop)
 
+/-- [fictionet_layer_link::nd::first_hop_router_in]:
+    Source: 'layers/link/src/nd.rs'
+    Visibility: public -/
+def nd.first_hop_router_in
+  (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
+  (routers : Slice nd.Router6) (destination : Std.U128) :
+  Result (Option Std.U128)
+  := do
+  let o ← nd.first_hop_in dests destination
+  match o with
+  | none => ok none
+  | some hop =>
+    if hop = destination
+    then ok none
+    else
+      let b ← nd.router_in routers hop
+      let b1 ← nd.cache_is_router_in cache hop
+      if b || b1
+      then ok o
+      else ok none
+
 /-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::first_hop]:
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
@@ -72,6 +97,6 @@ def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.first_hop
   (self : ndwire.View) (destination : Std.U128) :
   Result (Option Std.U128)
   := do
-  nd.first_hop_in self.dests destination
+  nd.first_hop_router_in self.dests self.cache self.routers destination
 
 end fictionet_layer_link

@@ -46,6 +46,26 @@ theorem prefixOne :
 /-- A prefix option with Prefix Length 0 and the prefix 1. -/
 def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1#u128⟩
 
+/-- The Router Solicitation from RFC 4861 sections 4.1 / 6.3.7 (unspecified
+source, all-routers destination, hop limit 255). -/
+def envRs : ndp.Envelope :=
+  ⟨0#u128, ndp.ALL_ROUTERS, 255#u8, 0#usize, 0#usize, none⟩
+
+theorem rs_dst_eq :
+    Link.Examples.rsIp.dst =
+      Link.Nd.ip6At ((Wire.beBytes 16 envRs.destination.val).map Link.ofWire) 0 := by
+  unfold envRs ndp.ALL_ROUTERS
+  decide
+
+theorem rs_encodes_example :
+    Link.Nd.Encodes Link.Examples.soliciting .none .rs [] Link.Examples.rsIp Link.Examples.rsWire := by
+  refine ⟨Link.Examples.soliciting_wellFormed, by decide, by decide, by decide, by decide,
+    by decide, ?_, by decide +kernel, by simp, rfl, by decide, ?_⟩
+  · intro i h4 h8
+    obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+    all_goals rfl
+  · exact ⟨Or.inr ⟨by decide, by simp [Link.Examples.soliciting]⟩, fun _ => rfl, rfl⟩
+
 
 /-- A host with no addresses, as a receiver's methods answer. -/
 def viewU : ndp.ReceiverView Unit :=
@@ -166,6 +186,69 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     simp at he)
   (pin := 6158597119780200626)
 
+#rfc_acceptance LinkRfc.eth_decode_with_fcs_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h (sl (List.replicate 64 0#u8))
+    rw [ok.injEq] at ho
+    subst ho
+    simp only [sl_val, Link.Eth.decodeWithFcs, Link.Eth.decodeWithFcsFor, List.length_map,
+      List.length_replicate, Link.Eth.minFrameNoFcs, Link.Eth.FrameLimit.withoutFcs,
+      List.length_take, show ¬ (64 : Nat) < 60 + 4 by omega, ↓reduceIte,
+      show min (64 - 4) 64 = 60 by omega, show ¬ (True ∧ (60 : Nat) > 1996) by omega] at hv
+    split_ifs at hv
+    · cases hv
+    · have hdec : Link.Eth.decodeFor .envelope true
+          ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
+        decide
+      exact hdec hv.symm)
+  (pin := 9890306095206045051)
+
+#rfc_acceptance LinkRfc.eth_receives_with_fcs_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, limit, enforce, hv⟩ := h (sl (List.replicate 64 0#u8))
+    rw [ok.injEq] at ho
+    subst ho
+    simp only [sl_val, Link.Eth.decodeWithFcsFor, List.length_map, List.length_replicate,
+      Link.Eth.minFrameNoFcs, List.length_take] at hv
+    have hle : ¬ (enforce = true ∧ 60 > limit.withoutFcs) := by
+      cases limit <;> cases enforce <;> decide
+    simp only [show ¬ (64 : Nat) < 60 + 4 by omega, ↓reduceIte,
+      show min (64 - 4) 64 = 60 by omega, hle] at hv
+    split_ifs at hv
+    · cases hv
+    · have hdec : Link.Eth.decodeFor limit enforce
+          ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
+        cases limit <;> cases enforce <;> decide
+      exact hdec hv)
+  (pin := 6234015290921949122)
+
+#rfc_acceptance LinkRfc.eth_encode_with_fcs_rfc
+  (witness := ⟨ethEmpty, trivial⟩)
+  (mutant ethernet.encode_with_fcs := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h ethEmpty
+    rw [ok.injEq] at ho
+    subst ho
+    exact hv _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩)
+  (pin := 16659454955102283334)
+
+#rfc_acceptance LinkRfc.eth_encode_with_fcs_complete_rfc
+  (witness := ⟨_, _, ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩, trivial⟩)
+  (mutant ethernet.encode_with_fcs := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨r, e, f, -, he, -⟩ :=
+      h _ _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩
+    simp at he)
+  (pin := 10743891168752073882)
+
 #rfc_acceptance LinkRfc.nd_received_prefix_rfc
   (witness := ⟨.RouterSolicitation, prefixInfo, by simp [prefixInfo], trivial⟩)
   (mutant ndp.received_option := fun _ o => ok (.Ok o))
@@ -245,6 +328,20 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
   (pin := 5124031976811620061)
 
+#rfc_acceptance LinkRfc.nd_put_message_rfc
+  (witness := ⟨envRs, .RouterSolicitation, sl [], Link.Examples.rsIp, by decide, rs_dst_eq,
+    rfl, rfl, rfl, trivial⟩)
+  (mutant ndp.PutMessage.new := fun _ _ _ => ok (.Err .Type))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h envRs .RouterSolicitation (sl []) Link.Examples.rsIp
+      (by decide) rs_dst_eq rfl rfl rfl
+    rw [ok.injEq] at hr
+    subst hr
+    exact hm (by decide) Link.Examples.soliciting .none [] Link.Examples.rsWire
+      (by decide) rs_encodes_example)
+  (pin := 7960665169221888719)
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
@@ -252,6 +349,9 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
   Link.Arp.Encodes => LinkRfc.arp_encode_rfc
   Link.Eth.decode => LinkRfc.eth_decode_rfc
   Link.Eth.decodeFor => LinkRfc.eth_decode_rfc
+  Link.Eth.decodeWithFcs => LinkRfc.eth_decode_with_fcs_rfc
+  Link.Eth.decodeWithFcsFor => LinkRfc.eth_decode_with_fcs_rfc
+  Link.Eth.fcsOctets => LinkRfc.eth_encode_with_fcs_rfc
   Link.Eth.padAllowed => LinkRfc.eth_decode_rfc
   Link.Eth.Receives => LinkRfc.eth_receives_rfc
   Link.Eth.Encodes => LinkRfc.eth_encode_rfc
@@ -266,9 +366,9 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
   Link.Nd.RawOption.bytes => LinkRfc.nd_put_option_rfc
   Link.Arp.EthFrameFor => not covered
   Link.Eth.EncodesAtPort => not covered
-  Link.Eth.EncodesWithFcs => not covered
-  Link.Eth.ReceivesWithFcs => not covered
-  Link.Nd.Encodes => not covered
+  Link.Eth.EncodesWithFcs => LinkRfc.eth_encode_with_fcs_rfc
+  Link.Eth.ReceivesWithFcs => LinkRfc.eth_receives_with_fcs_rfc
+  Link.Nd.Encodes => LinkRfc.nd_put_message_rfc
   Link.Nd.EncodesInEthernet => not covered
   Link.Nd.EthFrameOk => not covered
   Link.Nd.Ipv6Encodes => not covered

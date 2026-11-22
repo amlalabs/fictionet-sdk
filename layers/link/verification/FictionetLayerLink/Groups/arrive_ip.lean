@@ -9,15 +9,12 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetProtoLink.Groups.ethernet_Payload
+public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV6
-public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.IPV4
-public import FictionetLayerLink.Groups.TPID_C
-public import FictionetLayerLink.Groups.be16
-public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_arp_frame
@@ -104,33 +101,31 @@ def
        ok (a, { self with medium := m })
   else
     let self1 ← Link.advance memoryMemoryInst { self with medium := m } now
-    let i := Slice.len below.bytes
-    if i < MIN_FRAME
-    then ok (fictionet_core.layer.Arrival.Done, self1)
-    else
-      let destination ← six below.bytes 0#usize
-      let cast ← cast_of destination
+    let r ← fictionet_proto_link.ethernet.decode below.bytes
+    match r with
+    | core.result.Result.Ok frame =>
+      let cast ← cast_of frame.destination
       let b1 ←
         match cast with
         | fictionet_interface_packets.LinkCast.Unicast => ok true
         | fictionet_interface_packets.LinkCast.Multicast => ok false
         | fictionet_interface_packets.LinkCast.Broadcast => ok false
       let b2 ←
-        core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 destination
-          self1.address
+        core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+          frame.destination self1.address
       if b1 && b2
       then ok (fictionet_core.layer.Arrival.Done, self1)
       else
-        let «from» ← six below.bytes 6#usize
-        let kind ← be16 below.bytes 12#usize
-        if kind = TPID_C
-        then Link.tagged memoryMemoryInst self1 «from» below.bytes cast
-        else
+        match frame.payload with
+        | fictionet_proto_link.ethernet.Payload.Typed kind span =>
           let s ←
             core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
-              below.bytes { start := HEADER }
-          Link.client memoryMemoryInst self1 «from» kind cast s
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) below.bytes
+              { start := span.start, «end» := span.end }
+          Link.client memoryMemoryInst self1 frame.source kind cast s
+        | fictionet_proto_link.ethernet.Payload.Llc _ =>
+          ok (fictionet_core.layer.Arrival.Done, self1)
+    | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/

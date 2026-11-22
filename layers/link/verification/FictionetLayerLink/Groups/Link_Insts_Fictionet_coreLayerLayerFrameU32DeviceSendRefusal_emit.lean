@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.write_header
@@ -45,7 +46,8 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  if self1.owed_len = 0#usize
+  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self1
+  if ready = self1.owed_len
   then
     let (b, self2, out1) ←
       discovery.Link.write_nd_ready memoryMemoryInst self1 self1.now out
@@ -53,26 +55,19 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     then ok (self2, out1)
     else Link.write_request memoryMemoryInst self2 out1
   else
-    let places ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
-    let owed ← Slice.index_usize places self1.owed_start
-    let i := Slice.len places
-    let i1 ← after self1.owed_start i
-    let i2 ← self1.owed_len - 1#usize
+    let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 ready
     match owed with
     | Owed.Arp arp =>
-      let out1 ←
-        Link.write_arp memoryMemoryInst
-          { self1 with owed_start := i1, owed_len := i2 } arp out
-      ok ({ self1 with owed_start := i1, owed_len := i2 }, out1)
+      let out1 ← Link.write_arp memoryMemoryInst self2 arp out
+      ok (self2, out1)
     | Owed.Nd message =>
-      let out1 ← write_header out message.to self1.address IPV6
+      let out1 ← write_header out message.to self2.address IPV6
       let (s, index_mut_back) ←
         core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
           { start := HEADER }
-      let s1 ← ndwire.write message self1.address s
+      let s1 ← ndwire.write message self2.address s
       let out2 := index_mut_back s1
-      ok ({ self1 with owed_start := i1, owed_len := i2 }, out2)
+      ok (self2, out2)
 
 end fictionet_layer_link

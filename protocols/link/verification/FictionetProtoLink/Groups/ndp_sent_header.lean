@@ -33,7 +33,10 @@ def ndp.sent_header
       if (router_lifetime >= 1#u16) && (router_lifetime <= 3#u16)
       then ok (core.result.Result.Err ndp.Error.RouterLifetime)
       else ok (core.result.Result.Ok ())
-  | ndp.Header.NeighborSolicitation _ => ok (core.result.Result.Ok ())
+  | ndp.Header.NeighborSolicitation i =>
+    match i with
+    | 0#uscalar => ok (core.result.Result.Err ndp.Error.Target)
+    | _ => ok (core.result.Result.Ok ())
   | ndp.Header.NeighborAdvertisement _ _ _ _ => ok (core.result.Result.Ok ())
   | ndp.Header.Redirect _ _ => ok (core.result.Result.Ok ())
 

@@ -32,7 +32,7 @@ use fictionet_interface_packets::{
 
 pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout};
 pub use nd::{Nd, OwnState};
-pub use ndwire::{LinkOption, NdOut};
+pub use ndwire::{LinkOption, NdOut, TargetLink};
 
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
@@ -52,10 +52,6 @@ const IPV4: u16 = 0x0800;
 const ARP: u16 = 0x0806;
 /// IPv6's `EtherType`.
 const IPV6: u16 = 0x86dd;
-/// The C-tag's TPID (IEEE 802.1Q table 9-1).
-const TPID_C: u16 = 0x8100;
-/// The VID that is never used in a tag (IEEE 802.1Q table 9-2).
-const VID_RESERVED: u16 = 0x0fff;
 /// An ARP packet for IPv4 over Ethernet: 28 octets.
 const ARP_LEN: usize = 28;
 /// The broadcast address.
@@ -266,11 +262,6 @@ pub struct Link<M: Memory> {
     pub arp_due: u64,
 }
 
-/// Big-endian 16 bits at `at`.
-const fn be16(b: &[u8], at: usize) -> u16 {
-    ((b[at] as u16) << 8) | (b[at + 1] as u16)
-}
-
 /// Big-endian 32 bits at `at`.
 const fn be32(b: &[u8], at: usize) -> u32 {
     ((b[at] as u32) << 24)
@@ -316,6 +307,13 @@ pub const NOTHING_OWED: Owed = Owed::Arp(ArpOut {
 /// The place after `at` in a ring of `size` places.
 const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
+}
+
+/// The place `offset` steps past `start` in a ring of `size` places
+/// (`start < size`, `offset < size`).
+pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
+    let at = start + offset;
+    if at >= size { at - size } else { at }
 }
 
 impl<M: Memory> Link<M> {
@@ -609,6 +607,9 @@ impl<M: Memory> Link<M> {
             let n = &mut self.neighbours.as_mut()[at];
             n.link = link;
             n.until = until;
+            if now > u64::MAX - self.keep_ms {
+                self.unheld(now);
+            }
             return true;
         }
         if matches!(insert, Insert::No) {
@@ -634,6 +635,9 @@ impl<M: Memory> Link<M> {
             want: Want::No,
             asked,
         };
+        if now > u64::MAX - self.keep_ms {
+            self.unheld(now);
+        }
         false
     }
 
@@ -665,26 +669,47 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    /// An ARP packet at `now` (RFC 826, "Packet Reception"): with an IPv4
-    /// address to speak it, the sender merged into the cache; when this
-    /// host is the target, added if new, and a request answered with a
-    /// reply to the sender's hardware address. The caller leaves room for
-    /// the reply. Out of line, so the frame `arrive` reads for IP stays a
-    /// few instructions.
+    /// Removes and returns the queued frame at `offset` (`offset < owed_len`)
+    /// from the `owed` ring, preserving the order of the remaining items.
+    pub fn pop_owed(&mut self, offset: usize) -> Owed {
+        let start = self.owed_start;
+        let len = self.owed_len;
+        let size = self.owed.as_ref().len();
+        let idx = ring_at(start, offset, size);
+        let item = self.owed.as_ref()[idx];
+        if offset == 0 {
+            self.owed_start = after(start, size);
+        } else {
+            shift_owed(self.owed.as_mut(), start, len, offset);
+        }
+        self.owed_len = len - 1;
+        item
+    }
+
+    /// An ARP packet at `now` (RFC 826, "Packet Reception"), decoded through
+    /// `fictionet_proto_link::arp::decode`: with an IPv4 address to speak it,
+    /// the sender merged into the cache; when this host is the target, added
+    /// if new, and a request answered with a reply to the sender's hardware
+    /// address. The caller leaves room for the reply. Out of line, so the
+    /// frame `arrive` reads for IP stays a few instructions.
     #[inline(never)]
     pub fn arp(&mut self, now: u64, p: &[u8]) {
-        if p.len() < ARP_LEN {
+        let Ok(decoded) = fictionet_proto_link::arp::decode(p) else {
             return;
-        }
-        if (be16(p, 0) != 1) | (be16(p, 2) != IPV4) | (p[4] != 6) | (p[5] != 4) {
+        };
+        if (decoded.header.hardware.get() != 1)
+            | (decoded.header.protocol.get() != IPV4)
+            | (decoded.header.hardware_len != 6)
+            | (decoded.header.protocol_len != 4)
+        {
             return;
         }
         if self.addresses_len == 0 {
             return;
         }
-        let sender_link = six(p, 8);
-        let sender = be32(p, 14);
-        let target = be32(p, 24);
+        let sender_link = six(p, decoded.sender_hardware.start);
+        let sender = be32(p, decoded.sender_protocol.start);
+        let target = be32(p, decoded.target_protocol.start);
         let merged = self.learn(sender, sender_link, now, Insert::No);
         if !merged & self.unheld_live(now) {
             // The sender may be a pair the cache had no room for: its
@@ -697,7 +722,7 @@ impl<M: Memory> Link<M> {
         if !merged {
             let _ = self.learn(sender, sender_link, now, Insert::Yes);
         }
-        if be16(p, 6) == 1 {
+        if decoded.header.operation.get() == 1 {
             let _ = self.owe(Owed::Arp(ArpOut {
                 operation: 2,
                 target_link: sender_link,
@@ -860,8 +885,9 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Writes the ARP packet `arp` in its frame into `out`, padded with
-    /// zero octets to the minimum frame (RFC 894, RFC 826).
+    /// Writes the ARP packet `arp` in its frame into `out` through
+    /// `fictionet_proto_link::arp::encode`, padded with zero octets to the
+    /// minimum frame (RFC 894, RFC 826).
     fn write_arp(&self, arp: &ArpOut, out: &mut [u8]) {
         let to = if arp.operation == 1 {
             BROADCAST
@@ -869,16 +895,20 @@ impl<M: Memory> Link<M> {
             arp.target_link
         };
         write_header(out, to, self.address, ARP);
-        let p = &mut out[HEADER..HEADER + ARP_LEN];
-        p[0..2].copy_from_slice(&1u16.to_be_bytes());
-        p[2..4].copy_from_slice(&IPV4.to_be_bytes());
-        p[4] = 6;
-        p[5] = 4;
-        p[6..8].copy_from_slice(&arp.operation.to_be_bytes());
-        p[8..14].copy_from_slice(&self.address);
-        p[14..18].copy_from_slice(&arp.sender.to_be_bytes());
-        p[18..24].copy_from_slice(&arp.target_link);
-        p[24..28].copy_from_slice(&arp.target.to_be_bytes());
+        let spa = arp.sender.to_be_bytes();
+        let tpa = arp.target.to_be_bytes();
+        let req = fictionet_proto_link::arp::Request {
+            hardware: 1,
+            protocol: IPV4,
+            operation: arp.operation,
+            sender_hardware: &self.address,
+            sender_protocol: &spa,
+            target_hardware: &arp.target_link,
+            target_protocol: &tpa,
+        };
+        if let Some(mut emitter) = fictionet_proto_link::arp::encode(&req) {
+            let _ = fictionet_codec::Emit::emit(&mut emitter, &mut out[HEADER..HEADER + ARP_LEN]);
+        }
         out[HEADER + ARP_LEN..].fill(0);
     }
 
@@ -947,23 +977,6 @@ impl<M: Memory> Link<M> {
             }
         }
         Arrival::Up(ToIp::Packet(input))
-    }
-
-    /// A frame with a C-tag (IEEE 802.1Q clauses 9.3 to 9.6): its own
-    /// Length/Type follows the tag. VID 0xFFF is never used (table 9-2),
-    /// and a frame with it is discarded.
-    #[cold]
-    #[inline(never)]
-    fn tagged<'b>(
-        &mut self,
-        from: [u8; 6],
-        octets: &'b [u8],
-        cast: LinkCast,
-    ) -> Arrival<ToIp<&'b [u8]>, Device> {
-        if be16(octets, 14) & VID_RESERVED == VID_RESERVED {
-            return Arrival::Done;
-        }
-        self.client(from, be16(octets, 16), cast, &octets[HEADER + 4..])
     }
 
     /// IP's IPv6 packet in `out`, behind the header, goes to the neighbour
@@ -1039,6 +1052,22 @@ impl<M: Memory> Link<M> {
         self.write_arp(&request, out);
         self.arp_due = self.next_arp();
     }
+
+    /// True when sending to a `Stale` IPv6 next hop would start NUD and fill
+    /// the last active Neighbor Cache slot (RFC 4861 §7.3.3).
+    fn stale_would_fill_active(&self, next_hop: Address) -> bool {
+        let Address::V6(a) = next_hop else {
+            return false;
+        };
+        if a[0] == 0xff {
+            return false;
+        }
+        let Some(en) = self.nd.entry(u128::from_be_bytes(a)) else {
+            return false;
+        };
+        let reach = en.reach;
+        matches!(reach, nd::Reach::Stale) & (self.nd.active_count() + 1 >= self.nd.cache_len())
+    }
 }
 
 /// Whether `learn` may take a place for a new neighbour.
@@ -1048,6 +1077,19 @@ pub enum Insert {
     No,
     /// Take a place.
     Yes,
+}
+
+/// Shifts elements `offset + 1 .. len` down by one in a ring buffer of `places`.
+const fn shift_owed(places: &mut [Owed], start: usize, len: usize, offset: usize) {
+    let size = places.len();
+    let mut k = offset;
+    while k + 1 < len {
+        let dst = ring_at(start, k, size);
+        let src = ring_at(start, k + 1, size);
+        let next = places[src];
+        places[dst] = next;
+        k += 1;
+    }
 }
 
 /// The `EtherType` for a packet to the next hop `hop`: its family's (RFC
@@ -1105,22 +1147,23 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             return arrive_ip(octets);
         }
         self.advance(now);
-        // IEEE 802.3 clause 4.2.4.2.2: a frame shorter than minFrameSize is
-        // a collision fragment, discarded.
-        if octets.len() < MIN_FRAME {
+        // Decode through `fictionet_proto_link::ethernet::decode` (IEEE 802.3
+        // clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6).
+        let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {
             return Arrival::Done;
-        }
-        let destination = six(octets, 0);
+        };
+        let destination = frame.destination;
         let cast = cast_of(destination);
         if matches!(cast, LinkCast::Unicast) & (destination != self.address) {
             return Arrival::Done;
         }
-        let from = six(octets, 6);
-        let kind = be16(octets, 12);
-        if kind == TPID_C {
-            return self.tagged(from, octets, cast);
+        let from = frame.source;
+        match frame.payload {
+            fictionet_proto_link::ethernet::Payload::Typed(kind, span) => {
+                self.client(from, kind, cast, &octets[span.start..span.end])
+            }
+            fictionet_proto_link::ethernet::Payload::Llc(_) => Arrival::Done,
         }
-        self.client(from, kind, cast, &octets[HEADER..])
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
@@ -1174,6 +1217,9 @@ impl<M: Memory> Layer for Link<M> {
             return Sending::Never(SendRefusal::TooLarge);
         }
         if self.destination(&request.next_hop).is_some() {
+            if self.stale_would_fill_active(request.next_hop) {
+                return Sending::Later;
+            }
             return Sending::Now(Header {
                 len: HEADER,
                 requested: Device,
@@ -1217,9 +1263,10 @@ impl<M: Memory> Layer for Link<M> {
             self.timers(now);
         }
         if self.owed_len > 0 {
-            self.drop_expired_anycast(now);
+            self.prune_owed(now);
         }
-        if self.owed_len == 0 {
+        let ready = self.ready_owed_offset();
+        if ready == self.owed_len {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
                 if len > 0 {
@@ -1235,8 +1282,9 @@ impl<M: Memory> Layer for Link<M> {
             }
             return self.request_header();
         }
+        let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
         Some(Header {
-            len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
+            len: Self::owed_len_of(&self.owed.as_ref()[idx]),
             requested: Device,
             least: 0,
         })
@@ -1245,17 +1293,15 @@ impl<M: Memory> Layer for Link<M> {
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
-        if self.owed_len == 0 {
+        let ready = self.ready_owed_offset();
+        if ready == self.owed_len {
             if self.write_nd_ready(now, out) {
                 return;
             }
             self.write_request(out);
             return;
         }
-        let places = self.owed.as_ref();
-        let owed = places[self.owed_start];
-        self.owed_start = after(self.owed_start, places.len());
-        self.owed_len -= 1;
+        let owed = self.pop_owed(ready);
         match owed {
             Owed::Arp(arp) => self.write_arp(&arp, out),
             Owed::Nd(message) => {
@@ -1290,7 +1336,7 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if (self.owed_len > 0) | (self.owed_up_len > 0) {
+        if (self.ready_owed_offset() < self.owed_len) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {
             self.arp_due
