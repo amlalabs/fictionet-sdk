@@ -3,12 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.base64_digit
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_pem_blank
-public import FictionetProtoX509.Groups.x509_PemBlocks_data_byte_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -78,84 +76,74 @@ def x509.PemBlocks.data_byte
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
         let o ← lift (U32.checked_mul self1.bits 64#u32)
-        let o1 ←
-          core.option.Option.and_then
-            x509.PemBlocks.data_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
-            o val
-        let r1 ← core.option.Option.ok_or o1 x509.Error.Pem
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let o2 ← lift (U8.checked_add self1.have 1#u8)
-          let r2 ← core.option.Option.ok_or o2 x509.Error.Pem
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            if val2 != 4#u8
-            then
-              ok (core.result.Result.Ok none,
-                { self1 with bits := val1, «have» := val2 })
-            else
-              let i ← lift (core.convert.num.FromUsizeU8.from self1.pads)
-              let o3 ← lift (Usize.checked_sub 3#usize i)
-              let r3 ← core.option.Option.ok_or o3 x509.Error.Pem
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let a ← lift (core.num.U32.to_be_bytes val1)
-                let high ← Array.index_usize a 1#usize
-                let middle ← Array.index_usize a 2#usize
-                let low ← Array.index_usize a 3#usize
-                let o4 ← lift (Usize.checked_add self1.count val3)
-                let r4 ← core.option.Option.ok_or o4 x509.Error.Limit
-                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue val4 =>
-                  if val4 > x509.MAX_PEM_DATA
-                  then
-                    ok (core.result.Result.Err x509.Error.Limit,
-                      {
-                        self1
-                          with
-                          bits := val1, «have» := val2, count := val4
-                      })
-                  else
-                    ok (core.result.Result.Ok (some
-                      (fictionet_codec.parse.Fed.More (x509.PemEvent.Data
-                      (Array.make 3#usize [ high, middle, low ]) val3))),
-                      {
-                        self1
-                          with
-                          bits := 0#u32,
-                          «have» := 0#u8,
-                          pads := 0#u8,
-                          padded := (self1.pads != 0#u8),
-                          count := val4
-                      })
+        match o with
+        | none => ok (core.result.Result.Err x509.Error.Pem, self1)
+        | some shifted =>
+          let i ← lift (core.convert.num.FromU32U8.from val)
+          let o1 ← lift (U32.checked_add shifted i)
+          match o1 with
+          | none => ok (core.result.Result.Err x509.Error.Pem, self1)
+          | some bits =>
+            let o2 ← lift (U8.checked_add self1.have 1#u8)
+            let r1 ← core.option.Option.ok_or o2 x509.Error.Pem
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              if val1 != 4#u8
+              then
+                ok (core.result.Result.Ok none,
+                  { self1 with bits, «have» := val1 })
+              else
+                let i1 ← lift (core.convert.num.FromUsizeU8.from self1.pads)
+                let o3 ← lift (Usize.checked_sub 3#usize i1)
+                let r2 ← core.option.Option.ok_or o3 x509.Error.Pem
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                match cf2 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  let a ← lift (core.num.U32.to_be_bytes bits)
+                  let high ← Array.index_usize a 1#usize
+                  let middle ← Array.index_usize a 2#usize
+                  let low ← Array.index_usize a 3#usize
+                  let o4 ← lift (Usize.checked_add self1.count val2)
+                  let r3 ← core.option.Option.ok_or o4 x509.Error.Limit
+                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                  match cf3 with
+                  | core.ops.control_flow.ControlFlow.Continue val3 =>
+                    if val3 > x509.MAX_PEM_DATA
+                    then
+                      ok (core.result.Result.Err x509.Error.Limit,
+                        { self1 with bits, «have» := val1, count := val3 })
+                    else
+                      ok (core.result.Result.Ok (some
+                        (fictionet_codec.parse.Fed.More (x509.PemEvent.Data
+                        (Array.make 3#usize [ high, middle, low ]) val2))),
+                        {
+                          self1
+                            with
+                            bits := 0#u32,
+                            «have» := 0#u8,
+                            pads := 0#u8,
+                            padded := (self1.pads != 0#u8),
+                            count := val3
+                        })
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r4 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        (Option (fictionet_codec.parse.Fed x509.PemEvent))
+                        (core.convert.FromSame x509.Error) residual
+                    ok (r4, { self1 with bits, «have» := val1 })
                 | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r5 ←
+                  let r3 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       (Option (fictionet_codec.parse.Fed x509.PemEvent))
                       (core.convert.FromSame x509.Error) residual
-                  ok (r5, { self1 with bits := val1, «have» := val2 })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option (fictionet_codec.parse.Fed x509.PemEvent))
-                    (core.convert.FromSame x509.Error) residual
-                ok (r4, { self1 with bits := val1, «have» := val2 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option (fictionet_codec.parse.Fed x509.PemEvent))
-                (core.convert.FromSame x509.Error) residual
-            ok (r3, { self1 with bits := val1 })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option (fictionet_codec.parse.Fed x509.PemEvent))
-              (core.convert.FromSame x509.Error) residual
-          ok (r2, self1)
+                  ok (r3, { self1 with bits, «have» := val1 })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (Option (fictionet_codec.parse.Fed x509.PemEvent))
+                  (core.convert.FromSame x509.Error) residual
+              ok (r2, { self1 with bits })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
 public import FictionetProtoX509.Groups.x509_check_ids_loop
@@ -163,89 +162,23 @@ def x509.TbsCertList.found
     | x509.Kind.TbsCertificate => ok none
     | x509.Kind.Crl => ok none
     | x509.Kind.TbsCertList =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice fields)
-        let o1 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-            fictionet_codec.parse.Span) s1 1#usize
-        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← lift (Array.to_slice fields)
-          let o2 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s2 2#usize
-          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let s3 ← lift (Array.to_slice fields)
-            let o3 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                fictionet_codec.parse.Span) s3 3#usize
-            let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val3 =>
-              let s4 ← lift (Array.to_slice fields)
-              let o4 ←
-                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s4 4#usize
-              let cf4 ←
-                core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val4 =>
-                let s5 ← lift (Array.to_slice fields)
-                let o5 ←
-                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                    fictionet_codec.parse.Span) s5 5#usize
-                let cf5 ←
-                  core.option.Option.Insts.CoreOpsTry_traitTry.branch o5
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val5 =>
-                  let s6 ← lift (Array.to_slice fields)
-                  let o6 ←
-                    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s6 6#usize
-                  let cf6 ←
-                    core.option.Option.Insts.CoreOpsTry_traitTry.branch o6
-                  match cf6 with
-                  | core.ops.control_flow.ControlFlow.Continue val6 =>
-                    ok (some
-                      {
-                        version := val,
-                        signature := val1,
-                        issuer := val2,
-                        this_update := val3,
-                        next_update := val4,
-                        revoked := val5,
-                        extensions := val6
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                      x509.TbsCertList residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                    x509.TbsCertList residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                  x509.TbsCertList residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                x509.TbsCertList residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-              x509.TbsCertList residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            x509.TbsCertList residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          x509.TbsCertList residual
+      let s ← Array.index_usize fields 0#usize
+      let s1 ← Array.index_usize fields 1#usize
+      let s2 ← Array.index_usize fields 2#usize
+      let s3 ← Array.index_usize fields 3#usize
+      let s4 ← Array.index_usize fields 4#usize
+      let s5 ← Array.index_usize fields 5#usize
+      let s6 ← Array.index_usize fields 6#usize
+      ok (some
+        {
+          version := s,
+          signature := s1,
+          issuer := s2,
+          this_update := s3,
+          next_update := s4,
+          revoked := s5,
+          extensions := s6
+        })
     | x509.Kind.RevokedCertificate => ok none
     | x509.Kind.AlgorithmIdentifier => ok none
     | x509.Kind.PublicKeyInfo => ok none
