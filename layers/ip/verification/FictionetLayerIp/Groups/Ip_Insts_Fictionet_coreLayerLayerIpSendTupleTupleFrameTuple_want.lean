@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,15 +21,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::want]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::want]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.want
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (_now : Std.U64)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (_now : Std.U64)
   (_request : fictionet_interface_datagrams.IpSend Unit Unit) :
-  Result (Ip B)
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   ok self
 

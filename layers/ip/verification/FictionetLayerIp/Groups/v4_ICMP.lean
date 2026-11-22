@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v4_Error
@@ -32,9 +33,17 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::send]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.send
-  (host : Host) («to» : Std.U32) («from» : Std.U32) (d : Slice Std.U8)
-  (header : Std.Usize) (error : v4.Error) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) («to» : Std.U32)
+  («from» : Std.U32) (d : Slice Std.U8) (header : Std.Usize)
+  (error : v4.Error) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let i := Slice.len d
   let i1 ← header + 8#usize
@@ -43,52 +52,58 @@ def v4.send
                  else ok i1
   let i2 ← v4.HEADER + 8#usize
   let length ← i2 + quoted
-  let o ← Host.next_hop4 host «to»
+  let o ← Host.next_hop4 memoryMemoryInst host «to»
   match o with
   | none => ok host
   | some hop =>
     let i3 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
-    let (o1, slot_back) ← icmp.Icmp.slot host.icmp
+    let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
     match o1 with
     | none =>
       let i4 := slot_back none
       ok { host with identification := i3, icmp := i4 }
-    | some slot =>
-      let (out, index_mut_back) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) slot.bytes
-          { «end» := length }
-      let out1 ← Slice.update out v4.HEADER error.kind
-      let i4 ← v4.HEADER + 1#usize
-      let out2 ← Slice.update out1 i4 error.code
-      let i5 ← v4.HEADER + 2#usize
-      let out3 ← Slice.update out2 i5 0#u8
-      let i6 ← v4.HEADER + 3#usize
-      let out4 ← Slice.update out3 i6 0#u8
-      let i7 ← v4.HEADER + 4#usize
-      let out5 ← v4.put32 out4 i7 error.rest
-      let (s, index_mut_back1) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out5
-          { start := i2 }
-      let s1 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-          { «end» := quoted }
-      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-      let out6 := index_mut_back1 s2
-      let s3 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out6
-          { start := v4.HEADER }
-      let sum ← fictionet_codec.checksum.internet s3
-      let out7 ← v4.put16 out6 i5 sum
-      let out8 ←
-        v4.write_header out7 v4.ICMP host.config.hop_limit host.identification
-          «from» «to»
-      let a := index_mut_back out8
-      let i8 := slot_back (some { bytes := a, len := length, hop })
-      let i9 ← icmp.Icmp.push i8
-      ok { host with identification := i3, icmp := i9 }
+    | some place =>
+      let i4 := Slice.len place
+      if length > i4
+      then
+        let i5 := slot_back o1
+        ok { host with identification := i3, icmp := i5 }
+      else
+        let (out, index_mut_back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
+            { «end» := length }
+        let out1 ← Slice.update out v4.HEADER error.kind
+        let i5 ← v4.HEADER + 1#usize
+        let out2 ← Slice.update out1 i5 error.code
+        let i6 ← v4.HEADER + 2#usize
+        let out3 ← Slice.update out2 i6 0#u8
+        let i7 ← v4.HEADER + 3#usize
+        let out4 ← Slice.update out3 i7 0#u8
+        let i8 ← v4.HEADER + 4#usize
+        let out5 ← v4.put32 out4 i8 error.rest
+        let (s, index_mut_back1) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out5
+            { start := i2 }
+        let s1 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+            { «end» := quoted }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+        let out6 := index_mut_back1 s2
+        let s3 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out6
+            { start := v4.HEADER }
+        let sum ← fictionet_codec.checksum.internet s3
+        let out7 ← v4.put16 out6 i6 sum
+        let out8 ←
+          v4.write_header out7 v4.ICMP host.config.hop_limit
+            host.identification «from» «to»
+        let place1 := index_mut_back out8
+        let i9 := slot_back (some place1)
+        let i10 ← icmp.Icmp.push memoryMemoryInst i9 length hop
+        ok { host with identification := i3, icmp := i10 }
 
 end fictionet_layer_ip
