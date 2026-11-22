@@ -3,6 +3,7 @@ import QuicCodecRfc
 import QuicFrameRfc
 import QuicWriterRfc
 import QuicParamRfc
+import QuicFrameReject
 import QuicWire
 import QuicPacketWire
 
@@ -99,6 +100,50 @@ def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
     simp at this)
   (pin := 5418850298431894485)
 
+/-- A reader over the one octet 0x1f, a Frame Type RFC 9000 does not define
+(12.4, Table 3: types 0x00 to 0x1e). -/
+def r31 : quic.wire.Reader := { bytes := sl [31#u8], «at» := 0#usize, «end» := 1#usize }
+
+/-- No frame starts with the type 0x1f. -/
+theorem none31 : QuicSpec.NoFrameAt
+    (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8))
+      ((r31.bytes.val.drop r31.at.val).take (r31.end.val - r31.at.val))) := by
+  have hw : List.map (fun b : U8 => (⟨b.bv⟩ : UInt8))
+      ((r31.bytes.val.drop r31.at.val).take (r31.end.val - r31.at.val)) = [31] := by
+    simp [r31, sl]
+  rw [hw]
+  refine ⟨by simp, ?_⟩
+  rintro ⟨f, m, enc, rest, heq, t, tb, body, rfl, ⟨k, hk, hv, hval⟩, -, hb⟩
+  have hlen := congrArg List.length heq
+  simp only [List.length_append, List.length_cons, List.length_nil] at hlen
+  have hk1 : 2 ^ k.val ≥ 1 := Nat.one_le_two_pow
+  have htb : tb.length = 1 := by omega
+  obtain ⟨x, rfl⟩ : ∃ x, tb = [x] := List.length_eq_one_iff.mp htb
+  simp only [List.cons_append, List.nil_append] at heq
+  have hx : x = 31 := (List.cons.inj heq).1.symm
+  have hk0 : k.val = 0 := by
+    have : 2 ^ k.val = 1 := by rw [← hk]; rfl
+    exact Nat.pow_eq_one.mp this |>.resolve_left (by decide)
+  subst hx
+  have h31 : Wire.Varint.value ([31] : List UInt8) = 31 := by decide
+  have ht : t = 31 := by
+    rw [h31, hk0] at hval
+    simpa using hval.symm
+  subst ht
+  have := QuicSpec.WireProofs.body_kind hb
+  cases f <;> simp [QuicSpec.WireProofs.frameKind, QuicSpec.WireProofs.kindOfType] at this
+
+#rfc_acceptance QuicFrameReject.frame_read_rejects_rfc
+  (witness := ⟨r31, by simp [r31], by simp [r31, sl, Slice.length], none31, trivial⟩)
+  (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok .Ping, r))
+  (refutes := fun claim => by
+    have h := claim r31 (by simp [r31]) (by simp [r31, sl, Slice.length]) none31
+    rw [spec_ok] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16722993209061323139)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -120,7 +165,7 @@ end QuicAcceptance
   QuicSpec.FrameWire => QuicFrameRfc.frame_read_rfc
   QuicSpec.FrameEnc => not covered
   QuicSpec.PrefixParse => not covered
-  QuicSpec.NoFrameAt => not covered
+  QuicSpec.NoFrameAt => QuicFrameReject.frame_read_rejects_rfc
   QuicSpec.FramesEnc => not covered
   QuicSpec.AckNegative => QuicFrameRfc.frame_read_rfc
   QuicSpec.AckAcknowledges => not covered
