@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoQpack.Groups.decoder_huffman_copy
 public import FictionetProtoQpack.Groups.decoder_Piece
 @[expose] public section
@@ -249,8 +250,13 @@ def qpack.STATIC_BYTES : Array Std.U8 2026#usize :=
 /-- [fictionet_proto_qpack::decoder::fill]:
     Source: 'protocols/qpack/src/decoder.rs' -/
 def decoder.fill
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  fictionet_proto_hpack.table.Row)) (coreconvertAsMutRSliceRowInst :
+  core.convert.AsMut R (Slice fictionet_proto_hpack.table.Row))
   (piece : decoder.Piece) (wire : Slice Std.U8)
-  (table : fictionet_proto_hpack.table.Table) («to» : Slice Std.U8) :
+  (table : fictionet_proto_hpack.table.Table O R) («to» : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
   match piece with
@@ -262,7 +268,9 @@ def decoder.fill
         { start, «end» := i }
     core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» s
   | decoder.Piece.Ring start _ =>
-    fictionet_proto_hpack.table.Table.read table start «to»
+    fictionet_proto_hpack.table.Table.read coreconvertAsRefOSliceU8Inst
+      coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+      coreconvertAsMutRSliceRowInst table start «to»
   | decoder.Piece.Wire text =>
     if text.huffman
     then decoder.huffman_copy wire text.start text.end «to»

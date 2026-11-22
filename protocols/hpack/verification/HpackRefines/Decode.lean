@@ -24,11 +24,13 @@ open PrefixIntRefines (oct)
 
 namespace HpackRefines
 
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
 /-! ## The loop -/
 
 /-- What the decoding loop may end with, for the whole block. -/
 def LoopResult (L : Hpack.Limits) (budget : Nat) (c₀ : Hpack.Ctx) (bs : Hpack.Bytes)
-    (d' : decoder.Decoder) (out' : decoder.Fields) :
+    (d' : decoder.Decoder O R) (out' : decoder.Fields) :
     core.result.Result Unit decoder.DecodeError → Prop
   | .Ok () => interleave L bs.length true false c₀.pendingMin.isNone c₀ bs =
       some (fieldsOf out', ctxOf d') ∧ DecoderHolds d' ∧ charge (fieldsOf out') ≤ budget
@@ -40,8 +42,8 @@ theorem octs_drop_ne (block : Slice U8) (pos : Nat) (h : pos < block.length) :
     octs (block.val.drop pos) ≠ [] := by
   simp [octs]; simp only [Slice.length] at h; omega
 
-theorem decode_loop_spec (d₀ : decoder.Decoder) (block : Slice U8) (budget : Nat) :
-    ∀ (k : Nat) (d : decoder.Decoder) (cursor : decoder.Cursor) (out : decoder.Fields)
+theorem decode_loop_spec (d₀ : decoder.Decoder O R) (block : Slice U8) (budget : Nat) :
+    ∀ (k : Nat) (d : decoder.Decoder O R) (cursor : decoder.Cursor) (out : decoder.Fields)
       (done : List Hpack.Decoded),
       block.length - cursor.at.val = k → cursor.at.val ≤ block.length →
       BlockHolds d → d.limits = d₀.limits → d.limit = d₀.limit → d.pending_min = d₀.pending_min →
@@ -50,7 +52,7 @@ theorem decode_loop_spec (d₀ : decoder.Decoder) (block : Slice U8) (budget : N
       Progress (limitsOf d₀.limits) budget (ctxOf d₀) (octs block.val)
         (decide (cursor.at.val = 0)) cursor.started cursor.met (ctxOf d)
         (octs (block.val.drop cursor.at.val)) done →
-      ∃ r d' out', decoder.Decoder.decode_loop d block out cursor = ok (r, d', out') ∧
+      ∃ r d' out', decoder.Decoder.decode_loop so.r so.m sr.r sr.m d block out cursor = ok (r, d', out') ∧
         out'.budget = out.budget ∧ FieldsHolds out' ∧
         LoopResult (limitsOf d₀.limits) budget (ctxOf d₀) (octs block.val) d' out' r ∧
         (r = .Ok () → d'.limits = d₀.limits)
@@ -115,9 +117,9 @@ theorem decode_loop_spec (d₀ : decoder.Decoder) (block : Slice U8) (budget : N
 /-! ## The decode law -/
 
 /-- What `decode` gives, against `interleave`. -/
-theorem decode_spec (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+theorem decode_spec (d : decoder.Decoder O R) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out) :
-    ∃ r d' out', decoder.Decoder.decode d block out = ok (r, d', out') ∧
+    ∃ r d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d block out = ok (r, d', out') ∧
       FieldsHolds out' ∧ out'.budget = out.budget ∧
       LoopResult (limitsOf d.limits) out.budget.val (ctxOf d) (octs block.val) d' out' r ∧
       (r = .Ok () → d'.limits = d.limits) := by
@@ -201,9 +203,9 @@ theorem exceeds_charge (L : Hpack.Limits) {B : Nat}
         omega
 
 /-- The decode law: what the HTTP/2 engine cites (see the module comment). -/
-theorem decode_law (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+theorem decode_law (d : decoder.Decoder O R) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out) :
-    ∃ r d' out', decoder.Decoder.decode d block out = ok (r, d', out') ∧
+    ∃ r d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d block out = ok (r, d', out') ∧
       FieldsHolds out' ∧ out'.budget = out.budget ∧
       match r with
       | .Ok () => Hpack.Decodes (limitsOf d.limits) true (ctxOf d) (octs block.val)
@@ -229,11 +231,11 @@ theorem decode_law (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8
 
 /-- Every block that decodes (strict), to fields within the budget, is
 decoded: the decoder gives exactly those fields and that context. -/
-theorem decode_complete (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+theorem decode_complete (d : decoder.Decoder O R) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out) (hs : List Hpack.Decoded) (c' : Hpack.Ctx)
     (h : Hpack.Decodes (limitsOf d.limits) true (ctxOf d) (octs block.val) hs c')
     (fits : charge hs ≤ out.budget.val) :
-    ∃ d' out', decoder.Decoder.decode d block out = ok (.Ok (), d', out') ∧
+    ∃ d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d block out = ok (.Ok (), d', out') ∧
       fieldsOf out' = hs ∧ ctxOf d' = c' ∧ DecoderHolds d' := by
   obtain ⟨r, d', out', hl, hh, hb, hres⟩ := decode_law d hd block out ho
   rcases r with ⟨⟩ | e
@@ -248,11 +250,11 @@ theorem decode_complete (d : decoder.Decoder) (hd : DecoderHolds d) (block : Sli
 
 /-- A block the reference decoder decodes, to fields within the budget, is
 decoded to the same fields and context; the limits stay. -/
-theorem decode_block (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+theorem decode_block (d : decoder.Decoder O R) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out) (hs : List Hpack.Decoded) (c' : Hpack.Ctx)
     (hdec : Hpack.Reference.decode (limitsOf d.limits) (ctxOf d) (octs block.val) = some (hs, c'))
     (fits : charge hs ≤ out.budget.val) :
-    ∃ d' out', decoder.Decoder.decode d block out = ok (.Ok (), d', out') ∧
+    ∃ d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d block out = ok (.Ok (), d', out') ∧
       fieldsOf out' = hs ∧ ctxOf d' = c' ∧ DecoderHolds d' ∧ d'.limits = d.limits ∧
       FieldsHolds out' ∧ out'.budget = out.budget := by
   have hi : interleave (limitsOf d.limits) (octs block.val).length true false
@@ -273,10 +275,10 @@ theorem decode_block (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice 
         exact absurd (exceeds_charge _ hx rs hs c₁ hw hr) (by omega)
 
 /-- A block the reference decoder rejects is rejected. -/
-theorem decode_rejects (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+theorem decode_rejects (d : decoder.Decoder O R) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out)
     (hdec : Hpack.Reference.decode (limitsOf d.limits) (ctxOf d) (octs block.val) = none) :
-    ∃ e d' out', decoder.Decoder.decode d block out = ok (.Err e, d', out') := by
+    ∃ e d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d block out = ok (.Err e, d', out') := by
   obtain ⟨r, d', out', hl, -, -, hres⟩ := decode_law d hd block out ho
   rcases r with ⟨⟩ | e
   · have := (Hpack.Reference.decode_iff _ _ _ _ _).mpr hres.1

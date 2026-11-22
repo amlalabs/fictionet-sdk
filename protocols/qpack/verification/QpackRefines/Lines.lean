@@ -22,22 +22,28 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
 /-- The arena's storage, allocated once. -/
-def Storage (o : decoder.Lines) : Prop :=
-  o.octets.length = o.budget.val ∧ o.rows.length = o.budget.val / 32
+def Storage (o : decoder.Lines LO LL) : Prop :=
+  (lo.view o.octets).length = o.budget.val ∧ (ll.view o.rows).length = o.budget.val / 32
 
 /-- The arena holds the field lines `ls`, in order. -/
-structure LinesHolds (o : decoder.Lines) (ls : List Qpack.FieldLine) : Prop where
+structure LinesHolds (o : decoder.Lines LO LL) (ls : List Qpack.FieldLine) : Prop where
   storage : Storage o
   count : o.count.val = ls.length
   used : o.used.val + 32 * ls.length = o.charged.val
   charged : o.charged.val = linesSize ls
   fits : o.charged.val ≤ o.budget.val
   rows : ∀ (i : Nat) (line : Qpack.FieldLine), ls[i]? = some line → ∃ row,
-    o.rows.val[i]? = some row ∧ row.start.val + row.name.val + row.value.val ≤ o.used.val ∧
+    (ll.view o.rows).val[i]? = some row ∧ row.start.val + row.name.val + row.value.val ≤ o.used.val ∧
     row.name.val = line.name.length ∧ row.value.val = line.value.length ∧
     row.never = line.neverIndex ∧
-    octs ((o.octets.val.drop row.start.val).take (row.name.val + row.value.val)) =
+    octs (((lo.view o.octets).val.drop row.start.val).take (row.name.val + row.value.val)) =
       line.name ++ line.value
 
 theorem linesSize_append (ls : List Qpack.FieldLine) (l : Qpack.FieldLine) :
@@ -52,9 +58,9 @@ theorem linesSize_ge (ls : List Qpack.FieldLine) : 32 * ls.length ≤ linesSize 
     simp only [List.length_cons, lineSize]
     omega
 
-theorem clear_spec (o : decoder.Lines) (h : Storage o) :
-    ∃ o', decoder.Lines.clear o = ok o' ∧ LinesHolds o' [] ∧ o'.budget = o.budget ∧
-      o'.octets = o.octets ∧ o'.rows = o.rows := by
+theorem clear_spec (o : decoder.Lines LO LL) (h : Storage o) :
+    ∃ o', decoder.Lines.clear lo.r lo.m ll.r ll.m o = ok o' ∧ LinesHolds o' [] ∧ o'.budget = o.budget ∧
+      (lo.view o'.octets) = (lo.view o.octets) ∧ (ll.view o'.rows) = (ll.view o.rows) := by
   refine ⟨_, rfl, ⟨h, rfl, rfl, rfl, by simp, by simp⟩, rfl, rfl, rfl⟩
 
 theorem setSlice_eq {α : Type} (s s' : List α) (i : Nat) (h : i + s'.length ≤ s.length) :
@@ -94,17 +100,13 @@ theorem read_written {α : Type} (o a b rest : List α) (u : Nat) (hu : u ≤ o.
   rw [List.take_append_of_le_length (by simp)]
   simp
 
-theorem vec_setSlice_val {α : Type} (v : alloc.vec.Vec α) (i : Nat) (l : List α) :
-    (alloc.vec.Vec.setSlice! v i l).val = v.val.setSlice! i l := by
-  simp only [alloc.vec.Vec.setSlice!, Slice.setSlice!, alloc.vec.Vec.val, Slice.from_val]
-
 /-- Appending a line: within the budget, the arena holds one more line;
 past it, `TooLarge` and the arena unchanged. -/
-theorem put_spec (o : decoder.Lines) (ls : List Qpack.FieldLine) (h : LinesHolds o ls)
-    (pair : decoder.Pair) (never : Bool) (wire : Slice U8) (t : fictionet_proto_hpack.table.Table)
+theorem put_spec (o : decoder.Lines LO LL) (ls : List Qpack.FieldLine) (h : LinesHolds o ls)
+    (pair : decoder.Pair) (never : Bool) (wire : Slice U8) (t : fictionet_proto_hpack.table.Table O R)
     (sn sv : List UInt8) (hn : PieceHolds wire.val t pair.name sn)
     (hv : PieceHolds wire.val t pair.value sv) :
-    ∃ r o', decoder.Lines.put o pair never wire t = ok (r, o') ∧
+    ∃ r o', decoder.Lines.put lo.r lo.m ll.r ll.m so.r so.m sr.r sr.m o pair never wire t = ok (r, o') ∧
       match r with
       | .Ok () => linesSize ls + lineSize ⟨sn, sv, never⟩ ≤ o.budget.val ∧
           LinesHolds o' (ls ++ [⟨sn, sv, never⟩]) ∧ o'.budget = o.budget
@@ -155,42 +157,51 @@ theorem put_spec (o : decoder.Lines) (ls : List Qpack.FieldLine) (h : LinesHolds
           have : ¬ i1.val < v.val := fun x => h3 ((UScalar.lt_equiv _ _).mpr x)
           omega
         have within : linesSize ls + lineSize ⟨sn, sv, never⟩ ≤ o.budget.val := by omega
-        have hcount : ¬ o.count ≥ alloc.vec.Vec.len o.rows := by
+        have hcount : ¬ o.count ≥ Slice.len (ll.view o.rows) := by
           intro x
           have := (UScalar.le_equiv _ _).mp x
-          rw [alloc.vec.Vec.len_val, hst.2, h.count] at this
+          rw [Slice.len_val, hst.2, h.count] at this
           have : 32 * (ls.length + 1) ≤ o.budget.val := by omega
           omega
-        simp only [hcount, ↓reduceIte]
+        simp only [ll.as_ref, bind_ok, hcount, ↓reduceIte]
         obtain ⟨middle, hm, hmv⟩ := ok_of_spec (Usize.add_spec (x := o.used) (y := n)
           (by scalar_tac))
         simp only [hm, bind_ok]
         obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := middle) (y := v)
           (by scalar_tac))
         simp only [he, bind_ok]
-        have hend : e.val ≤ o.octets.length := by rw [hst.1]; omega
-        obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec (alloc.vec.Vec.index_mut_Range_spec
-          o.octets { start := o.used, «end» := middle } (by scalar_tac) (by scalar_tac))
-        simp only [hs, bind_ok]
+        have hend : e.val ≤ (lo.view o.octets).length := by rw [hst.1]; omega
+        obtain ⟨mback, hmo, hmback⟩ := lo.as_mut o.octets
+        simp only [hmo, bind_ok, uncurry_apply_pair]
+        obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec
+          (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+            { start := o.used, «end» := middle } (lo.view o.octets) (by scalar_tac) (by scalar_tac))
+        simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs, bind_ok]
         obtain ⟨s1, hs1, hs1v⟩ := fill_spec pair.name wire t s sn hn (by
           simp at hsl; scalar_tac)
         simp only [uncurry_apply_pair, hs1, bind_ok]
-        have hlen1 : (back s1).length = o.octets.length := by
-          rw [hback, alloc.vec.Vec.length, vec_setSlice_val]; simp
+        have hlen1 : (back s1).length = (lo.view o.octets).length := by
+          simp only [Slice.length, hback]; simp
+        have hview1 : lo.view (mback (back s1)) = back s1 := hmback _ hlen1
+        obtain ⟨mback1, hmo1, hmback1⟩ := lo.as_mut (mback (back s1))
+        rw [hview1] at hmo1 hmback1
+        simp only [hmo1, bind_ok, uncurry_apply_pair]
         obtain ⟨⟨s2, back1⟩, hs2, hs2v, hs2l, hback1⟩ := ok_of_spec
-          (alloc.vec.Vec.index_mut_Range_spec (back s1) { start := middle, «end» := e }
-            (by scalar_tac) (by rw [hlen1]; scalar_tac))
+          (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+            { start := middle, «end» := e } (back s1) (by scalar_tac) (by rw [hlen1]; scalar_tac))
         simp only [hs2, bind_ok, uncurry_apply_pair]
         obtain ⟨s3, hs3, hs3v⟩ := fill_spec pair.value wire t s2 sv hv (by
           simp at hs2l; scalar_tac)
         simp only [hs3, bind_ok]
-        have hlt : o.count.val < o.rows.length := by
-          have : ¬ alloc.vec.Vec.len o.rows ≤ o.count := hcount
+        have hlt : o.count.val < (ll.view o.rows).length := by
+          have : ¬ Slice.len (ll.view o.rows) ≤ o.count := hcount
           have := (UScalar.le_equiv _ _).not.mp this
-          rw [alloc.vec.Vec.len_val] at this; omega
-        obtain ⟨⟨x0, back2⟩, hr, hrv⟩ := ok_of_spec
-          (alloc.vec.Vec.index_mut_usize_spec o.rows o.count hlt)
-        simp only [alloc.vec.Vec.index_mut_slice_index, hr, bind_ok]
+          rw [Slice.len_val] at this; omega
+        obtain ⟨rback, hmr, hrback⟩ := ll.as_mut o.rows
+        simp only [hmr, bind_ok, uncurry_apply_pair]
+        obtain ⟨s9, hs9, hs9v⟩ := ok_of_spec (Slice.update_spec (ll.view o.rows) o.count
+          ({ start := o.used, «name» := n, value := v, never := never } : decoder.Line) hlt)
+        simp only [hs9, bind_ok]
         obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (Usize.add_spec (x := o.count) (y := 1#usize)
           (by scalar_tac))
         simp only [hc1, bind_ok]
@@ -203,26 +214,34 @@ theorem put_spec (o : decoder.Lines) (ls : List Qpack.FieldLine) (h : LinesHolds
           (by scalar_tac))
         simp only [hi6, bind_ok]
         refine ⟨_, _, rfl, within, ?_, rfl⟩
-        obtain ⟨_, rfl⟩ := hrv
         have hs1l : s1.val.length = n.val := by
           have := congrArg List.length hs1v; simp [octs] at this; omega
         have hs3l : s3.val.length = v.val := by
           have := congrArg List.length hs3v; simp [octs] at this; omega
-        have hoct : (back1 s3).val = o.octets.val.take o.used.val ++ s1.val ++ s3.val ++
-            o.octets.val.drop (o.used.val + s1.val.length + s3.val.length) := by
-          rw [hback1, vec_setSlice_val, hback, vec_setSlice_val]
-          have := write_two o.octets.val s1.val s3.val o.used.val (by
-            rw [hs1l, hs3l]; have := hend; simp only [alloc.vec.Vec.length] at this; omega)
+        have hlen3 : (back1 s3).length = (back s1).length := by
+          simp only [Slice.length, hback1]; simp
+        have hoct : (lo.view (mback1 (back1 s3))).val = (lo.view o.octets).val.take o.used.val ++
+            s1.val ++ s3.val ++
+            (lo.view o.octets).val.drop (o.used.val + s1.val.length + s3.val.length) := by
+          rw [hmback1 _ hlen3, hback1, hback]
+          have := write_two (lo.view o.octets).val s1.val s3.val o.used.val (by
+            rw [hs1l, hs3l]; have := hend; simp only [Slice.length] at this; omega)
           rw [← this, hs1l]
-          simp only [hmv]
-        have hu : o.used.val ≤ o.octets.val.length := by
-          have := hend; simp only [alloc.vec.Vec.length] at this; omega
+          simp only [hmv, Slice.setSlice!_val]
+        have hrows : (ll.view (rback s9)).val = (ll.view o.rows).val.set o.count.val
+            ({ start := o.used, «name» := n, value := v, never := never } : decoder.Line) := by
+          rw [hrback _ (by rw [hs9v]; simp), hs9v]
+          simp
+        have hu : o.used.val ≤ (lo.view o.octets).val.length := by
+          have := hend; simp only [Slice.length] at this; omega
         have hct := h.count
         refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
-        · simp only [alloc.vec.Vec.length, hoct]
-          have := hend; simp only [alloc.vec.Vec.length] at this
-          simp; rw [hs1l, hs3l]; rw [← hst.1]; simp only [alloc.vec.Vec.length]; omega
-        · simp only [alloc.vec.Vec.length, alloc.vec.Vec.set_val_eq, List.length_set]
+        · show (lo.view (mback1 (back1 s3))).val.length = _
+          rw [hoct]
+          have := hend; simp only [Slice.length] at this
+          simp; rw [hs1l, hs3l]; rw [← hst.1]; simp only [Slice.length]; omega
+        · show (ll.view (rback s9)).val.length = _
+          rw [hrows, List.length_set]
           exact hst.2
         · simp only [List.length_append, List.length_singleton]; rw [hc1v, hct]; rfl
         · simp only [List.length_append, List.length_singleton]
@@ -234,8 +253,8 @@ theorem put_spec (o : decoder.Lines) (ls : List Qpack.FieldLine) (h : LinesHolds
           · rw [List.getElem?_append_left hlt2] at hi
             obtain ⟨row, hrow, hr1, hr2, hr3, hr4, hr5⟩ := h.rows i line hi
             refine ⟨row, ?_, by show _ ≤ e.val; omega, hr2, hr3, hr4, ?_⟩
-            · simp only [alloc.vec.Vec.set_val_eq]
-              rw [List.getElem?_set_ne (by omega)]
+            · show (ll.view (rback s9)).val[i]? = some row
+              rw [hrows, List.getElem?_set_ne (by omega)]
               exact hrow
             · dsimp only; rw [hoct, ← hr5]; simp only [List.append_assoc]; rw [read_before _ _ _ _ _ hu (by omega)]
           · have hi' : i = ls.length := by
@@ -245,8 +264,8 @@ theorem put_spec (o : decoder.Lines) (ls : List Qpack.FieldLine) (h : LinesHolds
             rw [List.getElem?_append_right (Nat.le_refl _)] at hi
             simp at hi; subst hi
             refine ⟨⟨o.used, n, v, never⟩, ?_, ?_, hn2, hv2, rfl, ?_⟩
-            · simp only [alloc.vec.Vec.set_val_eq]
-              rw [← hct, List.getElem?_set_self hlt]
+            · show (ll.view (rback s9)).val[ls.length]? = some _
+              rw [hrows, ← hct, List.getElem?_set_self hlt]
             · show o.used.val + n.val + v.val ≤ e.val; omega
             · simp only
               rw [hoct, ← hs1l, ← hs3l, read_written _ _ _ _ _ hu]

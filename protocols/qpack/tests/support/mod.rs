@@ -14,7 +14,7 @@ pub mod encoder;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use fictionet_proto_qpack::decoder::{Decoder, Excess, Fail, Limits, Lines, Outcome};
+use fictionet_proto_qpack::decoder::{Excess, Fail, Limits, Outcome};
 
 /// A field line: name and value octets.
 pub type Field = (Vec<u8>, Vec<u8>);
@@ -142,8 +142,8 @@ pub fn set_capacity(capacity: u64) -> Vec<u8> {
 
 /// The decoder of one interop file, and the sections it holds.
 pub struct Interop {
-    pub decoder: Decoder,
-    lines: Lines,
+    pub decoder: super::memory::VecDecoder,
+    lines: super::memory::VecLines,
     pending: Vec<u8>,
     held: Vec<(u64, Vec<u8>)>,
     decoded: BTreeMap<u64, Vec<Field>>,
@@ -161,8 +161,9 @@ impl Interop {
     /// table at the RFC's initial capacity of zero (section 3.2.3).
     pub fn new(capacity: usize, blocked: usize, excess: Excess) -> Self {
         Self {
-            decoder: Decoder::new(capacity, blocked, 128, LIMITS, excess).expect("decoder"),
-            lines: Lines::with_budget(1 << 20),
+            decoder: super::memory::decoder(capacity, blocked, 128, LIMITS, excess)
+                .expect("decoder"),
+            lines: super::memory::lines(1 << 20),
             pending: Vec::new(),
             held: Vec::new(),
             decoded: BTreeMap::new(),
