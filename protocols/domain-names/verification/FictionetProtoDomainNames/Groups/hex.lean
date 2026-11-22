@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.fold_case
 public import FictionetProtoDomainNames.Groups.digit
+public import FictionetProtoDomainNames.Groups.Class
+public import FictionetProtoDomainNames.Groups.reg_name_character
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +33,57 @@ def hex (byte : Std.U8) : Result Bool := do
     if folded < 97#u8
     then ok false
     else ok (folded <= 102#u8)
+
+/-- [fictionet_proto_domain_names::member]:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+def member (byte : Std.U8) («class» : Class) : Result Bool := do
+  match «class» with
+  | Class.Hex => hex byte
+  | Class.Digit => digit byte
+  | Class.Future => let b ← reg_name_character byte
+                    ok (b || (byte = 58#u8))
+
+/-- [fictionet_proto_domain_names::all_in]: loop body 0:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[rust_loop_body]
+def all_in_loop.body
+  (bytes : Slice Std.U8) («class» : Class) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let i1 ← Slice.index_usize bytes position
+    let b ← member i1 «class»
+    if b
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_proto_domain_names::all_in]: loop 0:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[rust_loop]
+def all_in_loop
+  (bytes : Slice Std.U8) («class» : Class) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => all_in_loop.body bytes «class» position1)
+    position
+
+/-- [fictionet_proto_domain_names::all_in]:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[reducible]
+def all_in (bytes : Slice Std.U8) («class» : Class) : Result Bool := do
+  all_in_loop bytes «class» 0#usize
+
+/-- [fictionet_proto_domain_names::digits]:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+def digits (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok false
+  else all_in bytes Class.Digit
 
 end fictionet_proto_domain_names

@@ -1,6 +1,7 @@
 import RfcAcceptance
 import HpackRefines.Top
 import HpackRefines.Encode
+import HpackEncoderRfc
 import HuffmanFacts
 
 /-! # RFC acceptance of the HPACK decoder
@@ -19,9 +20,15 @@ literal or integer RFC 7541 Sections 5 and 6 allow an encoder to send
 (`Hpack.anyInt`). A span marked Huffman coded that is no Huffman code is
 refused; the refutation of `literal_encode_rfc` runs the emitter as it was
 before it checked that, which writes the four octets `ff ff ff ff` (EOS,
-thirty ones, then two) with the `H` flag set. The crate has no header-list encoder: it emits the
-representation its caller names, and keeps no encoder-side dynamic table,
-so no theorem states `EncoderAllowed`. -/
+thirty ones, then two) with the `H` flag set.
+
+`encoder_rfc` (in `HpackEncoderRfc.lean`) is about the header-list encoder,
+`Encoder::encode` over a `Fields` arena built with `Fields::push_field`:
+each block it writes is one `Hpack.EncoderAllowed` permits for the header
+list, from the context its limit changes lead to. The refutation runs it
+without the pending size update: after the limit falls from 4,096 to 100,
+the empty header list must still be sent as a block that starts with a size
+update, and that encoder writes no octets. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_hpack
@@ -158,6 +165,60 @@ theorem eos_no_string (s : List UInt8) :
     simp at he)
   (pin := 2528242133450152941)
 
+/-- A block for a context with a pending reduction is never empty: it starts
+with a size update, whose integer has at least one octet. -/
+theorem pending_block_nonempty {c c' : Hpack.Ctx} {hs : List Hpack.Input} {m : Nat}
+    (hc : c.pendingMin = some m) : ¬ Hpack.EncoderAllowed c hs [] c' := by
+  rintro ⟨rs, w, -, pm, -⟩
+  unfold Hpack.PendingMet at pm
+  rw [hc] at pm
+  obtain ⟨v, rest, rfl, -⟩ := pm
+  obtain ⟨a, b, hab, ha, -⟩ := w
+  have : a = [] := (List.append_eq_nil_iff.mp hab.symm).1
+  subst this
+  exact Hpack.intWire_nil ha.1
+
+/-- The encoder without its pending size update writes nothing for an empty
+header list. -/
+theorem skipping_writes_nothing (e : encoder.Encoder) (f : decoder.Fields)
+    (hf : decoder.Fields.with_budget 0#usize = ok f) (out : Slice U8) :
+    ∃ e' out', encoder.Encoder.encode { e with pending_min := none } f out =
+      ok (.Ok 0#usize, e', out') := by
+  obtain ⟨f', hf', ha, -, hnil⟩ := with_budget_spec 0#usize
+  rw [hf, ok.injEq] at hf'
+  subst hf'
+  obtain ⟨W, hW, r, e', out', henc, hr⟩ := encode_spec { e with pending_min := none } f ha.holds out
+  rw [hnil] at hW
+  have hW0 : W = [] := by simpa [sizeOctets] using hW
+  subst hW0
+  cases r with
+  | Ok n =>
+    obtain ⟨hn, -, -⟩ := hr
+    have : n = 0#usize := by scalar_tac
+    subst this
+    exact ⟨e', out', henc⟩
+  | Err err => simp at hr
+
+#rfc_acceptance encoder_rfc
+  (witness := ⟨4096#usize, trivial⟩)
+  (mutant encoder.Encoder.encode := fun e f out =>
+    encoder.Encoder.encode { e with pending_min := none } f out)
+  (refutes := fun claim => by
+    obtain ⟨R, F, ⟨e0, -, hr0⟩, hset, hwb, -, henc⟩ := claim 4096#usize
+    obtain ⟨e1, -, hr1⟩ := hset e0 _ hr0 100#usize
+    obtain ⟨f, hf, hF, -⟩ := hwb 0#usize
+    let out : Slice U8 := Slice.from [] (by scalar_tac)
+    obtain ⟨r, e', out', hm, bs, c', hallow, hres⟩ := henc e1 _ hr1 f out hF
+    obtain ⟨e'', out'', hskip⟩ := skipping_writes_nothing e1 f hf out
+    beta_reduce at hm
+    rw [hskip, ok.injEq, Prod.mk.injEq] at hm
+    obtain ⟨rfl, -⟩ := hm
+    obtain ⟨hn, -, -⟩ := hres
+    have hbs : bs = [] := List.eq_nil_of_length_eq_zero (by rw [← hn]; rfl)
+    subst hbs
+    exact pending_block_nonempty (m := 100) rfl hallow)
+  (pin := 297480015167651805)
+
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc
   Hpack.DecoderAllowed => decoder_rfc
@@ -171,5 +232,5 @@ theorem eos_no_string (s : List UInt8) :
   Hpack.PendingMet => decoder_rfc
   Hpack.Limits.policy => decoder_rfc
   Hpack.ContShape => integer_octets_rfc
-  Hpack.EncoderAllowed => not covered
+  Hpack.EncoderAllowed => encoder_rfc
   Hpack.anyInt => encode_rfc
