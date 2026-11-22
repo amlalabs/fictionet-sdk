@@ -316,6 +316,7 @@ impl Link {
     /// An ARP packet (RFC 826, "Packet Reception"): the sender merged into
     /// the cache; when this host is the target, added if new, and a request
     /// answered with a reply to the sender's hardware address.
+    #[inline(never)]
     pub const fn arp(&mut self, now: u64, p: &[u8]) {
         if p.len() < ARP_LEN {
             return;
