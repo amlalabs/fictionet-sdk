@@ -2,15 +2,20 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
+public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.parse_Fed_found
-public import FictionetProtoAsn1.Groups.core_option_OptionResult_transpose
+public import FictionetCodec.Groups.parse_pull_loop
+public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_is_empty
+public import FictionetProtoAsn1.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
+public import FictionetProtoAsn1.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoAsn1.Groups.core_option_Option_Insts_CoreCloneClone_clone
-public import FictionetProtoAsn1.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoAsn1.Groups.core_result_Result_Insts_CoreCloneClone_clone
-public import FictionetProtoAsn1.Groups.Pair_Insts_CoreCmpPartialOrdPair_ge
-public import FictionetProtoAsn1.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_MAX_DEPTH
 public import FictionetProtoAsn1.Groups.asn1_Rules
@@ -22,6 +27,7 @@ public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_coreSourc
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Check
+public import FictionetProtoAsn1.Groups.asn1_Check_oid_byte
 public import FictionetProtoAsn1.Groups.asn1_boolean_finish
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -121,12 +127,12 @@ def asn1.Open.admit
             | none => ok (none, false)
             | some p =>
               do
-              let out_of_order1 ←
-                Pair.Insts.CoreCmpPartialOrdPair.ge
-                  asn1.Class.Insts.CoreCmpPartialOrdClass
-                  core.cmp.PartialOrdU32 (p.class, p.number) (tag.class,
-                  tag.number)
-              ok (self.previous, out_of_order1)
+              let i := read_discriminant p.class
+              let before ← lift (IScalar.hcast .U8 i)
+              let i1 := read_discriminant tag.class
+              let after ← lift (IScalar.hcast .U8 i1)
+              ok (self.previous, (before > after) || ((before = after) &&
+                (p.number >= tag.number)))
           let b2 ←
             asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
           if (b2 && self.ordered) && out_of_order
@@ -141,11 +147,12 @@ def asn1.Open.admit
       | none => ok (none, tag, false)
       | some p =>
         do
-        let out_of_order1 ←
-          Pair.Insts.CoreCmpPartialOrdPair.ge
-            asn1.Class.Insts.CoreCmpPartialOrdClass core.cmp.PartialOrdU32
-            (p.class, p.number) (tag.class, tag.number)
-        ok (self.previous, tag, out_of_order1)
+        let i := read_discriminant p.class
+        let before ← lift (IScalar.hcast .U8 i)
+        let i1 := read_discriminant tag.class
+        let after ← lift (IScalar.hcast .U8 i1)
+        ok (self.previous, tag, (before > after) || ((before = after) &&
+          (p.number >= tag.number)))
     let b1 ← asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
     if (b1 && self.ordered) && out_of_order
     then
@@ -717,8 +724,9 @@ def asn1.Value.ends_here
       match o1 with
       | none => ok false
       | some frame =>
-        core.option.Option.Insts.CoreCmpPartialEqOption.eq
-          core.cmp.PartialEqUsize frame.end (some self.position)
+        match frame.end with
+        | none => ok false
+        | some «end» => ok («end» = self.position)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::pending]:
     Source: 'protocols/asn1/src/asn1.rs' -/
@@ -971,36 +979,382 @@ def asn1.Value.header_byte
     asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte self.header byte
   let (o, gh1) ←
     asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next gh
-  let r ← core.option.OptionResult.transpose o
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ←
-      core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-        asn1.Header) val (fictionet_codec.parse.Fed.found)
-    match o1 with
-    | none => ok (core.result.Result.Ok none, { self with header := gh1 })
-    | some header =>
-      let o2 ← lift (Usize.checked_sub self.position gh1.octets)
-      let r1 ← core.option.Option.ok_or o2 asn1.Error.Truncated
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
+  match o with
+  | none => ok (core.result.Result.Ok none, { self with header := gh1 })
+  | some found =>
+    match found with
+    | core.result.Result.Ok fed =>
+      let header ← fictionet_codec.parse.Fed.found fed
+      let o1 ← lift (Usize.checked_sub self.position gh1.octets)
+      let r ← core.option.Option.ok_or o1 asn1.Error.Truncated
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
         let gh2 ←
           asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.reset gh1
-        asn1.Value.start_header { self with header := gh2 } header val1
+        asn1.Value.start_header { self with header := gh2 } header val
           gh1.octets
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
+        let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (Option (fictionet_codec.parse.Fed asn1.Event))
             (core.convert.FromSame asn1.Error) residual
-        ok (r2, { self with header := gh1 })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option (fictionet_codec.parse.Fed asn1.Event)) (core.convert.FromSame
-        asn1.Error) residual
-    ok (r1, { self with header := gh1 })
+        ok (r1, { self with header := gh1 })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { self with header := gh1 })
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::contents_byte]: loop 0:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[rust_loop]
+def asn1.Value.contents_byte_loop
+  (r : asn1.Rules) (a : Array asn1.Open 33#usize) (byte : Std.U8)
+  (top : Std.Usize) («at» : Std.Usize)
+  (result : core.result.Result Unit asn1.Error) :
+  Result ((Array asn1.Open 33#usize) × (core.result.Result Unit asn1.Error))
+  := do
+  if «at» < top
+  then
+    let b ← core.result.Result.is_ok result
+    if b
+    then
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+          asn1.Open) s «at»
+      let (a1, result1) ←
+        match o with
+        | none =>
+          let s1 := get_mut_back none
+          let a2 := to_slice_mut_back s1
+          ok (a2, result)
+        | some parent =>
+          do
+          let b1 ← asn1.Tag.string parent.tag
+          if b1
+          then
+            if parent.tag.number != 3#u32
+            then
+              let c ← asn1.Check.feed parent.check byte r
+              let s1 := get_mut_back (some { parent with check := c })
+              let a2 := to_slice_mut_back s1
+              ok (a2, c.result)
+            else
+              let s1 := get_mut_back o
+              let a2 := to_slice_mut_back s1
+              ok (a2, result)
+          else
+            let s1 := get_mut_back o
+            let a2 := to_slice_mut_back s1
+            ok (a2, result)
+      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+      asn1.Value.contents_byte_loop r a1 byte top at1 result1
+    else ok (a, result)
+  else ok (a, result)
+partial_fixpoint
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::contents_byte]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.Value.contents_byte
+  {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
+  (byte : Std.U8) (top : Std.Usize) :
+  Result ((core.result.Result Unit asn1.Error) × (asn1.Value UNIVERSAL
+    ORDERED))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.open)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice asn1.Open)
+      s top
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let a := to_slice_mut_back s1
+    ok (core.result.Result.Err asn1.Error.TooDeep, { self with «open» := a })
+  | some frame =>
+    let c ← asn1.Check.feed frame.check byte self.rules
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch c.result
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s1 := get_mut_back (some { frame with check := c })
+      let a := to_slice_mut_back s1
+      let (a1, result) ←
+        asn1.Value.contents_byte_loop self.rules a byte top 0#usize
+          (core.result.Result.Ok ())
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch result
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), { self with «open» := a1 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame asn1.Error) residual
+        ok (r, { self with «open» := a1 })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame asn1.Error) residual
+      let s1 := get_mut_back (some { frame with check := c })
+      let a := to_slice_mut_back s1
+      ok (r, { self with «open» := a })
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::advance_byte]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.Value.advance_byte
+  {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
+  (byte : Std.U8) :
+  Result ((core.result.Result (Option (fictionet_codec.parse.Fed asn1.Event))
+    asn1.Error) × (asn1.Value UNIVERSAL ORDERED))
+  := do
+  if self.given
+  then ok (core.result.Result.Ok none, self)
+  else
+    let i ← asn1.Value.bound self
+    if self.position >= i
+    then ok (core.result.Result.Err asn1.Error.Truncated, self)
+    else
+      let o ← lift (Usize.checked_add self.position 1#usize)
+      let r ← core.option.Option.ok_or o asn1.Error.TooLong
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let o1 ← lift (Usize.checked_sub self.depth 1#usize)
+        match o1 with
+        | none => asn1.Value.header_byte { self with position := val } byte
+        | some top =>
+          let s ← lift (Array.to_slice self.open)
+          let o2 ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+              asn1.Open) s top
+          let r1 ← core.option.Option.ok_or o2 asn1.Error.TooDeep
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            if val1.tag.constructed
+            then asn1.Value.header_byte { self with position := val } byte
+            else
+              let (r2, self1) ←
+                asn1.Value.contents_byte { self with position := val } byte top
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok (some (fictionet_codec.parse.Fed.More
+                  (asn1.Event.Contents
+                  { start := self.position, «end» := self1.position }))),
+                  self1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r3 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    (Option (fictionet_codec.parse.Fed asn1.Event))
+                    (core.convert.FromSame asn1.Error) residual
+                ok (r3, self1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option (fictionet_codec.parse.Fed asn1.Event))
+                (core.convert.FromSame asn1.Error) residual
+            ok (r2, { self with position := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option (fictionet_codec.parse.Fed asn1.Event))
+            (core.convert.FromSame asn1.Error) residual
+        ok (r1, self)
+
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::Value<U, O>}::next]:
+    Source: 'protocols/asn1/src/asn1.rs'
+    Visibility: public -/
+def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
+  {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed asn1.Event)
+    asn1.Error)) × (asn1.Value U O))
+  := do
+  let b := core.option.Option.is_none self.out
+  let (r, gh, a, i, i1, b1, o) ←
+    if b
+    then
+      if self.given
+      then
+        ok (self.rules, self.header, self.open, self.depth, self.position,
+          self.given, self.out)
+      else
+        do
+        let (r1, self1) ← asn1.Value.pending self
+        match r1 with
+        | core.result.Result.Ok o1 =>
+          let o2 ←
+            match o1 with
+            | none => ok none
+            | some event => ok (some (core.result.Result.Ok event))
+          ok (self1.rules, self1.header, self1.open, self1.depth,
+            self1.position, self1.given, o2)
+        | core.result.Result.Err error =>
+          ok (self1.rules, self1.header, self1.open, self1.depth,
+            self1.position, true, some (core.result.Result.Err error))
+    else
+      ok (self.rules, self.header, self.open, self.depth, self.position,
+        self.given, self.out)
+  let (o1, o2) := core.option.Option.take o
+  ok (o1,
+    {
+      rules := r,
+      header := gh,
+      «open» := a,
+      depth := i,
+      position := i1,
+      given := b1,
+      out := o2
+    })
+
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}::full]:
+    Source: 'protocols/asn1/src/asn1.rs'
+    Visibility: public -/
+def asn1.Value.Insts.Fictionet_codecParseBytewise.full
+  {U : Std.U32} {O : Bool} (self : asn1.Value U O) : Result Bool := do
+  if self.given
+  then ok true
+  else
+    let b := core.option.Option.is_some self.out
+    if b
+    then ok true
+    else
+      let b1 ← asn1.Value.ends_here self
+      if b1
+      then ok true
+      else let i ← asn1.Value.bound self
+           ok (self.position >= i)
+
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}::byte]:
+    Source: 'protocols/asn1/src/asn1.rs'
+    Visibility: public -/
+def asn1.Value.Insts.Fictionet_codecParseBytewise.byte
+  {U : Std.U32} {O : Bool} (self : asn1.Value U O) (byte : Std.U8) :
+  Result (asn1.Value U O)
+  := do
+  let b ← asn1.Value.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else
+    let (r, self1) ← asn1.Value.advance_byte self byte
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none => ok { self1 with out := none }
+      | some event =>
+        ok { self1 with out := (some (core.result.Result.Ok event)) }
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            given := true, out := (some (core.result.Result.Err error))
+        }
+
+/-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_asn1::asn1::Value<U, O>}]
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[reducible]
+def asn1.Value.Insts.Fictionet_codecParseBytewise (U : Std.U32) (O : Bool) :
+  fictionet_codec.parse.Bytewise (asn1.Value U O) := {
+  full := asn1.Value.Insts.Fictionet_codecParseBytewise.full
+  byte := asn1.Value.Insts.Fictionet_codecParseBytewise.byte
+  run := fictionet_codec.parse.Bytewise.run.default
+}
+
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::Value<U, O>}::step]:
+    Source: 'protocols/asn1/src/asn1.rs'
+    Visibility: public -/
+def asn1.Value.Insts.Fictionet_coreSMU8.step
+  {I : Type _} {U : Std.U32} {O : Bool} (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : asn1.Value U O)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (asn1.Value U O) × I)
+  := do
+  fictionet_codec.parse.pull (asn1.Value.Insts.Fictionet_codecParseBytewise U
+    O) fictionet_coreSourceIU8Inst self now inputs
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}]
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[reducible]
+def asn1.Value.validate.closure (UNIVERSAL : Std.U32) (ORDERED : Bool) := Unit
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}::call_once]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def
+  asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
+  {UNIVERSAL : Std.U32} {ORDERED : Bool}
+  (c : asn1.Value.validate.closure UNIVERSAL ORDERED)
+  (tupled_args : fictionet_codec.parse.Fed asn1.Event) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}]
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[reducible]
+def asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
+  (UNIVERSAL : Std.U32) (ORDERED : Bool) : core.ops.function.FnOnce
+  (asn1.Value.validate.closure UNIVERSAL ORDERED) (fictionet_codec.parse.Fed
+  asn1.Event) Unit := {
+  call_once :=
+    asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
+}
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]: loop 0:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[rust_loop]
+def asn1.Value.validate_loop
+  {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
+  (piece : fictionet_core.piece.Piece (Slice Std.U8)) (done1 : Bool)
+  (result : core.result.Result Unit asn1.Error) :
+  Result ((core.result.Result Unit asn1.Error) × (asn1.Value UNIVERSAL
+    ORDERED))
+  := do
+  if done1
+  then ok (result, self)
+  else
+    let b ← core.result.Result.is_ok result
+    if b
+    then
+      if self.given
+      then
+        let b1 ←
+          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
+            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+        if b1
+        then
+          asn1.Value.validate_loop self piece true (core.result.Result.Ok ())
+        else
+          asn1.Value.validate_loop self piece true (core.result.Result.Err
+            asn1.Error.Unexpected)
+      else
+        let (o, self1, piece1) ←
+          asn1.Value.Insts.Fictionet_coreSMU8.step
+            (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+            Std.U8))) self 0#u64 piece
+        let progress := core.option.Option.is_some o
+        let (o1, self2) ←
+          asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next self1
+        match o1 with
+        | none => asn1.Value.validate_loop self2 piece1 (¬ progress) result
+        | some out =>
+          let result1 ←
+            core.result.Result.map
+              (asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
+              UNIVERSAL ORDERED) out ()
+          asn1.Value.validate_loop self2 piece1 done1 result1
+    else ok (result, self)
+partial_fixpoint
+
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.Value.validate
+  {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
+  (input : Slice Std.U8) :
+  Result ((core.result.Result Unit asn1.Error) × (asn1.Value UNIVERSAL
+    ORDERED))
+  := do
+  let piece ←
+    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) input
+  asn1.Value.validate_loop self piece false (core.result.Result.Ok ())
 
 end fictionet_proto_asn1
