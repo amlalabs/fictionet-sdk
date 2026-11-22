@@ -130,6 +130,11 @@ theorem read_function_other (fc : U8) (data : Slice U8) (h2 : fc.val < 128)
   subst hfc
   interval_cases k <;> first | rfl | (exfalso; simp [Modbus.assignedPublicCodes] at hn)
 
+theorem request_function_spec (fc : U8) :
+    modbus.request_function fc = ok (decide (fc.val ≠ 0 ∧ fc.val < 128)) := by
+  unfold modbus.request_function
+  congr 1
+
 theorem user_defined_spec (fc : U8) :
     modbus.user_defined_function fc =
       ok (decide ((65 ≤ fc.val ∧ fc.val ≤ 72) ∨ (100 ≤ fc.val ∧ fc.val ≤ 110))) := by
@@ -211,14 +216,7 @@ theorem read_pdu_spec (sl : Slice U8) :
     simp only [hn, ↓reduceIte]
     have hdl : data.length ≤ 252 := by
       have := congrArg List.length hs; simp only [List.length_cons] at this; omega
-    have hrf : modbus.request_function fcb = ok (decide (fcb.val ≠ 0 ∧ fcb.val < 128)) := by
-      unfold modbus.request_function
-      congr 1
-      apply Bool.eq_iff_iff.mpr
-      have hz : (fcb = 0#u8) ↔ fcb.val = 0 :=
-        ⟨fun h => congrArg UScalar.val h, fun h => UScalar.eq_of_val_eq h⟩
-      simp [bne_iff_ne, hz, UScalar.lt_equiv]
-    rw [hrf, bind_ok]
+    rw [request_function_spec, bind_ok]
     by_cases hfc : fcb.val ≠ 0 ∧ fcb.val < 128
     swap
     · have hd : decide (fcb.val ≠ 0 ∧ fcb.val < 128) = false := decide_eq_false hfc
@@ -388,5 +386,105 @@ theorem read_pdu_spec (sl : Slice U8) :
           exact ⟨.Err .ReservedFunctionCode, rfl, rfl⟩
         · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
           exact ⟨.Err .UnassignedFunctionCode, rfl, rfl⟩
+
+/-! ## The rules on function codes ([APP] 4.1, 5) -/
+
+/-- `read_pdu` up to the reader of the function code: a PDU of at most 253
+octets whose first octet `fc` passes `request_function` goes to
+`read_function fc` with the octets after it. -/
+theorem read_pdu_head (sl : Slice U8) (fc : U8) (data : List U8) (hs : sl.val = fc :: data)
+    (hl : sl.val.length ≤ 253) :
+    modbus.read_pdu sl = (if fc.val ≠ 0 ∧ fc.val < 128 then
+      (do let s ← parse.rest sl 1#usize; modbus.read_function fc s)
+      else ok (.Err (.InvalidFunctionCode fc))) := by
+  unfold modbus.read_pdu
+  rw [byte_at_spec]
+  simp only [show (0#usize).val = 0 from rfl, hs, List.getElem?_cons_zero, bind_ok]
+  have hn : ¬Slice.len sl > modbus.MAX_PDU := by
+    rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]
+    exact Nat.not_lt.mpr hl
+  simp only [hn, ↓reduceIte]
+  rw [request_function_spec, bind_ok]
+  simp only [decide_eq_true_eq]
+
+/-- "Valid codes are in the range of 1 ... 255 decimal (the range 128 - 255 is
+reserved and used for exception responses) ... Function code "0" is not
+valid" ([APP] 4.1): `read_pdu` accepts a PDU only when its first octet is a
+request function code, and refuses a PDU of at most 253 octets whose first
+octet is not one with `InvalidFunctionCode`, naming that octet. -/
+theorem read_pdu_function_code_rfc (sl : Slice U8) :
+    (∀ q, modbus.read_pdu sl = ok (.Ok q) →
+      ∃ fc data, sl.val = fc :: data ∧ Modbus.RequestFunctionCode fc.val) ∧
+    (∀ fc data, sl.val = fc :: data → sl.val.length ≤ 253 →
+      ¬ Modbus.RequestFunctionCode fc.val →
+      modbus.read_pdu sl = ok (.Err (.InvalidFunctionCode fc))) := by
+  have refuse : ∀ fc data, sl.val = fc :: data → sl.val.length ≤ 253 →
+      ¬ Modbus.RequestFunctionCode fc.val →
+      modbus.read_pdu sl = ok (.Err (.InvalidFunctionCode fc)) := by
+    intro fc data hs hl hbad
+    rw [read_pdu_head sl fc data hs hl]
+    have hv : ¬(fc.val ≠ 0 ∧ fc.val < 128) := by
+      simp only [Modbus.RequestFunctionCode] at hbad
+      omega
+    simp only [hv, ↓reduceIte]
+  refine ⟨?_, refuse⟩
+  intro q hq
+  cases hs : sl.val with
+  | nil =>
+    exfalso
+    unfold modbus.read_pdu at hq
+    rw [byte_at_spec] at hq
+    simp [show (0#usize).val = 0 from rfl, hs] at hq
+  | cons fc data =>
+    refine ⟨fc, data, rfl, ?_⟩
+    by_contra hbad
+    by_cases hl : sl.val.length ≤ 253
+    · rw [refuse fc data hs hl hbad] at hq
+      simp at hq
+    · exfalso
+      unfold modbus.read_pdu at hq
+      rw [byte_at_spec] at hq
+      have hn : Slice.len sl > modbus.MAX_PDU := by
+        rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]
+        exact Nat.lt_of_not_le hl
+      simp [show (0#usize).val = 0 from rfl, hs, hn] at hq
+
+/-- "there are two ranges of user-defined function codes, i.e. 65 to 72 and
+from 100 to 110 decimal" ([APP] 5): `read_pdu` reads a PDU of at most 253
+octets whose function code is user-defined as that code with all the octets
+after it, and reads no other PDU as a user-defined request. -/
+theorem read_pdu_user_defined_rfc (sl : Slice U8) :
+    (∀ fc data, sl.val = fc :: data → sl.val.length ≤ 253 → Modbus.UserDefinedCode fc.val →
+      ∃ span, modbus.read_pdu sl = ok (.Ok (.UserDefined fc span)) ∧
+        span.start.val = 0 ∧ span.«end».val = data.length) ∧
+    (∀ f span, modbus.read_pdu sl = ok (.Ok (.UserDefined f span)) →
+      Modbus.UserDefinedCode f.val) := by
+  constructor
+  · intro fc data hs hl hu
+    have hu' : (65 ≤ fc.val ∧ fc.val ≤ 72) ∨ (100 ≤ fc.val ∧ fc.val ≤ 110) := hu
+    have hv : fc.val ≠ 0 ∧ fc.val < 128 := by omega
+    have hn : fc.val ∉ Modbus.assignedPublicCodes := by
+      rw [assigned_iff]
+      omega
+    rw [read_pdu_head sl fc data hs hl, ite_eq_left hv]
+    obtain ⟨s, hsr, hsv⟩ := rest_spec sl 1#usize
+    rw [hsr, bind_ok, read_function_other fc s hv.2 hn]
+    unfold modbus.request_other
+    rw [user_defined_spec, bind_ok]
+    simp only [decide_eq_true hu', ↓reduceIte]
+    refine ⟨_, rfl, ?_, ?_⟩
+    · rfl
+    · have : s.val = data := by rw [hsv, hs]; rfl
+      simp [Slice.len, this]
+  · intro f span h
+    obtain ⟨r, hr, hv⟩ := read_pdu_spec sl
+    rw [h, ok.injEq] at hr
+    subst hr
+    simp only [view] at hv
+    exact (Modbus.RoundTrip.decodeRequest_valid hv.symm).1.1
+
+#print axioms read_pdu_spec
+#print axioms read_pdu_function_code_rfc
+#print axioms read_pdu_user_defined_rfc
 
 end ModbusRequest
