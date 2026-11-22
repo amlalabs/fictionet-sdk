@@ -254,6 +254,24 @@ def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
     exact hd rfl)
   (pin := 14148096579864337549)
 
+#rfc_acceptance DnsNameRun.name_run_valid
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, by simp, le_refl _, by simp,
+    none0, by simp [none0], trivial⟩)
+  (mutant dns_message.NameScan.run := fun s _ _ L B => ok (0#usize, { s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, -, t, s, L', B', hrun, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep
+      (by simp) (by simp) (by simp [extLabel]) (by scalar_tac) ext1 (by simp [ext1, extLabel])
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, hs, -, -⟩ := hrun
+    subst hs
+    obtain ⟨n, e, tbl', hdec, -⟩ := hd rfl
+    simp only [show (12#usize).val = 12 from rfl] at hdec
+    rw [herr] at hdec
+    cases hdec)
+  (pin := 10644353759814951958)
+
 /-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
 
 /-- One window: number 0, one octet of bit map, type 7 set. -/
@@ -502,8 +520,9 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.TcpEncodes => not covered
   Dns.FullEncoding => not covered
   Dns.CountsFit => not covered
-  Dns.Label.Valid => not covered
-  Dns.Name.Valid => not covered
+  -- What the reader accepts as a name field is a valid name (RFC 1035 2.3.4).
+  Dns.Label.Valid => DnsNameRun.name_run_valid
+  Dns.Name.Valid => DnsNameRun.name_run_valid
   Dns.RR.WireValid => not covered
   Dns.RR.RDataValid => not covered
   -- Rules of the engines, resolvers, caches, zones and transports that use the codec.
