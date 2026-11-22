@@ -1127,13 +1127,13 @@ theorem jwt_accepted : ∃ verified final back,
   (mutant jwt.verify_compact_jwt :=
     fun _ _ _ _ _ _ _ workspace => ok (.Ok ⟨0#usize, noClaims⟩, workspace, fun w => w))
   (refutes := fun claim => by
-    obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩, _⟩ :=
+    obtain ⟨_, ⟨_, _, _, ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩, _⟩, _⟩ :=
       claim model jwtParser edVerifier .cofactored model_decodes model_progress model_decodes_only
         jwt_parses ed_verifies none0 typJwt pk0 recipient1 ws1 ⟨0#usize, noClaims⟩ ws1
         (fun w => w) rfl .acceptViolations
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 16807447482584362836)
+  (pin := 11922402228933412515)
 
 #rfc_coverage (spec := JoseProtoSpec, JoseRfc)
   JoseProtoSpec.decode64 => JoseVerifyRfc.verify_compact_rfc
