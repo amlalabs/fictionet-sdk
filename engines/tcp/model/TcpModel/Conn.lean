@@ -708,6 +708,12 @@ def abort (now : Nat) (t : Tcb) : Step :=
   | .closing | .lastAck | .timeWait => ⟨.gone t (.closed .abort), [], []⟩
   | _ => ⟨.gone (t.emit cfg now rst) (.closed .abort), [rst], []⟩
 
+/-- The Diffserv field set (MUST-48); the call goes in the log. -/
+def setDiffserv (now v : Nat) (t : Tcb) : Tcb := { t.note (.user now (.setDiffserv v)) with diffserv := v }
+
+/-- The TTL set (MUST-49); the call goes in the log. -/
+def setTtl (now v : Nat) (t : Tcb) : Tcb := { t.note (.user now (.setTtl v)) with ttl := v }
+
 /-! ## Timeouts (§3.10.8) -/
 
 /-- The segment at the front of the retransmission queue (§3.10.8): our
@@ -727,6 +733,25 @@ def front (t : Tcb) : Option Segment :=
 def backedOff (t : Tcb) : Rat :=
   match cfg.rto.cap with | none => 2 * t.rto | some c => min c (2 * t.rto)
 
+/-- R2 for the segment at the front: for a SYN apart (§3.8.3, MUST-23). -/
+def r2Of (t : Tcb) : Nat := if t.synAcked then cfg.r2 else cfg.r2Syn
+
+/-- The retransmission timer backs off (RFC 6298 §5.5, §5.6) and, once
+our SYN is acknowledged, ssthresh becomes half the flight and cwnd one
+segment (RFC 5681 §3.1 equation (4)); the new congestion state goes in the
+log. -/
+def backoff (now : Nat) (t : Tcb) : Tcb :=
+  let smss := effMss cfg t
+  let t' := { t with sends := t.sends + 1, timed := none, rtxAt := none, rto := backedOff cfg t,
+                     ssthresh := if t.synAcked then max (t.flight / 2) (2 * smss) else t.ssthresh,
+                     cwnd := if t.synAcked then smss else t.cwnd }
+  if t.synAcked then congest cfg now t' else t'
+
+/-- R1 reached (§3.8.3 (a), (b)): negative advice to IP, and the
+application is told; both go in the log. -/
+def adviseR1 (now : Nat) (t : Tcb) : Tcb :=
+  (t.note (.negativeAdvice now)).say now .ExcessiveRetransmission
+
 /-- The retransmission timer expires (RFC 6298 §5.4 to §5.6, RFC 9293
 §3.10.8 and §3.8.3, RFC 5681 §3.1 equation (4)): send the front segment
 again, back off the timer, and close the connection once R2 is reached;
@@ -737,18 +762,12 @@ def retransmit (now : Nat) (t : Tcb) : Step × Bool :=
   match front cfg t with
   | some s =>
     let t := t.note (.timerExpired now)
-    let r2 := if t.synAcked then cfg.r2 else cfg.r2Syn
-    if t.sends + 1 ≥ r2 then
+    if t.sends + 1 ≥ r2Of cfg t then
       (⟨.gone (t.say now .ExcessiveRetransmission) (.closed .timeout), [], [.report .ExcessiveRetransmission]⟩,
         false)
     else
-      let smss := effMss cfg t
-      let t' := { t with sends := t.sends + 1, timed := none, rtxAt := none, rto := backedOff cfg t,
-                         ssthresh := if t.synAcked then max (t.flight / 2) (2 * smss) else t.ssthresh,
-                         cwnd := if t.synAcked then smss else t.cwnd }
-      let t' := if t.synAcked then congest cfg now t' else t'
       let advise := t.sends + 1 = cfg.r1
-      let t' := if advise then (t'.note (.negativeAdvice now)).say now .ExcessiveRetransmission else t'
+      let t' := if advise then adviseR1 now (backoff cfg now t) else backoff cfg now t
       (Step.keep (arm now (t'.emit cfg now s)) [s] (if advise then [.report .ExcessiveRetransmission] else []),
         advise)
   | none =>

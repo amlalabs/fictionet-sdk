@@ -211,6 +211,21 @@ def fromIp (s : Host) (now : Nat) : IpUp → Host
 
 /-! ## From the application -/
 
+/-- The local address of an active OPEN: the one it names, else the one IP
+selects (MUST-44). -/
+def localOf (s : Host) (e : Endpoint) (r : Socket) : Address :=
+  match e.address with
+  | some a => a
+  | none => s.cfg.source r.address
+
+/-- The log an active OPEN starts: the call, and IP's choice of local
+address when it named none (MUST-44). -/
+def openLog (now : Nat) (e : Endpoint) (la : Address) : Log :=
+  [.user now (.openActive (e.address.map addrNat) e.remote_broadcast none)] ++
+    (match e.address with
+     | some _ => []
+     | none => [.sourceSelected now (addrNat la)])
+
 def opening (s : Host) (now : Nat) : Opening → Host
   | .Open e recv send =>
     match e.remote with
@@ -219,17 +234,12 @@ def opening (s : Host) (now : Nat) : Opening → Host
       -- MUST-46: an OPEN for a broadcast or multicast remote is refused.
       if e.remote_broadcast || (addrGroup r.address) then { s with up := s.up ++ [.Refused recv send] }
       else
-        let la := match e.address with | some a => a | none => s.cfg.source r.address
-        let l : Socket := { address := la, port := e.port }
+        let l : Socket := { address := localOf s e r, port := e.port }
         if (connOf s l r).isSome then { s with up := s.up ++ [.Refused recv send] }
         else
           let h := usize s.next
-          let iss := Tcb.isn s.cfg.conn now l r
-          -- The OPEN, and IP's choice of local address when it named none
-          -- (MUST-44).
-          let log : Log := [.user now (.openActive (e.address.map addrNat) e.remote_broadcast none)] ++
-            (match e.address with | some _ => [] | none => [.sourceSelected now (addrNat la)])
-          let t := Tcb.fresh s.cfg.conn .synSent false l r iss recv send log
+          let t := Tcb.fresh s.cfg.conn .synSent false l r (Tcb.isn s.cfg.conn now l r) recv send
+            (openLog now e l.address)
           let rc : Record := ⟨t, none⟩
           let s' := { s with slots := s.slots ++ [(h, rc)], next := s.next + 1, up := s.up ++ [.Named h] }
           apply s' now h rc (Tcb.Step.keep t)
@@ -264,15 +274,12 @@ def command (s : Host) (now : Nat) : Command → Host
     match find s h with
     | none => { s with up := s.up ++ [.Stream h (.Refused .ConnectionDoesNotExist)] }
     | some rc =>
-      let t := rc.tcb
       -- MUST-48 and MUST-49: the settings go in the log as the calls.
       let t := match ch.diffserv with
-        | some d =>
-          let v := (show Aeneas.Std.U8 from d).val
-          { t.note (.user now (.setDiffserv v)) with diffserv := v }
-        | none => t
+        | some d => Tcb.setDiffserv now (show Aeneas.Std.U8 from d).val rc.tcb
+        | none => rc.tcb
       let t := match ch.ttl with
-        | some v => { t.note (.user now (.setTtl v.val)) with ttl := v.val }
+        | some v => Tcb.setTtl now v.val t
         | none => t
       setSlot s h { rc with tcb := t }
 
