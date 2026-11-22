@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer};
+use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_link::{BROADCAST, HEADER, Link, Medium};
@@ -50,30 +50,29 @@ fn arp(op: u16, sender_link: [u8; 6], sender: u32, target_link: [u8; 6], target:
 #[test]
 fn frames_to_us_go_up_and_others_do_not() {
     let mut l = link();
-    let up = l.arrive(1, &Wire, &frame(OURS, PEER, 0x0800, &[0x45; 30]));
+    let ours = frame(OURS, PEER, 0x0800, &[0x45; 30]);
+    let up = l.arrive(1, Wire { bytes: &ours });
     match up {
         Arrival::Up(r) => {
-            assert_eq!((r.start, r.end), (HEADER, HEADER + 30));
-            assert!(matches!(
-                r.said,
-                IpInput::Ipv4 {
-                    link: LinkCast::Unicast,
-                    ..
-                }
-            ));
+            let IpInput::Ipv4 {
+                bytes,
+                link: LinkCast::Unicast,
+            } = r
+            else {
+                panic!("IPv4, to us alone");
+            };
+            assert_eq!(bytes, &[0x45; 30][..]);
         }
         _ => panic!("a frame to us goes up"),
     }
-    let other = l.arrive(
-        1,
-        &Wire,
-        &frame([2, 0, 0, 0, 0, 9], PEER, 0x0800, &[0x45; 30]),
-    );
+    let elsewhere = frame([2, 0, 0, 0, 0, 9], PEER, 0x0800, &[0x45; 30]);
+    let other = l.arrive(1, Wire { bytes: &elsewhere });
     assert!(matches!(other, Arrival::Done));
-    let b = l.arrive(1, &Wire, &frame(BROADCAST, PEER, 0x86dd, &[0x60; 50]));
+    let broadcast = frame(BROADCAST, PEER, 0x86dd, &[0x60; 50]);
+    let b = l.arrive(1, Wire { bytes: &broadcast });
     match b {
         Arrival::Up(r) => assert!(matches!(
-            r.said,
+            r,
             IpInput::Ipv6 {
                 multicast: true,
                 ..
@@ -81,14 +80,17 @@ fn frames_to_us_go_up_and_others_do_not() {
         )),
         _ => panic!("a broadcast IPv6 frame goes up"),
     }
-    assert!(matches!(l.arrive(1, &Wire, &[1, 2, 3]), Arrival::Done));
+    assert!(matches!(
+        l.arrive(1, Wire { bytes: &[1, 2, 3] }),
+        Arrival::Done
+    ));
 }
 
 #[test]
 fn an_arp_request_for_us_is_answered_and_its_sender_learned() {
     let mut l = link();
     let req = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
-    assert!(matches!(l.arrive(5, &Wire, &req), Arrival::Done));
+    assert!(matches!(l.arrive(5, Wire { bytes: &req }), Arrival::Done));
     assert_eq!(l.lookup(YOU, 5), Some(PEER));
     let h = l.prepare(5).expect("a reply is owed");
     let mut out = vec![0u8; h.len];
@@ -106,7 +108,7 @@ fn an_arp_request_for_another_host_teaches_nothing_new() {
         0x0806,
         &arp(1, PEER, YOU, [0; 6], 0x0a00_0003),
     );
-    l.arrive(5, &Wire, &req);
+    l.arrive(5, Wire { bytes: &req });
     assert_eq!(
         l.lookup(YOU, 5),
         None,
@@ -137,7 +139,7 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     let mut drop = vec![0u8; 42];
     l.emit(1010, &mut drop);
     let reply = frame(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
-    l.arrive(1011, &Wire, &reply);
+    l.arrive(1011, Wire { bytes: &reply });
     let h = l.header(&hop(YOU)).expect("resolved");
     assert_eq!(h.len, HEADER);
     let mut packet = vec![0u8; HEADER + 20];
@@ -148,10 +150,20 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
 #[test]
 fn an_ip_link_passes_packets_as_they_are() {
     let mut l = Link::new(Medium::Ip, [0; 6]);
-    match l.arrive(1, &Wire, &[0x45, 0, 0, 20]) {
+    match l.arrive(
+        1,
+        Wire {
+            bytes: &[0x45, 0, 0, 20],
+        },
+    ) {
         Arrival::Up(r) => {
-            assert_eq!((r.start, r.end), (0, 4));
-            assert!(matches!(r.said, IpInput::Ipv4 { .. }));
+            assert!(matches!(
+                r,
+                IpInput::Ipv4 {
+                    bytes: &[0x45, 0, 0, 20],
+                    ..
+                }
+            ));
         }
         _ => panic!("up"),
     }
