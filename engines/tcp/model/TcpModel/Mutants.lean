@@ -21,7 +21,9 @@ proof of the real model uses.
 * `resetAsClose_breaks`: a reset by the peer reported as a normal close
   breaks `CloseReportOk`.
 * `abortAsClose_breaks`: an ABORT whose deletion is entered as the user's
-  CLOSE breaks `AbortCallOk`. -/
+  CLOSE breaks `AbortCallOk`.
+* `clearEarly_breaks`: clearing the RTT estimate before the timer backed
+  off twice breaks `RttClearOk`. -/
 
 namespace TcpModel.Mutants
 
@@ -160,6 +162,56 @@ theorem abortAsClose_breaks (cfg : HostConfig) (now : Nat) :
   obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ (listening_slots cfg)
   exact ⟨_, listening_reachable cfg, p, hp, abortAsClose_fails now p.2.tcb⟩
 
+/-- A mutant: SRTT and RTTVAR cleared without the timer backing off twice
+(RFC 6298 §5: "after backing off the timer multiple times"). -/
+def clearEarly (now : Nat) (t : Tcb) : Log := t.log ++ [.rttCleared now]
+
+theorem clearEarly_fails (p : RtoProfile) (a : Agreed) (now : Nat) (t : Tcb)
+    (h : (rtoAfter p a t.log).backoffs < 2) : ¬ RttClearOk p a (clearEarly now t) := by
+  intro hr
+  have := hr (t.log, .rttCleared now) (by
+    rw [clearEarly, prefixes_concat]
+    exact List.mem_append_right _ (List.mem_singleton_self _))
+  exact absurd this (by simp only; omega)
+
+theorem rtoAfter_concat (p : RtoProfile) (a : Agreed) (tr : Log) (e : Entry Message) :
+    rtoAfter p a (tr ++ [e]) = rtoStep p a (rtoAfter p a tr) (tr, e) := by
+  simp [rtoAfter, prefixes_concat, List.foldl_append]
+
+theorem ite_backoffs (c : Bool) (x : RtoState) :
+    (if c = true then { x with rto := 3000, shortSyn := false } else x).backoffs = x.backoffs := by
+  split <;> rfl
+
+/-- Without a timer expiry, the timer has not backed off. -/
+theorem backoffs_zero (p : RtoProfile) (a : Agreed) (tr : Log)
+    (h : ∀ e ∈ tr, ∀ t, e ≠ .timerExpired t) : (rtoAfter p a tr).backoffs = 0 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton tr e ih =>
+    rw [rtoAfter_concat]
+    have ih' := ih (fun x hx => h x (List.mem_append_left _ hx))
+    have he := h e (List.mem_append_right _ (List.mem_singleton_self e))
+    unfold rtoStep
+    dsimp only
+    rw [ite_backoffs]
+    split
+    all_goals first
+      | exact absurd rfl (h _ (List.mem_append_right _ (List.mem_singleton_self _)) _)
+      | simp_all
+
+theorem listening_quiet (cfg : HostConfig) :
+    ∃ q ∈ (listening cfg).slots, ∀ e ∈ q.2.tcb.log, ∀ t, e ≠ .timerExpired t := by
+  simp [listening, stepAbove, Host.tick, Host.init, Host.fromApp, Host.opening, Tcb.fresh]
+
+/-- The model clearing its RTT estimate early fails `RttClearOk` from a
+state it reaches. -/
+theorem clearEarly_breaks (cfg : HostConfig) (p : RtoProfile) (a : Agreed) (now : Nat) :
+    ∃ s, Reach.Reachable cfg s ∧ ∃ q ∈ s.slots, ¬ RttClearOk p a (clearEarly now q.2.tcb) := by
+  obtain ⟨q, hq, he⟩ := listening_quiet cfg
+  exact ⟨_, listening_reachable cfg, q, hq,
+    clearEarly_fails p a now q.2.tcb (by rw [backoffs_zero p a _ he]; decide)⟩
+
+#print axioms clearEarly_breaks
 #print axioms overRead_fails
 #print axioms overRead_breaks
 #print axioms bareSent_breaks

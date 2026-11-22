@@ -13,22 +13,51 @@ namespace TcpModel.Times
 
 open TcpProtoSpec TcpModel.LogFacts TcpModel.Inv TcpModel.Steps TcpModel.Reach
 
-/-- An entry `ShapeOk` allows. -/
+/-- An entry the model makes: `ShapeOk` allows it, and it is none of the
+entries for events the model has no part in (an RTT estimate cleared, an
+ICMP error, which the model does not take). -/
 def ShapeEntry : Entry Message → Prop
   | .wire (.sent _) | .wire (.received _) => False
+  | .rttCleared _ => False
+  | .icmp _ _ => False
   | _ => True
 
-theorem shapeOk_iff (tr : Log) : ShapeOk tr ↔ ∀ e ∈ tr, ShapeEntry e := by
-  unfold ShapeOk
-  constructor
-  · intro h e he
-    have := h e he
-    unfold ShapeEntry
-    split <;> simp_all
-  · intro h e he
-    have := h e he
-    unfold ShapeEntry at this
-    split <;> simp_all
+theorem mem_of_prefixesAux {α : Type} (acc l : List α) (pe : List α × α) (h : pe ∈ prefixesAux acc l) :
+    pe.2 ∈ l := by
+  induction l generalizing acc with
+  | nil => simp [prefixesAux] at h
+  | cons x r ih =>
+    simp only [prefixesAux, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (ih _ h)
+
+theorem mem_of_prefixes {α : Type} (l : List α) (pe : List α × α) (h : pe ∈ prefixes l) : pe.2 ∈ l :=
+  mem_of_prefixesAux [] l pe h
+
+theorem shapeOk_of (tr : Log) (h : ∀ e ∈ tr, ShapeEntry e) : ShapeOk tr := by
+  intro e he
+  have := h e he
+  unfold ShapeEntry at this
+  split <;> simp_all
+
+/-- No RTT estimate cleared: `RttClearOk` asks nothing. -/
+theorem rttClearOk_of (p : RtoProfile) (a : Agreed) (tr : Log) (h : ∀ e ∈ tr, ShapeEntry e) :
+    RttClearOk p a tr := by
+  intro pe hpe
+  have := h _ (mem_of_prefixes tr pe hpe)
+  split
+  · rename_i heq
+    rw [heq] at this
+    exact absurd this id
+  · trivial
+
+/-- No ICMP error taken: `IcmpOk` asks nothing. -/
+theorem icmpOk_of (cfg : EndpointConfig) (a : Agreed) (tr : Log) (h : ∀ e ∈ tr, ShapeEntry e) :
+    IcmpOk cfg a tr := by
+  intro i t e hi
+  have := h _ (List.mem_of_getElem? hi)
+  exact absurd this id
 
 /-- An entry made at `now` that `ShapeOk` allows. -/
 def Stamp (now : Nat) (e : Entry Message) : Prop := e.time = now ∧ ShapeEntry e
@@ -339,10 +368,10 @@ theorem entryTimesOk_iff (tr : Log) : EntryTimesOk tr ↔ tr.Pairwise (fun x y =
 
 /-- A log in time order, every entry made by `c`, every entry one
 `ShapeOk` allows. -/
-def Upto (c : Nat) (l : Log) : Prop := EntryTimesOk l ∧ (∀ e ∈ l, e.time ≤ c) ∧ ShapeOk l
+def Upto (c : Nat) (l : Log) : Prop := EntryTimesOk l ∧ (∀ e ∈ l, e.time ≤ c) ∧ ∀ e ∈ l, ShapeEntry e
 
 theorem upto_nil (c : Nat) : Upto c [] :=
-  ⟨by rw [entryTimesOk_iff]; exact List.Pairwise.nil, by simp, by rw [shapeOk_iff]; simp⟩
+  ⟨by rw [entryTimesOk_iff]; exact List.Pairwise.nil, by simp, by simp⟩
 
 theorem upto_mono {c c' : Nat} {l : Log} (h : Upto c l) (hc : c ≤ c') : Upto c' l :=
   ⟨h.1, fun e he => Nat.le_trans (h.2.1 e he) hc, h.2.2⟩
@@ -367,8 +396,7 @@ theorem upto_stamped {c now : Nat} {l l' : Log} (h : Upto c l) (hc : c ≤ now) 
     rcases he with he | he
     · exact Nat.le_trans (h2 e he) hc
     · rw [(hL e he).1]
-  · rw [shapeOk_iff] at h3 ⊢
-    intro e he
+  · intro e he
     rw [List.mem_append] at he
     rcases he with he | he
     · exact h3 e he
@@ -720,8 +748,24 @@ theorem shape_times_reachable (cfg : HostConfig) {s : Host} (h : Reachable cfg s
     (∀ p ∈ s.slots, ShapeOk p.2.tcb.log ∧ EntryTimesOk p.2.tcb.log) ∧
       (∀ l ∈ s.finished, ShapeOk l ∧ EntryTimesOk l) :=
   let ht := reachable_times cfg h
-  ⟨fun p hp => ⟨(ht.1 p hp).2.2, (ht.1 p hp).1⟩, fun l hl => ⟨(ht.2 l hl).2.2, (ht.2 l hl).1⟩⟩
+  ⟨fun p hp => ⟨shapeOk_of _ (ht.1 p hp).2.2, (ht.1 p hp).1⟩,
+    fun l hl => ⟨shapeOk_of _ (ht.2 l hl).2.2, (ht.2 l hl).1⟩⟩
 
+/-- `RttClearOk` and `IcmpOk` of every log in every reachable state. Both
+hold because the logs have no entry they speak of: the model never clears
+its RTT estimate (RFC 6298 §5 makes clearing a MAY), and it drops every ICMP
+error IP passes up without entering it (`Host.fromIp` takes only
+`Transport` datagrams), so `IcmpOk` holds only vacuously and says nothing
+of MUST-47 (report soft errors), which the model does not implement. -/
+theorem rttClear_icmp_reachable (cfg : HostConfig) (p : RtoProfile) (ecfg : EndpointConfig) (a : Agreed)
+    {s : Host} (h : Reachable cfg s) :
+    (∀ q ∈ s.slots, RttClearOk p a q.2.tcb.log ∧ IcmpOk ecfg a q.2.tcb.log) ∧
+      (∀ l ∈ s.finished, RttClearOk p a l ∧ IcmpOk ecfg a l) :=
+  let ht := reachable_times cfg h
+  ⟨fun q hq => ⟨rttClearOk_of p a _ (ht.1 q hq).2.2, icmpOk_of ecfg a _ (ht.1 q hq).2.2⟩,
+    fun l hl => ⟨rttClearOk_of p a _ (ht.2 l hl).2.2, icmpOk_of ecfg a _ (ht.2 l hl).2.2⟩⟩
+
+#print axioms rttClear_icmp_reachable
 #print axioms shape_times_reachable
 
 end TcpModel.Times
