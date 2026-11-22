@@ -21,7 +21,7 @@ public import FictionetProtoSsh.Groups.ssh_Debug
 public import FictionetProtoSsh.Groups.ssh_Service
 public import FictionetProtoSsh.Groups.ssh_KexInit_fits
 public import FictionetProtoSsh.Groups.ssh_Message
-public import FictionetProtoSsh.Groups.ssh_transport_number
+public import FictionetProtoSsh.Groups.ssh_fixed_number
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,7 +77,7 @@ def ssh.Message.write
     | ssh.Message.KexInit _ => ok false
     | ssh.Message.NewKeys => ok false
     | ssh.Message.Other _ _ => ok true
-  let b1 ← ssh.transport_number number
+  let b1 ← ssh.fixed_number number
   if b && (b1 || (number = 0#u8))
   then
     ok (core.result.Result.Err (ssh.Error.Shape
