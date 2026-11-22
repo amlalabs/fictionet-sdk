@@ -45,4 +45,24 @@ theorem never_refutes
     cases hM
     exact hnv trivial
 
+/-! ## The mpint check -/
+
+theorem mpint_witness : ∃ (_ : Slice U8), True := ⟨sl [], trivial⟩
+
+/-- A check that accepts every string. -/
+def mpintAlways (_ : Slice U8) : Result (core.result.Result Unit ssh.Error) := ok (.Ok ())
+
+/-- The string 00 has a needless leading zero: RFC 4251 section 5, "The
+value zero MUST be stored as a string with zero bytes of data". -/
+theorem mpint_refuted (P : Slice U8 → core.result.Result Unit ssh.Error → Prop)
+    (hP : ∀ s, P s (.Ok ()) → ((.Ok () : core.result.Result Unit ssh.Error) = .Ok () ↔
+      ∃ v, Ssh.MpintRep v (s.val.map (fun b => UInt8.ofBitVec b.bv))))
+    (claim : ∀ s, mpintAlways s ⦃ r => P s r ⦄) : False := by
+  have h := claim (sl [0#u8])
+  simp only [mpintAlways, WP.spec_ok] at h
+  obtain ⟨v, hv, -⟩ := (hP _ h).mp rfl
+  have : (sl [0#u8]).val.map (fun b => UInt8.ofBitVec b.bv) = [0] := by simp [sl_val]
+  rw [this] at hv
+  exact absurd hv (by decide)
+
 end SshRfcMessagesCheck
