@@ -36,3 +36,4 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedMeaning
 @[default_target] lean_lib JoseIndexedParser
 @[default_target] lean_lib JosePublicRfc
+@[default_target] lean_lib JosePublicExample

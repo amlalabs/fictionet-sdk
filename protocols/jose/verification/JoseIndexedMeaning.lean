@@ -3,6 +3,7 @@ module
 public import JsonProofs.RfcRefinement
 public import JsonProofs.Meaning
 public import JoseRfc
+import all JsonProtoSpec.Rfc
 
 /-!
 # The JOSE view of a decoded JSON value
@@ -206,5 +207,26 @@ theorem conv_unique {members : List (List Char × JsonProtoSpec.Value)}
     simp [conv]
   rw [names]
   exact distinct.map textOfChars_injective
+
+/-- RFC 8259 reads one value from a JSON text. -/
+theorem json_text_unique {wire : ByteArray} {left right : RfcValue} (l : Rfc.JsonText wire left)
+    (r : Rfc.JsonText wire right) : left = right := by
+  obtain ⟨t1, k1, u1, x1, d1⟩ := l
+  obtain ⟨t2, k2, u2, x2, d2⟩ := r
+  rw [u1] at u2
+  cases u2
+  rw [x1] at x2
+  cases x2
+  exact document_unique d1 d2
+
+/-- A JSON object text has one member list. -/
+theorem jose_object_unique {wire : Bytes} {left right : JoseProtoSpec.Object}
+    (l : JoseProtoSpec.JoseObject wire left) (r : JoseProtoSpec.JoseObject wire right) : left = right := by
+  obtain ⟨f1, t1, m1⟩ := l
+  obtain ⟨f2, t2, m2⟩ := r
+  have same := json_text_unique t1 t2
+  cases same
+  rw [m1] at m2
+  exact Option.some.inj m2
 
 end JoseIndexedMeaning
