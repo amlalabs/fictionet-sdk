@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Request>}::arrive]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Request, Clause1_Requested, Clause1_Refusal, Clause1_UpperRefusal, Clause0_Above, Clause0_Request, Clause0_UpperRefusal>}::arrive]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerLayer.arrive
@@ -42,17 +42,22 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.arrive
   layer.Layer U Clause1_Above Clause0_Above Clause0_Request Clause1_Request
   Clause1_UpperRefusal Clause0_UpperRefusal) (LayerInst1 : layer.Layer L
   Clause1_Below Clause1_Above Clause1_Request Clause1_Requested Clause1_Refusal
-  Clause1_UpperRefusal) (self : layer.Chain L U Clause1_Request)
-  (now : Std.U64) (below : Clause1_Below) (octets : Slice Std.U8) :
+  Clause1_UpperRefusal)
+  (self : layer.Chain L U Clause1_Below Clause1_Above Clause1_Request
+  Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
+  Clause0_Request Clause0_UpperRefusal) (now : Std.U64) (below : Clause1_Below)
+  (octets : Slice Std.U8) :
   Result ((layer.Arrival Clause0_Above Clause1_Refusal) × (layer.Chain L U
-    Clause1_Request))
+    Clause1_Below Clause1_Above Clause1_Request Clause1_Requested
+    Clause1_Refusal Clause1_UpperRefusal Clause0_Above Clause0_Request
+    Clause0_UpperRefusal))
   := do
-  let (a, t, t1) ←
-    layer.arrive_through LayerInst1 LayerInst self.lower self.upper now below
-      octets
-  ok (a, { self with lower := t, upper := t1 })
+  let (a, t, t1, o) ←
+    layer.arrive_through LayerInst1 LayerInst self.lower self.upper self.passed
+      now below octets
+  ok (a, { self with lower := t, upper := t1, passed := o })
 
-/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Request>}]
+/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Request, Clause1_Requested, Clause1_Refusal, Clause1_UpperRefusal, Clause0_Above, Clause0_Request, Clause0_UpperRefusal>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
 def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
@@ -63,7 +68,9 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
   Clause0_Above Clause0_Request Clause1_Request Clause1_UpperRefusal
   Clause0_UpperRefusal) (LayerInst1 : layer.Layer L Clause1_Below Clause1_Above
   Clause1_Request Clause1_Requested Clause1_Refusal Clause1_UpperRefusal) :
-  layer.Layer (layer.Chain L U Clause1_Request) Clause1_Below Clause0_Above
+  layer.Layer (layer.Chain L U Clause1_Below Clause1_Above Clause1_Request
+  Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
+  Clause0_Request Clause0_UpperRefusal) Clause1_Below Clause0_Above
   Clause0_Request Clause1_Requested Clause1_Refusal Clause0_UpperRefusal := {
   arrive := layer.Chain.Insts.Fictionet_coreLayerLayer.arrive LayerInst
     LayerInst1

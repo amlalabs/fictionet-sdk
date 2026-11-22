@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Request>}::emit]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Request, Clause1_Requested, Clause1_Refusal, Clause1_UpperRefusal, Clause0_Above, Clause0_Request, Clause0_UpperRefusal>}::emit]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerLayer.emit
@@ -35,13 +35,17 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.emit
   layer.Layer U Clause1_Above Clause0_Above Clause0_Request Clause1_Request
   Clause1_UpperRefusal Clause0_UpperRefusal) (LayerInst1 : layer.Layer L
   Clause1_Below Clause1_Above Clause1_Request Clause1_Requested Clause1_Refusal
-  Clause1_UpperRefusal) (self : layer.Chain L U Clause1_Request)
-  (now : Std.U64) (out : Slice Std.U8) :
-  Result ((layer.Chain L U Clause1_Request) × (Slice Std.U8))
+  Clause1_UpperRefusal)
+  (self : layer.Chain L U Clause1_Below Clause1_Above Clause1_Request
+  Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
+  Clause0_Request Clause0_UpperRefusal) (now : Std.U64) (out : Slice Std.U8) :
+  Result ((layer.Chain L U Clause1_Below Clause1_Above Clause1_Request
+    Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
+    Clause0_Request Clause0_UpperRefusal) × (Slice Std.U8))
   := do
   let (t, t1, p, out1) ←
     layer.emit_through LayerInst1 LayerInst self.lower self.upper self.pending
       now out
-  ok ({ lower := t, upper := t1, pending := p }, out1)
+  ok ({ self with lower := t, upper := t1, pending := p }, out1)
 
 end fictionet_core

@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
-
 /-- [fictionet_interface_frames::Tci]
     Source: 'interfaces/frames/src/lib.rs'
     Visibility: public -/

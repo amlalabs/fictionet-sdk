@@ -16,6 +16,17 @@
 //! fix the frames that carry IP, and RFC 826 the frames that carry ARP. The
 //! RFC text for each field is beside it in `rfc/link`.
 
+/// What crosses between the link and the device under it besides a
+/// frame's octets: nothing.
+///
+/// The device hands the link a received frame's
+/// octets, and the link writes a frame's octets into the device's buffer
+/// (IEEE 802.3 clause 3.1.1: a frame is its octets on the medium); the
+/// link reads and writes them in place. A link that reads a frame in place
+/// takes this record with the octets beside it.
+#[derive(Clone, Copy, Debug)]
+pub struct Wire;
+
 /// A MAC address, 48 bits (IEEE 802.3 clause 3.2.3). `Link.Eth.Mac`, six
 /// octets in the order they are sent.
 pub type Mac = [u8; 6];

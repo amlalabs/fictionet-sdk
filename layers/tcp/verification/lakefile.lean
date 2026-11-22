@@ -5,7 +5,9 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
-require layerBoundary from "../../boundary/verification"
+require interfaceDatagrams from "../../../interfaces/datagrams/verification"
+require interfaceStreams from "../../../interfaces/streams/verification"
+require interfaceByteStream from "../../../interfaces/byte-stream/verification"
 require protoTcp from "../../../protocols/tcp/verification"
 require protoTcpSpec from "../../../rfc/tcp"
 

@@ -16,12 +16,12 @@
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
+    Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
-use fictionet_layer_boundary::{Blank, Datagram, Hop, Rows};
+use fictionet_interface_frames::Wire;
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
-use fictionet_layer_tcp::{Conn, Tcp};
+use fictionet_layer_tcp::{Conn, Tcp, ToIp};
 use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
@@ -242,7 +242,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip, Hop>;
+type Lower = Chain<Link, Ip>;
 
 /// A network interface.
 pub struct Interface {
@@ -250,7 +250,7 @@ pub struct Interface {
     hardware: HardwareAddress,
     lower: Lower,
     /// What the last `prepare` chose between the two halves.
-    pending: Pending<Datagram>,
+    pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
 }
@@ -429,7 +429,8 @@ impl Interface {
         while let Some((rx, _)) = device.receive(timestamp) {
             let lower = &mut self.lower;
             rx.consume(|frame| {
-                let _ = arrive_through(lower, upper, now, &Blank::Empty, frame);
+                let mut passed = None;
+                let _ = arrive_through(lower, upper, &mut passed, now, &Wire, frame);
             });
             changed = true;
         }
@@ -592,9 +593,9 @@ impl<'a> SocketSet<'a> {
             places: Vec::new(),
             transports: Pair::new(
                 Tcp::new(TcpRows(Vec::new()), 0),
-                u32::from(fictionet_layer_tcp::PROTOCOL),
+                fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
-                u32::from(fictionet_layer_udp::PROTOCOL),
+                fictionet_layer_udp::PROTOCOL,
             ),
             seeded: false,
         }

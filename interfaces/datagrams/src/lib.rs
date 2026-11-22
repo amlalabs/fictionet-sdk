@@ -228,6 +228,30 @@ impl<P: AsRef<[u8]>> Datagram<P> {
     }
 }
 
+impl Datagram<()> {
+    /// `source` and `destination` of the datagram read in `packet`, the
+    /// packet it came in, when the octets cross beside the record rather
+    /// than in it (a layer that reads them where they lie hands up
+    /// `Datagram<()>` with the packet's octets).
+    #[must_use]
+    pub const fn ends_in(&self, packet: &[u8]) -> (Address, Address) {
+        if octet(packet, 0) >> 4 == 6 {
+            (
+                Address::V6(sixteen(packet, 8)),
+                Address::V6(sixteen(packet, 24)),
+            )
+        } else {
+            (Address::V4(four(packet, 12)), Address::V4(four(packet, 16)))
+        }
+    }
+
+    /// `bytes`: the transport's datagram, read in place in `packet`.
+    #[must_use]
+    pub fn bytes_in<'a>(&self, packet: &'a [u8]) -> &'a [u8] {
+        within(packet, self.start as usize, self.end as usize)
+    }
+}
+
 /// IP's delivery of a datagram, with the context an error report or a release
 /// needs, `StackBoundary.IpDelivery`.
 ///
