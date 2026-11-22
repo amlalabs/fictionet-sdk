@@ -51,6 +51,9 @@ structure Host where
   up : List Event
   /-- Requests made for IP, oldest first. -/
   down : List IpRequest
+  /-- The latest time a step ran at: a step at an earlier time runs at
+  this one, so time never goes back (core's `Rfc.clock`). -/
+  clock : Nat := 0
 
 namespace Host
 
@@ -71,7 +74,7 @@ def takes (e : Endpoint) (l r : Socket) : Bool :=
 def pairOf (t : Tcb) : SocketPair := { «local» := t.local', remote := t.remote }
 
 /-- An empty host. -/
-def init (cfg : HostConfig) : Host := ⟨cfg, [], 1, [], []⟩
+def init (cfg : HostConfig) : Host := ⟨cfg, [], 1, [], [], 0⟩
 
 /-! ## Handing over what a record did -/
 
