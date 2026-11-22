@@ -532,8 +532,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// The timers that ran out by `now`: tests, neighbours, routers and
-    /// Router Solicitations; then the next one.
-    #[cold]
+    /// Router Solicitations; then the next one. Out of line: `prepare`
+    /// calls it only when one is due.
     #[inline(never)]
     pub fn timers(&mut self, now: u64) {
         let mut at = 0;
