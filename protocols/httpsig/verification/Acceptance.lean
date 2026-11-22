@@ -5,6 +5,7 @@ import HttpsigInterface.RoundDecimal
 import HttpsigInterface.SignatureFieldWrite
 import HttpsigInterface.DisplayWriteRfc
 import HttpsigInterface.StringDecode
+import HttpsigInterface.QueryRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -194,6 +195,45 @@ def aSpan : sf.Span := ⟨0#usize, 1#usize⟩
     simp at run)
   (pin := 8273539023255607342)
 
+theorem a_form : SignatureBase.decodeFormOctets (labelA.val.map fun b => UInt8.ofNat b.val) = [97] := by
+  decide +kernel
+
+theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
+    (labelA.val.map fun b => UInt8.ofNat b.val) .initial)).toUTF8.toList = [97] := by
+  rw [SignatureBase.encode_form_text_utf8]
+  decide +kernel
+
+#rfc_acceptance HttpsigInterface.form_decode_rfc
+  (witness := ⟨labelA, oneOut, by rw [a_form]; simp [oneOut], trivial⟩)
+  (mutant signature.query.decode_form := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, decoded, _⟩ := claim labelA oneOut (by rw [a_form]; simp [oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    rw [a_form] at decoded
+    simp at decoded)
+  (pin := 9810055001270737622)
+
+#rfc_acceptance HttpsigInterface.form_encode_rfc
+  (witness := ⟨labelA, oneOut, by rw [a_encoded]; simp [oneOut], trivial⟩)
+  (mutant signature.query.write_encoded := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, encoded, _⟩ := claim labelA oneOut (by rw [a_encoded]; simp [oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    rw [a_encoded] at encoded
+    simp at encoded)
+  (pin := 10335440255294600952)
+
+#rfc_acceptance HttpsigInterface.form_matches_rfc
+  (witness := ⟨labelA, labelA, trivial⟩)
+  (mutant signature.query.matches_encoded := fun _ _ => ok false)
+  (refutes := fun claim => by
+    have h := claim labelA labelA
+    rw [a_encoded] at h
+    simp [labelA] at h)
+  (pin := 5633153332309075770)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -213,6 +253,9 @@ def aSpan : sf.Span := ⟨0#usize, 1#usize⟩
   SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
   SignatureBase.sfKey => HttpsigInterface.write_signature_rfc
   StructuredFields.serializeKey => HttpsigInterface.write_signature_rfc
+  SignatureBase.decodeFormOctets => HttpsigInterface.form_decode_rfc
+  SignatureBase.encodeFormText => HttpsigInterface.form_encode_rfc
+  SignatureBase.decodeUtf8 => HttpsigInterface.form_encode_rfc
   StructuredFields.MeetsMinimum => HttpsigInterface.minimum_rfc
   StructuredFields.FieldWithin => HttpsigInterface.minimum_rfc
   StructuredFields.MemberWithin => HttpsigInterface.minimum_rfc
