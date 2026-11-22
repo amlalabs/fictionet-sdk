@@ -1,4 +1,4 @@
-import Charsets
+import Charsets.Repertoire
 import Library
 import FictionetProtoCharsets
 
@@ -22,7 +22,7 @@ def rows (table : Slice (U32 × U32)) : List (Nat × Nat) :=
   table.val.map fun p => (p.1.val, p.2.val)
 
 theorem contains_iff (L : List (Nat × Nat)) (c : Nat) :
-    L.contains c = true ↔ ∃ j, ∃ h : j < L.length, L[j].1 ≤ c ∧ c ≤ L[j].2 := by
+    Charsets.Ranges.contains L c = true ↔ ∃ j, ∃ h : j < L.length, L[j].1 ≤ c ∧ c ≤ L[j].2 := by
   unfold Charsets.Ranges.contains
   rw [List.any_eq_true]
   constructor
@@ -55,7 +55,7 @@ theorem loop_spec (table : Slice (U32 × U32)) (code : U32)
     low.val ≤ high.val → high.val ≤ table.val.length →
     (∀ j (h : j < (rows table).length), j < low.val → (rows table)[j].2 < code.val) →
     (∀ j (h : j < (rows table).length), high.val ≤ j → code.val < (rows table)[j].1) →
-    repertoire.in_ranges_loop table code low high = ok ((rows table).contains code.val) := by
+    repertoire.in_ranges_loop table code low high = ok (Charsets.Ranges.contains (rows table) code.val) := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
@@ -67,12 +67,12 @@ theorem loop_spec (table : Slice (U32 × U32)) (code : U32)
       obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (Usize.sub_spec (x := high) (y := low) (by scalar_tac))
       obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.div_spec i (y := 2#usize) (by simp))
       obtain ⟨m, hm, hmv⟩ := Library.ok_of_spec (Usize.add_spec (x := low) (y := i1) (by scalar_tac))
-      simp only [hi, hi1, hm, bind_tc_ok, bind_ok]
+      simp only [hi, hi1, hm, bind_ok]
       have hmv' : m.val = low.val + (high.val - low.val) / 2 := by
         rw [hmv, hi1v, hiv.1]; try simp
       have hmlen : m.val < table.val.length := by omega
       obtain ⟨⟨f, l⟩, hp, hp1, hp2⟩ := index_eq table m hmlen
-      simp only [hp, bind_tc_ok, bind_ok]
+      simp only [hp, bind_ok]
       change (if code < f then _ else _) = _
       have hmL : m.val < (rows table).length := by rw [rows_length]; exact hmlen
       have hf : f.val = ((rows table)[m.val]'hmL).1 := hp1
@@ -92,7 +92,7 @@ theorem loop_spec (table : Slice (U32 × U32)) (code : U32)
         · simp only [h2, ↓reduceIte]
           obtain ⟨m1, hm1, hm1v⟩ := Library.ok_of_spec (Usize.add_spec (x := m) (y := 1#usize)
             (by scalar_tac))
-          simp only [hm1, bind_tc_ok, bind_ok]
+          simp only [hm1, bind_ok]
           have hm1v' : m1.val = m.val + 1 := by rw [hm1v]; try simp
           refine ih (high.val - m1.val) (by omega) m1 high rfl (by omega) hh ?_ hhi
           intro j hj hjm
@@ -108,12 +108,12 @@ theorem loop_spec (table : Slice (U32 × U32)) (code : U32)
         · simp only [h2, ↓reduceIte]
           have h1' : f.val ≤ code.val := by scalar_tac
           have h2' : code.val ≤ l.val := by scalar_tac
-          have : (rows table).contains code.val = true :=
+          have : Charsets.Ranges.contains (rows table) code.val = true :=
             (contains_iff _ code.val).2 ⟨m.val, hmL, by rw [← hf]; exact h1',
               by rw [← hl]; exact h2'⟩
           rw [this]
     · simp only [hlt, ↓reduceIte]
-      have : (rows table).contains code.val = false := by
+      have : Charsets.Ranges.contains (rows table) code.val = false := by
         rw [Bool.eq_false_iff]
         intro h
         obtain ⟨j, hj, h1, h2⟩ := (contains_iff _ code.val).1 h
@@ -133,8 +133,6 @@ theorem in_ranges_spec (table : Slice (U32 × U32)) (code : U32)
   rw [loop_spec table code hok hsorted _ 0#usize (Slice.len table) rfl (by simp) (by simp)
     (fun j _ h => by simp at h) (fun j hj h => by rw [rows_length] at hj; scalar_tac)]
   congr 1
-  apply Bool.eq_iff_iff.mpr
-  rw [Charsets.Ranges.contains_iff, decide_eq_true_eq]
 
 /-- Ranges in ascending order, each nonempty, with a gap between neighbours. -/
 def sortedB : List (Nat × Nat) → Bool
@@ -201,8 +199,8 @@ theorem sorted_2000 : sortedB Charsets.Data.assigned30 = true := by decide +kern
 theorem search_table (table : Slice (U32 × U32)) (L : Charsets.Ranges) (hL : rows table = L)
     (hs : sortedB L = true) (code : U32) :
     repertoire.in_ranges table code = ok (decide (L.Mem code.val)) := by
-  rw [in_ranges_spec table code (by rw [hL]; exact sorted_ok L hs)
-    (by rw [hL]; exact sorted_lt L hs), hL]
+  subst hL
+  exact in_ranges_spec table code (sorted_ok _ hs) (sorted_lt _ hs)
 
 /-! ## Each check -/
 
@@ -222,25 +220,18 @@ theorem is_printable_spec (code : U32) :
   apply Bool.eq_iff_iff.mpr
   simp only [Charsets.IsPrintable, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
     ge_iff_le, UScalar.le_equiv, UScalar.eq_equiv, List.mem_cons, List.not_mem_nil, or_false]
-  simp only [U32.ofNat_val_eq]
+  simp only [UScalar.ofNatCore_val_eq]
   omega
 
 theorem is_ia5_spec (code : U32) :
     repertoire.is_ia5 code = ok (decide (Charsets.IsIa5 code.val)) := by
   unfold repertoire.is_ia5
   congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Charsets.IsIa5, decide_eq_true_eq, UScalar.lt_equiv]
-  simp
 
 theorem is_visible_spec (code : U32) :
     repertoire.is_visible code = ok (decide (Charsets.IsVisible code.val)) := by
   unfold repertoire.is_visible
   congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Charsets.IsVisible, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le,
-    UScalar.le_equiv]
-  simp
 
 theorem is_scalar_spec (code : U32) :
     repertoire.is_scalar code = ok (decide (Charsets.IsScalar code.val)) := by
@@ -249,7 +240,7 @@ theorem is_scalar_spec (code : U32) :
   apply Bool.eq_iff_iff.mpr
   simp only [Charsets.IsScalar, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
     UScalar.le_equiv, UScalar.lt_equiv, gt_iff_lt]
-  simp only [U32.ofNat_val_eq]
+  simp only [UScalar.ofNatCore_val_eq]
   omega
 
 theorem is_noncharacter_spec (code : U32) :
@@ -262,21 +253,19 @@ theorem is_noncharacter_spec (code : U32) :
   have hl : low.val = code.val % 0x10000 := by simpa using hlowv
   simp only [Charsets.IsNoncharacter, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
     ge_iff_le, UScalar.le_equiv, UScalar.eq_equiv, hl]
-  simp only [U32.ofNat_val_eq]
+  simp only [UScalar.ofNatCore_val_eq]
   omega
 
 theorem is_ucs_spec (code : U32) :
     repertoire.is_ucs code = ok (decide (Charsets.IsUcs code.val)) := by
   unfold repertoire.is_ucs
-  simp only [lift, bind_tc_ok, bind_ok]
+  simp only [lift, bind_ok]
   exact search_table _ _ table_2003 sorted_2003 code
 
 /-- `is_ucs` answers `Charsets.isUcs`, the table lookup of `Charsets.IsUcs`. -/
 theorem is_ucs_eq (code : U32) : repertoire.is_ucs code = ok (Charsets.isUcs code.val) := by
   rw [is_ucs_spec]
   congr 1
-  apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq, Charsets.isUcs_iff]
 
 theorem is_bmp_spec (code : U32) :
     repertoire.is_bmp code = ok (decide (Charsets.IsBmp code.val)) := by
@@ -285,7 +274,7 @@ theorem is_bmp_spec (code : U32) :
   congr 1
   apply Bool.eq_iff_iff.mpr
   simp only [Charsets.IsBmp, Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv]
-  simp only [U32.ofNat_val_eq]
+  simp only [UScalar.ofNatCore_val_eq]
   tauto
 
 theorem is_private_use_2000_spec (code : U32) :
@@ -299,21 +288,19 @@ theorem is_private_use_2000_spec (code : U32) :
   have hl : low.val = code.val % 0x10000 := by simpa using hlowv
   simp only [Charsets.IsPrivateUse2000, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
     ge_iff_le, UScalar.le_equiv, UScalar.lt_equiv, hl]
-  simp only [U32.ofNat_val_eq]
+  simp only [UScalar.ofNatCore_val_eq, or_assoc]
 
 theorem is_ucs_2000_spec (code : U32) :
     repertoire.is_ucs_2000 code = ok (decide (Charsets.IsUcs2000 code.val)) := by
   unfold repertoire.is_ucs_2000
-  simp only [lift, bind_tc_ok, bind_ok]
+  simp only [lift, bind_ok]
   rw [search_table _ _ table_2000 sorted_2000 code, bind_ok, is_private_use_2000_spec, bind_ok]
   congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Charsets.IsUcs2000, Bool.or_eq_true, decide_eq_true_eq]
 
 theorem is_bmp_2000_spec (code : U32) :
     repertoire.is_bmp_2000 code = ok (decide (Charsets.IsBmp2000 code.val)) := by
   unfold repertoire.is_bmp_2000
-  simp only [lift, bind_tc_ok, bind_ok]
+  simp only [lift, bind_ok]
   exact search_table _ _ table_2000 sorted_2000 code
 
 
