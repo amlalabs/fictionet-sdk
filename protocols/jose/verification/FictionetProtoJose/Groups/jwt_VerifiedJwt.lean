@@ -7,7 +7,7 @@ public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_pr
 public import FictionetProtoJose.Groups.jwt_Verification
 public import FictionetProtoJose.Groups.jwt_RegisteredClaims
 public import FictionetProtoJose.Groups.jwt_Recipient
-public import FictionetProtoJose.Groups.jwt_date_order
+public import FictionetProtoJose.Groups.uri_scheme
 public import FictionetProtoJose.Groups.jwt_Workspace
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -81,10 +81,10 @@ def jwt.verify_jwt
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ←
+      let (r2, s) ←
         jwt.validate_claims
           (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject
-          VALUES) val1 payload recipient
+          VALUES) val1 payload recipient workspace1.text
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -97,7 +97,7 @@ def jwt.verify_jwt
                 json_limits := workspace.json_limits
             }
         ok (core.result.Result.Ok { payload_bytes := val, claims := val2 },
-          workspace1, back)
+          { workspace1 with text := s }, back)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -110,7 +110,7 @@ def jwt.verify_jwt
                 with
                 json_limits := workspace.json_limits
             }
-        ok (r3, workspace1, back)
+        ok (r3, { workspace1 with text := s }, back)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
