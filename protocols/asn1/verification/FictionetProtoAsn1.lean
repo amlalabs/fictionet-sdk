@@ -25,9 +25,6 @@ public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clon
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_visible
-public import FictionetProtoAsn1.Groups.asn1_printable
-public import FictionetProtoAsn1.Groups.asn1_numeric
 public import FictionetProtoAsn1.Groups.asn1_text_byte
 public import FictionetProtoAsn1.Groups.asn1_bits_byte
 public import FictionetProtoAsn1.Groups.asn1_integer_byte
@@ -37,7 +34,7 @@ public import FictionetProtoAsn1.Groups.asn1_Check_zone_mark
 public import FictionetProtoAsn1.Groups.asn1_Check_fraction_mark
 public import FictionetProtoAsn1.Groups.asn1_Check_offset_digit
 public import FictionetProtoAsn1.Groups.asn1_Check_date_digit
-public import FictionetProtoAsn1.Groups.ucs_ASSIGNED
+public import FictionetProtoAsn1.Groups.asn1_Check_ucs_byte
 public import FictionetProtoAsn1.Groups.asn1_utf8_lead
 public import FictionetProtoAsn1.Groups.asn1_Check_escape_char
 public import FictionetProtoAsn1.Groups.asn1_Check_oid_byte
