@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
@@ -188,7 +189,7 @@ def discovery.Link.solicited
             after1 nd.NO_ACTIONS discovery.Confirmed.No
         let reply ←
           nd.na_reply false self1.address envelope.source envelope.destination
-            target false false true
+            target own.anycast false true
         let «to» ←
           if reply.destination = nd.ALL_NODES
           then do
@@ -243,46 +244,90 @@ def discovery.Link.discovery
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
     let i := Slice.len s
-    if self.owed_len = i
+    if (self.owed_len = i) || (self.owed_up_len = OWED_UP)
     then ok (true, self)
     else
-      let self1 ←
-        if now >= self.due
-        then discovery.Link.timers memoryMemoryInst self now
-        else ok self
-      let b ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
-      if b
+      if now >= self.due
       then
-        let s1 ← nd.Nd.owned memoryMemoryInst self1.nd
-        let s2 ← lift (Array.to_slice self1.nd.dests)
-        let o1 ← ndwire.read p envelope s1 s2
-        match o1 with
-        | none => ok (true, self1)
-        | some read =>
-          match read.header with
-          | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-            ok (true, self1)
-          | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-            let self2 ←
-              discovery.Link.router_advertised memoryMemoryInst self1 now
-                envelope read
-            ok (true, self2)
-          | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
-            let self2 ←
-              discovery.Link.solicited memoryMemoryInst self1 now envelope
-                target read.slla
-            ok (true, self2)
-          | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
-            solicited overrides target =>
-            let self2 ←
-              discovery.Link.advertised memoryMemoryInst self1 now target
-                (router, solicited, overrides) read.tlla
-            ok (true, self2)
-          | fictionet_proto_link.ndp.Header.Redirect target destination =>
-            let self2 ←
-              discovery.Link.redirected memoryMemoryInst self1 now target
-                destination read.tlla
-            ok (true, self2)
-      else ok (true, self1)
+        let self1 ← discovery.Link.timers memoryMemoryInst self now
+        let s1 ←
+          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+            self1.owed
+        let i1 := Slice.len s1
+        if (self1.owed_len = i1) || (self1.owed_up_len = OWED_UP)
+        then ok (true, self1)
+        else
+          let b ←
+            nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
+          if b
+          then
+            let s2 ← nd.Nd.owned memoryMemoryInst self1.nd
+            let s3 ← lift (Array.to_slice self1.nd.dests)
+            let o1 ← ndwire.read p envelope s2 s3
+            match o1 with
+            | none => ok (true, self1)
+            | some read =>
+              match read.header with
+              | fictionet_proto_link.ndp.Header.RouterSolicitation =>
+                ok (true, self1)
+              | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _
+                =>
+                let self2 ←
+                  discovery.Link.router_advertised memoryMemoryInst self1 now
+                    envelope read
+                ok (true, self2)
+              | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
+                let self2 ←
+                  discovery.Link.solicited memoryMemoryInst self1 now envelope
+                    target read.slla
+                ok (true, self2)
+              | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
+                solicited overrides target =>
+                let self2 ←
+                  discovery.Link.advertised memoryMemoryInst self1 now target
+                    (router, solicited, overrides) read.tlla
+                ok (true, self2)
+              | fictionet_proto_link.ndp.Header.Redirect target destination =>
+                let self2 ←
+                  discovery.Link.redirected memoryMemoryInst self1 now target
+                    destination read.tlla
+                ok (true, self2)
+          else ok (true, self1)
+      else
+        let b ← nd.Nd.listens memoryMemoryInst self.nd envelope.destination
+        if b
+        then
+          let s1 ← nd.Nd.owned memoryMemoryInst self.nd
+          let s2 ← lift (Array.to_slice self.nd.dests)
+          let o1 ← ndwire.read p envelope s1 s2
+          match o1 with
+          | none => ok (true, self)
+          | some read =>
+            match read.header with
+            | fictionet_proto_link.ndp.Header.RouterSolicitation =>
+              ok (true, self)
+            | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _
+              =>
+              let self1 ←
+                discovery.Link.router_advertised memoryMemoryInst self now
+                  envelope read
+              ok (true, self1)
+            | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
+              let self1 ←
+                discovery.Link.solicited memoryMemoryInst self now envelope
+                  target read.slla
+              ok (true, self1)
+            | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
+              solicited overrides target =>
+              let self1 ←
+                discovery.Link.advertised memoryMemoryInst self now target
+                  (router, solicited, overrides) read.tlla
+              ok (true, self1)
+            | fictionet_proto_link.ndp.Header.Redirect target destination =>
+              let self1 ←
+                discovery.Link.redirected memoryMemoryInst self now target
+                  destination read.tlla
+              ok (true, self1)
+        else ok (true, self)
 
 end fictionet_layer_link

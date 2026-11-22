@@ -365,29 +365,25 @@ section Memory
 variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
 
 theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Std.U32)
-    (eth : s.medium = .Ethernet) :
+    (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
       if rq.bytes > MTU then
         ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
       else
       (do
-        let o ← Link.destination mi s rq.next_hop
+        let o ← Link.destination mi s (.V4 a)
         if core.option.Option.is_some o then
           ok (fictionet_core.layer.Sending.Now
             { len := HEADER, requested := (), least := MIN_FRAME })
-        else
-          let b ← match rq.next_hop with
-            | .V4 _ => ok true
-            | .V6 _ => ok false
-          if b && (s.addresses_len = 0#usize) then
-            ok (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else ok fictionet_core.layer.Sending.Later) := by
+        else if s.addresses_len = 0#usize then
+          ok (fictionet_core.layer.Sending.Never
+            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+        else ok fictionet_core.layer.Sending.Later) := by
   cases s
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
@@ -438,13 +434,14 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
       Link.Eth.SendsIpv4 st tbl ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
         (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0)) := by
   obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
-  rw [header_eth mi s rq eth, hop, er] at answered
-  split_ifs at answered with big
-  · simp at answered
+  rw [header_eth mi s rq a eth hop, er] at answered
+  by_cases big : rq.bytes > MTU
+  · simp [big] at answered
+  simp only [big, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok] at answered
   cases r with
   | none => simp [core.option.Option.is_some] at answered; split_ifs at answered <;> simp at answered
   | some x =>
-    simp only [core.option.Option.is_some, Std.bind_tc_ok, Std.bind_ok, Option.isSome_some,
+    simp only [core.option.Option.is_some, Option.isSome_some,
       ↓reduceIte, Result.ok.injEq, fictionet_core.layer.Sending.Now.injEq] at answered
     subst answered
     have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]

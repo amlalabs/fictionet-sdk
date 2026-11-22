@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
@@ -78,6 +79,7 @@ def Link.new
     let n ←
       nd.Nd.new memoryMemoryInst seed arenas.own arenas.neighbours6
         arenas.routers6
+    let a := Array.repeat 16#usize NOTHING_UP
     let (s, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
         arenas.neighbours
@@ -96,6 +98,9 @@ def Link.new
         owed := arenas.owed,
         owed_start := 0#usize,
         owed_len := 0#usize,
+        owed_up := a,
+        owed_up_start := 0#usize,
+        owed_up_len := 0#usize,
         now := 0#u64,
         due := core.num.U64.MAX,
         unheld_until := 0#u64,

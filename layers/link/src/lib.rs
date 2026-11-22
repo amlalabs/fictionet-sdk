@@ -26,7 +26,8 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Take
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
-    Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, Taken,
+    Address4Request, AddressReport, AddressUnreachable, Frame, IpInput, LinkAnswer, LinkCall,
+    LinkCast, LinkParameters, Taken, ToIp,
 };
 
 pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout};
@@ -148,6 +149,30 @@ pub enum Owed {
 /// (`Config::owed`).
 pub const OWED: usize = 8;
 
+/// How many upward records with no frame octets the link keeps owed to IP
+/// at once (`Link::owed_up`).
+pub const OWED_UP: usize = 16;
+
+/// A record the link owes IP with no frame octets (RFC 4862 sections 5.4
+/// and 5.4.5; RFC 4861 sections 6.3.4 and 7.2.2).
+#[derive(Clone, Copy, Debug)]
+pub enum OwedUp {
+    /// What became of an IPv6 address IP installed.
+    Address(AddressReport),
+    /// The link MTU and `CurHopLimit`, after a Router Advertisement
+    /// changed them.
+    Parameters(LinkParameters),
+    /// An IPv6 next hop whose address resolution failed.
+    Unreachable(u128),
+}
+
+/// An empty owed-up place.
+pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
+
+/// An empty byte slice for an unreachable next-hop report that carries no
+/// queued packet (waiting packets stay in IP).
+const EMPTY_PACKET: [u8; 0] = [];
+
 /// The link layer, its tables in the arenas `M` names.
 pub struct Link<M: Memory> {
     /// What it carries.
@@ -170,6 +195,13 @@ pub struct Link<M: Memory> {
     pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
+    /// Records owed up to IP with no frame octets, `owed_up_len` from
+    /// `owed_up_start` round.
+    pub owed_up: [OwedUp; OWED_UP],
+    /// Where the first owed-up record lies.
+    pub owed_up_start: usize,
+    /// How many.
+    pub owed_up_len: usize,
     /// The latest time the link was called at: the time its caches are
     /// read at when asked for a header.
     pub now: u64,
@@ -277,6 +309,9 @@ impl<M: Memory> Link<M> {
             owed,
             owed_start: 0,
             owed_len: 0,
+            owed_up: [NOTHING_UP; OWED_UP],
+            owed_up_start: 0,
+            owed_up_len: 0,
             now: 0,
             due: u64::MAX,
             unheld_until: 0,
@@ -803,6 +838,47 @@ impl<M: Memory> Link<M> {
         out[HEADER + ARP_LEN..].fill(0);
     }
 
+    /// Queues a record owed up to IP with no frame octets, unless the ring
+    /// is full; answers whether it was queued.
+    pub const fn owe_up(&mut self, item: OwedUp) -> bool {
+        if self.owed_up_len < OWED_UP {
+            let mut at = self.owed_up_start + self.owed_up_len;
+            if at >= OWED_UP {
+                at -= OWED_UP;
+            }
+            self.owed_up[at] = item;
+            self.owed_up_len += 1;
+            return true;
+        }
+        false
+    }
+
+    /// Runs timers due by `now` and pops the next record owed up to IP.
+    #[cold]
+    #[inline(never)]
+    fn pull_owed<'a>(&mut self, now: u64) -> Pulled<ToIp<&'a [u8]>> {
+        self.advance(now);
+        let now = self.now;
+        if now >= self.due {
+            self.timers(now);
+        }
+        if self.owed_up_len == 0 {
+            return Pulled::Nothing;
+        }
+        let item = self.owed_up[self.owed_up_start];
+        self.owed_up_start = after(self.owed_up_start, OWED_UP);
+        self.owed_up_len -= 1;
+        let record = match item {
+            OwedUp::Address(report) => ToIp::Address(report),
+            OwedUp::Parameters(params) => ToIp::Parameters(params),
+            OwedUp::Unreachable(hop) => ToIp::Unreachable(AddressUnreachable {
+                next_hop: Address::V6(hop.to_be_bytes()),
+                packet: &EMPTY_PACKET[..],
+            }),
+        };
+        Pulled::Up(record)
+    }
+
     /// The MAC client data `data` of a frame of Length/Type `kind`
     /// addressed as `cast`: an IP packet goes up, unless it holds a
     /// Neighbor Discovery message, read here; an ARP packet is read here.
@@ -812,7 +888,7 @@ impl<M: Memory> Link<M> {
         kind: u16,
         cast: LinkCast,
         data: &'b [u8],
-    ) -> Arrival<IpInput<&'b [u8]>, Device> {
+    ) -> Arrival<ToIp<&'b [u8]>, Device> {
         let Some(input) = input_of(kind, cast, data) else {
             if kind == ARP {
                 self.arp_frame(data);
@@ -825,7 +901,7 @@ impl<M: Memory> Link<M> {
                 return Arrival::Done;
             }
         }
-        Arrival::Up(input)
+        Arrival::Up(ToIp::Packet(input))
     }
 
     /// A frame with a C-tag (IEEE 802.1Q clauses 9.3 to 9.6): its own
@@ -833,11 +909,7 @@ impl<M: Memory> Link<M> {
     /// and a frame with it is discarded.
     #[cold]
     #[inline(never)]
-    fn tagged<'b>(
-        &mut self,
-        octets: &'b [u8],
-        cast: LinkCast,
-    ) -> Arrival<IpInput<&'b [u8]>, Device> {
+    fn tagged<'b>(&mut self, octets: &'b [u8], cast: LinkCast) -> Arrival<ToIp<&'b [u8]>, Device> {
         if be16(octets, 14) & VID_RESERVED == VID_RESERVED {
             return Arrival::Done;
         }
@@ -967,12 +1039,12 @@ fn write_header(out: &mut [u8], destination: [u8; 6], source: [u8; 6], kind: u16
 
 impl<'a, M: Memory> Takes<'a> for Link<M> {
     type Below = Wire<&'a [u8]>;
-    type Above = IpInput<&'a [u8]>;
+    type Above = ToIp<&'a [u8]>;
     type Refusal = Device;
     type UpperRefusal = Taken;
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<IpInput<&'a [u8]>, Device> {
+    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
         let octets = below.bytes;
         if matches!(self.medium, Medium::Ip) {
             return arrive_ip(octets);
@@ -997,20 +1069,24 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
 
-    fn held(&'a self) -> Option<IpInput<&'a [u8]>> {
+    fn held(&'a self) -> Option<ToIp<&'a [u8]>> {
         None
     }
 
     fn held_refused(&self, _why: Taken) {}
 
-    /// The link owes IP no record with no frame.
+    /// Hands up the next record the link owes IP with no frame octets
+    /// (address reports, link parameters, an unreachable next hop).
     #[allow(
         clippy::inline_always,
-        reason = "asked before every prepare: it answers nothing and must cost nothing"
+        reason = "asked before every prepare: fast check when nothing is owed up"
     )]
     #[inline(always)]
-    fn pull(&mut self, _now: u64) -> Pulled<IpInput<&'a [u8]>> {
-        Pulled::Nothing
+    fn pull(&mut self, now: u64) -> Pulled<ToIp<&'a [u8]>> {
+        if (self.owed_up_len == 0) & (now < self.due) {
+            return Pulled::Nothing;
+        }
+        self.pull_owed(now)
     }
 }
 
@@ -1021,9 +1097,10 @@ impl<M: Memory> Layer for Link<M> {
 
     /// The Ethernet header for IP's datagram to its next hop: now, once the
     /// hop's address is resolved; later, while it is being resolved; never
-    /// for a datagram over 1500 octets (RFC 894), or to an IPv4 hop ARP
-    /// cannot resolve because the interface has no IPv4 address to ask
-    /// from (RFC 826: a request carries the sender's protocol address).
+    /// for a datagram over the link MTU (RFC 894, RFC 2464 section 2), to
+    /// an IPv4 hop ARP cannot resolve because the interface has no IPv4
+    /// address to ask from (RFC 826), or to an IPv6 hop Neighbor Discovery
+    /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
         if matches!(self.medium, Medium::Ip) {
@@ -1033,7 +1110,11 @@ impl<M: Memory> Layer for Link<M> {
                 least: 0,
             });
         }
-        if request.bytes > MTU {
+        let mtu = match request.next_hop {
+            Address::V4(_) => MTU,
+            Address::V6(_) => self.nd.link_mtu,
+        };
+        if request.bytes > mtu {
             return Sending::Never(SendRefusal::TooLarge);
         }
         if self.destination(&request.next_hop).is_some() {
@@ -1043,8 +1124,19 @@ impl<M: Memory> Layer for Link<M> {
                 least: MIN_FRAME,
             });
         }
-        if matches!(request.next_hop, Address::V4(_)) & (self.addresses_len == 0) {
-            return Sending::Never(SendRefusal::LocalNetwork);
+        match request.next_hop {
+            Address::V4(_) => {
+                if self.addresses_len == 0 {
+                    return Sending::Never(SendRefusal::LocalNetwork);
+                }
+            }
+            Address::V6(a) => {
+                if (u128::from_be_bytes(a) == 0)
+                    | ((self.nd.assigned_source() == 0) & (self.due == u64::MAX))
+                {
+                    return Sending::Never(SendRefusal::LocalNetwork);
+                }
+            }
         }
         Sending::Later
     }
@@ -1124,7 +1216,7 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.owed_len > 0 {
+        if (self.owed_len > 0) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {
             self.arp_due
@@ -1143,7 +1235,7 @@ impl<M: Memory> Holds for Link<M> {
 
 /// A packet on a bare IP link: IP's input by the version in its first
 /// octet, addressed to this host alone.
-const fn arrive_ip(octets: &[u8]) -> Arrival<IpInput<&[u8]>, Device> {
+const fn arrive_ip(octets: &[u8]) -> Arrival<ToIp<&[u8]>, Device> {
     if octets.is_empty() {
         return Arrival::Done;
     }
@@ -1153,7 +1245,7 @@ const fn arrive_ip(octets: &[u8]) -> Arrival<IpInput<&[u8]>, Device> {
         _ => return Arrival::Done,
     };
     match input_of(kind, LinkCast::Unicast, octets) {
-        Some(input) => Arrival::Up(input),
+        Some(input) => Arrival::Up(ToIp::Packet(input)),
         None => Arrival::Done,
     }
 }

@@ -8,6 +8,7 @@ public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
@@ -59,29 +60,40 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     ok (fictionet_core.layer.Sending.Now
       { len := 0#usize, requested := (), least := 0#usize })
   else
-    if request.bytes > MTU
+    let (n, a, mtu) ←
+      match request.next_hop with
+      | fictionet_core.addresses.Address.V4 _ =>
+        ok (self.nd, request.next_hop, MTU)
+      | fictionet_core.addresses.Address.V6 _ =>
+        ok (self.nd, request.next_hop, self.nd.link_mtu)
+    if request.bytes > mtu
     then
       ok (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.TooLarge)
     else
       let o ←
-        Link.destination memoryMemoryInst { self with medium := m }
-          request.next_hop
+        Link.destination memoryMemoryInst { self with medium := m, nd := n } a
       let b1 := core.option.Option.is_some o
       if b1
       then
         ok (fictionet_core.layer.Sending.Now
           { len := HEADER, requested := (), least := MIN_FRAME })
       else
-        let b2 ←
-          match request.next_hop with
-          | fictionet_core.addresses.Address.V4 _ => ok true
-          | fictionet_core.addresses.Address.V6 _ => ok false
-        if b2 && (self.addresses_len = 0#usize)
-        then
-          ok (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else ok fictionet_core.layer.Sending.Later
+        match a with
+        | fictionet_core.addresses.Address.V4 _ =>
+          if self.addresses_len = 0#usize
+          then
+            ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later
+        | fictionet_core.addresses.Address.V6 a1 =>
+          let i ← lift (core.num.U128.from_be_bytes a1)
+          let i1 ← nd.Nd.assigned_source memoryMemoryInst n
+          if (i = 0#u128) || ((i1 = 0#u128) && (self.due = core.num.U64.MAX))
+          then
+            ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/

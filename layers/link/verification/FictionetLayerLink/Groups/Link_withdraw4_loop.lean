@@ -6,10 +6,10 @@ public import FictionetInterfacePackets.Groups.LinkAnswer
 public import FictionetInterfacePackets.Groups.LinkCall
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
-public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance

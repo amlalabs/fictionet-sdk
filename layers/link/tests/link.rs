@@ -7,7 +7,7 @@ use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{
-    Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast,
+    Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
 use fictionet_layer_link::{
     Arenas, Arrays, BROADCAST, Config, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED,
@@ -85,10 +85,10 @@ fn frames_to_us_go_up_and_others_do_not() {
     let up = l.arrive(1, Wire { bytes: &ours });
     match up {
         Arrival::Up(r) => {
-            let IpInput::Ipv4 {
+            let ToIp::Packet(IpInput::Ipv4 {
                 bytes,
                 link: LinkCast::Unicast,
-            } = r
+            }) = r
             else {
                 panic!("IPv4, to us alone");
             };
@@ -108,10 +108,10 @@ fn frames_to_us_go_up_and_others_do_not() {
     match b {
         Arrival::Up(r) => assert!(matches!(
             r,
-            IpInput::Ipv6 {
+            ToIp::Packet(IpInput::Ipv6 {
                 multicast: true,
                 ..
-            }
+            })
         )),
         _ => panic!("a broadcast IPv6 frame goes up"),
     }
@@ -196,10 +196,10 @@ fn an_ip_link_passes_packets_as_they_are() {
         Arrival::Up(r) => {
             assert!(matches!(
                 r,
-                IpInput::Ipv4 {
+                ToIp::Packet(IpInput::Ipv4 {
                     bytes: &[0x45, 0, 0, 20],
                     ..
-                }
+                })
             ));
         }
         _ => panic!("up"),
@@ -334,7 +334,9 @@ fn a_tagged_frame_goes_up_by_its_own_type() {
     let mut l = link();
     let ours = tagged(OURS, PEER, 5, 0x0800, &[0x45; 30]);
     match l.arrive(1, Wire { bytes: &ours }) {
-        Arrival::Up(IpInput::Ipv4 { bytes, .. }) => assert_eq!(bytes, &ours[HEADER + 4..]),
+        Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes, .. })) => {
+            assert_eq!(bytes, &ours[HEADER + 4..])
+        }
         _ => panic!("IEEE 802.1Q: the tagged frame's own type is IPv4"),
     }
     let reserved = tagged(OURS, PEER, 0x0fff, 0x0800, &[0x45; 30]);

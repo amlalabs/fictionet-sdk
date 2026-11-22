@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_DESTS6
+public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

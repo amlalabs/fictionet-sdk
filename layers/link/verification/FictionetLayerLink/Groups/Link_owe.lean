@@ -11,6 +11,8 @@ public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
 public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
+public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
+public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.ndwire_option_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -91,46 +93,54 @@ def discovery.Link.router_solicitation
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let source ← nd.Nd.assigned_source memoryMemoryInst self.nd
-  let option ←
-    if source = 0#u128
-    then ok ndwire.LinkOption.Nothing
-    else ok ndwire.LinkOption.Source
-  let a ← nd.group_link nd.ALL_ROUTERS
-  let (sent, self1) ←
-    discovery.Link.owe_nd memoryMemoryInst self
-      {
-        header := fictionet_proto_link.ndp.Header.RouterSolicitation,
-        source,
-        destination := nd.ALL_ROUTERS,
-        «to» := a,
-        option
-      }
-  if sent
-  then
-    let i ← self1.nd.solicitations + 1#u8
-    if i < nd.MAX_RTR_SOLICITATIONS
+  let i ←
+    lift (core.num.U64.saturating_add self.nd.enabled_at
+      nd.MAX_RTR_SOLICITATION_DELAY_MS)
+  if (self.nd.solicitations = 0#u8) && (now > i)
+  then ok { self with nd := { self.nd with solicit_at := core.num.U64.MAX } }
+  else
+    let source ← nd.Nd.assigned_source memoryMemoryInst self.nd
+    let option ←
+      if source = 0#u128
+      then ok ndwire.LinkOption.Nothing
+      else ok ndwire.LinkOption.Source
+    let a ← nd.group_link nd.ALL_ROUTERS
+    let (sent, self1) ←
+      discovery.Link.owe_nd memoryMemoryInst self
+        {
+          header := fictionet_proto_link.ndp.Header.RouterSolicitation,
+          source,
+          destination := nd.ALL_ROUTERS,
+          «to» := a,
+          option
+        }
+    if sent
     then
-      let i1 ←
-        lift (core.num.U64.saturating_add now nd.RTR_SOLICITATION_INTERVAL_MS)
-      ok
-        {
-          self1
-            with
-            nd := { self1.nd with solicitations := i, solicit_at := i1 }
-        }
-    else
-      ok
-        {
-          self1
-            with
-            nd :=
-              {
-                self1.nd
-                  with
-                  solicitations := i, solicit_at := core.num.U64.MAX
-              }
-        }
-  else ok self1
+      let i1 ← self1.nd.solicitations + 1#u8
+      if i1 < nd.MAX_RTR_SOLICITATIONS
+      then
+        let i2 ←
+          lift (core.num.U64.saturating_add now
+            nd.RTR_SOLICITATION_INTERVAL_MS)
+        let i3 ← discovery.active_at i2
+        ok
+          {
+            self1
+              with
+              nd := { self1.nd with solicitations := i1, solicit_at := i3 }
+          }
+      else
+        ok
+          {
+            self1
+              with
+              nd :=
+                {
+                  self1.nd
+                    with
+                    solicitations := i1, solicit_at := core.num.U64.MAX
+                }
+          }
+    else ok self1
 
 end fictionet_layer_link

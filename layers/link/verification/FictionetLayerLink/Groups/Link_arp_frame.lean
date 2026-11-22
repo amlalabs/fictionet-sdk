@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceFrames.Groups.Device
-public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
@@ -63,7 +63,7 @@ def Link.client
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (kind : Std.U16)
   (cast : fictionet_interface_packets.LinkCast) (data : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed))
@@ -83,8 +83,12 @@ def Link.client
         discovery.Link.discovery memoryMemoryInst self self.now data
       if b
       then ok (fictionet_core.layer.Arrival.Done, self1)
-      else ok (fictionet_core.layer.Arrival.Up input, self1)
-    else ok (fictionet_core.layer.Arrival.Up input, self)
+      else
+        ok (fictionet_core.layer.Arrival.Up
+          (fictionet_interface_packets.ToIp.Packet input), self1)
+    else
+      ok (fictionet_core.layer.Arrival.Up
+        (fictionet_interface_packets.ToIp.Packet input), self)
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::tagged]:
     Source: 'layers/link/src/lib.rs' -/
@@ -97,7 +101,7 @@ def Link.tagged
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (octets : Slice Std.U8)
   (cast : fictionet_interface_packets.LinkCast) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed))
