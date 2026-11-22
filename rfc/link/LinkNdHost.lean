@@ -1857,6 +1857,72 @@ def lifetimeOf : Option Nat → Lifetime
   | none => .infinity
   | some n => .seconds n
 
+/-
+RFC 4291, verbatim:
+
+2.8.  A Node's Required Addresses
+
+   A host is required to recognize the following addresses as
+   identifying itself:
+
+      o Its required Link-Local address for each interface.
+
+      o Any additional Unicast and Anycast addresses that have been
+        configured for the node's interfaces (manually or
+        automatically).
+
+      o The loopback address.
+
+      o The All-Nodes multicast addresses defined in Section 2.7.1.
+
+      o The Solicited-Node multicast address for each of its unicast and
+        anycast addresses.
+
+      o Multicast addresses of all other groups to which the node
+        belongs.
+
+RFC 4291 section 2.5.3, verbatim:
+
+   A packet
+   received on an interface with a destination address of loopback must
+   be dropped.
+
+RFC 4862 section 5.4, verbatim:
+
+   A tentative address is not considered "assigned to an
+   interface" in the traditional sense.  That is, the interface must
+   accept Neighbor Solicitation and Advertisement messages containing
+   the tentative address in the Target Address field, but processes such
+   packets differently from those whose Target Address matches an
+   address assigned to the interface.  Other packets addressed to the
+   tentative address should be silently discarded.  Note that the "other
+   packets" include Neighbor Solicitation and Advertisement messages
+   that have the tentative (i.e., unicast) address as the IP destination
+   address and contain the tentative address in the Target Address
+   field.
+-/
+
+/-- The addresses a host's interface recognizes as identifying itself, as
+a destination of a packet it receives (RFC 4291 section 2.8): its assigned
+unicast and anycast addresses (`own`, the link-local one among them; a
+tentative address is not assigned, and other packets addressed to it are
+discarded, RFC 4862 section 5.4), the all-nodes address, the solicited-node
+address of each of its addresses, tentative ones included (RFC 4862 section
+5.4.2 joins it before testing), and the other groups it belongs to
+(`joined`). The loopback address is not among them for a packet received
+on an interface: such a packet is dropped (RFC 4291 section 2.5.3). -/
+def Identifies (own : List OwnAddress) (joined : Ip6 → Bool) (a : Ip6) : Prop :=
+  a = allNodes ∨
+    (∃ o ∈ own, o.address = a ∧ (match o.status with
+      | .assigned _ => true
+      | .tentative _ => false) = true) ∨
+    (∃ o ∈ own, solicitedNode o.address = a) ∨
+    joined a = true
+
+instance (own : List OwnAddress) (joined : Ip6 → Bool) (a : Ip6) :
+    Decidable (Identifies own joined a) := by
+  unfold Identifies; infer_instance
+
 /-- The interface's addresses other than `a`. -/
 def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
   own.filter (fun o => o.address != a)

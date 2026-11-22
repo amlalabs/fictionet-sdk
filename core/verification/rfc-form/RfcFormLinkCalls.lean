@@ -383,7 +383,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp)
   | .tick t, q' => q.arp.clock ≤ t ∧ q' = q.at t
   | .nd b f t ip icmp out, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
-      c.station.recog.Recognizes f.dst ∧ Nd.Receives q.nd.rx ip icmp out ∧
+      c.station.recog.Recognizes f.dst ∧
+      (if Identifies q.nd.own (fun _ => false) ip.dst then Nd.Receives q.nd.rx ip icmp out
+        else out = .discard) ∧
       match out with
       | .discard => q' = q.at t
       | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' ∧ q' = { q.at t with nd := n' }
