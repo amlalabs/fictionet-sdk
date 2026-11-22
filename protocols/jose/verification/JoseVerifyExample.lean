@@ -15,7 +15,7 @@ import all JsonProtoSpec.Grammar
 
 The RFC 8037 A.1 key signs a JWS whose protected header names the fully
 specified `Ed25519` algorithm and the type `JWT`, over the RFC 8037 A.4
-payload. The signature was computed with the RFC 8032 §6 reference code;
+payload, and a JWT with the same header and an empty claims set. The signature was computed with the RFC 8032 §6 reference code;
 `signature_valid` checks it with RFC 8032 §5.1.7 (`CryptoSpec.ed25519Verify`).
 Only `Acceptance.lean` imports this module: the kernel computes the check.
 -/
@@ -69,6 +69,26 @@ theorem public_key_length : Satisfiable.publicKey.length = 32 := by decide +kern
 theorem signature_valid :
     CryptoSpec.ed25519Verify true Satisfiable.publicKey
       (signingInput base64url header Satisfiable.payload) signature = true := by
+  decide +kernel
+
+/-- An empty JWT claims set. -/
+def claims : Bytes := utf8 "{}"
+
+/-- RFC 7519 §7.2 step 9: the claims are a UTF-8 JSON object with no members. -/
+theorem claims_object : JoseObject claims [] := by
+  refine ⟨[], ⟨"{}", [.leftBrace, .rightBrace], by decide +kernel, by decide +kernel,
+    ⟨_, .object .emptyMembers⟩⟩, by decide +kernel⟩
+
+/-- The signature of the RFC 8037 A.1 key over the JWT's signing input. -/
+def jwtSignature : Bytes := CryptoSpec.hex ("c311f64d04f611783422f262ce0dc887bb8403aa4e697b71ecad2ffaedce8c24" ++
+  "204aa74c5977a1d988efa306e3d04816ef3c833c465d71372b042ebafbbc1b03")
+
+theorem jwt_signature_length : jwtSignature.length = 64 := by decide +kernel
+
+/-- RFC 8032 §5.1.7 accepts the JWT's signature, with the cofactored equation. -/
+theorem jwt_signature_valid :
+    CryptoSpec.ed25519Verify true Satisfiable.publicKey
+      (signingInput base64url header claims) jwtSignature = true := by
   decide +kernel
 
 end JoseVerifyExample
