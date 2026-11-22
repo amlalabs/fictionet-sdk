@@ -34,6 +34,16 @@ def Ip.configured
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  ok { self with host := { self.host with last4 := (0#u32, none) } }
+  ok
+    {
+      self
+        with
+        host :=
+          {
+            self.host
+              with
+              last4 := (0#u32, none), last6 := (0#u128, 0#u128, none)
+          }
+    }
 
 end fictionet_layer_ip

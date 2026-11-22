@@ -12,7 +12,6 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
-public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_V4
@@ -108,12 +107,15 @@ def
   if self.reasm.holding >= self.reasm.count
   then ok none
   else
-    let slot ←
-      reasm.Reassembly.slot memoryMemoryInst self.reasm self.reasm.holding
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+        self.reasm.slots
+    let s1 ← Slice.index_usize s self.reasm.holding
+    let s2 ← Slice.index_usize s self.reasm.holding
     let unit ←
       reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding
-    match slot.key.version with
-    | reasm.Version.V4 => v4.held memoryMemoryInst self.host slot.cast unit
-    | reasm.Version.V6 => v6.held slot.cast unit
+    match s1.key.version with
+    | reasm.Version.V4 => v4.held memoryMemoryInst self.host s2.cast unit
+    | reasm.Version.V6 => v6.held s2.cast unit
 
 end fictionet_layer_ip

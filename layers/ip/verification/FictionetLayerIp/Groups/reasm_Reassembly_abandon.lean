@@ -20,7 +20,7 @@ public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
-public import FictionetLayerIp.Groups.reasm_all_marked_loop
+public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
@@ -102,11 +102,11 @@ def v6.gather
     let («at», r) ←
       v4.slot_for memoryMemoryInst ip.reasm
         {
-          version := reasm.Version.V6,
           source := h.source,
           destination := h.destination,
-          protocol := 0#u8,
-          id := i7
+          id := i7,
+          version := reasm.Version.V6,
+          protocol := 0#u8
         } now v6.REASSEMBLY_MS
     if «at» = r.count
     then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })

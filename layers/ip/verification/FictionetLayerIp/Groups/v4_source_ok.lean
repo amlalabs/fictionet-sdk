@@ -72,7 +72,7 @@ def v4.arrive
       then ok (fictionet_core.layer.Arrival.Done, ip)
       else
         if h.fragment
-        then v4.fragment memoryMemoryInst ip now link p
+        then v4.fragment memoryMemoryInst ip now link h p
         else
           let (a, h1) ←
             v4.deliver memoryMemoryInst ip.host now h

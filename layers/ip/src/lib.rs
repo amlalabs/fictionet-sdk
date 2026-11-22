@@ -191,6 +191,8 @@ pub struct Host<M: Memory> {
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
     pub last4: (u32, Option<u32>),
+    /// The last IPv6 `(source, destination)` pair routed, and its next hop.
+    pub last6: (u128, u128, Option<u128>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -215,6 +217,7 @@ impl<M: Memory> Host<M> {
             v6,
             v6_len: 0,
             last4: (0, None),
+            last6: (0, 0, None),
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
@@ -375,6 +378,35 @@ impl<M: Memory> Host<M> {
         false
     }
 
+    /// The IPv6 next hop for a datagram from `source` to `destination`, as a
+    /// raw IPv6 address, from the last one looked up when it went between
+    /// the same addresses.
+    #[inline]
+    #[must_use]
+    pub fn route6_v6(&self, source: u128, destination: u128) -> Option<u128> {
+        if let Some(hop) = self.last6.2
+            && (self.last6.0 == source) & (self.last6.1 == destination)
+        {
+            return Some(hop);
+        }
+        self.next_hop6_v6(source, destination)
+    }
+
+    /// The IPv6 next hop for a datagram from `source` to `destination`, as a
+    /// raw IPv6 address: none from an address the interface does not hold.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop6_v6(&self, source: u128, destination: u128) -> Option<u128> {
+        if !self.holds6(source) {
+            return None;
+        }
+        match self.next_hop6(destination) {
+            Some(Address::V6(bytes)) => Some(u128::from_be_bytes(bytes)),
+            _ => None,
+        }
+    }
+
     /// The IPv6 next hop for a datagram from `source` to `destination`:
     /// none from an address the interface does not hold.
     #[must_use]
@@ -408,18 +440,23 @@ impl<M: Memory> Host<M> {
                 }),
                 None => None,
             },
-            Address::V6(d) => match self.hop6(&send.source, u128::from_be_bytes(d)) {
-                Some(next_hop) => Some(Header {
-                    len: v6::HEADER,
-                    requested: Frame {
-                        next_hop,
-                        bytes: (),
-                        tos: send.tos,
-                    },
-                    least: 0,
-                }),
-                None => None,
-            },
+            Address::V6(d) => {
+                let Address::V6(s) = send.source else {
+                    return None;
+                };
+                match self.route6_v6(u128::from_be_bytes(s), u128::from_be_bytes(d)) {
+                    Some(hop) => Some(Header {
+                        len: v6::HEADER,
+                        requested: Frame {
+                            next_hop: Address::v6(hop),
+                            bytes: (),
+                            tos: send.tos,
+                        },
+                        least: 0,
+                    }),
+                    None => None,
+                }
+            }
         }
     }
 }
@@ -460,6 +497,7 @@ impl<M: Memory> Ip<M> {
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
+        self.host.last6 = (0, 0, None);
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -528,11 +566,12 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         if at >= self.reasm.count {
             return None;
         }
-        let slot = self.reasm.slot(at);
+        let version = self.reasm.slots.as_ref()[at].key.version;
+        let cast = self.reasm.slots.as_ref()[at].cast;
         let unit = self.reasm.unit(at);
-        match slot.key.version {
-            Version::V4 => v4::held(&self.host, slot.cast, unit),
-            Version::V6 => v6::held(slot.cast, unit),
+        match version {
+            Version::V4 => v4::held(&self.host, cast, unit),
+            Version::V6 => v6::held(cast, unit),
         }
     }
 
@@ -599,6 +638,9 @@ impl<M: Memory> Layer for Ip<M> {
             }
             (Address::V6(s), Address::V6(d)) => {
                 let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
+                if (host.last6.0 != source) | (host.last6.1 != destination) {
+                    host.last6 = (source, destination, host.next_hop6_v6(source, destination));
+                }
                 v6::write_header(out, request.protocol, hops, source, destination);
             }
             _ => {}
