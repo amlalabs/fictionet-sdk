@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_unlink_listening_loop
@@ -119,28 +119,28 @@ def transport.Sockets.closed
     let (_, t1) ←
       MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
         self2.records slot
-    Sockets.say MemoryInst { self2 with records := t1 }
+    told.Sockets.say MemoryInst { self2 with records := t1 }
       (fictionet_interface_sockets.Event.Released binding receive send)
   | transport.Kind.Waiting binding =>
     let self1 ← names.Sockets.unlink MemoryInst self slot
     let (_, t) ←
       MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
         self1.records slot
-    Sockets.say MemoryInst { self1 with records := t }
+    told.Sockets.say MemoryInst { self1 with records := t }
       (fictionet_interface_sockets.Event.Released binding receive send)
   | transport.Kind.Connection =>
     let self1 ← names.Sockets.unlink MemoryInst self slot
     let (_, t) ←
       MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
         self1.records slot
-    Sockets.say MemoryInst { self1 with records := t }
+    told.Sockets.say MemoryInst { self1 with records := t }
       (fictionet_interface_sockets.Event.Closed slot receive send)
   | transport.Kind.Releasing binding =>
     let self1 ← names.Sockets.unlink MemoryInst self slot
     let (_, t) ←
       MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
         self1.records slot
-    Sockets.say MemoryInst { self1 with records := t }
+    told.Sockets.say MemoryInst { self1 with records := t }
       (fictionet_interface_sockets.Event.Released binding receive send)
   | transport.Kind.Other => ok self
 

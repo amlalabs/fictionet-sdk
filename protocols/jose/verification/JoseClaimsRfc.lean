@@ -244,12 +244,13 @@ theorem check_audience_sound
       | .other => k ≠ .String ∧ k ≠ .Number)
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
-    (hasString : ∀ (i : Usize) (query : Slice U8), jsonImpl.has_string doc source i query = ok true →
-      ∃ ss, value i = .texts ss ∧ query.val ∈ ss)
+    (hasString : ∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+      jsonImpl.has_string doc source i query = ok true → query.val ∈ ss)
     (audience : Slice U8)
     (h : jwt.check_audience jsonImpl doc source audience = ok (.Ok ())) :
     ∀ i, handle (utf8 "aud") = some i →
-      value i = .text audience.val ∨ ∃ ss, value i = .texts ss ∧ audience.val ∈ ss := by
+      value i = .text audience.val ∨
+        ((∀ t, value i ≠ .text t) ∧ ∀ ss, value i = .texts ss → audience.val ∈ ss) := by
   intro i found
   unfold jwt.check_audience at h
   simp only [lift, bind_ok] at h
@@ -257,7 +258,7 @@ theorem check_audience_sound
   rw [member, lit_aud, found, ok.injEq] at oRun
   subst oRun
   simp only at h
-  obtain ⟨k, kRun, _⟩ := kind i
+  obtain ⟨k, kRun, kindMeaning⟩ := kind i
   obtain ⟨kk, kkRun, h⟩ := bind_inv h
   rw [kRun, ok.injEq] at kkRun
   subst kkRun
@@ -269,7 +270,9 @@ theorem check_audience_sound
     simp only [ok.injEq, decide_eq_true_eq] at namedRun
     exact .inl namedRun
   · simp at namedRun
-  · exact .inr (hasString i audience namedRun)
+  · refine .inr ⟨fun t same => ?_, fun ss same => hasString i audience ss same namedRun⟩
+    rw [same] at kindMeaning
+    cases kindMeaning
   · simp at namedRun
 
 theorem order_greater {q : Rat} {n : Nat}
@@ -408,8 +411,8 @@ theorem validate_claims_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
     (span : ∀ i, jsonImpl.span doc i = ok (range i))
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
-    (hasString : ∀ (i : Usize) (query : Slice U8), jsonImpl.has_string doc source i query = ok true →
-      ∃ ss, value i = .texts ss ∧ query.val ∈ ss)
+    (hasString : ∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+      jsonImpl.has_string doc source i query = ok true → query.val ∈ ss)
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
       jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
@@ -518,18 +521,18 @@ theorem validate_claims_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
       simp only [AudienceValue, Option.some.injEq] at av
       subst av
       refine ⟨?_, fun s m => ?_⟩
-      · rcases named with same | ⟨ss, wrong, _⟩
+      · rcases named with same | ⟨notText, _⟩
         · simp only [Value.text.injEq] at same; simp [same]
-        · simp at wrong
+        · exact absurd rfl (notText t)
       · rw [List.mem_singleton.mp m]
         exact onText t rfl
     | texts ss =>
       simp only [AudienceValue, Option.some.injEq] at av
       subst av
       refine ⟨?_, fun s m => onTexts ss rfl s m⟩
-      rcases named with wrong | ⟨ss', same, inside⟩
+      rcases named with wrong | ⟨_, inside⟩
       · simp at wrong
-      · simp only [Value.texts.injEq] at same; rw [same]; exact inside
+      · exact inside ss rfl
     | number _ => simp [AudienceValue] at av
     | bool _ => simp [AudienceValue] at av
     | other => simp [AudienceValue] at av
@@ -632,8 +635,8 @@ theorem validate_claims_leeway_rfc {J : Type} (jsonImpl : json.JsonObject J) (do
     (span : ∀ i, jsonImpl.span doc i = ok (range i))
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
-    (hasString : ∀ (i : Usize) (query : Slice U8), jsonImpl.has_string doc source i query = ok true →
-      ∃ ss, value i = .texts ss ∧ query.val ∈ ss)
+    (hasString : ∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+      jsonImpl.has_string doc source i query = ok true → query.val ∈ ss)
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
       jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))

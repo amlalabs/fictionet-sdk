@@ -23,3 +23,9 @@ package protoMptcp where
 @[default_target] lean_lib MptcpOptionRead
 
 @[default_target] lean_lib MptcpOptionRfc
+
+@[default_target] lean_lib MptcpOptionEmit
+
+@[default_target] lean_lib MptcpOptionWrite
+
+@[default_target] lean_lib MptcpOptionEncode

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Wake
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreWake_wake
 @[expose] public section
