@@ -143,6 +143,10 @@ impl Internet {
         if from.len() != to.len() {
             return 0;
         }
+        // No bytes leave the state as it is: nothing to copy, sum or fold.
+        if from.is_empty() {
+            return 0;
+        }
         let mut at = 0usize;
         if self.odd.is_some() {
             if let Some(&byte) = from.get(0) {
@@ -167,36 +171,93 @@ impl Internet {
 
 /// Copies `from` into `to`, as long, and answers the sum of the
 /// little-endian 16-bit words of `from`, an odd last byte left out, as a
-/// number that folds as that sum does (`total_le`): 64 bytes at a time,
+/// number that folds as that sum does (`total_le`): 128 bytes at a time,
 /// each block copied and then summed while it is in cache in one chain of
-/// adds with carry (`add_words`), then the rest as `sum_rest` sums it.
+/// adds with carry (`add_words`), then 64 bytes the same way when they are
+/// there, then the rest as `copy_rest` copies and sums it. A block of 128
+/// takes the loop's own steps once for 16 words.
 #[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
 #[inline]
 fn copy_total_le(from: &[u8], to: &mut [u8]) -> u64 {
-    let mut blocks = from.chunks_exact(64);
+    let mut blocks = from.chunks_exact(128);
     let mut total = 0u64;
     let mut at = 0usize;
     while let Some(block) = blocks.next() {
-        if let Ok(bytes) = <[u8; 64]>::try_from(block) {
-            to[at..at + 64].copy_from_slice(&bytes);
+        if let Ok(bytes) = <[u8; 128]>::try_from(block) {
+            to[at..at + 128].copy_from_slice(&bytes);
         }
-        total = add_words(total, block, 8);
+        total = add_words(total, block, 16);
+        at += 128;
+    }
+    if let Some(span) = span_at(from, at, 64) {
+        to[at..at + 64].copy_from_slice(span);
+        total = add_words(total, span, 8);
         at += 64;
     }
-    // The rest is copied in a borrow of its own, which ends before the
-    // join.
-    if at < from.len() {
-        to[at..].copy_from_slice(&from[at..]);
+    copy_rest(from, to, total, at)
+}
+
+/// Copies the bytes of `from` from `at`, fewer than 64 of them, into `to`,
+/// as long as `from`, and adds them to `sum` as `sum_rest` does: 32, 16
+/// and 8 bytes, each one fixed copy and one chain of adds with carry, then
+/// the last 4 and 2 bytes, and an odd last byte copied and left out of the
+/// sum. Each copy is a few moves, with no call to copy a length known only
+/// at run time.
+#[inline]
+fn copy_rest(from: &[u8], to: &mut [u8], sum: u64, at: usize) -> u64 {
+    let mut sum = sum;
+    let mut at = at;
+    if at + 8 <= from.len() {
+        if let Some(span) = span_at(from, at, 32) {
+            to[at..at + 32].copy_from_slice(span);
+            sum = add_words(sum, span, 4);
+            at += 32;
+        }
+        if let Some(span) = span_at(from, at, 16) {
+            to[at..at + 16].copy_from_slice(span);
+            sum = add_words(sum, span, 2);
+            at += 16;
+        }
+        if let Some(span) = span_at(from, at, 8) {
+            to[at..at + 8].copy_from_slice(span);
+            sum = add_words(sum, span, 1);
+            at += 8;
+        }
     }
-    sum_rest(&from[at..], total, 0)
+    copy_tail(from, to, sum, at)
+}
+
+/// Copies the bytes of `from` from `at`, fewer than 8 of them, into `to`,
+/// as long as `from`, and adds them to `sum` as `sum_tail` does: the last 4
+/// and 2 bytes, and an odd last byte copied and left out of the sum.
+#[inline]
+fn copy_tail(from: &[u8], to: &mut [u8], sum: u64, at: usize) -> u64 {
+    let mut tail = 0u64;
+    let mut at = at;
+    if let Some(quad) = span_at(from, at, 4) {
+        to[at..at + 4].copy_from_slice(quad);
+        tail = le_quad(quad);
+        at += 4;
+    }
+    if let Some(pair) = span_at(from, at, 2) {
+        to[at..at + 2].copy_from_slice(pair);
+        tail += le_pair(pair);
+        at += 2;
+    }
+    if let Some(&byte) = from.get(at) {
+        to[at] = byte;
+    }
+    add_wide(sum, tail)
 }
 
 /// Below this many bytes `run` and `internet` take `sum_short`, chains
 /// of adds with carry as Linux has them, instead of the vector loop, whose
 /// main step is 128 bytes on x86-64-v3 and 64 on aarch64. `sum_short`
-/// covers every length below 72. On the M4 the chain beat the vector loop
-/// at 64 bytes (1.48 against 3.31 ns), so aarch64 takes it below 72 too.
-const SHORT_BYTES: usize = 72;
+/// covers every length below 128. On the M4 the chain beat the vector loop
+/// at 64 bytes (1.48 against 3.31 ns). On x86-64 (Zen) it took 96 bytes
+/// in 58 instructions against the vector loop's 128, and 127 bytes in 15
+/// cycles against 23: a TCP segment with a short payload is one chain.
+const SHORT_BYTES: usize = 128;
 
 /// The sum of the little-endian 16-bit words of `bytes`, an odd last byte
 /// left out, as a number that folds as that sum does, by the way `how`
@@ -217,12 +278,17 @@ fn total_le(bytes: &[u8], how: Run) -> u64 {
 /// (`csum_partial`): 64 bytes in one chain when they are there, or else
 /// 40, and exactly 40, an IPv6 header, done there; then `sum_rest`. One
 /// chain of eight words beat DPDK's vector step at 64 bytes, where 40, 16
-/// and 8 did not. Every length below 72 is covered: after 64 bytes fewer
-/// than 8 are left, after 40 fewer than 32.
+/// and 8 did not. Every length below 128 is covered: after 64 bytes fewer
+/// than 64 are left, after 40 fewer than 24.
 #[inline]
 fn sum_short(bytes: &[u8]) -> u64 {
     if let Some(span) = span_at(bytes, 0, 64) {
-        return sum_rest(bytes, add_words(0, span, 8), 64);
+        let sum = add_words(0, span, 8);
+        // Fewer than 8 bytes after the chain: only the last 4 and 2.
+        if bytes.len() < 72 {
+            return sum_tail(bytes, sum, 64);
+        }
+        return sum_rest(bytes, sum, 64);
     }
     match span_at(bytes, 0, 40) {
         Some(span) => {
@@ -256,6 +322,14 @@ fn sum_rest(bytes: &[u8], sum: u64, at: usize) -> u64 {
         sum = add_words(sum, span, 1);
         at += 8;
     }
+    sum_tail(bytes, sum, at)
+}
+
+/// `sum` and the bytes of a short run from `at`, fewer than 8 of them: the
+/// last 4 and 2 bytes.
+#[inline]
+fn sum_tail(bytes: &[u8], sum: u64, at: usize) -> u64 {
+    let mut sum = sum;
     if let Some(quad) = span_at(bytes, at, 4) {
         let mut tail = le_quad(quad);
         if let Some(pair) = span_at(bytes, at + 4, 2) {

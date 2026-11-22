@@ -156,6 +156,7 @@ fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
 fn queued_datagrams_are_written_with_their_checksum() {
     let mut u = layer();
     u.source4 = ME;
+    u.size4_max = 1480;
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
     assert!(u.rows[0].tx.push(Address::V4([0; 4]), you, 4000, b"answer"));
     let h = u.prepare(0).expect("a datagram to send");
@@ -191,6 +192,129 @@ fn a_queue_wraps_and_refuses_when_full() {
         assert!(q.push(a, b, 1, &[]));
     }
     assert!(!q.push(a, b, 1, &[]), "four entries");
+}
+
+/// A change to IP's facts about a datagram.
+type Edit = fn(&mut Datagram<()>);
+
+/// What IP hands up with a datagram whose facts `edit` changes.
+fn packet_with(
+    source: Address,
+    destination: Address,
+    payload: &[u8],
+    edit: impl FnOnce(&mut Datagram<()>),
+) -> (Vec<u8>, FromIp) {
+    let (p, below) = packet(source, destination, payload);
+    let Up::Upward(Upward::Transport { protocol, mut d }) = below else {
+        unreachable!()
+    };
+    edit(&mut d);
+    (p, Up::Upward(Upward::Transport { protocol, d }))
+}
+
+#[test]
+fn a_datagram_from_an_invalid_source_is_dropped() {
+    let me = Address::v4(ME);
+    for (source, edit) in [
+        (0xe000_0001, (|_: &mut Datagram<()>| {}) as Edit),
+        (u32::MAX, |_| {}),
+        (0x7f00_0001, |_| {}),
+        (YOU, |d| d.source_directed_broadcast = true),
+    ] {
+        let mut u = layer();
+        let from = Address::v4(source);
+        for port in [53, 54] {
+            let o = udp(from, me, 4000, port, b"x", Checksum::Computed);
+            let (p, below) = packet_with(from, me, &o, edit);
+            assert!(
+                matches!(u.arrive(0, &below, &p), Arrival::Done),
+                "RFC 1122 4.1.3.6: {source:#x} to port {port}"
+            );
+        }
+        assert_eq!(u.rows[0].rx.len, 0, "RFC 1122 4.1.3.6: {source:#x}");
+    }
+    let mut u = layer();
+    let lo = Address::v4(0x7f00_0001);
+    let o = udp(lo, lo, 4000, 53, b"x", Checksum::Computed);
+    let (p, below) = packet_with(lo, lo, &o, |d| d.from_outside = false);
+    u.arrive(0, &below, &p);
+    assert_eq!(u.rows[0].rx.len, 1, "loopback from inside the host");
+    let (one, two) = (Address::v6(1), Address::v6(2));
+    let mut u = layer();
+    let o = udp(one, two, 4000, 53, b"x", Checksum::Computed);
+    let (p, below) = packet(one, two, &o);
+    u.arrive(0, &below, &p);
+    assert_eq!(u.rows[0].rx.len, 0, "RFC 4291 2.5.3: ::1 from outside");
+}
+
+#[test]
+fn no_port_unreachable_where_rfc_1122_3_2_2_forbids_an_icmp_error() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let cases: [(Address, Address, Edit); 7] = [
+        (you, Address::v4(u32::MAX), |_| {}),
+        (you, Address::v4(0xe000_00fb), |_| {}),
+        (Address::v4(0), me, |_| {}),
+        (Address::v4(0xf000_0001), me, |_| {}),
+        (you, me, |d| d.directed_broadcast = true),
+        (you, me, |d| d.link = LinkCast::Broadcast),
+        (Address::v6(2), Address::v6(0xff02 << 112 | 1), |_| {}),
+    ];
+    for (from, to, edit) in cases {
+        let mut u = layer();
+        let o = udp(from, to, 4000, 54, b"x", Checksum::Computed);
+        let (p, below) = packet_with(from, to, &o, edit);
+        assert!(
+            matches!(u.arrive(0, &below, &p), Arrival::Done),
+            "{from:?} to {to:?}"
+        );
+    }
+}
+
+#[test]
+fn a_broadcast_goes_to_the_socket_bound_to_its_specific_destination() {
+    let (you, me, all) = (Address::v4(YOU), Address::v4(ME), Address::v4(u32::MAX));
+    let mut u = layer();
+    u.rows[0].address = Some(me);
+    let o = udp(you, all, 4000, 53, b"all", Checksum::Computed);
+    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Own4([10, 0, 0, 1]));
+    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
+    assert_eq!(u.rows[0].rx.front_data(), b"all");
+    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Unknown);
+    u.arrive(0, &below, &p);
+    assert_eq!(
+        u.rows[0].rx.len, 1,
+        "with no specific destination only a socket of every address takes it"
+    );
+}
+
+#[test]
+fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let none = Address::V4([0; 4]);
+    let mut u = layer();
+    u.size4_max = 28 + 8;
+    assert!(u.rows[0].tx.push(none, you, 4000, b"no source yet"));
+    assert!(
+        u.prepare(0).is_none(),
+        "RFC 1122 3.3.4.3: no source address"
+    );
+    assert_eq!(u.rows[0].tx.len, 0);
+    u.source4 = ME;
+    assert!(u.rows[0].tx.push(you, you, 4000, b"not ours"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(none, Address::v6(2), 4000, b"two families")
+    );
+    assert!(u.rows[0].tx.push(none, you, 4000, &[0; 29]));
+    assert!(u.rows[0].tx.push(me, you, 4000, &[7; 28]));
+    let h = u.prepare(0).expect("the last one fits");
+    assert_eq!(h.len, 36);
+    assert_eq!(u.rows[0].tx.len, 1);
+    let mut out = vec![0u8; h.len];
+    u.emit(0, &mut out);
+    assert_eq!(out, udp(me, you, 53, 4000, &[7; 28], Checksum::Computed));
+    assert!(u.prepare(0).is_none());
 }
 
 /// An ICMP error of `kind` and `code` from you to me, quoting the
