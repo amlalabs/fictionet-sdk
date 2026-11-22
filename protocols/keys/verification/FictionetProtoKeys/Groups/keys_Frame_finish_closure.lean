@@ -26,9 +26,9 @@ public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoKeys.Groups.keys_Frame_Insts_Fictionet_coreSourceResultPairKindUsizeError_next
 public import FictionetProtoKeys.Groups.keys_Kind_tag
-public import FictionetProtoKeys.Groups.keys_Frame_advance_byte_closure
+public import FictionetProtoKeys.Groups.keys_oid_step
 public import FictionetProtoKeys.Groups.keys_Get_event_closure
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_closure
+public import FictionetProtoKeys.Groups.keys_point_length
 public import FictionetProtoKeys.Groups.keys_Frame_finish_closure_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
