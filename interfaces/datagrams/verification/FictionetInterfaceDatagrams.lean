@@ -14,6 +14,8 @@ public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
 public import FictionetInterfaceDatagrams.Groups.Datagram_options
 public import FictionetInterfaceDatagrams.Groups.Datagram_invoking
 public import FictionetInterfaceDatagrams.Groups.Datagram_to_host_at
+public import FictionetInterfaceDatagrams.Groups.DatagramTuple_ends_in
+public import FictionetInterfaceDatagrams.Groups.DatagramTuple_bytes_in
 public import FictionetInterfaceDatagrams.Groups.IpDelivery
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IpSend

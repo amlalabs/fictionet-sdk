@@ -4,14 +4,31 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_codec::checksum::internet;
+use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Hop, PortRefusal, Version};
+use fictionet_interface_datagrams::{IpSend, PortUnreachable, Up, Upward};
+use fictionet_interface_packets::{IpInput, LinkCast};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config, Ip, header_ok4};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+
+fn send(from: u32, to: u32) -> IpSend<(), ()> {
+    IpSend {
+        source: Address::v4(from),
+        destination: Address::v4(to),
+        protocol: 6,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
+        options: (),
+        payload: (),
+        receiver_limit: None,
+        initializing: false,
+    }
+}
 
 fn ip() -> Ip {
     let mut c = Config::new(1500);
@@ -28,13 +45,13 @@ fn ip() -> Ip {
     Ip::new(c)
 }
 
-const V4: Frame = Frame {
-    version: Version::V4,
-    cast: Cast::Unicast,
+const V4: IpInput<()> = IpInput::Ipv4 {
+    bytes: (),
+    link: LinkCast::Unicast,
 };
-const V6: Frame = Frame {
-    version: Version::V6,
-    cast: Cast::Unicast,
+const V6: IpInput<()> = IpInput::Ipv6 {
+    bytes: (),
+    multicast: false,
 };
 
 fn v4(protocol: u8, source: u32, destination: u32, payload: &[u8]) -> Vec<u8> {
@@ -69,17 +86,15 @@ fn a_datagram_to_us_goes_up_with_its_addresses() {
     let p = v4(17, YOU, ME, &[1; 12]);
     match l.arrive(0, &V4, &p) {
         Arrival::Up(r) => {
-            assert_eq!((r.start, r.end), (20, 32));
-            assert_eq!(
-                r.said,
-                Datagram {
-                    addresses: Addresses::V4 {
-                        source: YOU,
-                        destination: ME
-                    },
-                    protocol: 17
-                }
-            );
+            assert_eq!((r.start, r.end), (0, 32));
+            let Up::Upward(Upward::Transport { protocol, d }) = r.said else {
+                panic!("a datagram for a transport");
+            };
+            assert_eq!(protocol, 17);
+            assert_eq!((d.start, d.end), (20, 32));
+            let (src, dst) = d.ends_in(&p);
+            assert_eq!((src, dst), (Address::v4(YOU), Address::v4(ME)));
+            assert!(d.reply_allowed);
         }
         _ => panic!("up"),
     }
@@ -113,7 +128,7 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
         group_source,
         fragment,
     ] {
-        assert_eq!(l.arrive(0, &V4, &p), Arrival::Done);
+        assert!(matches!(l.arrive(0, &V4, &p), Arrival::Done));
     }
     assert!(header_ok4(&good).is_some());
 }
@@ -135,9 +150,12 @@ fn an_echo_is_answered_with_its_data() {
     let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1, b'h', b'i'];
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    assert_eq!(l.arrive(0, &V4, &v4(1, YOU, ME, &echo)), Arrival::Done);
+    assert!(matches!(
+        l.arrive(0, &V4, &v4(1, YOU, ME, &echo)),
+        Arrival::Done
+    ));
     let h = l.prepare(0).expect("a reply is owed");
-    assert_eq!(h.requested, Hop::V4(YOU));
+    assert_eq!(h.requested.next_hop, Address::v4(YOU));
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
     let reply = header_ok4(&out).expect("a well-formed reply");
@@ -163,7 +181,12 @@ fn an_echo_is_answered_with_its_data() {
 fn a_refusal_is_answered_with_destination_unreachable() {
     let mut l = ip();
     let p = v4(17, YOU, ME, &[0, 1, 0, 2, 0, 12, 0, 0, 9, 9, 9, 9]);
-    l.refused(0, &V4, &p, PairRefusal::Refused(PortRefusal::Unreachable));
+    l.refused(
+        0,
+        &V4,
+        &p,
+        PairRefusal::Refused(PortUnreachable { datagram: () }),
+    );
     let h = l.prepare(0).expect("an error is owed");
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
@@ -175,9 +198,9 @@ fn a_refusal_is_answered_with_destination_unreachable() {
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
     assert_eq!((out[20], out[21]), (3, 2));
-    let b = Frame {
-        version: Version::V4,
-        cast: Cast::Broadcast,
+    let b = IpInput::Ipv4 {
+        bytes: (),
+        link: LinkCast::Broadcast,
     };
     l.refused(0, &b, &v4(17, YOU, u32::MAX, &[0; 8]), PairRefusal::Neither);
     assert!(
@@ -189,15 +212,9 @@ fn a_refusal_is_answered_with_destination_unreachable() {
 #[test]
 fn headers_are_written_for_the_transports() {
     let mut l = ip();
-    let d = Datagram {
-        addresses: Addresses::V4 {
-            source: ME,
-            destination: YOU,
-        },
-        protocol: 6,
-    };
+    let d = send(ME, YOU);
     let h = l.header(&d).unwrap();
-    assert_eq!((h.len, h.requested), (20, Hop::V4(YOU)));
+    assert_eq!((h.len, h.requested.next_hop), (20, Address::v4(YOU)));
     let mut out = vec![0u8; 40];
     l.wrap(0, &d, &mut out);
     let w = header_ok4(&out).unwrap();
@@ -205,17 +222,14 @@ fn headers_are_written_for_the_transports() {
         (w.total, w.protocol, w.source, w.destination),
         (40, 6, ME, YOU)
     );
-    let far = Datagram {
-        addresses: Addresses::V4 {
-            source: ME,
-            destination: 0x0808_0808,
-        },
-        protocol: 6,
-    };
+    let far = send(ME, 0x0808_0808);
     assert!(l.header(&far).is_none(), "no route without a gateway");
     l.config.gateway4 = 0x0a00_00fe;
     l.configured();
-    assert_eq!(l.header(&far).unwrap().requested, Hop::V4(0x0a00_00fe));
+    assert_eq!(
+        l.header(&far).unwrap().requested.next_hop,
+        Address::v4(0x0a00_00fe)
+    );
 }
 
 #[test]
@@ -225,29 +239,29 @@ fn ipv6_walks_its_extension_headers() {
     hbh.extend_from_slice(&[0; 8]);
     let p = v6(0, YOU6, ME6, &hbh);
     match l.arrive(0, &V6, &p) {
-        Arrival::Up(r) => assert_eq!((r.start, r.said.protocol), (48, 17)),
+        Arrival::Up(r) => {
+            let Up::Upward(Upward::Transport { protocol, d }) = r.said else {
+                panic!("a datagram");
+            };
+            assert_eq!((d.start, protocol), (48, 17));
+        }
         _ => panic!("up past the hop-by-hop header"),
     }
     let mut skip_no = vec![17, 0, 0x80, 4, 0, 0, 0, 0];
     skip_no.extend_from_slice(&[0; 8]);
-    assert_eq!(
-        l.arrive(0, &V6, &v6(0, YOU6, ME6, &skip_no)),
-        Arrival::Done,
+    assert!(
+        matches!(l.arrive(0, &V6, &v6(0, YOU6, ME6, &skip_no)), Arrival::Done),
         "an option not to skip"
     );
     let mut routing = vec![17, 0, 0, 1, 0, 0, 0, 0];
     routing.extend_from_slice(&[0; 8]);
-    assert_eq!(
-        l.arrive(0, &V6, &v6(43, YOU6, ME6, &routing)),
-        Arrival::Done,
+    assert!(
+        matches!(
+            l.arrive(0, &V6, &v6(43, YOU6, ME6, &routing)),
+            Arrival::Done
+        ),
         "segments left"
     );
-    assert_eq!(
-        l.arrive(
-            0,
-            &V6,
-            &v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8])
-        ),
-        Arrival::Done
-    );
+    let elsewhere = v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8]);
+    assert!(matches!(l.arrive(0, &V6, &elsewhere), Arrival::Done));
 }

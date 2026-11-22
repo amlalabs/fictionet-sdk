@@ -18,7 +18,6 @@
 //!   segment of text, whichever comes first.
 //! - The keep-alive and user timeout are kept but not yet used.
 
-use fictionet_layer_boundary::Addresses;
 use fictionet_layer_tcp::{CallError, Conn, Ends, Nagle, State as Row};
 use fictionet_proto_tcp::segment::Network;
 
@@ -177,14 +176,6 @@ impl core::fmt::Debug for Socket<'_> {
             .field("snd_nxt", &self.conn.send.next)
             .field("rcv_nxt", &self.conn.recv.next)
             .finish_non_exhaustive()
-    }
-}
-
-/// An address of the wire module as the layers read it.
-const fn bits(address: IpAddress) -> Option<u32> {
-    match address {
-        IpAddress::Ipv4(a) => Some(a.to_bits()),
-        IpAddress::Ipv6(_) => None,
     }
 }
 
@@ -529,20 +520,5 @@ impl<'a> Socket<'a> {
         let b = second.len().min(data.len() - a);
         data[a..a + b].copy_from_slice(&second[..b]);
         a + b
-    }
-
-    /// The addresses of the connection as IP takes them.
-    #[must_use]
-    pub const fn addresses(&self) -> Addresses {
-        fictionet_layer_tcp::addresses_of(&self.conn.ends.network)
-    }
-
-    /// Whether this socket's IPv4 address is `address`.
-    #[must_use]
-    pub const fn local_is(&self, address: IpAddress) -> bool {
-        match (bits(address), self.conn.ends.network) {
-            (Some(a), Network::V4 { source, .. }) => a == source,
-            _ => false,
-        }
     }
 }
