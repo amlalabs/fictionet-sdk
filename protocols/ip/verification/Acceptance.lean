@@ -6,6 +6,7 @@ import Ipv4Encode
 import Ipv4Write
 import Ipv4Rejoin
 import Ipv6Walk
+import Ipv6Upper
 import Ipv6Write
 import IcmpChecksum
 import IcmpWrite
@@ -171,6 +172,29 @@ def v6Example : Slice U8 :=
       List.range_succ]
     decide)
   (pin := 17331768959908751905)
+
+#rfc_acceptance Ipv6Upper.ipv6_upper
+  (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
+  (mutant ipv6.upper := fun _ _ _ => ok none)
+  (refutes := fun claim => by
+    have h := claim v6Example 58#u8 40#usize 50 (by simp [v6Example, Slice.length])
+    rw [WP.spec_ok] at h
+    revert h
+    simp [FictionetSpec.Ip.Host.quotedUpper])
+  (pin := 7702948510176596391)
+
+#rfc_acceptance Ipv6Upper.ipv6_quoted_protocol
+  (witness := ⟨v6Example, by simp [v6Example, Slice.length], by decide, 58#u8, by decide⟩)
+  (mutant ipv6.upper := fun _ _ _ => ok none)
+  (refutes := fun claim => by
+    have h := claim v6Example (by simp [v6Example, Slice.length]) (by decide) 58#u8 (by decide)
+    rw [WP.spec_ok] at h
+    have hq : FictionetSpec.Ip.Host.quotedProtocol6
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) v6Example.val) = some (58, 40) := by
+      decide
+    rw [hq] at h
+    cases h)
+  (pin := 17708814769450956738)
 
 #rfc_acceptance Ipv4Rejoin.ipv4_quoted
   (witness := ⟨v4Example, trivial⟩)
