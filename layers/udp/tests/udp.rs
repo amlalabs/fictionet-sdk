@@ -2,9 +2,10 @@
 //! to their port, refused for none, and queued datagrams written.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, PortRefusal};
-use fictionet_layer_udp::{Meta, Queue, Socket, Udp};
+use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_layer_udp::{FromIp, Meta, Queue, Socket, Udp};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
@@ -25,40 +26,33 @@ fn layer() -> Udp<Vec<Meta>, Vec<u8>, Vec<Row>> {
     Udp::new(vec![row(53), row(0)])
 }
 
-fn from_you() -> Datagram {
-    Datagram {
-        addresses: Addresses::V4 {
-            source: YOU,
-            destination: ME,
+fn udp_addresses(source: Address, destination: Address) -> datagram::Addresses {
+    match (source, destination) {
+        (Address::V4(source), Address::V4(destination)) => datagram::Addresses::V4 {
+            source,
+            destination,
         },
-        protocol: 17,
+        (Address::V6(source), Address::V6(destination)) => datagram::Addresses::V6 {
+            source,
+            destination,
+        },
+        _ => panic!("one family"),
     }
 }
 
-fn udp_addresses(a: &Addresses) -> datagram::Addresses {
-    match *a {
-        Addresses::V4 {
-            source,
-            destination,
-        } => datagram::Addresses::V4 {
-            source: source.to_be_bytes(),
-            destination: destination.to_be_bytes(),
-        },
-        Addresses::V6 {
-            source,
-            destination,
-        } => datagram::Addresses::V6 {
-            source: source.to_be_bytes(),
-            destination: destination.to_be_bytes(),
-        },
-    }
-}
-
-fn datagram(a: &Addresses, from: u16, to: u16, data: &[u8], checksum: Checksum) -> Vec<u8> {
+/// A UDP datagram's octets.
+fn udp(
+    source: Address,
+    destination: Address,
+    from: u16,
+    to: u16,
+    data: &[u8],
+    checksum: Checksum,
+) -> Vec<u8> {
     let mut o = vec![0u8; 8 + data.len()];
     o[8..].copy_from_slice(data);
     assert!(datagram::write(
-        &udp_addresses(a),
+        &udp_addresses(source, destination),
         from,
         to,
         checksum,
@@ -67,48 +61,90 @@ fn datagram(a: &Addresses, from: u16, to: u16, data: &[u8], checksum: Checksum) 
     o
 }
 
+/// An IP packet carrying `payload` (its header fields only as UDP reads
+/// them: the addresses), and what IP hands up with it.
+fn packet(source: Address, destination: Address, payload: &[u8]) -> (Vec<u8>, FromIp) {
+    let mut p = match (source, destination) {
+        (Address::V4(s), Address::V4(d)) => {
+            let mut p = vec![0u8; 20];
+            p[0] = 0x45;
+            p[12..16].copy_from_slice(&s);
+            p[16..20].copy_from_slice(&d);
+            p
+        }
+        (Address::V6(s), Address::V6(d)) => {
+            let mut p = vec![0u8; 40];
+            p[0] = 0x60;
+            p[8..24].copy_from_slice(&s);
+            p[24..40].copy_from_slice(&d);
+            p
+        }
+        _ => panic!("one family"),
+    };
+    let start = p.len() as u32;
+    p.extend_from_slice(payload);
+    let d = Datagram {
+        packet: (),
+        start,
+        end: p.len() as u32,
+        specific: Specific::Destination,
+        link: LinkCast::Unicast,
+        reply_allowed: true,
+        directed_broadcast: false,
+        source_directed_broadcast: false,
+        from_outside: true,
+        source_anycast: false,
+    };
+    (p, Up::Upward(Upward::Transport { protocol: 17, d }))
+}
+
 #[test]
 fn a_datagram_is_queued_for_its_port() {
     let mut u = layer();
-    let d = from_you();
-    let o = datagram(&d.addresses, 4000, 53, b"query", Checksum::Computed);
-    assert_eq!(u.arrive(0, &d, &o), Arrival::Done);
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let (p, below) = packet(
+        you,
+        me,
+        &udp(you, me, 4000, 53, b"query", Checksum::Computed),
+    );
+    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
     let s = &u.rows[0];
-    assert_eq!(s.rx.front().unwrap().port, 4000);
+    let m = s.rx.front().unwrap();
+    assert_eq!((m.port, m.remote, m.local), (4000, you, me));
     assert_eq!(s.rx.front_data(), b"query");
 }
 
 #[test]
 fn a_datagram_for_no_port_is_refused() {
     let mut u = layer();
-    let d = from_you();
-    let o = datagram(&d.addresses, 4000, 54, b"x", Checksum::Computed);
-    assert_eq!(
-        u.arrive(0, &d, &o),
-        Arrival::Refused(PortRefusal::Unreachable)
-    );
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let (p, below) = packet(you, me, &udp(you, me, 4000, 54, b"x", Checksum::Computed));
+    assert!(matches!(u.arrive(0, &below, &p), Arrival::Refused(_)));
 }
 
 #[test]
 fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
     let mut u = layer();
-    let d = from_you();
-    let mut o = datagram(&d.addresses, 4000, 53, b"query", Checksum::Computed);
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let mut o = udp(you, me, 4000, 53, b"query", Checksum::Computed);
     o[9] ^= 1;
-    assert_eq!(u.arrive(0, &d, &o), Arrival::Done);
+    let (p, below) = packet(you, me, &o);
+    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
     assert_eq!(u.rows[0].rx.len, 0);
-    let none = datagram(&d.addresses, 4000, 53, b"query", Checksum::Omitted);
-    u.arrive(0, &d, &none);
+    let (p, below) = packet(
+        you,
+        me,
+        &udp(you, me, 4000, 53, b"query", Checksum::Omitted),
+    );
+    u.arrive(0, &below, &p);
     assert_eq!(u.rows[0].rx.len, 1);
-    let d6 = Datagram {
-        addresses: Addresses::V6 {
-            source: 2,
-            destination: 1,
-        },
-        protocol: 17,
-    };
-    let none6 = datagram(&d6.addresses, 4000, 53, b"query", Checksum::Omitted);
-    u.arrive(0, &d6, &none6);
+    let (you6, me6) = (Address::v6(2), Address::v6(1));
+    let (p, below) = packet(
+        you6,
+        me6,
+        &udp(you6, me6, 4000, 53, b"query", Checksum::Omitted),
+    );
+    u.arrive(0, &below, &p);
     assert_eq!(
         u.rows[0].rx.len, 1,
         "RFC 8200 8.1: a zero checksum on IPv6 is dropped"
@@ -120,162 +156,162 @@ fn queued_datagrams_are_written_with_their_checksum() {
     let mut u = layer();
     u.source4 = ME;
     u.size4_max = 1480;
-    let to = Addresses::V4 {
-        source: 0,
-        destination: YOU,
-    };
-    assert!(u.rows[0].tx.push(to, 4000, b"answer"));
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    assert!(u.rows[0].tx.push(Address::V4([0; 4]), you, 4000, b"answer"));
     let h = u.prepare(0).expect("a datagram to send");
     assert_eq!(h.len, 14);
     assert_eq!(
-        h.requested.addresses,
-        Addresses::V4 {
-            source: ME,
-            destination: YOU
-        }
+        (
+            h.requested.source,
+            h.requested.destination,
+            h.requested.protocol
+        ),
+        (me, you, 17)
     );
     let mut out = vec![0u8; h.len];
     u.emit(0, &mut out);
-    let sent = Addresses::V4 {
-        source: ME,
-        destination: YOU,
-    };
-    assert_eq!(
-        out,
-        datagram(&sent, 53, 4000, b"answer", Checksum::Computed)
-    );
-    assert!(datagram::verify(&udp_addresses(&sent), &out));
+    assert_eq!(out, udp(me, you, 53, 4000, b"answer", Checksum::Computed));
+    assert!(datagram::verify(&udp_addresses(me, you), &out));
     assert!(u.prepare(0).is_none());
 }
 
 #[test]
 fn a_queue_wraps_and_refuses_when_full() {
     let mut q: Queue<Vec<Meta>, Vec<u8>> = Queue::new(vec![Meta::EMPTY; 4], vec![0; 16]);
-    let a = Addresses::V4 {
-        source: 1,
-        destination: 2,
-    };
-    assert!(q.push(a, 1, &[1; 10]));
-    assert!(!q.push(a, 1, &[2; 10]), "no room for a second run of ten");
+    let (a, b) = (Address::v4(1), Address::v4(2));
+    assert!(q.push(a, b, 1, &[1; 10]));
+    assert!(
+        !q.push(a, b, 1, &[2; 10]),
+        "no room for a second run of ten"
+    );
     q.pop();
-    assert!(q.push(a, 1, &[3; 10]));
+    assert!(q.push(a, b, 1, &[3; 10]));
     assert_eq!(q.front_data(), &[3; 10]);
     for _ in 0..3 {
-        assert!(q.push(a, 1, &[]));
+        assert!(q.push(a, b, 1, &[]));
     }
-    assert!(!q.push(a, 1, &[]), "four entries");
+    assert!(!q.push(a, b, 1, &[]), "four entries");
 }
 
-fn v4(source: u32, destination: u32) -> Datagram {
-    Datagram {
-        addresses: Addresses::V4 {
-            source,
-            destination,
-        },
-        protocol: 17,
-    }
+/// A change to IP's facts about a datagram.
+type Edit = fn(&mut Datagram<()>);
+
+/// What IP hands up with a datagram whose facts `edit` changes.
+fn packet_with(
+    source: Address,
+    destination: Address,
+    payload: &[u8],
+    edit: impl FnOnce(&mut Datagram<()>),
+) -> (Vec<u8>, FromIp) {
+    let (p, below) = packet(source, destination, payload);
+    let Up::Upward(Upward::Transport { protocol, mut d }) = below else {
+        unreachable!()
+    };
+    edit(&mut d);
+    (p, Up::Upward(Upward::Transport { protocol, d }))
 }
 
 #[test]
-fn a_datagram_from_a_group_or_loopback_source_is_dropped() {
-    for source in [0xe000_0001, u32::MAX, 0x7f00_0001] {
+fn a_datagram_from_an_invalid_source_is_dropped() {
+    let me = Address::v4(ME);
+    for (source, edit) in [
+        (0xe000_0001, (|_: &mut Datagram<()>| {}) as Edit),
+        (u32::MAX, |_| {}),
+        (0x7f00_0001, |_| {}),
+        (YOU, |d| d.source_directed_broadcast = true),
+    ] {
         let mut u = layer();
-        let d = v4(source, ME);
-        let to_socket = datagram(&d.addresses, 4000, 53, b"x", Checksum::Computed);
-        assert_eq!(u.arrive(0, &d, &to_socket), Arrival::Done);
+        let from = Address::v4(source);
+        for port in [53, 54] {
+            let o = udp(from, me, 4000, port, b"x", Checksum::Computed);
+            let (p, below) = packet_with(from, me, &o, edit);
+            assert!(
+                matches!(u.arrive(0, &below, &p), Arrival::Done),
+                "RFC 1122 4.1.3.6: {source:#x} to port {port}"
+            );
+        }
         assert_eq!(u.rows[0].rx.len, 0, "RFC 1122 4.1.3.6: {source:#x}");
-        let to_none = datagram(&d.addresses, 4000, 54, b"x", Checksum::Computed);
-        assert_eq!(u.arrive(0, &d, &to_none), Arrival::Done);
     }
     let mut u = layer();
-    let d = Datagram {
-        addresses: Addresses::V6 {
-            source: 1,
-            destination: 2,
-        },
-        protocol: 17,
-    };
-    let o = datagram(&d.addresses, 4000, 53, b"x", Checksum::Computed);
-    assert_eq!(u.arrive(0, &d, &o), Arrival::Done);
+    let lo = Address::v4(0x7f00_0001);
+    let o = udp(lo, lo, 4000, 53, b"x", Checksum::Computed);
+    let (p, below) = packet_with(lo, lo, &o, |d| d.from_outside = false);
+    u.arrive(0, &below, &p);
+    assert_eq!(u.rows[0].rx.len, 1, "loopback from inside the host");
+    let (one, two) = (Address::v6(1), Address::v6(2));
+    let mut u = layer();
+    let o = udp(one, two, 4000, 53, b"x", Checksum::Computed);
+    let (p, below) = packet(one, two, &o);
+    u.arrive(0, &below, &p);
     assert_eq!(u.rows[0].rx.len, 0, "RFC 4291 2.5.3: ::1 from outside");
 }
 
 #[test]
 fn no_port_unreachable_where_rfc_1122_3_2_2_forbids_an_icmp_error() {
-    for (source, destination) in [
-        (YOU, u32::MAX),
-        (YOU, 0xe000_00fb),
-        (0, ME),
-        (0xf000_0001, ME),
-    ] {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let cases: [(Address, Address, Edit); 7] = [
+        (you, Address::v4(u32::MAX), |_| {}),
+        (you, Address::v4(0xe000_00fb), |_| {}),
+        (Address::v4(0), me, |_| {}),
+        (Address::v4(0xf000_0001), me, |_| {}),
+        (you, me, |d| d.directed_broadcast = true),
+        (you, me, |d| d.link = LinkCast::Broadcast),
+        (Address::v6(2), Address::v6(0xff02 << 112 | 1), |_| {}),
+    ];
+    for (from, to, edit) in cases {
         let mut u = layer();
-        let d = v4(source, destination);
-        let o = datagram(&d.addresses, 4000, 54, b"x", Checksum::Computed);
-        assert_eq!(
-            u.arrive(0, &d, &o),
-            Arrival::Done,
-            "{source:#x} to {destination:#x}"
+        let o = udp(from, to, 4000, 54, b"x", Checksum::Computed);
+        let (p, below) = packet_with(from, to, &o, edit);
+        assert!(
+            matches!(u.arrive(0, &below, &p), Arrival::Done),
+            "{from:?} to {to:?}"
         );
     }
-    let mut u = layer();
-    let d = Datagram {
-        addresses: Addresses::V6 {
-            source: 2,
-            destination: 0xff02 << 112 | 1,
-        },
-        protocol: 17,
-    };
-    let o = datagram(&d.addresses, 4000, 54, b"x", Checksum::Computed);
-    assert_eq!(u.arrive(0, &d, &o), Arrival::Done);
 }
 
 #[test]
-fn a_broadcast_goes_to_the_socket_bound_to_the_interface_address() {
+fn a_broadcast_goes_to_the_socket_bound_to_its_specific_destination() {
+    let (you, me, all) = (Address::v4(YOU), Address::v4(ME), Address::v4(u32::MAX));
     let mut u = layer();
-    u.source4 = ME;
-    u.rows[0].address = Some(Addresses::V4 {
-        source: ME,
-        destination: 0,
-    });
-    let d = v4(YOU, u32::MAX);
-    let o = datagram(&d.addresses, 4000, 53, b"all", Checksum::Computed);
-    assert_eq!(u.arrive(0, &d, &o), Arrival::Done);
+    u.rows[0].address = Some(me);
+    let o = udp(you, all, 4000, 53, b"all", Checksum::Computed);
+    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Own4([10, 0, 0, 1]));
+    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
     assert_eq!(u.rows[0].rx.front_data(), b"all");
-    u.source4 = 0;
-    let o = datagram(&d.addresses, 4000, 53, b"none", Checksum::Computed);
-    u.arrive(0, &d, &o);
+    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Unknown);
+    u.arrive(0, &below, &p);
     assert_eq!(
         u.rows[0].rx.len, 1,
-        "with no interface address there is no specific destination"
+        "with no specific destination only a socket of every address takes it"
     );
 }
 
 #[test]
 fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let none = Address::V4([0; 4]);
     let mut u = layer();
     u.size4_max = 28 + 8;
-    let to = |source| Addresses::V4 {
-        source,
-        destination: YOU,
-    };
-    assert!(u.rows[0].tx.push(to(0), 4000, b"no source yet"));
+    assert!(u.rows[0].tx.push(none, you, 4000, b"no source yet"));
     assert!(
         u.prepare(0).is_none(),
         "RFC 1122 3.3.4.3: no source address"
     );
     assert_eq!(u.rows[0].tx.len, 0);
     u.source4 = ME;
-    assert!(u.rows[0].tx.push(to(YOU), 4000, b"not ours"));
-    assert!(u.rows[0].tx.push(to(0), 4000, &[0; 29]));
-    assert!(u.rows[0].tx.push(to(ME), 4000, &[7; 28]));
+    assert!(u.rows[0].tx.push(you, you, 4000, b"not ours"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(none, Address::v6(2), 4000, b"two families")
+    );
+    assert!(u.rows[0].tx.push(none, you, 4000, &[0; 29]));
+    assert!(u.rows[0].tx.push(me, you, 4000, &[7; 28]));
     let h = u.prepare(0).expect("the last one fits");
     assert_eq!(h.len, 36);
     assert_eq!(u.rows[0].tx.len, 1);
     let mut out = vec![0u8; h.len];
     u.emit(0, &mut out);
-    assert_eq!(
-        out,
-        datagram(&to(ME), 53, 4000, &[7; 28], Checksum::Computed)
-    );
+    assert_eq!(out, udp(me, you, 53, 4000, &[7; 28], Checksum::Computed));
     assert!(u.prepare(0).is_none());
 }
