@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_Solicit

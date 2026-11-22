@@ -5,8 +5,8 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Neighbour
-public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_solicited_node
+public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.Link_owe

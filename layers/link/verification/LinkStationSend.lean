@@ -366,16 +366,17 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
 
 end Memory
 
-/-- On the Ethernet medium, `wrap` for a unit to an IPv4 next hop that
-`header` answered for, at the link's own time, writes the Ethernet header in
-front of the unit; the frame, padded with zero octets to 60 as core's join
-pads it, is one `Eth.SendsIpv4` allows for the datagram over every RFC 826
-table holding the live entries of the link's cache: the cache `v` that its
+/-- On the Ethernet medium, `wrap` at any time `now` for a unit to an IPv4
+next hop that `header` answered for writes the Ethernet header in front of
+the unit; `header` asks for at least 60 octets, and the frame, padded with
+zero octets to that least length as core's join pads it, is one
+`Eth.SendsIpv4` allows for the datagram over every RFC 826 table holding
+the cache entries live at the link's own time: the cache `v` that its
 neighbour arena holds, in any memory `mi`. -/
 theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
     (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
-    (rq : fictionet_interface_packets.Frame Unit)
+    (now : U64) (rq : fictionet_interface_packets.Frame Unit)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
@@ -387,11 +388,11 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
     (cache : ∀ n ∈ v.val, n.address.val ≠ 0 → s.now.val < n.until.val →
       ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
         (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈ tbl) :
-    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s s.now rq out =
-        ok (s, out') ∧ hd.len.val = 14 ∧ out'.length = out.length ∧
+    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s now rq out =
+        ok (s, out') ∧ hd.len.val = 14 ∧ hd.least.val = 60 ∧ out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
       Link.Eth.SendsIpv4 st tbl ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
-        (.frame (out'.val.map Link.ofWire ++ List.replicate (60 - out.length) 0)) := by
+        (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0)) := by
   obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
   rw [header_eth mi s rq eth, hop, er] at answered
   cases r with
@@ -400,7 +401,8 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
     simp only [Std.bind_tc_ok, Std.bind_ok, Result.ok.injEq, Option.some.injEq] at answered
     subst answered
     have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
-    simp only [h14] at room ⊢
+    have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
+    simp only [h14, h60] at room ⊢
     obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
     have hx6 : x.val.length = 6 := x.property
     have ha6 : s.address.val.length = 6 := s.address.property
@@ -411,8 +413,8 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
     have hdrop : out'.val.drop 14 = out.val.drop 14 := by
       rw [hw', List.drop_append, List.drop_append, List.drop_append]
       simp [hx6, ha6, hb2]
-    refine ⟨out', ?_, by simp, hlen, hdrop, ?_⟩
-    · rw [wrap_eth mi s s.now rq out a eth hop, er]
+    refine ⟨out', ?_, by simp, by simp, hlen, hdrop, ?_⟩
+    · rw [wrap_eth mi s now rq out a eth hop, er]
       simp only [ether_type, Std.bind_tc_ok, Std.bind_ok, ew]
     · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
       · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by

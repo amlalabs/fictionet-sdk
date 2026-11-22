@@ -30,34 +30,25 @@ impl<M: Memory> Link<M> {
     /// An IPv6 packet `p` from the link: true when it holds a Neighbor
     /// Discovery message, which is taken here (acted on when valid and for
     /// this interface, else silently discarded) and not handed up.
+    #[inline(never)]
     pub fn discovery(&mut self, now: u64, p: &[u8]) -> bool {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
-        self.neighbor_discovery(now, p, &envelope);
-        true
-    }
-
-    /// The Neighbor Discovery message `envelope` locates in `p`: acted on
-    /// when valid and for this interface, else silently discarded. Out of
-    /// line: a frame of IP's only asks whether it holds one.
-    #[cold]
-    #[inline(never)]
-    fn neighbor_discovery(&mut self, now: u64, p: &[u8], envelope: &Envelope) {
         // A test that ended by `now` has its verdict before the message is
         // read (RFC 4862 section 5.4).
         if now >= self.due {
             self.timers(now);
         }
         if !self.nd.listens(envelope.destination) {
-            return;
+            return true;
         }
-        let Some(read) = ndwire::read(p, envelope, self.nd.owned()) else {
-            return;
+        let Some(read) = ndwire::read(p, &envelope, self.nd.owned()) else {
+            return true;
         };
         match read.header {
             ndp::Header::NeighborSolicitation { target } => {
-                self.solicited(now, envelope, target, read.slla);
+                self.solicited(now, &envelope, target, read.slla);
             }
             ndp::Header::NeighborAdvertisement {
                 router,
@@ -68,10 +59,11 @@ impl<M: Memory> Link<M> {
                 self.advertised(now, target, (router, solicited, overrides), read.tlla);
             }
             ndp::Header::RouterAdvertisement { .. } => {
-                self.router_advertised(now, envelope, &read);
+                self.router_advertised(now, &envelope, &read);
             }
             _ => {}
         }
+        true
     }
 
     /// A valid Neighbor Solicitation for `target` (RFC 4861 sections 7.2.3
@@ -406,6 +398,7 @@ impl<M: Memory> Link<M> {
 
     /// A packet goes to the neighbour `address` (RFC 4861 section 7.3.3):
     /// a STALE entry turns DELAY.
+    #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
         if at == self.nd.cache_len() {
