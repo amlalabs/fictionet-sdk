@@ -174,8 +174,12 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-/-- The address at place `j` of the cache. -/
-def addrAt (self : Link) (j : Nat) : Option U32 := (self.neighbours.val[j]?).map (·.address)
+/-- The address kept at place `j` of the cache, resolved or not; none for an
+empty place. -/
+def addrAt (self : Link) (j : Nat) : Option U32 :=
+  (self.neighbours.val[j]?).bind fun n => match n.kept with
+    | .Empty => none
+    | _ => some n.address
 
 theorem place_of_loop_spec (self : Link) (addr : U32) (a : Usize) (ha : a.val ≤ 8)
     (before : ∀ j, j < a.val → addrAt self j ≠ some addr) :
@@ -195,46 +199,77 @@ theorem place_of_loop_spec (self : Link) (addr : U32) (a : Usize) (ha : a.val �
     rw [Link.place_of_loop.eq_1]
     have hlt : a < NEIGHBOURS := by simp only [NEIGHBOURS]; scalar_tac
     simp only [hlt, ↓reduceIte]
-    step*
-    · rename_i h
-      have hA : addrAt self a.val = some addr := by
-        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < self.neighbours.val.length), ← n_post, h]
-      refine ⟨ha, fun _ => hA, before⟩
-    · rename_i h
-      intro j hj
-      by_cases e : j = a.val
-      · subst e
-        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < self.neighbours.val.length), ← n_post, h]
-      · exact before j (by scalar_tac)
-    · scalar_tac
-
-/-- `lookup` finds only a kept neighbour of that address, live at `now`. -/
-theorem lookup_spec (self : Link) (addr : U32) (now : U64) :
-    self.lookup addr now ⦃ r => ∀ dst, r = some dst → addr.val ≠ 0 ∧
-      ∃ n ∈ self.neighbours.val, n.address = addr ∧ now.val < n.until.val ∧ n.link = dst ⦄ := by
-  unfold Link.lookup Link.place_of
-  by_cases h0 : addr = 0#u32
-  · simp [h0]
-  · obtain ⟨k, ek, hk1, hk2, -⟩ := ok_of_spec (place_of_loop_spec self addr 0#usize (by simp) (by simp))
-    simp only [h0, ↓reduceIte, ek, Std.bind_tc_ok, Std.bind_ok]
-    split
-    · simp
-    · rename_i hne
-      have hk : k.val < 8 := by
-        have : k.val ≠ 8 := fun e => hne (by simp only [NEIGHBOURS]; scalar_tac)
-        omega
-      have hn := self.neighbours.property
+    obtain ⟨n, en, n_post⟩ := ok_of_spec (Array.index_usize_spec self.neighbours a (by scalar_tac))
+    have hget : self.neighbours.val[a.val]? = some n := by
+      rw [List.getElem?_eq_getElem (by scalar_tac : a.val < self.neighbours.val.length), n_post]
+    simp only [en, Std.bind_tc_ok, Std.bind_ok]
+    cases hk : n.kept <;> simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_and, Bool.true_and,
+      Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
+    · -- an empty place: go on
+      have hA : addrAt self a.val = none := by simp [addrAt, hget, hk]
+      have nb : ∀ j, j < a.val + 1 → addrAt self j ≠ some addr := fun j hj => by
+        by_cases e : j = a.val
+        · subst e; rw [hA]; simp
+        · exact before j (by omega)
       step*
-      rename_i hlive
-      intro dst hto
-      simp only [Option.some.injEq] at hto
-      subst hto
-      refine ⟨fun e => h0 (UScalar.eq_of_val_eq (by simpa using e)), n, ?_, ?_, by scalar_tac, rfl⟩
-      · rw [n_post]; exact List.getElem_mem _
-      · have := hk2 hk
-        simp only [addrAt, List.getElem?_eq_getElem (by scalar_tac : k.val < self.neighbours.val.length),
-          Option.map_some, Option.some.injEq] at this
-        rw [n_post]; exact this
+      all_goals first | exact fun j hj => nb j (by scalar_tac) | scalar_tac
+    all_goals
+      have hA : addrAt self a.val = some n.address := by simp [addrAt, hget, hk]
+      split
+      · rename_i h
+        simp only [WP.spec_ok]
+        exact ⟨ha, fun _ => by rw [hA, h], before⟩
+      · rename_i h
+        have nb : ∀ j, j < a.val + 1 → addrAt self j ≠ some addr := fun j hj => by
+          by_cases e : j = a.val
+          · subst e; rw [hA]; simpa using h
+          · exact before j (by omega)
+        step*
+        all_goals first | exact fun j hj => nb j (by scalar_tac) | scalar_tac
+
+/-- `held` answers whether place `k` is a resolved neighbour live at `now`. -/
+theorem held_spec (self : Link) (k : Usize) (now : U64) :
+    self.held k now ⦃ b => b = true → k.val < 8 ∧ ∃ n, self.neighbours.val[k.val]? = some n ∧
+      n.kept = .Resolved ∧ now.val < n.until.val ⦄ := by
+  unfold Link.held
+  have hn := self.neighbours.property
+  split
+  · simp
+  · rename_i hk
+    have hk8 : k.val < 8 := by simp only [NEIGHBOURS] at hk; scalar_tac
+    obtain ⟨n, en, n_post⟩ := ok_of_spec (Array.index_usize_spec self.neighbours k (by scalar_tac))
+    simp only [en, Std.bind_tc_ok, Std.bind_ok]
+    have hget : self.neighbours.val[k.val]? = some n := by
+      rw [List.getElem?_eq_getElem (by scalar_tac : k.val < self.neighbours.val.length), n_post]
+    cases hkept : n.kept <;> simp only [Std.bind_tc_ok, Std.bind_ok, WP.spec_ok, Bool.false_and,
+      Bool.true_and, Bool.false_eq_true, false_implies, decide_eq_true_eq]
+    intro hlt
+    exact ⟨hk8, n, hget, hkept, by scalar_tac⟩
+
+/-- `lookup` finds only a resolved neighbour of that address, live at `now`. -/
+theorem lookup_spec (self : Link) (addr : U32) (now : U64) :
+    self.lookup addr now ⦃ r => ∀ dst, r = some dst →
+      ∃ n ∈ self.neighbours.val, n.kept = .Resolved ∧ n.address = addr ∧ now.val < n.until.val ∧
+        n.link = dst ⦄ := by
+  unfold Link.lookup Link.place_of
+  have hn := self.neighbours.property
+  obtain ⟨k, ek, hk1, hk2, -⟩ := ok_of_spec (place_of_loop_spec self addr 0#usize (by simp) (by simp))
+  obtain ⟨b, eb, hb⟩ := ok_of_spec (held_spec self k now)
+  simp only [ek, eb, Std.bind_tc_ok, Std.bind_ok]
+  split
+  · rename_i hbt
+    obtain ⟨hk8, n, hget, hres, hlt⟩ := hb hbt
+    obtain ⟨n', en', n'_post⟩ := ok_of_spec (Array.index_usize_spec self.neighbours k (by scalar_tac))
+    simp only [en', Std.bind_tc_ok, Std.bind_ok, WP.spec_ok]
+    rintro dst ⟨⟩
+    have e : n' = n := by
+      rw [List.getElem?_eq_getElem (by scalar_tac : k.val < self.neighbours.val.length)] at hget
+      simpa [n'_post] using hget
+    subst e
+    have ha := hk2 hk8
+    simp only [addrAt, hget, Option.bind_some, hres] at ha
+    refine ⟨n', List.mem_of_getElem? hget, hres, by simpa using ha, hlt, rfl⟩
+  · simp
 
 /-- Where `destination` sends a frame to the IPv4 next hop `a`: broadcast
 for 255.255.255.255, the group's Ethernet address for a host group, else
@@ -244,7 +279,7 @@ theorem destination_v4_spec (s : Link) (a : Std.Array U8 4#usize) :
       (a.val = [255#u8, 255#u8, 255#u8, 255#u8] ∧ dst = BROADCAST) ∨
       ((a.val.getD 0 0#u8).val / 16 = 14 ∧
         dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
-      (∃ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a ∧ n.address.val ≠ 0 ∧
+      (∃ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a ∧ n.kept = .Resolved ∧
         s.now.val < n.until.val ∧ n.link = dst) ⦄ := by
   unfold Link.destination
   have ha := a.property
@@ -275,8 +310,8 @@ theorem destination_v4_spec (s : Link) (a : Std.Array U8 4#usize) :
     rw [er]
     simp only [WP.spec_ok]
     intro dst hd
-    obtain ⟨h0, n, hn, hna, hnt, hnl⟩ := hr dst hd
-    exact .inr (.inr ⟨n, hn, hna, by rw [hna]; exact h0, hnt, hnl⟩)
+    obtain ⟨n, hn, hres, hna, hnt, hnl⟩ := hr dst hd
+    exact .inr (.inr ⟨n, hn, hna, hres, hnt, hnl⟩)
 
 /-- `destination` sends a frame to 255.255.255.255 to broadcast. -/
 theorem destination_broadcast (s : Link) (a : Std.Array U8 4#usize)
@@ -363,7 +398,7 @@ theorem wrap_sends (s : Link) (now : U64) (rq : fictionet_interface_packets.Fram
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ 1514)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
     (individual : (s.address.val.getD 0 0#u8).val % 2 = 0)
-    (cache : ∀ n ∈ s.neighbours.val, n.address.val ≠ 0 → s.now.val < n.until.val →
+    (cache : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
       ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
         (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈ tbl) :
     ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap s now rq out =

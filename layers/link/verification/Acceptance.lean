@@ -45,7 +45,9 @@ def x : Link :=
     owed_start := 0#usize
     owed_len := 0#usize
     now := 0#u64
-    due := core.num.U64.MAX }
+    due := core.num.U64.MAX
+    unheld_until := 0#u64
+    arp_due := core.num.U64.MAX }
 
 /-- The limited broadcast address, 255.255.255.255. -/
 def allOnes : Std.Array U8 4#usize := Std.Array.make 4#usize [255#u8, 255#u8, 255#u8, 255#u8]
@@ -66,7 +68,7 @@ theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header x 
   rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ rfl]
   simp only [Std.bind_ok]
 
-theorem x_cache : ∀ n ∈ x.neighbours.val, n.address.val ≠ 0 → x.now.val < n.until.val →
+theorem x_cache : ∀ n ∈ x.neighbours.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
       (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈
         ([] : Link.Arp.Table) := by
@@ -94,7 +96,7 @@ theorem x_cache : ∀ n ∈ x.neighbours.val, n.address.val ≠ 0 → x.now.val 
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 6226505410377360206)
+  (pin := 16348955084115730679)
 
 end LinkLayerAcceptance
 
