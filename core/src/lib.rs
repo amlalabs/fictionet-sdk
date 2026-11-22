@@ -46,11 +46,12 @@ mod timers;
 pub use addresses::{Address, Prefix};
 pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
+pub use layer::Routed;
 pub use piece::Piece;
 pub use queue::{Queue, Ring};
 pub use stack::{
     Adapter, Ascend, At, Convert, Crossed, Crossing, Demux, Descend, Down, Downward, Face, Fork,
-    Number, Of, On, Outgoing, Over, Part, Pass, Routed, Routes, Stack, Up,
+    Number, Of, On, Outgoing, Over, Part, Pass, Routes, Stack, Up,
 };
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};

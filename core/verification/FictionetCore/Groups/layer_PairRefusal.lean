@@ -25,55 +25,62 @@ namespace fictionet_core
     Source: 'core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive layer.PairRefusal (R : Type _) where
-| Neither : layer.PairRefusal R
-| Refused : R → layer.PairRefusal R
+inductive layer.PairRefusal (B : Type _) (R : Type _) where
+| Neither : B → layer.PairRefusal B R
+| Refused : R → layer.PairRefusal B R
 
-/-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<R>}::clone]:
+/-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<B, R>}::clone]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCloneClone.clone
-  {R : Type _} (corecloneCloneInst : core.clone.Clone R)
-  (self : layer.PairRefusal R) :
-  Result (layer.PairRefusal R)
+  {B : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone B)
+  (corecloneCloneInst1 : core.clone.Clone R) (self : layer.PairRefusal B R) :
+  Result (layer.PairRefusal B R)
   := do
   match self with
-  | layer.PairRefusal.Neither => ok layer.PairRefusal.Neither
-  | layer.PairRefusal.Refused __self_0 =>
+  | layer.PairRefusal.Neither __self_0 =>
     let t ← corecloneCloneInst.clone __self_0
+    ok (layer.PairRefusal.Neither t)
+  | layer.PairRefusal.Refused __self_0 =>
+    let t ← corecloneCloneInst1.clone __self_0
     ok (layer.PairRefusal.Refused t)
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<B, R>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.PairRefusal.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
-  core.clone.Clone R) : core.clone.Clone (layer.PairRefusal R) := {
+def layer.PairRefusal.Insts.CoreCloneClone {B : Type _} {R : Type _}
+  (corecloneCloneInst : core.clone.Clone B) (corecloneCloneInst1 :
+  core.clone.Clone R) : core.clone.Clone (layer.PairRefusal B R) := {
   clone := layer.PairRefusal.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
 }
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::PairRefusal<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::PairRefusal<B, R>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.PairRefusal.Insts.CoreMarkerCopy {R : Type _} (coremarkerCopyInst :
-  core.marker.Copy R) : core.marker.Copy (layer.PairRefusal R) := {
+def layer.PairRefusal.Insts.CoreMarkerCopy {B : Type _} {R : Type _}
+  (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
+  core.marker.Copy R) : core.marker.Copy (layer.PairRefusal B R) := {
   cloneInst := layer.PairRefusal.Insts.CoreCloneClone
-    coremarkerCopyInst.cloneInst
+    coremarkerCopyInst.cloneInst coremarkerCopyInst1.cloneInst
 }
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::PairRefusal<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::PairRefusal<B, R>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.PairRefusal.Insts.CoreMarkerStructuralPartialEq {R : Type _}
-  (corecmpPartialEqInst : core.cmp.PartialEq R R) :
-  core.marker.StructuralPartialEq (layer.PairRefusal R) := {
+def layer.PairRefusal.Insts.CoreMarkerStructuralPartialEq {B : Type _} {R :
+  Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq R R) :
+  core.marker.StructuralPartialEq (layer.PairRefusal B R) := {
 }
 
-/-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<R>> for fictionet_core::layer::PairRefusal<R>}::eq]:
+/-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<B, R>> for fictionet_core::layer::PairRefusal<B, R>}::eq]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal.eq
-  {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
-  (self : layer.PairRefusal R) (other : layer.PairRefusal R) :
+  {B : Type _} {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq R R)
+  (self : layer.PairRefusal B R) (other : layer.PairRefusal B R) :
   Result Bool
   := do
   let self1 := read_discriminant self
@@ -81,43 +88,52 @@ def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal.eq
   if self1 = other1
   then
     match self with
-    | layer.PairRefusal.Neither => ok true
+    | layer.PairRefusal.Neither __self_0 =>
+      match other with
+      | layer.PairRefusal.Neither __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | layer.PairRefusal.Refused _ => fail panic
     | layer.PairRefusal.Refused __self_0 =>
       match other with
-      | layer.PairRefusal.Neither => ok true
+      | layer.PairRefusal.Neither _ => fail panic
       | layer.PairRefusal.Refused __arg1_0 =>
-        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
           __arg1_0
   else ok false
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<R>> for fictionet_core::layer::PairRefusal<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<B, R>> for fictionet_core::layer::PairRefusal<B, R>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal {R : Type _}
-  (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
-  (layer.PairRefusal R) (layer.PairRefusal R) := {
+def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal {B : Type _} {R :
+  Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq R R) : core.cmp.PartialEq
+  (layer.PairRefusal B R) (layer.PairRefusal B R) := {
   eq := layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal.eq
-    corecmpPartialEqInst
+    corecmpPartialEqInst corecmpPartialEqInst1
 }
 
-/-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<R>}::assert_fields_are_eq]:
+/-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<B, R>}::assert_fields_are_eq]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCmpEq.assert_fields_are_eq
-  {R : Type _} (corecmpEqInst : core.cmp.Eq R) (self : layer.PairRefusal R) :
+  {B : Type _} {R : Type _} (corecmpEqInst : core.cmp.Eq B) (corecmpEqInst1 :
+  core.cmp.Eq R) (self : layer.PairRefusal B R) :
   Result Unit
   := do
   ok ()
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<B, R>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.PairRefusal.Insts.CoreCmpEq {R : Type _} (corecmpEqInst : core.cmp.Eq
-  R) : core.cmp.Eq (layer.PairRefusal R) := {
+def layer.PairRefusal.Insts.CoreCmpEq {B : Type _} {R : Type _} (corecmpEqInst
+  : core.cmp.Eq B) (corecmpEqInst1 : core.cmp.Eq R) : core.cmp.Eq
+  (layer.PairRefusal B R) := {
   partialEqInst := layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal
-    corecmpEqInst.partialEqInst
+    corecmpEqInst.partialEqInst corecmpEqInst1.partialEqInst
   assert_fields_are_eq :=
     layer.PairRefusal.Insts.CoreCmpEq.assert_fields_are_eq corecmpEqInst
+    corecmpEqInst1
 }
 
 end fictionet_core
