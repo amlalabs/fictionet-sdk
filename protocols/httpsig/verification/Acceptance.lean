@@ -9,6 +9,7 @@ import HttpsigInterface.QueryRfc
 import HttpsigInterface.DisplayDecodeRfc
 import HttpsigInterface.LowercaseRfc
 import HttpsigInterface.SchemeRfc
+import HttpsigInterface.FieldNormalization
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -288,6 +289,18 @@ def noOctets : Slice U8 := Slice.from [] (fits _ (by simp))
     simp at h)
   (pin := 6455580959194237606)
 
+/-- The value `a`, and an output of one octet. -/
+def lowerA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.field_value_rfc
+  (witness := ⟨lowerA, lowerA, trivial⟩)
+  (mutant signature.value.write_normalized := fun _ _ out => ok (.Err .Invalid, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _⟩ := (claim lowerA lowerA).1 (Option.isSome_iff_exists.mp (by decide))
+      (by decide)
+    simp at run)
+  (pin := 631670195251617828)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -350,10 +363,9 @@ def noOctets : Slice U8 := Slice.from [] (fits _ (by simp))
   -- component-resolution hypotheses defined in this folder (SignatureRefinement.lean).
   SignatureBase.signatureBase => not covered
   SignatureBase.lines => not covered
-  -- Field value normalization (RFC 9421 §2.1): proved only against models in this folder
-  -- (FieldNormalization.lean).
-  SignatureBase.unfold => not covered
-  SignatureBase.trimOWS => not covered
+  -- Field value normalization (RFC 9421 §2.1 steps 2 and 3, with the ASCII rule of §2.5).
+  SignatureBase.unfold => HttpsigInterface.field_value_rfc
+  SignatureBase.trimOWS => HttpsigInterface.field_value_rfc
   SignatureBase.lowercase => HttpsigInterface.scheme_value_rfc
   -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
   SignatureBase.parseAcceptSignature => not covered
