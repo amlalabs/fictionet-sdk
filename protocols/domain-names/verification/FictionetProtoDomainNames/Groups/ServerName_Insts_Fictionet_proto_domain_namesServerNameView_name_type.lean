@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.ServerName
+public import FictionetProtoDomainNames.Groups.ServerNameView
+public import FictionetProtoDomainNames.Groups.ServerName_Insts_Fictionet_proto_domain_namesServerNameView_payload
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +27,16 @@ namespace fictionet_proto_domain_names
 def ServerName.Insts.Fictionet_proto_domain_namesServerNameView.name_type
   (self : ServerName) : Result Std.U8 := do
   ok self.name_type
+
+/-- Trait implementation: [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::ServerNameView for fictionet_proto_domain_names::ServerName<'_0>}]
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[reducible]
+def ServerName.Insts.Fictionet_proto_domain_namesServerNameView :
+  ServerNameView ServerName := {
+  name_type :=
+    ServerName.Insts.Fictionet_proto_domain_namesServerNameView.name_type
+  payload :=
+    ServerName.Insts.Fictionet_proto_domain_namesServerNameView.payload
+}
 
 end fictionet_proto_domain_names
