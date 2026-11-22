@@ -188,7 +188,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hf
     subst hf
     exact absurd (hiff.mpr Witness.te_value) (by simp [Witness.noCodings]))
-  (pin := 16876816530567862890)
+  (pin := 17896475651125349157)
 
 #rfc_acceptance host_ok_recv
   (witness := ⟨Witness.hostSec, Witness.hostRows, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -293,7 +293,28 @@ open Http1Spec Http1Rfc
     subst hf
     have := hagree _ ((Ref.framingF_iff _ _ _).mpr Witness.ab_framing.symm)
     simp [Witness.badFramed] at this)
-  (pin := 11637676384387176835)
+  (pin := 18163943736987670519)
+
+#rfc_acceptance response_framing_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, rfl,
+    rfl, true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]),
+    Witness.one_fit Witness.abL (by simp [Witness.abL]), 65536#u64, Witness.noMethod, 204#u16,
+    trivial⟩)
+  (mutant http1.head.bodiless := fun _ _ => ok none)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', hsec, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines rfl rfl rfl true [Witness.spec Witness.abL] (Witness.oneRows_length _)
+      (by decide) rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+      (Witness.one_fit Witness.abL (by simp [Witness.abL])) 65536#u64 Witness.noMethod 204#u16
+    obtain ⟨a, -, h⟩ := hall _ Witness.ab_section
+    rcases h with ⟨k, hk, -⟩ | ⟨-, framed, hf, hag⟩
+    · simp at hk
+    · obtain ⟨hk1, hk2⟩ := Witness.ab_response_kind out rows' hsec framed hf
+      have := hag _ Witness.no_content_framing
+      rw [hk1] at this
+      simp [hk2] at this)
+  (pin := 7269620432656166667)
 
 #rfc_acceptance persists_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
@@ -337,6 +358,11 @@ The rules not covered yet, and what each needs:
   covered, the body's moves are bridged against this package's own
   description (`Http1BridgeEncoderBody`), and `send::known_field`, the
   check of `KnownFieldsGrammar` these require, has no proof yet.
+* `TransferCodingParse`: the codec reads each transfer coding (name and
+  parameters) only to decide whether the value is a list of them, how many
+  there are, which are chunked, and whether a chunked or a compression coding
+  has parameters (`transfer_encoding_recv`); it gives no coding's name or
+  parameters, which stay in the field's octets.
 * `ServerAllowed`, `ServerConforms`, `ClientAllowed`, `ClientConforms`: what
   a server or client does over a connection, which `engines/http1` decides,
   not this codec. -/
@@ -379,7 +405,9 @@ The rules not covered yet, and what each needs:
   Http1Spec.ContentLength => content_length_recv
   Http1Spec.contentLengthValue => content_length_recv
   Http1Spec.TransferEncodingValue => transfer_encoding_recv
-  Http1Spec.TransferCodingParse => transfer_encoding_recv
+  Http1Spec.TransferCodingParse => not covered
+  Http1Spec.chunkedHasParams => transfer_encoding_recv
+  Http1Spec.compressionHasParams => transfer_encoding_recv
   Http1Spec.transferCoding => transfer_encoding_recv
   Http1Spec.RecipientList => connection_recv
   Http1Spec.token => connection_recv
@@ -390,6 +418,7 @@ The rules not covered yet, and what each needs:
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
   Http1Spec.Framing => framing_recv
+  Http1Spec.Framing => response_framing_recv
   Http1Spec.persists => persists_recv
   Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered
