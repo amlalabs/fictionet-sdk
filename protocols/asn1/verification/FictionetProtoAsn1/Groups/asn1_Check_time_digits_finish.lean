@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_full_year
+public import FictionetProtoAsn1.Groups.asn1_clock_finish
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -1,4 +1,5 @@
 import Http1RfcHeadFields
+import Http1RfcContentLength
 import Http1RfcFieldWitness
 
 /-! # Witnesses for the head-field theorems
@@ -161,5 +162,7 @@ theorem ab_section : RecvFieldSection strictChoices true false [spec abL] abFiel
 theorem ab_no_connection : combinedValue abFields (str "Connection") = none := by decide +kernel
 
 theorem ab_no_expect : combinedValue abFields (str "Expect") = none := by decide +kernel
+
+theorem ab_no_cl : combinedValue abFields (str "Content-Length") = none := by decide +kernel
 
 end Http1Rfc.Witness
