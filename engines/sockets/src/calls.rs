@@ -3,32 +3,38 @@
 use fictionet_core::pool::{Id, Pool};
 
 use crate::{
-    Binding, Call, CallError, Command, Endpoint, Memory, Record, Sockets, Writing, after_command,
-    sockets, streams,
+    Binding, Call, CallError, Command, Endpoint, Memory, Opening, Record, Sockets, Writing,
+    after_command, sockets, streams,
 };
 
 impl<M: Memory> Sockets<M> {
-    /// Carries out one call of the user.
-    pub(crate) fn call(&mut self, command: Command<M>) {
-        match command {
-            sockets::Command::Bind {
+    /// Carries out one bind, listen or open of the user.
+    pub(crate) fn opening(&mut self, opening: Opening<M>) {
+        match opening {
+            sockets::Opening::Bind {
                 endpoint,
                 backlog,
                 receive,
                 send,
             } => self.bind(endpoint, backlog, receive, send),
-            sockets::Command::Listen {
+            sockets::Opening::Listen {
                 binding,
                 receive,
                 send,
             } => self.listen(binding, receive, send),
-            sockets::Command::Accept { binding } => self.accept(binding),
-            sockets::Command::Unbind { binding } => self.unbind(binding),
-            sockets::Command::Open {
+            sockets::Opening::Open {
                 endpoint,
                 receive,
                 send,
             } => self.open(endpoint, receive, send),
+        }
+    }
+
+    /// Carries out one call of the user.
+    pub(crate) fn call(&mut self, command: Command<M>) {
+        match command {
+            sockets::Command::Accept { binding } => self.accept(binding),
+            sockets::Command::Unbind { binding } => self.unbind(binding),
             sockets::Command::Stream { connection, call } => self.stream(connection, call),
             sockets::Command::Status { connection } => self.status(connection),
             sockets::Command::Udp(call) => {
@@ -48,18 +54,13 @@ impl<M: Memory> Sockets<M> {
             self.take_binding(endpoint, backlog)
         };
         let Some((binding, slot)) = taken else {
-            let refused = sockets::Command::Bind {
-                endpoint,
-                backlog,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::InsufficientResources);
+            let asked = sockets::Asked::Bind;
+            self.refuse_opening(asked, receive, send, CallError::InsufficientResources);
             return;
         };
         self.say(sockets::Event::Bound { binding });
         self.await_name(slot);
-        self.tell(streams::Command::Listen {
+        self.tell_opening(streams::Opening::Listen {
             endpoint,
             receive,
             send,
@@ -102,22 +103,14 @@ impl<M: Memory> Sockets<M> {
     /// (`Step.listenOk`, `Step.listenFull`, `Step.listenGone`).
     fn listen(&mut self, binding: Id, receive: M::Buffer, send: M::Buffer) {
         if self.binding_mut(binding).is_none() {
-            let refused = sockets::Command::Listen {
-                binding,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::ConnectionDoesNotExist);
+            let asked = sockets::Asked::Listen { binding };
+            self.refuse_opening(asked, receive, send, CallError::ConnectionDoesNotExist);
             return;
         }
         let room = self.listen_room(binding);
         let Some(endpoint) = room else {
-            let refused = sockets::Command::Listen {
-                binding,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::InsufficientResources);
+            let asked = sockets::Asked::Listen { binding };
+            self.refuse_opening(asked, receive, send, CallError::InsufficientResources);
             return;
         };
         let record = Record::Listening {
@@ -136,19 +129,15 @@ impl<M: Memory> Sockets<M> {
             Err(_) => None,
         };
         let Some(slot) = taken else {
-            let refused = sockets::Command::Listen {
-                binding,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::InsufficientResources);
+            let asked = sockets::Asked::Listen { binding };
+            self.refuse_opening(asked, receive, send, CallError::InsufficientResources);
             return;
         };
         if let Some(found) = self.binding_mut(binding) {
             found.records += 1;
         }
         self.await_name(slot);
-        self.tell(streams::Command::Listen {
+        self.tell_opening(streams::Opening::Listen {
             endpoint,
             receive,
             send,
@@ -245,15 +234,11 @@ impl<M: Memory> Sockets<M> {
     /// `Step.openUnspecified`, `Step.openFull`).
     fn open(&mut self, endpoint: M::Endpoint, receive: M::Buffer, send: M::Buffer) {
         if !endpoint.remote_specified() {
-            let refused = sockets::Command::Open {
-                endpoint,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::RemoteSocketUnspecified);
+            let asked = sockets::Asked::Open;
+            self.refuse_opening(asked, receive, send, CallError::RemoteSocketUnspecified);
             return;
         }
-        let taken = match self.records.take(Record::Opening { endpoint }) {
+        let taken = match self.records.take(Record::Opening) {
             Ok(record) => {
                 if self.linkable(record) {
                     Some(record)
@@ -265,16 +250,12 @@ impl<M: Memory> Sockets<M> {
             Err(_) => None,
         };
         let Some(record) = taken else {
-            let refused = sockets::Command::Open {
-                endpoint,
-                receive,
-                send,
-            };
-            self.refuse(refused, CallError::InsufficientResources);
+            let asked = sockets::Asked::Open;
+            self.refuse_opening(asked, receive, send, CallError::InsufficientResources);
             return;
         };
         self.await_name(record);
-        self.tell(streams::Command::Open {
+        self.tell_opening(streams::Opening::Open {
             endpoint,
             receive,
             send,

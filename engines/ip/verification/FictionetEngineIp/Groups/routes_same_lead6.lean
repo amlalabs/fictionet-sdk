@@ -49,14 +49,18 @@ def routes.contains
   | fictionet_core.addresses.Address.V4 network =>
     match address with
     | fictionet_core.addresses.Address.V4 value =>
-      let i ← fictionet_core.addresses.Prefix.impl.length «prefix»
-      routes.same_lead4 network value i
+      let i ← lift (core.num.U32.from_be_bytes network)
+      let i1 ← lift (core.num.U32.from_be_bytes value)
+      let i2 ← fictionet_core.addresses.Prefix.impl.length «prefix»
+      routes.same_lead4 i i1 i2
     | fictionet_core.addresses.Address.V6 _ => ok false
   | fictionet_core.addresses.Address.V6 network =>
     match address with
     | fictionet_core.addresses.Address.V4 _ => ok false
     | fictionet_core.addresses.Address.V6 value =>
-      let i ← fictionet_core.addresses.Prefix.impl.length «prefix»
-      routes.same_lead6 network value i
+      let i ← lift (core.num.U128.from_be_bytes network)
+      let i1 ← lift (core.num.U128.from_be_bytes value)
+      let i2 ← fictionet_core.addresses.Prefix.impl.length «prefix»
+      routes.same_lead6 i i1 i2
 
 end fictionet_engine_ip

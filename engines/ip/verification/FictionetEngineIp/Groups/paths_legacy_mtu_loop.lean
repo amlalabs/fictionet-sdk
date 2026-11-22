@@ -111,17 +111,14 @@ def paths.Ip.too_big4
   if b
   then
     let i1 ← wire.be32 q 12#usize
+    let source ← fictionet_core.addresses.Address.v4 i1
     let i2 ← paths.final_destination4 q
+    let destination ← fictionet_core.addresses.Address.v4 i2
     let tos ← wire.byte_at q 1#usize
-    let row ←
-      paths.Ip.path_row engineMemoryInst self
-        (fictionet_core.addresses.Address.V4 i1)
-        (fictionet_core.addresses.Address.V4 i2) tos
+    let row ← paths.Ip.path_row engineMemoryInst self source destination tos
     let i3 ← wire.byte_at q 9#usize
     let entry ←
-      paths.Ip.path_entry engineMemoryInst self row
-        (fictionet_core.addresses.Address.V4 i1)
-        (fictionet_core.addresses.Address.V4 i2) tos i3
+      paths.Ip.path_entry engineMemoryInst self row source destination tos i3
     let i4 ← wire.be16 bytes 6#usize
     let reported ← lift (UScalar.cast .U64 i4)
     let old ← lift (UScalar.cast .U64 entry.mtu)
@@ -214,8 +211,8 @@ def receive.Ip.icmp4
         w.total w.fragmented false
     | 5#uscalar =>
       let i ← wire.be32 p 12#usize
-      receive.Ip.redirect4 engineMemoryInst self bytes
-        (fictionet_core.addresses.Address.V4 i)
+      let a ← fictionet_core.addresses.Address.v4 i
+      receive.Ip.redirect4 engineMemoryInst self bytes a
     | _ => ok self
   else ok self
 
