@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Items
+public import FictionetProtoSsh.Groups.ssh_alphanumeric
+public import FictionetProtoSsh.Groups.ssh_Part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,64 +29,46 @@ namespace fictionet_proto_ssh
     Visibility: public -/
 @[global_simps, irreducible] def ssh.MAX_NAME : Std.Usize := 64#usize
 
-/-- [fictionet_proto_ssh::ssh::check_names]: loop 0:
+/-- [fictionet_proto_ssh::ssh::name_octet]:
     Source: 'protocols/ssh/src/ssh.rs' -/
-@[rust_loop]
-def ssh.check_names_loop
-  (data : Slice Std.U8) (list : Bool) (name_len : Std.Usize) (domain : Bool)
-  (previous : Std.U8) («at» : Std.Usize) :
-  Result (core.result.Result Unit ssh.Error)
+def ssh.name_octet
+  (state : ssh.NameState) (octet : Std.U8) :
+  Result (core.result.Result ssh.NameState ssh.Error)
   := do
-  let i := Slice.len data
-  if «at» < i
-  then
-    let octet ← Slice.index_usize data «at»
-    if octet = 44#u8
-    then
-      if ((¬ list) || (name_len = 0#usize)) || (previous = 64#u8)
-      then ok (core.result.Result.Err ssh.Error.Name)
-      else
-        let at1 ← «at» + 1#usize
-        ssh.check_names_loop data list 0#usize false octet at1
-    else
-      if (octet < 33#u8) || (octet > 126#u8)
-      then ok (core.result.Result.Err ssh.Error.Name)
-      else
-        if octet = 64#u8
-        then
-          if domain || (name_len = 0#usize)
-          then ok (core.result.Result.Err ssh.Error.Name)
-          else
-            let name_len1 ← name_len + 1#usize
-            if name_len1 > ssh.MAX_NAME
-            then ok (core.result.Result.Err ssh.Error.Name)
-            else
-              let at1 ← «at» + 1#usize
-              ssh.check_names_loop data list name_len1 true octet at1
-        else
-          let name_len1 ← name_len + 1#usize
-          if name_len1 > ssh.MAX_NAME
-          then ok (core.result.Result.Err ssh.Error.Name)
-          else
-            let at1 ← «at» + 1#usize
-            ssh.check_names_loop data list name_len1 domain octet at1
+  if ((octet < 33#u8) || (octet > 126#u8)) || (state.name_len >= ssh.MAX_NAME)
+  then ok (core.result.Result.Err ssh.Error.Name)
   else
-    let b ← core.slice.Slice.is_empty data
-    if (¬ (list && b)) && ((name_len = 0#usize) || (previous = 64#u8))
-    then ok (core.result.Result.Err ssh.Error.Name)
-    else ok (core.result.Result.Ok ())
-partial_fixpoint
-
-/-- [fictionet_proto_ssh::ssh::check_names]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.check_names
-  (data : Slice Std.U8) (items : ssh.Items) :
-  Result (core.result.Result Unit ssh.Error)
-  := do
-  let list ←
-    match items with
-    | ssh.Items.One => ok false
-    | ssh.Items.List => ok true
-  ssh.check_names_loop data list 0#usize false 0#u8 0#usize
+    let i ← state.name_len + 1#usize
+    match state.part with
+    | ssh.Part.Local =>
+      if octet = 64#u8
+      then
+        ok (core.result.Result.Ok
+          {
+            name_len := i,
+            part := ssh.Part.Domain,
+            label_len := 0#usize,
+            last := octet
+          })
+      else
+        ok (core.result.Result.Ok
+          { state with name_len := i, label_len := 0#usize, last := octet })
+    | ssh.Part.Domain =>
+      if octet = 46#u8
+      then
+        let b ← ssh.alphanumeric state.last
+        if (state.label_len = 0#usize) || (¬ b)
+        then ok (core.result.Result.Err ssh.Error.Name)
+        else
+          ok (core.result.Result.Ok
+            { state with name_len := i, label_len := 0#usize, last := octet })
+      else
+        let b ← ssh.alphanumeric octet
+        if b || ((octet = 45#u8) && (state.label_len > 0#usize))
+        then
+          let i1 ← state.label_len + 1#usize
+          ok (core.result.Result.Ok
+            { state with name_len := i, label_len := i1, last := octet })
+        else ok (core.result.Result.Err ssh.Error.Name)
 
 end fictionet_proto_ssh

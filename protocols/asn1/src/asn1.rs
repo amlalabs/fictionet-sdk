@@ -1,6 +1,7 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
+use crate::ucs::is_ucs;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span};
@@ -669,7 +670,7 @@ impl Check {
         if code < self.minimum {
             return Err(Error::Charset);
         }
-        if !scalar(code) {
+        if !is_ucs(code) {
             return Err(Error::Charset);
         }
         self.escape_char(code)
@@ -689,7 +690,7 @@ impl Check {
         if self.digits != width {
             return Ok(());
         }
-        if !scalar(code) {
+        if !is_ucs(code) {
             return Err(Error::Charset);
         }
         if matches!(code, 14 | 15 | 142 | 143) {
@@ -993,10 +994,6 @@ const fn printable(byte: u8) -> bool {
 /// X.680 41 Table 8: registration 6 and SPACE, 20 to 7E.
 const fn visible(byte: u8) -> bool {
     (byte >= 0x20) & (byte <= 0x7E)
-}
-/// A Unicode scalar value: at most 10FFFF and not a surrogate.
-const fn scalar(code: u32) -> bool {
-    (code <= 0x10_FFFF) & ((code < 0xD800) | (code > 0xDFFF))
 }
 /// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
 /// or 60 for a positive leap second, which is 23:59:60 on the last day of
@@ -1937,6 +1934,14 @@ mod tests {
                 }
                 roundtrip(element(tag, bytes), Rules::Der)?;
             }
+        }
+        // U+0378 is a scalar value ISO/IEC 10646:2003 does not allocate.
+        for (tag, bytes) in [
+            (Tag::UTF8_STRING, &[0xCD, 0xB8][..]),
+            (Tag::BMP_STRING, &[0x03, 0x78]),
+            (Tag::UNIVERSAL_STRING, &[0, 0, 0x03, 0x78]),
+        ] {
+            refused(element(tag, bytes), Rules::Der)?;
         }
         let mut long = std::vec![0x81; 30];
         long.push(1);
