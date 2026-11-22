@@ -86,21 +86,15 @@ impl_def layer.Turn.Insts.CoreCmpEq : core.cmp.Eq layer.Turn := {
 /-- [fictionet_core::layer::Pair]
     Source: 'core/src/layer.rs'
     Visibility: public -/
-structure layer.Pair (A : Type _) (B : Type _) where
+structure layer.Pair (A : Type _) (B : Type _) (Clause0_Below : Type _)
+  (Clause0_Above : Type _) (Clause0_Request : Type _) (Clause0_Requested :
+  Type _) (Clause0_Refusal : Type _) (Clause0_UpperRefusal : Type _)
+  (Clause1_Above : Type _) (Clause1_Request : Type _) (Clause1_UpperRefusal :
+  Type _) where
   first : A
-  first_number : Std.U32
+  first_number : Std.U8
   second : B
-  second_number : Std.U32
+  second_number : Std.U8
   turn : layer.Turn
-
-/-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B>}::new]:
-    Source: 'core/src/layer.rs'
-    Visibility: public -/
-def layer.Pair.new
-  {A : Type _} {B : Type _} (first : A) (first_number : Std.U32) (second : B)
-  (second_number : Std.U32) :
-  Result (layer.Pair A B)
-  := do
-  ok { first, first_number, second, second_number, turn := layer.Turn.First }
 
 end fictionet_core

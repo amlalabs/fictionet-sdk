@@ -4,15 +4,16 @@
 //! place, and writes a unit down top first.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::layer::{Arrival, Chain, Header, Layer, Number, Pair, PairRefusal, Range};
+use fictionet_core::Routed;
+use fictionet_core::layer::{Arrival, Chain, Header, Layer, Pair, PairRefusal, Range};
 
 /// What the lower says of a unit: the number in its header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tag(u8);
 
-impl Number for Tag {
-    fn number(&self) -> u32 {
-        u32::from(self.0)
+impl Routed for Tag {
+    fn protocol(&self) -> u8 {
+        self.0
     }
 }
 
@@ -132,7 +133,7 @@ fn upper(number: u8, owes: usize, octet: u8) -> Upper {
     }
 }
 
-type Stack = Chain<Lower, Pair<Upper, Upper>, u8, Tag>;
+type Stack = Chain<Lower, Pair<Upper, Upper>>;
 
 fn stack(a_owes: usize, b_owes: usize) -> Stack {
     Chain::new(
@@ -231,7 +232,7 @@ impl Layer for Pass {
 
 #[test]
 fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
-    let mut chain: Chain<Lower, Pass, u8, Tag> = Chain::new(Lower::default(), Pass::default());
+    let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
     let mut top = upper(6, 0, 0);
     let mut passed = None;
     let answer = fictionet_core::layer::arrive_through(

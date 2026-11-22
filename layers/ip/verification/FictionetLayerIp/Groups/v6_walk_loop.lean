@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.Frame
-public import FictionetLayerBoundary.Groups.PortRefusal
+public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v6_V6
@@ -97,19 +95,14 @@ def v6.walk (p : Slice Std.U8) : Result (Option v6.V6) := do
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.refused
-  (ip : Ip) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
-  (p : Slice Std.U8)
-  (why : fictionet_core.layer.PairRefusal fictionet_layer_boundary.PortRefusal)
-  :
+  (ip : Ip) (now : Std.U64) (multicast : Bool) (p : Slice Std.U8)
+  (why : fictionet_core.layer.PairRefusal
+  (fictionet_interface_datagrams.PortUnreachable Unit)) :
   Result Ip
   := do
-  let b ←
-    match below.cast with
-    | fictionet_layer_boundary.Cast.Unicast => ok true
-    | fictionet_layer_boundary.Cast.Multicast => ok false
-    | fictionet_layer_boundary.Cast.Broadcast => ok false
-  if b
-  then
+  if multicast
+  then ok ip
+  else
     let o ← v6.walk p
     match o with
     | none => ok ip
@@ -124,6 +117,5 @@ def v6.refused
           | fictionet_core.layer.PairRefusal.Refused _ =>
             ok (1#u8, 4#u8, 0#u32)
         v6.error ip h p kind code pointer
-  else ok ip
 
 end fictionet_layer_ip
