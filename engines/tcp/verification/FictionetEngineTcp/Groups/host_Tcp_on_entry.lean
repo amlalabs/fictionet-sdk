@@ -21,7 +21,7 @@ public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_Asker
 public import FictionetEngineTcp.Groups.host_DropReason
-public import FictionetEngineTcp.Groups.host_HostConfig
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
@@ -29,7 +29,7 @@ public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
 public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_advances
 public import FictionetEngineTcp.Groups.PROTOCOL
 @[expose] public section

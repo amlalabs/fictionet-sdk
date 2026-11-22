@@ -6,7 +6,7 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Payload_len
@@ -219,7 +219,12 @@ def rules.TcpConnection.receive_text
       let i2 ← self.tcb.rcv_next + drained
       let i3 ← control.sub0 self1.tcb.rcv_window drained
       let i4 ← self1.tcb.unacked_bytes + drained
-      let i5 ← lift (UScalar.cast .U128 self1.tcb.local_mss)
+      let stamps ←
+        if self1.tcb.timestamps_active
+        then ok 12#u64
+        else ok 0#u64
+      let full ← control.sub0 self1.tcb.local_mss stamps
+      let i5 ← lift (UScalar.cast .U128 full)
       let i6 ←
         types.Payload.wide_len
           memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst

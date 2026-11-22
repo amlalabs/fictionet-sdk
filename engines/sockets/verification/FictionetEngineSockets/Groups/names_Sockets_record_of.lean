@@ -11,8 +11,9 @@ public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Sockets_output_room
-public import FictionetEngineSockets.Groups.unbind_Sockets_held_of_waiting
+public import FictionetEngineSockets.Groups.holding_Sockets_first_held
+public import FictionetEngineSockets.Groups.UP_ROOM
+public import FictionetEngineSockets.Groups.holding_Sockets_hold_room
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreWake_wake
 public import FictionetEngineSockets.Groups.transport_Kind
 public import FictionetEngineSockets.Groups.names_Sockets_unlink

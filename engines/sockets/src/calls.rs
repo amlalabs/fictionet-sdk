@@ -1,5 +1,11 @@
 //! The user's calls (`rfc/sockets`, the `Step` rules on `call`).
+//!
+//! A call is carried out when it is made ([`Sockets::call`]): the layer
+//! checks the name it gives, and a call on a connection goes straight to
+//! TCP's slot for it (`fictionet_interface_streams::Calls`), with no queue
+//! between. What TCP tells of it comes up with TCP's events.
 
+use fictionet_core::Time;
 use fictionet_core::pool::{Id, Pool};
 
 use crate::{
@@ -8,6 +14,73 @@ use crate::{
 };
 
 impl<M: Memory> Sockets<M> {
+    /// Carries out the user's call `command` now, at `now`, over `tcp`: a
+    /// call on a connection goes to its slot in `tcp` at once
+    /// (`Step.streamOk`, `Step.statusOk`, `Step.setOk`), every other call is
+    /// the layer's own or UDP's. The call comes back, and nothing changed,
+    /// when the layer has no room for what it makes (an unbind or held
+    /// items going up, or no room to tell the user), or when TCP cannot take
+    /// it now ([`streams::Called::Waits`]).
+    pub fn call<T: streams::Calls<Id, M::Params, M::Settings, M::Info, M::Error>>(
+        &mut self,
+        tcp: &mut T,
+        now: Time,
+        command: Command<M>,
+    ) -> Option<Command<M>> {
+        let _ = self.work();
+        if !self.call_room() {
+            return Some(command);
+        }
+        let back = match command {
+            sockets::Command::Accept { binding } => {
+                self.accept(binding);
+                None
+            }
+            sockets::Command::Unbind { binding } => {
+                self.unbind(binding);
+                None
+            }
+            sockets::Command::Stream { connection, call } => {
+                self.stream(tcp, now, connection, call)
+            }
+            sockets::Command::Status { connection } => {
+                self.status(tcp, now, connection);
+                None
+            }
+            sockets::Command::Set {
+                connection,
+                settings,
+            } => self.set(tcp, now, connection, settings),
+            sockets::Command::Udp(call) => {
+                let _ = self.udp.push(call);
+                None
+            }
+        };
+        if let Some(command) = back {
+            return Some(command);
+        }
+        let _ = self.work();
+        None
+    }
+
+    /// Whether `call` on `connection` is taken now: the layer takes a call,
+    /// and TCP's slot for the connection, if it has one, takes `call`
+    /// (`streams::Calls::takes`). A call the layer refuses is taken.
+    pub fn takes_call<T: streams::Calls<Id, M::Params, M::Settings, M::Info, M::Error>>(
+        &self,
+        tcp: &T,
+        connection: Id,
+        call: &Call<M>,
+    ) -> bool {
+        if !self.call_room() {
+            return false;
+        }
+        match self.slot_of(connection) {
+            Some(slot) => tcp.takes(&slot, call),
+            None => true,
+        }
+    }
+
     /// Carries out one bind, listen or open of the user.
     pub(crate) fn opening(&mut self, opening: Opening<M>) {
         match opening {
@@ -27,23 +100,6 @@ impl<M: Memory> Sockets<M> {
                 receive,
                 send,
             } => self.open(endpoint, receive, send),
-        }
-    }
-
-    /// Carries out one call of the user.
-    pub(crate) fn call(&mut self, command: Command<M>) {
-        match command {
-            sockets::Command::Accept { binding } => self.accept(binding),
-            sockets::Command::Unbind { binding } => self.unbind(binding),
-            sockets::Command::Stream { connection, call } => self.stream(connection, call),
-            sockets::Command::Status { connection } => self.status(connection),
-            sockets::Command::Set {
-                connection,
-                settings,
-            } => self.set(connection, settings),
-            sockets::Command::Udp(call) => {
-                let _ = self.udp.push(call);
-            }
         }
     }
 
@@ -266,58 +322,96 @@ impl<M: Memory> Sockets<M> {
         });
     }
 
-    /// SEND, RECEIVE, CLOSE or ABORT on a connection (`Step.streamOk`,
-    /// `Step.streamClosing`, `Step.streamGone`).
-    fn stream(&mut self, connection: Id, call: Call<M>) {
+    /// SEND, RECEIVE, CLOSE or ABORT on a connection, to its slot in `tcp`
+    /// (`Step.streamOk`, `Step.streamClosing`, `Step.streamGone`); the call
+    /// back when TCP cannot take it now.
+    fn stream<T: streams::Calls<Id, M::Params, M::Settings, M::Info, M::Error>>(
+        &mut self,
+        tcp: &mut T,
+        now: Time,
+        connection: Id,
+        call: Call<M>,
+    ) -> Option<Command<M>> {
         let writing = self.writing_of(connection);
         if matches!(writing, Writing::Aborted) {
             let refused = sockets::Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionDoesNotExist);
-            return;
+            return None;
         }
         let Some(after) = after_command::<M>(writing, &call) else {
             let refused = sockets::Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionClosing);
-            return;
+            return None;
         };
         let Some(slot) = self.slot_of(connection) else {
             let refused = sockets::Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionDoesNotExist);
-            return;
+            return None;
         };
-        if let Some(Record::Connection { writing, .. }) = self.records.get_mut(&connection) {
-            *writing = after;
+        match tcp.call(now, &slot, call) {
+            streams::Called::Taken => {
+                self.set_writing(connection, after);
+                None
+            }
+            streams::Called::Waits(call) => Some(sockets::Command::Stream { connection, call }),
+            streams::Called::Gone(error) => {
+                self.set_writing(connection, after);
+                self.tcp_refused(connection, error);
+                None
+            }
         }
-        self.tell(streams::Command::Stream { slot, call });
+    }
+
+    /// How far the user has closed the connection `connection`, now
+    /// `writing`.
+    fn set_writing(&mut self, connection: Id, writing: Writing) {
+        if let Some(Record::Connection { writing: now, .. }) = self.records.get_mut(&connection) {
+            *now = writing;
+        }
+    }
+
+    /// TCP answered a call on `connection` with `error`: the user is told,
+    /// as TCP tells it (`Step.tcpEvent`).
+    fn tcp_refused(&mut self, connection: Id, error: M::Error) {
+        self.say(sockets::Event::Stream {
+            connection,
+            notice: streams::Notice::Refused(error),
+        });
     }
 
     /// STATUS on a connection the user holds and has not aborted, asked of
-    /// its slot (`Step.statusOk`, `Step.statusGone`).
-    fn status(&mut self, connection: Id) {
-        let slot = if matches!(self.writing_of(connection), Writing::Aborted) {
-            None
-        } else {
-            self.slot_of(connection)
-        };
-        let Some(slot) = slot else {
+    /// its slot in `tcp`, and TCP's answer told (`Step.statusOk`,
+    /// `Step.statusGone`, `Step.statusAnswer`).
+    fn status<T: streams::Calls<Id, M::Params, M::Settings, M::Info, M::Error>>(
+        &mut self,
+        tcp: &mut T,
+        now: Time,
+        connection: Id,
+    ) {
+        let Some(slot) = self.held_slot(connection) else {
             self.refuse(
                 sockets::Command::Status { connection },
                 CallError::ConnectionDoesNotExist,
             );
             return;
         };
-        self.tell(streams::Command::Status { slot });
+        match tcp.status(now, &slot) {
+            Ok(info) => self.say(sockets::Event::Status { connection, info }),
+            Err(error) => self.tcp_refused(connection, error),
+        }
     }
 
     /// The settings of a connection the user holds and has not aborted,
-    /// given to its slot (`Step.setOk`, `Step.setGone`).
-    fn set(&mut self, connection: Id, settings: M::Settings) {
-        let slot = if matches!(self.writing_of(connection), Writing::Aborted) {
-            None
-        } else {
-            self.slot_of(connection)
-        };
-        let Some(slot) = slot else {
+    /// given to its slot in `tcp` (`Step.setOk`, `Step.setGone`); the call
+    /// back when TCP cannot take it now.
+    fn set<T: streams::Calls<Id, M::Params, M::Settings, M::Info, M::Error>>(
+        &mut self,
+        tcp: &mut T,
+        now: Time,
+        connection: Id,
+        settings: M::Settings,
+    ) -> Option<Command<M>> {
+        let Some(slot) = self.held_slot(connection) else {
             self.refuse(
                 sockets::Command::Set {
                     connection,
@@ -325,8 +419,18 @@ impl<M: Memory> Sockets<M> {
                 },
                 CallError::ConnectionDoesNotExist,
             );
-            return;
+            return None;
         };
-        self.tell(streams::Command::Set { slot, settings });
+        match tcp.set(now, &slot, settings) {
+            streams::Called::Taken => None,
+            streams::Called::Waits(settings) => Some(sockets::Command::Set {
+                connection,
+                settings,
+            }),
+            streams::Called::Gone(error) => {
+                self.tcp_refused(connection, error);
+                None
+            }
+        }
     }
 }

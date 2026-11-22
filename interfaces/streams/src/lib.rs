@@ -24,6 +24,10 @@
 //! (`core/verification/byte-stream-spec/ByteStream/Many.lean`), constructor
 //! for constructor. Like it, this crate holds types and no rules.
 //!
+//! Two traits let the layer above reach a stream on its slot with no queue
+//! between: [`InPlace`], what it shows with no call, and [`Calls`], the
+//! calls of [`Command`] made at once.
+//!
 //! RFC 9293 3.9.1 fixes it for TCP: OPEN, active and passive, SEND, RECEIVE,
 //! CLOSE and ABORT, and the TCP-to-user signals. RFC 9000 2.4 and 3 fix it
 //! for QUIC. Each provider adds its own facts: TCP the socket pair, QUIC the
@@ -273,4 +277,50 @@ pub trait InPlace<S> {
 
     /// STATUS's answer, as it stands now.
     fn status(&self, slot: &S) -> Option<Self::Info>;
+}
+
+/// What the provider did with a call made on a slot at once ([`Calls`]).
+pub enum Called<T, C> {
+    /// The stream took it. What it tells of it comes up as its events, in
+    /// order with the rest ([`Event::Stream`]).
+    Taken,
+    /// The stream cannot take it now; it is handed back, and nothing
+    /// changed.
+    Waits(T),
+    /// The slot names no stream: the call is answered with the provider's
+    /// error for that (for TCP, "error: connection does not exist", RFC 9293
+    /// 3.10) and not serviced.
+    Gone(C),
+}
+
+/// A stream's calls made on its slot at once, by the layer above, with no
+/// queue between.
+///
+/// They are the calls [`Command`] carries, each carried out by the stream
+/// on the slot when it is made, at `now`. The type parameters are the
+/// provider's, as [`Command`] and [`Event`] name them.
+///
+/// A call one stream cannot take now ([`Called::Waits`]) holds up no other
+/// stream's. What a call makes the stream tell comes up as the stream's
+/// events, as a command's would.
+pub trait Calls<S, X, T, I, C> {
+    /// Whether the stream on `slot` takes `call` now: a slot that names no
+    /// stream takes it, to answer it with [`Called::Gone`].
+    fn takes(&self, slot: &S, call: &Call<X>) -> bool;
+
+    /// SEND, RECEIVE, CLOSE or ABORT on the stream on `slot` (RFC 9293
+    /// 3.9.1.2 to 3.9.1.4 and 3.9.1.6): [`Command::Stream`].
+    fn call(&mut self, now: fictionet_core::Time, slot: &S, call: Call<X>) -> Called<Call<X>, C>;
+
+    /// The settings of the stream on `slot`: [`Command::Set`].
+    fn set(&mut self, now: fictionet_core::Time, slot: &S, settings: T) -> Called<T, C>;
+
+    /// STATUS on the stream on `slot` (RFC 9293 3.9.1.5): its answer, or
+    /// the provider's error when the slot names no stream
+    /// ([`Command::Status`]).
+    ///
+    /// # Errors
+    ///
+    /// The provider's error for a slot that names no stream.
+    fn status(&mut self, now: fictionet_core::Time, slot: &S) -> Result<I, C>;
 }

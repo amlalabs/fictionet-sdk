@@ -850,7 +850,9 @@ impl<'a> Socket<'a> {
             let f = f.take()?;
             let connection = socket.connection;
             let room = match connection {
-                Some(connection) if net.takes_send() => net.writable_front_mut(connection),
+                Some(connection) if net.takes_send(connection) => {
+                    net.writable_front_mut(connection)
+                }
                 _ => None,
             };
             let (n, result) = match room {
@@ -915,16 +917,19 @@ impl<'a> Socket<'a> {
     ///
     /// As `recv`.
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
-        let read = self.peek_slice(data)?;
-        if read > 0 {
-            let _ = self.with_net_mut(|socket, net| {
-                if let Some(connection) = socket.connection {
-                    let call = streams::Call::Receive { count: read as u64 };
-                    let _ = net.call(sockets::Command::Stream { connection, call });
-                }
-            });
-        }
-        Ok(read)
+        self.check_recv()?;
+        let read = self.with_net_mut(|socket, net| {
+            let Some(connection) = socket.connection else {
+                return 0;
+            };
+            let read = copy_out(net.readable(connection), data);
+            if read > 0 {
+                let call = streams::Call::Receive { count: read as u64 };
+                let _ = net.call(sockets::Command::Stream { connection, call });
+            }
+            read
+        });
+        Ok(read.unwrap_or(0))
     }
 
     /// Copies unread octets into `data`, leaving them unread.
@@ -934,16 +939,9 @@ impl<'a> Socket<'a> {
     /// As `recv`.
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
         self.check_recv()?;
-        let copied = self.with_net_mut(|socket, net| {
-            let Some(connection) = socket.connection else {
-                return 0;
-            };
-            let (first, second) = net.readable(connection);
-            let a = first.len().min(data.len());
-            data[..a].copy_from_slice(&first[..a]);
-            let b = second.len().min(data.len() - a);
-            data[a..a + b].copy_from_slice(&second[..b]);
-            a + b
+        let copied = self.with_net_mut(|socket, net| match socket.connection {
+            Some(connection) => copy_out(net.readable(connection), data),
+            None => 0,
         });
         Ok(copied.unwrap_or(0))
     }
@@ -960,6 +958,16 @@ impl<'a> Socket<'a> {
             _ => Err(RecvError::InvalidState),
         }
     }
+}
+
+/// Copies the octets ready to read, given where they sit (`readable`), into
+/// `data` as far as it holds them; how many.
+fn copy_out((first, second): (&[u8], &[u8]), data: &mut [u8]) -> usize {
+    let a = first.len().min(data.len());
+    data[..a].copy_from_slice(&first[..a]);
+    let b = second.len().min(data.len() - a);
+    data[a..a + b].copy_from_slice(&second[..b]);
+    a + b
 }
 
 /// The two ends of `pair`: this end, then the peer's.

@@ -1,15 +1,19 @@
 #![no_std]
 
 //! The socket layer: a state machine between TCP and UDP below and the
-//! user's code above. It does nothing until it is stepped.
+//! user's code above. It does nothing until it is stepped or called.
 //!
 //! Its sides are the shared interfaces, with nothing of its own between:
 //! above, the user's calls and what the user is told
 //! (`fictionet-interface-sockets`); below, TCP's many streams
-//! (`fictionet-interface-streams`: its commands down, its events up) and
-//! UDP's datagrams with ports (`fictionet-interface-datagrams-with-ports`:
-//! `ToUdp` down, `FromUdp` up). The spec it is written against is
-//! `rfc/sockets`.
+//! (`fictionet-interface-streams`: its events up, its OPENs and the
+//! layer's own commands down) and UDP's datagrams with ports
+//! (`fictionet-interface-datagrams-with-ports`: `ToUdp` down, `FromUdp`
+//! up). A user's call is carried out when it is made (`Sockets::call`): a
+//! call on a connection goes to TCP's slot for it at once
+//! (`fictionet_interface_streams::Calls`), as its reads do
+//! (`fictionet_interface_streams::InPlace`). The spec it is written
+//! against is `rfc/sockets`.
 //!
 //! Its one type parameter is its [`Memory`]: the interface's types and the
 //! pools the caller gives it. [`Fixed`] is memory sized in the type; the
@@ -341,7 +345,9 @@ pub struct Sockets<M: Memory> {
     order: u8,
     /// The OPENs TCP is given, oldest first.
     tcp_open: Queue<TcpOpening<M>, QUEUE>,
-    /// The commands TCP is given, oldest first.
+    /// The commands the layer gives TCP of its own, oldest first: the
+    /// closes and aborts of records the user does not hold. The user's
+    /// calls go to TCP when they are made (`call`).
     tcp: Queue<TcpCommand<M>, QUEUE>,
     /// What UDP is given, oldest first.
     udp: Queue<ToUdp<M>, QUEUE>,
@@ -557,29 +563,6 @@ impl<M: Memory> Sockets<M> {
     }
 }
 
-/// From above: one of the user's calls per step, when the outputs have
-/// room, no binding is being unbound and nothing held is going up. A source
-/// that holds more is stepped on again.
-impl<M: Memory> SM<Down<Command<M>>> for Sockets<M> {
-    fn step<S: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let worked = self.work();
-        let took = if self.call_room()
-            && let Some(Down(command)) = inputs.next()
-        {
-            self.call(command);
-            self.work();
-            true
-        } else {
-            false
-        };
-        if worked | took {
-            Some(now)
-        } else {
-            self.wake()
-        }
-    }
-}
-
 /// From above: the user's binds, listens and opens, taken as the calls are
 /// and only with room for the OPEN each gives TCP.
 impl<M: Memory> SM<Down<Opening<M>>> for Sockets<M> {
@@ -652,12 +635,6 @@ impl<M: Memory> SM<Up<FromUdp<M>>> for Sockets<M> {
         } else {
             self.wake()
         }
-    }
-}
-
-impl<M: Memory> Room<Down<Command<M>>> for Sockets<M> {
-    fn room(&self) -> bool {
-        self.call_room()
     }
 }
 

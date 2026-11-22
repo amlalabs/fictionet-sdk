@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_MAX_SACK
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Payload_one
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -54,7 +53,6 @@ def wire.segment_of
   let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
   let header_len ← 4#usize * i
   let «at» ← lift (UScalar.cast .Usize start)
-  let o ← wire.options_of decoded.options
   let i1 ← «at» + header_len
   let i2 ← lift (UScalar.cast .Usize «end»)
   let p ← types.piece_of coreconvertAsRefBSliceU8Inst packet i1 i2
@@ -68,7 +66,7 @@ def wire.segment_of
       flags := decoded.fields.flags,
       window := decoded.fields.window,
       urgent := decoded.fields.urgent,
-      options := o,
+      options := decoded.options,
       payload := p1
     }
 
