@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
-public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_PutHeader
@@ -89,39 +88,36 @@ def asn1.Header.finish_emitter
   := do
   match self.length with
   | fictionet_codec.ber.Extent.Definite n =>
-    if n > asn1.MAX_INPUT
-    then ok (core.result.Result.Err asn1.Error.TooLong)
+    if n < 128#usize
+    then
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
+      let i ← lift (UScalar.cast .U8 n)
+      let (r, s1, used1) ← asn1.put s used i
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let bytes1 := to_slice_mut_back s1
+        ok (core.result.Result.Ok
+          { bytes := bytes1, len := used1, «at» := 0#usize })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          asn1.PutHeader (core.convert.FromSame asn1.Error) residual
     else
-      if n < 128#usize
-      then
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-        let i ← lift (UScalar.cast .U8 n)
-        let (r, s1, used1) ← asn1.put s used i
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let bytes1 := to_slice_mut_back s1
-          ok (core.result.Result.Ok
-            { bytes := bytes1, len := used1, «at» := 0#usize })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            asn1.PutHeader (core.convert.FromSame asn1.Error) residual
-      else
-        let i ← lift (core.num.Usize.leading_zeros n)
-        let i1 ← core.num.Usize.BITS - i
-        let width ← core.num.U32.div_ceil i1 8#u32
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-        let i2 ← lift (UScalar.cast .U8 width)
-        let i3 ← lift (128#u8 ||| i2)
-        let (r, s1, used1) ← asn1.put s used i3
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let bytes1 := to_slice_mut_back s1
-          asn1.Header.finish_emitter_loop bytes1 used1 n width
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            asn1.PutHeader (core.convert.FromSame asn1.Error) residual
+      let i ← lift (core.num.Usize.leading_zeros n)
+      let i1 ← core.num.Usize.BITS - i
+      let width ← core.num.U32.div_ceil i1 8#u32
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
+      let i2 ← lift (UScalar.cast .U8 width)
+      let i3 ← lift (128#u8 ||| i2)
+      let (r, s1, used1) ← asn1.put s used i3
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let bytes1 := to_slice_mut_back s1
+        asn1.Header.finish_emitter_loop bytes1 used1 n width
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          asn1.PutHeader (core.convert.FromSame asn1.Error) residual
   | fictionet_codec.ber.Extent.Indefinite =>
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
     let (r, s1, used1) ← asn1.put s used 128#u8
