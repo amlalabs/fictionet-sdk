@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
+public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.total
 public import FictionetLayerUdp.Groups.Queue_put
 @[expose] public section
@@ -71,7 +72,7 @@ def Queue.push_parts
       let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self4.meta
       let entries := Slice.len s1
       let i4 ← self4.start + self4.len
-      let slot ← i4 % entries
+      let slot ← wrap_slot i4 entries
       let (s2, as_mut_back) ←
         coreconvertAsMutMSliceMetaInst.as_mut self4.meta
       let s3 ← Slice.update s2 slot { m with offset := «at», len }

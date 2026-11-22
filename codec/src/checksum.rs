@@ -138,8 +138,13 @@ impl Internet {
     /// of them, or none when the two lengths differ.
     // `first` translates to an axiom, and a joined `&& let` copies the rest of
     // the function into each branch of the translation.
-    #[allow(clippy::collapsible_if, clippy::get_first)]
-    #[inline]
+    #[allow(
+        clippy::collapsible_if,
+        clippy::get_first,
+        clippy::inline_always,
+        reason = "inlining keeps Internet in registers (zero STLF) and constant-folds odd == None after begin"
+    )]
+    #[inline(always)]
     pub fn copy(&mut self, from: &[u8], to: &mut [u8]) -> usize {
         if from.len() != to.len() {
             return 0;

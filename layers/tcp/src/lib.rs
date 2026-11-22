@@ -524,7 +524,9 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
-        let len = self.choose_len(now)?;
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
         match self.prepared {
             Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
             Prepared::Row(at) => match self.rows.row(at) {
@@ -925,7 +927,9 @@ impl<M: Memory> Layer for Tcp<M> {
     )]
     #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
-        let len = self.choose_len(now)?;
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
         let requested = match self.prepared {
             Prepared::Row(at) => match self.rows.row(at) {
                 Some(row) => send_of(&row.ends.network),

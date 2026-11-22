@@ -297,14 +297,20 @@ fn be64_in(area: &[u8], at: usize) -> u64 {
 fn sack_blocks(summary: &mut Summary, area: &[u8], at: usize, end: usize) {
     let mut at = at;
     while at + 8 <= end {
-        let count = summary.sack_len as usize;
-        if count < SACK_MAX {
+        let count = summary.sack_len;
+        if (count as usize) < SACK_MAX {
             let edges = be64_in(area, at);
-            summary.sack[count] = SackBlock {
+            let block = SackBlock {
                 left: (edges >> 32) as u32,
                 right: edges as u32,
             };
-            summary.sack_len += 1;
+            match count {
+                0 => summary.sack[0] = block,
+                1 => summary.sack[1] = block,
+                2 => summary.sack[2] = block,
+                _ => summary.sack[3] = block,
+            }
+            summary.sack_len = count + 1;
         }
         at += 8;
     }

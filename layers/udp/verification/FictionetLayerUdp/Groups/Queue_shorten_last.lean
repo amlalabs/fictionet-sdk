@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.wrap_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +39,7 @@ def Queue.shorten_last
     let entries := Slice.len s
     let i ← self.start + self.len
     let i1 ← i - 1#usize
-    let slot ← i1 % entries
+    let slot ← wrap_slot i1 entries
     let m ← Slice.index_usize s slot
     if len < m.len
     then

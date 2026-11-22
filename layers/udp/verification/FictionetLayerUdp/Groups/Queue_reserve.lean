@@ -6,6 +6,7 @@ public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
+public import FictionetLayerUdp.Groups.wrap_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +47,7 @@ def Queue.reserve
     let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
     let entries := Slice.len s
     let i ← self.start + self.len
-    let slot ← i % entries
+    let slot ← wrap_slot i entries
     let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self.meta
     let s2 ←
       Slice.update s1 slot

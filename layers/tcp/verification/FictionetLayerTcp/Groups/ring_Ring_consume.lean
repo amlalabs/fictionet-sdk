@@ -19,9 +19,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::consume]:
     Source: 'layers/tcp/src/ring.rs'
@@ -37,13 +34,15 @@ def ring.Ring.consume
   let taken ← if count < self.len
                 then ok count
                 else ok self.len
-  let i ←
+  let i ← self.len - taken
+  if i = 0#usize
+  then ok { self with start := 0#usize, len := i }
+  else
     if capacity > 0#usize
-    then do
-         let i1 ← self.start + taken
-         ring.wrap i1 capacity
-    else ok self.start
-  let i1 ← self.len - taken
-  ok { self with start := i, len := i1 }
+    then
+      let i1 ← self.start + taken
+      let i2 ← ring.wrap i1 capacity
+      ok { self with start := i2, len := i }
+    else ok { self with len := i }
 
 end fictionet_layer_tcp

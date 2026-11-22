@@ -260,7 +260,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return None;
         };
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len) % entries;
+        let slot = wrap_slot(self.start + self.len, entries);
         self.meta.as_mut()[slot] = Meta {
             local,
             remote,
@@ -281,7 +281,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return;
         }
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len - 1) % entries;
+        let slot = wrap_slot(self.start + self.len - 1, entries);
         let m = self.meta.as_ref()[slot];
         if len < m.len {
             self.meta.as_mut()[slot].len = len;
@@ -307,7 +307,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         let mut total = 0;
         let mut seen = 0;
         while seen < self.len {
-            total += self.meta.as_ref()[(self.start + seen) % entries].len;
+            total += self.meta.as_ref()[wrap_slot(self.start + seen, entries)].len;
             seen += 1;
         }
         total
@@ -342,7 +342,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         next = self.put(next, third);
         next = self.put(next, fourth);
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len) % entries;
+        let slot = wrap_slot(self.start + self.len, entries);
         self.meta.as_mut()[slot] = Meta {
             offset: at,
             len,
@@ -403,12 +403,13 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         if self.len == 0 {
             return;
         }
-        let entries = self.meta.as_ref().len();
-        self.start = (self.start + 1) % entries;
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
             self.tail = 0;
+        } else {
+            let entries = self.meta.as_ref().len();
+            self.start = wrap_slot(self.start + 1, entries);
         }
     }
 
@@ -418,6 +419,12 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         self.len = 0;
         self.tail = 0;
     }
+}
+
+/// Wraps an index below `2 * entries` into `0..entries` without hardware division.
+#[inline]
+const fn wrap_slot(at: usize, entries: usize) -> usize {
+    if at < entries { at } else { at - entries }
 }
 
 /// `a + b + c + d`, when it is at most `capacity`.

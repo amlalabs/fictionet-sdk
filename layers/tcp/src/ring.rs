@@ -65,7 +65,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
             capacity - at
         };
         self.storage.as_mut()[at..at + first].copy_from_slice(&data[..first]);
-        self.storage.as_mut()[..count - first].copy_from_slice(&data[first..count]);
+        if first < count {
+            self.storage.as_mut()[..count - first].copy_from_slice(&data[first..count]);
+        }
         self.len += count;
         count
     }
@@ -85,7 +87,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
             capacity - at
         };
         self.storage.as_mut()[at..at + first].copy_from_slice(&data[..first]);
-        self.storage.as_mut()[..count - first].copy_from_slice(&data[first..]);
+        if first < count {
+            self.storage.as_mut()[..count - first].copy_from_slice(&data[first..]);
+        }
     }
 
     /// Counts `count` more octets past the held ones as held: octets
@@ -110,7 +114,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
             capacity - at
         };
         out[..first].copy_from_slice(&self.storage.as_ref()[at..at + first]);
-        out[first..].copy_from_slice(&self.storage.as_ref()[..count - first]);
+        if first < count {
+            out[first..].copy_from_slice(&self.storage.as_ref()[..count - first]);
+        }
     }
 
     /// The first `count` octets, in the one or two runs they lie in. The
@@ -154,10 +160,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     pub fn consume(&mut self, count: usize) {
         let capacity = self.storage.as_ref().len();
         let taken = if count < self.len { count } else { self.len };
-        if capacity > 0 {
+        self.len -= taken;
+        if self.len == 0 {
+            self.start = 0;
+        } else if capacity > 0 {
             self.start = wrap(self.start + taken, capacity);
         }
-        self.len -= taken;
     }
 
     /// The room after the held octets, in the one or two runs it lies in,
