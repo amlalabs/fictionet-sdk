@@ -170,6 +170,19 @@ theorem ab_no_cl : combinedValue abFields (str "Content-Length") = none := by de
 theorem ab_framing : framingF strictChoices ⟨true, [], 200, abFields⟩ = .ok .none := by
   decide +kernel
 
+/-- The strict choices, with keep-alive from an HTTP/1.0 peer honored. -/
+def keepChoices : Choices := { strictChoices with honorKeepAlive := true }
+
+theorem keep_lines : StrictLines keepChoices := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem ab_section_keep : RecvFieldSection keepChoices true false [spec abL] abFields :=
+  (recvFieldSection_strict_iff keepChoices keep_lines true _ _).mpr (by decide)
+
+theorem ab_persists : persists keepChoices ⟨(1#u8).val, (1#u8).val⟩ abFields := by
+  have h1 : (1#u8).val = 1 := by simp
+  rw [h1]
+  exact (persistsB_iff _ _ _).mp (by decide +kernel)
+
 /-- What a broken `head::framing` reports: an invalid Content-Length. -/
 def badFramed : http1.head.Framed :=
   { kind := .Err .InvalidContentLength, exceeds := false, codings := 0#usize, unknown := false,
