@@ -171,21 +171,27 @@ impl Internet {
 
 /// Copies `from` into `to`, as long, and answers the sum of the
 /// little-endian 16-bit words of `from`, an odd last byte left out, as a
-/// number that folds as that sum does (`total_le`): 64 bytes at a time,
+/// number that folds as that sum does (`total_le`): 128 bytes at a time,
 /// each block copied and then summed while it is in cache in one chain of
-/// adds with carry (`add_words`), then the rest as `copy_rest` copies and
-/// sums it.
+/// adds with carry (`add_words`), then 64 bytes the same way when they are
+/// there, then the rest as `copy_rest` copies and sums it. A block of 128
+/// takes the loop's own steps once for 16 words.
 #[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
 #[inline]
 fn copy_total_le(from: &[u8], to: &mut [u8]) -> u64 {
-    let mut blocks = from.chunks_exact(64);
+    let mut blocks = from.chunks_exact(128);
     let mut total = 0u64;
     let mut at = 0usize;
     while let Some(block) = blocks.next() {
-        if let Ok(bytes) = <[u8; 64]>::try_from(block) {
-            to[at..at + 64].copy_from_slice(&bytes);
+        if let Ok(bytes) = <[u8; 128]>::try_from(block) {
+            to[at..at + 128].copy_from_slice(&bytes);
         }
-        total = add_words(total, block, 8);
+        total = add_words(total, block, 16);
+        at += 128;
+    }
+    if let Some(span) = span_at(from, at, 64) {
+        to[at..at + 64].copy_from_slice(span);
+        total = add_words(total, span, 8);
         at += 64;
     }
     copy_rest(from, to, total, at)

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.checksum_swapped
+public import FictionetCodec.Groups.checksum_span_at
 public import FictionetCodec.Groups.checksum_add_words_loop
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_copy_tail
@@ -37,13 +38,13 @@ def checksum.copy_total_le_loop
   | none => ok («to», total, «at»)
   | some block =>
     let r ←
-      core.array.TryFromArrayCopySlice.try_from 64#usize core.marker.CopyU8
+      core.array.TryFromArrayCopySlice.try_from 128#usize core.marker.CopyU8
         block
     let to1 ←
       match r with
       | core.result.Result.Ok bytes =>
         do
-        let i ← «at» + 64#usize
+        let i ← «at» + 128#usize
         let (s, index_mut_back) ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) «to»
@@ -52,8 +53,8 @@ def checksum.copy_total_le_loop
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
         ok (index_mut_back s2)
       | core.result.Result.Err _ => ok «to»
-    let total1 ← checksum.add_words total block 8#usize
-    let at1 ← «at» + 64#usize
+    let total1 ← checksum.add_words total block 16#usize
+    let at1 ← «at» + 128#usize
     checksum.copy_total_le_loop blocks1 to1 total1 at1
 partial_fixpoint
 
@@ -63,10 +64,25 @@ def checksum.copy_total_le
   («from» : Slice Std.U8) («to» : Slice Std.U8) :
   Result (Std.U64 × (Slice Std.U8))
   := do
-  let blocks ← core.slice.Slice.chunks_exact «from» 64#usize
+  let blocks ← core.slice.Slice.chunks_exact «from» 128#usize
   let (to1, total, «at») ←
     checksum.copy_total_le_loop blocks «to» 0#u64 0#usize
-  checksum.copy_rest «from» to1 total «at»
+  let o ← checksum.span_at «from» «at» 64#usize
+  let (to2, total1, at1) ←
+    match o with
+    | none => ok (to1, total, «at»)
+    | some span =>
+      do
+      let i ← «at» + 64#usize
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) to1
+          { start := «at», «end» := i }
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s span
+      let total2 ← checksum.add_words total span 8#usize
+      let to3 := index_mut_back s1
+      ok (to3, total2, i)
+  checksum.copy_rest «from» to2 total1 at1
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::copy]:
     Source: 'codec/src/checksum.rs'
