@@ -5,6 +5,7 @@ import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
 import Http1RfcBodyWitness
+import Http1RfcRequestLine
 import Http1RfcH16
 import Http1RfcScheme
 import Http1RfcClass
@@ -432,6 +433,25 @@ open Http1Spec Http1Rfc
     exact Witness.ab_not_close (hiff.mp rfl))
   (pin := 6462355643247374022)
 
+#rfc_acceptance request_line_fits_method
+  (witness := by
+    obtain ⟨r0, hr0, hv0, -⟩ := request_line_rfc Witness.getLine false
+    exact ⟨Witness.getLine, false, r0, hr0, hv0.mpr Witness.getLine_valid, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with target := { r.target with form := http1.start.Form.Authority } })
+  (refutes := fun claim => Witness.fits_method_refuted claim)
+  (pin := 9374681666065166815)
+
+#rfc_acceptance request_line_version_valid
+  (witness := by
+    obtain ⟨r0, hr0, hv0, -⟩ := request_line_rfc Witness.getLine false
+    exact ⟨Witness.getLine, false, r0, hr0, hv0.mpr Witness.getLine_valid, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with version := { r.version with major := 10#u8 } })
+  (refutes := fun claim => Witness.version_refuted claim)
+  (pin := 15054708861609347225)
 /-! ## The IPv6 pieces (RFC 3986 3.2.2: `h16 ":"`) -/
 
 #rfc_acceptance Http1Rfc.H16.piece_h16c
@@ -506,12 +526,13 @@ covered either, for these reasons, group by group:
   accepted theorems state are built from them.
 * Parts of start-lines and URIs (`scheme`, `host`, `regName`, the IP
   address grammars, the paths, `query`, `Authority.Valid`, `AbsUri.Valid`,
-  `AbsUri.httpHostOk`, `Target.Valid`, `Target.fitsMethod`, `Version.Valid`,
-  `reasonPhrase`): decided only inside `RequestLine.Valid`,
-  `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
+  `AbsUri.httpHostOk`, `Target.Valid`, `reasonPhrase`): decided only inside
+  `RequestLine.Valid`, `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
   `status_line_rfc`, `host_value_rfc`). The readers of `uri.rs` for each
   part are bridged to this package's scanners, with no theorem stating one
-  part against its rule alone, except `port` (`port_rfc`).
+  part against its rule alone, except `port` (`port_rfc`). `Target.fitsMethod`
+  and `Version.Valid` have their own theorems (`request_line_fits_method`,
+  `request_line_version_valid`).
 * Value grammars: `QuotedString`, `TokenOrQuoted`, `parameter(s)`,
   `TransferParameter` and `TransferCodingParseB` are read only inside
   `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
@@ -675,8 +696,8 @@ covered either, for these reasons, group by group:
   Http1Spec.AbsUri.Valid => not covered
   Http1Spec.AbsUri.httpHostOk => not covered
   Http1Spec.Target.Valid => not covered
-  Http1Spec.Target.fitsMethod => not covered
-  Http1Spec.Version.Valid => not covered
+  Http1Spec.Target.fitsMethod => request_line_fits_method
+  Http1Spec.Version.Valid => request_line_version_valid
   Http1Spec.reasonPhrase => not covered
   -- value grammars read inside a covered rule, or not read
   Http1Spec.QuotedString => not covered
