@@ -58,14 +58,14 @@ theorem pb_settings (S : http3.ReadFrame) (c : U8) (ha : S.at = .Settings) (rs :
   · intro ho
     simp only [setByte] at hrs
     simp only [http3.ReadFrame.payload_byte, ha, hrs, bind_ok,
-      http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next, Library.option_take,
+      http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next, Library.option_take,
       uncurry_apply_pair, ho, found_none, Library.result_branch_ok]
     congr
     cases rs; simp_all
   · intro e ho
     simp only [setByte] at hrs
     simp only [http3.ReadFrame.payload_byte, ha, hrs, bind_ok,
-      http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next, Library.option_take,
+      http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next, Library.option_take,
       uncurry_apply_pair, ho, found_err, Library.result_branch_err, Library.result_residual_same]
 
 /-- An octet of the payload's leading integer that does not end it. -/

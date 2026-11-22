@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Error
@@ -52,10 +53,17 @@ def v6.be128 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U128 := do
 /-- [fictionet_layer_ip::v6::report]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.report
-  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (head : Slice Std.U8) (middle : Slice Std.U8) (tail : Slice Std.U8)
-  (report : v6.Report6) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (head : Slice Std.U8)
+  (middle : Slice Std.U8) (tail : Slice Std.U8) (report : v6.Report6) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let source ← v6.be128 head 8#usize
   let destination ← v6.be128 head 24#usize
@@ -72,24 +80,27 @@ def v6.report
     if (b1 || (¬ b2)) && (¬ report.group)
     then ok host
     else
-      let b3 ← v6.Host.own6 host destination
+      let b3 ← v6.Host.own6 memoryMemoryInst host destination
       if b3
       then
         let (b4, l) ← icmp.Limit.take host.limit now
         if b4
         then
-          v6.send { host with limit := l } (source, destination) head middle
-            tail report.error
+          v6.send memoryMemoryInst { host with limit := l } (source,
+            destination) head middle tail report.error
         else ok { host with limit := l }
       else
-        if host.config.v6_len > 0#usize
+        if host.v6_len > 0#usize
         then
-          let c ← Array.index_usize host.config.v6 0#usize
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
+              host.v6
+          let c ← Slice.index_usize s 0#usize
           let (b4, l) ← icmp.Limit.take host.limit now
           if b4
           then
-            v6.send { host with limit := l } (source, c.address) head middle
-              tail report.error
+            v6.send memoryMemoryInst { host with limit := l } (source,
+              c.address) head middle tail report.error
           else ok { host with limit := l }
         else ok host
 

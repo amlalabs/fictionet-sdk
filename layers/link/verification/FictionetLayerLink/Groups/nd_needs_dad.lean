@@ -4,12 +4,14 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_schedule
-public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_loop
+public import FictionetLayerLink.Groups.nd_Nd_own_capacity
+public import FictionetLayerLink.Groups.nd_Nd_draw
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,11 +36,19 @@ namespace fictionet_layer_link
 def nd.needs_dad (transmits : Std.U8) (anycast : Bool) : Result Bool := do
   ok ((transmits != 0#u8) && (¬ anycast))
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::new_own]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::new_own]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.new_own
-  (self : Link) (now : Std.U64) (address : Std.U128) (anycast : Bool) :
-  Result (nd.Own × Link)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (address : Std.U128) (anycast : Bool) :
+  Result (nd.Own × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
   := do
   let (m, b) ←
     match self.medium with
@@ -47,7 +57,7 @@ def discovery.Link.new_own
   let b1 ← nd.needs_dad self.nd.dad_transmits anycast
   if b && b1
   then
-    let self1 ← Link.schedule { self with medium := m } now
+    let self1 ← Link.schedule memoryMemoryInst { self with medium := m } now
     ok
       ({
          nd.NO_OWN
@@ -58,17 +68,26 @@ def discovery.Link.new_own
     ok ({ nd.NO_OWN with address, state := nd.OwnState.Assigned },
       { self with medium := m })
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::install]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::install]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.install
-  (self : Link) (now : Std.U64) (address : Std.U128) (anycast : Bool) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (address : Std.U128) (anycast : Bool) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let i ← nd.Nd.own_place self.nd address
-  if i < nd.ADDRESSES6
+  let i ← nd.Nd.own_place memoryMemoryInst self.nd address
+  if i < self.nd.own_len
   then ok self
   else
-    if self.nd.own_len = nd.ADDRESSES6
+    let i1 ← nd.Nd.own_capacity memoryMemoryInst self.nd
+    if self.nd.own_len = i1
     then ok self
     else
       let (m, ethernet) ←
@@ -80,39 +99,52 @@ def discovery.Link.install
         then
           do
           let (delay, n) ←
-            nd.Nd.draw self.nd nd.MAX_RTR_SOLICITATION_DELAY_MS
-          let i1 ← lift (core.num.U64.saturating_add now delay)
-          Link.schedule
+            nd.Nd.draw memoryMemoryInst self.nd
+              nd.MAX_RTR_SOLICITATION_DELAY_MS
+          let i2 ← lift (core.num.U64.saturating_add now delay)
+          Link.schedule memoryMemoryInst
             {
               self
                 with
                 medium := m,
-                nd := { n with solicitations := 0#u8, solicit_at := i1 }
-            } i1
+                nd := { n with solicitations := 0#u8, solicit_at := i2 }
+            } i2
         else ok { self with medium := m }
-      let (own, self2) ← discovery.Link.new_own self1 now address anycast
-      let a ← Array.update self2.nd.own self2.nd.own_len own
-      let i1 ← self2.nd.own_len + 1#usize
-      let i2 ← self2.nd.generation + 1#u64
+      let (own, self2) ←
+        discovery.Link.new_own memoryMemoryInst self1 now address anycast
+      let (s, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut
+          self2.nd.own
+      let s1 ← Slice.update s self2.nd.own_len own
+      let i2 ← self2.nd.own_len + 1#usize
+      let i3 ← self2.nd.generation + 1#u64
+      let t := as_mut_back s1
       ok
         {
           self2
             with
-            nd := { self2.nd with own := a, own_len := i1, generation := i2 }
+            nd := { self2.nd with own := t, own_len := i2, generation := i3 }
         }
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::request]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::request]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.request
-  (self : Link) (now : Std.U64)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   (request : fictionet_interface_packets.AddressRequest) :
-  Result Link
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   match request with
   | fictionet_interface_packets.AddressRequest.Install address anycast _ _ =>
-    discovery.Link.install self now address anycast
+    discovery.Link.install memoryMemoryInst self now address anycast
   | fictionet_interface_packets.AddressRequest.Withdraw address =>
-    discovery.Link.withdraw self address
+    discovery.Link.withdraw memoryMemoryInst self address
 
 end fictionet_layer_link

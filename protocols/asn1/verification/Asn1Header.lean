@@ -814,7 +814,7 @@ theorem run_der (input : List U8) :
   simp only [parser_der, bind_tc_ok, bind_ok]
 
 theorem next_eq (s : asn1.GetHeader) :
-    asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+    asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 /-! ## The top theorems -/
@@ -826,7 +826,7 @@ octets after the header are exactly those the reader has not counted. -/
 theorem header_decode_sound (input : List U8) (s s' : asn1.GetHeader) (h : asn1.Header)
     (hrun : (do let p ← asn1.Header.parser .Der
                 input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s)
-    (hnext : asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+    (hnext : asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
       ok (some (.Ok (.Last h)), s')) :
     ∃ t c r1 n, Asn1Spec.readIdentifier (input.map fun b => UInt8.ofNat b.val) = .ok (t, c, r1) ∧
       Asn1Spec.readLength r1 = .ok (n, (input.drop s.octets.val).map fun b => UInt8.ofNat b.val) ∧
@@ -854,7 +854,7 @@ theorem header_decode_complete (input : List U8) (t : Asn1Spec.Tag) (c : Bool)
     ∃ s s' : asn1.GetHeader, ∃ h : asn1.Header,
       (do let p ← asn1.Header.parser .Der
           input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
         ok (some (.Ok (.Last h)), s') ∧
       t = ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant h.tag.class).val.toNat,
         h.tag.number.val⟩ ∧
@@ -885,7 +885,7 @@ theorem header_decode_rejects (input : List U8) (e : Asn1Spec.Error)
     ∃ s s' : asn1.GetHeader, ∃ err : asn1.Error,
       (do let p ← asn1.Header.parser .Der
           input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
         ok (some (.Err err), s') := by
   obtain ⟨g, hg, hok⟩ := header_run input
   have hout : ∃ e', g.out = some (.Err e') := by

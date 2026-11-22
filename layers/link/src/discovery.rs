@@ -7,13 +7,13 @@
 use fictionet_proto_link::ndp;
 
 use crate::nd::{
-    self, ADDRESSES6, ALL_NODES, ALL_ROUTERS, Actions, DELAY_FIRST_PROBE_TIME_MS, Entry, Event,
-    IsRouter, MAX_ETHERNET_MTU, MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, MIN_LINK_MTU,
-    NEIGHBOURS6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, ROUTERS6,
-    RTR_SOLICITATION_INTERVAL_MS, Reach, Routers, Solicit, Verdict,
+    self, ALL_NODES, ALL_ROUTERS, Actions, DELAY_FIRST_PROBE_TIME_MS, Entry, Event, IsRouter,
+    MAX_ETHERNET_MTU, MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, MIN_LINK_MTU,
+    NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
+    Reach, Routers, Solicit, Verdict,
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
-use crate::{Link, Medium, Owed};
+use crate::{Link, Medium, Memory, Owed};
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
@@ -26,7 +26,7 @@ pub enum Confirmed {
     Yes,
 }
 
-impl Link {
+impl<M: Memory> Link<M> {
     /// An IPv6 packet `p` from the link: true when it holds a Neighbor
     /// Discovery message, which is taken here (acted on when valid and for
     /// this interface, else silently discarded) and not handed up.
@@ -43,7 +43,7 @@ impl Link {
         if !self.nd.listens(envelope.destination) {
             return true;
         }
-        let Some(read) = ndwire::read(p, &envelope, &self.nd) else {
+        let Some(read) = ndwire::read(p, &envelope, self.nd.owned()) else {
             return true;
         };
         match read.header {
@@ -73,13 +73,13 @@ impl Link {
     fn solicited(&mut self, now: u64, envelope: &Envelope, target: u128, slla: Option<[u8; 6]>) {
         let source = envelope.source;
         let at = self.nd.own_place(target);
-        if at == ADDRESSES6 {
+        if at == self.nd.own_len {
             return;
         }
-        let own = self.nd.own[at];
+        let own = self.nd.own.as_ref()[at];
         if matches!(own.state, OwnState::Tentative) {
             let (dad, verdict) = nd::dad_on_ns(self.nd.loopback, source, own.dad);
-            self.nd.own[at].dad = dad;
+            self.nd.own.as_mut()[at].dad = dad;
             if matches!(verdict, Verdict::Duplicate) {
                 self.found_duplicate(at);
             }
@@ -143,8 +143,8 @@ impl Link {
         tlla: Option<[u8; 6]>,
     ) {
         let at = self.nd.own_place(target);
-        if at < ADDRESSES6 {
-            if matches!(self.nd.own[at].state, OwnState::Tentative) {
+        if at < self.nd.own_len {
+            if matches!(self.nd.own.as_ref()[at].state, OwnState::Tentative) {
                 self.found_duplicate(at);
             }
             return;
@@ -202,22 +202,22 @@ impl Link {
     /// Router Lifetime `seconds` (RFC 4861 section 6.3.4): zero times the
     /// entry out at once; otherwise it is kept that long, a new router
     /// taking an empty place or the one whose lifetime ends first.
-    const fn router_lifetime(&mut self, now: u64, router: u128, seconds: u16) {
+    fn router_lifetime(&mut self, now: u64, router: u128, seconds: u16) {
         let mut at = self.router_place(router);
         if seconds == 0 {
-            if at < ROUTERS6 {
-                self.nd.routers[at] = NO_ROUTER6;
+            if at < self.nd.routers_len() {
+                self.nd.routers.as_mut()[at] = NO_ROUTER6;
                 self.nd.generation += 1;
             }
             return;
         }
         #[allow(clippy::cast_lossless, reason = "From is not const")]
         let until = now.saturating_add(1000 * (seconds as u64));
-        if at == ROUTERS6 {
+        if at == self.nd.routers_len() {
             at = self.router_victim();
             self.nd.generation += 1;
         }
-        self.nd.routers[at] = nd::Router6 {
+        self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
             until,
         };
@@ -225,16 +225,17 @@ impl Link {
     }
 
     /// The router place a new router takes.
-    const fn router_victim(&self) -> usize {
+    fn router_victim(&self) -> usize {
         let empty = self.router_place(0);
-        if empty < ROUTERS6 {
+        if empty < self.nd.routers_len() {
             return empty;
         }
+        let routers = self.nd.routers.as_ref();
         let mut best = 0;
-        let mut best_until = self.nd.routers[0].until;
+        let mut best_until = routers[0].until;
         let mut r = 1;
-        while r < ROUTERS6 {
-            let until = self.nd.routers[r].until;
+        while r < routers.len() {
+            let until = routers[r].until;
             if until < best_until {
                 best = r;
                 best_until = until;
@@ -245,36 +246,43 @@ impl Link {
     }
 
     /// Where `router` is on the Default Router List (zero: an empty
-    /// place), or `ROUTERS6`.
-    const fn router_place(&self, router: u128) -> usize {
+    /// place), or `self.nd.routers_len()`.
+    fn router_place(&self, router: u128) -> usize {
+        let routers = self.nd.routers.as_ref();
         let mut at = 0;
-        while at < ROUTERS6 {
-            if self.nd.routers[at].address == router {
+        while at < routers.len() {
+            if routers[at].address == router {
                 return at;
             }
             at += 1;
         }
-        ROUTERS6
+        routers.len()
     }
 
     /// Takes `router` off the Default Router List (RFC 4861 section 7.2.5:
     /// a router that becomes a host).
-    const fn remove_router(&mut self, router: u128) {
+    fn remove_router(&mut self, router: u128) {
+        if router == 0 {
+            return;
+        }
+        let routers = self.nd.routers.as_mut();
+        let mut removed = 0;
         let mut at = 0;
-        while at < ROUTERS6 {
-            if (self.nd.routers[at].address == router) & (router != 0) {
-                self.nd.routers[at] = NO_ROUTER6;
-                self.nd.generation += 1;
+        while at < routers.len() {
+            if routers[at].address == router {
+                routers[at] = NO_ROUTER6;
+                removed += 1;
             }
             at += 1;
         }
+        self.nd.generation += removed;
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC
     /// 4862 section 5.4.5).
-    const fn found_duplicate(&mut self, at: usize) {
-        self.nd.own[at].state = OwnState::Duplicate;
-        self.nd.own[at].deadline = u64::MAX;
+    fn found_duplicate(&mut self, at: usize) {
+        self.nd.own.as_mut()[at].state = OwnState::Duplicate;
+        self.nd.own.as_mut()[at].deadline = u64::MAX;
         self.nd.generation += 1;
     }
 
@@ -294,16 +302,16 @@ impl Link {
         }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
-            if at < NEIGHBOURS6 {
-                self.nd.cache[at] = NO_NEIGHBOUR6;
+            if at < self.nd.cache_len() {
+                self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
             }
             return;
         };
-        let fresh = at == NEIGHBOURS6;
+        let fresh = at == self.nd.cache_len();
         if fresh {
             at = self.nd.victim();
         }
-        let before = self.nd.cache[at];
+        let before = self.nd.cache.as_ref()[at];
         let moved = fresh | !same_reach(before.entry.reach, en.reach);
         let mut place = Neighbour6 {
             address,
@@ -324,7 +332,7 @@ impl Link {
             place.sent = place.sent.saturating_add(1);
             place.deadline = now.saturating_add(self.nd.retrans_ms);
         }
-        self.nd.cache[at] = place;
+        self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
         self.solicit(address, en, actions.solicit);
     }
@@ -373,7 +381,7 @@ impl Link {
         if (address == 0) | nd::is_multicast(address) {
             return;
         }
-        if self.nd.place(address) < NEIGHBOURS6 {
+        if self.nd.place(address) < self.nd.cache_len() {
             return;
         }
         if self.nd.assigned_source() == 0 {
@@ -393,10 +401,10 @@ impl Link {
     #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
-        if at == NEIGHBOURS6 {
+        if at == self.nd.cache_len() {
             return;
         }
-        let en = self.nd.cache[at].entry;
+        let en = self.nd.cache.as_ref()[at].entry;
         if !matches!(en.reach, Reach::Stale) {
             return;
         }
@@ -423,7 +431,7 @@ impl Link {
     /// Router Solicitations, the first after a random delay of up to a
     /// second (RFC 4861 section 6.3.7). A withdrawn address leaves the
     /// interface.
-    pub const fn request(&mut self, now: u64, request: AddressRequest) {
+    pub fn request(&mut self, now: u64, request: AddressRequest) {
         match request {
             AddressRequest::Install {
                 address, anycast, ..
@@ -433,11 +441,11 @@ impl Link {
     }
 
     /// Installs `address`.
-    const fn install(&mut self, now: u64, address: u128, anycast: bool) {
-        if self.nd.own_place(address) < ADDRESSES6 {
+    fn install(&mut self, now: u64, address: u128, anycast: bool) {
+        if self.nd.own_place(address) < self.nd.own_len {
             return;
         }
-        if self.nd.own_len == ADDRESSES6 {
+        if self.nd.own_len == self.nd.own_capacity() {
             return;
         }
         let ethernet = matches!(self.medium, Medium::Ethernet);
@@ -448,23 +456,24 @@ impl Link {
             self.schedule(self.nd.solicit_at);
         }
         let own = self.new_own(now, address, anycast);
-        self.nd.own[self.nd.own_len] = own;
+        self.nd.own.as_mut()[self.nd.own_len] = own;
         self.nd.own_len += 1;
         self.nd.generation += 1;
     }
 
     /// Withdraws `address`.
-    const fn withdraw(&mut self, address: u128) {
+    fn withdraw(&mut self, address: u128) {
         let mut at = self.nd.own_place(address);
-        if at == ADDRESSES6 {
+        if at == self.nd.own_len {
             return;
         }
         while at + 1 < self.nd.own_len {
-            self.nd.own[at] = self.nd.own[at + 1];
+            let next = self.nd.own.as_ref()[at + 1];
+            self.nd.own.as_mut()[at] = next;
             at += 1;
         }
         self.nd.own_len -= 1;
-        self.nd.own[self.nd.own_len] = NO_OWN;
+        self.nd.own.as_mut()[self.nd.own_len] = NO_OWN;
         self.nd.generation += 1;
     }
 
@@ -472,12 +481,12 @@ impl Link {
     /// (`AddressReport`, RFC 4862 section 5.4): assigned once found unique,
     /// a duplicate never; `None` while it is tested or not held.
     #[must_use]
-    pub const fn report(&self, address: u128) -> Option<AddressReport> {
+    pub fn report(&self, address: u128) -> Option<AddressReport> {
         let at = self.nd.own_place(address);
-        if at == ADDRESSES6 {
+        if at == self.nd.own_len {
             return None;
         }
-        match self.nd.own[at].state {
+        match self.nd.own.as_ref()[at].state {
             OwnState::Tentative => None,
             OwnState::Assigned => Some(AddressReport::Assigned(address)),
             OwnState::Duplicate => Some(AddressReport::Duplicate {
@@ -516,29 +525,31 @@ impl Link {
     }
 
     /// The timers that ran out by `now`: tests, neighbours, routers and
-    /// Router Solicitations; then the next one.
+    /// Router Solicitations; then the next one. Out of line: `prepare`
+    /// calls it only when one is due.
+    #[inline(never)]
     pub fn timers(&mut self, now: u64) {
         let mut at = 0;
         while at < self.nd.own_len {
-            let own = self.nd.own[at];
+            let own = self.nd.own.as_ref()[at];
             if matches!(own.state, OwnState::Tentative) & (own.deadline <= now) {
                 self.dad_timer(now, at);
             }
             at += 1;
         }
         let mut place = 0;
-        while place < NEIGHBOURS6 {
-            let n = self.nd.cache[place];
+        while place < self.nd.cache_len() {
+            let n = self.nd.cache.as_ref()[place];
             if (n.address != 0) & (n.deadline <= now) {
                 self.neighbour_timer(now, n);
             }
             place += 1;
         }
         let mut r = 0;
-        while r < ROUTERS6 {
-            let router = self.nd.routers[r];
+        while r < self.nd.routers_len() {
+            let router = self.nd.routers.as_ref()[r];
             if (router.address != 0) & (router.until <= now) {
-                self.nd.routers[r] = NO_ROUTER6;
+                self.nd.routers.as_mut()[r] = NO_ROUTER6;
                 self.nd.generation += 1;
             }
             r += 1;
@@ -554,7 +565,7 @@ impl Link {
     /// address's solicited-node group, `RetransTimer` after the last, or,
     /// all sent and `RetransTimer` passed, the verdict.
     fn dad_timer(&mut self, now: u64, at: usize) {
-        let own = self.nd.own[at];
+        let own = self.nd.own.as_ref()[at];
         let transmits = u32::from(self.nd.dad_transmits);
         if own.dad.sent < transmits {
             let group = nd::solicited_node(own.address);
@@ -568,16 +579,18 @@ impl Link {
                 option: LinkOption::Nothing,
             });
             if sent {
-                self.nd.own[at].dad.sent += 1;
-                self.nd.own[at].last = now;
-                self.nd.own[at].deadline = now.saturating_add(self.nd.retrans_ms);
+                let deadline = now.saturating_add(self.nd.retrans_ms);
+                let tested = &mut self.nd.own.as_mut()[at];
+                tested.dad.sent += 1;
+                tested.last = now;
+                tested.deadline = deadline;
             }
             return;
         }
         let verdict = nd::dad_done(transmits, self.nd.retrans_ms, own.last, now, own.dad);
         if matches!(verdict, Verdict::Unique) {
-            self.nd.own[at].state = OwnState::Assigned;
-            self.nd.own[at].deadline = u64::MAX;
+            self.nd.own.as_mut()[at].state = OwnState::Assigned;
+            self.nd.own.as_mut()[at].deadline = u64::MAX;
             self.nd.generation += 1;
         }
     }
@@ -625,27 +638,30 @@ impl Link {
 
     /// The earliest timer of Neighbor Discovery.
     #[must_use]
-    pub const fn next_due(&self) -> u64 {
+    pub fn next_due(&self) -> u64 {
         let mut due = self.nd.solicit_at;
+        let owned = self.nd.owned();
         let mut at = 0;
-        while at < self.nd.own_len {
-            let own = self.nd.own[at];
+        while at < owned.len() {
+            let own = owned[at];
             if matches!(own.state, OwnState::Tentative) & (own.deadline < due) {
                 due = own.deadline;
             }
             at += 1;
         }
+        let cache = self.nd.cache.as_ref();
         let mut place = 0;
-        while place < NEIGHBOURS6 {
-            let n = self.nd.cache[place];
+        while place < cache.len() {
+            let n = cache[place];
             if (n.address != 0) & (n.deadline < due) {
                 due = n.deadline;
             }
             place += 1;
         }
+        let routers = self.nd.routers.as_ref();
         let mut r = 0;
-        while r < ROUTERS6 {
-            let router = self.nd.routers[r];
+        while r < routers.len() {
+            let router = routers[r];
             if (router.address != 0) & (router.until < due) {
                 due = router.until;
             }

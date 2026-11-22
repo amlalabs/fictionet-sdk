@@ -1506,21 +1506,21 @@ theorem accepted_errors (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length)
 /-! ## The header the reader gives -/
 
 theorem next_none (s : ip.ReadIpv4) (h : s.out = none) :
-    ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next s = ok (none, { s with out := none }) := by
-  unfold ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
+    ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next s = ok (none, { s with out := none }) := by
+  unfold ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next
   simp [core.option.Option.take, h]
 
 theorem next_err (s : ip.ReadIpv4) (e : ip.Error) (h : s.out = some (.Err e)) :
-    ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next s =
+    ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next s =
       ok (some (.Err e), { s with out := none }) := by
-  unfold ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
+  unfold ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next
   simp [core.option.Option.take, h]
 
 theorem next_ok (s : ip.ReadIpv4) (h : s.out = some (.Ok ())) :
-    ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next s =
+    ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next s =
       (do let i ← ip.ReadIpv4.impl.header { s with out := none }
           ok (some (.Ok (fictionet_codec.parse.Fed.Last i)), { s with out := none })) := by
-  unfold ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
+  unfold ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next
   simp [core.option.Option.take, h]
 
 theorem shl8_val (x : U8) : ((⟨(core.convert.num.FromU16U8.from x).bv.shiftLeft 8⟩ : U16)).val = x.val * 256 := by
@@ -1631,7 +1631,7 @@ the spec reads from the octets, with the options as the octets 20 to the
 header length. -/
 theorem ipv4_header_decode (m : List U8) :
     (do let p ← ip.ReadIpv4.new; m.foldlM ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next s ⦃ r _ =>
+      ⦃ s => ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last h)) =>
           V4HeaderTrusted (wire m) ∧ v4HeaderLen (wire m) ≤ v4TotalLength (wire m) ∧

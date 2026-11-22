@@ -6,7 +6,8 @@
 
 use crate::Buffers;
 use crate::{Command, Control, Event, Failure, ReceiveEnd};
-use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
+use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
+use fictionet_core::Time;
 
 struct Way<B, const N: usize> {
     writes: Buffers<B, N>,
@@ -578,7 +579,7 @@ mod tests {
     fn a_step_returns_when_commands_do_not_fill_the_queue() {
         let mut pipe: Pipe<Rc<[u8]>, 3> = Pipe::new(12, 4, 4).unwrap();
         let mut calls = 0;
-        let mut source = fictionet_core::FromIter(core::iter::from_fn(|| {
+        let mut source = fictionet_codec::FromIter(core::iter::from_fn(|| {
             calls += 1;
             assert!(calls <= 3, "a command batch exceeds the descriptor count");
             Some(Down(First(Command::FinishWrite)))
@@ -587,7 +588,7 @@ mod tests {
         assert_eq!(calls, 3);
 
         let mut calls = 0;
-        let mut source = fictionet_core::FromIter(core::iter::from_fn(|| {
+        let mut source = fictionet_codec::FromIter(core::iter::from_fn(|| {
             calls += 1;
             assert!(calls <= 3, "a command batch exceeds the descriptor count");
             Some(Down(Second(Command::FinishWrite)))
@@ -600,7 +601,7 @@ mod tests {
     fn a_control_step_returns_with_a_nonempty_source() {
         let mut pipe: Pipe<Rc<[u8]>, 1> = Pipe::new(4, 4, 4).unwrap();
         let mut calls = 0;
-        let mut source = fictionet_core::FromIter(core::iter::from_fn(|| {
+        let mut source = fictionet_codec::FromIter(core::iter::from_fn(|| {
             calls += 1;
             assert_eq!(calls, 1, "a control step pulls more than one control");
             Some(Down(First(Control::FinishWrite)))
@@ -609,7 +610,7 @@ mod tests {
         assert_eq!(calls, 1);
 
         let mut calls = 0;
-        let mut source = fictionet_core::FromIter(core::iter::from_fn(|| {
+        let mut source = fictionet_codec::FromIter(core::iter::from_fn(|| {
             calls += 1;
             assert_eq!(calls, 1, "a control step pulls more than one control");
             Some(Down(Second(Control::FinishWrite)))
@@ -621,7 +622,7 @@ mod tests {
     #[test]
     fn stepped_input_stays_with_its_source_until_room_returns() {
         let mut pipe: Pipe<Rc<[u8]>, 1> = Pipe::new(4, 4, 4).unwrap();
-        let mut source = fictionet_core::FromIter(
+        let mut source = fictionet_codec::FromIter(
             [
                 Down(First(Command::Write {
                     span: Octets::new(Rc::from([1; 4])),
@@ -669,7 +670,7 @@ mod tests {
             } else {
                 Control::FinishWrite
             };
-            let mut source = fictionet_core::FromIter([Down(First(c))].into_iter());
+            let mut source = fictionet_codec::FromIter([Down(First(c))].into_iter());
             assert_eq!(SM::step(&mut pipe, Time(9), &mut source), Some(Time(9)));
             if abort {
                 assert!(matches!(pipe.give(true), Some(Event::Failed(_))));

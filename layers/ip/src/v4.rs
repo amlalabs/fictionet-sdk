@@ -9,7 +9,7 @@ use fictionet_interface_datagrams::{
 use fictionet_interface_packets::{LinkCast, Taken};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
-use crate::{Above, Host, Ip, Refused, SLOTS, mask4};
+use crate::{Above, Host, Ip, Memory, Refused, mask4};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = 20;
@@ -129,21 +129,22 @@ const fn options_ok(area: &[u8]) -> bool {
     true
 }
 
-impl Host {
+impl<M: Memory> Host<M> {
     /// Whether `destination` is this host: one of its addresses, the
     /// limited broadcast, a directed broadcast of one of its prefixes, or
     /// the all-hosts group (RFC 1122 section 3.3.6, RFC 1112).
     #[must_use]
-    pub const fn for_us4(&self, destination: u32) -> Cast4 {
+    pub fn for_us4(&self, destination: u32) -> Cast4 {
         if destination == u32::MAX {
             return Cast4::Broadcast;
         }
         if destination == 0xe000_0001 {
             return Cast4::Multicast;
         }
+        let addresses = self.v4.as_ref();
         let mut at = 0;
-        while at < self.config.v4_len {
-            let cidr = self.config.v4[at];
+        while at < self.v4_len {
+            let cidr = addresses[at];
             if cidr.address == destination {
                 return Cast4::Ours;
             }
@@ -191,8 +192,8 @@ const fn single_host(source: u32) -> bool {
 /// reassembled, the whole datagram handed up with IP's facts about it
 /// (`interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
 /// answered here.
-pub fn arrive<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
-    ip: &mut Ip<B>,
+pub fn arrive<'a, M: Memory>(
+    ip: &mut Ip<M>,
     now: u64,
     link: LinkCast,
     p: &'a [u8],
@@ -236,8 +237,8 @@ pub struct Arrived {
 // Called by the datagram path and by reassembly: inlined into both, so
 // the datagram path is one body.
 #[inline(always)]
-fn deliver<'a>(
-    host: &mut Host,
+fn deliver<'a, M: Memory>(
+    host: &mut Host<M>,
     now: u64,
     h: &V4,
     arrived: Arrived,
@@ -258,8 +259,8 @@ fn deliver<'a>(
 
 /// IP's facts about a datagram for this host (RFC 1122 3.4: `SpecDest`;
 /// 3.2.2: whether an ICMP error may answer it; 3.2.1.3: broadcasts).
-const fn datagram<'a>(
-    host: &Host,
+fn datagram<'a, M: Memory>(
+    host: &Host<M>,
     h: &V4,
     cast: Cast4,
     link: LinkCast,
@@ -285,11 +286,11 @@ const fn datagram<'a>(
 /// The specific destination of a datagram to this host (RFC 1122
 /// 3.2.1.3): its destination when that is one of the host's addresses,
 /// else the host's first address.
-const fn specific(host: &Host, ours: bool) -> Specific {
+fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
     if ours {
         Specific::Destination
-    } else if host.config.v4_len > 0 {
-        Specific::Own4(host.config.v4[0].address.to_be_bytes())
+    } else if host.v4_len > 0 {
+        Specific::Own4(host.v4.as_ref()[0].address.to_be_bytes())
     } else {
         Specific::Unknown
     }
@@ -304,7 +305,12 @@ const fn specific(host: &Host, ours: bool) -> Specific {
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[inline(never)]
-fn icmp<'a>(host: &mut Host, now: u64, arrived: Arrived, d: &'a [u8]) -> Arrival<Above<'a>, Taken> {
+fn icmp<'a, M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    arrived: Arrived,
+    d: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
     // Read again here rather than handed over: the datagram path keeps its
     // header in registers.
     let Some(h) = header_ok4(d) else {
@@ -390,7 +396,7 @@ fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
 /// An ICMP Echo to this host, answered with an Echo Reply of the same
 /// identifier, sequence number and data (RFC 792, RFC 1122 section
 /// 3.2.2.6), from the address it was sent to.
-fn echo(host: &mut Host, h: &V4, p: &[u8]) {
+fn echo<M: Memory>(host: &mut Host<M>, h: &V4, p: &[u8]) {
     let message = &p[h.header..h.total];
     let length = HEADER + message.len();
     let Some(hop) = host.next_hop4(h.source) else {
@@ -399,13 +405,13 @@ fn echo(host: &mut Host, h: &V4, p: &[u8]) {
     let id = host.identification;
     host.identification = id.wrapping_add(1);
     let ttl = host.config.hop_limit;
-    let Some(slot) = host.icmp.slot() else {
+    let Some(place) = host.icmp.slot() else {
         return;
     };
-    if length > slot.bytes.len() {
+    if length > place.len() {
         return;
     }
-    let out = &mut slot.bytes[..length];
+    let out = &mut place[..length];
     out[HEADER..].copy_from_slice(message);
     out[HEADER] = 0;
     out[HEADER + 2] = 0;
@@ -413,9 +419,7 @@ fn echo(host: &mut Host, h: &V4, p: &[u8]) {
     let sum = internet(&out[HEADER..]);
     put16(out, HEADER + 2, sum);
     write_header(out, ICMP, ttl, id, h.destination, h.source);
-    slot.len = length;
-    slot.hop = hop;
-    host.icmp.push();
+    host.icmp.push(length, hop);
 }
 
 /// A fragment `p` of a datagram to this host (RFC 791 section 3.2): its
@@ -423,8 +427,8 @@ fn echo(host: &mut Host, h: &V4, p: &[u8]) {
 /// handed up from the slot.
 #[cold]
 #[inline(never)]
-fn fragment<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
-    ip: &mut Ip<B>,
+fn fragment<'a, M: Memory>(
+    ip: &mut Ip<M>,
     now: u64,
     link: LinkCast,
     p: &[u8],
@@ -460,7 +464,7 @@ fn fragment<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
         now,
         ip.host.config.reassembly_timeout_ms,
     );
-    if at == SLOTS {
+    if at == ip.reasm.count {
         return Arrival::Done;
     }
     // RFC 791 section 3.2: one total length; RFC 3168 section 5.3: no CE
@@ -476,8 +480,9 @@ fn fragment<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
     let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
     if start == 0 {
         ip.reasm.keep_headers(at, &p[..h.header]);
-        ip.reasm.slots[at].zero = data.len();
-        ip.reasm.slots[at].cast = link;
+        let slot = &mut ip.reasm.slots.as_mut()[at];
+        slot.zero = data.len();
+        slot.cast = link;
     }
     if !ip.reasm.complete(at) {
         return Arrival::Done;
@@ -486,18 +491,13 @@ fn fragment<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
 }
 
 /// The slot gathering `key`'s fragments, opened with a deadline of
-/// `timeout_ms` from `now` when none is; [`SLOTS`] when there is no room,
-/// or the slot was given up.
-pub fn slot_for<B: AsRef<[u8]> + AsMut<[u8]>>(
-    gathered: &mut Reasm<B>,
-    key: &Key,
-    now: u64,
-    timeout_ms: u64,
-) -> usize {
+/// `timeout_ms` from `now` when none is; the slots' count when there is no
+/// room, or the slot was given up.
+pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
-    if found < SLOTS {
-        if matches!(gathered.slots[found].phase, Phase::Abandoned) {
-            return SLOTS;
+    if found < gathered.count {
+        if matches!(gathered.slot(found).phase, Phase::Abandoned) {
+            return gathered.count;
         }
         return found;
     }
@@ -508,12 +508,8 @@ pub fn slot_for<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// datagram's (RFC 791 section 3.2: the offset-zero fragment's header with
 /// More Fragments and the offset cleared and "TL <- TDL+(IHL*4)"; RFC 3168
 /// section 5.3's ECN), then handled as a datagram that came whole.
-fn reassembled<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
-    ip: &mut Ip<B>,
-    now: u64,
-    at: usize,
-) -> Arrival<Above<'a>, Taken> {
-    let slot = ip.reasm.slots[at];
+fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+    let slot = ip.reasm.slot(at);
     let header = slot.head;
     let unit = ip.reasm.unit_mut(at);
     let total = unit.len() as u16;
@@ -553,7 +549,7 @@ fn reassembled<'a, B: AsRef<[u8]> + AsMut<[u8]>>(
 
 /// An Echo Request `d` to this host, its header `h`, answered as `icmp`
 /// answers one: its message checked, then the Echo Reply owed.
-fn echo_whole(host: &mut Host, h: &V4, d: &[u8]) {
+fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V4, d: &[u8]) {
     let message = &d[h.header..h.total];
     if message.len() < 8 {
         return;
@@ -571,7 +567,7 @@ fn echo_whole(host: &mut Host, h: &V4, d: &[u8]) {
 /// `cast`: what `deliver` handed up when it completed (`reassembled`), read
 /// again. An Echo is answered when it completes and goes no further, so
 /// what is read here is a datagram for a transport or an ICMP error.
-pub fn held<'a>(host: &Host, cast: LinkCast, unit: &'a [u8]) -> Option<Above<'a>> {
+pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Option<Above<'a>> {
     let Some(h) = header_ok4(unit) else {
         return None;
     };
@@ -600,13 +596,8 @@ pub fn held<'a>(host: &Host, cast: LinkCast, unit: &'a [u8]) -> Option<Above<'a>
 /// Time Exceeded, code 1, about that fragment (RFC 1122 section 3.3.2: "an
 /// ICMP Time Exceeded message sent to the source host (if fragment zero
 /// has been received)"; RFC 792).
-pub fn timed_out<B: AsRef<[u8]> + AsMut<[u8]>>(
-    host: &mut Host,
-    gathered: &Reasm<B>,
-    at: usize,
-    now: u64,
-) {
-    let slot = gathered.slots[at];
+pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
+    let slot = gathered.slot(at);
     let unit = gathered.unit(at);
     let quoted = if slot.zero < 8 { slot.zero } else { 8 };
     let first = &unit[..slot.head + quoted];
@@ -633,7 +624,7 @@ pub struct Error {
 /// Unreachable, code 2 (protocol) when no transport takes its protocol, 3
 /// (port) when the transport has no port for it (RFC 1122 sections
 /// 3.2.2.1 and 4.1.3.1).
-pub fn refused(host: &mut Host, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
+pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
     let Some(h) = header_ok4(p) else {
         return;
     };
@@ -661,7 +652,14 @@ pub fn refused(host: &mut Host, now: u64, cast: LinkCast, p: &[u8], why: Refused
 /// address, or a datagram sent as a link-layer broadcast, or a non-initial
 /// fragment, or a datagram whose source address does not define a single
 /// host"), or the rate limit holds it back.
-fn report(host: &mut Host, now: u64, cast: LinkCast, d: &[u8], header: usize, error: Error) {
+fn report<M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    cast: LinkCast,
+    d: &[u8],
+    header: usize,
+    error: Error,
+) {
     if !matches!(cast, LinkCast::Unicast) {
         return;
     }
@@ -696,7 +694,7 @@ const fn is_query(d: &[u8], header: usize) -> bool {
 }
 
 /// Writes the ICMP error `error` about `d` to `to`, from `from`.
-fn send(host: &mut Host, to: u32, from: u32, d: &[u8], header: usize, error: Error) {
+fn send<M: Memory>(host: &mut Host<M>, to: u32, from: u32, d: &[u8], header: usize, error: Error) {
     let quoted = if d.len() < header + 8 {
         d.len()
     } else {
@@ -709,10 +707,13 @@ fn send(host: &mut Host, to: u32, from: u32, d: &[u8], header: usize, error: Err
     let id = host.identification;
     host.identification = id.wrapping_add(1);
     let ttl = host.config.hop_limit;
-    let Some(slot) = host.icmp.slot() else {
+    let Some(place) = host.icmp.slot() else {
         return;
     };
-    let out = &mut slot.bytes[..length];
+    if length > place.len() {
+        return;
+    }
+    let out = &mut place[..length];
     out[HEADER] = error.kind;
     out[HEADER + 1] = error.code;
     out[HEADER + 2] = 0;
@@ -722,16 +723,15 @@ fn send(host: &mut Host, to: u32, from: u32, d: &[u8], header: usize, error: Err
     let sum = internet(&out[HEADER..]);
     put16(out, HEADER + 2, sum);
     write_header(out, ICMP, ttl, id, from, to);
-    slot.len = length;
-    slot.hop = hop;
-    host.icmp.push();
+    host.icmp.push(length, hop);
 }
 
 /// Writes a twenty-octet header into the front of `out`, a datagram of
 /// `out.len()` octets: version 4, IHL 5, no type of service, Total Length,
 /// `id`, no flags and offset 0, `ttl`, `protocol`, the addresses and the
-/// header checksum (RFC 791 section 3.1).
-#[inline]
+/// header checksum (RFC 791 section 3.1). Written in every datagram
+/// sent: part of the fused pass, not a call.
+#[inline(always)]
 pub fn write_header(out: &mut [u8], protocol: u8, ttl: u8, id: u16, source: u32, destination: u32) {
     let total = out.len() as u16;
     out[0] = 0x45;

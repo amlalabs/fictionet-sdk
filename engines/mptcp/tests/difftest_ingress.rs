@@ -154,3 +154,23 @@ fn random_option_areas_match_the_rfc_rule() {
     // The generator reaches both outcomes.
     assert!(dropped > 0);
 }
+
+#[test]
+fn v0_extensibility_is_checked_before_tcp_processing() {
+    let mut wire = [2, 4, 5, 180, 1, 1, 30, 4, 1, 0x41, 30, 4, 0, 0xc0, 0, 0];
+    assert!(drops(true, &wire));
+    assert!(!drops(false, &wire));
+    wire[12] = 1;
+    assert!(!drops(true, &wire));
+    wire[12] = 0;
+    wire[13] = 0x21;
+    assert!(!drops(true, &wire));
+}
+
+#[test]
+fn short_non_capable_and_non_mptcp_options_do_not_drop_the_syn() {
+    assert!(!drops(true, &[30, 2, 0, 0]));
+    assert!(!drops(true, &[30, 3, 0, 0]));
+    assert!(!drops(true, &[30, 4, 0x10, 0x40]));
+    assert!(!drops(true, &[31, 4, 0, 0x40]));
+}

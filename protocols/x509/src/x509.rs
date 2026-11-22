@@ -9,7 +9,8 @@ use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time as Now};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time as Now};
 use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
 /// Maximum encoded certificate or certificate body length in bytes.
@@ -1794,7 +1795,10 @@ impl Get {
         let Some(parent) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        parent.step(Now(0), &mut fictionet_core::FromIter(core::iter::once(tag)));
+        parent.step(
+            Now(0),
+            &mut fictionet_codec::FromIter(core::iter::once(tag)),
+        );
         parent.next().ok_or(Error::Shape)?
     }
     fn kind_and_slot(&self, index: Option<usize>) -> Option<(Kind, usize)> {

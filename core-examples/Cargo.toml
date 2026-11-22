@@ -3,7 +3,7 @@ name = "fictionet-core-examples"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "Small machines on Fictionet's core, translated and proved with it: a three-layer stack and an engine on a pool."
+description = "A small engine on Fictionet's core, translated and proved with it: an engine on a pool."
 license = "MIT OR Apache-2.0"
 publish = false
 

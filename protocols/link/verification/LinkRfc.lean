@@ -419,7 +419,7 @@ local macro_rules
               Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.byte $I p.2 b) fun t =>
               Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.full $I t) fun f =>
               if f then
-                Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next $I t)
+                Std.bind (ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next $I t)
                   fun q => match q.1 with
                   | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev], q.2))
                   | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev], q.2))
@@ -434,7 +434,7 @@ local macro_rules
           match q.1 with
           | .Err e => ok (.error e)
           | .Ok _ =>
-            Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next $I q.2)
+            Std.bind (ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next $I q.2)
               fun q2 => match q2.1 with
               | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev]))
               | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev]))

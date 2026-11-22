@@ -21,7 +21,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::NO_RESET]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
 @[global_simps, irreducible]
 def NO_RESET : Owed :=
   {

@@ -142,7 +142,7 @@ structure Keeps (p0 : P) (keep : P → Prop) : Prop where
   start : keep p0
   byte : ∀ s b, keep s → keep ((Parser.ofParse PP BP).byte s b)
   next : ∀ s o t, keep s →
-    PP.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok (o, t) → keep t
+    PP.machineSourceSelfResultFedSelf_ErrorInst.next s = ok (o, t) → keep t
   reset : ∀ s, keep s → PP.reset s = ok p0
 
 theorem Keeps.feed {PP : parse.Parse P O E} {BP : parse.Bytewise P} {p0 : P} {keep : P → Prop}
@@ -207,7 +207,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
     · rw [repeat_feed_open PP BP hP l r hr hg hd, hfeed]
     · rw [repeat_full_open PP BP hP { r with part := s1 } hr1 hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext,
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd, hnext,
         parse.Fed.is_last, parse.Fed.found, lift, hk.reset s2 hk2, hidx]
     · exact hafter _ _ hg hsat hc rfl
   | more v n rest ih =>
@@ -225,7 +225,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
     · rw [repeat_feed_open PP BP hP l r hr hg hd, hfeed]
     · rw [repeat_full_open PP BP hP { r with part := s1 } hr1 hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext,
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd, hnext,
         parse.Fed.is_last, parse.Fed.found, hidx]
   | refuse e n =>
     intro r l hg hi hc hic _ hr h
@@ -239,7 +239,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
     · rw [repeat_feed_open PP BP hP l r hr hg hd, hfeed]
     · rw [repeat_full_open PP BP hP { r with part := s1 } hr1 hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext]
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd, hnext]
   | short e =>
     intro r l hg hi hc hic hv hr h
     obtain ⟨s1, hfeed, hfull, hnext, hends⟩ := h
@@ -252,7 +252,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
     · rw [repeat_feed_open PP BP hP l r hr hg hd, hfeed]
     · rw [repeat_full_open PP BP hP { r with part := s1 } hr1 hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext]
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd, hnext]
     · cases e with
       | value w => exact hv.elim
       | refuse e =>
@@ -278,7 +278,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
               parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end, hg, hc0, hstop,
               core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, hz]
           · simp [repeatParser, Parser.ofParse,
-              parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd,
+              parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd,
               hnext2]
         · have hz : r.done ≠ 0#usize := by intro h; apply h0; rw [← hi, h]; rfl
           have hb : (i == 0) = false := by simpa using h0
@@ -299,7 +299,7 @@ theorem repeat_meets_item {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
               parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end, hg, hc0, hstop,
               core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, hz]
           · simp [repeatParser, Parser.ofParse,
-              parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd,
+              parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hnd,
               hnext2]
         · have hz : r.done ≠ 0#usize := by intro h; apply h0; rw [← hi, h]; rfl
           have hb : (i == 0) = false := by simpa using h0
@@ -327,7 +327,7 @@ theorem repeat_meets {p0 : P} (hP : (Parser.ofParse PP BP).LawfulFrom p0)
     refine ⟨by simp, r, { r with given := true }, ?_, hfull, ?_⟩
     · simp [Parser.feed, feed_full _ _ _ _ hfull]
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hd]
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hd]
   | succ k ih =>
     intro r l hg hp0 hkc
     simp only [repeatFrom]
@@ -396,14 +396,14 @@ theorem repeat_reached_more {p0 : P} (keep : P → Prop) (hk : Keeps PP BP p0 ke
     RepeatReached PP BP p0 r' := by
   rcases hrr with hg | ⟨hg, hr⟩
   · simp [repeatParser, Parser.ofParse,
-      parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg] at hn
+      parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg] at hn
   · by_cases hd : r.done ≥ r.count
     · simp [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hd] at hn
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hd] at hn
     · simp only [repeatParser, Parser.ofParse,
-        parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hd,
+        parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next, hg, hd,
         Bool.false_eq_true, ↓reduceIte] at hn
-      cases hP : PP.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next r.part with
+      cases hP : PP.machineSourceSelfResultFedSelf_ErrorInst.next r.part with
       | vis i k => simp [hP, vis_not_ok] at hn
       | div => simp [hP] at hn
       | ret p =>
@@ -562,7 +562,7 @@ theorem repeat_keeps (p0 : P) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (c 
     · exact ⟨hc, hkp⟩
   next := by
     intro r o t ⟨hc, hkp⟩ h
-    simp only [parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next] at h
+    simp only [parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError.next] at h
     split at h
     · simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨_, rfl⟩ := h
@@ -571,7 +571,7 @@ theorem repeat_keeps (p0 : P) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (c 
       · simp only [ok.injEq, Prod.mk.injEq] at h
         obtain ⟨_, rfl⟩ := h
         exact ⟨hc, hkp⟩
-      · cases hn : PP.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next r.part with
+      · cases hn : PP.machineSourceSelfResultFedSelf_ErrorInst.next r.part with
         | vis i k => simp [hn, vis_not_ok] at h
         | div => simp [hn] at h
         | ret p =>

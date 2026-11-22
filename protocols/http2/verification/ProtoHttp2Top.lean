@@ -621,7 +621,7 @@ theorem frame_reader_rfc (mx : U32) (hm : Http2.minMaxFrameSize ≤ mx.val) (inp
     ∃ s o s', (do
         let p ← http2.Frame.parser mx
         input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
       match Http2.splitFrame (octs input) with
       | none =>
         (∀ v, o ≠ some (.Ok v)) ∧
@@ -742,7 +742,7 @@ theorem incomplete_settings_rfc (mx : U32) (hm : Http2.minMaxFrameSize ≤ mx.va
     ∃ s o s', (do
         let p ← http2.Frame.parser mx
         input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
       (∀ v, o ≠ some (.Ok v)) ∧
       (o = none → ∃ e s'', http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end s =
         ok (.Err e, s'')) := by
@@ -1196,7 +1196,7 @@ theorem early_refusal_rfc (mx : U32) (h9 : List U8) (h9l : h9.length = 9) :
     ∃ s o s', (do
         let p ← http2.Frame.parser mx
         h9.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
       ∀ e, o = some (.Err e) → ∀ H rest, Http2.parseHeader (octs h9) = some (H, rest) →
         ∃ v : Http2.Violation, CODE e = some v.code ∧
           (Http2.ReadAllowed mx.val (octs h9) (.early H v) ∨ v ∈ Http2.streamIdViolations H) := by

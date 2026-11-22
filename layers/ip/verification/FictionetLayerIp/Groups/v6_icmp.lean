@@ -8,8 +8,9 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_V6
@@ -42,12 +43,21 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::icmp]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.icmp
-  (host : Host) (now : Std.U64) (fragments : Bool) (d : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (fragments : Bool) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × Host)
+    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   let w ← v6.walk d
   match w with
@@ -70,7 +80,7 @@ def v6.icmp
           let b ← v6.multicast h.destination
           if (i2 = 0#u8) && (¬ b)
           then
-            let host1 ← v6.echo host h d
+            let host1 ← v6.echo memoryMemoryInst host h d
             ok (fictionet_core.layer.Arrival.Done, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         else
@@ -87,14 +97,22 @@ def v6.icmp
 /-- [fictionet_layer_ip::v6::deliver]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.deliver
-  (host : Host) (now : Std.U64) (h : v6.V6)
-  (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (h : v6.V6) (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × Host)
+    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   if h.protocol = v6.NO_NEXT
   then ok (fictionet_core.layer.Arrival.Done, host)
@@ -103,7 +121,7 @@ def v6.deliver
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
       if h.protocol = v6.ICMP6
-      then v6.icmp host now fragments d
+      then v6.icmp memoryMemoryInst host now fragments d
       else
         let u ← v6.transport h link d
         ok (fictionet_core.layer.Arrival.Up u, host)
@@ -111,15 +129,21 @@ def v6.deliver
 /-- [fictionet_layer_ip::v6::fragment]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.fragment
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × (Ip B))
+    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   let w ← v6.walk p
   match w with
@@ -140,20 +164,19 @@ def v6.fragment
         let w1 ← v6.walk_from p h.end next i h.start false
         match w1 with
         | v6.Walked.Packet inner =>
-          let (a, h1) ← v6.deliver ip.host now inner cast false p
+          let (a, h1) ←
+            v6.deliver memoryMemoryInst ip.host now inner cast false p
           ok (a, { ip with host := h1 })
         | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
         | v6.Walked.Problem problem =>
-          let h1 ← v6.parameter ip.host now cast p problem
+          let h1 ← v6.parameter memoryMemoryInst ip.host now cast p problem
           ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
       else
         let o ← v6.fragment_problem p h start (i4 != 0#u16) next
         match o with
-        | none =>
-          v6.gather coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            ip now cast p h
+        | none => v6.gather memoryMemoryInst ip now cast p h
         | some problem =>
-          let h1 ← v6.parameter ip.host now cast p problem
+          let h1 ← v6.parameter memoryMemoryInst ip.host now cast p problem
           ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
   | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
   | v6.Walked.Problem _ => ok (fictionet_core.layer.Arrival.Done, ip)

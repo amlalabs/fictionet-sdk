@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Decode
+public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecMachineSourceResultU8Error_next
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
-public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_coreSourceResultU8Error_next
 public import FictionetProtoHuffman.Groups.huffman_Decode_end
 public import FictionetProtoHuffman.Groups.huffman_Decode_new
 public import FictionetProtoHpack.Groups.decoder_DecodeError
@@ -35,7 +35,7 @@ def decoder.drain_loop
     fictionet_proto_huffman.huffman.Decode × decoder.Fields)
   := do
   let (o, decode1) ←
-    fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+    fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
       decode
   match o with
   | none => ok (core.result.Result.Ok (), decode1, out)
