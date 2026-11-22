@@ -24,7 +24,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.TcpConnection_spent
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.rules_TcpConnection_r2_count_reached
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_due

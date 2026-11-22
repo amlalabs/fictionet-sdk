@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.send_Ends
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_Look
@@ -49,7 +49,7 @@ namespace fictionet_engine_tcp
 inductive Next (B : Type _) where
 | Nothing : Next B
 | Reset : send.Reset → Next B
-| Segment : rules.Raw B → Bool → Next B
+| Segment : rules.Raw B → Option Std.Usize → Next B
 | Advice :
   fictionet_interface_datagrams.Query fictionet_core.addresses.Address →
   Next B
@@ -77,7 +77,7 @@ def TcpConnection.next_owed
               with
               owes := { self.owes with reply := false, reply_first := false }
           }
-      ok (Next.Segment r false,
+      ok (Next.Segment r none,
         {
           self
             with
@@ -103,7 +103,7 @@ def TcpConnection.next_owed
               rules.message
                 memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
                 seq (some 0#u32) 0#u8 0#u64 p
-            ok (Next.Segment r false,
+            ok (Next.Segment r none,
               { self1 with owes := { self1.owes with keep_alive := false } })
           else
             if self1.owes.ack
@@ -111,7 +111,7 @@ def TcpConnection.next_owed
               let r ←
                 TcpConnection.acknowledgment memoryMemoryInst
                   { self1 with owes := { self1.owes with ack := false } }
-              ok (Next.Segment r false,
+              ok (Next.Segment r none,
                 { self1 with owes := { self1.owes with ack := false } })
             else
               if self1.owes.advice
@@ -127,9 +127,10 @@ def TcpConnection.next_owed
                   ok (Next.Advice query,
                     { self1 with owes := { self1.owes with advice := false } })
               else ok (Next.Nothing, self1)
-        | some entry =>
+        | some p =>
+          let (entry, j) := p
           let r ← rules.TcpConnection.render memoryMemoryInst self1 entry
-          ok (Next.Segment r true, self1)
+          ok (Next.Segment r (some j), self1)
       | some part =>
         let o2 ←
           TcpConnection.unacknowledged_part memoryMemoryInst
@@ -153,7 +154,7 @@ def TcpConnection.next_owed
                 rules.message
                   memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
                   seq (some 0#u32) 0#u8 0#u64 p
-              ok (Next.Segment r false,
+              ok (Next.Segment r none,
                 { self1 with owes := { self1.owes with keep_alive := false } })
             else
               if self1.owes.ack
@@ -161,7 +162,7 @@ def TcpConnection.next_owed
                 let r ←
                   TcpConnection.acknowledgment memoryMemoryInst
                     { self1 with owes := { self1.owes with ack := false } }
-                ok (Next.Segment r false,
+                ok (Next.Segment r none,
                   { self1 with owes := { self1.owes with ack := false } })
               else
                 if self1.owes.advice
@@ -180,14 +181,15 @@ def TcpConnection.next_owed
                       { self1 with owes := { self1.owes with advice := false }
                       })
                 else ok (Next.Nothing, self1)
-          | some entry =>
+          | some p =>
+            let (entry, j) := p
             let r ← rules.TcpConnection.render memoryMemoryInst self1 entry
-            ok (Next.Segment r true, self1)
+            ok (Next.Segment r (some j), self1)
         | some part1 =>
           let r ←
             rules.TcpConnection.render memoryMemoryInst
               { self with owes := { self.owes with resend := o1 } } part1
-          ok (Next.Segment r false,
+          ok (Next.Segment r none,
             { self with owes := { self.owes with resend := o1 } })
   else
     let (o, o1) := core.option.Option.take self.owes.reset
@@ -207,7 +209,7 @@ def TcpConnection.next_owed
                       reset := o1, reply := false, reply_first := false
                   }
             }
-        ok (Next.Segment r false,
+        ok (Next.Segment r none,
           {
             self
               with
@@ -240,7 +242,7 @@ def TcpConnection.next_owed
                 rules.message
                   memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
                   seq (some 0#u32) 0#u8 0#u64 p
-              ok (Next.Segment r false,
+              ok (Next.Segment r none,
                 { self1 with owes := { self1.owes with keep_alive := false } })
             else
               if self1.owes.ack
@@ -248,7 +250,7 @@ def TcpConnection.next_owed
                 let r ←
                   TcpConnection.acknowledgment memoryMemoryInst
                     { self1 with owes := { self1.owes with ack := false } }
-                ok (Next.Segment r false,
+                ok (Next.Segment r none,
                   { self1 with owes := { self1.owes with ack := false } })
               else
                 if self1.owes.advice
@@ -267,9 +269,10 @@ def TcpConnection.next_owed
                       { self1 with owes := { self1.owes with advice := false }
                       })
                 else ok (Next.Nothing, self1)
-          | some entry =>
+          | some p =>
+            let (entry, j) := p
             let r ← rules.TcpConnection.render memoryMemoryInst self1 entry
-            ok (Next.Segment r true, self1)
+            ok (Next.Segment r (some j), self1)
         | some part =>
           let o4 ←
             TcpConnection.unacknowledged_part memoryMemoryInst
@@ -298,7 +301,7 @@ def TcpConnection.next_owed
                   rules.message
                     memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
                     seq (some 0#u32) 0#u8 0#u64 p
-                ok (Next.Segment r false,
+                ok (Next.Segment r none,
                   { self1 with owes := { self1.owes with keep_alive := false }
                   })
               else
@@ -307,7 +310,7 @@ def TcpConnection.next_owed
                   let r ←
                     TcpConnection.acknowledgment memoryMemoryInst
                       { self1 with owes := { self1.owes with ack := false } }
-                  ok (Next.Segment r false,
+                  ok (Next.Segment r none,
                     { self1 with owes := { self1.owes with ack := false } })
                 else
                   if self1.owes.advice
@@ -335,9 +338,10 @@ def TcpConnection.next_owed
                             owes := { self1.owes with advice := false }
                         })
                   else ok (Next.Nothing, self1)
-            | some entry =>
+            | some p =>
+              let (entry, j) := p
               let r ← rules.TcpConnection.render memoryMemoryInst self1 entry
-              ok (Next.Segment r true, self1)
+              ok (Next.Segment r (some j), self1)
           | some part1 =>
             let r ←
               rules.TcpConnection.render memoryMemoryInst
@@ -346,7 +350,7 @@ def TcpConnection.next_owed
                     with
                     owes := { self.owes with reset := o1, resend := o3 }
                 } part1
-            ok (Next.Segment r false,
+            ok (Next.Segment r none,
               { self with owes := { self.owes with reset := o1, resend := o3 }
               })
     | some reset =>
@@ -384,9 +388,9 @@ def TcpConnection.pull_loop
       let (send, carried) := p
       ok (some (fictionet_interface_datagrams.Request.Send send, carried),
         self2)
-  | Next.Segment raw new =>
+  | Next.Segment raw entry =>
     let (built, self2) ←
-      rules.TcpConnection.built memoryMemoryInst self1 raw new held cover
+      rules.TcpConnection.built memoryMemoryInst self1 raw entry held cover
     match built with
     | none => TcpConnection.pull_loop memoryMemoryInst self2 held cover
     | some p =>

@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.send_SentRing_pop_front
 public import FictionetEngineTcp.Groups.send_SentRing_push_front
@@ -140,11 +140,13 @@ def rules.TcpConnection.retransmit_head
           ok (sr2, none)
         else ok (sr, s.ts)
       let i9 ← s.transmissions + 1#u64
-      let i10 ← control.Tcb.rto self.tcb
+      let self1 ←
+        rules.TcpConnection.near memoryMemoryInst { self with sent := sr1 } i9
+      let i10 ← control.Tcb.rto self1.tcb
       let (_, sr2) ←
         send.SentRing.push_front
           memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
-          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst sr1
+          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
           {
             s
               with
@@ -166,25 +168,26 @@ def rules.TcpConnection.retransmit_head
               psh := (s.psh && (s.len <= budget))
           }
       let (sr3, o2) ←
-        match self.tcb.timing with
+        match self1.tcb.timing with
         | none => ok (sr2, none)
         | some m =>
           do
           let o3 ←
             if (part_end <= m.start) || (m.stop <= s.start)
-            then ok self.tcb.timing
+            then ok self1.tcb.timing
             else ok none
           ok (sr2, o3)
       let i11 ← control.sub0 s.transmissions 1#u64
       ok
         {
-          self
+          self1
             with
-            tcb := { self.tcb with last_sent_at := self.tcb.now, timing := o2 },
+            tcb :=
+              { self1.tcb with last_sent_at := self.tcb.now, timing := o2 },
             sent := sr3,
             owes :=
               {
-                self.owes
+                self1.owes
                   with
                   resend :=
                     (some
@@ -196,7 +199,7 @@ def rules.TcpConnection.retransmit_head
                           psh := (s.psh && (s.len <= budget))
                       })
               },
-            marks := { self.marks with resent := (some i11) },
+            marks := { self1.marks with resent := (some i11) },
             logged := true
         }
 

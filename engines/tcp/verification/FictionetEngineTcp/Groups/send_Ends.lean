@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetProtoTcp.Groups.segment_Outgoing
+public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.send_Sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,5 +35,26 @@ structure send.Ends where
   receiver_limit : Std.U32
   rcv_buff : Std.U32
   rcv_user : Std.U32
+
+/-- [fictionet_engine_tcp::send::Reset]
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+structure send.Reset where
+  header : fictionet_proto_tcp.segment.Outgoing
+  ends : send.Ends
+  route : Option types.Route
+
+/-- [fictionet_engine_tcp::send::Owes]
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+structure send.Owes where
+  reset : Option send.Reset
+  reply : Bool
+  reply_first : Bool
+  ack : Bool
+  resend : Option send.Sent
+  next : Std.U64
+  keep_alive : Bool
+  advice : Bool
 
 end fictionet_engine_tcp

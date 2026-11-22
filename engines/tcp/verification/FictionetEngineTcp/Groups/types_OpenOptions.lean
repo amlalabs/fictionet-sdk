@@ -76,7 +76,8 @@ def rules.TcpConnection.passive_open
                   peer_syns := 0#u64,
                   source_route := none,
                   route_from_user := false,
-                  local_port := endpoint.port
+                  local_port := endpoint.port,
+                  path_stale := true
               }
         })
     | some _ =>
@@ -94,7 +95,8 @@ def rules.TcpConnection.passive_open
                   source_route := none,
                   route_from_user := false,
                   local_address := endpoint.address,
-                  local_port := endpoint.port
+                  local_port := endpoint.port,
+                  path_stale := true
               }
         })
   | types.State.Listen =>

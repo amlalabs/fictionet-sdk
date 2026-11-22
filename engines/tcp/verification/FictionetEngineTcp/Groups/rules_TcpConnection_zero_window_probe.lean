@@ -8,8 +8,10 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near_probe_interval
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,26 +49,27 @@ def rules.TcpConnection.zero_window_probe
       control.later self.tcb.probe_interval self.tcb.probe_interval
     let i1 ← control.later self.tcb.now interval
     let t ← control.Tcb.set_deadline self.tcb control.PROBE (some i1)
-    let b1 ←
-      rules.TcpConnection.fin_queued memoryMemoryInst
+    let self1 ←
+      rules.TcpConnection.near_probe_interval memoryMemoryInst
         { self with tcb := { t with probe_interval := interval } }
+    let b1 ← rules.TcpConnection.fin_queued memoryMemoryInst self1
     if b1
-    then
-      rules.TcpConnection.put_fin memoryMemoryInst
-        { self with tcb := { t with probe_interval := interval } }
-    else ok { self with tcb := { t with probe_interval := interval } }
+    then rules.TcpConnection.put_fin memoryMemoryInst self1
+    else ok self1
   else
     let i1 ← control.Tcb.rto self.tcb
     let i2 ← self.tcb.snd_next + 1#u64
-    let i3 ← self.unsent - 1#u64
+    let self1 ←
+      rules.TcpConnection.near memoryMemoryInst
+        { self with tcb := { self.tcb with snd_next := i2 } } i2
+    let i3 ← self1.unsent - 1#u64
     let t ←
-      control.Tcb.set_deadline
-        { self.tcb with snd_next := i2, last_sent_at := self.tcb.now }
+      control.Tcb.set_deadline { self1.tcb with last_sent_at := self.tcb.now }
         control.PROBE none
     let (_, sr) ←
       send.SentRing.push_back
         memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
-        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
+        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
         {
           send.Sent.EMPTY
             with
@@ -80,12 +83,12 @@ def rules.TcpConnection.zero_window_probe
         }
     ok
       {
-        self
+        self1
           with
           tcb := t,
           unsent := i3,
           sent := sr,
-          marks := { self.marks with sent := true },
+          marks := { self1.marks with sent := true },
           logged := true
       }
 
