@@ -1,6 +1,7 @@
 //! RFC 5681's congestion control: slow start, congestion avoidance, fast
 //! retransmit and fast recovery, and the restart after idle, in octets.
 
+pub use crate::conn::Resend;
 use crate::seq::{max64, min64, sub0};
 
 /// RFC 7323 section 2.3: the largest window a peer can advertise.
@@ -131,15 +132,6 @@ pub const fn duplicate_ack(c: Congestion, flight: u64) -> (Congestion, Resend) {
         return (out, Resend::First);
     }
     (out, Resend::No)
-}
-
-/// Whether to send the first unacknowledged segment again now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Resend {
-    /// No.
-    No,
-    /// Yes: fast retransmit (RFC 5681 section 3.2, step 2).
-    First,
 }
 
 /// A retransmission timeout with `flight` octets outstanding (section 3.1,

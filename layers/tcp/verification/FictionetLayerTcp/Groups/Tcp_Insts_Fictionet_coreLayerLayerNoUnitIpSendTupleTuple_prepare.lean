@@ -5,9 +5,9 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.PROTOCOL
-public import FictionetLayerTcp.Groups.output_Built_length
+public import FictionetLayerTcp.Groups.Tcp_offer_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -7,6 +7,7 @@ public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.takes
+public import FictionetLayerUdp.Groups.from_remote
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,8 +31,9 @@ namespace fictionet_layer_udp
 def Udp.find_loop
   {M : Type _} {P : Type _} {R : Type _} (fictionet_corelayerRowsRSocketInst :
   fictionet_core.layer.Rows R (Socket M P)) (t : R) (port : Std.U16)
-  (specific1 : Option fictionet_core.addresses.Address) (count : Std.Usize)
-  («at» : Std.Usize) :
+  (specific1 : Option fictionet_core.addresses.Address)
+  (source : fictionet_core.addresses.Address) (source_port : Std.U16)
+  (count : Std.Usize) («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
@@ -40,16 +42,17 @@ def Udp.find_loop
     match o with
     | none =>
       let at1 ← «at» + 1#usize
-      Udp.find_loop fictionet_corelayerRowsRSocketInst t port specific1 count
-        at1
+      Udp.find_loop fictionet_corelayerRowsRSocketInst t port specific1 source
+        source_port count at1
     | some s =>
       let b ← takes s.address specific1
-      if ((s.port = port) && (port != 0#u16)) && b
+      let b1 ← from_remote s.remote source source_port
+      if (((s.port = port) && (port != 0#u16)) && b) && b1
       then ok (some «at»)
       else
         let at1 ← «at» + 1#usize
-        Udp.find_loop fictionet_corelayerRowsRSocketInst t port specific1 count
-          at1
+        Udp.find_loop fictionet_corelayerRowsRSocketInst t port specific1
+          source source_port count at1
   else ok none
 partial_fixpoint
 
@@ -62,11 +65,12 @@ def Udp.find
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
   fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (port : Std.U16)
-  (specific1 : Option fictionet_core.addresses.Address) :
+  (specific1 : Option fictionet_core.addresses.Address)
+  (source : fictionet_core.addresses.Address) (source_port : Std.U16) :
   Result (Option Std.Usize)
   := do
   let count ← fictionet_corelayerRowsRSocketInst.count self.rows
   Udp.find_loop fictionet_corelayerRowsRSocketInst self.rows port specific1
-    count 0#usize
+    source source_port count 0#usize
 
 end fictionet_layer_udp

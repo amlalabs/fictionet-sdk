@@ -22,8 +22,9 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
    `codec/verification/prelude`), the generated translation (`<Module>`,
    `<Module>.Groups.*` and `<Module>Pz` of any crate), Aeneas's library
    (with the packages it ships, such as Mathlib), or Lean's core. A
-   definition from `core/verification` itself is unfolded and its body
-   checked the same way, and so is an inductive type from there (a
+   definition from `core/verification` or any package under it (the forms,
+   and `rfc-form`'s readings of the RFC specs as `Rfc`) is unfolded and its
+   body checked the same way, and so is an inductive type from there (a
    structure such as `Rfc`, `Reading` or `Calls.MeetsRfc`), by its type and
    its constructors' types; each one unfolded is named in the report. A
    definition written in the acceptance file's own package, or anywhere
@@ -81,7 +82,9 @@ inductive Source where
   | translation (aeneas : Bool) (folder : String)
   /-- An RFC spec package, given by its folder. -/
   | rfc (folder : String)
-  /-- A hand-written module of `core/verification` itself. -/
+  /-- A hand-written module of `core/verification` or a package under it
+  (`rfc-form`): the forms and the readings, unfolded and checked, never
+  trusted. -/
   | framework
   /-- The acceptance file, or a module of its own package. -/
   | own
@@ -268,7 +271,7 @@ def moduleSource (ctx : Context) (module : Name) : IO Source := do
       pure (.translation aeneas p.folder)
     else if ctx.rfcFolders.contains p.folder then pure (.rfc p.folder)
     else if p.folder == ctx.here then pure .own
-    else if p.folder == ctx.root ++ "/core/verification" then pure .framework
+    else if within p.folder (ctx.root ++ "/core/verification") then pure .framework
     else pure (.other (p.folder.dropPrefix (ctx.root ++ "/")).toString)
   sourceCache.modify (·.insert module found)
   return found
@@ -298,7 +301,7 @@ structure Walk where
   refused : Array String := #[]
 
 /-- Walks the constants of `e`: allowed sources end the walk, definitions and
-inductive types of `core/verification` and Lean's auxiliary definitions are
+inductive types of `core/verification` (and the packages under it) and Lean's auxiliary definitions are
 unfolded, anything else is refused with its reason. -/
 partial def walk (ctx : Context) (e : Expr) : StateT Walk CoreM Unit := do
   let refuse (reason : String) : StateT Walk CoreM Unit :=

@@ -4,12 +4,14 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_header_len
-public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.arrive_ACK
-public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,7 +59,11 @@ def output.Conn.options
   if i != 0#u8
   then
     let i2 ← lift (UScalar.cast .U16 self.agreed.receive_mss)
-    if ((i != 0#u8) && (i1 = 0#u8)) || (self.agreed.receive_shift > 0#u8)
+    let scaled ←
+      match self.agreed.scaling with
+      | conn.Scaling.Off => ok false
+      | conn.Scaling.On => ok true
+    if ((i != 0#u8) && (i1 = 0#u8)) || scaled
     then
       ok
         {

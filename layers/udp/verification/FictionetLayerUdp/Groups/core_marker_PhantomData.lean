@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
+
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]

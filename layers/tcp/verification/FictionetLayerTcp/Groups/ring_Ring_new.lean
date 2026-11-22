@@ -3,20 +3,29 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
-public import FictionetLayerTcp.Groups.conn_MSS_V4
+public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.conn_Fin
+public import FictionetLayerTcp.Groups.conn_Idle
+public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.conn_KeepAlive
+public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
+public import FictionetLayerTcp.Groups.conn_MSS_V4
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
+public import FictionetLayerTcp.Groups.conn_NO_ENDS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,12 +75,10 @@ def conn.Conn.closed
     {
       state := conn.State.Closed,
       opened := conn.Opened.Active,
-      ends :=
-        {
-          network := (fictionet_proto_tcp.segment.Network.V4 0#u32 0#u32),
-          local_port := 0#u16,
-          remote_port := 0#u16
-        },
+      isn := conn.Isn.Seated,
+      ends := conn.NO_ENDS,
+      bound := conn.Bound.Any,
+      reset := conn.Reset.None,
       send :=
         {
           iss := seq.CYCLE,
@@ -102,7 +109,8 @@ def conn.Conn.closed
           receive_mss := conn.MSS_V4,
           send_shift := 0#u8,
           receive_shift := 0#u8,
-          stamps := conn.Stamps.Off
+          stamps := conn.Stamps.Off,
+          scaling := conn.Scaling.Off
         },
       ts_recent := 0#u32,
       last_ack_sent := seq.CYCLE,
@@ -116,7 +124,19 @@ def conn.Conn.closed
       last_send := 0#u64,
       now := 0#u64,
       changed := false,
-      owes := false
+      owes := false,
+      keep_alive_ms := seq.FAR,
+      user_timeout_ms := seq.FAR,
+      last_heard := 0#u64,
+      keep_alive_from := 0#u64,
+      probes_unanswered := 0#u8,
+      keep_alive_owed := conn.KeepAlive.No,
+      outstanding_since := 0#u64,
+      probe_answered := conn.Answered.No,
+      idle := conn.Idle.Off,
+      resend := conn.Resend.No,
+      keep_alive_at := seq.FAR,
+      user_timeout_at := seq.FAR
     }
 
 end fictionet_layer_tcp

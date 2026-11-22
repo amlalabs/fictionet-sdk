@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
+public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_segment_or_nothing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,15 +48,19 @@ def Tcp.earliest_loop
     | some row =>
       if row.owes
       then
+        let (r, b) ←
+          match row.reset with
+          | conn.Reset.None => ok (conn.Reset.None, false)
+          | conn.Reset.Owed _ _ => ok (row.reset, true)
         let p ←
           output.Conn.plan coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row
-        let b ←
+            coreconvertAsMutBSliceU8Inst { row with reset := r }
+        let b1 ←
           match p with
-          | output.Planned.Segment _ => ok true
+          | output.Planned.Segment _ => ok false
           | output.Planned.Held => ok false
-          | output.Planned.Nothing => ok false
-        if b
+          | output.Planned.Nothing => ok true
+        if b || (¬ b1)
         then ok 0#u64
         else
           let wake1 ←

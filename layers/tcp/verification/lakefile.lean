@@ -10,6 +10,7 @@ require interfaceStreams from "../../../interfaces/streams/verification"
 require interfaceByteStream from "../../../interfaces/byte-stream/verification"
 require protoTcp from "../../../protocols/tcp/verification"
 require protoTcpSpec from "../../../rfc/tcp"
+require socketsSpec from "../../../rfc/sockets"
 
 package layerTcp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -19,3 +20,9 @@ package layerTcp where
 
 -- RFC 9293 Table 6: the acceptability test against rfc/tcp.
 @[default_target] lean_lib TcpLayerAcceptable
+
+-- The user calls (OPEN, SEND, CLOSE, ABORT) against rfc/sockets and rfc/tcp.
+@[default_target] lean_lib TcpLayerUser
+
+-- The ISN the layer seats: M + F (RFC 9293 3.4.1, RFC 6528 3).
+@[default_target] lean_lib TcpLayerIsn

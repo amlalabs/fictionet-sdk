@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,7 +33,8 @@ def Meta.EMPTY : Meta :=
     remote := (fictionet_core.addresses.Address.V4 a1),
     port := 0#u16,
     offset := 0#usize,
-    len := 0#usize
+    len := 0#usize,
+    entry := Entry.Outbound
   }
 
 end fictionet_layer_udp
