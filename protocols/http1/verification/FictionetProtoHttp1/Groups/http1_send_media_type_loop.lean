@@ -18,6 +18,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Cursor_ws_loop
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
 public import FictionetProtoHttp1.Groups.http1_send_imf_fixdate_loop0
 public import FictionetProtoHttp1.Groups.http1_send_token_list
+public import FictionetProtoHttp1.Groups.http1_send_digits_less_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -109,9 +110,16 @@ def http1.send.known_field
   | 5 =>
     let s ←
       lift (Array.to_slice
-        (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+        (Array.make 5#usize [ 97#u8, 108#u8, 108#u8, 111#u8, 119#u8 ]))
     let b ← http1.class.same «name» s
-    ok (¬ b)
+    if b
+    then http1.send.token_list value false false
+    else
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+      let b1 ← http1.class.same «name» s1
+      ok (¬ b1)
   | 6 =>
     let s ←
       lift (Array.to_slice
@@ -164,6 +172,17 @@ def http1.send.known_field
     let b ← http1.class.same «name» s
     if b
     then http1.send.media_type value
+    else ok true
+  | 13 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 13#usize [
+          99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 114#u8,
+          97#u8, 110#u8, 103#u8, 101#u8
+          ]))
+    let b ← http1.class.same «name» s
+    if b
+    then http1.send.content_range value
     else ok true
   | 14 =>
     let s ←
