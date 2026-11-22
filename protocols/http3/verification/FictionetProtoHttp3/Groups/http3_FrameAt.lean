@@ -152,7 +152,7 @@ def http3.ReadFrame.finish
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       let (o, rs1) ←
-        http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next
+        http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next
           rs
       let r1 ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Short
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1

@@ -563,7 +563,7 @@ passed one layer's items, tagged; an item from below went to the first
 layer when its number (`num`) is `n₁`, else to the second when it is `n₂`,
 else it was refused with `Neither`; a refusal from above that does not name
 the layer the last item from below went to was dropped (`Pair::refused`). -/
-inductive Merge (num : stack.demux.Routed Bl) (n₁ n₂ : U8) :
+inductive Merge (num : layer.Routed Bl) (n₁ n₂ : U8) :
     List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Rf)) →
     List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf) → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf) → Prop
@@ -583,7 +583,7 @@ inductive Merge (num : stack.demux.Routed Bl) (n₁ n₂ : U8) :
 
 /-- The translated `Pair` of two layers, side by side over `num`. -/
 abbrev pair (la : layer.Layer A Bl Ab₁ Rq₁ Rd Rf Ur₁) (lb : layer.Layer B Bl Ab₂ Rq₂ Rd Rf Ur₂)
-    (num : stack.demux.Routed Bl) :
+    (num : layer.Routed Bl) :
     layer.Layer (layer.Pair A B Bl Ab₁ Rq₁ Rd Rf Ur₁ Ab₂ Rq₂ Ur₂) Bl (layer.Either Ab₁ Ab₂)
       (layer.Either Rq₁ Rq₂) Rd (layer.PairRefusal Rf) (layer.Either Ur₁ Ur₂) :=
   layer.Pair.Insts.Fictionet_coreLayerLayerClause1_BelowEitherEitherClause1_RequestedPairRefusalEither
@@ -591,7 +591,7 @@ abbrev pair (la : layer.Layer A Bl Ab₁ Rq₁ Rd Rf Ur₁) (lb : layer.Layer B 
 
 /-- A pair's state: each layer keeps its own invariant, and what crossed the
 pair is a merge of what crossed each, by the pair's numbers. -/
-abbrev PairInv (num : stack.demux.Routed Bl) (I₁ : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf) → Prop)
+abbrev PairInv (num : layer.Routed Bl) (I₁ : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf) → Prop)
     (I₂ : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf) → Prop)
     (s : layer.Pair A B Bl Ab₁ Rq₁ Rd Rf Ur₁ Ab₂ Rq₂ Ur₂)
     (H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
@@ -601,7 +601,7 @@ abbrev PairInv (num : stack.demux.Routed Bl) (I₁ : A → List (Ev Bl Ab₁ Rq�
 open Classical in
 /-- The first layer of a pair took from below exactly the items of the
 pair whose number is the first's, in order. -/
-theorem Merge.belows_first {num : stack.demux.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
+theorem Merge.belows_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
       (Rd := Rd) (Rf := Rf) num n₁ n₂ H h₁ h₂) :
     belows h₁ = (belows H).filter (fun x => decide (num.protocol x.1 = ok n₁)) := by
@@ -633,7 +633,7 @@ theorem Merge.belows_first {num : stack.demux.Routed Bl} {n₁ n₂ : U8} {H h�
 open Classical in
 /-- The second layer of a pair took from below exactly the items of the
 pair whose number is the second's and not the first's, in order. -/
-theorem Merge.belows_second {num : stack.demux.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
+theorem Merge.belows_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
       (Rd := Rd) (Rf := Rf) num n₁ n₂ H h₁ h₂) :
     belows h₂ = (belows H).filter (fun x => decide (num.protocol x.1 = ok n₂ ∧ n₂ ≠ n₁)) := by
@@ -663,7 +663,7 @@ theorem Merge.belows_second {num : stack.demux.Routed Bl} {n₁ n₂ : U8} {H h�
     simpa using ih
 
 variable {la : layer.Layer A Bl Ab₁ Rq₁ Rd Rf Ur₁} {lb : layer.Layer B Bl Ab₂ Rq₂ Rd Rf Ur₂}
-  {num : stack.demux.Routed Bl} {bA bB : Nat} {IA : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf) → Prop}
+  {num : layer.Routed Bl} {bA bB : Nat} {IA : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf) → Prop}
   {IB : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf) → Prop}
 
 theorem below_of_arrival {Ab Rq Ur : Type} {b b' : Bl} {o o' : List U8} {a : layer.Arrival Ab Rf}
@@ -1088,7 +1088,7 @@ structure JoinedPair {Bl Ab Ab₁ Ab₂ Rq Rq₁ Rq₂ Rd Rf Rf' Ur₁ Ur₂ : T
     (rd₃ : Reading B₃ U₃ W₃ D₃ (Ab × List U8) (Ab₁ × List U8) (Item Rq₁ Ur₁) (Item Rq Rf'))
     (r₄ : Rfc E₄ B₄ U₄ W₄ D₄)
     (rd₄ : Reading B₄ U₄ W₄ D₄ (Ab × List U8) (Ab₂ × List U8) (Item Rq₂ Ur₂) (Item Rq Rf'))
-    (num : stack.demux.Routed Ab) (n₁ n₂ : U8) (l : List E₁)
+    (num : layer.Routed Ab) (n₁ n₂ : U8) (l : List E₁)
     (h : List (Ev Bl Ab Rq (layer.PairRefusal Rf') Rd Rf)) (l₃ : List E₃)
     (h₃ : List (Ev Ab Ab₁ Rq₁ Ur₁ Rq Rf')) (l₄ : List E₄) (h₄ : List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf'))
     (H : List (Ev Ab (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rq
@@ -1149,7 +1149,7 @@ parts joined, each upper layer having received exactly the items whose
 number is its own (`Merge.belows_first`, `Merge.belows_second`). -/
 theorem chain_pair_reach_joined {lo : layer.Layer L Bl Ab Rq Rd Rf (layer.PairRefusal Rf')}
     {la : layer.Layer A Ab Ab₁ Rq₁ Rq Rf' Ur₁} {lb : layer.Layer B Ab Ab₂ Rq₂ Rq Rf' Ur₂}
-    {num : stack.demux.Routed Ab} {r : Rfc E₁ B₁ U₁ W₁ D₁}
+    {num : layer.Routed Ab} {r : Rfc E₁ B₁ U₁ W₁ D₁}
     {rd : Reading B₁ U₁ W₁ D₁ (Bl × List U8) (Ab × List U8) (Item Rq (layer.PairRefusal Rf'))
       (Item Rd Rf)}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
@@ -1196,7 +1196,7 @@ here names a protocol, and nothing relates two RFC specs. -/
 theorem stack_reach_joined {l₁ : layer.Layer L Bl Ab Rq Rd Rf Ur}
     {l₂ : layer.Layer L₂ Ab Ab' Rq₀ Rq Ur (layer.PairRefusal Rf')}
     {u₁ : layer.Layer A Ab' Ab₁ Rq₁ Rq₀ Rf' Ur₁} {u₂ : layer.Layer B Ab' Ab₂ Rq₂ Rq₀ Rf' Ur₂}
-    {num : stack.demux.Routed Ab'}
+    {num : layer.Routed Ab'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
     {rd₁ : Reading B₁ U₁ W₁ D₁ (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
@@ -1263,7 +1263,7 @@ two RFC specs. -/
 theorem iface_reach_joined {l₁ : layer.Layer L Bl Ab Rq Rd Rf Ur}
     {l₂ : layer.Layer L₂ Ab Ab' Rq₀ Rq Ur (layer.PairRefusal Rf')}
     {u₁ : layer.Layer A Ab' Ab₁ Rq₁ Rq₀ Rf' Ur₁} {u₂ : layer.Layer B Ab' Ab₂ Rq₂ Rq₀ Rf' Ur₂}
-    {num : stack.demux.Routed Ab'}
+    {num : layer.Routed Ab'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
     {rd₁ : Reading B₁ U₁ W₁ D₁ (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}

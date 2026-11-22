@@ -11,8 +11,8 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Message
+public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
@@ -128,7 +128,7 @@ def ndwire.read
       match r1 with
       | core.result.Result.Ok _ =>
         let (o2, _) ←
-          fictionet_proto_link.ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
+          fictionet_proto_link.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next
             ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView parser
         match o2 with
         | none => ok none

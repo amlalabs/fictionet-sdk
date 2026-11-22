@@ -2029,7 +2029,7 @@ mod tests {
             .expect("workspace");
         let graph = Graph::read(root, &resolve(root, "HEAD")?)?;
         let reached = graph.footprint(&BTreeSet::from([Package(PathBuf::from("core"))]));
-        for folder in ["codec", "engines/udp", "engines/udp/verification"] {
+        for folder in ["codec", "layers/udp", "layers/udp/verification"] {
             assert!(
                 reached.contains(&Package(PathBuf::from(folder))),
                 "missing rebuild consumer {folder}"

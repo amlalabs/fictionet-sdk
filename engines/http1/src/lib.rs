@@ -38,7 +38,8 @@ mod tests;
 
 use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
-use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Table, Time, Up, Wake};
+use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
+use fictionet_core::{Queue, Table, Time};
 use fictionet_proto_http1::http1 as proto;
 
 pub use fictionet_proto_http1::http1::{

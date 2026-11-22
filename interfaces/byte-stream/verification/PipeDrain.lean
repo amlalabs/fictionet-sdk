@@ -6,6 +6,7 @@ public import PipeStep
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
+open fictionet_codec.machine
 open fictionet_interface_byte_stream fictionet_interface_byte_stream.pipe
   fictionet_interface_byte_stream.buffers byte_stream.octets
 
@@ -205,8 +206,8 @@ def outlet {B : Type} {N : Usize}
 def outputSource {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B) (endpoint : Bool) :
     Source (Pipe B N) (Event B) :=
-  if endpoint then Pipe.Insts.Fictionet_coreSourceUpSecondEvent N inst clone
-  else Pipe.Insts.Fictionet_coreSourceUpFirstEvent N inst clone
+  if endpoint then Pipe.Insts.Fictionet_codecMachineSourceUpSecondEvent N inst clone
+  else Pipe.Insts.Fictionet_codecMachineSourceUpFirstEvent N inst clone
 
 theorem output_next {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B) {pipe next : Pipe B N}
@@ -215,8 +216,8 @@ theorem output_next {B : Type} {N : Usize}
     (outputSource inst clone endpoint).next pipe = ok (result, next) := by
   cases endpoint <;> cases result
   all_goals
-    simp [outputSource, Pipe.Insts.Fictionet_coreSourceUpFirstEvent.next,
-      Pipe.Insts.Fictionet_coreSourceUpSecondEvent.next, call, core.option.Option.map,
+    simp [outputSource, Pipe.Insts.Fictionet_codecMachineSourceUpFirstEvent.next,
+      Pipe.Insts.Fictionet_codecMachineSourceUpSecondEvent.next, call, core.option.Option.map,
       SourcePipeUpFirstEvent.next.closure.Insts.CoreOpsFunctionFnOnceTupleEventUpFirstEvent.call_once,
       SourcePipeUpSecondEvent.next.closure.Insts.CoreOpsFunctionFnOnceTupleEventUpSecondEvent.call_once]
 
@@ -228,8 +229,8 @@ theorem output_front {B : Type} {N : Usize}
       ok (if endpoint then pipe.second else pipe.first) := by
   rcases pipe with ⟨ends, firstEvent, secondEvent⟩
   cases endpoint <;> cases firstEvent <;> cases secondEvent <;>
-    simp [outputSource, Pipe.Insts.Fictionet_coreSourceUpFirstEvent.front,
-      Pipe.Insts.Fictionet_coreSourceUpSecondEvent.front]
+    simp [outputSource, Pipe.Insts.Fictionet_codecMachineSourceUpFirstEvent.front,
+      Pipe.Insts.Fictionet_codecMachineSourceUpSecondEvent.front]
 
 /-- `discard` leaves the pipe exactly as the pull does. -/
 theorem output_discard {B : Type} {N : Usize}
@@ -237,8 +238,8 @@ theorem output_discard {B : Type} {N : Usize}
     {endpoint : Bool} {result : Option (Event B)}
     (call : Pipe.give inst clone pipe endpoint = ok (result, next)) :
     (outputSource inst clone endpoint).discard pipe = ok next := by
-  cases endpoint <;> simp [outputSource, Pipe.Insts.Fictionet_coreSourceUpFirstEvent.discard,
-    Pipe.Insts.Fictionet_coreSourceUpSecondEvent.discard, call]
+  cases endpoint <;> simp [outputSource, Pipe.Insts.Fictionet_codecMachineSourceUpFirstEvent.discard,
+    Pipe.Insts.Fictionet_codecMachineSourceUpSecondEvent.discard, call]
 
 /-- The event kept for an endpoint is the event its next pull gives. -/
 theorem kept_event {B : Type} {N : Usize}
@@ -290,8 +291,8 @@ theorem output_source_refines {B : Type} {N : Usize}
 def outputHolds {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B) (endpoint : Bool) :
     Holds (Pipe B N) (Event B) :=
-  if endpoint then Pipe.Insts.Fictionet_coreHoldsUpSecondEvent N inst clone
-  else Pipe.Insts.Fictionet_coreHoldsUpFirstEvent N inst clone
+  if endpoint then Pipe.Insts.Fictionet_codecMachineHoldsUpSecondEvent N inst clone
+  else Pipe.Insts.Fictionet_codecMachineHoldsUpFirstEvent N inst clone
 
 theorem output_holds_refines {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) {clone : core.clone.Clone B}
@@ -344,12 +345,12 @@ theorem output_octets {B : Type} {N : Usize}
   · simp only [Bool.false_eq_true, ite_false] at kept
     subst kept
     rcases firstEvent with _ | (_ | _ | _ | _ | _ | _ | _) <;>
-      simp [outputSource, Pipe.Insts.Fictionet_coreSourceUpFirstEvent.octets, eventOctets, lift,
+      simp [outputSource, Pipe.Insts.Fictionet_codecMachineSourceUpFirstEvent.octets, eventOctets, lift,
         Machines.noOctets]
   · simp only [ite_true] at kept
     subst kept
     rcases secondEvent with _ | (_ | _ | _ | _ | _ | _ | _) <;>
-      simp [outputSource, Pipe.Insts.Fictionet_coreSourceUpSecondEvent.octets, eventOctets, lift,
+      simp [outputSource, Pipe.Insts.Fictionet_codecMachineSourceUpSecondEvent.octets, eventOctets, lift,
         Machines.noOctets]
 
 #print axioms output_octets

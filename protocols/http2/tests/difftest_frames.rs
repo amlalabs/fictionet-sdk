@@ -19,7 +19,8 @@
 //! of those cases is in the lane's findings file.
 
 use fictionet_codec::parse::Span;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_http2::http2::{
     DEFAULT_FRAME_SIZE, Error, Frame, MAX_FRAME_SIZE, Payload, Setting,
 };

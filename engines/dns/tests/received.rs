@@ -10,7 +10,8 @@
 //! sections 6.1.1 and 6.1.3, RFC 9619 section 4).
 
 use fictionet_codec::Parse;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_engine_dns::message::{Message, Octets, Record};
 use fictionet_engine_dns::{Address, Config, Dns, Endpoint, Input, Name, Origin, Output, Route};
 use fictionet_proto_dns::dns_message::{Error, Event, Message as Wire, OptFault};

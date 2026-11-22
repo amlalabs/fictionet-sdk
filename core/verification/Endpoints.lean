@@ -208,10 +208,6 @@ theorem remove_spec (t : Endpoints V N) (i : Usize) :
   obtain ⟨t', ht, hv⟩ := TableProofs.remove_spec t.table i
   exact ⟨⟨t'⟩, by simp [Endpoints.remove, ht], hv⟩
 
-theorem one_next_spec {T : Type} (s : endpoints.One T) :
-    endpoints.One.Insts.Fictionet_coreSource.next s = ok (s, none) := by
-  cases s <;> rfl
-
 /-- The translated suitability test `inst` at `s` and `key` computes the
 function `q` of the port. -/
 def PureSuitable {S K : Type} (inst : endpoints.Suitable S K) (s : S) (key : K)
@@ -695,7 +691,6 @@ theorem bind_result_spec (t : Endpoints V N) (a : Option fictionet_core.addresse
 #print axioms insert_spec
 #print axioms remove_spec
 #print axioms suitable_pure
-#print axioms one_next_spec
 #print axioms select_port_spec
 #print axioms select_port_unordered_spec
 #print axioms bind_result_foreign_spec

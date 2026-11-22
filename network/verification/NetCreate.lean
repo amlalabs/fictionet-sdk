@@ -24,6 +24,7 @@ every valid configuration within it is created (`creates`).
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetLookupBuild NetModel
+open fictionet_codec.machine
 
 namespace NetCreate
 
