@@ -120,6 +120,42 @@ impl Password {
     }
 }
 
+/// Whether octets `start` to `end` of `names` are the name `none`.
+const fn names_none(names: &[u8], start: usize, end: usize) -> bool {
+    if end - start != 4 {
+        return false;
+    }
+    if names[start] != b'n' {
+        return false;
+    }
+    if names[start + 1] != b'o' {
+        return false;
+    }
+    if names[start + 2] != b'n' {
+        return false;
+    }
+    names[start + 3] == b'e'
+}
+
+/// Whether the name-list `names` lists `none`: RFC 4252 section 4, "The
+/// "none" method is reserved, and MUST NOT be listed as supported".
+const fn lists_none(names: &[u8]) -> bool {
+    let mut start = 0usize;
+    let mut at = 0usize;
+    loop {
+        if at == names.len() {
+            return names_none(names, start, at);
+        }
+        if names[at] == b',' {
+            if names_none(names, start, at) {
+                return true;
+            }
+            start = at + 1;
+        }
+        at += 1;
+    }
+}
+
 /// Reports that authentication is incomplete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -146,8 +182,12 @@ impl Failure {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    /// The errors of [`Self::parse`], `Shape(Span)`, `Name` for a list that
+    /// lists `none`, and `Room`.
     pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        if lists_none(part(input, self.methods)?) {
+            return Err(Error::Name);
+        }
         let at = put_field(input, self.methods, out, at, Content::Names)?;
         self.partial.write(out, at)
     }
@@ -278,6 +318,31 @@ mod tests {
                 Message::Success => userauth::Success::read_be(&mut input).is_ok(),
             };
             assert!(decoded, "ssh-packet reads the message");
+        }
+    }
+
+    /// RFC 4252 section 4: "The "none" method is reserved, and MUST NOT be
+    /// listed as supported".
+    #[test]
+    fn failures_never_list_none() {
+        for (list, listed) in [
+            (&b"none"[..], true),
+            (b"publickey,none", true),
+            (b"none,password", true),
+            (b"publickey,none,password", true),
+            (b"", false),
+            (b"publickey,password", false),
+            (b"nonee,anone,non", false),
+        ] {
+            assert_eq!(lists_none(list), listed);
+            let mut source = Vec::new();
+            let methods = field(&mut source, 0, list);
+            let failure = Failure {
+                methods,
+                partial: Boolean { value: 0 },
+            };
+            let written = Message::Failure(failure).write(&source, &mut [0; 64], 0);
+            assert_eq!(written.is_err(), listed);
         }
     }
 

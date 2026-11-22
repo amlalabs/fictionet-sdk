@@ -31,16 +31,8 @@ def icmp.ReadHeader.header_byte
   := do
   if self.have = 0#usize
   then
-    let r ← icmp.header_length self.family byte
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok (), { self with length := val })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame icmp.Error) residual
-      ok (r1, self)
+    let i ← icmp.header_length self.family byte
+    ok (core.result.Result.Ok (), { self with length := i })
   else
     if self.have = 1#usize
     then

@@ -33,15 +33,16 @@ The machine (the owner's shape):
 * Data comes up when the machine is stepped (`Ev.deliver`): there is no
   separate read request.
 * Buffers come back when the connection or record closes (`closed`,
-  `released`), or with the call that is refused (`refused` carries the
-  call).
+  `released`), or with the bind, listen or open that is refused
+  (`refusedOpening` carries them, and which it was).
 
 Each call is answered at once (RFC 9293 3.10: "user commands receive an
 immediate return and possibly a delayed response via an event or
 pseudo-interrupt"): a call that names something new is answered with its
 name; a call that is refused is answered with the RFC's error and the call
-itself, so its buffers come back; a call that is carried out and names
-nothing new is answered by what follows from it.
+itself, a bind, listen or open with which it was and its buffers; a call
+that is carried out and names nothing new is answered by what follows from
+it.
 
 ## Index
 
@@ -151,37 +152,54 @@ variable (T : Types)
         types of failure.
 -/
 
-/-- A call of the user.
+/-- A bind, listen or open of the user: each carries a connection record's
+buffers.
 * `bind endpoint backlog receive send`: a passive OPEN (RFC 9293 3.9.1.1)
   that may hold up to `backlog` connection records (RFC 1122 4.2.2.18,
   "cloning" of LISTEN-state connections), and its first record's buffers.
 * `listen binding receive send`: one more LISTEN record for the binding,
   with its buffers (RFC 1122 4.2.2.18, "multiple passive OPEN calls").
+* `open endpoint receive send`: an active OPEN, with its buffers. -/
+inductive Opening where
+  | bind (endpoint : T.Endpoint) (backlog : Nat) (receive send : T.Buffer)
+  | listen (binding : T.Name) (receive send : T.Buffer)
+  | «open» (endpoint : T.Endpoint) (receive send : T.Buffer)
+
+/-- Which bind, listen or open a refusal answers: the opening without its
+buffers, which come back beside it, and without what it names. -/
+inductive Asked where
+  | bind
+  | listen (binding : T.Name)
+  | «open»
+
+/-- A call of the user on a binding, a connection or UDP.
 * `accept binding`: take the binding's oldest opened connection, now or
   when one opens.
 * `unbind binding`: CLOSE of the passive OPEN (RFC 9293 3.10.4, LISTEN
   STATE).
-* `open endpoint receive send`: an active OPEN, with its buffers.
-* `stream connection call`: SEND (`send`), RECEIVE (`receive`, of octets
-  read in place), CLOSE (`close`) and ABORT (`abort`) (RFC 9293 3.9.1.2,
-  3.9.1.3, 3.9.1.4, 3.9.1.6) on a connection (`ByteStream.Many.Call`).
+* `stream connection call`: SEND (`send`, of octets written in place),
+  RECEIVE (`receive`, of octets read in place), CLOSE (`close`) and ABORT
+  (`abort`) (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.4, 3.9.1.6) on a connection
+  (`ByteStream.Many.Call`).
 * `status connection`: STATUS (RFC 9293 3.9.1.5).
+* `set connection settings`: the connection's settings, `ByteStream.Many`'s
+  `set`: the per-connection settings RFC 9293 requires a way to set
+  (MUST-17, MUST-21, MUST-24, MUST-27, MUST-48, MUST-49, SHLD-20).
 * `udp call`: a call for UDP: create or close a receive port, send, the
   IP/transport calls (RFC 768 User Interface; RFC 1122 4.1.4). -/
 inductive Command where
-  | bind (endpoint : T.Endpoint) (backlog : Nat) (receive send : T.Buffer)
-  | listen (binding : T.Name) (receive send : T.Buffer)
   | accept (binding : T.Name)
   | unbind (binding : T.Name)
-  | «open» (endpoint : T.Endpoint) (receive send : T.Buffer)
   | stream (connection : T.Name) (call : Many.Call T.Params)
   | status (connection : T.Name)
+  | set (connection : T.Name) (settings : T.Settings)
   | udp (call : T.UdpCall)
 
 /-- What the socket layer gives the user.
 * `bound binding`: the name of a binding (the reply to `bind`).
-* `refused command error`: the call, not serviced, and why. Its buffers come
-  back in it.
+* `refused command error`: the call, not serviced, and why.
+* `refusedOpening asked receive send error`: a bind, listen or open, not
+  serviced, and why, with its buffers back.
 * `newConnection binding peer`: a LISTEN record of the binding is now a
   connection (RFC 9293 3.9.1 (a), "binding of unspecified remote socket").
 * `accepted binding connection peer`: the reply to `accept`: the
@@ -202,6 +220,7 @@ inductive Command where
 inductive Event where
   | bound (binding : T.Name)
   | refused (command : Command T) (error : CallError)
+  | refusedOpening (asked : Asked T) (receive send : T.Buffer) (error : CallError)
   | newConnection (binding : T.Name) (peer : T.Peer)
   | accepted (binding connection : T.Name) (peer : T.Peer)
   | opening (connection : T.Name)
@@ -213,12 +232,14 @@ inductive Event where
   | writable (connection : T.Name) (room : Nat)
   | udp (result : T.UdpResult)
 
-/-- What the socket layer gives TCP and UDP: TCP's many-streams commands
-(`ByteStream.Many.Command`, STATUS on a slot among them), and the
+/-- What the socket layer gives TCP and UDP: TCP's many-streams openings
+(`ByteStream.Many.Opening`) and commands (`ByteStream.Many.Command`, STATUS
+on a slot among them), and the
 application calls of `rfc/udp` (bind, a send or query, close), which UDP
 answers in order. -/
 inductive Down where
-  | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer T.Params T.Settings)
+  | tcpOpening (opening : Many.Opening T.Endpoint T.Buffer)
+  | tcp (command : Many.Command T.Slot T.Params T.Settings)
   | udp (call : T.UdpCall)
 
 /-- What TCP and UDP give the socket layer: TCP's many-streams events
@@ -284,10 +305,10 @@ def Binding.records {T : Types} (b : Binding T) : Nat :=
 /-- An OPEN given to TCP that TCP has not yet answered (`named` or
 `refused`).
 * `listen binding`: a passive OPEN for a LISTEN record of the binding.
-* `open endpoint`: an active OPEN to the endpoint. -/
+* `open`: an active OPEN. -/
 inductive Awaiting where
   | listen (binding : T.Name)
-  | «open» (endpoint : T.Endpoint)
+  | «open»
 
 /-- The socket layer's state.
 * `given`: every name given, so none is given twice.
@@ -320,11 +341,14 @@ structure Config where
   remoteSpecified : T.Endpoint → Bool
 
 /-- An event of the socket layer.
+* `opening opening up down`: the user's bind, listen or open, what it gives
+  the user, and what it gives TCP.
 * `call command up down`: the user's call, what it gives the user, and what
   it gives TCP and UDP.
 * `below item up down`: what TCP or UDP gave, and what follows.
 * `deliver slot up`: the oldest thing TCP told of a connection goes up. -/
 inductive Ev where
+  | opening (opening : Opening T) (up : List (Event T)) (down : List (Down T))
   | call (command : Command T) (up : List (Event T)) (down : List (Down T))
   | below (item : Below T) (up : List (Event T)) (down : List (Down T))
   | deliver (slot : T.Slot) (up : Event T)
@@ -426,7 +450,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   changes. -/
   | bindOk {st : State T} {ep : T.Endpoint} {k : Nat} {rx tx : T.Buffer} {b : T.Name} :
       0 < k → b ∉ st.given → st.Room cfg →
-      Step cfg st (.call (.bind ep k rx tx) [.bound b] [.tcp (.listen ep rx tx)])
+      Step cfg st (.opening (.bind ep k rx tx) [.bound b] [.tcpOpening (.listen ep rx tx)])
         { (st.give b) with
           bindings := upd st.bindings b (some ⟨ep, k, 0, [], [], 1⟩)
           awaiting := st.awaiting ++ [.listen b] }
@@ -441,7 +465,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   backlog is zero, so it can hold no record. -/
   | bindFull {st : State T} {ep : T.Endpoint} {k : Nat} {rx tx : T.Buffer} :
       (k = 0 ∨ st.NoRoom cfg) →
-      Step cfg st (.call (.bind ep k rx tx) [.refused (.bind ep k rx tx) .insufficientResources] [])
+      Step cfg st (.opening (.bind ep k rx tx) [.refusedOpening .bind rx tx .insufficientResources] [])
         st
   /-- `listen`: one more LISTEN record of a live binding holding fewer than
   its backlog, at the binding's endpoint, with the user's buffers (RFC 1122
@@ -449,7 +473,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   TCP names it (`namedListen`). -/
   | listenOk {st : State T} {b : T.Name} {B : Binding T} {rx tx : T.Buffer} :
       st.bindings b = some B → B.records < B.backlog → st.Room cfg →
-      Step cfg st (.call (.listen b rx tx) [] [.tcp (.listen B.endpoint rx tx)])
+      Step cfg st (.opening (.listen b rx tx) [] [.tcpOpening (.listen B.endpoint rx tx)])
         { st with
           bindings := upd st.bindings b (some { B with unnamed := B.unnamed + 1 })
           awaiting := st.awaiting ++ [.listen b] }
@@ -458,7 +482,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   create a new connection, return "error: insufficient resources""). -/
   | listenFull {st : State T} {b : T.Name} {B : Binding T} {rx tx : T.Buffer} :
       st.bindings b = some B → (B.backlog ≤ B.records ∨ st.NoRoom cfg) →
-      Step cfg st (.call (.listen b rx tx) [.refused (.listen b rx tx) .insufficientResources] [])
+      Step cfg st (.opening (.listen b rx tx) [.refusedOpening (.listen b) rx tx .insufficientResources] [])
         st
   /- RFC 9293 §3.10.4, CLOSE Call, CLOSED STATE, verbatim:
 
@@ -468,7 +492,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   | listenGone {st : State T} {b : T.Name} {rx tx : T.Buffer} :
       st.bindings b = none →
       Step cfg st
-        (.call (.listen b rx tx) [.refused (.listen b rx tx) .connectionDoesNotExist] []) st
+        (.opening (.listen b rx tx) [.refusedOpening (.listen b) rx tx .connectionDoesNotExist] []) st
   /- RFC 9293 §3.9.1.1, verbatim:
 
      A local connection name will be returned to the user by the TCP
@@ -543,17 +567,17 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   connection's name when TCP names its slot (`namedOpen`). -/
   | openOk {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
       cfg.remoteSpecified ep = true → st.Room cfg →
-      Step cfg st (.call (.open ep rx tx) [] [.tcp (.open ep rx tx)])
-        { st with awaiting := st.awaiting ++ [.open ep] }
+      Step cfg st (.opening (.open ep rx tx) [] [.tcpOpening (.open ep rx tx)])
+        { st with awaiting := st.awaiting ++ [.open] }
   /-- An active `open` with no remote socket. -/
   | openUnspecified {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
       cfg.remoteSpecified ep = false →
       Step cfg st
-        (.call (.open ep rx tx) [.refused (.open ep rx tx) .remoteSocketUnspecified] []) st
+        (.opening (.open ep rx tx) [.refusedOpening .open rx tx .remoteSocketUnspecified] []) st
   /-- An active `open` with no room for a record. -/
   | openFull {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
       cfg.remoteSpecified ep = true → st.NoRoom cfg →
-      Step cfg st (.call (.open ep rx tx) [.refused (.open ep rx tx) .insufficientResources] [])
+      Step cfg st (.opening (.open ep rx tx) [.refusedOpening .open rx tx .insufficientResources] [])
         st
   /- RFC 9293 §3.9.1.2, verbatim:
 
@@ -644,6 +668,18 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   | statusGone {st : State T} {c : T.Name} :
       ¬ st.Live c →
       Step cfg st (.call (.status c) [.refused (.status c) .connectionDoesNotExist] []) st
+  /-- The settings of a connection the user holds: given to its own slot,
+  as STATUS is asked of it. -/
+  | setOk {st : State T} {c : T.Name} {s : T.Slot} {w : Writing} {held : List (Pending T)}
+      {x : T.Settings} :
+      st.Conn c s w held → w ≠ .aborted →
+      Step cfg st (.call (.set c x) [] [.tcp (.set s x)]) st
+  /-- The settings of a connection the user does not hold, or has aborted:
+  "error: connection does not exist" (RFC 9293 3.10.6's answer to a call on
+  a CLOSED connection). -/
+  | setGone {st : State T} {c : T.Name} {x : T.Settings} :
+      ¬ st.Live c →
+      Step cfg st (.call (.set c x) [.refused (.set c x) .connectionDoesNotExist] []) st
   /- RFC 9293 §3.9.1, verbatim:
 
    (a)  general information about a connection (e.g., interrupts, remote
@@ -691,9 +727,8 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   /-- TCP named the slot of the oldest OPEN it had not answered, an active
   one: the user has the connection under a name never given ("-> local
   connection name"). -/
-  | namedOpen {st : State T} {s : T.Slot} {ep : T.Endpoint} {c : T.Name}
-      {rest : List (Awaiting T)} :
-      st.awaiting = .open ep :: rest → c ∉ st.given → s ∉ st.inUse →
+  | namedOpen {st : State T} {s : T.Slot} {c : T.Name} {rest : List (Awaiting T)} :
+      st.awaiting = .open :: rest → c ∉ st.given → s ∉ st.inUse →
       Step cfg st (.below (.tcp (.named s)) [.opening c] [])
         { (st.give c) with
           records := upd st.records s (some ⟨.connection c .open, []⟩)
@@ -717,11 +752,11 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
       Step cfg st (.below (.tcp (.refused rx tx)) [.released b rx tx] [])
         { st with awaiting := rest }
   /-- TCP had no room for the active OPEN: it is refused with "error:
-  insufficient resources", and its buffers come back in it. -/
-  | refusedOpen {st : State T} {rx tx : T.Buffer} {ep : T.Endpoint} {rest : List (Awaiting T)} :
-      st.awaiting = .open ep :: rest →
+  insufficient resources", and its buffers come back with the refusal. -/
+  | refusedOpen {st : State T} {rx tx : T.Buffer} {rest : List (Awaiting T)} :
+      st.awaiting = .open :: rest →
       Step cfg st
-        (.below (.tcp (.refused rx tx)) [.refused (.open ep rx tx) .insufficientResources] [])
+        (.below (.tcp (.refused rx tx)) [.refusedOpening .open rx tx .insufficientResources] [])
         { st with awaiting := rest }
   /-- TCP opened a LISTEN record of a live binding, and no `accept` waits:
   the user is told of a new connection, which waits for `accept`. -/
@@ -914,19 +949,24 @@ def Ev.fromBelow : Ev T → List (Below T)
   | .below item _ _ => [item]
   | _ => []
 
-/-- What an event takes from the user. -/
+/-- The calls an event takes from the user. -/
 def Ev.fromAbove : Ev T → List (Command T)
   | .call command _ _ => [command]
   | _ => []
 
+/-- The binds, listens and opens an event takes from the user. -/
+def Ev.openingsFromAbove : Ev T → List (Opening T)
+  | .opening o _ _ => [o]
+  | _ => []
+
 /-- What an event gives the user. -/
 def Ev.toUp : Ev T → List (Event T)
-  | .call _ up _ | .below _ up _ => up
+  | .opening _ up _ | .call _ up _ | .below _ up _ => up
   | .deliver _ up => [up]
 
 /-- What an event gives TCP and UDP. -/
 def Ev.toDown : Ev T → List (Down T)
-  | .call _ _ down | .below _ _ down => down
+  | .opening _ _ down | .call _ _ down | .below _ _ down => down
   | .deliver .. => []
 
 end Sockets

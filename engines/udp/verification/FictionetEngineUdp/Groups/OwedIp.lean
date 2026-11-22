@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Query
+public import FictionetProtoUdp.Groups.datagram_Addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,8 +27,7 @@ namespace fictionet_engine_udp
 inductive OwedIp (B : Type _) where
 | Send :
   B →
-  fictionet_core.addresses.Address →
-  fictionet_core.addresses.Address →
+  fictionet_proto_udp.datagram.Addresses →
   Std.U16 →
   Std.U16 →
   B →

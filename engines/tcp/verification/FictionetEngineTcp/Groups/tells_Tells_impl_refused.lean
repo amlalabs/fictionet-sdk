@@ -6,7 +6,6 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.tells_REFUSED
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
@@ -84,106 +83,5 @@ def rules.TcpConnection.status
     let self1 ← rules.TcpConnection.tell memoryMemoryInst self
     let t ← tells.Tells.impl.status self1.tells info
     ok { self1 with tells := t }
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::passive_open]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.passive_open
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent) (endpoint : types.Endpoint) :
-  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
-  := do
-  match self.tcb.state with
-  | types.State.Closed =>
-    match endpoint.address with
-    | none =>
-      ok (false,
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  state := types.State.Listen,
-                  passive := true,
-                  peer_syns := 0#u64,
-                  source_route := none,
-                  route_from_user := false,
-                  local_port := endpoint.port
-              }
-        })
-    | some _ =>
-      ok (false,
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  state := types.State.Listen,
-                  passive := true,
-                  peer_syns := 0#u64,
-                  source_route := none,
-                  route_from_user := false,
-                  local_address := endpoint.address,
-                  local_port := endpoint.port
-              }
-        })
-  | types.State.Listen =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.RemoteSocketUnspecified
-    ok (false, self1)
-  | types.State.SynSent =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.SynReceived =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.Established =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.FinWaitOne =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.FinWaitTwo =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.CloseWait =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.Closing =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.LastAck =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
-  | types.State.TimeWait =>
-    let self1 ←
-      rules.TcpConnection.refuse memoryMemoryInst self
-        types.CallError.ConnectionAlreadyExists
-    ok (false, self1)
 
 end fictionet_engine_tcp

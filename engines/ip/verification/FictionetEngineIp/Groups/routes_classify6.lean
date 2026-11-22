@@ -44,7 +44,11 @@ def routes.classify6 (n : Std.U128) : Result routes.Class := do
 def routes.classify
   (address : fictionet_core.addresses.Address) : Result routes.Class := do
   match address with
-  | fictionet_core.addresses.Address.V4 n => routes.classify4 n
-  | fictionet_core.addresses.Address.V6 n => routes.classify6 n
+  | fictionet_core.addresses.Address.V4 n =>
+    let i ← lift (core.num.U32.from_be_bytes n)
+    routes.classify4 i
+  | fictionet_core.addresses.Address.V6 n =>
+    let i ← lift (core.num.U128.from_be_bytes n)
+    routes.classify6 i
 
 end fictionet_engine_ip

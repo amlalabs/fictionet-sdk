@@ -12,11 +12,11 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::vec::Vec;
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Address, Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
-    Command, Event, HeldOf, Link, Memory as LayerMemory, RecordOf, Sockets, sockets, streams,
+    Command, Event, HeldOf, Link, Memory as LayerMemory, Opening, RecordOf, Sockets, sockets,
+    streams,
 };
 use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Row, Tcp};
 use fictionet_engine_tcp::{
@@ -105,7 +105,6 @@ impl LayerMemory for LayerMem {
     type Endpoint = Endpoint;
     type Peer = SocketPair;
     type Buffer = Bytes;
-    type Octets = Buf;
     type Params = SendParams;
     type Settings = Changes;
     type Info = Status;
@@ -120,12 +119,14 @@ impl LayerMemory for LayerMem {
 
 type Layer = Sockets<LayerMem>;
 type UserCommand = Command<LayerMem>;
+type UserOpening = Opening<LayerMem>;
 type UserEvent = Event<LayerMem>;
 type TcpCommand = fictionet_engine_tcp::host::Command<Mem>;
+type TcpOpening = fictionet_engine_tcp::host::Opening<Mem>;
 type TcpEvent = fictionet_engine_tcp::host::Event<Mem>;
 
-const A: Address = Address::V4(0x0a00_0001);
-const B: Address = Address::V4(0x0a00_0002);
+const A: Address = Address::v4(0x0a00_0001);
+const B: Address = Address::v4(0x0a00_0002);
 const RECORDS: usize = 8;
 
 /// One item waiting to be moved across, shown in place to the machine it
@@ -153,6 +154,7 @@ struct Host {
     answers: Vec<Up<IpUp<Mem>>>,
     layer: Box<Layer>,
     down: Moving<Down<TcpCommand>>,
+    open: Moving<Down<TcpOpening>>,
     up: Moving<Up<TcpEvent>>,
     told: VecDeque<UserEvent>,
 }
@@ -189,9 +191,38 @@ impl Host {
             answers: Vec::new(),
             layer: Box::new(layer),
             down: Moving(None),
+            open: Moving(None),
             up: Moving(None),
             told: VecDeque::new(),
         }
+    }
+
+    /// The user's bind, listen or open.
+    fn opening(&mut self, now: u64, opening: UserOpening) {
+        let mut one = FromIter([Down(opening)].into_iter());
+        let _ = SM::<Down<UserOpening>>::step(&mut *self.layer, Time(now), &mut one);
+        self.settle(now);
+    }
+
+    /// `text` sent on `connection`: written in place in the free room of
+    /// its send buffer where TCP holds it, through the layer
+    /// (`writable_front_mut`), then given with SEND.
+    fn send(&mut self, now: u64, connection: Id, text: &[u8]) {
+        let room = self
+            .layer
+            .writable_front_mut(&mut *self.tcp, connection)
+            .expect("a send buffer");
+        room[..text.len()].copy_from_slice(text);
+        self.call(
+            now,
+            sockets::Command::Stream {
+                connection,
+                call: streams::Call::Send {
+                    count: text.len() as u64,
+                    params: SendParams::flags(false, true),
+                },
+            },
+        );
     }
 
     /// The user's call.
@@ -206,6 +237,15 @@ impl Host {
     fn settle(&mut self, now: u64) {
         loop {
             let mut moved = false;
+            if self.open.0.is_none()
+                && let Some(Down(opening)) = Source::<Down<TcpOpening>>::next(&mut *self.layer)
+            {
+                self.open.0 = Some(Down(opening));
+            }
+            if self.open.0.is_some() {
+                let _ = SM::<Down<TcpOpening>>::step(&mut *self.tcp, Time(now), &mut self.open);
+                moved |= self.open.0.is_none();
+            }
             if self.down.0.is_none()
                 && let Some(Down(command)) = Source::<Down<TcpCommand>>::next(&mut *self.layer)
             {
@@ -255,8 +295,8 @@ impl Host {
             packet[2..4].copy_from_slice(&((20 + segment.len()) as u16).to_be_bytes());
             packet[8] = 64;
             packet[9] = PROTOCOL;
-            packet[12..16].copy_from_slice(&source.to_be_bytes());
-            packet[16..20].copy_from_slice(&destination.to_be_bytes());
+            packet[12..16].copy_from_slice(&source);
+            packet[16..20].copy_from_slice(&destination);
             packet[20..].copy_from_slice(segment);
             out.push(Up(datagrams::Up::Upward(Upward::Transport {
                 protocol: PROTOCOL,
@@ -319,10 +359,9 @@ impl Host {
     }
 
     /// The octets ready on `connection`, read in place where TCP holds
-    /// them (its slot's `readable`), then taken with RECEIVE.
+    /// them, through the layer (`readable`), then taken with RECEIVE.
     fn read(&mut self, now: u64, connection: Id) -> Vec<u8> {
-        let slot = self.layer.slot_of(connection).expect("TCP named the slot");
-        let (first, second) = self.tcp.readable(&slot);
+        let (first, second) = self.layer.readable(&*self.tcp, connection);
         let mut text = first.to_vec();
         text.extend_from_slice(second);
         let count = text.len() as u64;
@@ -367,16 +406,6 @@ const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     }
 }
 
-fn send(connection: Id, text: &[u8]) -> UserCommand {
-    sockets::Command::Stream {
-        connection,
-        call: streams::Call::Send {
-            data: Octets::new(Buf(Rc::from(text))),
-            params: SendParams::flags(false, true),
-        },
-    }
-}
-
 fn readable(events: &[UserEvent], connection: Id) -> Option<u64> {
     events.iter().find_map(|e| match e {
         sockets::Event::Stream {
@@ -412,9 +441,9 @@ fn meet(a: &mut Host, b: &mut Host) -> (Id, Id, SocketPair) {
     };
     // A passive OPEN with a backlog of one, named by TCP.
     let (receive, send_buffer) = buffers();
-    b.call(
+    b.opening(
         0,
-        sockets::Command::Bind {
+        sockets::Opening::Bind {
             endpoint: endpoint(80, None),
             backlog: 1,
             receive,
@@ -426,9 +455,9 @@ fn meet(a: &mut Host, b: &mut Host) -> (Id, Id, SocketPair) {
     };
     // An active OPEN, named at once by the layer.
     let (receive, send_buffer) = buffers();
-    a.call(
+    a.opening(
         0,
-        sockets::Command::Open {
+        sockets::Opening::Open {
             endpoint: endpoint(0, Some(server)),
             receive,
             send: send_buffer,
@@ -466,13 +495,13 @@ fn meet(a: &mut Host, b: &mut Host) -> (Id, Id, SocketPair) {
 /// Data both ways, told as octets ready and read in place, and the
 /// writer's room told back as it is acknowledged.
 fn talk(a: &mut Host, b: &mut Host, mine: Id, theirs: Id) {
-    a.call(2, send(mine, b"hello from A"));
+    a.send(2, mine, b"hello from A");
     exchange(a, b, 2);
     assert_eq!(readable(&b.events(), theirs), Some(12));
     assert_eq!(b.read(3, theirs), b"hello from A");
     assert!(a.events().iter().any(|e| matches!(e,
         sockets::Event::Writable { connection, room } if *connection == mine && *room == 4096)));
-    b.call(4, send(theirs, b"and back"));
+    b.send(4, theirs, b"and back");
     exchange(a, b, 4);
     assert_eq!(readable(&a.events(), mine), Some(8));
     assert_eq!(a.read(5, mine), b"and back");

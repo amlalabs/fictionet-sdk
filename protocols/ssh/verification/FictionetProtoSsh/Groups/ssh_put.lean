@@ -36,21 +36,24 @@ def ssh.put
   Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
   := do
   let i := Slice.len out
-  let i1 := Slice.len out
-  let i2 ← i1 - «at»
-  let i3 := Slice.len data
-  if («at» > i) || (i2 < i3)
+  if «at» > i
   then ok (core.result.Result.Err ssh.Error.Room, out)
   else
-    let i4 := Slice.len data
-    let «end» ← «at» + i4
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-        { start := «at», «end» }
-    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s data
-    let out1 := index_mut_back s1
-    ok (core.result.Result.Ok «end», out1)
+    let i1 := Slice.len out
+    let i2 ← i1 - «at»
+    let i3 := Slice.len data
+    if i2 < i3
+    then ok (core.result.Result.Err ssh.Error.Room, out)
+    else
+      let i4 := Slice.len data
+      let «end» ← «at» + i4
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+          { start := «at», «end» }
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s data
+      let out1 := index_mut_back s1
+      ok (core.result.Result.Ok «end», out1)
 
 /-- [fictionet_proto_ssh::ssh::put_uint32]:
     Source: 'protocols/ssh/src/ssh.rs'

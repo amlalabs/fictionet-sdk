@@ -47,7 +47,7 @@ def ipv4_at
   Result fictionet_core.addresses.Address
   := do
   let value ← ipv4_at_loop bytes «at» 0#u32 «at»
-  ok (fictionet_core.addresses.Address.V4 value)
+  fictionet_core.addresses.Address.v4 value
 
 /-- [fictionet_engine_udp::quoted_addrs]:
     Source: 'engines/udp/src/lib.rs' -/
