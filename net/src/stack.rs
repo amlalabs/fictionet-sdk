@@ -232,8 +232,9 @@ pub struct Net<'a> {
     from_ip: Moving<Up<IpUp>>,
     /// The answer to the last call that has one.
     answer: Option<Answer<'a>>,
-    /// The connection each binding's accept took, oldest first.
-    accepted: Vec<(Id, Id)>,
+    /// The connection each binding's accept took, with its socket pair,
+    /// oldest first.
+    accepted: Vec<(Id, Id, SocketPair)>,
     /// The buffers of each connection or binding record TCP closed.
     returned: Vec<(Id, SocketBuffer<'a>, SocketBuffer<'a>)>,
     /// The thread's packet pools, for the datagrams the sockets send.
@@ -302,36 +303,49 @@ impl<'a> Net<'a> {
         !self.addresses.is_local(address)
     }
 
-    /// The settings `changes` for the layer's connection `connection`,
-    /// given to TCP as its settings call on the connection's slot
-    /// (`Command::Set`): the socket layer has no call of its own for them.
+    /// The settings `changes` for the layer's connection `connection`: the
+    /// layer's settings call.
     pub fn set(&mut self, connection: Id, changes: Changes) {
-        let Some(slot) = self.slot_of(connection) else {
-            return;
-        };
-        let now = self.now;
-        let part = &mut self.routes.routes_mut().0.0;
-        let mut set = Moving(Some(Down(streams::Command::Set {
-            slot,
+        let _ = self.call(sockets::Command::Set {
+            connection,
             settings: changes,
-        })));
-        let _ = SM::<Down<TcpCommand<'a>>>::step(part, now, &mut set);
-        self.settle();
+        });
     }
 
-    /// TCP's host.
-    pub const fn tcp(&self) -> &TcpHost<'a> {
-        &self.routes.routes().0.0
+    // ---- What a socket reads and writes of its connection in place,
+    // through the layer.
+
+    /// STATUS's answer for `connection`, as it stands (RFC 9293 3.9.1.5).
+    pub fn status(&self, connection: Id) -> Option<Status> {
+        self.layer.status_now(&self.routes.routes().0.0, connection)
     }
 
-    /// TCP's host, to change.
-    pub const fn tcp_mut(&mut self) -> &mut TcpHost<'a> {
-        &mut self.routes.routes_mut().0.0
+    /// How many octets are ready to read on `connection`.
+    pub fn ready(&self, connection: Id) -> u64 {
+        self.layer.ready(&self.routes.routes().0.0, connection)
     }
 
-    /// The TCP slot of the layer's connection `connection`.
-    pub fn slot_of(&self, connection: Id) -> Option<Id> {
-        self.layer.slot_of(connection)
+    /// How many more octets a SEND on `connection` can give now.
+    pub fn room(&self, connection: Id) -> usize {
+        self.layer.room(&self.routes.routes().0.0, connection)
+    }
+
+    /// The octets ready to read on `connection`, where they sit.
+    pub fn readable(&self, connection: Id) -> (&[u8], &[u8]) {
+        self.layer.readable(&self.routes.routes().0.0, connection)
+    }
+
+    /// The first part of the octets ready to read on `connection`, in
+    /// place.
+    pub fn readable_front_mut(&mut self, connection: Id) -> Option<&mut [u8]> {
+        self.layer
+            .readable_front_mut(&mut self.routes.routes_mut().0.0, connection)
+    }
+
+    /// Where the octets of the next SEND on `connection` go.
+    pub fn writable_front_mut(&mut self, connection: Id) -> Option<&mut [u8]> {
+        self.layer
+            .writable_front_mut(&mut self.routes.routes_mut().0.0, connection)
     }
 
     /// Whether a SEND written in place now reaches TCP at once: the layer
@@ -398,17 +412,18 @@ impl<'a> Net<'a> {
     }
 
     /// The connection a binding's accept took.
-    pub fn accepted(&mut self, binding: Id) -> Option<Id> {
-        let at = self.accepted.iter().position(|(b, _)| *b == binding)?;
-        Some(self.accepted.swap_remove(at).1)
+    pub fn accepted(&mut self, binding: Id) -> Option<(Id, SocketPair)> {
+        let at = self.accepted.iter().position(|(b, _, _)| *b == binding)?;
+        let (_, connection, pair) = self.accepted.swap_remove(at);
+        Some((connection, pair))
     }
 
     /// The connection a binding's accept took, left where it is kept.
-    pub fn peek_accepted(&self, binding: Id) -> Option<Id> {
+    pub fn peek_accepted(&self, binding: Id) -> Option<(Id, SocketPair)> {
         self.accepted
             .iter()
-            .find(|(b, _)| *b == binding)
-            .map(|(_, connection)| *connection)
+            .find(|(b, _, _)| *b == binding)
+            .map(|(_, connection, pair)| (*connection, *pair))
     }
 
     /// The buffers TCP gave back for the layer's record `record`.
@@ -539,8 +554,8 @@ impl<'a> Net<'a> {
             sockets::Event::Accepted {
                 binding,
                 connection,
-                ..
-            } => self.accepted.push((binding, connection)),
+                peer,
+            } => self.accepted.push((binding, connection, peer)),
             sockets::Event::Closed {
                 connection,
                 receive,
