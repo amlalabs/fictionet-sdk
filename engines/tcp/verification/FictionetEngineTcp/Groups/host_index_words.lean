@@ -27,12 +27,14 @@ def host.index.words
   := do
   match address with
   | fictionet_core.addresses.Address.V4 a =>
-    let i ← lift (UScalar.cast .U64 a)
-    ok (0#u64, i, 0#u64)
-  | fictionet_core.addresses.Address.V6 a =>
-    let i ← a >>> 64#i32
+    let i ← lift (core.num.U32.from_be_bytes a)
     let i1 ← lift (UScalar.cast .U64 i)
-    let i2 ← lift (UScalar.cast .U64 a)
+    ok (0#u64, i1, 0#u64)
+  | fictionet_core.addresses.Address.V6 a =>
+    let a1 ← lift (core.num.U128.from_be_bytes a)
+    let i ← a1 >>> 64#i32
+    let i1 ← lift (UScalar.cast .U64 i)
+    let i2 ← lift (UScalar.cast .U64 a1)
     ok (i1, i2, 1#u64)
 
 end fictionet_engine_tcp

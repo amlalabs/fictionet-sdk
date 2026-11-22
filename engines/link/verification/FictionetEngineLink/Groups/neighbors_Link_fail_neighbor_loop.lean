@@ -182,6 +182,7 @@ def neighbors.Link.fail_neighbor_loop
           neighbors.Link.fail_neighbor_loop memoryMemoryInst
             { self1 with table := t } i rest
         | rows.Body.Waiting packet =>
+          let next_hop ← fictionet_core.addresses.Address.v6 i
           let (_, t) ←
             table.Table.remove
               memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
@@ -194,7 +195,7 @@ def neighbors.Link.fail_neighbor_loop
           let self2 ←
             machine.Link.give_up memoryMemoryInst { self1 with table := t }
               (fictionet_interface_packets.ToIp.Unreachable
-              { next_hop := (fictionet_core.addresses.Address.V6 i), packet })
+              { next_hop, packet })
           neighbors.Link.fail_neighbor_loop memoryMemoryInst self2 i rest
         | rows.Body.Delayed _ =>
           let (_, t) ←
@@ -253,6 +254,7 @@ def ipv4.Link.delivery_problem
   := do
   match neighbor with
   | fictionet_core.addresses.Address.V4 address =>
+    let i ← lift (core.num.U32.from_be_bytes address)
     let o ←
       table.Table.find
         memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
@@ -261,11 +263,12 @@ def ipv4.Link.delivery_problem
         memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
         memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
         memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-        self.table (table.Key.Arp address)
+        self.table (table.Key.Arp i)
     match o with
     | none => ok self
     | some id => ipv4.Link.delete4 memoryMemoryInst self id
   | fictionet_core.addresses.Address.V6 address =>
+    let i ← lift (core.num.U128.from_be_bytes address)
     let o ←
       table.Table.find
         memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
@@ -274,7 +277,7 @@ def ipv4.Link.delivery_problem
         memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
         memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
         memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-        self.table (table.Key.Neighbor address)
+        self.table (table.Key.Neighbor i)
     match o with
     | none => ok self
     | some id => neighbors.Link.fail_neighbor memoryMemoryInst self id

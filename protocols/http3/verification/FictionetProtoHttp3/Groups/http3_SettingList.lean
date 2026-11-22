@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
@@ -13,12 +12,10 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Time
-public import FictionetProtoHttp3.Groups.core_option_Option_filter
-public import FictionetProtoHttp3.Groups.core_option_OptionResult_transpose
-public import FictionetProtoHttp3.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoHttp3.Groups.http3_MAX_SETTINGS
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_found
 public import FictionetProtoHttp3.Groups.http3_ReadPair
 public import FictionetProtoHttp3.Groups.http3_ReadPair_Insts_Fictionet_codecParseParseTError_reset
 @[expose] public section
@@ -212,32 +209,6 @@ structure http3.ReadSettings where
   out : Option (core.result.Result (fictionet_codec.parse.Fed http3.Settings)
     http3.Error)
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte::{closure}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.ReadSettings.advance_byte.closure := Unit
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def
-  http3.ReadSettings.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
-  (c : http3.ReadSettings.advance_byte.closure) (tupled_args : Std.Usize) :
-  Result Bool
-  := do
-  let i ← http3.MAX_SETTINGS_BYTES
-  ok (tupled_args <= i)
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte::{closure}}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def
-  http3.ReadSettings.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
-  : core.ops.function.FnOnce http3.ReadSettings.advance_byte.closure Std.Usize
-  Bool := {
-  call_once :=
-    http3.ReadSettings.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
-}
-
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte]:
     Source: 'protocols/http3/src/http3.rs' -/
 def http3.ReadSettings.advance_byte
@@ -246,101 +217,94 @@ def http3.ReadSettings.advance_byte
     http3.ReadSettings)
   := do
   let o ← lift (Usize.checked_add self.used 1#usize)
-  let o1 ←
-    core.option.Option.filter
-      http3.ReadSettings.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
-      o ()
-  let r ← core.option.Option.ok_or o1 http3.Error.Limit
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let parser ←
-      http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte
-        http3.Setting.Insts.Fictionet_proto_http3Http3Pair self.entry byte
-    let (o2, parser1) ←
-      http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next parser
-    let r1 ← core.option.OptionResult.transpose o2
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let o3 ←
-        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-          http3.Setting) val1 (fictionet_codec.parse.Fed.found)
-      match o3 with
-      | none =>
-        ok (core.result.Result.Ok none,
-          { self with entry := parser1, used := val })
-      | some entry =>
-        let s ← lift (Array.to_slice self.ids)
-        let o4 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-            Std.U64) s { «end» := self.count }
-        let r2 ← core.option.Option.ok_or o4 http3.Error.Limit
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let b ←
-            core.slice.Slice.contains core.cmp.PartialEqU64 val2 entry.id.value
-          if b
-          then
-            ok (core.result.Result.Err (http3.Error.DuplicateSetting
-              entry.id.value), { self with entry := parser1, used := val })
-          else
-            let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.ids)
-            let (o5, get_mut_back) ←
-              core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                Std.U64) s1 self.count
-            match o5 with
-            | none =>
-              let s2 := get_mut_back none
-              let a := to_slice_mut_back s2
-              ok (core.result.Result.Err http3.Error.Limit,
-                { self with entry := parser1, ids := a, used := val })
-            | some _ =>
-              let o6 ← lift (Usize.checked_add self.count 1#usize)
-              let r3 ← core.option.Option.ok_or o6 http3.Error.Limit
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let parser2 ←
-                  http3.ReadPair.Insts.Fictionet_codecParseParseTError.reset
-                    http3.Setting.Insts.Fictionet_proto_http3Http3Pair parser1
-                let s2 := get_mut_back (some entry.id.value)
+  match o with
+  | none => ok (core.result.Result.Err http3.Error.Limit, self)
+  | some used =>
+    let i ← http3.MAX_SETTINGS_BYTES
+    if used > i
+    then ok (core.result.Result.Err http3.Error.Limit, self)
+    else
+      let rp ←
+        http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte
+          http3.Setting.Insts.Fictionet_proto_http3Http3Pair self.entry byte
+      let (o1, rp1) ←
+        http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next rp
+      let r ← http3.found o1
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        match val with
+        | none =>
+          ok (core.result.Result.Ok none, { self with entry := rp1, used })
+        | some entry =>
+          let s ← lift (Array.to_slice self.ids)
+          let o2 ←
+            core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
+              Std.U64) s { «end» := self.count }
+          let r1 ← core.option.Option.ok_or o2 http3.Error.Limit
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let b ←
+              core.slice.Slice.contains core.cmp.PartialEqU64 val1
+                entry.id.value
+            if b
+            then
+              ok (core.result.Result.Err (http3.Error.DuplicateSetting
+                entry.id.value), { self with entry := rp1, used })
+            else
+              let (s1, to_slice_mut_back) ←
+                lift (Array.to_slice_mut self.ids)
+              let (o3, get_mut_back) ←
+                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+                  Std.U64) s1 self.count
+              match o3 with
+              | none =>
+                let s2 := get_mut_back none
                 let a := to_slice_mut_back s2
-                ok (core.result.Result.Ok none,
-                  {
-                    self
-                      with
-                      entry := parser2,
-                      ids := a,
-                      count := val3,
-                      used := val,
-                      boundary := val
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option http3.Settings) (core.convert.FromSame http3.Error)
-                    residual
-                let s2 := get_mut_back (some entry.id.value)
-                let a := to_slice_mut_back s2
-                ok (r4, { self with entry := parser1, ids := a, used := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option http3.Settings) (core.convert.FromSame http3.Error)
-              residual
-          ok (r3, { self with entry := parser1, used := val })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Option http3.Settings) (core.convert.FromSame http3.Error) residual
-      ok (r2, { self with entry := parser1, used := val })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option http3.Settings) (core.convert.FromSame http3.Error) residual
-    ok (r1, self)
+                ok (core.result.Result.Err http3.Error.Limit,
+                  { self with entry := rp1, ids := a, used })
+              | some _ =>
+                let o4 ← lift (Usize.checked_add self.count 1#usize)
+                let r2 ← core.option.Option.ok_or o4 http3.Error.Limit
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                match cf2 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  let rp2 ←
+                    http3.ReadPair.Insts.Fictionet_codecParseParseTError.reset
+                      http3.Setting.Insts.Fictionet_proto_http3Http3Pair rp1
+                  let s2 := get_mut_back (some entry.id.value)
+                  let a := to_slice_mut_back s2
+                  ok (core.result.Result.Ok none,
+                    {
+                      self
+                        with
+                        entry := rp2,
+                        ids := a,
+                        count := val2,
+                        used,
+                        boundary := used
+                    })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r3 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      (Option http3.Settings) (core.convert.FromSame
+                      http3.Error) residual
+                  let s2 := get_mut_back (some entry.id.value)
+                  let a := to_slice_mut_back s2
+                  ok (r3, { self with entry := rp1, ids := a, used })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option http3.Settings) (core.convert.FromSame http3.Error)
+                residual
+            ok (r2, { self with entry := rp1, used })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option http3.Settings) (core.convert.FromSame http3.Error)
+            residual
+        ok (r1, { self with entry := rp1, used })
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadSettings}::full]:
     Source: 'protocols/http3/src/http3.rs'

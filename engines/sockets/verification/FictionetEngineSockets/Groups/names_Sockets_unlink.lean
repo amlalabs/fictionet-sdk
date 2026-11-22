@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
 public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Memory
-public import FictionetEngineSockets.Groups.names_Sockets_slot_of
+public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.Sockets_unlink_listening_loop
+public import FictionetEngineSockets.Groups.transport_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,26 +25,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unlink]:
+/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unlink]:
     Source: 'engines/sockets/src/names.rs' -/
 def names.Sockets.unlink
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (record : fictionet_core.pool.Id) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links)
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let slot ← names.Sockets.slot_of MemoryInst self record
   let (links, as_mut_back) ←
@@ -72,5 +72,76 @@ def names.Sockets.unlink
       let links2 := get_mut_back1 (some { link with by_slot := none })
       let t := as_mut_back links2
       ok { self with links := t }
+
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::closed]:
+    Source: 'engines/sockets/src/transport.rs' -/
+def transport.Sockets.closed
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (slot : fictionet_core.pool.Id) (receive : Clause0_Buffer)
+  (send : Clause0_Buffer) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let k ← transport.Sockets.kind MemoryInst self slot
+  match k with
+  | transport.Kind.Listening binding =>
+    let self1 ← Sockets.unlink_listening MemoryInst self binding slot
+    let (o, get_mut_back) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
+        self1.records binding
+    let t ←
+      match o with
+      | none => ok (get_mut_back none)
+      | some r =>
+        match r with
+        | Record.Binding found =>
+          do
+          let i ← found.records - 1#u32
+          ok (get_mut_back (some (Record.Binding { found with records := i })))
+        | Record.Listening _ _ => ok (get_mut_back o)
+        | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
+        | Record.Connection _ _ => ok (get_mut_back o)
+        | Record.Releasing _ => ok (get_mut_back o)
+        | Record.Opening => ok (get_mut_back o)
+    let self2 ←
+      names.Sockets.unlink MemoryInst { self1 with records := t } slot
+    let (_, t1) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+        self2.records slot
+    Sockets.say MemoryInst { self2 with records := t1 }
+      (fictionet_interface_sockets.Event.Released binding receive send)
+  | transport.Kind.Waiting binding =>
+    let self1 ← names.Sockets.unlink MemoryInst self slot
+    let (_, t) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+        self1.records slot
+    Sockets.say MemoryInst { self1 with records := t }
+      (fictionet_interface_sockets.Event.Released binding receive send)
+  | transport.Kind.Connection =>
+    let self1 ← names.Sockets.unlink MemoryInst self slot
+    let (_, t) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+        self1.records slot
+    Sockets.say MemoryInst { self1 with records := t }
+      (fictionet_interface_sockets.Event.Closed slot receive send)
+  | transport.Kind.Releasing binding =>
+    let self1 ← names.Sockets.unlink MemoryInst self slot
+    let (_, t) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+        self1.records slot
+    Sockets.say MemoryInst { self1 with records := t }
+      (fictionet_interface_sockets.Event.Released binding receive send)
+  | transport.Kind.Other => ok self
 
 end fictionet_engine_sockets

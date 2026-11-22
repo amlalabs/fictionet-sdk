@@ -371,7 +371,7 @@ theorem host_ok_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
   intro fs hrecv
   obtain ⟨hlen', hl, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
-  obtain ⟨hcnt, -, -, hone⟩ := section_known sec rows rows' s r out fs hsi hra hl 1
+  obtain ⟨hcnt, -, -, hone, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 1
     (str "Host") (by decide) (by decide) knownRef_host
   obtain ⟨ln, hln, hlnv⟩ := lines_cast out http1.field.HOST
   refine ⟨_, Http1Bridge.Head.host_ok_spec sec rows' out version fs ln hln ?_ ?_,

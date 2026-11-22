@@ -4,6 +4,7 @@ public import FictionetCore
 public import FictionetNetwork
 public import NetworkSpec
 public import WirePrelude
+public import AddressOctets
 
 @[expose] public section
 
@@ -23,10 +24,10 @@ namespace NetHeader
 /-- The translation's octets as the spec's. -/
 def specBytes (l : List U8) : NetworkSpec.Bytes := l.map (fun b => UInt8.ofBitVec b.bv)
 
-/-- The translation's address as the spec's. -/
+/-- The translation's address as the spec's: the number its octets spell. -/
 def specAddress : fictionet_core.addresses.Address → NetworkSpec.Address
-  | .V4 v => .v4 v.val
-  | .V6 v => .v6 v.val
+  | .V4 v => .v4 (core.num.U32.from_be_bytes v).val
+  | .V6 v => .v6 (core.num.U128.from_be_bytes v).val
 
 theorem specByte_toNat (b : U8) : (UInt8.ofBitVec b.bv).toNat = b.val := rfl
 
@@ -213,7 +214,7 @@ theorem ipv4_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
           · scalar_tac
           step with (ipv4_loop_spec bytes (by omega) 4 0#u32 16#usize rfl
             (by simp) (by simp) (by simp)) as ⟨v, hv⟩
-          simp [specAddress, hv]
+          simp [fictionet_core.addresses.Address.v4, lift, specAddress, AddressOctets.u32_from_to, hv]
         · have he : (total != Slice.len bytes) = true := by
             simp only [bne_iff_ne, ne_eq]
             intro e; apply h3; rw [e]; simp
@@ -262,7 +263,7 @@ theorem ipv6_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
       · scalar_tac
       step with (ipv6_loop_spec bytes (by omega) 16 0#u128 24#usize rfl
         (by simp) (by simp) (by simp)) as ⟨v, hv⟩
-      simp [specAddress, hv]
+      simp [fictionet_core.addresses.Address.v6, lift, specAddress, AddressOctets.u128_from_to, hv]
     · have he : (i5 != payload) = true := by
         simp only [bne_iff_ne, ne_eq]
         intro e; apply h1; rw [e]

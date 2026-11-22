@@ -309,7 +309,9 @@ def send6.Ip.fragments6
       ok (core.result.Result.Err
         fictionet_interface_datagrams.SendRefusal.Arguments, self)
     | fictionet_core.addresses.Address.V6 d =>
-      let emtu ← paths.Ip.emtu_s6 engineMemoryInst self s d
+      let source ← lift (core.num.U128.from_be_bytes s)
+      let destination ← lift (core.num.U128.from_be_bytes d)
+      let emtu ← paths.Ip.emtu_s6 engineMemoryInst self source destination
       let s1 ←
         engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
           body
@@ -344,11 +346,11 @@ def send6.Ip.fragments6
                 engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst
                 self1.down
             let (self2, hop1, handed) ←
-              send6.Ip.fragments6_loop engineMemoryInst self1 body hop s d
-                plan.prefix plan.field plan.length plan.chunk plan.count
-                head.source head.destination head.protocol head.tos
-                head.hop_limit head.dont_fragment head.id head.options id true
-                0#u64
+              send6.Ip.fragments6_loop engineMemoryInst self1 body hop source
+                destination plan.prefix plan.field plan.length plan.chunk
+                plan.count head.source head.destination head.protocol 
+                head.tos head.hop_limit head.dont_fragment head.id head.options
+                id true 0#u64
             if handed
             then
               let self3 ←

@@ -6,6 +6,7 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.wire_be128_past
 public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.receive6_Walking
@@ -89,7 +90,9 @@ def paths.Ip.too_big6
     if b
     then
       let i3 ← wire.be128 q 8#usize
+      let source ← fictionet_core.addresses.Address.v6 i3
       let i4 ← wire.be128 q 24#usize
+      let destination ← fictionet_core.addresses.Address.v6 i4
       let o ← paths.quoted_protocol6 q
       let protocol ←
         match o with
@@ -97,13 +100,10 @@ def paths.Ip.too_big6
         | some p => let (p1, _) := p
                     ok p1
       let row ←
-        paths.Ip.path_row engineMemoryInst self
-          (fictionet_core.addresses.Address.V6 i3)
-          (fictionet_core.addresses.Address.V6 i4) 0#u8
+        paths.Ip.path_row engineMemoryInst self source destination 0#u8
       let entry ←
-        paths.Ip.path_entry engineMemoryInst self row
-          (fictionet_core.addresses.Address.V6 i3)
-          (fictionet_core.addresses.Address.V6 i4) 0#u8 protocol
+        paths.Ip.path_entry engineMemoryInst self row source destination 0#u8
+          protocol
       let old ← lift (UScalar.cast .U64 entry.mtu)
       let lower ← if reported < old
                     then ok reported

@@ -169,7 +169,9 @@ def config.Config.redirect_on_net
   | fictionet_core.addresses.Address.V4 g =>
     match sender with
     | fictionet_core.addresses.Address.V4 s =>
-      config.Config.shares_local_net4 self s g
+      let i ← lift (core.num.U32.from_be_bytes s)
+      let i1 ← lift (core.num.U32.from_be_bytes g)
+      config.Config.shares_local_net4 self i i1
     | fictionet_core.addresses.Address.V6 _ => ok false
   | fictionet_core.addresses.Address.V6 _ => ok true
 

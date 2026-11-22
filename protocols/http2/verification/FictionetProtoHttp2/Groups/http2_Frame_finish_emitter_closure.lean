@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader_emitter
-public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
+public import FictionetProtoHttp2.Groups.http2_stream_allowed
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_PutFrame
 @[expose] public section

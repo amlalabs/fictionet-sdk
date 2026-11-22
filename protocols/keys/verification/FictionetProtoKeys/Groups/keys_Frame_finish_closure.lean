@@ -26,9 +26,9 @@ public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoKeys.Groups.keys_Frame_Insts_Fictionet_coreSourceResultPairKindUsizeError_next
 public import FictionetProtoKeys.Groups.keys_Kind_tag
-public import FictionetProtoKeys.Groups.keys_Frame_advance_byte_closure
+public import FictionetProtoKeys.Groups.keys_oid_step
 public import FictionetProtoKeys.Groups.keys_Get_event_closure
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_closure
+public import FictionetProtoKeys.Groups.keys_point_length
 public import FictionetProtoKeys.Groups.keys_Frame_finish_closure_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -78,31 +78,37 @@ def keys.Frame.finish
         2#usize
     if b
     then
-      let b1 ←
+      let «public» ←
         keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call
           self 4#usize
-      if (self.version = 1#u8) != b1
+      if (self.version = 0#u8) && «public»
       then ok (core.result.Result.Err keys.Error.Version)
       else ok (core.result.Result.Ok ())
     else ok (core.result.Result.Err keys.Error.Shape)
   | keys.Kind.EcPrivateKey =>
-    let s ← lift (Array.to_slice self.fields)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-        fictionet_codec.parse.Span) s 1#usize
-    let r ← core.option.Option.ok_or o keys.Error.Shape
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let size ← fictionet_codec.parse.Span.len val
-      let i ← lift (core.num.Usize.saturating_add self.curve_len 2#usize)
-      if (¬ ((size = 34#usize) || (size = 50#usize))) || ((self.curve_len !=
-        0#usize) && (¬ (size = i)))
-      then ok (core.result.Result.Err keys.Error.Length)
-      else ok (core.result.Result.Ok ())
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame keys.Error) residual
+    let b ←
+      keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call self
+        2#usize
+    if b
+    then
+      let s ← lift (Array.to_slice self.fields)
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+          fictionet_codec.parse.Span) s 1#usize
+      let r ← core.option.Option.ok_or o keys.Error.Shape
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let size ← fictionet_codec.parse.Span.len val
+        let i ← lift (core.num.Usize.saturating_add self.curve_len 2#usize)
+        if (¬ ((size = 34#usize) || (size = 50#usize))) || ((self.curve_len !=
+          0#usize) && (¬ (size = i)))
+        then ok (core.result.Result.Err keys.Error.Length)
+        else ok (core.result.Result.Ok ())
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame keys.Error) residual
+    else ok (core.result.Result.Err keys.Error.Shape)
   | keys.Kind.RsaPrivateKey =>
     let b ←
       keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call self

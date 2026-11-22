@@ -49,8 +49,8 @@ const fn width(address: Address) -> u8 {
 /// The address in the top bits of a `u128`, its first bit highest.
 const fn aligned(address: Address) -> u128 {
     match address {
-        Address::V4(value) => (value as u128) << 96,
-        Address::V6(value) => value,
+        Address::V4(value) => (u32::from_be_bytes(value) as u128) << 96,
+        Address::V6(value) => u128::from_be_bytes(value),
     }
 }
 

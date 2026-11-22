@@ -2,6 +2,8 @@ import RfcAcceptance
 import Asn1Header
 import Asn1Encode
 import Asn1Prim
+import Asn1Time
+import Asn1Utf8
 
 /-! # ASN.1 DER: the RFC acceptance test
 
@@ -102,14 +104,57 @@ def start : asn1.GetHeader :=
       asn1.boolean_finish] at hr
     change ok (core.result.Result.Err asn1.Error.Boolean) = ok (core.result.Result.Ok ()) at hr
     simp at hr)
-  (pin := 517087175613913852)
+  (pin := 4514512573554234822)
+
+#rfc_acceptance Asn1Time.time_decode_rfc
+  (witness := ⟨.utcTime, Or.inl rfl, ⟨.Universal, false, 23#u32⟩, rfl, rfl,
+    [48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8],
+    by simp, trivial⟩)
+  (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff, _⟩ := claim .utcTime (Or.inl rfl) ⟨.Universal, false, 23#u32⟩ rfl rfl
+      [48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8]
+      (by simp)
+    have hv : ∃ v, Asn1Spec.PrimDecodes .utcTime ([48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8,
+        48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8].map fun b => UInt8.ofNat b.val) v :=
+      ⟨_, ⟨0, 1, 1, 0, 0, 0⟩, ⟨by decide, by decide, by unfold Asn1Spec.ValidDate; decide,
+        by decide, by decide, by decide⟩, rfl⟩
+    rw [hiff.2 hv] at hr
+    simp [asn1.Check.new] at hr
+    rw [Asn1Prim.finish_number _ rfl] at hr
+    change asn1.Check.time_finish _ .Der = _ at hr
+    rw [Asn1Time.time_finish_eq _ true rfl (by decide) (by decide) (Or.inl rfl)] at hr
+    simp [Asn1Time.full] at hr)
+  (pin := 5819361706728740027)
+
+#rfc_acceptance Asn1Utf8.utf8_decode_rfc
+  (witness := ⟨.string .utf8, rfl, ⟨.Universal, false, 12#u32⟩, rfl, rfl, [65#u8], by simp,
+    trivial⟩)
+  (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff, _⟩ := claim (.string .utf8) rfl ⟨.Universal, false, 12#u32⟩ rfl rfl
+      [255#u8] (by simp)
+    have hnot : ¬ ∃ v, Asn1Spec.PrimDecodes (.string .utf8)
+        ([255#u8].map fun b => UInt8.ofNat b.val) v := by
+      rw [← Asn1Utf8.utf8_spec]
+      rintro ⟨_, st, hst, _⟩
+      simp [Asn1Utf8.urun, Asn1Utf8.ustep, Asn1Utf8.u0] at hst
+    have hr' : r ≠ .Ok () := fun h => hnot (hiff.1 h)
+    simp [asn1.Check.new] at hr
+    rw [Asn1Prim.finish_number _ rfl] at hr
+    change asn1.text_finish _ = _ at hr
+    rw [Asn1Utf8.text_finish_eq] at hr
+    simp at hr
+    exact hr' hr.symm)
+  (pin := 3696960972292725067)
 
 -- `contents_decode_rfc` states `PrimDecodes`, `PrimError`, `StringContent`,
 -- `NoEscapeSequence` and `BitStringContent` for the kinds it lists: BOOLEAN,
 -- INTEGER, ENUMERATED, BIT STRING without named bits, OCTET STRING, NULL,
 -- OBJECT IDENTIFIER, NumericString, PrintableString, IA5String and
--- VisibleString. It does not state them for UTF8String, TeletexString,
--- UniversalString, BMPString, UTCTime, GeneralizedTime or a BIT STRING with
+-- VisibleString. `time_decode_rfc` states `PrimDecodes` and `PrimError` for
+-- UTCTime and GeneralizedTime, `utf8_decode_rfc` for UTF8String. None states
+-- them for TeletexString, UniversalString, BMPString or a BIT STRING with
 -- named bits.
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
@@ -127,9 +172,9 @@ def start : asn1.GetHeader :=
   Asn1Spec.NoEscapeSequence => Asn1Prim.contents_decode_rfc
   Asn1Spec.readTlv => not covered
   Asn1Spec.LengthEncodable => not covered
-  Asn1Spec.UtcTimeContent => not covered
-  Asn1Spec.GenTimeContent => not covered
-  Asn1Spec.ValidDate => not covered
+  Asn1Spec.UtcTimeContent => Asn1Time.time_decode_rfc
+  Asn1Spec.GenTimeContent => Asn1Time.time_decode_rfc
+  Asn1Spec.ValidDate => Asn1Time.time_decode_rfc
   Asn1Spec.TeletexContent => not covered
   Asn1Spec.C1Representation => not covered
   Asn1Spec.IsCommandOctet => not covered

@@ -17,3 +17,6 @@ package protoAsn1 where
 @[default_target] lean_lib Asn1Header
 @[default_target] lean_lib Asn1Encode
 @[default_target] lean_lib Asn1Prim
+@[default_target] lean_lib Asn1Time
+@[default_target] lean_lib Asn1Ucs
+@[default_target] lean_lib Asn1Utf8

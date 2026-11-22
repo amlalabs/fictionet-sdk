@@ -90,8 +90,8 @@ pub(crate) fn build_error<P: Packets>(
     let mut sum = checksum::Internet::new();
     if let (Address::V6(s), Address::V6(d)) = (source, destination) {
         let mut pseudo = [0u8; 40];
-        pseudo[..16].copy_from_slice(&s.to_be_bytes());
-        pseudo[16..32].copy_from_slice(&d.to_be_bytes());
+        pseudo[..16].copy_from_slice(s);
+        pseudo[16..32].copy_from_slice(d);
         pseudo[32..36].copy_from_slice(&(size as u32).to_be_bytes());
         pseudo[39] = 58;
         sum.run(&pseudo);
@@ -132,7 +132,7 @@ impl<M: Memory> Ip<M> {
                     None => return None,
                 }
             };
-            return Some((Address::V6(source), Address::V6(be128(invoking, 8))));
+            return Some((Address::v6(source), Address::v6(be128(invoking, 8))));
         }
         let Some(source) = self.config.first_local4() else {
             return None;
@@ -141,7 +141,7 @@ impl<M: Memory> Ip<M> {
         if (destination >> 24 == 0) | loopback4(destination) {
             return None;
         }
-        Some((Address::V4(source), Address::V4(destination)))
+        Some((Address::v4(source), Address::v4(destination)))
     }
 
     /// Sends the error message `message` from `source` to `destination`:
@@ -158,8 +158,12 @@ impl<M: Memory> Ip<M> {
     ) {
         let size = message.as_ref().len() as u64;
         let whole = match (source, destination) {
-            (Address::V4(s), Address::V4(d)) => 20 + size <= self.emtu_s4(s, d, 0),
-            (Address::V6(s), Address::V6(d)) => 40 + size <= self.emtu_s6(s, d),
+            (Address::V4(s), Address::V4(d)) => {
+                20 + size <= self.emtu_s4(u32::from_be_bytes(s), u32::from_be_bytes(d), 0)
+            }
+            (Address::V6(s), Address::V6(d)) => {
+                40 + size <= self.emtu_s6(u128::from_be_bytes(s), u128::from_be_bytes(d))
+            }
             _ => return,
         };
         let id = if ipv6 | !whole {
