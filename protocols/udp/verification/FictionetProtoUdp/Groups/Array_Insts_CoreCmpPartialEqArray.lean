@@ -17,13 +17,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
+namespace fictionet_proto_udp
 
-namespace fictionet_proto_asn1
-/-- [fictionet_proto_asn1::asn1::MAX_TIME_LEN]
-    Source: 'protocols/asn1/src/asn1.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def asn1.MAX_TIME_LEN : Std.Usize := 64#usize
+/-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
+    Source: '/rustc/library/core/src/array/equality.rs'
+    Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
+@[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
+def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
+  (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Array T N)
+  (Array U N) := {
+  eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
+}
 
-end fictionet_proto_asn1
+end fictionet_proto_udp

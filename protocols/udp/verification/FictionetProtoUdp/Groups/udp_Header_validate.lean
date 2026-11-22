@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U16_get
-public import FictionetProtoUdp.Groups.udp_Error
 public import FictionetProtoUdp.Groups.udp_Header
+public import FictionetProtoUdp.Groups.udp_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
