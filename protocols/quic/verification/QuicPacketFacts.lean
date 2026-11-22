@@ -425,7 +425,7 @@ def PacketMeaning (bs : Slice U8) (cidLen : Nat) (img : QuicSpec.Bytes) : quic.P
         QuicSpec.PacketImage cidLen (.versionNegotiation unused.val
           (octs (spanBytes bs header.dcid)) (octs (spanBytes bs header.scid)) vs) img 0
   | .OtherVersion bits header data => header.version.val ≠ 0 ∧ ¬ Known header.version.val ∧
-      bits.val < 128 ∧
+      bits.val < 128 ∧ QuicSpec.byte0 img = 0x80 + bits.val ∧
       QuicSpec.LongPrefix img header.version.val (octs (spanBytes bs header.dcid))
         (octs (spanBytes bs header.scid)) (octs (spanBytes bs data))
   | .Retry unused header token tag => ∃ v : QuicSpec.Version, v.wire = header.version.val ∧
@@ -449,10 +449,17 @@ def PacketMeaning (bs : Slice U8) (cidLen : Nat) (img : QuicSpec.Bytes) : quic.P
       (.oneRtt spin 0 kp (octs (spanBytes bs dcid)) number.len.val number.value.val
         (octs (spanBytes bs payload))) img pnOff
 
+/-- The packets with no Length field, which run to the end of the datagram
+(RFC 9000 12.2). -/
+def Unbounded : quic.Packet → Prop
+  | .Initial .. | .ZeroRtt .. | .Handshake .. => False
+  | _ => True
+
 /-- What a packet read from `r0` meets. -/
 abbrev PacketPost (r0 : quic.wire.Reader) (cidLen : Nat) :
     core.result.Result quic.Packet quic.Error × quic.wire.Reader → Prop
-  | (.Ok p, r') => ∃ c, Took r0 r' c ∧ PacketMeaning r0.bytes cidLen (octs c) p
+  | (.Ok p, r') => ∃ c, Took r0 r' c ∧ (Unbounded p → r'.at = r0.end) ∧
+      PacketMeaning r0.bytes cidLen (octs c) p
   | (.Err _, _) => True
 
 /-- A long header read up to the end of its Source Connection ID. -/
@@ -509,7 +516,7 @@ theorem vn_took (r0 r1 : quic.wire.Reader) (first : U8) (lf : quic.LongFields) (
       have hu : q.val = first.val % 128 := by
         rw [hq, UScalar.val_and]; have : (127#u8).val = 127 := by simp
         rw [this]; exact hf.2.2.2.2.2.2.1
-      refine ⟨_, took_trans t1 t2, hv, vs, ?_, ?_⟩
+      refine ⟨_, took_trans t1 t2, fun _ => by rw [ha2, took_end_eq t1], hv, vs, ?_, ?_⟩
       · rw [hi2]; rw [hlr] at hvl
         omega
       · refine ⟨by rw [hu]; omega, ?_, ?_, hvlt, rfl, ?_⟩
@@ -535,7 +542,12 @@ theorem other_took (r0 r1 : quic.wire.Reader) (first : U8) (lf : quic.LongFields
   have hu : (first &&& 127#u8).val = first.val % 128 := by
     rw [UScalar.val_and]; have : (127#u8).val = 127 := by simp
     rw [this]; exact hf.2.2.2.2.2.2.1
-  refine ⟨_, took_trans t1 t2, hv0, hk, by rw [hu]; omega, ⟨UInt8.ofNat first.val, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨_, took_trans t1 t2, fun _ => by rw [ha2, took_end_eq t1], hv0, hk, by rw [hu]; omega,
+    ?_, ⟨UInt8.ofNat first.val, ?_, ?_, ?_, ?_⟩⟩
+  · show (QuicSpec.byte0 ((⟨first.bv⟩ : UInt8) :: _)) = _
+    rw [hu]; simp only [QuicSpec.byte0, List.headD_cons]
+    show first.val = 0x80 + first.val % 128
+    have := u8_lt first; omega
   · rw [List.map_append, head_octs hl1 hl2, ← hd1, ← hd2, hcv, ← hb1]
   · rw [← hd1, List.length_map, ← hl1]; have := u8_lt l1; omega
   · rw [← hd2, List.length_map, ← hl2]; have := u8_lt l2; omega
@@ -591,7 +603,8 @@ theorem retry_took (r0 r1 : quic.wire.Reader) (first : U8) (lf : quic.LongFields
     have hsp := span_split r1.bytes rest.start split rest.end (by omega) (by omega)
     have hok1 := h1
     obtain ⟨_, hend1⟩ := hok1
-    refine ⟨_, took_trans t1 t2, v, hvw, by rw [hu]; omega, ?_, ?_, ?_, rfl, ?_⟩
+    refine ⟨_, took_trans t1 t2, fun _ => by rw [ha2, took_end_eq t1], v, hvw, by rw [hu]; omega,
+      ?_, ?_, ?_, rfl, ?_⟩
     · rw [← hd1, List.length_map]; exact h20a
     · rw [← hd2, List.length_map]; exact h20b
     · rw [List.length_map]
@@ -788,7 +801,7 @@ theorem read_long_spec (r0 r1 : quic.wire.Reader) (first : U8) (cidLen : Nat) (h
             have hb3 := took_bytes_eq t3
             have hd' : d = spanBytes r0.bytes tok.data := by rw [hdd, hb2, hb1]; rfl
             have hpl' : pl = spanBytes r0.bytes nb.payload := by rw [hpl, hb3, hb2, hb1]
-            refine ⟨_, ht, v, hvw, pnOff, octs tl, ?_, ?_⟩
+            refine ⟨_, ht, fun h => by simp [Unbounded] at h, v, hvw, pnOff, octs tl, ?_, ?_⟩
             · rw [← hd', List.length_map]; exact e3
             · rw [hlen, ← hd', ← hpl', ← List.map_append]
               exact hi
@@ -808,7 +821,7 @@ theorem read_long_spec (r0 r1 : quic.wire.Reader) (first : U8) (cidLen : Nat) (h
           obtain ⟨ht, pnOff, hi⟩ := numbered_image r0 r2 first lf _ hd v hvw .zeroRtt hbits hfix
             hres [] r2 r4 c1 c2 pl nb.number.value.val (took_nil r2 h2) t4 e4 hpn hlt hpl1
           have hpl' : pl = spanBytes r0.bytes nb.payload := by rw [hpl, hb2, hb1]
-          refine ⟨_, ht, v, hvw, pnOff, ?_⟩
+          refine ⟨_, ht, fun h => by simp [Unbounded] at h, v, hvw, pnOff, ?_⟩
           rw [hlen, ← hpl']
           exact hi
     | Handshake =>
@@ -827,7 +840,7 @@ theorem read_long_spec (r0 r1 : quic.wire.Reader) (first : U8) (cidLen : Nat) (h
           obtain ⟨ht, pnOff, hi⟩ := numbered_image r0 r2 first lf _ hd v hvw .handshake hbits hfix
             hres [] r2 r4 c1 c2 pl nb.number.value.val (took_nil r2 h2) t4 e4 hpn hlt hpl1
           have hpl' : pl = spanBytes r0.bytes nb.payload := by rw [hpl, hb2, hb1]
-          refine ⟨_, ht, v, hvw, pnOff, ?_⟩
+          refine ⟨_, ht, fun h => by simp [Unbounded] at h, v, hvw, pnOff, ?_⟩
           rw [hlen, ← hpl']
           exact hi
     | Retry =>
@@ -923,7 +936,8 @@ theorem read_short_spec (r0 r1 : quic.wire.Reader) (first : U8) (len : Usize) (h
               rw [Nat.min_eq_left hle]
               congr 1
               omega
-            refine ⟨_, took_trans t0 (took_trans t2 (took_trans t3 t4)), 1 + len.val, by decide,
+            refine ⟨_, took_trans t0 (took_trans t2 (took_trans t3 t4)),
+              fun _ => by rw [ha4, took_end_eq t3, took_end_eq t2, took_end_eq t0], 1 + len.val, by decide,
               by rw [hpl, hnl']; omega, by rw [hpl, hnl']; omega, by rw [hpl, hnl']; rw [hnl'] at hpb; exact hpb,
               ?_, ?_, ?_, ?_, ?_⟩
             · rw [List.length_map, ← hd, hdl]
@@ -942,13 +956,16 @@ theorem read_short_spec (r0 r1 : quic.wire.Reader) (first : U8) (len : Usize) (h
 theorem fin_packet (bytes : Slice U8) (cidLen : Nat) (p : quic.Packet) (r2 : quic.wire.Reader)
     (c : List U8) (h0 : Ok' ⟨bytes, 0#usize, Slice.len bytes⟩)
     (t : Took ⟨bytes, 0#usize, Slice.len bytes⟩ r2 c)
+    (hu : Unbounded p → r2.at = Slice.len bytes)
     (hm : PacketMeaning bytes cidLen (octs c) p) :
-    r2.at.val ≤ bytes.length ∧ PacketMeaning bytes cidLen (octs (bytes.val.take r2.at.val)) p := by
+    r2.at.val ≤ bytes.length ∧ (Unbounded p → r2.at.val = bytes.length) ∧
+      PacketMeaning bytes cidLen (octs (bytes.val.take r2.at.val)) p := by
   have hc := took_bytes h0 t
   obtain ⟨-, -, ha, hle, -⟩ := t
   have h00 : (0#usize).val = 0 := by simp
   simp only [h00, Nat.zero_add, List.drop_zero] at ha hc
-  refine ⟨by simpa [Slice.len, Slice.length] using hle, ?_⟩
+  refine ⟨by simpa [Slice.len, Slice.length] using hle,
+    fun h => by rw [hu h]; simp [Slice.len, Slice.length], ?_⟩
   rw [ha, ← hc]
   exact hm
 
@@ -957,7 +974,7 @@ takes. -/
 theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
     quic.Packet.read bytes cidLen ⦃ res =>
       match res with
-      | .Ok (p, n) => n.val ≤ bytes.length ∧
+      | .Ok (p, n) => n.val ≤ bytes.length ∧ (Unbounded p → n.val = bytes.length) ∧
           PacketMeaning bytes cidLen.val (octs (bytes.val.take n.val)) p
       | .Err _ => True ⦄ := by
   unfold quic.Packet.read
@@ -982,12 +999,12 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         cases res2 with
         | Err e => perr
         | Ok p =>
-          obtain ⟨c, t, hm⟩ := hres2
+          obtain ⟨c, t, hu, hm⟩ := hres2
           simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, quic.wire.Reader.impl.at]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]
-            exact fin_packet bytes cidLen.val p r2 c h0 t hm
+            exact fin_packet bytes cidLen.val p r2 c h0 t hu hm
       · rename_i h128
         have hlong : first.val / 128 = 1 := by
           have : ¬ first.val / 128 = 0 := fun e => h128 ((and_eq_zero first 128#u8).mpr (by
@@ -998,11 +1015,11 @@ theorem packet_took (bytes : Slice U8) (cidLen : Usize) :
         cases res2 with
         | Err e => perr
         | Ok p =>
-          obtain ⟨c, t, hm⟩ := hres2
+          obtain ⟨c, t, hu, hm⟩ := hres2
           simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, quic.wire.Reader.impl.at]
           split
           · rw [spec_ok]; exact trivial
           · rw [spec_ok]
-            exact fin_packet bytes cidLen.val p r2 c h0 t hm
+            exact fin_packet bytes cidLen.val p r2 c h0 t hu hm
 
 end QuicPacketFacts

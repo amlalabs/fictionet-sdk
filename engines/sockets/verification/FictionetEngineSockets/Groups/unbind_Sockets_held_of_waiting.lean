@@ -179,9 +179,9 @@ def unbind.Sockets.unbind_work_loop
     fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) ×
     (fictionet_core.queue.Queue (fictionet_interface_sockets.Event Clause0_Peer
     Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
-    Clause0_Report Clause0_Error) 4#usize) × (fictionet_core.queue.Queue
-    (fictionet_interface_streams.Opening Clause0_Endpoint Clause0_Buffer)
-    4#usize) × (fictionet_core.queue.Queue
+    Clause0_Settings Clause0_Report Clause0_Error) 4#usize) ×
+    (fictionet_core.queue.Queue (fictionet_interface_streams.Opening
+    Clause0_Endpoint Clause0_Buffer) 4#usize) × (fictionet_core.queue.Queue
     (fictionet_interface_streams.Command fictionet_core.pool.Id Clause0_Params
     Clause0_Settings) 4#usize) × (fictionet_core.queue.Queue
     (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id

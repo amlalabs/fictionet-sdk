@@ -46,7 +46,7 @@ def Sockets.new
   let q ←
     fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event
       Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
-      Clause0_Params Clause0_Report Clause0_Error) 4#usize
+      Clause0_Params Clause0_Settings Clause0_Report Clause0_Error) 4#usize
   let q1 ←
     fictionet_core.queue.Queue.new (fictionet_interface_streams.Opening
       Clause0_Endpoint Clause0_Buffer) 4#usize

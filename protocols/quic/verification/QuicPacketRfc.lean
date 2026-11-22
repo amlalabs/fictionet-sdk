@@ -79,11 +79,11 @@ theorem packet_read_rfc (bytes : Slice U8) (cidLen : Usize) :
   apply spec_mono (QuicPacketFacts.packet_took bytes cidLen)
   rintro res hres
   rcases res with ⟨p, n⟩ | e
-  · obtain ⟨hle, hm⟩ := hres
+  · obtain ⟨hle, -, hm⟩ := hres
     refine ⟨hle, ?_⟩
     cases p with
     | OtherVersion bits header data =>
-      obtain ⟨h0, hk, hb, hp⟩ := hm
+      obtain ⟨h0, hk, hb, -, hp⟩ := hm
       exact ⟨h0, fun e => hk (Or.inl e), fun e => hk (Or.inr e), hb, hp⟩
     | _ => exact hm
   · trivial

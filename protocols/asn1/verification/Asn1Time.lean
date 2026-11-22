@@ -149,13 +149,11 @@ theorem dec_lt (l : List U8) (h : AllDig l) : dec l < 10 ^ l.length := by
     unfold IsDig at hb
     omega
 
-theorem time_byte_eq (s : asn1.Check) (b : U8) (hc : s.count.val < 64) :
+theorem time_byte_eq (s : asn1.Check) (b : U8) :
     asn1.Check.time_byte s b .Der =
       if IsDig b then asn1.Check.time_digit s b (decide (s.tag.number = 23#u32))
       else asn1.Check.time_mark s b .Der (decide (s.tag.number = 23#u32)) := by
   unfold asn1.Check.time_byte
-  have h1 : ¬ s.count ≥ asn1.MAX_TIME_LEN := by simp only [asn1.MAX_TIME_LEN]; scalar_tac
-  simp only [h1, ↓reduceIte]
   by_cases hd : IsDig b
   · have : ((b >= 48#u8) && (b <= 57#u8)) = true := by
       unfold IsDig at hd; simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -231,21 +229,15 @@ theorem time_digit_phase0 (s : asn1.Check) (b : U8) (utc : Bool)
   simp only [lift, bind_tc_ok, bind_ok]
   rfl
 
-theorem time_digit_phase1 (s : asn1.Check) (b : U8) (utc : Bool) (hp : s.time_phase = 1#u8)
-    (hf : s.fraction.val < 1048576) :
-    ∃ n : Usize, n.val = s.fraction.val + 1 ∧
+theorem time_digit_phase1 (s : asn1.Check) (b : U8) (utc : Bool) (hp : s.time_phase = 1#u8) :
+    ∃ n : Usize, n.val = min (s.fraction.val + 1) Usize.max ∧
       asn1.Check.time_digit s b utc = ok (.Ok (), { s with fraction := n }) := by
-  have hadd := Usize.checked_add_bv_spec s.fraction 1#usize
-  obtain ⟨n, hn, hnv⟩ : ∃ n : Usize, Usize.checked_add s.fraction 1#usize = some n ∧
-      n.val = s.fraction.val + 1 := by
-    split at hadd
-    · rename_i z hz; exact ⟨z, hz, hadd.2.1⟩
-    · have : 4294967295 ≤ Usize.max := by scalar_tac
-      simp at hadd; omega
-  refine ⟨n, hnv, ?_⟩
+  refine ⟨core.num.Usize.saturating_add s.fraction 1#usize, ?_, ?_⟩
+  · rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, Nat.min_comm]
+    rfl
   unfold asn1.Check.time_digit
   rw [hp]
-  simp only [lift, hn, core.option.Option.ok_or, Library.result_branch_ok, bind_tc_ok, bind_ok]
+  simp only [lift, bind_tc_ok, bind_ok]
   rfl
 
 theorem time_digit_phase3 (s : asn1.Check) (b : U8) (utc : Bool) (hp : s.time_phase = 3#u8) :
@@ -373,7 +365,7 @@ def TimeShape (utc : Bool) (p : List U8) (s : asn1.Check) : Prop :=
     s.time_digits.val = D.length ∧ s.time_value.val = dec D ∧
     ((rest = [] ∧ s.time_phase = 0#u8 ∧ s.fraction.val = 0) ∨
      (∃ x F, rest = x :: F ∧ x.val = 46 ∧ AllDig F ∧ utc = false ∧ s.time_phase = 1#u8 ∧
-        s.fraction.val = F.length) ∨
+        s.fraction.val = min F.length Usize.max) ∨
      (∃ z, rest = [z] ∧ z.val = 90 ∧ s.time_phase = 3#u8) ∨
      (∃ x F z, rest = x :: (F ++ [z]) ∧ x.val = 46 ∧ AllDig F ∧ F ≠ [] ∧
         (∀ l, F.getLast? = some l → l.val ≠ 48) ∧ z.val = 90 ∧ utc = false ∧
@@ -429,7 +421,7 @@ theorem content_time (s : asn1.Check) (b : U8) (hn : s.tag.number = 23#u32 ∨ s
 /-- A step whose contents check changes only the time fields. -/
 theorem step_time_with (t : asn1.Tag) (p : List U8) (s : asn1.Check) (b : U8)
     (hb : Base t p s) (hr : s.result = .Ok ()) (hcls : t.class = .Universal)
-    (hlen : p.length < 1048576) (r : core.result.Result Unit asn1.Error) (s1 : asn1.Check)
+    (r : core.result.Result Unit asn1.Error) (s1 : asn1.Check)
     (hc : asn1.Check.content_byte s b .Der = ok (r, s1))
     (htag : s1.tag = s.tag) (hcount : s1.count = s.count) (hfirst : s1.first = s.first)
     (hlast : s1.last = s.last) :
@@ -448,7 +440,7 @@ theorem step_time_with (t : asn1.Tag) (p : List U8) (s : asn1.Check) (b : U8)
     have hb1 : Base t p s1 :=
       ⟨by rw [htag, hb.tag], by rw [hcount, hb.count], fun x hx => by rw [hfirst]; exact hb.first x hx,
         fun x hx => by rw [hlast]; exact hb.last x hx⟩
-    obtain ⟨n, hn, hfb⟩ := finish_byte_ok s1 b (by rw [hb1.count]; exact hlen)
+    obtain ⟨n, hn, hfb⟩ := finish_byte_ok s1 b
     simp only [hfb, bind_tc_ok, bind_ok]
     exact ⟨_, rfl, rfl, by refine base_snoc t p s1 b n hb1 hn _ ?_ ?_ ?_ ?_ <;> rfl,
       rfl, rfl, rfl, rfl⟩
@@ -473,7 +465,7 @@ theorem ite_false_of {α : Type} {c : Prop} [Decidable c] (a b : α) (h : ¬ c) 
 /-- One octet through the DER time check, with the state it keeps. -/
 theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
     (hn : t.number = if utc then 23#u32 else 24#u32) (p : List U8) (s : asn1.Check) (b : U8)
-    (hp : p.length < 64) (hb : Base t p s) (hsh : TimeShape utc p s) (hr : s.result = .Ok ()) :
+    (hb : Base t p s) (hsh : TimeShape utc p s) (hr : s.result = .Ok ()) :
     (timeBad utc p b → ∃ s', stepF s b = ok s' ∧ s'.result = .Err .Time) ∧
     (¬ timeBad utc p b → ∃ s', stepF s b = ok s' ∧ s'.result = .Ok () ∧
       Base t (p ++ [b]) s' ∧ TimeShape utc (p ++ [b]) s') := by
@@ -483,16 +475,14 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
     · exact Or.inl rfl
   have hutc : decide (s.tag.number = 23#u32) = utc := by
     rw [hb.tag, hn]; cases utc <;> decide
-  have hcount : s.count.val < 64 := by rw [hb.count]; exact hp
-  have hlen : p.length < 1048576 := by omega
   have hc := content_time s b hnum
-  rw [time_byte_eq s b hcount, hutc] at hc
+  rw [time_byte_eq s b, hutc] at hc
   unfold timeBad
   obtain ⟨D, rest, rfl, hD, hDl, htd, htv, hshape⟩ := hsh
   rcases hshape with ⟨rfl, hph, hfr⟩ | ⟨x, F, rfl, hx, hF, hu, hph, hfr⟩ | ⟨z, rfl, hz, hph⟩ |
     ⟨x, F, z, rfl, hx, hF, hFne, hFl, hz, hu, hph⟩
   · -- the date and time digits so far
-    simp only [List.append_nil] at hb hp hlen ⊢
+    simp only [List.append_nil] at hb ⊢
     by_cases hdig : IsDig b
     · rw [ite_true_of _ _ hdig, time_digit_phase0 s b utc hph] at hc
       have hd10 : (core.num.U8.saturating_sub b 48#u8).val < 10 := by
@@ -504,7 +494,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
         have hgood : timeGood utc D b := Or.inl ⟨hD, Or.inl ⟨hdig, hlt⟩⟩
         refine ⟨fun h => absurd hgood h, fun _ => ?_⟩
         obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-          (step_time_with t D s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).2 rfl
+          (step_time_with t D s b hb hr hcls _ _ hc rfl rfl rfl rfl).2 rfl
         refine ⟨s', h1, h2, h3, D ++ [b], [], by simp, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, ?_, ?_⟩⟩
         · rw [allDig_append]
           exact ⟨hD, fun y hy => by simp at hy; subst hy; exact hdig⟩
@@ -520,7 +510,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
           · exact not_dig_of b (Or.inl h46) hdig
           · exact not_dig_of b (Or.inr h90) hdig
           · exact no_split_of_allDig D hD hsplit
-        exact ⟨fun _ => (step_time_with t D s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).1 .Time rfl,
+        exact ⟨fun _ => (step_time_with t D s b hb hr hcls _ _ hc rfl rfl rfl rfl).1 .Time rfl,
           fun h => absurd hbad h⟩
     · rw [ite_false_of _ _ hdig, time_mark_der] at hc
       by_cases h46 : b.val = 46 ∧ utc = false
@@ -528,17 +518,17 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
         have hgood : timeGood utc D b := Or.inl ⟨hD, Or.inr (Or.inl h46)⟩
         refine ⟨fun h => absurd hgood h, fun _ => ?_⟩
         obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-          (step_time_with t D s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).2 rfl
+          (step_time_with t D s b hb hr hcls _ _ hc rfl rfl rfl rfl).2 rfl
         refine ⟨s', h1, h2, h3, D, [b], rfl, hD, hDl, by rw [h5]; exact htd, by rw [h4]; exact htv,
           Or.inr (Or.inl ⟨b, [], rfl, h46.1, fun _ h => by simp at h, h46.2, h6, ?_⟩)⟩
-        rw [h7]; exact hfr
+        rw [h7, hfr]; simp
       · rw [ite_false_of _ _ (fun h => h46 ⟨h.1, h.2.2⟩)] at hc
         by_cases h90 : b.val = 90
         · rw [ite_true_of _ _ ⟨h90, Or.inl hph⟩] at hc
           have hgood : timeGood utc D b := Or.inl ⟨hD, Or.inr (Or.inr h90)⟩
           refine ⟨fun h => absurd hgood h, fun _ => ?_⟩
           obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-            (step_time_with t D s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).2 rfl
+            (step_time_with t D s b hb hr hcls _ _ hc rfl rfl rfl rfl).2 rfl
           exact ⟨s', h1, h2, h3, D, [b], rfl, hD, hDl, by rw [h5]; exact htd,
             by rw [h4]; exact htv, Or.inr (Or.inr (Or.inl ⟨b, rfl, h90, h6⟩))⟩
         · rw [ite_false_of _ _ (fun h => h90 h.1)] at hc
@@ -548,7 +538,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
             · exact h46 h
             · exact h90 h
             · exact no_split_of_allDig D hD hsplit
-          exact ⟨fun _ => (step_time_with t D s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).1 .Time rfl,
+          exact ⟨fun _ => (step_time_with t D s b hb hr hcls _ _ hc rfl rfl rfl rfl).1 .Time rfl,
             fun h => absurd hbad h⟩
   · -- after the fraction mark
     have hsplit : ∃ D' x' F', D ++ x :: F = D' ++ x' :: F' ∧ AllDig D' ∧ x'.val = 46 ∧ AllDig F' :=
@@ -557,15 +547,15 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
       not_allDig_of_mem _ x (by simp) (Or.inl hx)
     by_cases hdig : IsDig b
     · rw [ite_true_of _ _ hdig] at hc
-      obtain ⟨n, hnv, hd1⟩ := time_digit_phase1 s b utc hph (by rw [hfr]; simp at hp; omega)
+      obtain ⟨n, hnv, hd1⟩ := time_digit_phase1 s b utc hph
       rw [hd1] at hc
       have hgood : timeGood utc (D ++ x :: F) b := Or.inr ⟨hsplit, Or.inl hdig⟩
       refine ⟨fun h => absurd hgood h, fun _ => ?_⟩
       obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-        (step_time_with t _ s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).2 rfl
+        (step_time_with t _ s b hb hr hcls _ _ hc rfl rfl rfl rfl).2 rfl
       refine ⟨s', h1, h2, h3, D, x :: (F ++ [b]), by simp, hD, hDl, by rw [h5]; exact htd,
         by rw [h4]; exact htv, Or.inr (Or.inl ⟨x, F ++ [b], rfl, hx, ?_, hu, by rw [h6]; exact hph,
-          by rw [h7, hnv, hfr]; simp⟩)⟩
+          by rw [h7, hnv, hfr, List.length_append, List.length_singleton]; omega⟩)⟩
       rw [allDig_append]; exact ⟨hF, fun y hy => by simp at hy; subst hy; exact hdig⟩
     · rw [ite_false_of _ _ hdig, time_mark_der] at hc
       have hph0 : ¬ s.time_phase = 0#u8 := by rw [hph]; decide
@@ -580,7 +570,9 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
         have hcond : b.val = 90 ∧ (s.time_phase = 0#u8 ∨
             (s.time_phase = 1#u8 ∧ s.fraction.val ≠ 0 ∧ s.last.val ≠ 48)) := by
           refine ⟨h90, Or.inr ⟨hph, ?_, ?_⟩⟩
-          · rw [hfr]; intro h; exact hFne (List.length_eq_zero_iff.mp h)
+          · rw [hfr]; intro h
+            have := usize_max_ge
+            exact hFne (List.length_eq_zero_iff.mp (by omega))
           · rw [hlast]; exact hFl l hl
         rw [ite_true_of _ _ hcond] at hc
         have hgood : timeGood utc (D ++ x :: F) b :=
@@ -588,7 +580,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
             hF l (List.mem_of_getLast? hl), hFl l hl⟩⟩
         refine ⟨fun h => absurd hgood h, fun _ => ?_⟩
         obtain ⟨s', h1, h2, h3, h4, h5, h6, h7⟩ :=
-          (step_time_with t _ s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).2 rfl
+          (step_time_with t _ s b hb hr hcls _ _ hc rfl rfl rfl rfl).2 rfl
         exact ⟨s', h1, h2, h3, D, x :: (F ++ [b]), by simp, hD, hDl, by rw [h5]; exact htd,
           by rw [h4]; exact htv,
           Or.inr (Or.inr (Or.inr ⟨x, F, b, rfl, hx, hF, hFne, hFl, h90, hu, h6⟩))⟩
@@ -597,7 +589,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
           rintro ⟨h90, h | ⟨_, hf0, hl48⟩⟩
           · exact hph0 h
           · apply hB
-            have hFne : F ≠ [] := fun h => hf0 (by rw [hfr, h]; rfl)
+            have hFne : F ≠ [] := fun h => hf0 (by rw [hfr, h]; simp)
             refine ⟨h90, hFne, fun l hl => ?_⟩
             have : s.last = l := hb.last l (by rw [getLast_split, ite_false_of _ _ hFne, hl])
             rw [← this]; exact hl48
@@ -614,7 +606,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
               exact not_dig_of x (Or.inl hx) hld
             rw [getLast_split, ite_false_of _ _ hFne] at hl
             exact ⟨h90, hFne, fun l' hl' => by rw [hl'] at hl; cases hl; exact hl48⟩
-        exact ⟨fun _ => (step_time_with t _ s b hb hr hcls hlen _ _ hc rfl rfl rfl rfl).1 .Time rfl,
+        exact ⟨fun _ => (step_time_with t _ s b hb hr hcls _ _ hc rfl rfl rfl rfl).1 .Time rfl,
           fun h => absurd hbad h⟩
   all_goals
     -- after the Z
@@ -626,7 +618,7 @@ theorem time_step (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
       · rw [ite_true_of _ _ hdig, time_digit_phase3 s b utc hph]
       · rw [ite_false_of _ _ hdig, time_mark_der, ite_false_of _ _ (fun h => hph0 h.2.1),
           ite_false_of _ _ (fun h => h.2.elim hph0 (fun h' => hph1 h'.1))]
-    refine ⟨fun _ => (step_time_with t _ s b hb hr hcls hlen _ _ herr rfl rfl rfl rfl).1 .Time rfl,
+    refine ⟨fun _ => (step_time_with t _ s b hb hr hcls _ _ herr rfl rfl rfl rfl).1 .Time rfl,
       fun h => absurd ?_ h⟩
     rintro (⟨h, _⟩ | ⟨h, _⟩)
     · exact not_allDig_of_mem _ z (by simp) (Or.inr hz) h
@@ -657,16 +649,16 @@ theorem digits_unique : ∀ (D D' r r' : List U8), AllDig D → AllDig D' →
     exact ⟨by rw [h1], h2⟩
 
 theorem time_run (utc : Bool) (t : asn1.Tag) (hcls : t.class = .Universal)
-    (hn : t.number = if utc then 23#u32 else 24#u32) (c : List U8) (hc : c.length ≤ 64) :
+    (hn : t.number = if utc then 23#u32 else 24#u32) (c : List U8) :
     (do let s ← asn1.Check.new t
         let s ← c.foldlM stepF s
         finishF s) =
       ok (if AllGood (timeBad utc) [] c then (if TimeEnd utc c then .Ok () else .Err .Time)
         else .Err .Time) := by
-  refine run_eq 64 t c hc _ rfl (fun p s => Base t p s ∧ TimeShape utc p s) (timeBad utc) .Time
+  refine run_eq t c _ rfl (fun p s => Base t p s ∧ TimeShape utc p s) (timeBad utc) .Time
     ?_ ?_ rfl _ ?_
-  · intro p s b hp ⟨hb, hsh⟩ hr
-    have h := time_step utc t hcls hn p s b hp hb hsh hr
+  · intro p s b ⟨hb, hsh⟩ hr
+    have h := time_step utc t hcls hn p s b hb hsh hr
     refine ⟨h.1, fun hg => ?_⟩
     obtain ⟨s', h1, h2, h3, h4⟩ := h.2 hg
     exact ⟨s', h1, h2, h3, h4⟩
@@ -1180,8 +1172,8 @@ theorem gen_spec (c : List U8) :
 /-! ## The top theorem -/
 
 /-- X.680 46, 47 and X.690 11.7, 11.8, receiver side, for the contents of a
-primitive DER encoding of UTCTime and GeneralizedTime of up to
-`MAX_TIME_LEN` (64) octets. The translated contents check, run as
+primitive DER encoding of UTCTime and GeneralizedTime of any length. The
+translated contents check, run as
 `Check::step` runs it and closed with `finish`, accepts exactly the
 contents `Asn1Spec.PrimDecodes` gives a value (`UtcTimeContent`,
 `GenTimeContent`: YYMMDDhhmmssZ, or YYYYMMDDhhmmss with an optional fraction
@@ -1189,7 +1181,7 @@ not ending in 0, then Z, of a valid date and time), and when it refuses
 them its error names the rule `Asn1Spec.PrimError` says they break. -/
 theorem time_decode_rfc (k : Asn1Spec.PrimKind) (hk : k = .utcTime ∨ k = .generalizedTime)
     (t : asn1.Tag) (hcls : t.class = .Universal) (hnum : t.number.val = k.tagNumber)
-    (c : List U8) (hc : c.length ≤ 64) :
+    (c : List U8) :
     ∃ r, (do let s ← asn1.Check.new t
              let s ← c.foldlM (fun (s : asn1.Check) (b : U8) => match s.result with
                | .Ok () => do
@@ -1214,9 +1206,9 @@ theorem time_decode_rfc (k : Asn1Spec.PrimKind) (hk : k = .utcTime ∨ k = .gene
          | _ => False) := by
   rcases hk with rfl | rfl
   · exact kind_result _ c _ _ .Time _ (utc_spec c) (fun e' he' => he') _
-      (time_run true t hcls (UScalar.eq_of_val_eq hnum) c hc)
+      (time_run true t hcls (UScalar.eq_of_val_eq hnum) c)
   · exact kind_result _ c _ _ .Time _ (gen_spec c) (fun e' he' => he') _
-      (time_run false t hcls (UScalar.eq_of_val_eq hnum) c hc)
+      (time_run false t hcls (UScalar.eq_of_val_eq hnum) c)
 
 #print axioms time_decode_rfc
 

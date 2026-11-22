@@ -774,3 +774,13 @@ impl Tcb {
             | (self.probe_interval >= HORIZON / 2)
     }
 }
+
+/// RFC 9293 section 3.8.6.3: a delayed-ACK time, in milliseconds, under
+/// half a second even when its timer fires `slack` late (MUST-40), and not
+/// zero; `None`, every ACK at once, is allowed.
+pub fn ack_delay_allowed(delay: Option<u64>, slack: u64) -> bool {
+    match delay {
+        Some(d) => (d != 0) & (d < sub0(500, slack)),
+        None => true,
+    }
+}

@@ -20,11 +20,12 @@ use fictionet_core::pool::{Packet, Packets};
 /// The `next` of the last free slot: no slot has this index.
 const END: usize = usize::MAX;
 
-/// One slot of the pool: its octets while it is free, and the next free
-/// slot.
+/// One slot of the pool: its octets while it is free, the next free slot,
+/// and its own index, which a handle gives back to the free list.
 pub struct Slot<'b> {
     octets: Cell<Option<&'b mut [u8]>>,
     next: Cell<usize>,
+    index: Cell<usize>,
 }
 
 impl Slot<'_> {
@@ -34,6 +35,7 @@ impl Slot<'_> {
         Self {
             octets: Cell::new(None),
             next: Cell::new(END),
+            index: Cell::new(END),
         }
     }
 }
@@ -58,8 +60,10 @@ pub struct Pool<'b, S> {
 impl<'b, S: AsRef<[Slot<'b>]>> Pool<'b, S> {
     /// Cuts `memory` into slots of `size` octets, one for each of `slots`
     /// in order, as many as fit. A slot that gets no octets is never given
-    /// out.
+    /// out. A handle shows at most `u32::MAX` octets, so a larger `size` is
+    /// cut to that.
     pub fn new(slots: S, memory: &'b mut [u8], size: usize) -> Self {
+        let size = size.min(u32::MAX as usize);
         let mut rest = memory;
         let mut cut = 0;
         for slot in slots.as_ref() {
@@ -76,6 +80,7 @@ impl<'b, S: AsRef<[Slot<'b>]>> Pool<'b, S> {
         let mut free = END;
         for (index, slot) in slots.as_ref().iter().enumerate().take(cut).rev() {
             slot.next.set(free);
+            slot.index.set(index);
             free = index;
         }
         Self {
@@ -104,12 +109,12 @@ impl<'b, S: AsRef<[Slot<'b>]>> Pool<'b, S> {
         let octets = slot.octets.take()?;
         self.free.set(slot.next.get());
         Some(Handle {
-            slots,
+            slot,
             free: &self.free,
-            index,
             octets,
             start: 0,
-            end: len,
+            // `len` is at most `size`, which fits.
+            end: len as u32,
         })
     }
 
@@ -138,46 +143,66 @@ impl<'p, 'b, S: AsRef<[Slot<'b>]>> Packets for &'p Pool<'b, S> {
 
 /// One packet. It owns its slot's octets and shows the ones from `start`
 /// up to `end`. Dropping it gives the slot back to its pool.
-#[derive(Debug)]
+///
+/// It is moved whole wherever a packet goes, so it is kept small: its slot,
+/// the pool's free list, its octets and the range, 40 octets on a 64-bit
+/// target.
 pub struct Handle<'p, 'b> {
-    slots: &'p [Slot<'b>],
+    slot: &'p Slot<'b>,
     free: &'p Cell<usize>,
-    index: usize,
     octets: &'b mut [u8],
-    start: usize,
-    end: usize,
+    start: u32,
+    end: u32,
+}
+
+impl Handle<'_, '_> {
+    /// The range of the slot's octets it shows.
+    const fn range(&self) -> core::ops::Range<usize> {
+        self.start as usize..self.end as usize
+    }
+}
+
+impl core::fmt::Debug for Handle<'_, '_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Handle")
+            .field("slot", &self.slot.index.get())
+            .field("range", &self.range())
+            .finish()
+    }
 }
 
 impl AsRef<[u8]> for Handle<'_, '_> {
     fn as_ref(&self) -> &[u8] {
-        &self.octets[self.start..self.end]
+        let range = self.range();
+        &self.octets[range]
     }
 }
 
 impl AsMut<[u8]> for Handle<'_, '_> {
     fn as_mut(&mut self) -> &mut [u8] {
-        &mut self.octets[self.start..self.end]
+        let range = self.range();
+        &mut self.octets[range]
     }
 }
 
 impl Packet for Handle<'_, '_> {
     fn part(mut self, start: usize, end: usize) -> Option<Self> {
-        if start > end || end > self.end - self.start {
+        if start > end || end > (self.end - self.start) as usize {
             return None;
         }
-        self.end = self.start + end;
-        self.start += start;
+        // Both are inside the range, which fits in `u32`.
+        self.end = self.start + end as u32;
+        self.start += start as u32;
         Some(self)
     }
 }
 
 impl Drop for Handle<'_, '_> {
     fn drop(&mut self) {
-        if let Some(slot) = self.slots.get(self.index) {
-            slot.octets.set(Some(core::mem::take(&mut self.octets)));
-            slot.next.set(self.free.get());
-            self.free.set(self.index);
-        }
+        let slot = self.slot;
+        slot.octets.set(Some(core::mem::take(&mut self.octets)));
+        slot.next.set(self.free.get());
+        self.free.set(slot.index.get());
     }
 }
 

@@ -52,3 +52,5 @@ package protoQuic where
 @[default_target] lean_lib QuicPacketFacts
 
 @[default_target] lean_lib QuicPacketRfc
+
+@[default_target] lean_lib QuicPacketSplit

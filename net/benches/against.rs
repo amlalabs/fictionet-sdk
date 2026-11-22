@@ -15,6 +15,9 @@
 //! - `many N=16` and `many N=256`: `segment` over N open connections, the
 //!   next one each call.
 //! - `udp`: the client sends one 64-octet datagram, the server reads it.
+//! - `ethernet`: `segment` with the two interfaces on an in-memory Ethernet
+//!   link instead (MTU 1514, the frame's header included), each with its
+//!   own Ethernet address, so the link layer runs under IP on both stacks.
 //!
 //! Every call is checked to allocate nothing on either stack once the
 //! first has run.
@@ -37,7 +40,7 @@ macro_rules! program {
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::{tcp, udp};
             use $net::time::Instant;
-            use $net::wire::{HardwareAddress, IpAddress, IpCidr};
+            use $net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
             struct Link {
                 queue: VecDeque<Vec<u8>>,
@@ -50,6 +53,7 @@ macro_rules! program {
             pub struct Pipe {
                 rx: Shared,
                 tx: Shared,
+                medium: Medium,
             }
 
             pub struct Rx(Vec<u8>, Shared);
@@ -87,8 +91,11 @@ macro_rules! program {
                 }
                 fn capabilities(&self) -> DeviceCapabilities {
                     let mut caps = DeviceCapabilities::default();
-                    caps.medium = Medium::Ip;
-                    caps.max_transmission_unit = 1500;
+                    caps.medium = self.medium;
+                    caps.max_transmission_unit = match self.medium {
+                        Medium::Ethernet => 1514,
+                        _ => 1500,
+                    };
                     caps
                 }
             }
@@ -104,8 +111,32 @@ macro_rules! program {
                 }))
             }
 
+            /// The two ends of a link of `medium`.
+            fn pipes(medium: Medium) -> (Pipe, Pipe) {
+                let (x, y) = (link(), link());
+                let a = Pipe {
+                    rx: x.clone(),
+                    tx: y.clone(),
+                    medium,
+                };
+                (
+                    a,
+                    Pipe {
+                        rx: y,
+                        tx: x,
+                        medium,
+                    },
+                )
+            }
+
             fn iface(device: &mut Pipe, last: u8) -> Interface {
-                let config = Config::new(HardwareAddress::Ip);
+                let hardware = match device.medium {
+                    Medium::Ethernet => {
+                        HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]))
+                    }
+                    _ => HardwareAddress::Ip,
+                };
+                let config = Config::new(hardware);
                 let mut iface = Interface::new(config, device, Instant::from_millis(0));
                 iface.update_ip_addrs(|addrs| {
                     addrs
@@ -133,14 +164,10 @@ macro_rules! program {
             }
 
             impl World {
-                /// `n` TCP connections, open, and a UDP socket on each side.
-                pub fn new(n: usize) -> Self {
-                    let (x, y) = (link(), link());
-                    let mut da = Pipe {
-                        rx: x.clone(),
-                        tx: y.clone(),
-                    };
-                    let mut db = Pipe { rx: y, tx: x };
+                /// `n` TCP connections, open, and a UDP socket on each side,
+                /// on a link of `medium`.
+                pub fn new(n: usize, medium: Medium) -> Self {
+                    let (mut da, mut db) = pipes(medium);
                     let a = iface(&mut da, 1);
                     let b = iface(&mut db, 2);
                     let mut sa = SocketSet::new(Vec::with_capacity(n + 1));
@@ -279,38 +306,48 @@ program!(ours, fictionet_net);
 
 const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
 
-fn tcp_row(bencher: Bencher<'_, '_>, stack: &str, row: &str, n: usize, len: usize) {
+fn tcp_row(bencher: Bencher<'_, '_>, stack: &str, row: &str, n: usize, len: usize, ethernet: bool) {
     let bench = Bench::new(bencher)
         .case(format!("{row} {stack}"))
         .items(1)
         .steady_state();
     if stack == "smoltcp" {
-        let mut world = smol::World::new(n);
+        let medium = if ethernet {
+            smoltcp::phy::Medium::Ethernet
+        } else {
+            smoltcp::phy::Medium::Ip
+        };
+        let mut world = smol::World::new(n, medium);
         bench.run(|| assert_eq!(world.segment(len), len));
     } else {
-        let mut world = ours::World::new(n);
+        let medium = if ethernet {
+            fictionet_net::phy::Medium::Ethernet
+        } else {
+            fictionet_net::phy::Medium::Ip
+        };
+        let mut world = ours::World::new(n, medium);
         bench.run(|| assert_eq!(world.segment(len), len));
     }
 }
 
 #[divan::bench(args = STACKS)]
 fn segment(bencher: Bencher<'_, '_>, stack: &str) {
-    tcp_row(bencher, stack, "segment", 1, 64);
+    tcp_row(bencher, stack, "segment", 1, 64, false);
 }
 
 #[divan::bench(args = STACKS)]
 fn bulk(bencher: Bencher<'_, '_>, stack: &str) {
-    tcp_row(bencher, stack, "bulk", 1, 1460);
+    tcp_row(bencher, stack, "bulk", 1, 1460, false);
 }
 
 #[divan::bench(args = STACKS)]
 fn many_16(bencher: Bencher<'_, '_>, stack: &str) {
-    tcp_row(bencher, stack, "many N=16", 16, 64);
+    tcp_row(bencher, stack, "many N=16", 16, 64, false);
 }
 
 #[divan::bench(args = STACKS)]
 fn many_256(bencher: Bencher<'_, '_>, stack: &str) {
-    tcp_row(bencher, stack, "many N=256", 256, 64);
+    tcp_row(bencher, stack, "many N=256", 256, 64, false);
 }
 
 #[divan::bench(args = STACKS)]
@@ -320,10 +357,15 @@ fn udp(bencher: Bencher<'_, '_>, stack: &str) {
         .items(1)
         .steady_state();
     if stack == "smoltcp" {
-        let mut world = smol::World::new(1);
+        let mut world = smol::World::new(1, smoltcp::phy::Medium::Ip);
         bench.run(|| assert_eq!(world.datagram(), 64));
     } else {
-        let mut world = ours::World::new(1);
+        let mut world = ours::World::new(1, fictionet_net::phy::Medium::Ip);
         bench.run(|| assert_eq!(world.datagram(), 64));
     }
+}
+
+#[divan::bench(args = STACKS)]
+fn ethernet(bencher: Bencher<'_, '_>, stack: &str) {
+    tcp_row(bencher, stack, "ethernet", 1, 64, true);
 }
