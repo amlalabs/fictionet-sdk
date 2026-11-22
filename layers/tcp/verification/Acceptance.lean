@@ -4,6 +4,7 @@ import TcpLayerUser
 import TcpLayerArrive
 import TcpLayerSegmentOut
 import TcpSegmentCheck
+import TcpLayerHost
 
 /-! # RFC acceptance: the TCP layer
 
@@ -510,5 +511,69 @@ theorem witness_out : ∃ (b : output.Built) (out' : Slice U8),
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
   (pin := 7828139503616710124)
+
+/-! ## The host (`TcpLayerHost`) -/
+
+/-- A datagram IP hands up with no verdict against it: unicast, no
+directed broadcast or anycast source. -/
+def plainDatagram : fictionet_interface_datagrams.Datagram (Slice U8) :=
+  { packet := ⟨[], by simp⟩, start := 0#u32, «end» := 0#u32,
+    specific := .Destination, link := .Unicast, reply_allowed := true,
+    directed_broadcast := false, source_directed_broadcast := false, from_outside := true,
+    source_anycast := false }
+
+/-- A SYN with no options, ports 1 and 2. -/
+def synSeg : TcpProtoSpec.Segment :=
+  { header :=
+      { srcPort := 1, dstPort := 2, seq := 0, ack := 0, dataOffset := 5, reserved := 0,
+        flags := TcpProtoSpec.Flags.ofNat 2, window := 0, checksum := 0, urgent := 0 },
+    options := [], data := [] }
+
+/-- MUST-57's example: a SYN from 0.0.0.1 to the multicast group
+224.0.0.1 (this host's address in it is a group). -/
+def toGroup : fictionet_proto_tcp.segment.Network := .V4 1#u32 3758096385#u32
+
+#rfc_acceptance TcpLayerHost.syn_ignored_rfc
+  (witness := ⟨plainDatagram, toGroup, 2#u8, synSeg, rfl, trivial⟩)
+  (mutant syn_ignored := fun _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨syns, -, h⟩ := claim plainDatagram toGroup 2#u8 synSeg rfl
+    simp [plainDatagram, toGroup, synSeg, TcpProtoSpec.discardsSyn,
+      TcpProtoSpec.Network.localGroup] at h)
+  (pin := 0)
+
+def unitRef : core.convert.AsRef Unit (Slice U8) := ⟨fun _ => ok ⟨[], by simp⟩⟩
+def unitMut : core.convert.AsMut Unit (Slice U8) := ⟨fun _ => ok (⟨[], by simp⟩, fun _ => ())⟩
+def noRows : fictionet_core.layer.Rows Unit (conn.Conn Unit) :=
+  ⟨fun _ => ok 0#usize, fun _ _ => ok none, fun s _ => ok (none, fun _ => s)⟩
+
+/-- A reset for nothing, as `Tcp::new` fills the queue. -/
+def noReset : Owed :=
+  { ends := { network := .V4 0#u32 0#u32, local_port := 0#u16, remote_port := 0#u16 },
+    seq := 0#u32, ack := 0#u32, flags := 0#u8 }
+
+def noBuilt : output.Built :=
+  { plan := { flags := 0#u8, seq := 0#u64, text := 0#u64 },
+    outgoing := { source_port := 0#u16, destination_port := 0#u16, sequence := 0#u32,
+      acknowledgment := 0#u32, flags := 0#u8, window := 0#u16, urgent := 0#u16,
+      options := { mss := none, window_scale := none, timestamps := none, sack_permitted := .No,
+        sack := ⟨List.replicate 4 { left := 0#u32, right := 0#u32 }, by simp⟩, sack_len := 0#u8 } },
+    header := 0#usize }
+
+/-- A host holding four resets. -/
+def fullHost : Tcp Unit Unit :=
+  { rows := (), buffers := (), owed := ⟨List.replicate 4 noReset, by simp⟩,
+    owed_start := 0#usize, owed_len := 4#usize, key := ⟨List.replicate 32 0#u8, by simp⟩,
+    turn := 0#usize, prepared := .Nothing, built := noBuilt }
+
+#rfc_acceptance TcpLayerHost.untaken_while_owed
+  (witness := ⟨Unit, Unit, unitRef, unitMut, noRows, fullHost, toGroup, ⟨[], by simp⟩, .Taken,
+    0#u64, by simp [fullHost, OWED_MAX], by decide, trivial⟩)
+  (mutant Tcp.take := fun _ _ _ s _ _ _ _ => ok (.Dropped, s))
+  (refutes := fun claim => by
+    have h := (claim (B := Unit) (R := Unit) unitRef unitMut noRows fullHost toGroup ⟨[], by simp⟩
+      .Taken 0#u64 (by simp [fullHost, OWED_MAX]) (by decide)).1
+    simp at h)
+  (pin := 0)
 
 end TcpLayerAcceptance

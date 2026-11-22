@@ -33,3 +33,6 @@ package layerTcp where
 
 -- RFC 9293 sections 3.1 and 3.8.6.2.1: the segment a pull writes against rfc/tcp.
 @[default_target] lean_lib TcpLayerSegmentOut
+
+-- The host: SYNs the address rules ignore, no room while resets fill the queue, no padding.
+@[default_target] lean_lib TcpLayerHost
