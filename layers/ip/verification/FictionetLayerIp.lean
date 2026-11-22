@@ -34,6 +34,7 @@ public import FictionetLayerIp.Groups.v6_walk_loop
 public import FictionetLayerIp.Groups.v4_V4
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_options_ok_loop
 public import FictionetLayerIp.Groups.v4_be32
 public import FictionetLayerIp.Groups.v4_be16
@@ -42,7 +43,6 @@ public import FictionetLayerIp.Groups.v6_source_ok
 public import FictionetLayerIp.Groups.v6_solicited_node
 public import FictionetLayerIp.Groups.v4_echo
 public import FictionetLayerIp.Groups.v4_datagram
-public import FictionetLayerIp.Groups.v4_source_ok
 public import FictionetLayerIp.Groups.v4_V4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.v4_V4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.v4_V4_Insts_CoreCmpPartialEqV4_eq

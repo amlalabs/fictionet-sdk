@@ -222,9 +222,14 @@ impl Ip {
     /// the next hop the link takes it to, with its TOS (RFC 1122 2.4).
     #[must_use]
     pub const fn header_for(&self, send: &Send) -> Option<Header<Frame<()>>> {
-        let (len, hop) = match send.destination {
-            Address::V4(d) => (v4::HEADER, self.route4(u32::from_be_bytes(d))),
-            Address::V6(d) => (v6::HEADER, self.next_hop6(u128::from_be_bytes(d))),
+        // A source and a destination of different versions make no
+        // datagram (RFC 791 3.1, RFC 8200 3): nothing is written for them.
+        let (len, hop) = match (send.source, send.destination) {
+            (Address::V4(_), Address::V4(d)) => (v4::HEADER, self.route4(u32::from_be_bytes(d))),
+            (Address::V6(_), Address::V6(d)) => {
+                (v6::HEADER, self.next_hop6(u128::from_be_bytes(d)))
+            }
+            _ => return None,
         };
         match hop {
             Some(next_hop) => Some(Header {

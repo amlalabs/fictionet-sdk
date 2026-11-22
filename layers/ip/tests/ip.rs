@@ -134,6 +134,77 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
 }
 
 #[test]
+fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
+    let mut l = ip();
+    let link_broadcast = IpInput::Ipv4 {
+        bytes: (),
+        link: LinkCast::Broadcast,
+    };
+    // RFC 1122 3.2.1.3: loopback, directed-broadcast, limited-broadcast and
+    // class E sources are invalid.
+    for from in [0x7f00_0001, 0x0a00_00ff, u32::MAX, 0xf000_0001] {
+        assert!(matches!(
+            l.arrive(0, &V4, &v4(17, from, ME, &[1; 8])),
+            Arrival::Done
+        ));
+    }
+    // RFC 1122 3.2.1.3 (g): a loopback destination never arrives from a link.
+    assert!(matches!(
+        l.arrive(0, &V4, &v4(17, YOU, 0x7f00_0001, &[1; 8])),
+        Arrival::Done
+    ));
+    // RFC 1122 3.3.6: a unicast destination sent as a link-layer broadcast.
+    assert!(matches!(
+        l.arrive(0, &link_broadcast, &v4(17, YOU, ME, &[1; 8])),
+        Arrival::Done
+    ));
+    assert!(matches!(
+        l.arrive(0, &link_broadcast, &v4(17, YOU, u32::MAX, &[1; 8])),
+        Arrival::Up(_)
+    ));
+}
+
+#[test]
+fn what_ip_says_of_a_datagram_follows_rfc_1122() {
+    let mut l = ip();
+    let multicast_link = IpInput::Ipv4 {
+        bytes: (),
+        link: LinkCast::Multicast,
+    };
+    let said = |a: Arrival<_, _>| match a {
+        Arrival::Up(r) => match r.said {
+            Up::Upward(Upward::Transport { d, .. }) => d,
+            _ => panic!("a datagram for a transport"),
+        },
+        _ => panic!("up"),
+    };
+    // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.
+    let d = said(l.arrive(0, &multicast_link, &v4(17, YOU, ME, &[1; 8])));
+    assert!(d.reply_allowed);
+    // A this-network source does not define a single host.
+    let d = said(l.arrive(0, &V4, &v4(17, 0x0000_0005, ME, &[1; 8])));
+    assert!(!d.reply_allowed);
+    // RFC 1122 3.3.6: {0, 0} is a broadcast a host SHOULD accept.
+    let d = said(l.arrive(0, &V4, &v4(17, YOU, 0, &[1; 8])));
+    assert!(d.directed_broadcast && !d.reply_allowed);
+    l.refused(
+        0,
+        &V4,
+        &v4(17, 0x0000_0005, ME, &[0; 8]),
+        PairRefusal::Neither,
+    );
+    assert!(l.prepare(0).is_none(), "no error to a this-network source");
+}
+
+#[test]
+fn a_send_with_mixed_versions_gets_no_header() {
+    let l = ip();
+    let mut d = send(ME, YOU);
+    d.source = Address::v6(ME6);
+    assert!(l.header(&d).is_none());
+}
+
+#[test]
 fn broadcasts_go_up() {
     let mut l = ip();
     for to in [u32::MAX, 0x0a00_00ff] {

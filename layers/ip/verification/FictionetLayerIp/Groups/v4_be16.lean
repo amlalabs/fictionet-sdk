@@ -12,6 +12,7 @@ public import FictionetLayerIp.Groups.v6_walk_loop
 public import FictionetLayerIp.Groups.v4_V4
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_options_ok_loop
 public import FictionetLayerIp.Groups.v4_be32
 @[expose] public section
@@ -126,33 +127,20 @@ def v4.refused
   (fictionet_interface_datagrams.PortUnreachable Unit)) :
   Result Ip
   := do
-  let b ←
-    match link with
-    | fictionet_interface_packets.LinkCast.Unicast => ok true
-    | fictionet_interface_packets.LinkCast.Multicast => ok false
-    | fictionet_interface_packets.LinkCast.Broadcast => ok false
-  if b
-  then
-    let o ← v4.header_ok4 p
-    match o with
-    | none => ok ip
-    | some h =>
-      let c ← v4.Ip.for_us4 ip h.destination
-      let b1 ←
-        match c with
-        | v4.Cast4.Ours => ok true
-        | v4.Cast4.Broadcast => ok false
-        | v4.Cast4.Multicast => ok false
-        | v4.Cast4.Not => ok false
-      if b1
-      then
-        let code ←
-          match why with
-          | fictionet_core.layer.PairRefusal.Neither => ok 2#u8
-          | fictionet_core.layer.PairRefusal.Refused _ => ok 3#u8
-        v4.unreachable ip h p code
-      else ok ip
-  else ok ip
+  let o ← v4.header_ok4 p
+  match o with
+  | none => ok ip
+  | some h =>
+    let cast ← v4.Ip.addressed4 ip h.source h.destination link
+    let b ← v4.may_report4 h.source cast link
+    if b
+    then
+      let code ←
+        match why with
+        | fictionet_core.layer.PairRefusal.Neither => ok 2#u8
+        | fictionet_core.layer.PairRefusal.Refused _ => ok 3#u8
+      v4.unreachable ip h p code
+    else ok ip
 
 /-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_packets::IpInput<()>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::PortUnreachable<()>>> for fictionet_layer_ip::Ip}::refused]:
     Source: 'layers/ip/src/lib.rs'
