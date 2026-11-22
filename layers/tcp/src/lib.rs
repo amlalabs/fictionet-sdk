@@ -435,7 +435,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
-                    conn.sent(&self.built.plan, now);
+                    conn.sent(&self.built, now);
                 }
                 self.turn = row;
             }

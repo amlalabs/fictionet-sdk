@@ -278,3 +278,56 @@ fn sws_hold_and_override() {
     let (n, _) = a.pull(&mut out, wake).unwrap();
     assert_eq!(n, 32 + 100, "the override sends what the window takes");
 }
+
+/// RFC 9293 section 3.8.6.2.2 (MUST-39): the receiver keeps the right
+/// edge RCV.NXT + RCV.WND fixed while it reads small amounts, and moves it
+/// only once the room beyond it reaches min(RCV.BUFF / 2, Eff.snd.MSS),
+/// then to all the free room, on the next acknowledgment it sends.
+#[test]
+fn receiver_moves_the_right_edge_in_whole_steps() {
+    let (mut a, mut b) = open_pair();
+    let first = b.rows[0].recv.edge;
+    let step = b.rows[0].update_step();
+    assert_eq!(
+        step, 1448,
+        "Eff.snd.MSS with Timestamps, under half the buffer"
+    );
+    let mut read = 0u64;
+    let mut now = 2;
+    while read < step {
+        assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+        settle(&mut a, &mut b, now);
+        assert_eq!(
+            b.rows[0].recv.edge, first,
+            "the edge holds after {read} read"
+        );
+        b.rows[0].consume(64);
+        read += 64;
+        now += 1;
+    }
+    assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+    settle(&mut a, &mut b, now);
+    let next = b.rows[0].recv.next;
+    assert_eq!(
+        b.rows[0].recv.edge,
+        next + b.rows[0].room(),
+        "a whole step read: the next acknowledgment moves the edge to all the room"
+    );
+    assert_eq!(
+        a.rows[0].send.una + a.rows[0].send.window,
+        b.rows[0].recv.edge
+    );
+}
+
+/// A window of at most half the buffer may hold the peer back: once a
+/// read frees a whole step beyond it, a window update goes at once.
+#[test]
+fn a_read_reopening_a_small_window_sends_an_update() {
+    let (mut a, mut b) = open_pair();
+    assert_eq!(a.rows[0].send(&[7; 3000]).unwrap(), 3000);
+    settle(&mut a, &mut b, 2);
+    assert_eq!(a.rows[0].send.window, 4096 - 3000);
+    b.rows[0].consume(3000);
+    assert_eq!(settle(&mut a, &mut b, 3), 1, "the window update");
+    assert_eq!(a.rows[0].send.window, 4096);
+}

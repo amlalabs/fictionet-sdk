@@ -9,7 +9,7 @@ use crate::conn::{
     Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, MSS_V4, MSS_V6, Opened, Stamps, State, Timers,
 };
 use crate::output::shift_for;
-use crate::seq::{CYCLE, min64};
+use crate::seq::CYCLE;
 
 /// Why a call was refused (section 3.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,21 +145,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// RECEIVE (section 3.10.3): the reader took `count` of the ready
-    /// octets where they lie. A window update is owed when the room beyond
-    /// the window offered reaches the smaller of half the buffer and one
-    /// segment (section 3.8.6.2.2). The row owes a segment only then: the
-    /// room read changes nothing else a pull sends.
+    /// octets where they lie. The room read moves the right edge once it
+    /// reaches `update_step` (section 3.8.6.2.2), on the next segment that
+    /// carries an acknowledgment. A window update of its own is owed only
+    /// when the window offered is at most half the buffer (Fr of RCV.BUFF),
+    /// where the peer may be held back by it; a larger window moves with
+    /// the next acknowledgment the text owes. Nothing else a pull sends
+    /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
         self.recv.buffer.consume(count);
         let room = self.room();
         let offered = self.receive_window();
-        let half = (self.recv.buffer.capacity() / 2) as u64;
-        let step = min64(half, self.agreed.receive_mss);
+        let step = self.update_step();
+        let small = 2 * offered <= self.recv.buffer.capacity() as u64;
         let synchronized = matches!(
             self.state,
             State::Established | State::FinWait1 | State::FinWait2
         );
-        if synchronized & (room >= offered + step) {
+        if synchronized & small & (room >= offered + step) {
             self.ack_owed = true;
             self.owes = true;
         }

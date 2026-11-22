@@ -338,6 +338,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.buffer.room() as u64
     }
 
+    /// The least the right edge of the offered window moves by (RFC 9293
+    /// section 3.8.6.2.2): min(Fr * RCV.BUFF, Eff.snd.MSS), with Fr = 1/2
+    /// and this end's own Eff.snd.MSS ("the receiver must use its own
+    /// Eff.snd.MSS").
+    #[must_use]
+    pub fn update_step(&self) -> u64 {
+        min64(
+            (self.recv.buffer.capacity() / 2) as u64,
+            self.agreed.send_mss,
+        )
+    }
+
+    /// RCV.WND as the next segment offers it, before scaling (RFC 9293
+    /// section 3.8.6.2.2, the receiver's SWS avoidance): the window that
+    /// keeps RCV.NXT + RCV.WND where it was, "until the reduction
+    /// satisfies: RCV.BUFF - RCV.USER - RCV.WND >= min( Fr * RCV.BUFF,
+    /// Eff.snd.MSS )"; then RCV.BUFF - RCV.USER, the free room.
+    #[must_use]
+    pub fn window_offered(&self) -> u64 {
+        let kept = self.receive_window();
+        let room = self.room();
+        if room >= kept + self.update_step() {
+            room
+        } else {
+            kept
+        }
+    }
+
     /// Sets the retransmission deadline.
     pub const fn set_retransmit(&mut self, at: u64) {
         self.timers.retransmit = at;
