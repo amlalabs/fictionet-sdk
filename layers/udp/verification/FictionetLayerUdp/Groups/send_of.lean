@@ -25,8 +25,8 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def send_of
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) :
-  Result (fictionet_interface_datagrams.IpSend Unit Unit)
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize) :
+  Result (fictionet_interface_datagrams.IpSend Std.Usize Unit)
   := do
   ok
     {
@@ -37,7 +37,7 @@ def send_of
       hop_limit := none,
       dont_fragment := false,
       options := (),
-      payload := (),
+      payload := len,
       receiver_limit := none,
       initializing := false
     }

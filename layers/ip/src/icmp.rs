@@ -100,7 +100,7 @@ impl<M: Memory> Icmp<M> {
     /// The first message's length and next hop.
     #[must_use]
     #[inline]
-    pub fn front(&self) -> Option<Header<Frame<()>>> {
+    pub fn front(&self) -> Option<Header<Frame<usize>>> {
         if self.len == 0 {
             return None;
         }
@@ -110,13 +110,13 @@ impl<M: Memory> Icmp<M> {
     /// The first message's length and next hop, one being owed. Out of
     /// line: `front` is asked in every pull, and a message is rarely owed.
     #[inline(never)]
-    fn first(&self) -> Header<Frame<()>> {
+    fn first(&self) -> Header<Frame<usize>> {
         let m = self.queue.as_ref()[self.start];
         Header {
             len: m.len,
             requested: Frame {
                 next_hop: m.hop,
-                bytes: (),
+                bytes: m.len,
                 tos: 0,
             },
             least: 0,
@@ -132,6 +132,14 @@ impl<M: Memory> Icmp<M> {
         let from = self.start * self.size;
         if out.len() == n {
             out.copy_from_slice(&self.bytes.as_ref()[from..from + n]);
+        }
+        self.pop();
+    }
+
+    /// Drops the first message.
+    pub const fn pop(&mut self) {
+        if self.len == 0 {
+            return;
         }
         self.start = if self.start + 1 < self.count {
             self.start + 1

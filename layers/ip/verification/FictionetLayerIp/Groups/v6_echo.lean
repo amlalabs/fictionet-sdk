@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_write_header
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast

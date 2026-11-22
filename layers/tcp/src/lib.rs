@@ -46,9 +46,10 @@ use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, TransportError, Up,
+    Upward,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
 
@@ -56,8 +57,9 @@ use fictionet_interface_streams::{Call, Called, Notice};
 /// error.
 pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
-/// TCP's SEND to IP, the segment written in place behind IP's header.
-pub type ToIp = IpSend<(), ()>;
+/// TCP's SEND to IP, the segment written in place behind IP's header: the
+/// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
+pub type ToIp = IpSend<usize, ()>;
 
 /// What TCP tells the layer above of a stream (`interfaces/streams`): the
 /// octets ready where they sit, its reports, a refused call. The rows'
@@ -364,9 +366,10 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
 /// Its addresses and protocol, the default TOS and hop limit, DF set (RFC
 /// 7323 section 5.7: "The only way to protect against incorrect IP
 /// fragment reassembly is to not allow the segments to be fragmented"),
-/// no options.
+/// no options; the segment's length (RFC 1122 3.4 SEND's `len`), the
+/// segment written in place behind IP's header.
 #[must_use]
-pub const fn send_of(network: &Network) -> ToIp {
+pub const fn send_of(network: &Network, len: usize) -> ToIp {
     let (source, destination) = addresses_of(network);
     IpSend {
         source,
@@ -376,7 +379,7 @@ pub const fn send_of(network: &Network) -> ToIp {
         hop_limit: None,
         dont_fragment: true,
         options: (),
-        payload: (),
+        payload: len,
         receiver_limit: None,
         initializing: false,
     }
@@ -700,12 +703,41 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// Writes the first reset owed into `out`, twenty octets.
-    fn write_reset(&mut self, out: &mut [u8]) {
+    /// The segment `choose` chose can never go: IP answered its SEND with
+    /// an error (RFC 1122 3.4). It is recorded as sent, as one lost on the
+    /// way: a reset is not owed again (RFC 9293 3.10.7.1 answers the next
+    /// segment), and a row's segment goes again on its retransmission
+    /// timer, which gives up as the connection's timeouts say (RFC 9293
+    /// 3.8.3, R2).
+    pub fn unsent_chosen(&mut self, now: u64) {
+        match self.prepared {
+            Prepared::Reset => {
+                let _ = self.take_owed();
+            }
+            Prepared::Row(row) => {
+                if let Some(conn) = self.rows.row_mut(row) {
+                    conn.sent(&self.built, now);
+                }
+                let next = row + 1;
+                self.turn = if next < self.rows.count() { next } else { 0 };
+            }
+            Prepared::Nothing => {}
+        }
+        self.prepared = Prepared::Nothing;
+    }
+
+    /// The first reset owed, taken off the queue.
+    fn take_owed(&mut self) -> Owed {
         let places = self.owed.as_ref();
         let owed = places[self.owed_start];
         self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
+        owed
+    }
+
+    /// Writes the first reset owed into `out`, twenty octets.
+    fn write_reset(&mut self, out: &mut [u8]) {
+        let owed = self.take_owed();
         let outgoing = Outgoing {
             source_port: owed.ends.local_port,
             destination_port: owed.ends.remote_port,
@@ -1010,9 +1042,11 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
 impl<M: Memory> Layer for Tcp<M> {
     type Request = NoUnit;
     type Requested = ToIp;
+    type Unsendable = SendRefusal;
 
-    fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
-        None
+    /// No layer above sends a unit through TCP: there is no request.
+    fn header(&self, _request: &NoUnit) -> Sending<ToIp, SendRefusal> {
+        Sending::Later
     }
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
@@ -1026,7 +1060,7 @@ impl<M: Memory> Layer for Tcp<M> {
         match self.choose(now) {
             Some((len, network)) => Some(Header {
                 len,
-                requested: send_of(&network),
+                requested: send_of(&network, len),
                 least: 0,
             }),
             None => None,
@@ -1036,6 +1070,10 @@ impl<M: Memory> Layer for Tcp<M> {
     #[inline]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.write_chosen(now, out);
+    }
+
+    fn unsent(&mut self, now: u64, _why: SendRefusal) {
+        self.unsent_chosen(now);
     }
 
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}

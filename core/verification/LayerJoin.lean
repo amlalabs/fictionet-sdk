@@ -75,15 +75,15 @@ namespace Calls
 
 section Contract
 
-variable {S Bl Ab Rq Rd Rf Ur Q A K : Type}
+variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- After `arrive` answered `Held`, from a state `Inv` relates to what
 crossed `h`: letting the unit go keeps `Inv` with nothing crossing; the
 record `held` gives, handed up, keeps it with the record handed; refused by
 a refusal that holds it (`backUp`), keeps it with the refusal taken. -/
-structure HeldOn (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (backUp : Ur → Ab → Prop)
-    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) (s : S)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (now : U64) : Prop where
+structure HeldOn (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (backUp : Ur → Ab → Prop)
+    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (s : S)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (now : U64) : Prop where
   drop : ∃ s', m.HoldsInst.release s now none = ok s' ∧ Inv s' h
   held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
     (∃ s', m.HoldsInst.release s now none = ok s' ∧ Inv s' (h ++ [.up (.record x)])) ∧
@@ -98,50 +98,56 @@ with the answer `Done`; a unit the layer holds (`Held`) goes on as
 `HeldOn` says; a refusal holds the record refused; lengths answered are at
 most `bound`. A chain's arrival may also log records its join let go
 (`Ev.lost`); a single layer's logs none. -/
-structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A) (bound : Nat)
+structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bound : Nat)
     (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
-    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) : Prop where
+    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
   arrive : ∀ {s h} (now : U64) (b : Bl), Inv s h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
-      ((∃ ls : List (Told Ab A), Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) ∧
+      ((∃ ls : List (Told Ab A N), Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) ∧
           (a = .Held → HeldOn m backUp Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ Inv s' (h ++ [.offered b])))
   call : ∀ {s h} (now : U64) (q : Q), Inv s h →
     ∃ x s', api.call s now q = ok (x, s') ∧ Inv s' (h ++ [.above (.call q), .up (.answer x)])
   header : ∀ {s h} (rq : Rq), Inv s h → ∃ o, m.LayerInst.header s rq = ok o ∧
-    ∀ hd, o = some hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
-      ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+    (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
+      (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         ∃ s' out', m.LayerInst.wrap s now rq out = ok (s', out') ∧ out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           Inv s' (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-            .down (.unit hd.requested (pad hd.least.val out'.val))])
+            .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
+      ∀ f : N, Inv s (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f,
+        .up (.never f)])) ∧
+    ∀ f, o = .Never f → Inv s (h ++ [.above (.request rq), .up (.never f)])
   want : ∀ {s h} (now : U64) (rq : Rq), Inv s h →
     ∃ s', m.LayerInst.want s now rq = ok s' ∧ Inv s' h
   prepare : ∀ {s h} (now : U64), Inv s h → ∃ o s', m.LayerInst.prepare s now = ok (o, s') ∧
     Inv s' h ∧
-    ∀ hd, o = some hd → hd.len.val ≤ bound ∧ ∀ out : Slice U8, out.length = hd.len.val →
-      ∃ s'' out', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-        Inv s'' (h ++ [.down (.unit hd.requested out'.val)])
+    ∀ hd, o = some hd → hd.len.val ≤ bound ∧
+      (∀ out : Slice U8, out.length = hd.len.val →
+        ∃ s'' out', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+          Inv s'' (h ++ [.down (.unit hd.requested out'.val)])) ∧
+      ∀ f : N, ∃ s'', m.LayerInst.unsent s' now f = ok s'' ∧
+        Inv s'' (h ++ [.down (.request hd.requested), .unsent f])
   wake : ∀ {s h}, Inv s h → ∃ w, m.LayerInst.wake s = ok w
 
 /-- Right after an arrival `m` handed up, a refusal from above that holds
 the record handed up (`backUp`) returns and is taken as an input from
 above. -/
-structure Answers (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (backUp : Ur → Ab → Prop)
-    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) : Prop where
+structure Answers (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (backUp : Ur → Ab → Prop)
+    (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
   refused : ∀ {s h s'} (now : U64) (b : Bl) (x : Ab) (why : Ur),
     Inv s h → m.arrive s now b = ok (.Up x, s') → backUp why x →
     ∃ s'', m.refused s' now why = ok s'' ∧
       Inv s'' (h ++ [.below b, .up (.record x), .above (.refusal why)])
 
-variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A}
-  {r : Rfc E B U W D} {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
+  {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
-  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
+  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
 
 /-- `HeldThen` of the form gives `HeldOn` on the states related to some
 log. -/
-theorem HeldThen.on {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A)} {now : U64}
+theorem HeldThen.on {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64}
     (k : HeldThen m r backUp Rel s l h now) :
     HeldOn m backUp (fun s h => ∃ l, Rel s l h) s h now where
   drop := by
@@ -175,12 +181,16 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel) :
     exact ⟨x, s', e, _, r'⟩
   header := by
     rintro s h rq ⟨l, rel⟩
-    obtain ⟨o, e, k, -⟩ := hm.header rq rel
-    refine ⟨o, e, fun hd ho => ?_⟩
-    obtain ⟨bd, bl, k⟩ := k hd ho
-    refine ⟨bd, bl, fun now out hl => ?_⟩
-    obtain ⟨s', out', es, ew, l', d', r', -⟩ := k now out hl
-    exact ⟨s', out', ew, l', d', _, r'⟩
+    obtain ⟨o, e, k, -, kn⟩ := hm.header rq rel
+    refine ⟨o, e, fun hd ho => ?_, fun f ho => ?_⟩
+    · obtain ⟨bd, bl, k, ku⟩ := k hd ho
+      refine ⟨bd, bl, fun now out hl => ?_, fun f => ?_⟩
+      · obtain ⟨s', out', es, ew, l', d', r', -⟩ := k now out hl
+        exact ⟨s', out', ew, l', d', _, r'⟩
+      · obtain ⟨es, r', -⟩ := ku 0#u64 f
+        exact ⟨_, r'⟩
+    · obtain ⟨es, r', -⟩ := kn f ho 0#u64
+      exact ⟨_, r'⟩
   want := by
     rintro s h now rq ⟨l, rel⟩
     obtain ⟨s', es, e, r', -⟩ := hm.want now rq rel
@@ -189,10 +199,12 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel) :
     rintro s h now ⟨l, rel⟩
     obtain ⟨o, s', es, e, r', -, k, -⟩ := hm.prepare now rel
     refine ⟨o, s', e, ⟨_, r'⟩, fun hd ho => ?_⟩
-    obtain ⟨bd, -, k⟩ := k hd ho
-    refine ⟨bd, fun out hl => ?_⟩
-    obtain ⟨s'', out', es', ee, l', r'', -⟩ := k out hl
-    exact ⟨s'', out', ee, l', _, r''⟩
+    obtain ⟨bd, -, k, ku⟩ := k hd ho
+    refine ⟨bd, fun out hl => ?_, fun f => ?_⟩
+    · obtain ⟨s'', out', es', ee, l', r'', -⟩ := k out hl
+      exact ⟨s'', out', ee, l', _, r''⟩
+    · obtain ⟨s'', es', eu, r'', -⟩ := ku f
+      exact ⟨s'', eu, _, r''⟩
   wake := by
     rintro s h ⟨l, rel⟩
     obtain ⟨w, e, -⟩ := hm.wake rel
@@ -291,17 +303,17 @@ section Chain
 -- used in each.
 set_option linter.unusedSimpArgs false
 
-variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' KL KU : Type}
+variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 
 /-- The translated `Chain` of a lower and an upper layer, as a layer: the
 upper layer's `Layer` is its own. -/
-abbrev chainT (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq KU) (lo : layer.Takes L Bl Ab Rf Ur Rq Rd KL) :
-    layer.Takes (layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq') Bl Ab' Rf Ur' Rq' Rd KU :=
-  layer.Chain.Insts.Fictionet_coreLayerTakes up up.LayerInst lo
+abbrev chainT (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL) :
+    layer.Takes (layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq') Bl Ab' Rf Ur' Rq' Rd N KU :=
+  layer.Chain.Insts.Fictionet_coreLayerTakes up.LayerInst lo up
 
 /-- A chain's API is its upper layer's: a call goes to the upper layer. -/
 def chainApi (api : Api U Q' A') :
-    Api (layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq') Q' A' where
+    Api (layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq') Q' A' where
   call s now q := do
     let (x, u) ← api.call s.upper now q
     ok (x, { s with upper := u })
@@ -310,37 +322,37 @@ def chainApi (api : Api U Q' A') :
 what was offered to the upper layer from below, taken or not, and what the
 lower layer took from above is what the upper layer handed down, refusals
 included. -/
-structure Linked (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A))
-    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A')) : Prop where
-  up : ups h₁ = (arrivals h₂).map Told.record
+structure Linked (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) : Prop where
+  up : ups h₁ = (came h₂).map Took.told
   down : aboves h₁ = (downs h₂).map Item.asked
 
 /-- A chain's state: each part keeps its own invariant, the two are linked,
 and what crossed the chain's sides is what crossed the lower layer's below
 and down sides and the upper layer's up and above sides. -/
-abbrev ChainInv (lo : layer.Takes L Bl Ab Rf Ur Rq Rd KL)
-    (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop)
-    (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A') → Prop)
-    (s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq')
-    (H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')) : Prop :=
+abbrev ChainInv (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
+    (s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq')
+    (H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)) : Prop :=
   ∃ h₁ h₂, I₁ s.lower h₁ ∧ I₂ s.upper h₂ ∧ Linked h₁ h₂ ∧
-    belows H = belows h₁ ∧ arrivals H = arrivals h₁ ∧ downs H = downs h₁ ∧
+    belows H = belows h₁ ∧ came H = came h₁ ∧ downs H = downs h₁ ∧
     outs H = ups h₂ ∧ aboves H = aboves h₂ ∧
     (losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
 
-variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq KU}
+variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
   {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat} {back : Rf → Bl → Prop}
   {backM : Ur → Ab → Prop} {backU : Ur' → Ab' → Prop}
-  {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
-  {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A') → Prop}
+  {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+  {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
 
 /-- A unit the upper layer of a chain holds is the chain's: `Chain`'s
 `held`, `held_refused` and `release` are the upper layer's. -/
-theorem chain_heldOn {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A)}
-    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A')} {now : U64}
+theorem chain_heldOn {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {now : U64}
     (i₁ : I₁ s.lower h₁) (lk : Linked h₁ h₂)
-    (eb : belows H = belows h₁) (ev : arrivals H = arrivals h₁) (ed : downs H = downs h₁)
+    (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
     (eu : outs H = ups h₂) (ea : aboves H = aboves h₂)
     (eh : losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
     (k₂ : HeldOn up backU I₂ s.upper h₂ now) :
@@ -369,19 +381,19 @@ theorem chain_heldOn {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU
 `held_through`: the chain's invariant holds after it, with the arrival taken
 and every record the upper layer handed up from that unit let go (`lost`). -/
 theorem chain_held (hu : Lawful up api₂ b₂ backM backU I₂)
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A)}
-    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A')} {s₁ : L} (now : U64) (b : Bl)
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {s₁ : L} (now : U64) (b : Bl)
     (i₂ : I₂ s.upper h₂) (lk : Linked h₁ h₂)
-    (eb : belows H = belows h₁) (ev : arrivals H = arrivals h₁) (ed : downs H = downs h₁)
+    (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
     (eu : outs H = ups h₂) (ea : aboves H = aboves h₂)
     (eh : losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
-    (ls₁ : List (Told Ab A)) (canHold : ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
+    (ls₁ : List (Told Ab A N)) (canHold : ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
     (k₁ : HeldOn lo backM I₁ s₁ (h₁ ++ .below b :: answer .Held ++ ls₁.map Ev.lost) now) :
     ∃ l' u', layer.held_through lo up s₁ s.upper now = ok (l', u') ∧
-      ∃ ls : List (Told Ab' A'), ChainInv lo I₁ I₂
+      ∃ ls : List (Told Ab' A' N), ChainInv lo I₁ I₂
         ({ s with lower := l', upper := u' } :
-          layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq')
+          layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq')
         (H ++ [.below b] ++ ls.map Ev.lost) := by
   obtain ⟨o, eo, ko⟩ := k₁.held
   cases o with
@@ -425,10 +437,10 @@ theorem chain_held (hu : Lawful up api₂ b₂ backM backU I₂)
 
 theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers lo backM I₁)
     (hu : Lawful up api₂ b₂ backM backU I₂)
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (now : U64) (b : Bl) (inv : ChainInv lo I₁ I₂ s H) :
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (b : Bl) (inv : ChainInv lo I₁ I₂ s H) :
     ∃ a s', (chainT up lo).arrive s now b = ok (a, s') ∧ Hands back b a ∧
-      ((∃ ls : List (Told Ab' A'), ChainInv lo I₁ I₂ s' (H ++ .below b :: answer a ++ ls.map Ev.lost) ∧
+      ((∃ ls : List (Told Ab' A' N), ChainInv lo I₁ I₂ s' (H ++ .below b :: answer a ++ ls.map Ev.lost) ∧
           (a = .Held → HeldOn (chainT up lo) backU (ChainInv lo I₁ I₂) s'
             (H ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ ChainInv lo I₁ I₂ s' (H ++ [.offered b]))) := by
@@ -493,8 +505,8 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers 
     all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
 
 theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂)
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (now : U64) (q : Q') (inv : ChainInv lo I₁ I₂ s H) :
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (q : Q') (inv : ChainInv lo I₁ I₂ s H) :
     ∃ x s', (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂).call s now q = ok (x, s') ∧
       ChainInv lo I₁ I₂ s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
@@ -503,90 +515,112 @@ theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂)
   · simp [chainApi, e₂]
   all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, eh]
 
+/-- What a chain's `header` answers keeps the chain's invariant, as the
+form asks of one layer's: `Now`, with `wrap` and with the SEND's error
+passed on; `Never`, with the SEND's error handed up. -/
+abbrev ChainHeader (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (b₁ b₂ : Nat)
+    (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
+    (s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq')
+    (H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)) (rq : Rq') (o : layer.Sending Rd N) : Prop :=
+  (∀ hd, o = .Now hd → hd.len.val ≤ b₁ + b₂ ∧ hd.least.val ≤ b₁ + b₂ ∧
+    (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+      ∃ s' out', (chainT up lo).LayerInst.wrap s now rq out = ok (s', out') ∧
+        out'.length = out.length ∧
+        out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+        ChainInv lo I₁ I₂ s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
+          .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
+    ∀ f : N, ChainInv lo I₁ I₂ s (H ++ [.above (.request rq), .down (.request hd.requested),
+      .unsent f, .up (.never f)])) ∧
+  ∀ f, o = .Never f → ChainInv lo I₁ I₂ s (H ++ [.above (.request rq), .up (.never f)])
+
 theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up api₂ b₂ backM backU I₂)
     (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
-    (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (rq : Rq') (inv : ChainInv lo I₁ I₂ s H) :
-    ∃ o, (chainT up lo).LayerInst.header s rq = ok o ∧
-      ∀ hd, o = some hd → hd.len.val ≤ b₁ + b₂ ∧ hd.least.val ≤ b₁ + b₂ ∧
-        ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
-          ∃ s' out', (chainT up lo).LayerInst.wrap s now rq out = ok (s', out') ∧
-            out'.length = out.length ∧
-            out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-            ChainInv lo I₁ I₂ s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
-              .down (.unit hd.requested (pad hd.least.val out'.val))]) := by
+    (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (rq : Rq') (inv : ChainInv lo I₁ I₂ s H) :
+    ∃ o, (chainT up lo).LayerInst.header s rq = ok o ∧ ChainHeader lo up b₁ b₂ I₁ I₂ s H rq o := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
-  obtain ⟨o₂, eh₂, k₂⟩ := hu.header rq i₂
+  obtain ⟨o₂, eh₂, k₂, n₂⟩ := hu.header rq i₂
   cases o₂ with
-  | none =>
-    refine ⟨none, ?_, fun hd h => by cases h⟩
+  | Later =>
+    refine ⟨.Later, ?_, And.intro (fun hd h => by cases h) (fun f h => by cases h)⟩
     simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂]
-  | some inner =>
-    obtain ⟨bi, -, k₂⟩ := k₂ inner rfl
+  | Never f =>
+    refine ⟨.Never f, ?_, And.intro (fun hd h => by cases h) ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂]
+    rintro f' ⟨⟩
+    refine ⟨h₁, _, i₁, n₂ f rfl, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+  | Now inner =>
+    obtain ⟨bi, -, k₂, u₂⟩ := k₂ inner rfl
     have pi : inner.least.val ≤ inner.len.val := hpu _ _ _ ⟨h₂, i₂⟩ eh₂
-    obtain ⟨o₁, eh₁, k₁⟩ := hl.header inner.requested i₁
+    obtain ⟨o₁, eh₁, k₁, n₁⟩ := hl.header inner.requested i₁
     cases o₁ with
-    | none =>
-      refine ⟨none, ?_, fun hd h => by cases h⟩
+    | Later =>
+      refine ⟨.Later, ?_, And.intro (fun hd h => by cases h) (fun f h => by cases h)⟩
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂, eh₁]
-    | some outer =>
-      obtain ⟨bo, bol, k₁⟩ := k₁ outer rfl
+    | Never f =>
+      refine ⟨.Never f, ?_, And.intro (fun hd h => by cases h) ?_⟩
+      · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂, eh₁]
+      rintro f' ⟨⟩
+      refine ⟨_, _, n₁ f rfl, u₂ f, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    | Now outer =>
+      obtain ⟨bo, bol, k₁, u₁⟩ := k₁ outer rfl
       obtain ⟨il, eil, hil⟩ := usize_add (x := outer.len) (y := inner.least) (by omega)
       obtain ⟨len, el, hlen⟩ := usize_add (x := outer.len) (y := inner.len) (by omega)
       -- The chain's header, either way the least length goes.
       have main : ∀ hdC : layer.Header Rd,
-          (chainT up lo).LayerInst.header s rq = ok (some hdC) → hdC.len = len →
+          (chainT up lo).LayerInst.header s rq = ok (.Now hdC) → hdC.len = len →
           hdC.requested = outer.requested →
           (hdC.least = outer.least ∨
             (outer.least.val ≤ hdC.least.val ∧ hdC.least.val ≤ outer.len.val + inner.len.val)) →
           ∃ o, (chainT up lo).LayerInst.header s rq = ok o ∧
-            ∀ hd, o = some hd → hd.len.val ≤ b₁ + b₂ ∧ hd.least.val ≤ b₁ + b₂ ∧
-              ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
-                ∃ s' out', (chainT up lo).LayerInst.wrap s now rq out = ok (s', out') ∧
-                  out'.length = out.length ∧
-                  out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-                  ChainInv lo I₁ I₂ s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
-                    .down (.unit hd.requested (pad hd.least.val out'.val))]) := by
+            ChainHeader lo up b₁ b₂ I₁ I₂ s H rq o := by
         intro hdC ehC hlC hrC hleC
-        refine ⟨some hdC, ehC, ?_⟩
+        refine ⟨.Now hdC, ehC, ?_, fun f h => by cases h⟩
         rintro hd ⟨⟩
         have hlb : hdC.least.val ≤ b₁ + b₂ := by
           rcases hleC with e | ⟨-, e⟩
           · rw [e]; omega
           · omega
-        refine ⟨by rw [hlC]; omega, hlb, fun now out hout => ?_⟩
-        rw [hlC] at hout ⊢
-        simp only [Slice.length] at hout
-        have hol : outer.len.val ≤ out.length := by simp only [Slice.length]; omega
-        obtain ⟨back', eix, hback⟩ := index_from out outer.len hol
-        obtain ⟨s₂, s1, ew₂, l2, d2, j₂⟩ := k₂ now (out.drop outer.len)
-          (by simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop]; omega)
-        have hl1 : (back' s1).length = out.length := by
-          simp only [Slice.length, hback, List.length_setSlice!]
-        obtain ⟨s₁, out2, ew₁, l1, d1, j₁⟩ := k₁ now (back' s1) (by rw [hl1]; exact hol)
-        have hs1 : s1.val.length = out.val.length - outer.len.val := by
-          have := l2; simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop] at this
-          exact this
-        have hd1 : (back' s1).val.drop outer.len.val = s1.val := by
-          rw [hback]; exact setSlice_drop _ _ _ hs1 hol
-        have hunit : out.val.drop (outer.len.val + inner.len.val) = s1.val.drop inner.len.val := by
-          rw [d2]; simp [List.drop_drop]
-        have hp1 : pad inner.least.val s1.val = s1.val := pad_of_le (by omega)
-        have hl2 : out2.val.length = out.val.length := by
-          have := l1; rw [hl1] at this; simpa [Slice.length] using this
-        have hp2 : pad hdC.least.val out2.val = pad outer.least.val out2.val := by
-          rcases hleC with e | ⟨e₁, e₂⟩
-          · rw [e]
-          · exact pad_eq_of (Or.inr ⟨e₁, by omega⟩)
-        refine ⟨{ s with lower := s₁, upper := s₂ }, out2, ?_, ?_, ?_, _, _, j₁, j₂, ⟨?_, ?_⟩,
-          ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wrap, layer.wrap_through, eh₂, eh₁, eix,
-            ew₂, ew₁]
-        · rw [l1, hl1]
-        · simp only [hlen]
-          rw [← List.drop_drop, d1, hd1, ← hunit]
-        all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit, hp1,
-          hp2, hrC]
+        refine ⟨by rw [hlC]; omega, hlb, fun now out hout => ?_, fun f => ?_⟩
+        · rw [hlC] at hout ⊢
+          simp only [Slice.length] at hout
+          have hol : outer.len.val ≤ out.length := by simp only [Slice.length]; omega
+          obtain ⟨back', eix, hback⟩ := index_from out outer.len hol
+          obtain ⟨s₂, s1, ew₂, l2, d2, j₂⟩ := k₂ now (out.drop outer.len)
+            (by simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop]; omega)
+          have hl1 : (back' s1).length = out.length := by
+            simp only [Slice.length, hback, List.length_setSlice!]
+          obtain ⟨s₁, out2, ew₁, l1, d1, j₁⟩ := k₁ now (back' s1) (by rw [hl1]; exact hol)
+          have hs1 : s1.val.length = out.val.length - outer.len.val := by
+            have := l2; simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop] at this
+            exact this
+          have hd1 : (back' s1).val.drop outer.len.val = s1.val := by
+            rw [hback]; exact setSlice_drop _ _ _ hs1 hol
+          have hunit : out.val.drop (outer.len.val + inner.len.val) =
+              s1.val.drop inner.len.val := by
+            rw [d2]; simp [List.drop_drop]
+          have hp1 : pad inner.least.val s1.val = s1.val := pad_of_le (by omega)
+          have hl2 : out2.val.length = out.val.length := by
+            have := l1; rw [hl1] at this; simpa [Slice.length] using this
+          have hp2 : pad hdC.least.val out2.val = pad outer.least.val out2.val := by
+            rcases hleC with e | ⟨e₁, e₂⟩
+            · rw [e]
+            · exact pad_eq_of (Or.inr ⟨e₁, by omega⟩)
+          refine ⟨{ s with lower := s₁, upper := s₂ }, out2, ?_, ?_, ?_, _, _, j₁, j₂, ⟨?_, ?_⟩,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wrap, layer.wrap_through, eh₂, eh₁,
+              eix, ew₂, ew₁]
+          · rw [l1, hl1]
+          · simp only [hlen]
+            rw [← List.drop_drop, d1, hd1, ← hunit]
+          all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit,
+            hp1, hp2, hrC]
+        · refine ⟨_, _, u₁ f, u₂ f, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hrC]
       by_cases c : outer.least.val < il.val
       · refine main { outer with len := len, least := il } ?_ rfl rfl
           (Or.inr ⟨by simp only; omega, by simp only; omega⟩)
@@ -597,26 +631,29 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful u
           eil, el, c]
 
 theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up api₂ b₂ backM backU I₂)
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (now : U64) (rq : Rq') (inv : ChainInv lo I₁ I₂ s H) :
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (rq : Rq') (inv : ChainInv lo I₁ I₂ s H) :
     ∃ s', (chainT up lo).LayerInst.want s now rq = ok s' ∧ ChainInv lo I₁ I₂ s' H := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
   obtain ⟨o₂, eh₂, -⟩ := hu.header rq i₂
   cases o₂ with
-  | none =>
+  | Later =>
     obtain ⟨s₂, ew, j₂⟩ := hu.want now rq i₂
     exact ⟨{ s with upper := s₂ }, by
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂, ew], h₁, h₂, i₁, j₂, lk, eb, ev,
       ed, eu, ea, eh⟩
-  | some inner =>
+  | Never f =>
+    exact ⟨s, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂], h₁, h₂, i₁, i₂, lk,
+      eb, ev, ed, eu, ea, eh⟩
+  | Now inner =>
     obtain ⟨s₁, ew, j₁⟩ := hl.want now inner.requested i₁
     exact ⟨{ s with lower := s₁ }, by
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂, ew], h₁, h₂, j₁, i₂, lk, eb, ev,
       ed, eu, ea, eh⟩
 
 theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up api₂ b₂ backM backU I₂)
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (inv : ChainInv lo I₁ I₂ s H) :
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (inv : ChainInv lo I₁ I₂ s H) :
     ∃ w, (chainT up lo).LayerInst.wake s = ok w := by
   obtain ⟨h₁, h₂, i₁, i₂, -⟩ := inv
   obtain ⟨w₁, e₁⟩ := hl.wake i₁
@@ -625,30 +662,62 @@ theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up 
   · exact ⟨w₁, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
   · exact ⟨w₂, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
 
+/-- The lower layer's own output, as the chain's: `emit` writes it, and
+`unsent` drops it, each as the lower layer's do. -/
+theorem chain_lower_out
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {t₁ : L} {u : U} {now : U64}
+    {hd : layer.Header Rd} (i₂ : I₂ u h₂) (lk : Linked h₁ h₂)
+    (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
+    (eu : outs H = ups h₂) (ea : aboves H = aboves h₂)
+    (eh : losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
+    (ke : ∀ out : Slice U8, out.length = hd.len.val →
+      ∃ s'' out', lo.LayerInst.emit t₁ now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+        I₁ s'' (h₁ ++ [.down (.unit hd.requested out'.val)]))
+    (ku : ∀ f : N, ∃ s'', lo.LayerInst.unsent t₁ now f = ok s'' ∧
+      I₁ s'' (h₁ ++ [.down (.request hd.requested), .unsent f])) :
+    (∀ out : Slice U8, out.length = hd.len.val →
+      ∃ s'' out', (chainT up lo).LayerInst.emit { s with lower := t₁, upper := u, pending := .Lower }
+          now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+        ChainInv lo I₁ I₂ s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+    ∀ f : N, ∃ s'', (chainT up lo).LayerInst.unsent
+        { s with lower := t₁, upper := u, pending := .Lower } now f = ok s'' ∧
+      ChainInv lo I₁ I₂ s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
+  refine ⟨fun out hl' => ?_, fun f => ?_⟩
+  · obtain ⟨t₁', out', ee, l', j₁'⟩ := ke out hl'
+    refine ⟨{ s with lower := t₁', upper := u, pending := .Nothing }, out', ?_, l', _, h₂, j₁', i₂,
+      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ee]
+    all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+  · obtain ⟨t₁', eu', j₁'⟩ := ku f
+    refine ⟨{ s with lower := t₁', upper := u, pending := .Nothing }, ?_, _, h₂, j₁', i₂,
+      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.unsent, layer.unsent_through, eu']
+    all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+
 theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up api₂ b₂ backM backU I₂)
-    (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A')} (now : U64) (inv : ChainInv lo I₁ I₂ s H) :
+    (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (inv : ChainInv lo I₁ I₂ s H) :
     ∃ o s', (chainT up lo).LayerInst.prepare s now = ok (o, s') ∧
       ChainInv lo I₁ I₂ s' H ∧
-      ∀ hd, o = some hd → hd.len.val ≤ b₁ + b₂ ∧ ∀ out : Slice U8, out.length = hd.len.val →
-        ∃ s'' out', (chainT up lo).LayerInst.emit s' now out = ok (s'', out') ∧
-          out'.length = hd.len.val ∧
-          ChainInv lo I₁ I₂ s'' (H ++ [.down (.unit hd.requested out'.val)]) := by
+      ∀ hd, o = some hd → hd.len.val ≤ b₁ + b₂ ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ s'' out', (chainT up lo).LayerInst.emit s' now out = ok (s'', out') ∧
+            out'.length = hd.len.val ∧
+            ChainInv lo I₁ I₂ s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+        ∀ f : N, ∃ s'', (chainT up lo).LayerInst.unsent s' now f = ok s'' ∧
+          ChainInv lo I₁ I₂ s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
   obtain ⟨o₁, s₁, ep₁, j₁, k₁⟩ := hl.prepare now i₁
   cases o₁ with
   | some hd₁ =>
-    refine ⟨some hd₁, { s with lower := s₁, pending := .Lower }, ?_,
+    obtain ⟨bd, ke, ku⟩ := k₁ hd₁ rfl
+    refine ⟨some hd₁, { s with lower := s₁, upper := s.upper, pending := .Lower }, ?_,
       ⟨h₁, h₂, j₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩, ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁]
     · rintro hd ⟨⟩
-      obtain ⟨bd, k₁⟩ := k₁ hd₁ rfl
-      refine ⟨by omega, fun out hl' => ?_⟩
-      obtain ⟨s₁', out', ee, l', j₁'⟩ := k₁ out hl'
-      refine ⟨{ s with lower := s₁', pending := .Nothing }, out', ?_, l', _, h₂, j₁', i₂,
-        ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ee]
-      all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, eh]
+      exact ⟨by omega, chain_lower_out (s := s) i₂ lk eb ev ed eu ea eh ke ku⟩
   | none =>
     obtain ⟨o₂, s₂, ep₂, j₂, k₂⟩ := hu.prepare now i₂
     cases o₂ with
@@ -657,33 +726,60 @@ theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful 
         ⟨h₁, h₂, j₁, j₂, lk, eb, ev, ed, eu, ea, eh⟩, fun hd h => by cases h⟩
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁, ep₂]
     | some unit =>
-      obtain ⟨bu, k₂⟩ := k₂ unit rfl
-      obtain ⟨o₃, ehd, kh⟩ := hl.header unit.requested j₁
-      cases o₃ with
-      | none =>
-        obtain ⟨s₃, ew, j₃⟩ := hl.want now unit.requested j₁
+      obtain ⟨bu, k₂, ku₂⟩ := k₂ unit rfl
+      obtain ⟨o₃, ehd, kh, kn⟩ := hl.header unit.requested j₁
+      -- After the lower layer was told (`want`) or the upper layer's unit dropped
+      -- (`unsent`): the lower layer's own output, if it has one.
+      have after : ∀ (t₃ : L) (u : U) (h₁' : List (Ev Bl Ab Rq Ur Rd Rf Q A N))
+          (h₂' : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)), I₁ t₃ h₁' → I₂ u h₂' →
+          Linked h₁' h₂' → belows H = belows h₁' → came H = came h₁' →
+          downs H = downs h₁' → outs H = ups h₂' → aboves H = aboves h₂' →
+          ∃ o s', layer.prepare_lower lo.LayerInst t₃ s.pending now = ok (o, s'.lower, s'.pending) ∧
+            s'.upper = u ∧ ChainInv lo I₁ I₂ s' H ∧
+            ∀ hd, o = some hd → hd.len.val ≤ b₁ + b₂ ∧
+              (∀ out : Slice U8, out.length = hd.len.val →
+                ∃ s'' out', (chainT up lo).LayerInst.emit s' now out = ok (s'', out') ∧
+                  out'.length = hd.len.val ∧
+                  ChainInv lo I₁ I₂ s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+              ∀ f : N, ∃ s'', (chainT up lo).LayerInst.unsent s' now f = ok s'' ∧
+                ChainInv lo I₁ I₂ s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
+        intro t₃ u h₁' h₂' j₃ i₂' lk' eb' ev' ed' eu' ea'
         obtain ⟨o₄, s₄, ep₄, j₄, k₄⟩ := hl.prepare now j₃
         cases o₄ with
         | none =>
-          refine ⟨none, { s with lower := s₄, upper := s₂, pending := .Nothing }, ?_,
-            ⟨h₁, h₂, j₄, j₂, lk, eb, ev, ed, eu, ea, eh⟩, fun hd h => by cases h⟩
-          simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through,
-            layer.prepare_lower, ep₁, ep₂, ehd, ew, ep₄]
+          exact ⟨none, { s with lower := s₄, upper := u, pending := .Nothing }, by
+            simp [layer.prepare_lower, ep₄], rfl, ⟨h₁', h₂', j₄, i₂', lk', eb', ev', ed', eu', ea',
+            eh⟩, fun hd h => by cases h⟩
         | some hd₄ =>
-          refine ⟨some hd₄, { s with lower := s₄, upper := s₂, pending := .Lower }, ?_,
-            ⟨h₁, h₂, j₄, j₂, lk, eb, ev, ed, eu, ea, eh⟩, ?_⟩
-          · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through,
-              layer.prepare_lower, ep₁, ep₂, ehd, ew, ep₄]
-          · rintro hd ⟨⟩
-            obtain ⟨bd, k₄⟩ := k₄ hd₄ rfl
-            refine ⟨by omega, fun out hl' => ?_⟩
-            obtain ⟨s₄', out', ee, l', j₄'⟩ := k₄ out hl'
-            refine ⟨{ s with lower := s₄', upper := s₂, pending := .Nothing }, out', ?_, l', _,
-              h₂, j₄', j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ee]
-            all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, eh]
-      | some outer =>
-        obtain ⟨bo, bol, kw⟩ := kh outer rfl
+          obtain ⟨bd, ke, ku⟩ := k₄ hd₄ rfl
+          refine ⟨some hd₄, { s with lower := s₄, upper := u, pending := .Lower }, by
+            simp [layer.prepare_lower, ep₄], rfl, ⟨h₁', h₂', j₄, i₂', lk', eb', ev', ed', eu', ea',
+            eh⟩, ?_⟩
+          rintro hd ⟨⟩
+          exact ⟨by omega, chain_lower_out (s := s) i₂' lk' eb' ev' ed' eu' ea' eh ke ku⟩
+      cases o₃ with
+      | Later =>
+        obtain ⟨s₃, ew, j₃⟩ := hl.want now unit.requested j₁
+        obtain ⟨o, s', ep, eup, inv', k⟩ := after s₃ s₂ h₁ h₂ j₃ j₂ lk eb ev ed eu ea
+        refine ⟨o, s', ?_, inv', k⟩
+        rcases s' with ⟨l', u', p'⟩
+        simp only at eup ep
+        subst eup
+        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁, ep₂,
+          ehd, ew, ep]
+      | Never f =>
+        obtain ⟨s₂', eus, j₂'⟩ := ku₂ f
+        obtain ⟨o, s', ep, eup, inv', k⟩ := after s₁ s₂' _ _ (kn f rfl) j₂'
+          ⟨by simp [lk.up], by simp [Item.asked, lk.down]⟩ (by simp [eb]) (by simp [ev])
+          (by simp [ed]) (by simp [eu]) (by simp [ea])
+        refine ⟨o, s', ?_, inv', k⟩
+        rcases s' with ⟨l', u', p'⟩
+        simp only at eup ep
+        subst eup
+        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁, ep₂,
+          ehd, eus, ep]
+      | Now outer =>
+        obtain ⟨bo, bol, kw, uw⟩ := kh outer rfl
         obtain ⟨en, een, hen⟩ := usize_add (x := outer.len) (y := unit.len) (by omega)
         -- The chain's output, of the length its `prepare` answers either way.
         have emitOk : ∀ L' : Usize, L'.val = max en.val outer.least.val →
@@ -753,6 +849,18 @@ theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful 
                 ei2, ew₁, Slice.len_val, Slice.length, hl2, hL]
             · simp only [Slice.length]; omega
             all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hdrop, hfin]
+        -- The chain's output dropped: the upper layer drops its unit, the lower
+        -- layer passes the error up as its SEND's.
+        have unsentOk : ∀ f : N, ∃ s'', (chainT up lo).LayerInst.unsent
+              { s with lower := s₁, upper := s₂, pending := .Upper outer.len unit.requested en }
+              now f = ok s'' ∧
+            ChainInv lo I₁ I₂ s'' (H ++ [.down (.request outer.requested), .unsent f]) := by
+          intro f
+          obtain ⟨s₂', eus, j₂'⟩ := ku₂ f
+          refine ⟨{ s with lower := s₁, upper := s₂', pending := .Nothing }, ?_, _, _, uw f, j₂',
+            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.unsent, layer.unsent_through, eus]
+          all_goals simp [Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
         by_cases c : en.val < outer.least.val
         · refine ⟨some { outer with len := outer.least, least := 0#usize },
             { s with lower := s₁, upper := s₂, pending := .Upper outer.len unit.requested en }, ?_,
@@ -760,14 +868,14 @@ theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful 
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁,
               ep₂, ehd, een, c]
           rintro hd ⟨⟩
-          exact ⟨by simp only; omega, emitOk _ (by simp only; omega)⟩
+          exact ⟨by simp only; omega, emitOk _ (by simp only; omega), unsentOk⟩
         · refine ⟨some { outer with len := en, least := 0#usize },
             { s with lower := s₁, upper := s₂, pending := .Upper outer.len unit.requested en }, ?_,
             ⟨h₁, h₂, j₁, j₂, lk, eb, ev, ed, eu, ea, eh⟩, ?_⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁,
               ep₂, ehd, een, c]
           rintro hd ⟨⟩
-          exact ⟨by simp only; omega, emitOk _ (by simp only; omega)⟩
+          exact ⟨by simp only; omega, emitOk _ (by simp only; omega), unsentOk⟩
 
 /-- A chain is lawful, its parts linked, when its lower layer is lawful and
 takes refusals of what it hands up, its upper layer is lawful and refuses
@@ -842,19 +950,24 @@ theorem chain_padsNothing (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Law
     (hpu : PadsNothing up (fun t => ∃ h, I₂ t h)) :
     PadsNothing (chainT up lo) (fun t => ∃ H, ChainInv lo I₁ I₂ t H) := by
   rintro s rq hd ⟨H, h₁, h₂, i₁, i₂, -⟩ e
-  obtain ⟨o₂, eh₂, k₂⟩ := hu.header rq i₂
+  obtain ⟨o₂, eh₂, k₂, -⟩ := hu.header rq i₂
   cases o₂ with
-  | none =>
+  | Later =>
     simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂] at e
-  | some inner =>
+  | Never f =>
+    simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂] at e
+  | Now inner =>
     have pi := hpu _ _ _ ⟨h₂, i₂⟩ eh₂
     obtain ⟨bi, -, -⟩ := k₂ inner rfl
-    obtain ⟨o₁, eh₁, k₁⟩ := hl.header inner.requested i₁
+    obtain ⟨o₁, eh₁, k₁, -⟩ := hl.header inner.requested i₁
     cases o₁ with
-    | none =>
+    | Later =>
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂,
         eh₁] at e
-    | some outer =>
+    | Never f =>
+      simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂,
+        eh₁] at e
+    | Now outer =>
       have po := hpl _ _ _ ⟨h₁, i₁⟩ eh₁
       obtain ⟨bo, -, -⟩ := k₁ outer rfl
       obtain ⟨il, eil, hil⟩ := usize_add (x := outer.len) (y := inner.least) (by omega)
@@ -875,12 +988,13 @@ end Chain
 
 section Lift
 
-variable {Bl Ab Ab' Rq Rq' Ur Ur' Rd Rf Rf' Q Q' A A' : Type}
+variable {Bl Ab Ab' Rq Rq' Ur Ur' Rd Rf Rf' Q Q' A A' N : Type}
 
 /-- What a layer tells up, as the pair's: tagged with the layer. -/
-def Told.lift (fa : Ab → Ab') (fx : A → A') : Told Ab A → Told Ab' A'
+def Told.lift (fa : Ab → Ab') (fx : A → A') : Told Ab A N → Told Ab' A' N
   | .record a => .record (fa a)
   | .answer x => .answer (fx x)
+  | .never f => .never f
 
 /-- What a layer is asked from above, as the pair is: tagged with the
 layer. -/
@@ -889,26 +1003,29 @@ def Asked.lift {R R' F F' : Type} (fr : R → R') (fu : F → F') (fq : Q → Q'
   | .unit r o => .unit (fr r) o
   | .refusal w => .refusal (fu w)
   | .call q => .call (fq q)
+  | .request r => .request (fr r)
 
 /-- A refusal down of one layer of a pair, as the pair's. -/
 def Item.lift {R F F' : Type} (ff : F → F') : Item R F → Item R F'
   | .unit r o => .unit r o
   | .refusal f => .refusal (ff f)
+  | .request r => .request r
 
 /-- What crossed one layer of a pair, as what crossed the pair: what it
 hands up, what it is asked and its API calls are tagged with the layer, a
 refusal down is the layer's. -/
 def Ev.lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf') (fq : Q → Q')
-    (fx : A → A') : Ev Bl Ab Rq Ur Rd Rf Q A → Ev Bl Ab' Rq' Ur' Rd Rf' Q' A'
+    (fx : A → A') : Ev Bl Ab Rq Ur Rd Rf Q A N → Ev Bl Ab' Rq' Ur' Rd Rf' Q' A' N
   | .below b => .below b
   | .offered b => .offered b
+  | .unsent f => .unsent f
   | .up t => .up (t.lift fa fx)
   | .above w => .above (w.lift fr fu fq)
   | .down d => .down (d.lift ff)
   | .lost t => .lost (t.lift fa fx)
 
 @[simp] theorem arrivals_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
-    (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+    (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     arrivals (es.map (Ev.lift fa fr fu ff fq fx)) = arrivals es := by
   induction es with
   | nil => rfl
@@ -918,21 +1035,21 @@ end Lift
 
 section Pair
 
-variable {A B Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ KA KB : Type}
+variable {A B Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ N KA KB : Type}
 
 /-- The translated `Pair` of two layers side by side over `num`, as a
 layer: the second layer's `Layer` is its own. -/
-abbrev pairT (num : layer.Routed Bl) (lb : layer.Takes B Bl Ab₂ Rf Ur₂ Rq₂ Rd KB)
-    (la : layer.Takes A Bl Ab₁ Rf Ur₁ Rq₁ Rd KA) :
-    layer.Takes (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂) Bl
+abbrev pairT (num : layer.Routed Bl) (lb : layer.Takes B Bl Ab₂ Rf Ur₂ Rq₂ Rd N KB)
+    (la : layer.Takes A Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA) :
+    layer.Takes (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂) Bl
       (layer.Either Ab₁ Ab₂) (layer.PairRefusal Bl Rf) (layer.Either Ur₁ Ur₂)
-      (layer.Either Rq₁ Rq₂) Rd (layer.Either KA KB) :=
-  layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither
-    num lb lb.LayerInst la
+      (layer.Either Rq₁ Rq₂) Rd N (layer.Either KA KB) :=
+  layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither
+    lb lb.LayerInst la num
 
 /-- A pair's API: a call of either layer, answered by it. -/
 def pairApi (a₁ : Api A Q₁ X₁) (a₂ : Api B Q₂ X₂) :
-    Api (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂) (layer.Either Q₁ Q₂)
+    Api (layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂) (layer.Either Q₁ Q₂)
       (layer.Either X₁ X₂) where
   call s now
     | .First q => do
@@ -963,14 +1080,14 @@ layer when its number (`num`) is `n₁`, else to the second when it is `n₂`,
 else it was refused with `Neither`, which holds it. -/
 inductive Merge (num : layer.Routed Bl) (n₁ n₂ : U8) :
     List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂)) →
-    List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁) → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂) → Prop
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N) →
+    List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop
   | nil : Merge num n₁ n₂ [] [] []
-  | first {H h₁ h₂} (es : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁)) : Merge num n₁ n₂ H h₁ h₂ →
+  | first {H h₁ h₂} (es : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)) : Merge num n₁ n₂ H h₁ h₂ →
       (∀ b ∈ arrivals es, num.protocol b = ok n₁) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .First .First .First .Refused .First .First))
         (h₁ ++ es) h₂
-  | second {H h₁ h₂} (es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂)) : Merge num n₁ n₂ H h₁ h₂ →
+  | second {H h₁ h₂} (es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)) : Merge num n₁ n₂ H h₁ h₂ →
       (∀ b ∈ arrivals es, num.protocol b = ok n₂ ∧ n₂ ≠ n₁) →
       Merge num n₁ n₂ (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂) (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf) (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂) .Second .Second .Second .Refused .Second .Second))
         h₁ (h₂ ++ es)
@@ -980,11 +1097,11 @@ inductive Merge (num : layer.Routed Bl) (n₁ n₂ : U8) :
 
 /-- A pair's state: each layer keeps its own invariant, and what crossed the
 pair is a merge of what crossed each, by the pair's numbers. -/
-abbrev PairInv (num : layer.Routed Bl) (I₁ : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁) → Prop)
-    (I₂ : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂) → Prop)
-    (s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂)
+abbrev PairInv (num : layer.Routed Bl) (I₁ : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → Prop)
+    (I₂ : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop)
+    (s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
     (H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))) : Prop :=
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)) : Prop :=
   ∃ h₁ h₂, I₁ s.first h₁ ∧ I₂ s.second h₂ ∧ Merge num s.first_number s.second_number H h₁ h₂
 
 open Classical in
@@ -992,7 +1109,7 @@ open Classical in
 the pair whose number is the first's, in order. -/
 theorem Merge.arrivals_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
-      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) num n₁ n₂ H h₁ h₂) :
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
     arrivals h₁ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₁)) := by
   induction m with
   | nil => rfl
@@ -1015,7 +1132,7 @@ open Classical in
 of the pair whose number is the second's and not the first's, in order. -/
 theorem Merge.arrivals_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
-      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) num n₁ n₂ H h₁ h₂) :
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
     arrivals h₂ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₂ ∧ n₂ ≠ n₁)) := by
   induction m with
   | nil => rfl
@@ -1033,15 +1150,15 @@ theorem Merge.arrivals_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h
     rw [arrivals_append, List.filter_append, ← ih]
     simp [hn, n2]
 
-variable {la : layer.Takes A Bl Ab₁ Rf Ur₁ Rq₁ Rd KA} {lb : layer.Takes B Bl Ab₂ Rf Ur₂ Rq₂ Rd KB}
+variable {la : layer.Takes A Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA} {lb : layer.Takes B Bl Ab₂ Rf Ur₂ Rq₂ Rd N KB}
   {a₁ : Api A Q₁ X₁} {a₂ : Api B Q₂ X₂} {num : layer.Routed Bl} {bA bB : Nat}
   {back : Rf → Bl → Prop} {u₁ : Ur₁ → Ab₁ → Prop} {u₂ : Ur₂ → Ab₂ → Prop}
-  {IA : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁) → Prop}
-  {IB : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂) → Prop}
+  {IA : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → Prop}
+  {IB : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop}
 
 theorem arrival_of {Ab Rq Ur Q X : Type} {b b' : Bl} {a : layer.Arrival Ab Rf}
-    {ls : List (Told Ab X)}
-    (h : b' ∈ arrivals ((Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q X) :: answer a ++ ls.map Ev.lost)) :
+    {ls : List (Told Ab X N)}
+    (h : b' ∈ arrivals ((Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q X N) :: answer a ++ ls.map Ev.lost)) :
     b' = b := by
   have : arrivals (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur) (Rd := Rd) (Rf := Rf)
       (Q := Q))) = [] := by
@@ -1051,10 +1168,10 @@ theorem arrival_of {Ab Rq Ur Q X : Type} {b b' : Bl} {a : layer.Arrival Ab Rf}
 /-- A unit the first layer of a pair holds is the pair's: `Pair`'s `held`,
 `held_refused` and `release` go to the layer that holds it. -/
 theorem pair_heldOn_first
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
-    {h₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁)} {h₂ : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂)}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
+    {h₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)} {h₂ : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)}
     {now : U64}
     (ht : s.holder = .First) (i₂ : IB s.second h₂)
     (mg : Merge num s.first_number s.second_number H h₁ h₂) (k₁ : HeldOn la u₁ IA s.first h₁ now) :
@@ -1064,7 +1181,7 @@ theorem pair_heldOn_first
     exact ⟨{ s with first := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], _, h₂, j, i₂, mg⟩
   held := by
     obtain ⟨o, eo, ko⟩ := k₁.held
-    refine ⟨o.map .First, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.held, ht, eo], fun x hx => ?_⟩
+    refine ⟨o.map .First, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
     cases o with
     | none => cases hx
     | some x₁ =>
@@ -1078,17 +1195,17 @@ theorem pair_heldOn_first
         | Second w => exact absurd hw (by simp [pairBackUp])
         | First w =>
           obtain ⟨k, ek, t', er', j'⟩ := kr w hw
-          refine ⟨.First k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.held_refused, ek], { s with first := t' },
+          refine ⟨.First k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held_refused, ek], { s with first := t' },
             by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er'], _, h₂, j', i₂, ?_⟩
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.first [.up (.record x₁), .above (.refusal w)] mg (by simp)
 
 /-- The same for the second layer. -/
 theorem pair_heldOn_second
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
-    {h₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁)} {h₂ : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂)}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
+    {h₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)} {h₂ : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)}
     {now : U64}
     (ht : s.holder = .Second) (i₁ : IA s.first h₁)
     (mg : Merge num s.first_number s.second_number H h₁ h₂) (k₂ : HeldOn lb u₂ IB s.second h₂ now) :
@@ -1098,7 +1215,7 @@ theorem pair_heldOn_second
     exact ⟨{ s with second := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], h₁, _, i₁, j, mg⟩
   held := by
     obtain ⟨o, eo, ko⟩ := k₂.held
-    refine ⟨o.map .Second, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.held, ht, eo], fun x hx => ?_⟩
+    refine ⟨o.map .Second, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
     cases o with
     | none => cases hx
     | some x₂ =>
@@ -1112,19 +1229,19 @@ theorem pair_heldOn_second
         | First w => exact absurd hw (by simp [pairBackUp])
         | Second w =>
           obtain ⟨k, ek, t', er', j'⟩ := kr w hw
-          refine ⟨.Second k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.held_refused, ek], { s with second := t' },
+          refine ⟨.Second k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held_refused, ek], { s with second := t' },
             by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er'], h₁, _, i₁, j', ?_⟩
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.second [.up (.record x₂), .above (.refusal w)] mg (by simp)
 
 theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
     (total : ∀ x, ∃ n, num.protocol x = ok n)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (now : U64) (b : Bl) (inv : PairInv num IA IB s H) :
     ∃ a s', (pairT num lb la).arrive s now b = ok (a, s') ∧ Hands (pairBack back) b a ∧
-      ((∃ ls : List (Told (layer.Either Ab₁ Ab₂) (layer.Either X₁ X₂)),
+      ((∃ ls : List (Told (layer.Either Ab₁ Ab₂) (layer.Either X₁ X₂) N),
           PairInv num IA IB s' (H ++ .below b :: answer a ++ ls.map Ev.lost) ∧
           (a = .Held → HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s'
             (H ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
@@ -1152,28 +1269,28 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ b
         refine ⟨.Done, { s with first := s₁ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, e₁]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Up x =>
         refine ⟨.Up (.First x), { s with first := s₁ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl (.Up (.First x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, e₁]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with first := s₁ }, ?_, hb₁,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, e₁]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
         refine ⟨.Held, { s with first := s₁, holder := .First }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, mgH⟩, fun _ => ?_⟩⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, e₁]
+        · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
         · exact pair_heldOn_first (s := { s with first := s₁, holder := .First }) rfl i₂
             (mgH) (hk₁ rfl)
     · have mg' := Merge.first [.offered b] mg (fun b' hm => by
         simp at hm; rw [hm, en, c1])
       refine ⟨.Done, { s with first := s₁ }, ?_, trivial, Or.inr ⟨rfl, _, h₂, j₁, i₂, ?_⟩⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, e₁]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       · simpa [Ev.lift] using mg'
   by_cases c2 : n = s.second_number
   · have c1' : ¬ s.second_number = s.first_number := c2 ▸ c1
@@ -1198,38 +1315,38 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ b
         refine ⟨.Done, { s with second := s₂ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c2, c1', e₂]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Up x =>
         refine ⟨.Up (.Second x), { s with second := s₂ }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl (.Up (.Second x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c2, c1', e₂]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with second := s₂ }, ?_, hb₂,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c2, c1', e₂]
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
         refine ⟨.Held, { s with second := s₂, holder := .Second }, ?_, trivial,
           Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, mgH⟩, fun _ => ?_⟩⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c2, c1', e₂]
+        · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
         · exact pair_heldOn_second (s := { s with second := s₂, holder := .Second }) rfl i₁
             (mgH) (hk₂ rfl)
     · have mg' := Merge.second [.offered b] mg (fun b' hm => by
         simp at hm; rw [hm, en, c2]; exact ⟨rfl, fun h => c1 (c2.trans h)⟩)
       refine ⟨.Done, { s with second := s₂ }, ?_, trivial, Or.inr ⟨rfl, h₁, _, i₁, j₂, ?_⟩⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c2, c1', e₂]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       · simpa [Ev.lift] using mg'
   · refine ⟨.Refused (.Neither b), s, ?_, rfl,
       Or.inl ⟨[], ⟨h₁, h₂, i₁, i₂, ?_⟩, fun h => by cases h⟩⟩
-    · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive, en, c1, c2]
+    · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, c2]
     · simpa [answer] using Merge.neither b n mg en c1 c2
 
 theorem pair_call (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (now : U64) (q : layer.Either Q₁ Q₂) (inv : PairInv num IA IB s H) :
     ∃ x s', (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂).call s now q = ok (x, s') ∧
@@ -1248,52 +1365,65 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB 
       Merge.second [.above (.call q), .up (.answer x)] mg (by simp)
 
 theorem pair_header (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (rq : layer.Either Rq₁ Rq₂) (inv : PairInv num IA IB s H) :
     ∃ o, (pairT num lb la).LayerInst.header s rq = ok o ∧
-      ∀ hd, o = some hd → hd.len.val ≤ max bA bB ∧ hd.least.val ≤ max bA bB ∧
-        ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+      (∀ hd, o = .Now hd → hd.len.val ≤ max bA bB ∧ hd.least.val ≤ max bA bB ∧
+        (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           ∃ s' out', (pairT num lb la).LayerInst.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             PairInv num IA IB s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
-              .down (.unit hd.requested (pad hd.least.val out'.val))]) := by
+              .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
+        ∀ f : N, PairInv num IA IB s (H ++ [.above (.request rq), .down (.request hd.requested),
+          .unsent f, .up (.never f)])) ∧
+      ∀ f, o = .Never f → PairInv num IA IB s (H ++ [.above (.request rq), .up (.never f)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
   cases rq with
   | First r =>
-    obtain ⟨o, e, k⟩ := hA.header r i₁
-    refine ⟨o, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.header, e],
-      fun hd ho => ?_⟩
-    obtain ⟨bd, bl, k⟩ := k hd ho
-    refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now out hl => ?_⟩
-    obtain ⟨s', out', ew, l', d', j'⟩ := k now out hl
-    refine ⟨{ s with first := s' }, out', by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.wrap, ew],
-      l', d', _, h₂, j', i₂, ?_⟩
-    simpa [Ev.lift, Asked.lift, Item.lift] using
-      Merge.first [.above (.unit r (out.val.drop hd.len.val)), .down (.unit hd.requested (pad hd.least.val out'.val))]
-        mg (by simp)
+    obtain ⟨o, e, k, kn⟩ := hA.header r i₁
+    refine ⟨o, by simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e], fun hd ho => ?_, fun f ho => ?_⟩
+    · obtain ⟨bd, bl, k, ku⟩ := k hd ho
+      refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now out hl => ?_, fun f => ?_⟩
+      · obtain ⟨s', out', ew, l', d', j'⟩ := k now out hl
+        refine ⟨{ s with first := s' }, out', by
+          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
+          l', d', _, h₂, j', i₂, ?_⟩
+        simpa [Ev.lift, Asked.lift, Item.lift] using
+          Merge.first [.above (.unit r (out.val.drop hd.len.val)),
+            .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
+      · refine ⟨_, h₂, ku f, i₂, ?_⟩
+        simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
+          Merge.first [.above (.request r), .down (.request hd.requested), .unsent f,
+            .up (.never f)] mg (by simp)
+    · refine ⟨_, h₂, kn f ho, i₂, ?_⟩
+      simpa [Ev.lift, Asked.lift, Told.lift] using
+        Merge.first [.above (.request r), .up (.never f)] mg (by simp)
   | Second r =>
-    obtain ⟨o, e, k⟩ := hB.header r i₂
-    refine ⟨o, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.header, e],
-      fun hd ho => ?_⟩
-    obtain ⟨bd, bl, k⟩ := k hd ho
-    refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now out hl => ?_⟩
-    obtain ⟨s', out', ew, l', d', j'⟩ := k now out hl
-    refine ⟨{ s with second := s' }, out', by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.wrap, ew],
-      l', d', h₁, _, i₁, j', ?_⟩
-    simpa [Ev.lift, Asked.lift, Item.lift] using
-      Merge.second [.above (.unit r (out.val.drop hd.len.val)), .down (.unit hd.requested (pad hd.least.val out'.val))]
-        mg (by simp)
+    obtain ⟨o, e, k, kn⟩ := hB.header r i₂
+    refine ⟨o, by simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e], fun hd ho => ?_, fun f ho => ?_⟩
+    · obtain ⟨bd, bl, k, ku⟩ := k hd ho
+      refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now out hl => ?_, fun f => ?_⟩
+      · obtain ⟨s', out', ew, l', d', j'⟩ := k now out hl
+        refine ⟨{ s with second := s' }, out', by
+          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
+          l', d', h₁, _, i₁, j', ?_⟩
+        simpa [Ev.lift, Asked.lift, Item.lift] using
+          Merge.second [.above (.unit r (out.val.drop hd.len.val)),
+            .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
+      · refine ⟨h₁, _, i₁, ku f, ?_⟩
+        simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
+          Merge.second [.above (.request r), .down (.request hd.requested), .unsent f,
+            .up (.never f)] mg (by simp)
+    · refine ⟨h₁, _, i₁, kn f ho, ?_⟩
+      simpa [Ev.lift, Asked.lift, Told.lift] using
+        Merge.second [.above (.request r), .up (.never f)] mg (by simp)
 
 theorem pair_want (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (now : U64) (rq : layer.Either Rq₁ Rq₂) (inv : PairInv num IA IB s H) :
     ∃ s', (pairT num lb la).LayerInst.want s now rq = ok s' ∧ PairInv num IA IB s' H := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
@@ -1301,145 +1431,144 @@ theorem pair_want (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB 
   | First r =>
     obtain ⟨s', e, j⟩ := hA.want now r i₁
     exact ⟨{ s with first := s' }, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.want, e],
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want, e],
       h₁, h₂, j, i₂, mg⟩
   | Second r =>
     obtain ⟨s', e, j⟩ := hB.want now r i₂
     exact ⟨{ s with second := s' }, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.want, e],
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want, e],
       h₁, h₂, i₁, j, mg⟩
 
 theorem pair_wake (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (inv : PairInv num IA IB s H) : ∃ w, (pairT num lb la).LayerInst.wake s = ok w := by
   obtain ⟨h₁, h₂, i₁, i₂, -⟩ := inv
   obtain ⟨w₁, e₁⟩ := hA.wake i₁
   obtain ⟨w₂, e₂⟩ := hB.wake i₂
   by_cases c : w₁.val < w₂.val
   · exact ⟨w₁, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.wake,
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
         e₁, e₂, c]⟩
   · exact ⟨w₂, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.wake,
+      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
         e₁, e₂, c]⟩
 
 theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
-    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂}
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
-      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂))}
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (now : U64) (inv : PairInv num IA IB s H) :
     ∃ o s', (pairT num lb la).LayerInst.prepare s now = ok (o, s') ∧ PairInv num IA IB s' H ∧
-      ∀ hd, o = some hd → hd.len.val ≤ max bA bB ∧ ∀ out : Slice U8, out.length = hd.len.val →
-        ∃ s'' out', (pairT num lb la).LayerInst.emit s' now out = ok (s'', out') ∧
-          out'.length = hd.len.val ∧
-          PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)]) := by
+      ∀ hd, o = some hd → hd.len.val ≤ max bA bB ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ s'' out', (pairT num lb la).LayerInst.emit s' now out = ok (s'', out') ∧
+            out'.length = hd.len.val ∧
+            PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+        ∀ f : N, ∃ s'', (pairT num lb la).LayerInst.unsent s' now f = ok s'' ∧
+          PairInv num IA IB s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
-  -- An output of the first layer, written by its `emit`.
-  have viaFirst : ∀ (t : A) (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂)
-      (hd : layer.Header Rd), s₀.first = t →
-      s₀.second = s.second → s₀.first_number = s.first_number →
+  -- An output of the first layer, written by its `emit` or dropped by its `unsent`.
+  have viaFirst : ∀ (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂) (hd : layer.Header Rd),
+      IB s₀.second h₂ → s₀.first_number = s.first_number →
       s₀.second_number = s.second_number → s₀.turn = .First →
       (∀ out : Slice U8, out.length = hd.len.val → ∃ s'' out',
-        la.LayerInst.emit t now out = ok (s'', out') ∧
+        la.LayerInst.emit s₀.first now out = ok (s'', out') ∧
         out'.length = hd.len.val ∧ IA s'' (h₁ ++ [.down (.unit hd.requested out'.val)])) →
-      ∀ out : Slice U8, out.length = hd.len.val →
+      (∀ f : N, ∃ s'', la.LayerInst.unsent s₀.first now f = ok s'' ∧
+        IA s'' (h₁ ++ [.down (.request hd.requested), .unsent f])) →
+      (∀ out : Slice U8, out.length = hd.len.val →
         ∃ s'' out', (pairT num lb la).LayerInst.emit s₀ now out = ok (s'', out') ∧
           out'.length = hd.len.val ∧
-          PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)]) := by
-    intro t s₀ hd e1 e2 n1 n2 tu k out hl
-    obtain ⟨t', out', ee, l', j'⟩ := k out hl
-    refine ⟨{ s₀ with first := t', turn := .Second }, out', ?_, l', _, h₂, j', ?_, ?_⟩
-    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.emit, tu, e1,
-        ee]
-    · simpa [e2] using i₂
-    · simpa [n1, n2, Ev.lift, Item.lift] using Merge.first [.down (.unit hd.requested out'.val)] mg
-        (by simp)
-  have viaSecond : ∀ (t : B) (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd KA Ab₂ Ur₂ Rq₂ Rd KB Rq₂)
-      (hd : layer.Header Rd), s₀.second = t →
-      s₀.first = s.first → s₀.first_number = s.first_number →
+          PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+      ∀ f : N, ∃ s'', (pairT num lb la).LayerInst.unsent s₀ now f = ok s'' ∧
+        PairInv num IA IB s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
+    intro s₀ hd i₂' n1 n2 tu ke ku
+    refine ⟨fun out hl => ?_, fun f => ?_⟩
+    · obtain ⟨t', out', ee, l', j'⟩ := ke out hl
+      refine ⟨{ s₀ with first := t', turn := .Second }, out', ?_, l', _, h₂, j', i₂', ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.emit, tu, ee]
+      · simpa [n1, n2, Ev.lift, Item.lift] using
+          Merge.first [.down (.unit hd.requested out'.val)] mg (by simp)
+    · obtain ⟨t', eu, j'⟩ := ku f
+      refine ⟨{ s₀ with first := t', turn := .Second }, ?_, _, h₂, j', i₂', ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unsent, tu, eu]
+      · simpa [n1, n2, Ev.lift, Item.lift] using
+          Merge.first [.down (.request hd.requested), .unsent f] mg (by simp)
+  have viaSecond : ∀ (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂) (hd : layer.Header Rd),
+      IA s₀.first h₁ → s₀.first_number = s.first_number →
       s₀.second_number = s.second_number → s₀.turn = .Second →
       (∀ out : Slice U8, out.length = hd.len.val → ∃ s'' out',
-        lb.LayerInst.emit t now out = ok (s'', out') ∧
+        lb.LayerInst.emit s₀.second now out = ok (s'', out') ∧
         out'.length = hd.len.val ∧ IB s'' (h₂ ++ [.down (.unit hd.requested out'.val)])) →
-      ∀ out : Slice U8, out.length = hd.len.val →
+      (∀ f : N, ∃ s'', lb.LayerInst.unsent s₀.second now f = ok s'' ∧
+        IB s'' (h₂ ++ [.down (.request hd.requested), .unsent f])) →
+      (∀ out : Slice U8, out.length = hd.len.val →
         ∃ s'' out', (pairT num lb la).LayerInst.emit s₀ now out = ok (s'', out') ∧
           out'.length = hd.len.val ∧
-          PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)]) := by
-    intro t s₀ hd e2 e1 n1 n2 tu k out hl
-    obtain ⟨t', out', ee, l', j'⟩ := k out hl
-    refine ⟨{ s₀ with second := t', turn := .First }, out', ?_, l', h₁, _, ?_, j', ?_⟩
-    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.emit, tu, e2,
-        ee]
-    · simpa [e1] using i₁
-    · simpa [n1, n2, Ev.lift, Item.lift] using Merge.second [.down (.unit hd.requested out'.val)] mg
-        (by simp)
+          PairInv num IA IB s'' (H ++ [.down (.unit hd.requested out'.val)])) ∧
+      ∀ f : N, ∃ s'', (pairT num lb la).LayerInst.unsent s₀ now f = ok s'' ∧
+        PairInv num IA IB s'' (H ++ [.down (.request hd.requested), .unsent f]) := by
+    intro s₀ hd i₁' n1 n2 tu ke ku
+    refine ⟨fun out hl => ?_, fun f => ?_⟩
+    · obtain ⟨t', out', ee, l', j'⟩ := ke out hl
+      refine ⟨{ s₀ with second := t', turn := .First }, out', ?_, l', h₁, _, i₁', j', ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.emit, tu, ee]
+      · simpa [n1, n2, Ev.lift, Item.lift] using
+          Merge.second [.down (.unit hd.requested out'.val)] mg (by simp)
+    · obtain ⟨t', eu, j'⟩ := ku f
+      refine ⟨{ s₀ with second := t', turn := .First }, ?_, h₁, _, i₁', j', ?_⟩
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unsent, tu, eu]
+      · simpa [n1, n2, Ev.lift, Item.lift] using
+          Merge.second [.down (.request hd.requested), .unsent f] mg (by simp)
   cases ht : s.turn with
   | First =>
     obtain ⟨o₁, s₁, ep₁, j₁, k₁⟩ := hA.prepare now i₁
     cases o₁ with
     | some hd₁ =>
       refine ⟨some hd₁, { s with first := s₁, turn := .First }, ?_, ⟨h₁, h₂, j₁, i₂, mg⟩, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare, ht,
-          ep₁]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₁]
       · rintro hd ⟨⟩
-        obtain ⟨bd, k⟩ := k₁ hd₁ rfl
-        exact ⟨le_max_of_le_left bd, viaFirst s₁ _ hd₁ rfl rfl rfl rfl rfl k⟩
+        obtain ⟨bd, ke, ku⟩ := k₁ hd₁ rfl
+        exact ⟨le_max_of_le_left bd, viaFirst _ hd₁ i₂ rfl rfl rfl ke ku⟩
     | none =>
       obtain ⟨o₂, s₂, ep₂, j₂, k₂⟩ := hB.prepare now i₂
       cases o₂ with
       | none =>
         refine ⟨none, { s with first := s₁, second := s₂, turn := .First }, ?_,
           ⟨h₁, h₂, j₁, j₂, mg⟩, fun hd h => by cases h⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare, ht,
-          ep₁, ep₂]
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₁, ep₂]
       | some hd₂ =>
         refine ⟨some hd₂, { s with first := s₁, second := s₂, turn := .Second }, ?_,
           ⟨h₁, h₂, j₁, j₂, mg⟩, ?_⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare,
-            ht, ep₁, ep₂]
+        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₁, ep₂]
         · rintro hd ⟨⟩
-          obtain ⟨bd, k⟩ := k₂ hd₂ rfl
-          refine ⟨le_max_of_le_right bd, fun out hl => ?_⟩
-          obtain ⟨t', out', ee, l', j'⟩ := k out hl
-          refine ⟨{ s with first := s₁, second := t', turn := .First }, out', ?_, l', h₁, _, j₁, j',
-            ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.emit, ee]
-          · simpa [Ev.lift, Item.lift] using Merge.second [.down (.unit hd₂.requested out'.val)] mg
-              (by simp)
+          obtain ⟨bd, ke, ku⟩ := k₂ hd₂ rfl
+          exact ⟨le_max_of_le_right bd, viaSecond _ hd₂ j₁ rfl rfl rfl ke ku⟩
   | Second =>
     obtain ⟨o₂, s₂, ep₂, j₂, k₂⟩ := hB.prepare now i₂
     cases o₂ with
     | some hd₂ =>
       refine ⟨some hd₂, { s with second := s₂, turn := .Second }, ?_, ⟨h₁, h₂, i₁, j₂, mg⟩, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare, ht,
-          ep₂]
+      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₂]
       · rintro hd ⟨⟩
-        obtain ⟨bd, k⟩ := k₂ hd₂ rfl
-        exact ⟨le_max_of_le_right bd, viaSecond s₂ _ hd₂ rfl rfl rfl rfl rfl k⟩
+        obtain ⟨bd, ke, ku⟩ := k₂ hd₂ rfl
+        exact ⟨le_max_of_le_right bd, viaSecond _ hd₂ i₁ rfl rfl rfl ke ku⟩
     | none =>
       obtain ⟨o₁, s₁, ep₁, j₁, k₁⟩ := hA.prepare now i₁
       cases o₁ with
       | none =>
         refine ⟨none, { s with first := s₁, second := s₂, turn := .Second }, ?_,
           ⟨h₁, h₂, j₁, j₂, mg⟩, fun hd h => by cases h⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare, ht,
-          ep₁, ep₂]
+        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₁, ep₂]
       | some hd₁ =>
         refine ⟨some hd₁, { s with first := s₁, second := s₂, turn := .First }, ?_,
           ⟨h₁, h₂, j₁, j₂, mg⟩, ?_⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.prepare,
-            ht, ep₁, ep₂]
+        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht, ep₁, ep₂]
         · rintro hd ⟨⟩
-          obtain ⟨bd, k⟩ := k₁ hd₁ rfl
-          refine ⟨le_max_of_le_left bd, fun out hl => ?_⟩
-          obtain ⟨t', out', ee, l', j'⟩ := k out hl
-          refine ⟨{ s with first := t', second := s₂, turn := .Second }, out', ?_, l', _, h₂, j', j₂,
-            ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.emit, ee]
-          · simpa [Ev.lift, Item.lift] using Merge.first [.down (.unit hd₁.requested out'.val)] mg
-              (by simp)
+          obtain ⟨bd, ke, ku⟩ := k₁ hd₁ rfl
+          exact ⟨le_max_of_le_left bd, viaFirst _ hd₁ j₂ rfl rfl rfl ke ku⟩
 
 /-- A pair is lawful when both its layers are, refusing with refusals read
 by one relation, and the number of every record from below can be read. -/
@@ -1470,23 +1599,23 @@ theorem pair_answers
     · obtain ⟨x₁, s₁, e₁, -, -⟩ := hA.arrive now b i₁
       cases x₁ with
       | Done =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c1, e₁] at ea
       | Refused w =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c1, e₁] at ea
       | Held =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c1, e₁] at ea
       | Up y =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c1, e₁] at ea
         obtain ⟨rfl, rfl⟩ := ea
         cases why with
         | First w =>
           obtain ⟨s₂, er, j₂⟩ := aA.refused now b y w i₁ e₁ hb
           refine ⟨{ s with first := s₂ }, ?_, _, h₂, j₂, i₂, ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.refused,
+          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
               er]
           · simpa [Ev.lift, Told.lift, Asked.lift] using Merge.first
               [.below b, .up (.record y), .above (.refusal w)]
@@ -1497,29 +1626,29 @@ theorem pair_answers
       obtain ⟨x₂, s₂, e₂, -, -⟩ := hB.arrive now b i₂
       cases x₂ with
       | Done =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c2, c1', e₂] at ea
       | Refused w =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c2, c1', e₂] at ea
       | Held =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c2, c1', e₂] at ea
       | Up y =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
           en, c2, c1', e₂] at ea
         obtain ⟨rfl, rfl⟩ := ea
         cases why with
         | Second w =>
           obtain ⟨s₃, er, j₃⟩ := aB.refused now b y w i₂ e₂ hb
           refine ⟨{ s with second := s₃ }, ?_, h₁, _, i₁, j₃, ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.refused,
+          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
               er]
           · simpa [Ev.lift, Told.lift, Asked.lift] using Merge.second
               [.below b, .up (.record y), .above (.refusal w)]
               mg (fun b' hm => by simp at hm; rw [hm, en, c2]; exact ⟨rfl, c1'⟩)
         | First w => exact absurd hb (by simp [pairBackUp])
-    · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause3_BelowEitherPairRefusalEitherEitherClause3_Clause0_RequestedEither.arrive,
+    · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
         en, c1, c2] at ea
 
 /-- A pair pads nothing behind its header when neither of its layers
@@ -1531,10 +1660,10 @@ theorem pair_padsNothing (pA : PadsNothing la (fun t => ∃ h, IA t h))
   cases rq with
   | First r =>
     exact pA s.first r hd ⟨h₁, i₁⟩ (by
-      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.header] using e)
+      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header] using e)
   | Second r =>
     exact pB s.second r hd ⟨h₂, i₂⟩ (by
-      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.header] using e)
+      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header] using e)
 
 end Pair
 
@@ -1542,15 +1671,15 @@ end Pair
 
 section ReachJoin
 
-variable {S Bl Ab Rq Rd Rf Ur Q A K : Type}
+variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- A lawful layer that takes refusals of what it handed up keeps its
 invariant in every state the calls bring it to. -/
-theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A} {bound : Nat}
+theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat}
     {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
-    {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop} (hm : Lawful m api bound back backUp Inv)
+    {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop} (hm : Lawful m api bound back backUp Inv)
     (ha : Answers m backUp Inv) {s₀ s : S} (run : Reach m api backUp s₀ s)
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A)} (i : Inv s₀ h) : ∃ h', Inv s h' := by
+    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (i : Inv s₀ h) : ∃ h', Inv s h' := by
   induction run with
   | start => exact ⟨h, i⟩
   | arrive _ e ih =>
@@ -1630,19 +1759,31 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A} {
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    obtain ⟨-, k⟩ := k _ rfl
+    obtain ⟨-, k, -⟩ := k _ rfl
     obtain ⟨s'', out', ee', -, j⟩ := k _ hl
     rw [ee] at ee'
     simp only [ok.injEq, Prod.mk.injEq] at ee'
     obtain ⟨rfl, rfl⟩ := ee'
     exact ⟨_, j⟩
+  | unsent _ ep eu ih =>
+    obtain ⟨h₁, i₁⟩ := ih
+    obtain ⟨o, s', e', -, k⟩ := hm.prepare _ i₁
+    rw [ep] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    obtain ⟨-, -, k⟩ := k _ rfl
+    obtain ⟨s'', eu', j⟩ := k _
+    rw [eu] at eu'
+    simp only [ok.injEq] at eu'
+    subst eu'
+    exact ⟨_, j⟩
   | wrap _ eh hl ew ih =>
     obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, eh', k⟩ := hm.header _ i₁
+    obtain ⟨o, eh', k, -⟩ := hm.header _ i₁
     rw [eh] at eh'
     simp only [ok.injEq] at eh'
     subst eh'
-    obtain ⟨-, -, k⟩ := k _ rfl
+    obtain ⟨-, -, k, -⟩ := k _ rfl
     obtain ⟨s', out', ew', -, -, j⟩ := k _ _ hl
     rw [ew] at ew'
     simp only [ok.injEq, Prod.mk.injEq] at ew'
@@ -1651,8 +1792,8 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A} {
 
 /-- `PadsNothing` on the states related to some log and what crossed, as
 the joins read it. -/
-theorem PadsNothing.ofRel {E : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd K}
-    {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
+theorem PadsNothing.ofRel {E : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K}
+    {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     (p : PadsNothing m (fun t => ∃ l h, Rel t l h)) :
     PadsNothing m (fun t => ∃ h, ∃ l, Rel t l h) :=
   fun s rq hd ⟨h, l, r⟩ e => p s rq hd ⟨l, h, r⟩ e
@@ -1661,17 +1802,17 @@ end ReachJoin
 
 section Whole
 
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
+variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ N : Type}
 
 /-- Two parts joined by calls, each meeting its own RFC spec: each part's
 log is allowed by its own RFC spec, took exactly what crossed its sides,
 read, and made exactly what it handed over, and the parts are linked. -/
 structure Joined {Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' : Type} (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
-    (rd₁ : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
+    (rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
     (r₂ : Rfc E₂ B₂ U₂ W₂ D₂)
-    (rd₂ : Reading B₂ U₂ W₂ D₂ Ab (Told Ab' A') (Asked Rq' Ur' Q') (Item Rq Ur))
-    (l₁ : List E₁) (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (l₂ : List E₂)
-    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A')) : Prop where
+    (rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A' N) (Asked Rq' Ur' Q') (Item Rq Ur))
+    (l₁ : List E₁) (h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (l₂ : List E₂)
+    (h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) : Prop where
   lower : Kept r₁ rd₁ l₁ h₁
   upper : Kept r₂ rd₂ l₂ h₂
   linked : Linked h₁ h₂
@@ -1685,18 +1826,18 @@ crossed the pair is a merge of what crossed its two parts by the numbers
 `n₁` and `n₂`. -/
 structure JoinedPair {Bl Ab Ab₁ Ab₂ Rq Rq₁ Rq₂ Rd Rf Rf' Ur₁ Ur₂ Q A Q₃ X₃ Q₄ X₄ : Type}
     (r : Rfc E₁ B₁ U₁ W₁ D₁)
-    (rd : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq (layer.PairRefusal Ab Rf') Q)
+    (rd : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq (layer.PairRefusal Ab Rf') Q)
       (Item Rd Rf))
     (r₃ : Rfc E₃ B₃ U₃ W₃ D₃)
-    (rd₃ : Reading B₃ U₃ W₃ D₃ Ab (Told Ab₁ X₃) (Asked Rq₁ Ur₁ Q₃) (Item Rq Rf'))
+    (rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq Rf'))
     (r₄ : Rfc E₄ B₄ U₄ W₄ D₄)
-    (rd₄ : Reading B₄ U₄ W₄ D₄ Ab (Told Ab₂ X₄) (Asked Rq₂ Ur₂ Q₄) (Item Rq Rf'))
+    (rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq Rf'))
     (num : layer.Routed Ab) (n₁ n₂ : U8) (l : List E₁)
-    (h : List (Ev Bl Ab Rq (layer.PairRefusal Ab Rf') Rd Rf Q A)) (l₃ : List E₃)
-    (h₃ : List (Ev Ab Ab₁ Rq₁ Ur₁ Rq Rf' Q₃ X₃)) (l₄ : List E₄)
-    (h₄ : List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf' Q₄ X₄))
+    (h : List (Ev Bl Ab Rq (layer.PairRefusal Ab Rf') Rd Rf Q A N)) (l₃ : List E₃)
+    (h₃ : List (Ev Ab Ab₁ Rq₁ Ur₁ Rq Rf' Q₃ X₃ N)) (l₄ : List E₄)
+    (h₄ : List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf' Q₄ X₄ N))
     (H : List (Ev Ab (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rq
-      (layer.PairRefusal Ab Rf') (layer.Either Q₃ Q₄) (layer.Either X₃ X₄))) : Prop where
+      (layer.PairRefusal Ab Rf') (layer.Either Q₃ Q₄) (layer.Either X₃ X₄) N)) : Prop where
   lower : Kept r rd l h
   first : Kept r₃ rd₃ l₃ h₃
   second : Kept r₄ rd₄ l₄ h₄
@@ -1709,37 +1850,37 @@ lower part's outputs up are exactly the records offered to the upper part);
 and what the lower part's events took from above is its reading of the very
 items the upper part's events made down. -/
 theorem Joined.rfc {Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' : Type} {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
-    {rd₁ : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
-    {rd₂ : Reading B₂ U₂ W₂ D₂ Ab (Told Ab' A') (Asked Rq' Ur' Q') (Item Rq Ur)}
-    {l₁ : List E₁} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A)} {l₂ : List E₂}
-    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A')} (j : Joined r₁ rd₁ r₂ rd₂ l₁ h₁ l₂ h₂) :
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A' N) (Asked Rq' Ur' Q') (Item Rq Ur)}
+    {l₁ : List E₁} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {l₂ : List E₂}
+    {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (j : Joined r₁ rd₁ r₂ rd₂ l₁ h₁ l₂ h₂) :
     (l₂.flatMap r₂.below = tookBelow rd₂ [] h₂ ∧
-      List.Forall₂ rd₁.up ((arrivals h₂).map Told.record) (r₁.madeUp l₁)) ∧
+      List.Forall₂ rd₁.up ((came h₂).map Took.told) (r₁.madeUp l₁)) ∧
     (l₁.flatMap r₁.above = tookAbove rd₁ [] h₁ ∧ aboves h₁ = (downs h₂).map Item.asked ∧
       List.Forall₂ rd₂.down (downs h₂) (r₂.madeDown l₂)) := by
   refine ⟨⟨j.upper.below, ?_⟩, ⟨j.lower.above, j.linked.down, j.upper.down⟩⟩
   rw [← j.linked.up]; exact j.lower.up
 
-variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' KL KU : Type}
+variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 
 /-- **Two layers chained.** A lower and an upper layer, each meeting its own
 RFC spec, the upper refusing with refusals the lower reads by the same
 relation, chained: every state the calls bring the chain to, from two layers
 just built, has the two parts joined. -/
-theorem chain_reach_joined {lo : layer.Takes L Bl Ab Rf Ur Rq Rd KL}
-    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq KU} {api₁ : Api L Q A} {api₂ : Api U Q' A'}
+theorem chain_reach_joined {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU} {api₁ : Api L Q A} {api₂ : Api U Q' A'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
-    {rd₁ : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
-    {rd₂ : Reading B₂ U₂ W₂ D₂ Ab (Told Ab' A') (Asked Rq' Ur' Q') (Item Rq Ur)}
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A' N) (Asked Rq' Ur' Q') (Item Rq Ur)}
     {b₁ b₂ : Nat} {back : Rf → Bl → Prop} {backM : Ur → Ab → Prop} {backU : Ur' → Ab' → Prop}
-    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
-    {Rel₂ : U → List E₂ → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A') → Prop}
+    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {Rel₂ : U → List E₂ → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     (m₁ : MeetsRfc lo api₁ r₁ rd₁ b₁ back backM Rel₁)
     (m₂ : MeetsRfc up api₂ r₂ rd₂ b₂ backM backU Rel₂)
     (p₂ : PadsNothing up (fun t => ∃ l h, Rel₂ t l h)) (hb : b₁ + b₂ ≤ Usize.max)
-    {s₀ s : layer.Chain L U Bl Ab Rf Ur Rq Rd KL Ab' Ur' Rq' Rq KU Rq'}
+    {s₀ s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
     (run : Reach (chainT up lo) (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂) backU
       s₀ s)
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper [] []) :
@@ -1761,29 +1902,29 @@ with refusals the lower reads by one relation: every state the calls bring
 parts joined, each upper layer having been offered exactly the records whose
 number is its own (`Merge.arrivals_first`, `Merge.arrivals_second`). -/
 theorem chain_pair_reach_joined
-    {lo : layer.Takes L Bl Ab Rf (layer.PairRefusal Ab Rf') Rq Rd KL}
-    {la : layer.Takes A₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq KA} {lb : layer.Takes B₀ Ab Ab₂ Rf' Ur₂ Rq₂ Rq KB}
+    {lo : layer.Takes L Bl Ab Rf (layer.PairRefusal Ab Rf') Rq Rd N KL}
+    {la : layer.Takes A₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq N KA} {lb : layer.Takes B₀ Ab Ab₂ Rf' Ur₂ Rq₂ Rq N KB}
     {api : Api L Q A} {a₃ : Api A₀ Q₃ X₃} {a₄ : Api B₀ Q₄ X₄}
     {num : layer.Routed Ab} {r : Rfc E₁ B₁ U₁ W₁ D₁}
-    {rd : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq (layer.PairRefusal Ab Rf') Q)
+    {rd : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq (layer.PairRefusal Ab Rf') Q)
       (Item Rd Rf)}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-    {rd₃ : Reading B₃ U₃ W₃ D₃ Ab (Told Ab₁ X₃) (Asked Rq₁ Ur₁ Q₃) (Item Rq Rf')}
+    {rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq Rf')}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-    {rd₄ : Reading B₄ U₄ W₄ D₄ Ab (Told Ab₂ X₄) (Asked Rq₂ Ur₂ Q₄) (Item Rq Rf')}
+    {rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq Rf')}
     {b b₃ b₄ : Nat} {back : Rf → Bl → Prop} {backT : Rf' → Ab → Prop}
     {u₃ : Ur₁ → Ab₁ → Prop} {u₄ : Ur₂ → Ab₂ → Prop}
-    {Rel : L → List E₁ → List (Ev Bl Ab Rq (layer.PairRefusal Ab Rf') Rd Rf Q A) → Prop}
-    {Rel₃ : A₀ → List E₃ → List (Ev Ab Ab₁ Rq₁ Ur₁ Rq Rf' Q₃ X₃) → Prop}
-    {Rel₄ : B₀ → List E₄ → List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf' Q₄ X₄) → Prop}
+    {Rel : L → List E₁ → List (Ev Bl Ab Rq (layer.PairRefusal Ab Rf') Rd Rf Q A N) → Prop}
+    {Rel₃ : A₀ → List E₃ → List (Ev Ab Ab₁ Rq₁ Ur₁ Rq Rf' Q₃ X₃ N) → Prop}
+    {Rel₄ : B₀ → List E₄ → List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf' Q₄ X₄ N) → Prop}
     (m : MeetsRfc lo api r rd b back (pairBack backT) Rel)
     (m₃ : MeetsRfc la a₃ r₃ rd₃ b₃ backT u₃ Rel₃) (m₄ : MeetsRfc lb a₄ r₄ rd₄ b₄ backT u₄ Rel₄)
     (p₃ : PadsNothing la (fun t => ∃ l h, Rel₃ t l h))
     (p₄ : PadsNothing lb (fun t => ∃ l h, Rel₄ t l h))
     (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b + max b₃ b₄ ≤ Usize.max)
-    {s₀ s : layer.Chain L (layer.Pair A₀ B₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq KA Ab₂ Ur₂ Rq₂ Rq KB Rq₂) Bl Ab Rf
-      (layer.PairRefusal Ab Rf') Rq Rd KL (layer.Either Ab₁ Ab₂) (layer.Either Ur₁ Ur₂)
-      (layer.Either Rq₁ Rq₂) Rq (layer.Either KA KB) (layer.Either Rq₁ Rq₂)}
+    {s₀ s : layer.Chain L (layer.Pair A₀ B₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq N KA Ab₂ Ur₂ Rq₂ Rq N KB Rq₂) Bl Ab Rf
+      (layer.PairRefusal Ab Rf') Rq Rd N KL (layer.Either Ab₁ Ab₂) (layer.Either Ur₁ Ur₂)
+      (layer.Either Rq₁ Rq₂) Rq N (layer.Either KA KB) (layer.Either Rq₁ Rq₂)}
     (run : Reach (chainT (pairT num lb la) lo)
       (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) (pairApi a₃ a₄))
       (pairBackUp u₃ u₄) s₀ s)
@@ -1816,26 +1957,26 @@ each of `u₁` and `u₂` having been offered exactly the records whose number
 is its own. Adjacent layers read the refusals they exchange by one relation
 on the record exchanged (`bk₁`, `pairBack bk₂`). Nothing here names a
 protocol, and nothing relates two RFC specs. -/
-theorem stack_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd KL}
-    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq KL₂}
-    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ KB}
+theorem stack_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
+    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB}
     {api₁ : Api L Q A} {api₂ : Api L₂ Q₂ A₂} {a₃ : Api A₀ Q₃ X₃} {a₄ : Api B₀ Q₄ X₄}
     {num : layer.Routed Ab'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
-    {rd₁ : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
-    {rd₂ : Reading B₂ U₂ W₂ D₂ Ab (Told Ab' A₂) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A₂ N) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
       (Item Rq Ur)}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-    {rd₃ : Reading B₃ U₃ W₃ D₃ Ab' (Told Ab₁ X₃) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
+    {rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab' N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-    {rd₄ : Reading B₄ U₄ W₄ D₄ Ab' (Told Ab₂ X₄) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
+    {rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab' N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
     {b₁ b₂ b₃ b₄ : Nat} {back : Rf → Bl → Prop} {bk₁ : Ur → Ab → Prop} {bk₂ : Rf' → Ab' → Prop}
     {u₃ : Ur₁ → Ab₁ → Prop} {u₄ : Ur₂ → Ab₂ → Prop}
-    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
-    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂) → Prop}
-    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃) → Prop}
-    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄) → Prop}
+    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂ N) → Prop}
+    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop}
+    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂)
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃) (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄)
@@ -1887,26 +2028,26 @@ layer's, or the pair's own `Neither`, which `Chain l₁ l₂` gives to `l₂`, t
 layer that handed up the record it holds), and each of `u₁` and `u₂` was
 offered exactly the records whose number is its own. Nothing here names a
 protocol, and nothing relates two RFC specs. -/
-theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd KL}
-    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq KL₂}
-    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ KB}
+theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂}
+    {u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA} {u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB}
     {api₁ : Api L Q A} {api₂ : Api L₂ Q₂ A₂} {a₃ : Api A₀ Q₃ X₃} {a₄ : Api B₀ Q₄ X₄}
     {num : layer.Routed Ab'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
-    {rd₁ : Reading B₁ U₁ W₁ D₁ Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+    {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
     {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
-    {rd₂ : Reading B₂ U₂ W₂ D₂ Ab (Told Ab' A₂) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
+    {rd₂ : Reading B₂ U₂ W₂ D₂ (Took Ab N) (Told Ab' A₂ N) (Asked Rq₀ (layer.PairRefusal Ab' Rf') Q₂)
       (Item Rq Ur)}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-    {rd₃ : Reading B₃ U₃ W₃ D₃ Ab' (Told Ab₁ X₃) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
+    {rd₃ : Reading B₃ U₃ W₃ D₃ (Took Ab' N) (Told Ab₁ X₃ N) (Asked Rq₁ Ur₁ Q₃) (Item Rq₀ Rf')}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-    {rd₄ : Reading B₄ U₄ W₄ D₄ Ab' (Told Ab₂ X₄) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
+    {rd₄ : Reading B₄ U₄ W₄ D₄ (Took Ab' N) (Told Ab₂ X₄ N) (Asked Rq₂ Ur₂ Q₄) (Item Rq₀ Rf')}
     {b₁ b₂ b₃ b₄ : Nat} {back : Rf → Bl → Prop} {bk₁ : Ur → Ab → Prop} {bk₂ : Rf' → Ab' → Prop}
     {u₃ : Ur₁ → Ab₁ → Prop} {u₄ : Ur₂ → Ab₂ → Prop}
-    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
-    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂) → Prop}
-    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃) → Prop}
-    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄) → Prop}
+    {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab' Rq₀ (layer.PairRefusal Ab' Rf') Rq Ur Q₂ A₂ N) → Prop}
+    {Rel₃ : A₀ → List E₃ → List (Ev Ab' Ab₁ Rq₁ Ur₁ Rq₀ Rf' Q₃ X₃ N) → Prop}
+    {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂)
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃) (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄)
@@ -1917,8 +2058,8 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd KL}
     (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b₁ + b₂ + max b₃ b₄ ≤ Usize.max)
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁))
-      (chainApi (L := layer.Chain L L₂ Bl Ab Rf Ur Rq Rd KL Ab' (layer.PairRefusal Ab' Rf') Rq₀ Rq
-        KL₂ Rq₀) (Bl := Bl) (Rf := Rf) (Rd := Rd) (pairApi a₃ a₄))
+      (chainApi (L := layer.Chain L L₂ Bl Ab Rf Ur Rq Rd N KL Ab' (layer.PairRefusal Ab' Rf') Rq₀ Rq
+        N KL₂ Rq₀) (Bl := Bl) (Rf := Rf) (Rd := Rd) (pairApi a₃ a₄))
       (pairBackUp u₃ u₄) s₀ s)
     (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])
     (start₃ : Rel₃ s₀.upper.first [] []) (start₄ : Rel₄ s₀.upper.second [] []) :

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,6 +35,12 @@ def Ip.configured
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  ok { self with host := { self.host with last4 := (0#u32, none) } }
+  let p ← payload_max self.host.config.mtu
+  ok
+    {
+      self
+        with
+        host := { self.host with last4 := (0#u32, none), payload_max := p }
+    }
 
 end fictionet_layer_ip

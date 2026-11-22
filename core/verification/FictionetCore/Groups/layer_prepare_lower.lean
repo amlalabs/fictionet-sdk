@@ -27,8 +27,9 @@ namespace fictionet_core
     Source: 'core/src/layer.rs' -/
 def layer.prepare_lower
   {L : Type _} {R : Type _} {Clause0_Request : Type _} {Clause0_Requested :
-  Type _} (LayerInst : layer.Layer L Clause0_Request Clause0_Requested)
-  (lower : L) (pending : layer.Pending R) (now : Std.U64) :
+  Type _} {Clause0_Unsendable : Type _} (LayerInst : layer.Layer L
+  Clause0_Request Clause0_Requested Clause0_Unsendable) (lower : L)
+  (pending : layer.Pending R) (now : Std.U64) :
   Result ((Option (layer.Header Clause0_Requested)) × L × (layer.Pending R))
   := do
   let (o, lower1) ← LayerInst.prepare lower now
@@ -41,9 +42,10 @@ def layer.prepare_lower
     Visibility: public -/
 def layer.prepare_through
   {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause0_Requested :
-  Type _} {Clause1_Request : Type _} (LayerInst : layer.Layer L Clause0_Request
-  Clause0_Requested) (LayerInst1 : layer.Layer U Clause1_Request
-  Clause0_Request) (lower : L) (upper : U)
+  Type _} {Clause0_Unsendable : Type _} {Clause1_Request : Type _} (LayerInst :
+  layer.Layer L Clause0_Request Clause0_Requested Clause0_Unsendable)
+  (LayerInst1 : layer.Layer U Clause1_Request Clause0_Request
+  Clause0_Unsendable) (lower : L) (upper : U)
   (pending : layer.Pending Clause0_Request) (now : Std.U64) :
   Result ((Option (layer.Header Clause0_Requested)) × L × U × (layer.Pending
     Clause0_Request))
@@ -55,14 +57,9 @@ def layer.prepare_through
     match o1 with
     | none => ok (none, lower1, upper1, layer.Pending.Nothing)
     | some unit =>
-      let o2 ← LayerInst.header lower1 unit.requested
-      match o2 with
-      | none =>
-        let lower2 ← LayerInst.want lower1 now unit.requested
-        let (o3, lower3, pending1) ←
-          layer.prepare_lower LayerInst lower2 pending now
-        ok (o3, lower3, upper1, pending1)
-      | some outer =>
+      let s ← LayerInst.header lower1 unit.requested
+      match s with
+      | layer.Sending.Now outer =>
         let «end» ← outer.len + unit.len
         if «end» < outer.least
         then
@@ -71,6 +68,16 @@ def layer.prepare_through
         else
           ok (some { outer with len := «end», least := 0#usize }, lower1,
             upper1, layer.Pending.Upper outer.len unit.requested «end»)
+      | layer.Sending.Later =>
+        let lower2 ← LayerInst.want lower1 now unit.requested
+        let (o2, lower3, pending1) ←
+          layer.prepare_lower LayerInst lower2 pending now
+        ok (o2, lower3, upper1, pending1)
+      | layer.Sending.Never why =>
+        let upper2 ← LayerInst1.unsent upper1 now why
+        let (o2, lower2, pending1) ←
+          layer.prepare_lower LayerInst lower1 pending now
+        ok (o2, lower2, upper2, pending1)
   | some _ => ok (o, lower1, upper, layer.Pending.Lower)
 
 end fictionet_core

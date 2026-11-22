@@ -22,7 +22,8 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Sending, Takes};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
@@ -38,6 +39,10 @@ pub const HEADER: usize = 14;
 /// the Ethernet minimum frame size"; 64 octets with the four of the FCS
 /// (IEEE 802.3 clause 4.4.2).
 pub const MIN_FRAME: usize = 60;
+/// The longest IP datagram an Ethernet frame carries (RFC 894: "the
+/// maximum length of an IP datagram sent over an Ethernet is 1500
+/// octets").
+pub const MTU: usize = 1500;
 /// IPv4's `EtherType`.
 const IPV4: u16 = 0x0800;
 /// ARP's `EtherType`.
@@ -621,29 +626,41 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
 }
 
 impl<M: Memory> Layer for Link<M> {
-    type Request = Frame<()>;
+    type Request = Frame<usize>;
     type Requested = Device;
+    type Unsendable = SendRefusal;
 
+    /// The Ethernet header for IP's datagram to its next hop: now, once the
+    /// hop's address is resolved; later, while it is being resolved; never
+    /// for a datagram over 1500 octets (RFC 894), or to an IPv4 hop ARP
+    /// cannot resolve because the interface has no IPv4 address to ask
+    /// from (RFC 826: a request carries the sender's protocol address).
     #[inline]
-    fn header(&self, request: &Frame<()>) -> Option<Header<Device>> {
+    fn header(&self, request: &Frame<usize>) -> Sending<Device, SendRefusal> {
         if matches!(self.medium, Medium::Ip) {
-            return Some(Header {
+            return Sending::Now(Header {
                 len: 0,
                 requested: Device,
                 least: 0,
             });
         }
-        match self.destination(&request.next_hop) {
-            Some(_) => Some(Header {
+        if request.bytes > MTU {
+            return Sending::Never(SendRefusal::TooLarge);
+        }
+        if self.destination(&request.next_hop).is_some() {
+            return Sending::Now(Header {
                 len: HEADER,
                 requested: Device,
                 least: MIN_FRAME,
-            }),
-            None => None,
+            });
         }
+        if matches!(request.next_hop, Address::V4(_)) & (self.addresses_len == 0) {
+            return Sending::Never(SendRefusal::LocalNetwork);
+        }
+        Sending::Later
     }
 
-    fn want(&mut self, now: u64, request: &Frame<()>) {
+    fn want(&mut self, now: u64, request: &Frame<usize>) {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
@@ -687,12 +704,15 @@ impl<M: Memory> Layer for Link<M> {
         }
     }
 
+    /// The link is the lowest layer: no layer below refuses its frames.
+    fn unsent(&mut self, _now: u64, _why: SendRefusal) {}
+
     #[allow(
         clippy::inline_always,
         reason = "the header of every frame sent: part of the fused pass, not a call"
     )]
     #[inline(always)]
-    fn wrap(&mut self, now: u64, request: &Frame<()>, out: &mut [u8]) {
+    fn wrap(&mut self, now: u64, request: &Frame<usize>, out: &mut [u8]) {
         if matches!(self.medium, Medium::Ip) {
             return;
         }

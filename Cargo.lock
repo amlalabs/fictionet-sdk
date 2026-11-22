@@ -1118,6 +1118,7 @@ version = "0.1.0"
 dependencies = [
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-datagrams",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
  "fictionet-proto-link",
