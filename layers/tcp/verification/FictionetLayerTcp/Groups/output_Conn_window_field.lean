@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_header_len
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
@@ -63,15 +64,40 @@ def output.Conn.build
   let window ←
     output.Conn.window_field coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self plan.flags
-  let outgoing ←
-    output.Conn.outgoing coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self plan window
   let text ← lift (UScalar.cast .Usize plan.text)
-  let o ←
-    fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
-      text
-  match o with
-  | none => ok none
-  | some header => ok (some { plan, window, header })
+  let i ← lift (plan.flags &&& arrive.SYN)
+  if i = 0#u8
+  then
+    let (s, b) ←
+      match self.agreed.stamps with
+      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+      | conn.Stamps.On => ok (conn.Stamps.On, true)
+    let header ← if b
+                   then ok 32#usize
+                   else ok 20#usize
+    let i1 ← 65515#usize - header
+    if text <= i1
+    then ok (some { plan, header, window })
+    else
+      let outgoing ←
+        output.Conn.outgoing coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          { self with agreed := { self.agreed with stamps := s } } plan window
+      let o ←
+        fictionet_proto_tcp.segment.header_len self.ends.network outgoing
+          0#usize text
+      match o with
+      | none => ok none
+      | some header1 => ok (some { plan, header := header1, window })
+  else
+    let outgoing ←
+      output.Conn.outgoing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self plan window
+    let o ←
+      fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
+        text
+    match o with
+    | none => ok none
+    | some header => ok (some { plan, header, window })
 
 end fictionet_layer_tcp

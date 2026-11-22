@@ -56,7 +56,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
         if i != destination
         then
           do
-          let o1 ← Host.next_hop4 memoryMemoryInst host destination
+          let o1 ← Host.next_hop4_v4 memoryMemoryInst host destination
           ok (destination, o1)
         else ok host.last4
       let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)

@@ -49,6 +49,8 @@ struct Estimate {
     variation: Interval,
 }
 
+#[cold]
+#[inline(never)]
 const fn first(sample: u64) -> Estimate {
     let value = (sample as u128) << 16;
     Estimate {
@@ -320,21 +322,25 @@ impl Tcp {
         }
     }
 
+    #[inline]
     fn measure(cfg: &TcpConfig, state: &mut Self, sample: u64) {
-        let estimate = match state.estimate {
-            None => first(sample),
-            Some(mut old) => {
-                next(&mut old, sample);
-                old
+        match &mut state.estimate {
+            None => {
+                let estimate = first(sample);
+                state.rto = timeout(cfg, &estimate);
+                state.estimate = Some(estimate);
             }
-        };
-        state.rto = timeout(cfg, &estimate);
-        state.estimate = Some(estimate);
+            Some(estimate) => {
+                next(estimate, sample);
+                state.rto = timeout(cfg, estimate);
+            }
+        }
         state.backoffs = 0;
     }
 
     /// Ignore malformed chronology and ambiguous retransmissions. The
     /// estimator is updated in place.
+    #[inline]
     pub fn observe(cfg: &TcpConfig, state: &mut Self, observation: &TcpSample) {
         if !eligible(observation) {
             return;

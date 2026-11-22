@@ -51,6 +51,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     }
 
     /// Appends as much of `data` as fits. Answers the octets taken.
+    #[inline]
     pub fn write(&mut self, data: &[u8]) -> usize {
         let capacity = self.storage.as_ref().len();
         if capacity == 0 {

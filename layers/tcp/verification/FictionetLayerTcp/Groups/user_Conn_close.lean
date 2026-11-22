@@ -42,9 +42,9 @@ def user.Conn.close
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.Listen =>
       let self1 ←
@@ -64,18 +64,18 @@ def user.Conn.close
             self
               with
               state := conn.State.FinWait1,
-              send := { self.send with fin := conn.Fin.Queued },
+              owes := true,
               changed := true,
-              owes := true
+              send := { self.send with fin := conn.Fin.Queued }
           })
       else
         ok (core.result.Result.Ok (),
           {
             self
               with
-              send := { self.send with fin := conn.Fin.Queued },
+              owes := true,
               changed := true,
-              owes := true
+              send := { self.send with fin := conn.Fin.Queued }
           })
     | conn.State.Established =>
       ok (core.result.Result.Ok (),
@@ -83,63 +83,63 @@ def user.Conn.close
           self
             with
             state := conn.State.FinWait1,
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.FinWait1 =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.FinWait2 =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.CloseWait =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.Closing =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.LastAck =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.TimeWait =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            send := { self.send with fin := conn.Fin.Queued },
+            owes := true,
             changed := true,
-            owes := true
+            send := { self.send with fin := conn.Fin.Queued }
         })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 

@@ -910,7 +910,11 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     let Some(b) = row.build(&plan) else {
         return false;
     };
-    *built = b;
+    built.plan.seq = b.plan.seq;
+    built.plan.text = b.plan.text;
+    built.plan.flags = b.plan.flags;
+    built.header = b.header;
+    built.window = b.window;
     true
 }
 
@@ -951,7 +955,7 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
             row.arrive_syn_sent(mss, window_scale, seg, shift)
         }
         State::Closed => arrive::reset_for(seg),
-        _ => row.arrive_open(&seg, bytes),
+        _ => row.arrive_open(seg, bytes),
     }
 }
 

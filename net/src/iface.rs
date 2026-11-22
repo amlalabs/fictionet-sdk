@@ -690,29 +690,32 @@ impl Interface {
             changed = true;
         }
         loop {
-            loop {
-                let link = &mut self.lower.lower;
-                let ip = &mut self.lower.upper;
-                link.advance(now);
-                if (link.owed_len > 0) | (now >= link.due) {
-                    if Self::drain_link(link, timestamp, now, device) {
-                        changed = true;
-                    }
-                    if link.owed_len > 0 {
+            let link = &mut self.lower.lower;
+            let ip = &mut self.lower.upper;
+            link.advance(now);
+            if (link.owed_len > 0) | (now >= link.due) {
+                if Self::drain_link(link, timestamp, now, device) {
+                    changed = true;
+                }
+                if link.owed_len > 0 {
+                    if !self.sync6() {
                         break;
                     }
+                    continue;
                 }
-                if (ip.host.icmp.len > 0) | (ip.reasm.wake() <= now) {
-                    if Self::drain_ip(link, ip, timestamp, now, device) {
-                        changed = true;
-                    }
-                    if ip.host.icmp.len > 0 {
+            }
+            if (ip.host.icmp.len > 0) | (ip.reasm.wake() <= now) {
+                if Self::drain_ip(link, ip, timestamp, now, device) {
+                    changed = true;
+                }
+                if ip.host.icmp.len > 0 {
+                    if !self.sync6() {
                         break;
                     }
+                    continue;
                 }
-                let Some(unit) = upper.prepare(now) else {
-                    break;
-                };
+            }
+            while let Some(unit) = upper.prepare(now) {
                 let Some(ip_hdr) = ip.header(&unit.requested) else {
                     ip.want(now, &unit.requested);
                     break;
@@ -723,6 +726,12 @@ impl Interface {
                     let Some(mac) = link.destination(&ip_hdr.requested.next_hop) else {
                         link.want(now, &ip_hdr.requested);
                         if link.owed_len > 0 {
+                            if Self::drain_link(link, timestamp, now, device) {
+                                changed = true;
+                            }
+                            if link.owed_len > 0 {
+                                break;
+                            }
                             continue;
                         }
                         break;

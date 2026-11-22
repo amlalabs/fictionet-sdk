@@ -105,8 +105,8 @@ def output.Conn.plan_open
         then
           let flags1 ← lift (flags ||| arrive.FIN)
           ok (output.Planned.Segment
-            { flags := flags1, seq := self.send.next, text })
-        else ok (output.Planned.Segment { flags, seq := self.send.next, text })
+            { seq := self.send.next, text, flags := flags1 })
+        else ok (output.Planned.Segment { seq := self.send.next, text, flags })
       else
         let b1 ← seq.reached self.timers.persist self.now
         if b1 && (unsent > 0#u64)
@@ -118,10 +118,10 @@ def output.Conn.plan_open
           if fits > 0#u64
           then
             ok (output.Planned.Segment
-              { flags := i, seq := self.send.next, text := fits })
+              { seq := self.send.next, text := fits, flags := i })
           else
             ok (output.Planned.Segment
-              { flags := i, seq := self.send.next, text := 1#u64 })
+              { seq := self.send.next, text := 1#u64, flags := i })
         else
           let b2 ←
             match self.keep_alive_owed with
@@ -131,7 +131,7 @@ def output.Conn.plan_open
           then
             let i ← self.send.next - 1#u64
             ok (output.Planned.Segment
-              { flags := arrive.ACK, seq := i, text := 0#u64 })
+              { seq := i, text := 0#u64, flags := arrive.ACK })
           else
             let o ←
               output.Conn.plan_ack coreconvertAsRefBSliceU8Inst

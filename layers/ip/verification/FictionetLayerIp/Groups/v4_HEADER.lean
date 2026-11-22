@@ -45,26 +45,31 @@ def Host.header_for
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Unit)))
   := do
-  let (len, hop) ←
-    match send.destination with
-    | fictionet_core.addresses.Address.V4 d =>
-      do
-      let i ← lift (core.num.U32.from_be_bytes d)
-      let o ← Host.route4 memoryMemoryInst self i
-      ok (v4.HEADER, o)
-    | fictionet_core.addresses.Address.V6 d =>
-      do
-      let i ← lift (core.num.U128.from_be_bytes d)
-      let o ← Host.hop6 memoryMemoryInst self send.source i
-      ok (v6.HEADER, o)
-  match hop with
-  | none => ok none
-  | some next_hop =>
-    ok (some
-      {
-        len,
-        requested := { next_hop, bytes := (), tos := send.tos },
-        least := 0#usize
-      })
+  match send.destination with
+  | fictionet_core.addresses.Address.V4 d =>
+    let i ← lift (core.num.U32.from_be_bytes d)
+    let o ← Host.route4_v4 memoryMemoryInst self i
+    match o with
+    | none => ok none
+    | some hop =>
+      let a ← fictionet_core.addresses.Address.v4 hop
+      ok (some
+        {
+          len := v4.HEADER,
+          requested := { next_hop := a, bytes := (), tos := send.tos },
+          least := 0#usize
+        })
+  | fictionet_core.addresses.Address.V6 d =>
+    let i ← lift (core.num.U128.from_be_bytes d)
+    let o ← Host.hop6 memoryMemoryInst self send.source i
+    match o with
+    | none => ok none
+    | some next_hop =>
+      ok (some
+        {
+          len := v6.HEADER,
+          requested := { next_hop, bytes := (), tos := send.tos },
+          least := 0#usize
+        })
 
 end fictionet_layer_ip
