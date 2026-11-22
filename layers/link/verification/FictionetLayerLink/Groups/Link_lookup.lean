@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_held
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,12 +29,10 @@ def Link.lookup
   Result (Option (Array Std.U8 6#usize))
   := do
   let «at» ← Link.place_of self address
-  if «at» = NEIGHBOURS
-  then ok none
-  else
-    let n ← Array.index_usize self.neighbours «at»
-    if now < n.until
-    then ok (some n.link)
-    else ok none
+  let b ← Link.held self «at» now
+  if b
+  then let n ← Array.index_usize self.neighbours «at»
+       ok (some n.link)
+  else ok none
 
 end fictionet_layer_link

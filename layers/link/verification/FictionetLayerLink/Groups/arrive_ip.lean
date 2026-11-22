@@ -9,17 +9,17 @@ public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.IPV4
-public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.TPID_C
 public import FictionetLayerLink.Groups.be16
 public import FictionetLayerLink.Groups.six
-public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.input_of
+public import FictionetLayerLink.Groups.Link_arp_frame
+public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_header
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice_refused
 @[expose] public section
@@ -87,7 +87,7 @@ def
   else
     let self1 ← Link.advance { self with medium := m } now
     let i := Slice.len below.bytes
-    if i < HEADER
+    if i < MIN_FRAME
     then ok (fictionet_core.layer.Arrival.Done, self1)
     else
       let destination ← six below.bytes 0#usize
@@ -104,29 +104,14 @@ def
       then ok (fictionet_core.layer.Arrival.Done, self1)
       else
         let kind ← be16 below.bytes 12#usize
-        let data ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) below.bytes
-            { start := HEADER }
-        let o ← input_of kind cast data
-        match o with
-        | none =>
-          if kind = ARP
-          then
-            let self2 ← Link.arp self1 now data
-            ok (fictionet_core.layer.Arrival.Done, self2)
-          else ok (fictionet_core.layer.Arrival.Done, self1)
-        | some input =>
-          let (self2, taken) ←
-            if kind = IPV6
-            then
-              do
-              let (taken1, self3) ← discovery.Link.discovery self1 now data
-              ok (self3, taken1)
-            else ok (self1, false)
-          if taken
-          then ok (fictionet_core.layer.Arrival.Done, self2)
-          else ok (fictionet_core.layer.Arrival.Up input, self2)
+        if kind = TPID_C
+        then Link.tagged self1 below.bytes cast
+        else
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
+              below.bytes { start := HEADER }
+          Link.client self1 kind cast s
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}]
     Source: 'layers/link/src/lib.rs' -/

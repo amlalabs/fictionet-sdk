@@ -10,14 +10,14 @@ public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.OWED_MAX
+public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -127,7 +127,8 @@ def discovery.Link.timers_loop0
     × Std.Usize × (Array nd.Neighbour6 8#usize) × (Array nd.Router6 2#usize)
     × Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 × Std.U8 ×
     nd.Loopback × Std.U8 × Std.U64 × Std.U64 × Std.U64 × (Array Owed
-    8#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64)
+    8#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    Std.U64)
   := do
   if «at» < self.nd.own_len
   then
@@ -151,7 +152,7 @@ def discovery.Link.timers_loop0
       self.nd.link_mtu, self.nd.dad_transmits, self.nd.loopback,
       self.nd.solicitations, self.nd.solicit_at, self.nd.seed,
       self.nd.generation, self.owed, self.owed_start, self.owed_len, 
-      self.now, self.due)
+      self.now, self.due, self.unheld_until, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::timers]: loop 1:
@@ -199,7 +200,7 @@ partial_fixpoint
     Visibility: public -/
 def discovery.Link.timers (self : Link) (now : Std.U64) : Result Link := do
   let (m, a, a1, i, a2, i1, a3, i2, a4, a5, i3, i4, i5, i6, i7, i8, l, i9, i10,
-    i11, i12, a6, i13, i14, i15, i16) ←
+    i11, i12, a6, i13, i14, i15, i16, i17, i18) ←
     discovery.Link.timers_loop0 self now 0#usize
   let self1 ←
     discovery.Link.timers_loop1
@@ -232,14 +233,16 @@ def discovery.Link.timers (self : Link) (now : Std.U64) : Result Link := do
         owed_start := i13,
         owed_len := i14,
         now := i15,
-        due := i16
+        due := i16,
+        unheld_until := i17,
+        arp_due := i18
       } now 0#usize
   let self2 ← discovery.Link.timers_loop2 self1 now 0#usize
   let self3 ←
     if self2.nd.solicit_at <= now
     then discovery.Link.router_solicitation self2 now
     else ok self2
-  let i17 ← discovery.Link.next_due self3
-  ok { self3 with due := i17 }
+  let i19 ← discovery.Link.next_due self3
+  ok { self3 with due := i19 }
 
 end fictionet_layer_link
