@@ -7,10 +7,19 @@
 use std::hint::black_box;
 
 use fictionet_bench_support::Counter;
-use fictionet_layer_tcp::{Conn, Ends, Tcp};
+use fictionet_layer_tcp::{Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Tcp};
 use fictionet_proto_tcp::segment::Network;
 
-type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
+/// A host's arenas in vectors, sized once when it is made.
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Rows = Vec<Conn<Vec<u8>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
 
 const EVENTS: [&str; 6] = [
     "SEND (write)",
@@ -29,10 +38,17 @@ fn key_of(seed: u32) -> [u8; 32] {
 }
 
 fn host(seed: u32) -> Host {
-    Tcp::new(
-        vec![Conn::closed(vec![0; 65536], vec![0; 65536])],
-        key_of(seed),
-    )
+    let config = Config {
+        connections: 1,
+        receive_bytes: 65536,
+        send_bytes: 65536,
+        resets: RESETS,
+    };
+    let arenas = Arenas {
+        rows: vec![Conn::closed(vec![0; 65536], vec![0; 65536])],
+        owed: vec![NO_RESET; RESETS],
+    };
+    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit")
 }
 
 fn main() {
