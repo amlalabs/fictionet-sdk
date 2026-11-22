@@ -1,7 +1,7 @@
 module
 public import FictionetCore
 public import Machine
-public import Stack
+public import Refinement
 @[expose] public section
 
 /-! The demux: where one item goes.
@@ -36,8 +36,8 @@ number, the first one claims it.
 The room question carries the item: the demux answers it with the room of
 the route that claims the item, or with its notice slot when no route does,
 and asks no other route (`room_for_spec`). So a full route whose item is at
-the front of the lower machine is not work for the stack while another
-route has room. -/
+the front of the lower machine leaves the demux no room for that item while
+another route has room. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
