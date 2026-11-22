@@ -24,4 +24,3 @@ extern crate std;
 mod drive;
 
 pub mod asn1;
-mod ucs;
