@@ -243,14 +243,14 @@ impl<M: Memory> Ip<M> {
         let mut i = 0;
         while i < n {
             let g = self.config.groups4.items[i];
-            self.hand_down(FromIp::Membership(Membership::Join(Address::V4(g))));
+            self.hand_down(FromIp::Membership(Membership::Join(Address::v4(g))));
             i += 1;
         }
         let n = self.config.groups6.count();
         let mut i = 0;
         while i < n {
             let g = self.config.groups6.items[i];
-            self.hand_down(FromIp::Membership(Membership::Join(Address::V6(g))));
+            self.hand_down(FromIp::Membership(Membership::Join(Address::v6(g))));
             i += 1;
         }
     }

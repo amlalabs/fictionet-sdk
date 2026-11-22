@@ -80,14 +80,16 @@ def Icmp.ask
       match destination with
       | fictionet_core.addresses.Address.V4 _ => ok self
       | fictionet_core.addresses.Address.V6 d =>
+        let i1 ← lift (core.num.U128.from_be_bytes s)
+        let i2 ← lift (core.num.U128.from_be_bytes d)
         let m1 ← Slice.update m 0#usize 128#u8
         let m2 ← Slice.update m1 1#usize 0#u8
-        let i1 ← lift (core.convert.num.FromU32U16.from identifier)
-        let i2 ← i1 <<< 16#i32
-        let i3 ← lift (core.convert.num.FromU32U16.from sequence)
-        let i4 ← lift (i2 ||| i3)
-        let m3 ← put32 m2 4#usize i4
-        let m4 ← sign m3 (some (s, d))
+        let i3 ← lift (core.convert.num.FromU32U16.from identifier)
+        let i4 ← i3 <<< 16#i32
+        let i5 ← lift (core.convert.num.FromU32U16.from sequence)
+        let i6 ← lift (i4 ||| i5)
+        let m3 ← put32 m2 4#usize i6
+        let m4 ← sign m3 (some (i1, i2))
         let packet1 := as_mut_back m4
         ok
           {

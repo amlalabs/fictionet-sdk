@@ -324,8 +324,8 @@ def linkOf (l : NetworkSpec.Link) : Option fictionet_network.setup.Link :=
   | _, _ => none
 
 def addressOf : NetworkSpec.Address → Option fictionet_core.addresses.Address
-  | .v4 n => (scalarOf .U32 n).map .V4
-  | .v6 n => (scalarOf .U128 n).map .V6
+  | .v4 n => (scalarOf .U32 n).map (fun x => .V4 (core.num.U32.to_be_bytes x))
+  | .v6 n => (scalarOf .U128 n).map (fun x => .V6 (core.num.U128.to_be_bytes x))
 
 def attachAll : NetSetup.Config → List NetworkSpec.Link → Result NetSetup.Config
   | cfg, [] => ok cfg
@@ -358,7 +358,7 @@ leaf. -/
 def setupOf (size : fictionet_network.setup.Size) : Setup :=
   { links := sliceOf (List.replicate size.ports.val ⟨0#u64, 0#usize⟩),
     gateways := sliceOf (List.replicate size.ports.val false),
-    routes := sliceOf (List.replicate size.routes.val (⟨.V4 0#u32, 0#u8⟩, 0#usize)),
+    routes := sliceOf (List.replicate size.routes.val (⟨.V4 (core.num.U32.to_be_bytes 0#u32), 0#u8⟩, 0#usize)),
     v4 := sliceOf (List.replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF),
     v6 := sliceOf (List.replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF) }
 
@@ -468,12 +468,14 @@ theorem routeAll_spec (c0 : NetworkSpec.Config) :
         have : n < 2 ^ 32 := by simpa [NetworkSpec.Address.Valid, NetworkSpec.Address.value,
           NetworkSpec.Address.width] using hav
         obtain ⟨x, hx, hxv⟩ := scalarOf_fits (ty := .U32) (n := n) (by simpa using this)
-        exact ⟨.V4 x, by simp [addressOf, hx], by simp [NetHeader.specAddress, hxv]⟩
+        exact ⟨.V4 (core.num.U32.to_be_bytes x), by simp [addressOf, hx],
+          by simp [NetHeader.specAddress, AddressOctets.u32_from_to, hxv]⟩
       | v6 n =>
         have : n < 2 ^ 128 := by simpa [NetworkSpec.Address.Valid, NetworkSpec.Address.value,
           NetworkSpec.Address.width] using hav
         obtain ⟨x, hx, hxv⟩ := scalarOf_fits (ty := .U128) (n := n) (by simpa using this)
-        exact ⟨.V6 x, by simp [addressOf, hx], by simp [NetHeader.specAddress, hxv]⟩
+        exact ⟨.V6 (core.num.U128.to_be_bytes x), by simp [addressOf, hx],
+          by simp [NetHeader.specAddress, AddressOctets.u128_from_to, hxv]⟩
     obtain ⟨len, hl, hlv⟩ := scalarOf_fits (ty := .U8) (n := length) (by show length < 2 ^ 8; omega)
     obtain ⟨p, hp, hpv⟩ := scalarOf_fits (ty := .Usize) (n := port)
       (lt_usize (Nat.le_of_lt (Nat.lt_of_lt_of_le hport hlinks)))
@@ -627,7 +629,7 @@ theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     (by scalar_tac)
   have l2 := sliceOf_replicate size.ports.val false (by scalar_tac)
   have l3 := sliceOf_replicate size.routes.val
-    ((⟨.V4 0#u32, 0#u8⟩, 0#usize) : fictionet_core.addresses.Prefix × Usize) (by scalar_tac)
+    ((⟨.V4 (core.num.U32.to_be_bytes 0#u32), 0#u8⟩, 0#usize) : fictionet_core.addresses.Prefix × Usize) (by scalar_tac)
   have l4 := sliceOf_replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
   have l5 := sliceOf_replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
   apply WP.spec_mono (buildOver_spec c valid (setupOf size) (by simp only [setupOf]; omega)

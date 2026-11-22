@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.Endpoint
-public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_OpenOptions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

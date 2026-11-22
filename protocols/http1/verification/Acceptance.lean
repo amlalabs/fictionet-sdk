@@ -316,7 +316,30 @@ open Http1Spec Http1Rfc
 
 The rules the codec is responsible for: what a recipient reads (the grammar
 of each element, then the head, the body and the message), what it must
-refuse, and what a sender generates. -/
+refuse, and what a sender generates.
+
+The rules not covered yet, and what each needs:
+
+* `HeadSplit`, `headDecodes`, `headFrames`: the head from the raw octets
+  goes through `lines.rs`, whose bridge has only the scanner's start
+  (`Http1BridgeLines.new_rel`); the field section from its rows on is
+  covered (`field_section_recv` and the field theorems).
+* `RecvChunk`, `RecvChunked`, `ChunkedBroken`, `ChunkExtReceived`,
+  `ReadBody`: the chunked body is read by `decoder.rs` across segments;
+  the chunk-size line is covered (`chunk_line_bytes_*`) and the decoder's
+  single moves are bridged (`Http1BridgeDecoder`), with no theorem over a
+  whole chunk, and the trailer section goes through `lines.rs`.
+* `RecvRequest`, `RecvResponse`, `RequestErrorAt`: a whole message, which
+  needs the head and the body above.
+* `ChunkStrict`, `ChunkedStrict`, `SendFields`, `SendBody`, `RequestSendOk`,
+  `ResponseSendOk`: a whole message as the encoder writes it; each field
+  line (`field_encode`), the status-line and the chunk-size lines are
+  covered, the body's moves are bridged against this package's own
+  description (`Http1BridgeEncoderBody`), and `send::known_field`, the
+  check of `KnownFieldsGrammar` these require, has no proof yet.
+* `ServerAllowed`, `ServerConforms`, `ClientAllowed`, `ClientConforms`: what
+  a server or client does over a connection, which `engines/http1` decides,
+  not this codec. -/
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
@@ -346,6 +369,8 @@ refuse, and what a sender generates. -/
   Http1Spec.RecvFieldValue => field_line_recv
   Http1Spec.fieldName => field_line_recv
   Http1Spec.fieldValue => field_line_recv
+  Http1Spec.fieldContent => field_line_recv
+  Http1Spec.OWS => field_line_recv
   Http1Spec.RecvFieldSection => field_section_recv
   Http1Spec.DropLeadingWs => field_section_recv
   Http1Spec.HeadSplit => not covered
@@ -354,9 +379,14 @@ refuse, and what a sender generates. -/
   Http1Spec.ContentLength => content_length_recv
   Http1Spec.contentLengthValue => content_length_recv
   Http1Spec.TransferEncodingValue => transfer_encoding_recv
+  Http1Spec.TransferCodingParse => transfer_encoding_recv
+  Http1Spec.transferCoding => transfer_encoding_recv
+  Http1Spec.RecipientList => connection_recv
+  Http1Spec.token => connection_recv
   Http1Spec.ConnectionValue => connection_recv
   Http1Spec.hasConnectionOption => connection_recv
   Http1Spec.UpgradeValue => upgrade_recv
+  Http1Spec.protocol => upgrade_recv
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
   Http1Spec.Framing => framing_recv

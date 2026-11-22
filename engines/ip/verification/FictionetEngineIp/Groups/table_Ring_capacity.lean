@@ -249,11 +249,11 @@ def addresses.Ip.join_configured_loop0
   if i < n
   then
     let g ← Array.index_usize self.config.groups4.items i
+    let a ← fictionet_core.addresses.Address.v4 g
     let self1 ←
       engine.Ip.hand_down engineMemoryInst self
         (fictionet_interface_packets.FromIp.Membership
-        (fictionet_interface_packets.Membership.Join
-        (fictionet_core.addresses.Address.V4 g)))
+        (fictionet_interface_packets.Membership.Join a))
     let i1 ← i + 1#usize
     addresses.Ip.join_configured_loop0 engineMemoryInst self1 n i1
   else ok self
@@ -282,11 +282,11 @@ def addresses.Ip.join_configured_loop1
   if i < n
   then
     let g ← Array.index_usize self.config.groups6.items i
+    let a ← fictionet_core.addresses.Address.v6 g
     let self1 ←
       engine.Ip.hand_down engineMemoryInst self
         (fictionet_interface_packets.FromIp.Membership
-        (fictionet_interface_packets.Membership.Join
-        (fictionet_core.addresses.Address.V6 g)))
+        (fictionet_interface_packets.Membership.Join a))
     let i1 ← i + 1#usize
     addresses.Ip.join_configured_loop1 engineMemoryInst self1 n i1
   else ok self
