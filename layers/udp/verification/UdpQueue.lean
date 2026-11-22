@@ -103,7 +103,7 @@ theorem push_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     ∃ b q', Queue.push_parts refM mutM refP mutP q m first second = ok (b, q') ∧
       (b = false → q' = q ∧ (es ≠ [] ∨ pay.length < first.length + second.length)) ∧
       (b = true → ∃ (at' len : Usize) (met' : Slice Meta) (pay' : Slice U8),
-        len.val = first.length + second.length ∧
+        len.val = first.length + second.length ∧ pay'.length = pay.length ∧
         View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay' ∧
         (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
         octetsOf pay'.val { m with offset := at', len := len } = first.val ++ second.val) := by
@@ -163,7 +163,7 @@ theorem push_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
         rw [Nat.add_zero, Nat.mod_eq_of_lt hst] at h0
         exact hpl1 e (by have := v.len; simp at this; omega) h0
     obtain ⟨hdis, hlay⟩ := UdpRing.place_layout v.layout hplaced
-    refine ⟨at', len, met.set slot m', pay', hlen, ⟨hmq, hpq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    refine ⟨at', len, met.set slot m', pay', hlen, hcap, ⟨hmq, hpq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
     · rw [hml]; exact v.entries
     · rw [hln, v.len]; simp
     · rw [hln, hml, v.len]; omega
