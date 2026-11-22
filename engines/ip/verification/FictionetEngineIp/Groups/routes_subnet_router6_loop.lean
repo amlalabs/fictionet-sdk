@@ -38,7 +38,8 @@ def routes.subnet_router6_loop
     | fictionet_core.addresses.Address.V4 _ =>
       routes.subnet_router6_loop fictionet_coreSourcePPrefixInst rest1 a
     | fictionet_core.addresses.Address.V6 n =>
-      if n = a
+      let i ← lift (core.num.U128.from_be_bytes n)
+      if i = a
       then ok true
       else routes.subnet_router6_loop fictionet_coreSourcePPrefixInst rest1 a
 partial_fixpoint

@@ -155,7 +155,6 @@ def host.Tcp.service_loop
     (host.Answer Clause0_Handle Clause0_Clause0_Buffer)) × (Option
     (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)) ×
     (Option (Clause0_Handle × (fictionet_interface_streams.Command Unit
-    types.Endpoint Clause0_Clause0_Buffer Clause0_Clause0_Packet
     types.SendParams types.Changes))) × (Option
     (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)

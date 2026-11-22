@@ -78,7 +78,8 @@ def header.ipv4
         then ok none
         else
           let value ← header.ipv4_loop bytes 0#u32 16#usize
-          ok (some (fictionet_core.addresses.Address.V4 value))
+          let a ← fictionet_core.addresses.Address.v4 value
+          ok (some a)
 
 /-- [fictionet_network::header::destination]:
     Source: 'network/src/header.rs'

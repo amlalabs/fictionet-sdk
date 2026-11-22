@@ -316,94 +316,100 @@ def quic.Packet.write_other
       let b ← quic.PacketNumber.valid number
       if b
       then
-        let i1 ← quic.short_flags spin key_phase number.len
-        let (r, writer1, byte_back) ← quic.wire.Writer.byte writer i1
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let (r1, writer2, span_back) ←
-            quic.wire.Writer.span writer1 bytes dcid
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
+        let b1 ← fictionet_codec.parse.Span.is_empty payload
+        if b1
+        then
+          let back := fun writer1 => { writer with out := writer1.out }
+          ok (core.result.Result.Err quic.Error.Length, writer, back)
+        else
+          let i1 ← quic.short_flags spin key_phase number.len
+          let (r, writer1, byte_back) ← quic.wire.Writer.byte writer i1
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let (r2, writer3, write_to_back) ←
-              quic.PacketNumber.write_to number writer2
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
+            let (r1, writer2, span_back) ←
+              quic.wire.Writer.span writer1 bytes dcid
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              let (r3, writer4, span_back1) ←
-                quic.wire.Writer.span writer3 bytes payload
-              let back :=
-                fun writer5 =>
-                  {
-                    writer
-                      with
-                      out :=
-                        (byte_back
-                          {
-                            writer1
-                              with
-                              out :=
-                                (span_back
-                                  {
-                                    writer2
-                                      with
-                                      out :=
-                                        (write_to_back
-                                          {
-                                            writer3
-                                              with
-                                              out := (span_back1 writer5).out
-                                          }).out
-                                  }).out
-                          }).out
-                  }
-              ok (r3, writer4, back)
+              let (r2, writer3, write_to_back) ←
+                quic.PacketNumber.write_to number writer2
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let (r3, writer4, span_back1) ←
+                  quic.wire.Writer.span writer3 bytes payload
+                let back :=
+                  fun writer5 =>
+                    {
+                      writer
+                        with
+                        out :=
+                          (byte_back
+                            {
+                              writer1
+                                with
+                                out :=
+                                  (span_back
+                                    {
+                                      writer2
+                                        with
+                                        out :=
+                                          (write_to_back
+                                            {
+                                              writer3
+                                                with
+                                                out := (span_back1 writer5).out
+                                            }).out
+                                    }).out
+                            }).out
+                    }
+                ok (r3, writer4, back)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r3 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame quic.Error) residual
+                let back :=
+                  fun writer4 =>
+                    {
+                      writer
+                        with
+                        out :=
+                          (byte_back
+                            {
+                              writer1
+                                with
+                                out :=
+                                  (span_back
+                                    {
+                                      writer2
+                                        with
+                                        out := (write_to_back writer4).out
+                                    }).out
+                            }).out
+                    }
+                ok (r3, writer3, back)
             | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
+              let r2 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   Unit (core.convert.FromSame quic.Error) residual
               let back :=
-                fun writer4 =>
+                fun writer3 =>
                   {
                     writer
                       with
                       out :=
                         (byte_back
-                          {
-                            writer1
-                              with
-                              out :=
-                                (span_back
-                                  {
-                                    writer2
-                                      with
-                                      out := (write_to_back writer4).out
-                                  }).out
-                          }).out
+                          { writer1 with out := (span_back writer3).out }).out
                   }
-              ok (r3, writer3, back)
+              ok (r2, writer2, back)
           | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
+            let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 Unit (core.convert.FromSame quic.Error) residual
             let back :=
-              fun writer3 =>
-                {
-                  writer
-                    with
-                    out :=
-                      (byte_back
-                        { writer1 with out := (span_back writer3).out }).out
-                }
-            ok (r2, writer2, back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame quic.Error) residual
-          let back :=
-            fun writer2 => { writer with out := (byte_back writer2).out }
-          ok (r1, writer1, back)
+              fun writer2 => { writer with out := (byte_back writer2).out }
+            ok (r1, writer1, back)
       else
         let back := fun writer1 => { writer with out := writer1.out }
         ok (core.result.Result.Err quic.Error.PacketNumber, writer, back)

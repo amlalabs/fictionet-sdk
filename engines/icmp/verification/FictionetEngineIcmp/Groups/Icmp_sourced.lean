@@ -49,6 +49,8 @@ def Icmp.sourced
         | fictionet_core.addresses.Address.V4 _ =>
           ok { self with pending := o1 }
         | fictionet_core.addresses.Address.V6 source =>
-          Icmp.answer6 MemoryInst { self with pending := o1 } d sender source
+          let i ← lift (core.num.U128.from_be_bytes sender)
+          let i1 ← lift (core.num.U128.from_be_bytes source)
+          Icmp.answer6 MemoryInst { self with pending := o1 } d i i1
 
 end fictionet_engine_icmp

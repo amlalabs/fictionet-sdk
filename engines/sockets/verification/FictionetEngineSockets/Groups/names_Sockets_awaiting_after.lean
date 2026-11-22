@@ -2,9 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetInterfaceSockets.Groups.Asked
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
 public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,21 +25,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::awaiting_after]:
+/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::awaiting_after]:
     Source: 'engines/sockets/src/names.rs' -/
 def names.Sockets.awaiting_after
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (record : fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
@@ -51,5 +53,95 @@ def names.Sockets.awaiting_after
     match link.next_awaiting with
     | none => ok none
     | some _ => ok link.next_awaiting
+
+/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::next_awaiting]:
+    Source: 'engines/sockets/src/names.rs' -/
+def names.Sockets.next_awaiting
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result ((Option fictionet_core.pool.Id) × (Sockets M Clause0_Endpoint
+    Clause0_Peer Clause0_Buffer Clause0_Params Clause0_Settings Clause0_Info
+    Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+    Clause0_Records Clause0_Held Clause0_Links))
+  := do
+  match self.awaiting with
+  | none => ok (none, self)
+  | some record =>
+    let after ← names.Sockets.awaiting_after MemoryInst self record
+    let b := core.option.Option.is_none after
+    if b
+    then
+      ok (self.awaiting,
+        { self with awaiting := after, awaiting_last := none })
+    else ok (self.awaiting, { self with awaiting := after })
+
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::refused]:
+    Source: 'engines/sockets/src/transport.rs' -/
+def transport.Sockets.refused
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (receive : Clause0_Buffer) (send : Clause0_Buffer) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let (o, self1) ← names.Sockets.next_awaiting MemoryInst self
+  match o with
+  | none => ok self1
+  | some record =>
+    let (o1, t) ←
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+        self1.records record
+    match o1 with
+    | none => ok { self1 with records := t }
+    | some r =>
+      match r with
+      | Record.Binding _ => ok { self1 with records := t }
+      | Record.Listening binding _ =>
+        let (o2, get_mut_back) ←
+          MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut t
+            binding
+        let t1 ←
+          match o2 with
+          | none => ok (get_mut_back none)
+          | some r1 =>
+            match r1 with
+            | Record.Binding found =>
+              do
+              let i ← found.records - 1#u32
+              ok (get_mut_back (some (Record.Binding
+                { found with records := i })))
+            | Record.Listening _ _ => ok (get_mut_back o2)
+            | Record.Waiting _ _ _ _ _ => ok (get_mut_back o2)
+            | Record.Connection _ _ => ok (get_mut_back o2)
+            | Record.Releasing _ => ok (get_mut_back o2)
+            | Record.Opening => ok (get_mut_back o2)
+        Sockets.say MemoryInst { self1 with records := t1 }
+          (fictionet_interface_sockets.Event.Released binding receive send)
+      | Record.Waiting _ _ _ _ _ => ok { self1 with records := t }
+      | Record.Connection _ _ => ok { self1 with records := t }
+      | Record.Releasing _ => ok { self1 with records := t }
+      | Record.Opening =>
+        Sockets.refuse_opening MemoryInst { self1 with records := t }
+          fictionet_interface_sockets.Asked.Open receive send
+          fictionet_interface_sockets.CallError.InsufficientResources
 
 end fictionet_engine_sockets
