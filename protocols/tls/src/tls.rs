@@ -271,7 +271,9 @@ pub struct PlaintextRecord<'a> {
     pub content_type: u8,
     /// Legacy version field from the wire, ignored on receipt.
     pub legacy_version: u16,
-    /// The fragment: at most 16384 octets, and empty only for application data.
+    /// The fragment: at most 16384 octets, and empty only for application
+    /// data. `read` takes an alert record only with two octets and a
+    /// `change_cipher_spec` record only as the single octet 0x01.
     pub fragment: &'a [u8],
 }
 
@@ -285,28 +287,88 @@ impl<'a> fictionet_pz::Read<'a> for PlaintextRecord<'a> {
         let header = PlaintextHeader::pz_read(head);
         let content_type = header.content_type;
         let length = header.length.get();
-        if content_type < 20 || content_type > 23 {
-            return Err(Error::Value);
-        }
-        if length > 16384 || (length == 0 && content_type != 23) {
-            return Err(Error::Length);
-        }
+        Self::check_header(content_type, length)?;
         match fictionet_pz::cover::<fictionet_pz::All<'a, Error>>(
             rest,
             usize::from(length),
             CUT,
             Error::Length,
         ) {
-            Ok((fragment, after)) => Ok((
-                Self {
-                    content_type,
-                    legacy_version: header.legacy_version.get(),
-                    fragment: fragment.octets,
-                },
+            Ok((fragment, after)) => Self::taken(
+                content_type,
+                header.legacy_version.get(),
+                fragment.octets,
                 after,
-            )),
+            ),
             Err(e) => Err(e),
         }
+    }
+}
+
+impl<'a> PlaintextRecord<'a> {
+    /// The checks a received record header must pass (RFC 8446 sections 5
+    /// and 5.1): a content type RFC 8446 defines, at most 16384 octets,
+    /// then the length its type allows.
+    const fn check_header(content_type: u8, length: u16) -> Result<(), Error> {
+        if content_type < 20 || content_type > 23 {
+            return Err(Error::Value);
+        }
+        if length > 16384 {
+            return Err(Error::Length);
+        }
+        Self::check_length(content_type, length)
+    }
+
+    /// The length a record of a defined type may have: a `change_cipher_spec`
+    /// record is one octet (RFC 8446 section 5), an alert record holds
+    /// exactly one two-octet alert (sections 5.1 and 6), a handshake record
+    /// is not empty (section 5.1), and application data has any length.
+    const fn check_length(content_type: u8, length: u16) -> Result<(), Error> {
+        match content_type {
+            20 => {
+                if length == 1 {
+                    Ok(())
+                } else {
+                    Err(Error::Length)
+                }
+            }
+            21 => {
+                if length == 2 {
+                    Ok(())
+                } else {
+                    Err(Error::Length)
+                }
+            }
+            22 => {
+                if length == 0 {
+                    Err(Error::Length)
+                } else {
+                    Ok(())
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The record once its fragment is there: a `change_cipher_spec` record
+    /// is the single octet 0x01 (RFC 8446 section 5).
+    const fn taken(
+        content_type: u8,
+        legacy_version: u16,
+        fragment: &'a [u8],
+        after: &'a [u8],
+    ) -> Result<(Self, &'a [u8]), Error> {
+        if content_type == 20 && fragment[0] != 1 {
+            return Err(Error::Value);
+        }
+        Ok((
+            Self {
+                content_type,
+                legacy_version,
+                fragment,
+            },
+            after,
+        ))
     }
 }
 
@@ -5157,6 +5219,23 @@ mod tests {
             .err(),
             Some(Error::Shape(Flaw::Size))
         );
+    }
+
+    #[test]
+    fn alert_and_change_cipher_spec_records_have_their_fixed_shapes() {
+        use fictionet_pz::Read;
+        assert!(PlaintextRecord::read(&[21, 3, 3, 0, 2, 2, 10]).is_ok());
+        assert!(PlaintextRecord::read(&[20, 3, 3, 0, 1, 1]).is_ok());
+        for (wire, error) in [
+            (&[21, 3, 3, 0, 1, 2][..], Error::Length),
+            (&[21, 3, 3, 0, 3, 2, 10, 0][..], Error::Length),
+            (&[20, 3, 3, 0, 2, 1, 1][..], Error::Length),
+            (&[20, 3, 3, 0, 1, 0][..], Error::Value),
+            (&[20, 3, 3, 0, 1, 2][..], Error::Value),
+            (&[20, 3, 3, 0, 1][..], CUT),
+        ] {
+            assert_eq!(PlaintextRecord::read(wire), Err(error));
+        }
     }
 
     #[test]
