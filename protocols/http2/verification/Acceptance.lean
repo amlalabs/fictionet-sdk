@@ -128,6 +128,31 @@ octets, which a sender may write: the claim needs it accepted. -/
     cases he)
   (pin := 1966161214457214327)
 
+/-! The refutation is a reader that refuses on every octet: on the header of
+an empty SETTINGS frame on stream 0, which shows no rule broken, its
+refusal has no rule behind it. -/
+
+#rfc_acceptance ProtoHttp2.early_refusal_rfc
+  (witness := ⟨emptySettings, rfl, trivial⟩)
+  (mutant http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte :=
+    fun s _ => ok { s with out := some (.Err .Length) })
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ := claim emptySettings rfl
+    have hs : s = ({ ProtoHttp2.c0 with out := some (.Err .Length) } : ProtoHttp2.Cfg).toP := by
+      simp [ProtoHttp2.parser_eq, emptySettings, List.foldlM_cons] at hrun
+      rw [← hrun]
+      rfl
+    subst hs
+    rw [ProtoHttp2.next_eq] at hnext
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hnext
+    obtain ⟨ho, -⟩ := hnext
+    obtain ⟨v, hv, -⟩ := hm .Length ho.symm ⟨0, 4, 0, false, 0⟩ [] (by decide)
+    have hnil : Http2.headerViolations Http2.maxMaxFrameSize ⟨0, 4, 0, false, 0⟩ ++
+        Http2.streamIdViolations ⟨0, 4, 0, false, 0⟩ = [] := by decide
+    rw [hnil] at hv
+    cases hv)
+  (pin := 4079747946533025815)
+
 end ProtoHttp2Acceptance
 
 #rfc_coverage (spec := Http2ProtoSpec, Http2Wire)
@@ -146,8 +171,8 @@ end ProtoHttp2Acceptance
   Http2.splitPadded => ProtoHttp2.frame_reader_rfc
   Http2.decodePriority => ProtoHttp2.frame_reader_rfc
   Http2.frameViolations => ProtoHttp2.frame_reader_rfc
-  Http2.headerViolations => not covered
-  Http2.padHeaderViolations => not covered
+  Http2.headerViolations => ProtoHttp2.early_refusal_rfc
+  Http2.padHeaderViolations => ProtoHttp2.early_refusal_rfc
   Http2.streamIdViolations => ProtoHttp2.frame_reader_rfc
   Http2.DecodeAllowed => ProtoHttp2.frame_reader_rfc
   Http2.ReadAllowed => ProtoHttp2.frame_reader_rfc
