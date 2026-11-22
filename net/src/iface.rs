@@ -754,3 +754,5 @@ impl<'a> SocketSet<'a> {
 mod harness;
 #[cfg(test)]
 mod tcp_tests;
+#[cfg(test)]
+mod tcp_tests2;
