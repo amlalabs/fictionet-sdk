@@ -61,7 +61,7 @@ RFC 7515 §2 base64url the JSON string value holds. -/
 theorem decode_key_sound {B J : Type} (impl : compact.Base64Url B) (jsonImpl : json.JsonObject J)
     (doc : J) (source : Slice U8) (value : Usize → Value)
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
-      jsonImpl.copy_string doc source i output = ok (.Ok n, final) →
+      jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
     (decodes : ∀ (text output final : Slice U8) (n : Usize),
       impl.decode text output = ok (.Ok n, final) →
@@ -125,7 +125,7 @@ theorem public_members_sound {B J : Type} (impl : compact.Base64Url B)
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
-      jsonImpl.copy_string doc source i output = ok (.Ok n, final) →
+      jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
     (decodes : ∀ (text output final : Slice U8) (n : Usize),
       impl.decode text output = ok (.Ok n, final) →
@@ -213,7 +213,7 @@ theorem key_members_rfc {B J : Type}
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
-      jsonImpl.copy_string doc source i output = ok (.Ok n, final) →
+      jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
     (decodes : ∀ (text output final : Slice U8) (n : Usize),
       impl.decode text output = ok (.Ok n, final) →
@@ -266,7 +266,7 @@ theorem public_key_members_rfc {B J : Type}
     (string : ∀ (i : Usize) (query : Slice U8),
       jsonImpl.string_eq doc source i query = ok (decide (value i = .text query.val)))
     (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
-      jsonImpl.copy_string doc source i output = ok (.Ok n, final) →
+      jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
       final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
     (decodes : ∀ (text output final : Slice U8) (n : Usize),
       impl.decode text output = ok (.Ok n, final) →
