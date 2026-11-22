@@ -87,6 +87,15 @@ theorem h2_matches : ProtocolMatches (h2.val.map (fun b : U8 => UInt8.ofNat b.va
   refine ⟨[104, 50], [104, 50], [], Http1Spec.token_of _ (by simp) (by decide),
     Http1Spec.token_of _ (by simp) (by decide), by decide, Or.inl rfl, by simp, by simp⟩
 
+/-- `b 0-1/2`, a Content-Range value. -/
+def rangeB : Slice U8 :=
+  slice [98#u8, 32#u8, 48#u8, 45#u8, 49#u8, 47#u8, 50#u8] (by simp; scalar_tac)
+
+theorem rangeB_valid : ∃ cr, ContentRangeValue (rangeB.val.map (fun b : U8 => UInt8.ofNat b.val))
+    cr ∧ cr.Valid := by
+  rw [rangeB, slice_val]
+  exact (Ref.contentRangeB_iff _).mp (by decide)
+
 /-- `80`, a CONNECT port. -/
 def port80 : Slice U8 := slice [56#u8, 48#u8] (by simp; scalar_tac)
 
