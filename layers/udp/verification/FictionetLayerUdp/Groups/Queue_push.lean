@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_reserve
@@ -32,7 +33,7 @@ def Queue.push
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (port : Std.U16)
+  (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
   (data : Slice Std.U8) :
   Result (Bool × (Queue M P))
   := do
@@ -40,7 +41,7 @@ def Queue.push
   let (o, self1) ←
     Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local»
-      remote port i
+      remote port entry i
   match o with
   | none => ok (false, self1)
   | some «at» =>

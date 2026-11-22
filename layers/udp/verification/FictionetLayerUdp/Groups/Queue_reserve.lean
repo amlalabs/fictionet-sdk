@@ -33,7 +33,7 @@ def Queue.reserve
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (port : Std.U16)
+  (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
   (len : Std.Usize) :
   Result ((Option Std.Usize) × (Queue M P))
   := do
@@ -50,14 +50,7 @@ def Queue.reserve
     let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self.meta
     let s2 ←
       Slice.update s1 slot
-        ({
-           «local»,
-           remote,
-           port,
-           offset := «at»,
-           len,
-           entry := Entry.Outbound
-         } : Meta)
+        ({ «local», remote, port, offset := «at», len, entry } : Meta)
     let i1 ← self.len + 1#usize
     let i2 ← «at» + len
     let t := as_mut_back s2

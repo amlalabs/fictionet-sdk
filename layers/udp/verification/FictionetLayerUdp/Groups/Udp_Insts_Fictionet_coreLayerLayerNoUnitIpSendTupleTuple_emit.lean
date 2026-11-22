@@ -5,6 +5,7 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_write
 public import FictionetLayerUdp.Groups.HEADER
+public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
@@ -74,17 +75,24 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
             coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
             coreconvertAsMutPSliceU8Inst s.tx
         let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+        let (out1, port) ←
+          match m.entry with
+          | Entry.Outbound source_port _ _ =>
+            let out2 := index_mut_back s3
+            ok (out2, source_port)
+          | Entry.Datagram _ _ _ =>
+            let out2 := index_mut_back s3
+            ok (out2, s.port)
         let «local» ← resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
-        let out1 ←
+        let out2 ←
           match o2 with
-          | none => ok (index_mut_back s3)
+          | none => ok out1
           | some addresses =>
             do
-            let out2 := index_mut_back s3
             let (_, out3) ←
-              fictionet_proto_udp.datagram.write addresses s.port m.port
-                fictionet_proto_udp.datagram.Checksum.Computed out2
+              fictionet_proto_udp.datagram.write addresses port m.port
+                fictionet_proto_udp.datagram.Checksum.Computed out1
             ok out3
         let q ←
           Queue.pop coreconvertAsRefMSliceMetaInst
@@ -93,6 +101,6 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
         let i1 ← self.chosen + 1#usize
         let t := row_mut_back (some { s with tx := q })
         ok ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
-          out1)
+          out2)
 
 end fictionet_layer_udp
