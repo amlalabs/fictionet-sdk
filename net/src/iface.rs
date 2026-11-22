@@ -12,12 +12,16 @@
 //! What differs from smoltcp:
 //! - IPv4 only. IPv6 addresses given to `update_ip_addrs` are kept but not
 //!   used.
-//! - `Medium::Ip` only: Fictionet's link engine (Ethernet and ARP) is not
-//!   joined here yet, so `Interface::new` panics on an Ethernet device.
+//! - On an Ethernet device, Fictionet's link engine (RFC 894 framing, RFC
+//!   826 address resolution with RFC 1122 2.3's rules, and IPv6 Neighbor
+//!   Discovery and address autoconfiguration, RFC 4861 and 4862) runs under
+//!   IP, so the link forms its IPv6 link-local address and solicits
+//!   routers as RFC 4862 and 4861 have a host do.
 //! - The IP engine refuses loopback addresses (127.0.0.0/8) as an
 //!   interface's own (RFC 1122 3.2.1.3 (g)), so an interface needs another
 //!   address.
-//! - Changing the addresses or routes rebuilds the IP engine.
+//! - Changing the addresses or routes rebuilds the IP engine, and the link
+//!   under it.
 //! - The engines count whole milliseconds.
 //! - A socket set's stack is made when an interface first polls it, from
 //!   that interface's seed, and a set is polled by that interface only. A
@@ -29,14 +33,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use fictionet_core::{Down, Holds, SM, Source, Stream, Time, Up};
+use fictionet_core::{Stack, Stream, Time, Wake};
 use fictionet_engine_ip::{Config as IpConfig, List, Local4, Prefix6, Set256};
-use fictionet_interface_packets::{FromIp as ToLink, IpInput, LinkCast, ToIp};
 
-use crate::buf::{self, Buf};
-use crate::phy::{Device, Medium, RxToken, TxToken};
+use crate::lower::{Lower, Wire};
+use crate::phy::{Device, Medium, RxToken};
+use crate::pool::Packets;
 use crate::socket::{AnySocket, Socket};
-use crate::stack::{self, Addresses, Ip, IpMemory, Moving, Net, busy};
+use crate::stack::{self, Addresses, Ip, IpMemory, Net};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
@@ -242,6 +246,11 @@ impl Context {
     }
 }
 
+thread_local! {
+    /// The number the next interface made on this thread gets.
+    static NEXT_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// What a poll did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PollResult {
@@ -255,7 +264,14 @@ pub enum PollResult {
 pub struct Interface {
     inner: Context,
     seed: u64,
-    ip: Box<Ip>,
+    /// The interface's number on this thread and the version of its
+    /// addresses, up by one at each change: a socket set's stack is told the
+    /// addresses again only when these are not the ones it was told last.
+    addressed: (u64, u64),
+    /// The hardware address: an Ethernet address on an Ethernet device.
+    hardware: HardwareAddress,
+    /// IP, and the link under it on an Ethernet device.
+    wire: Wire,
 }
 
 impl core::fmt::Debug for Interface {
@@ -332,10 +348,39 @@ fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfi
 
 /// A new IP engine: 64 rows in each queue, the reassemblies, routes, paths
 /// and failed gateways, 128 fragment rows, and 64 buckets of each index.
-fn new_ip(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64, now: u64) -> Box<Ip> {
+fn new_ip(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64, now: u64) -> Ip {
     let config = ip_config(addrs, routes, mtu, seed);
-    let tables = IpMemory::tables(buf::Packets, 64, 128, 64);
-    Box::new(Ip::new(config, now, tables).expect("the IP settings are valid"))
+    let tables = IpMemory::tables(Packets::thread(), 64, 128, 64);
+    Ip::new(config, now, tables).expect("the IP settings are valid")
+}
+
+/// IP on these settings, over the link on `hardware` when it is an
+/// Ethernet address.
+fn new_wire(
+    hardware: HardwareAddress,
+    addrs: &IpAddrs,
+    routes: &Routes,
+    mtu: usize,
+    seed: u64,
+    now: u64,
+) -> Wire {
+    let ip = new_ip(addrs, routes, mtu, seed, now);
+    let HardwareAddress::Ethernet(mac) = hardware else {
+        return Wire::Ip(Box::new(ip));
+    };
+    let mut v4 = [0u32; IFACE_MAX_ADDR_COUNT];
+    let mut count = 0;
+    for cidr in addrs.iter() {
+        if let IpAddress::Ipv4(a) = cidr.address() {
+            v4[count] = a.to_bits();
+            count += 1;
+        }
+    }
+    let mut link_seed = [0u8; 32];
+    Stream::new([seed.to_le_bytes()[0] ^ 0x3c; 32]).fill(&mut link_seed);
+    link_seed[..8].copy_from_slice(&seed.to_le_bytes());
+    let link = crate::lower::link(mac.0, &v4[..count], link_seed);
+    Wire::Ethernet(Box::new(Stack::new(link, ip)))
 }
 
 impl Interface {
@@ -343,31 +388,40 @@ impl Interface {
     ///
     /// # Panics
     ///
-    /// On a device whose medium is not `Medium::Ip`.
+    /// When the hardware address is not the medium's: an Ethernet address
+    /// on an Ethernet device, `HardwareAddress::Ip` on an IP device.
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
-        assert!(
-            caps.medium == Medium::Ip,
-            "fictionet-net joins no link engine yet: the device's medium must be Medium::Ip"
-        );
-        buf::prefill();
+        match (caps.medium, config.hardware_addr) {
+            (Medium::Ethernet, HardwareAddress::Ethernet(_))
+            | (Medium::Ip, HardwareAddress::Ip) => {}
+            _ => panic!("the hardware address does not match the device's medium"),
+        }
         let inner = Context {
             now,
             addrs: IpAddrs::new(),
             routes: Routes::default(),
             mtu: caps.ip_mtu(),
         };
-        let ip = new_ip(
+        let wire = new_wire(
+            config.hardware_addr,
             &inner.addrs,
             &inner.routes,
             inner.mtu,
             config.random_seed,
             0,
         );
+        let id = NEXT_ID.with(|next| {
+            let id = next.get();
+            next.set(id + 1);
+            id
+        });
         Self {
             inner,
             seed: config.random_seed,
-            ip,
+            addressed: (id, 0),
+            hardware: config.hardware_addr,
+            wire,
         }
     }
 
@@ -379,7 +433,7 @@ impl Interface {
     /// The hardware address.
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {
-        HardwareAddress::Ip
+        self.hardware
     }
 
     /// The addresses.
@@ -406,7 +460,8 @@ impl Interface {
         self.inner.get_source_address(destination)
     }
 
-    /// Changes the addresses. The IP engine is rebuilt with them.
+    /// Changes the addresses. IP, and the link under it, are rebuilt with
+    /// them.
     pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) {
         f(&mut self.inner.addrs);
         self.rebuild();
@@ -418,15 +473,18 @@ impl Interface {
         &self.inner.routes
     }
 
-    /// The routes, to change. The IP engine is rebuilt at the next poll.
+    /// The routes, to change. IP, and the link under it, are rebuilt at the
+    /// next poll.
     pub const fn routes_mut(&mut self) -> &mut Routes {
         &mut self.inner.routes
     }
 
     fn rebuild(&mut self) {
         self.inner.routes.changed = false;
+        self.addressed.1 += 1;
         let now = self.inner.now_ms();
-        self.ip = new_ip(
+        self.wire = new_wire(
+            self.hardware,
             &self.inner.addrs,
             &self.inner.routes,
             self.inner.mtu,
@@ -455,7 +513,10 @@ impl Interface {
         let seed = self.seed;
         let net = shared.net.get_or_insert_with(|| Net::new(sizes, seed));
         net.now = now;
-        net.set_addresses(self.inner.addresses());
+        if net.addressed != Some(self.addressed) {
+            net.set_addresses(self.inner.addresses());
+            net.addressed = Some(self.addressed);
+        }
         let mut changed = false;
         if !shared.pending.is_empty() {
             changed = true;
@@ -468,29 +529,10 @@ impl Interface {
                 }
             }
         }
-        let ip = &mut *self.ip;
-        if Time::due(fictionet_core::Wake::wake(ip), now) {
-            let mut none = Moving::<Up<fictionet_engine_ip::ToIp<IpMemory>>>(None);
-            changed |= busy(
-                SM::<Up<fictionet_engine_ip::ToIp<IpMemory>>>::step(ip, now, &mut none),
-                now,
-            );
-        }
-        while let Some(packet) = device
-            .receive(timestamp)
-            .map(|(rx, _)| rx.consume(|bytes| Buf::copy_of(bytes, 0)))
-        {
-            let mut one = Moving(Some(Up(ToIp::Packet(IpInput::Ipv4 {
-                bytes: packet,
-                link: LinkCast::Unicast,
-            }))));
-            let _ = SM::<Up<fictionet_engine_ip::ToIp<IpMemory>>>::step(ip, now, &mut one);
-            net.exchange(ip);
-            transmit(ip, timestamp, device);
-            changed = true;
-        }
-        changed |= net.exchange(ip);
-        changed |= transmit(ip, timestamp, device);
+        changed |= match &mut self.wire {
+            Wire::Ip(ip) => run(&mut **ip, net, timestamp, device),
+            Wire::Ethernet(stack) => run(&mut **stack, net, timestamp, device),
+        };
         if changed {
             PollResult::SocketStateChanged
         } else {
@@ -501,12 +543,17 @@ impl Interface {
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let shared = sockets.shared.borrow();
-        if !shared.pending.is_empty()
-            || Holds::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::holds(&*self.ip)
-        {
+        let sends = match &self.wire {
+            Wire::Ip(ip) => ip.sends(),
+            Wire::Ethernet(stack) => stack.sends(),
+        };
+        if !shared.pending.is_empty() || sends {
             return Some(timestamp);
         }
-        let mut at = fictionet_core::Wake::wake(&*self.ip);
+        let mut at = match &self.wire {
+            Wire::Ip(ip) => Wake::wake(&**ip),
+            Wire::Ethernet(stack) => Wake::wake(&**stack),
+        };
         if let Some(net) = &shared.net {
             if net.holds_for_ip() {
                 return Some(timestamp);
@@ -531,29 +578,43 @@ impl Interface {
     }
 }
 
-/// Writes what IP sends into the device's buffers, while the device takes
-/// it. What is not a datagram (an address to install on a link, a group to
-/// join) has no link here to take it. Whether anything was written.
-fn transmit<D: Device + ?Sized>(ip: &mut Ip, timestamp: Instant, device: &mut D) -> bool {
-    let mut sent = false;
-    while Holds::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::holds(ip) {
-        if !ip.sends_next() {
-            let _ = Source::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::next(ip);
-            continue;
-        }
-        let Some(token) = device.transmit(timestamp) else {
-            break;
-        };
-        let Some(Down(ToLink::Send(frame))) =
-            Source::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::next(ip)
+/// Brings `lower` and `net` to `net.now` on `device`: the machines' due
+/// work, what the device received, each packet's effects above IP and what
+/// they send, then what the sockets' calls led to. Whether anything moved.
+fn run<L: Lower, D: Device + ?Sized>(
+    lower: &mut L,
+    net: &mut Net<'_>,
+    timestamp: Instant,
+    device: &mut D,
+) -> bool {
+    let now = net.now;
+    let mut changed = lower.tick(now);
+    let mut received_any = false;
+    let packets = Packets::thread();
+    loop {
+        let Some(received) = device
+            .receive(timestamp)
+            .map(|(rx, _)| rx.consume(|bytes| packets.copy_of(bytes)))
         else {
             break;
         };
-        let bytes = frame.bytes.as_ref();
-        token.consume(bytes.len(), |out| out.copy_from_slice(bytes));
-        sent = true;
+        // A frame no slot is free for is dropped, as a full ring drops it.
+        let Some(packet) = received else {
+            continue;
+        };
+        lower.receive(now, packet);
+        net.exchange(lower);
+        lower.transmit(now, timestamp, device);
+        received_any = true;
     }
-    sent
+    changed |= received_any;
+    // After a received packet the exchange left nothing to move but what
+    // IP had no room for until it sent.
+    if !received_any || net.holds_for_ip() {
+        changed |= net.exchange(lower);
+        changed |= lower.transmit(now, timestamp, device);
+    }
+    changed
 }
 
 /// A place for one socket in a [`SocketSet`].

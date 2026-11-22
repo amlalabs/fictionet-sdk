@@ -20,9 +20,10 @@ use fictionet_proto_tcp::segment;
 use crate::Hold;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
-    RETRANSMIT, TIME_WAIT, Tcb, chosen_threshold, congestion_timeout, duplicate_ack, effective_mss,
-    idle_restart, in_window, initial_window, later, lift_seq, lift_signed, max64, min64, new_ack,
-    older_timestamp, pick, reached, readable, retry_below, sub0, synchronized, wire, writable,
+    RETRANSMIT, TIME_WAIT, Tcb, ack_delay_allowed, chosen_threshold, congestion_timeout,
+    duplicate_ack, effective_mss, idle_restart, in_window, initial_window, later, lift_seq,
+    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::host::rows::Cover;
 use crate::memory::Memory;
@@ -2778,8 +2779,11 @@ impl<M: Memory> TcpConnection<M> {
     /// Differentiated Services field (MUST-48), the Nagle algorithm
     /// (MUST-17), R2 (MUST-21), keep-alives (MUST-24, MUST-27),
     /// ERROR_REPORTs (SHLD-20), the TTL (section 3.9.2, MUST-49) and R2 for
-    /// a SYN (section 3.8.3, MUST-21 and MUST-23). Whether the timers are to
-    /// be recomputed: R2 changes the retransmission deadline.
+    /// a SYN (section 3.8.3, MUST-21 and MUST-23) and the delayed-ACK time
+    /// (section 3.8.6.3, MUST-40). Whether the timers are to be recomputed:
+    /// R2 changes the retransmission deadline. An acknowledgment already
+    /// delayed keeps its deadline, which the old time set under half a
+    /// second.
     fn change(&mut self, changes: Changes) -> bool {
         if let Some(ttl) = changes.ttl {
             self.tcb.ttl = ttl;
@@ -2804,6 +2808,11 @@ impl<M: Memory> TcpConnection<M> {
         }
         if let Some(r2) = changes.r2_syn {
             refresh |= self.set_r2_syn(r2);
+        }
+        if let Some(delay) = changes.ack_delay {
+            if ack_delay_allowed(delay, self.tcb.timer_slack) {
+                self.choice.ack_delay = delay;
+            }
         }
         refresh
     }
