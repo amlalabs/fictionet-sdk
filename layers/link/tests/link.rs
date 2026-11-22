@@ -5,7 +5,9 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{Frame, IpInput, LinkCast};
+use fictionet_interface_packets::{
+    Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast,
+};
 use fictionet_layer_link::{
     BROADCAST, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED_MAX,
 };
@@ -432,4 +434,37 @@ fn with_its_queue_full_the_link_leaves_arp_unread() {
     l.arrive(10, Wire { bytes: &req });
     assert_eq!(l.lookup(0x0a00_0100, 10), None, "not read");
     assert_eq!(drain(&mut l, 10).len(), OWED_MAX);
+}
+
+#[test]
+fn ipv4_addresses_come_and_go_through_the_call() {
+    let mut l = Link::new(Medium::Ethernet, OURS, 1);
+    let other = 0x0a00_0009;
+    for address in [ME, other, ME] {
+        assert_eq!(
+            l.call(0, LinkCall::Address4(Address4Request::Install(address))),
+            LinkAnswer::Done
+        );
+    }
+    assert_eq!(l.addresses_len, 2, "an address is held once");
+    assert!(l.ours(ME) && l.ours(other));
+    l.call(0, LinkCall::Address4(Address4Request::Withdraw(ME)));
+    assert_eq!((l.addresses_len, l.addresses[0]), (1, other));
+    assert!(!l.ours(ME), "withdrawn");
+    l.want(10, &hop(YOU));
+    let frames = drain(&mut l, 10);
+    assert_eq!(
+        frames,
+        vec![padded(
+            BROADCAST,
+            OURS,
+            0x0806,
+            &arp(1, OURS, other, [0; 6], YOU)
+        )],
+        "RFC 826: ar$spa is the address that is left"
+    );
+    assert!(matches!(
+        l.call(10, LinkCall::Parameters),
+        LinkAnswer::Parameters(_)
+    ));
 }

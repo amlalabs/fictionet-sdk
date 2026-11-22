@@ -23,7 +23,9 @@ pub mod ndwire;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, Takes};
 use fictionet_interface_frames::{Device, Wire};
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
+use fictionet_interface_packets::{
+    Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, Taken,
+};
 
 pub use nd::{Nd, OwnState};
 pub use ndwire::{LinkOption, NdOut};
@@ -249,6 +251,20 @@ impl Link {
         }
     }
 
+    /// Where `address` is among this host's IPv4 addresses, or
+    /// `addresses_len` when it is not.
+    #[must_use]
+    pub const fn place4(&self, address: u32) -> usize {
+        let mut at = 0;
+        while at < self.addresses_len {
+            if self.addresses[at] == address {
+                return at;
+            }
+            at += 1;
+        }
+        self.addresses_len
+    }
+
     /// Whether `address` is one of this host's IPv4 addresses.
     #[must_use]
     pub const fn ours(&self, address: u32) -> bool {
@@ -260,6 +276,66 @@ impl Link {
             at += 1;
         }
         false
+    }
+
+    /// The link's own API: a call IP makes outside the datagrams it sends,
+    /// at `now`, with its answer. Every change to the link's state other
+    /// than the layer's calls goes through here.
+    pub fn call(&mut self, now: u64, call: LinkCall) -> LinkAnswer {
+        self.advance(now);
+        let now = self.now;
+        match call {
+            LinkCall::Address4(request) => {
+                self.address4(request);
+                LinkAnswer::Done
+            }
+            LinkCall::Address(request) => {
+                self.request(now, request);
+                LinkAnswer::Done
+            }
+            LinkCall::Confirm(confirm) => {
+                self.confirm6(now, confirm);
+                LinkAnswer::Done
+            }
+            LinkCall::Report(address) => match self.report(address) {
+                Some(report) => LinkAnswer::Reported(report),
+                None => LinkAnswer::Unreported,
+            },
+            LinkCall::Parameters => LinkAnswer::Parameters(self.parameters()),
+        }
+    }
+
+    /// IP installs or withdraws an IPv4 address the link answers ARP for
+    /// (RFC 826, RFC 1122 3.3.4.1): a new one goes last, while there is
+    /// room; a withdrawn one leaves, the others keeping their order, so the
+    /// first is the one ARP requests carry.
+    pub const fn address4(&mut self, request: Address4Request) {
+        match request {
+            Address4Request::Install(address) => {
+                if self.ours(address) {
+                    return;
+                }
+                if self.addresses_len < ADDRESSES {
+                    self.addresses[self.addresses_len] = address;
+                    self.addresses_len += 1;
+                }
+            }
+            Address4Request::Withdraw(address) => self.withdraw4(address),
+        }
+    }
+
+    /// Withdraws the IPv4 address `address`, if held.
+    const fn withdraw4(&mut self, address: u32) {
+        let mut at = self.place4(address);
+        if at == self.addresses_len {
+            return;
+        }
+        while at + 1 < self.addresses_len {
+            self.addresses[at] = self.addresses[at + 1];
+            at += 1;
+        }
+        self.addresses_len -= 1;
+        self.addresses[self.addresses_len] = 0;
     }
 
     /// Where the neighbour `address` is kept, resolved or not, or

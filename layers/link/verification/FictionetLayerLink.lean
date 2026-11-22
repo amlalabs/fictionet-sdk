@@ -129,7 +129,10 @@ public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_DUP_ADDR_DETECT_TRANSMITS
 public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
+public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
+public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_withdraw4_loop
 public import FictionetLayerLink.Groups.Link_place_of_loop
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_first_empty_loop
@@ -142,7 +145,6 @@ public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_destination
-public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.input_of

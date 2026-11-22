@@ -5,8 +5,8 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
-public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_ask_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
