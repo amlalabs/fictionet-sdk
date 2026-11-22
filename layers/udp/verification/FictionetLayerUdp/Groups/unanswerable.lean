@@ -29,7 +29,7 @@ namespace fictionet_layer_udp
 def unanswerable
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram Unit) :
+  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result Bool
   := do
   let group ←
@@ -50,7 +50,7 @@ def unanswerable
       ok (fictionet_interface_packets.LinkCast.Multicast, false)
     | fictionet_interface_packets.LinkCast.Broadcast =>
       ok (fictionet_interface_packets.LinkCast.Broadcast, false)
-  let b1 ← not_single_host source { d with packet := (), link := lc }
+  let b1 ← not_single_host source { d with link := lc }
   ok (((group || d.directed_broadcast) || (¬ b)) || b1)
 
 end fictionet_layer_udp

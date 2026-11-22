@@ -20,11 +20,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
-/-- Trait implementation: [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Wire}]
+/-- Trait implementation: [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Wire<B>}]
     Source: 'interfaces/frames/src/lib.rs' -/
 @[reducible]
-def Wire.Insts.CoreCloneClone : core.clone.Clone Wire := {
-  clone := Wire.Insts.CoreCloneClone.clone
+def Wire.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (Wire B) := {
+  clone := Wire.Insts.CoreCloneClone.clone corecloneCloneInst
 }
 
 end fictionet_interface_frames

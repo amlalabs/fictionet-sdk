@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer};
+use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
 use fictionet_layer_udp::{FromIp, Meta, Queue, Socket, Udp};
 use fictionet_proto_udp::datagram::{self, Checksum};
@@ -62,8 +62,8 @@ fn udp(
 }
 
 /// An IP packet carrying `payload` (its header fields only as UDP reads
-/// them: the addresses), and what IP hands up with it.
-fn packet(source: Address, destination: Address, payload: &[u8]) -> (Vec<u8>, FromIp) {
+/// them: the addresses).
+fn packet(source: Address, destination: Address, payload: &[u8]) -> Vec<u8> {
     let mut p = match (source, destination) {
         (Address::V4(s), Address::V4(d)) => {
             let mut p = vec![0u8; 20];
@@ -81,10 +81,16 @@ fn packet(source: Address, destination: Address, payload: &[u8]) -> (Vec<u8>, Fr
         }
         _ => panic!("one family"),
     };
-    let start = p.len() as u32;
     p.extend_from_slice(payload);
+    p
+}
+
+/// What IP hands up with the packet `p`: the datagram after its fixed
+/// header, to this host alone.
+fn below(p: &[u8]) -> FromIp<'_> {
+    let start = if p[0] >> 4 == 6 { 40 } else { 20 };
     let d = Datagram {
-        packet: (),
+        packet: p,
         start,
         end: p.len() as u32,
         specific: Specific::Destination,
@@ -95,19 +101,19 @@ fn packet(source: Address, destination: Address, payload: &[u8]) -> (Vec<u8>, Fr
         from_outside: true,
         source_anycast: false,
     };
-    (p, Up::Upward(Upward::Transport { protocol: 17, d }))
+    Up::Upward(Upward::Transport { protocol: 17, d })
 }
 
 #[test]
 fn a_datagram_is_queued_for_its_port() {
     let mut u = layer();
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
-    let (p, below) = packet(
+    let p = packet(
         you,
         me,
         &udp(you, me, 4000, 53, b"query", Checksum::Computed),
     );
-    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Done));
     let s = &u.rows[0];
     let m = s.rx.front().unwrap();
     assert_eq!((m.port, m.remote, m.local), (4000, you, me));
@@ -118,8 +124,8 @@ fn a_datagram_is_queued_for_its_port() {
 fn a_datagram_for_no_port_is_refused() {
     let mut u = layer();
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
-    let (p, below) = packet(you, me, &udp(you, me, 4000, 54, b"x", Checksum::Computed));
-    assert!(matches!(u.arrive(0, &below, &p), Arrival::Refused(_)));
+    let p = packet(you, me, &udp(you, me, 4000, 54, b"x", Checksum::Computed));
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Refused(_)));
 }
 
 #[test]
@@ -128,23 +134,23 @@ fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
     let mut o = udp(you, me, 4000, 53, b"query", Checksum::Computed);
     o[9] ^= 1;
-    let (p, below) = packet(you, me, &o);
-    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
+    let p = packet(you, me, &o);
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Done));
     assert_eq!(u.rows[0].rx.len, 0);
-    let (p, below) = packet(
+    let p = packet(
         you,
         me,
         &udp(you, me, 4000, 53, b"query", Checksum::Omitted),
     );
-    u.arrive(0, &below, &p);
+    u.arrive(0, below(&p));
     assert_eq!(u.rows[0].rx.len, 1);
     let (you6, me6) = (Address::v6(2), Address::v6(1));
-    let (p, below) = packet(
+    let p = packet(
         you6,
         me6,
         &udp(you6, me6, 4000, 53, b"query", Checksum::Omitted),
     );
-    u.arrive(0, &below, &p);
+    u.arrive(0, below(&p));
     assert_eq!(
         u.rows[0].rx.len, 1,
         "RFC 8200 8.1: a zero checksum on IPv6 is dropped"
@@ -194,28 +200,22 @@ fn a_queue_wraps_and_refuses_when_full() {
 }
 
 /// A change to IP's facts about a datagram.
-type Edit = fn(&mut Datagram<()>);
+type Edit = fn(&mut Datagram<&[u8]>);
 
-/// What IP hands up with a datagram whose facts `edit` changes.
-fn packet_with(
-    source: Address,
-    destination: Address,
-    payload: &[u8],
-    edit: impl FnOnce(&mut Datagram<()>),
-) -> (Vec<u8>, FromIp) {
-    let (p, below) = packet(source, destination, payload);
-    let Up::Upward(Upward::Transport { protocol, mut d }) = below else {
+/// What IP hands up with the packet `p`, its facts changed by `edit`.
+fn below_with(p: &[u8], edit: impl FnOnce(&mut Datagram<&[u8]>)) -> FromIp<'_> {
+    let Up::Upward(Upward::Transport { protocol, mut d }) = below(p) else {
         unreachable!()
     };
     edit(&mut d);
-    (p, Up::Upward(Upward::Transport { protocol, d }))
+    Up::Upward(Upward::Transport { protocol, d })
 }
 
 #[test]
 fn a_datagram_from_an_invalid_source_is_dropped() {
     let me = Address::v4(ME);
     for (source, edit) in [
-        (0xe000_0001, (|_: &mut Datagram<()>| {}) as Edit),
+        (0xe000_0001, (|_: &mut Datagram<&[u8]>| {}) as Edit),
         (u32::MAX, |_| {}),
         (0x7f00_0001, |_| {}),
         (YOU, |d| d.source_directed_broadcast = true),
@@ -224,9 +224,9 @@ fn a_datagram_from_an_invalid_source_is_dropped() {
         let from = Address::v4(source);
         for port in [53, 54] {
             let o = udp(from, me, 4000, port, b"x", Checksum::Computed);
-            let (p, below) = packet_with(from, me, &o, edit);
+            let p = packet(from, me, &o);
             assert!(
-                matches!(u.arrive(0, &below, &p), Arrival::Done),
+                matches!(u.arrive(0, below_with(&p, edit)), Arrival::Done),
                 "RFC 1122 4.1.3.6: {source:#x} to port {port}"
             );
         }
@@ -235,14 +235,14 @@ fn a_datagram_from_an_invalid_source_is_dropped() {
     let mut u = layer();
     let lo = Address::v4(0x7f00_0001);
     let o = udp(lo, lo, 4000, 53, b"x", Checksum::Computed);
-    let (p, below) = packet_with(lo, lo, &o, |d| d.from_outside = false);
-    u.arrive(0, &below, &p);
+    let p = packet(lo, lo, &o);
+    u.arrive(0, below_with(&p, |d| d.from_outside = false));
     assert_eq!(u.rows[0].rx.len, 1, "loopback from inside the host");
     let (one, two) = (Address::v6(1), Address::v6(2));
     let mut u = layer();
     let o = udp(one, two, 4000, 53, b"x", Checksum::Computed);
-    let (p, below) = packet(one, two, &o);
-    u.arrive(0, &below, &p);
+    let p = packet(one, two, &o);
+    u.arrive(0, below(&p));
     assert_eq!(u.rows[0].rx.len, 0, "RFC 4291 2.5.3: ::1 from outside");
 }
 
@@ -261,9 +261,9 @@ fn no_port_unreachable_where_rfc_1122_3_2_2_forbids_an_icmp_error() {
     for (from, to, edit) in cases {
         let mut u = layer();
         let o = udp(from, to, 4000, 54, b"x", Checksum::Computed);
-        let (p, below) = packet_with(from, to, &o, edit);
+        let p = packet(from, to, &o);
         assert!(
-            matches!(u.arrive(0, &below, &p), Arrival::Done),
+            matches!(u.arrive(0, below_with(&p, edit)), Arrival::Done),
             "{from:?} to {to:?}"
         );
     }
@@ -275,11 +275,17 @@ fn a_broadcast_goes_to_the_socket_bound_to_its_specific_destination() {
     let mut u = layer();
     u.rows[0].address = Some(me);
     let o = udp(you, all, 4000, 53, b"all", Checksum::Computed);
-    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Own4([10, 0, 0, 1]));
-    assert!(matches!(u.arrive(0, &below, &p), Arrival::Done));
+    let p = packet(you, all, &o);
+    assert!(matches!(
+        u.arrive(
+            0,
+            below_with(&p, |d| d.specific = Specific::Own4([10, 0, 0, 1]))
+        ),
+        Arrival::Done
+    ));
     assert_eq!(u.rows[0].rx.front_data(), b"all");
-    let (p, below) = packet_with(you, all, &o, |d| d.specific = Specific::Unknown);
-    u.arrive(0, &below, &p);
+    let p = packet(you, all, &o);
+    u.arrive(0, below_with(&p, |d| d.specific = Specific::Unknown));
     assert_eq!(
         u.rows[0].rx.len, 1,
         "with no specific destination only a socket of every address takes it"

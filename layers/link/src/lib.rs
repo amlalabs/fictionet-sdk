@@ -10,8 +10,8 @@
 //! where it is, and an ARP request goes instead.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Layer, Range};
-use fictionet_interface_frames::Wire;
+use fictionet_core::layer::{Arrival, Header, Layer, Takes};
+use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
 /// Ethernet's header: two addresses and the type.
@@ -337,18 +337,15 @@ fn cast_of(destination: [u8; 6]) -> LinkCast {
     LinkCast::Unicast
 }
 
-/// IP's input for a frame of type `kind` addressed as `cast`, its octets
-/// read in place: `None` for a type that is not IP's.
-const fn input_of(kind: u16, cast: LinkCast) -> Option<IpInput<()>> {
+/// IP's input for a frame of type `kind` addressed as `cast`, whose data
+/// is `bytes`, read in place: `None` for a type that is not IP's.
+const fn input_of(kind: u16, cast: LinkCast, bytes: &[u8]) -> Option<IpInput<&[u8]>> {
     if kind == IPV4 {
-        return Some(IpInput::Ipv4 {
-            bytes: (),
-            link: cast,
-        });
+        return Some(IpInput::Ipv4 { bytes, link: cast });
     }
     if kind == IPV6 {
         return Some(IpInput::Ipv6 {
-            bytes: (),
+            bytes,
             multicast: !matches!(cast, LinkCast::Unicast),
         });
     }
@@ -362,16 +359,15 @@ fn write_header(out: &mut [u8], destination: [u8; 6], source: [u8; 6], kind: u16
     out[12..14].copy_from_slice(&kind.to_be_bytes());
 }
 
-impl Layer for Link {
-    type Below = Wire;
-    type Above = IpInput<()>;
-    type Request = Frame<()>;
-    type Requested = Wire;
-    type Refusal = Wire;
+impl<'a> Takes<'a> for Link {
+    type Below = Wire<&'a [u8]>;
+    type Above = IpInput<&'a [u8]>;
+    type Refusal = Device;
     type UpperRefusal = Taken;
 
     #[inline]
-    fn arrive(&mut self, now: u64, _below: &Wire, octets: &[u8]) -> Arrival<IpInput<()>, Wire> {
+    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<IpInput<&'a [u8]>, Device> {
+        let octets = below.bytes;
         if matches!(self.medium, Medium::Ip) {
             return arrive_ip(octets);
         }
@@ -385,33 +381,35 @@ impl Layer for Link {
             return Arrival::Done;
         }
         let kind = be16(octets, 12);
-        let Some(input) = input_of(kind, cast) else {
+        let data = &octets[HEADER..];
+        let Some(input) = input_of(kind, cast, data) else {
             if kind == ARP {
-                self.arp(now, &octets[HEADER..]);
+                self.arp(now, data);
             }
             return Arrival::Done;
         };
-        Arrival::Up(Range {
-            start: HEADER,
-            end: octets.len(),
-            said: input,
-        })
+        Arrival::Up(input)
     }
 
-    fn refused(&mut self, _now: u64, _below: &Wire, _octets: &[u8], _why: Taken) {}
+    fn refused(&mut self, _now: u64, _why: Taken) {}
+}
+
+impl Layer for Link {
+    type Request = Frame<()>;
+    type Requested = Device;
 
     #[inline]
-    fn header(&self, request: &Frame<()>) -> Option<Header<Wire>> {
+    fn header(&self, request: &Frame<()>) -> Option<Header<Device>> {
         if matches!(self.medium, Medium::Ip) {
             return Some(Header {
                 len: 0,
-                requested: Wire,
+                requested: Device,
             });
         }
         match self.destination(&request.next_hop, self.now) {
             Some(_) => Some(Header {
                 len: HEADER,
-                requested: Wire,
+                requested: Device,
             }),
             None => None,
         }
@@ -441,14 +439,14 @@ impl Layer for Link {
     }
 
     #[inline]
-    fn prepare(&mut self, now: u64) -> Option<Header<Wire>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<Device>> {
         self.advance(now);
         if self.owed_len == 0 {
             return None;
         }
         Some(Header {
             len: HEADER + ARP_LEN,
-            requested: Wire,
+            requested: Device,
         })
     }
 
@@ -497,7 +495,7 @@ impl Layer for Link {
 
 /// A packet on a bare IP link: IP's input by the version in its first
 /// octet, addressed to this host alone.
-const fn arrive_ip(octets: &[u8]) -> Arrival<IpInput<()>, Wire> {
+const fn arrive_ip(octets: &[u8]) -> Arrival<IpInput<&[u8]>, Device> {
     if octets.is_empty() {
         return Arrival::Done;
     }
@@ -506,12 +504,8 @@ const fn arrive_ip(octets: &[u8]) -> Arrival<IpInput<()>, Wire> {
         6 => IPV6,
         _ => return Arrival::Done,
     };
-    match input_of(kind, LinkCast::Unicast) {
-        Some(input) => Arrival::Up(Range {
-            start: 0,
-            end: octets.len(),
-            said: input,
-        }),
+    match input_of(kind, LinkCast::Unicast, octets) {
+        Some(input) => Arrival::Up(input),
         None => Arrival::Done,
     }
 }

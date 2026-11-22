@@ -6,7 +6,7 @@ mod demux;
 mod fork;
 mod over;
 
-pub use demux::{Ascend, At, Demux, Descend, Number, Of, On, Outgoing, Pass, Routed, Routes};
+pub use demux::{Ascend, At, Demux, Descend, Number, Of, On, Outgoing, Pass, Routes};
 pub use fork::Fork;
 pub use over::{Crossed, Crossing, Downward, Face, Over};
 

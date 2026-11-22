@@ -18,15 +18,30 @@ pub use v4::{HEADER as HEADER4, V4, header_ok4};
 pub use v6::{HEADER as HEADER6, V6};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};
+use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up,
+    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
 };
-use fictionet_interface_packets::{Frame, IpInput, Taken};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
-/// What IP hands its transports: a datagram (its octets beside it, read in
-/// place) or an ICMP error for one, by protocol (`interfaces/datagrams`).
-pub type Above = Up<Datagram<()>, TransportError<(), IcmpMessage>>;
+/// What IP hands its transports: a datagram (the packet it came in, read in
+/// place in the frame) or an ICMP error for one, by protocol
+/// (`interfaces/datagrams`).
+pub type Above<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+
+/// A transport's refusal of a datagram IP handed it, or no transport's,
+/// with the record IP handed up.
+pub type Refusal<'a> = PairRefusal<Above<'a>, PortUnreachable<Datagram<&'a [u8]>>>;
+
+/// Which transport refused a datagram: none takes its protocol, or the
+/// one that does has no port for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// No transport takes the protocol.
+    Protocol,
+    /// The transport has no port for it.
+    Port,
+}
 
 /// A transport's SEND, its payload written in place behind the header.
 pub type Send = IpSend<(), ()>;
@@ -246,36 +261,41 @@ impl Ip {
 }
 
 /// IP as a layer between the link and the transports.
-impl Layer for Ip {
-    type Below = IpInput<()>;
-    type Above = Above;
-    type Request = Send;
-    type Requested = Frame<()>;
+impl<'a> Takes<'a> for Ip {
+    type Below = IpInput<&'a [u8]>;
+    type Above = Above<'a>;
     type Refusal = Taken;
-    type UpperRefusal = PairRefusal<PortUnreachable<()>>;
+    type UpperRefusal = Refusal<'a>;
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: &IpInput<()>, octets: &[u8]) -> Arrival<Above, Taken> {
-        match *below {
-            IpInput::Ipv4 { link, .. } => v4::arrive(self, now, link, octets),
-            IpInput::Ipv6 { multicast, .. } => v6::arrive(self, now, multicast, octets),
+    fn arrive(&mut self, now: u64, below: IpInput<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
+        match below {
+            IpInput::Ipv4 { bytes, link } => v4::arrive(self, now, link, bytes),
+            IpInput::Ipv6 { bytes, multicast } => v6::arrive(self, now, multicast, bytes),
             IpInput::Failure(_) => Arrival::Done,
         }
     }
 
-    fn refused(
-        &mut self,
-        now: u64,
-        below: &IpInput<()>,
-        octets: &[u8],
-        why: PairRefusal<PortUnreachable<()>>,
-    ) {
-        match *below {
-            IpInput::Ipv4 { link, .. } => v4::refused(self, now, link, octets, why),
-            IpInput::Ipv6 { multicast, .. } => v6::refused(self, now, multicast, octets, why),
-            IpInput::Failure(_) => {}
+    fn refused(&mut self, now: u64, why: Refusal<'a>) {
+        let (d, which) = match why {
+            PairRefusal::Neither(Up::Upward(Upward::Transport { d, .. })) => (d, Refused::Protocol),
+            PairRefusal::Refused(PortUnreachable { datagram }) => (datagram, Refused::Port),
+            PairRefusal::Neither(_) => return,
+        };
+        let packet = d.packet;
+        let version = if packet.is_empty() { 0 } else { packet[0] >> 4 };
+        if version == 6 {
+            let multicast = !matches!(d.link, LinkCast::Unicast);
+            v6::refused(self, now, multicast, packet, which);
+        } else {
+            v4::refused(self, now, d.link, packet, which);
         }
     }
+}
+
+impl Layer for Ip {
+    type Request = Send;
+    type Requested = Frame<()>;
 
     #[inline]
     fn header(&self, request: &Send) -> Option<Header<Frame<()>>> {

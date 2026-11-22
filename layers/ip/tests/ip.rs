@@ -5,10 +5,10 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, PairRefusal};
+use fictionet_core::layer::{Arrival, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast};
-use fictionet_layer_ip::{Cidr4, Cidr6, Config, Ip, header_ok4};
+use fictionet_layer_ip::{Above, Cidr4, Cidr6, Config, Ip, header_ok4};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -45,14 +45,36 @@ fn ip() -> Ip {
     Ip::new(c)
 }
 
-const V4: IpInput<()> = IpInput::Ipv4 {
-    bytes: (),
-    link: LinkCast::Unicast,
-};
-const V6: IpInput<()> = IpInput::Ipv6 {
-    bytes: (),
-    multicast: false,
-};
+/// A packet from the link as IP takes it: IPv4 in a frame to this host
+/// alone.
+fn arrive4<'a>(l: &mut Ip, p: &'a [u8]) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+    l.arrive(
+        0,
+        IpInput::Ipv4 {
+            bytes: p,
+            link: LinkCast::Unicast,
+        },
+    )
+}
+
+/// IPv6 in a frame to this host alone.
+fn arrive6<'a>(l: &mut Ip, p: &'a [u8]) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+    l.arrive(
+        0,
+        IpInput::Ipv6 {
+            bytes: p,
+            multicast: false,
+        },
+    )
+}
+
+/// What IP hands up for `p`, which must go up.
+fn handed<'a>(a: Arrival<Above<'a>, fictionet_interface_packets::Taken>) -> Above<'a> {
+    match a {
+        Arrival::Up(r) => r,
+        _ => panic!("handed up"),
+    }
+}
 
 fn v4(protocol: u8, source: u32, destination: u32, payload: &[u8]) -> Vec<u8> {
     let mut p = vec![0u8; 20 + payload.len()];
@@ -84,15 +106,15 @@ fn v6(next: u8, source: u128, destination: u128, payload: &[u8]) -> Vec<u8> {
 fn a_datagram_to_us_goes_up_with_its_addresses() {
     let mut l = ip();
     let p = v4(17, YOU, ME, &[1; 12]);
-    match l.arrive(0, &V4, &p) {
+    match arrive4(&mut l, &p) {
         Arrival::Up(r) => {
-            assert_eq!((r.start, r.end), (0, 32));
-            let Up::Upward(Upward::Transport { protocol, d }) = r.said else {
+            let Up::Upward(Upward::Transport { protocol, d }) = r else {
                 panic!("a datagram for a transport");
             };
             assert_eq!(protocol, 17);
             assert_eq!((d.start, d.end), (20, 32));
-            let (src, dst) = d.ends_in(&p);
+            assert_eq!(d.packet, &p[..]);
+            let (src, dst) = d.addresses();
             assert_eq!((src, dst), (Address::v4(YOU), Address::v4(ME)));
             assert!(d.reply_allowed);
         }
@@ -128,38 +150,41 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
         group_source,
         fragment,
     ] {
-        assert!(matches!(l.arrive(0, &V4, &p), Arrival::Done));
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
     assert!(header_ok4(&good).is_some());
+}
+
+/// IPv4 from the link as `link`.
+fn arrive4_as<'a>(
+    l: &mut Ip,
+    link: LinkCast,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+    l.arrive(0, IpInput::Ipv4 { bytes: p, link })
 }
 
 #[test]
 fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
     let mut l = ip();
-    let link_broadcast = IpInput::Ipv4 {
-        bytes: (),
-        link: LinkCast::Broadcast,
-    };
     // RFC 1122 3.2.1.3: loopback, directed-broadcast, limited-broadcast and
     // class E sources are invalid.
     for from in [0x7f00_0001, 0x0a00_00ff, u32::MAX, 0xf000_0001] {
-        assert!(matches!(
-            l.arrive(0, &V4, &v4(17, from, ME, &[1; 8])),
-            Arrival::Done
-        ));
+        let p = v4(17, from, ME, &[1; 8]);
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
     // RFC 1122 3.2.1.3 (g): a loopback destination never arrives from a link.
-    assert!(matches!(
-        l.arrive(0, &V4, &v4(17, YOU, 0x7f00_0001, &[1; 8])),
-        Arrival::Done
-    ));
+    let p = v4(17, YOU, 0x7f00_0001, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     // RFC 1122 3.3.6: a unicast destination sent as a link-layer broadcast.
+    let p = v4(17, YOU, ME, &[1; 8]);
     assert!(matches!(
-        l.arrive(0, &link_broadcast, &v4(17, YOU, ME, &[1; 8])),
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
         Arrival::Done
     ));
+    let p = v4(17, YOU, u32::MAX, &[1; 8]);
     assert!(matches!(
-        l.arrive(0, &link_broadcast, &v4(17, YOU, u32::MAX, &[1; 8])),
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
         Arrival::Up(_)
     ));
 }
@@ -167,33 +192,29 @@ fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
 #[test]
 fn what_ip_says_of_a_datagram_follows_rfc_1122() {
     let mut l = ip();
-    let multicast_link = IpInput::Ipv4 {
-        bytes: (),
-        link: LinkCast::Multicast,
-    };
-    let said = |a: Arrival<_, _>| match a {
-        Arrival::Up(r) => match r.said {
-            Up::Upward(Upward::Transport { d, .. }) => d,
-            _ => panic!("a datagram for a transport"),
-        },
-        _ => panic!("up"),
-    };
     // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.
-    let d = said(l.arrive(0, &multicast_link, &v4(17, YOU, ME, &[1; 8])));
+    let p = v4(17, YOU, ME, &[1; 8]);
+    let Up::Upward(Upward::Transport { d, .. }) =
+        handed(arrive4_as(&mut l, LinkCast::Multicast, &p))
+    else {
+        panic!("a datagram");
+    };
     assert!(d.reply_allowed);
     // A this-network source does not define a single host.
-    let d = said(l.arrive(0, &V4, &v4(17, 0x0000_0005, ME, &[1; 8])));
+    let p = v4(17, 0x0000_0005, ME, &[1; 8]);
+    let up = handed(arrive4(&mut l, &p));
+    let Up::Upward(Upward::Transport { d, .. }) = up else {
+        panic!("a datagram");
+    };
     assert!(!d.reply_allowed);
-    // RFC 1122 3.3.6: {0, 0} is a broadcast a host SHOULD accept.
-    let d = said(l.arrive(0, &V4, &v4(17, YOU, 0, &[1; 8])));
-    assert!(d.directed_broadcast && !d.reply_allowed);
-    l.refused(
-        0,
-        &V4,
-        &v4(17, 0x0000_0005, ME, &[0; 8]),
-        PairRefusal::Neither,
-    );
+    l.refused(0, PairRefusal::Neither(up));
     assert!(l.prepare(0).is_none(), "no error to a this-network source");
+    // RFC 1122 3.3.6: {0, 0} is a broadcast a host SHOULD accept.
+    let p = v4(17, YOU, 0, &[1; 8]);
+    let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4(&mut l, &p)) else {
+        panic!("a datagram");
+    };
+    assert!(d.directed_broadcast && !d.reply_allowed);
 }
 
 #[test]
@@ -209,7 +230,7 @@ fn broadcasts_go_up() {
     let mut l = ip();
     for to in [u32::MAX, 0x0a00_00ff] {
         assert!(matches!(
-            l.arrive(0, &V4, &v4(17, YOU, to, &[0; 8])),
+            arrive4(&mut l, &v4(17, YOU, to, &[0; 8])),
             Arrival::Up(_)
         ));
     }
@@ -222,7 +243,7 @@ fn an_echo_is_answered_with_its_data() {
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     assert!(matches!(
-        l.arrive(0, &V4, &v4(1, YOU, ME, &echo)),
+        arrive4(&mut l, &v4(1, YOU, ME, &echo)),
         Arrival::Done
     ));
     let h = l.prepare(0).expect("a reply is owed");
@@ -252,28 +273,30 @@ fn an_echo_is_answered_with_its_data() {
 fn a_refusal_is_answered_with_destination_unreachable() {
     let mut l = ip();
     let p = v4(17, YOU, ME, &[0, 1, 0, 2, 0, 12, 0, 0, 9, 9, 9, 9]);
-    l.refused(
-        0,
-        &V4,
-        &p,
-        PairRefusal::Refused(PortUnreachable { datagram: () }),
-    );
+    let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4(&mut l, &p)) else {
+        panic!("a datagram");
+    };
+    l.refused(0, PairRefusal::Refused(PortUnreachable { datagram: d }));
     let h = l.prepare(0).expect("an error is owed");
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
     assert_eq!((out[20], out[21]), (3, 3));
     assert_eq!(&out[28..], &p[..28], "the header and eight octets");
     assert_eq!(internet(&out[20..]), 0);
-    l.refused(0, &V4, &v4(99, YOU, ME, &[0; 8]), PairRefusal::Neither);
+    let unknown = v4(99, YOU, ME, &[0; 8]);
+    let up = handed(arrive4(&mut l, &unknown));
+    l.refused(0, PairRefusal::Neither(up));
     let h = l.prepare(0).unwrap();
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
     assert_eq!((out[20], out[21]), (3, 2));
+    let broadcast = v4(17, YOU, u32::MAX, &[0; 8]);
     let b = IpInput::Ipv4 {
-        bytes: (),
+        bytes: &broadcast[..],
         link: LinkCast::Broadcast,
     };
-    l.refused(0, &b, &v4(17, YOU, u32::MAX, &[0; 8]), PairRefusal::Neither);
+    let up = handed(l.arrive(0, b));
+    l.refused(0, PairRefusal::Neither(up));
     assert!(
         l.prepare(0).is_none(),
         "RFC 1122 3.2.2: no error for a broadcast"
@@ -309,9 +332,9 @@ fn ipv6_walks_its_extension_headers() {
     let mut hbh = vec![17, 0, 1, 4, 0, 0, 0, 0];
     hbh.extend_from_slice(&[0; 8]);
     let p = v6(0, YOU6, ME6, &hbh);
-    match l.arrive(0, &V6, &p) {
+    match arrive6(&mut l, &p) {
         Arrival::Up(r) => {
-            let Up::Upward(Upward::Transport { protocol, d }) = r.said else {
+            let Up::Upward(Upward::Transport { protocol, d }) = r else {
                 panic!("a datagram");
             };
             assert_eq!((d.start, protocol), (48, 17));
@@ -321,18 +344,15 @@ fn ipv6_walks_its_extension_headers() {
     let mut skip_no = vec![17, 0, 0x80, 4, 0, 0, 0, 0];
     skip_no.extend_from_slice(&[0; 8]);
     assert!(
-        matches!(l.arrive(0, &V6, &v6(0, YOU6, ME6, &skip_no)), Arrival::Done),
+        matches!(arrive6(&mut l, &v6(0, YOU6, ME6, &skip_no)), Arrival::Done),
         "an option not to skip"
     );
     let mut routing = vec![17, 0, 0, 1, 0, 0, 0, 0];
     routing.extend_from_slice(&[0; 8]);
     assert!(
-        matches!(
-            l.arrive(0, &V6, &v6(43, YOU6, ME6, &routing)),
-            Arrival::Done
-        ),
+        matches!(arrive6(&mut l, &v6(43, YOU6, ME6, &routing)), Arrival::Done),
         "segments left"
     );
     let elsewhere = v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8]);
-    assert!(matches!(l.arrive(0, &V6, &elsewhere), Arrival::Done));
+    assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
 }
