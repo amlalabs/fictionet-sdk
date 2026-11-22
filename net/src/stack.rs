@@ -239,6 +239,9 @@ pub struct Net<'a> {
     returned: Vec<(Id, SocketBuffer<'a>, SocketBuffer<'a>)>,
     /// The thread's packet pools, for the datagrams the sockets send.
     pub packets: Packets,
+    /// The interface and the version of its addresses the transports were
+    /// last told.
+    pub addressed: Option<(u64, u64)>,
 }
 
 /// The places of each TCP connection's retransmission queue.
@@ -279,6 +282,7 @@ impl<'a> Net<'a> {
             accepted: Vec::with_capacity(2 * records),
             returned: Vec::with_capacity(2 * records),
             packets,
+            addressed: None,
         }
     }
 
@@ -614,10 +618,14 @@ impl<'a> Net<'a> {
     // ---- With IP below.
 
     /// Moves items between IP and the transports, and above them, until
-    /// none moves. Whether any did.
+    /// none moves. Whether any did. The layer and the transports settle
+    /// on the first pass and after each pass that moved something between
+    /// IP and the transports; a settle leaves nothing for the next one but
+    /// what such a move brings.
     pub fn exchange<L: Below>(&mut self, ip: &mut L) -> bool {
         let now = self.now;
         let mut any = false;
+        let mut first = true;
         loop {
             let mut moved = self.down_to_ip(ip, now);
             moved |= self.up_from_ip(ip, now);
@@ -625,8 +633,9 @@ impl<'a> Net<'a> {
                 let mut none = Moving::<Up<IpUp>>(None);
                 moved |= busy(SM::<Up<IpUp>>::step(&mut self.routes, now, &mut none), now);
             }
-            moved |= self.settle();
-            if !moved {
+            let settled = (moved | first) && self.settle();
+            first = false;
+            if !(moved | settled) {
                 return any;
             }
             any = true;
