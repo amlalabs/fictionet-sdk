@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.base64_padded_byte
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetProtoX509.Groups.core_slice_raw_from_mut
-public import FictionetProtoX509.Groups.x509_PutPem
 public import FictionetProtoX509.Groups.x509_byte_at
+public import FictionetProtoX509.Groups.x509_PutPem
 public import FictionetProtoX509.Groups.x509_PEM_END
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,9 +21,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::PEM_BEGIN]
@@ -96,7 +92,9 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
               x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i i1
                 i2 0#u8 out1 used1 stopped
             else
-              let (s2, from_mut_back) ← core.slice.raw.from_mut slot
+              let character := Array.repeat 1#usize 0#u8
+              let (s2, to_slice_mut_back) ←
+                lift (Array.to_slice_mut character)
               let ((n, done1), e, s3) ←
                 fictionet_codec.base64.Encode.Insts.Fictionet_codecEmitEmit.emit
                   { rest := s1, group := a, «at» := i } s2
@@ -104,13 +102,13 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
                 if n != 0#usize
                 then
                   do
+                  let character1 := to_slice_mut_back s3
+                  let slot2 ← Array.index_usize character1 0#usize
                   let i6 ← lift (core.num.U8.saturating_add i3 1#u8)
                   let used2 ←
                     lift (core.num.Usize.saturating_add used 1#usize)
-                  let slot2 := from_mut_back s3
                   ok (i6, used2, slot2)
-                else let slot2 := from_mut_back s3
-                     ok (i3, used, slot2)
+                else ok (i3, used, slot)
               let i6 ← if done1
                          then ok 8#u8
                          else ok i1

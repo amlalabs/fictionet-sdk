@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoX509.Groups.core_result_Result_Insts_CoreCmpPartialEqResult_eq
 public import FictionetProtoX509.Groups.x509_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::equal]: loop 0:
     Source: 'protocols/x509/src/x509.rs' -/
@@ -39,9 +35,11 @@ def x509.equal_loop
   if offset < i3
   then
     let b ←
-      core.result.Result.Insts.CoreCmpPartialEqResult.eq core.cmp.PartialEqBool
-        x509.Error.Insts.CoreCmpPartialEqError result (core.result.Result.Ok
-        true)
+      match result with
+      | core.result.Result.Ok b1 => if b1
+                                    then ok true
+                                    else ok false
+      | core.result.Result.Err _ => ok false
     if b
     then
       let o ← lift (Usize.checked_add i offset)

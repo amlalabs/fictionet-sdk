@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::varint::VarInt> for fictionet_proto_quic::quic::varint::VarInt}::eq]:
     Source: 'protocols/quic/src/quic.rs'
