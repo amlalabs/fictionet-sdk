@@ -5,7 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.unbind_Sockets_release
 public import FictionetEngineSockets.Groups.Sockets_first_listening
@@ -145,7 +145,7 @@ def transport.Sockets.named
           let self3 ←
             Sockets.set_record MemoryInst self2 record (Record.Connection
               Writing.Open none)
-          Sockets.say MemoryInst self3
+          told.Sockets.say MemoryInst self3
             (fictionet_interface_sockets.Event.Opening record)
     else
       let (_, t) ←

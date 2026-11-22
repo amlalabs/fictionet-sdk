@@ -7,6 +7,8 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoIp.Groups.ip_ReadIpv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4_header_byte
+public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

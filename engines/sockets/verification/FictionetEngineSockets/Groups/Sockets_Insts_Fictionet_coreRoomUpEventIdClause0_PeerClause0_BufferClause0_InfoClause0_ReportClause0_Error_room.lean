@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_output_room
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreRoomUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error_room_for

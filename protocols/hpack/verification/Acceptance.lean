@@ -1,6 +1,7 @@
 import RfcAcceptance
 import HpackRefines.Top
 import HpackRefines.Encode
+import HuffmanFacts
 
 /-! # RFC acceptance of the HPACK decoder
 
@@ -15,7 +16,10 @@ rejects although it decodes.
 `Representation::emitter` and `Literal::emitter` with `Put::emit`: what one
 call with room for the whole encoding writes is a representation, string
 literal or integer RFC 7541 Sections 5 and 6 allow an encoder to send
-(`Hpack.anyInt`). The crate has no header-list encoder: it emits the
+(`Hpack.anyInt`). A span marked Huffman coded that is no Huffman code is
+refused; the refutation of `literal_encode_rfc` runs the emitter as it was
+before it checked that, which writes the four octets `ff ff ff ff` (EOS,
+thirty ones, then two) with the `H` flag set. The crate has no header-list encoder: it emits the
 representation its caller names, and keeps no encoder-side dynamic table,
 so no theorem states `EncoderAllowed`. -/
 
@@ -70,15 +74,57 @@ theorem exampleSpan :
     obtain ⟨-, h2⟩ := claim (.Indexed 2#u64) exampleInput
     obtain ⟨p, W, he, -⟩ := h2 (by decide)
     simp at he)
-  (pin := 13703786081570188031)
+  (pin := 9605963499240585236)
+
+/-- The literal emitter without the Huffman check: it writes any span with
+the `H` flag the literal carries. -/
+def uncheckedEmitter (l : hpack.Literal) (input : Slice U8) :
+    Result (core.result.Result (fictionet_codec.parse.Seq
+      fictionet_proto_prefix_int.prefix_int.PutInteger fictionet_proto_huffman.huffman.Body)
+      hpack.Error) :=
+  fictionet_codec.parse.Span.of l.value input >>= fun
+    | none => ok (.Err .Text)
+    | some d => fictionet_proto_prefix_int.prefix_int.PutInteger.new 7#u8
+        (if l.huffman then 128#u8 else 0#u8) (UScalar.cast .U64 (Slice.len d)) >>= fun
+      | .Ok q => ok (.Ok ⟨q, .Plain ⟨d⟩, false, false, false⟩)
+      | .Err _ => ok (.Err .Integer)
+
+/-- Four octets of ones, marked Huffman coded: EOS and two more ones. -/
+def eosLiteral : hpack.Literal := ⟨⟨0#usize, 4#usize⟩, true⟩
+
+def eosInput : Slice U8 := Slice.from [0xff#u8, 0xff#u8, 0xff#u8, 0xff#u8] (by scalar_tac)
+
+theorem eosSpan :
+    fictionet_codec.parse.Span.of eosLiteral.value eosInput = ok (some eosInput) :=
+  rfl
+
+theorem uncheckedEmitter_eos : ∃ s, uncheckedEmitter eosLiteral eosInput = ok (.Ok s) := by
+  obtain ⟨-, hgood⟩ := PrefixIntRefines.encode_refines HpackRefines.N7 7#u8 rfl 128#u8
+    (UScalar.cast .U64 (Slice.len eosInput))
+  obtain ⟨q, hq, -⟩ := hgood (by decide)
+  refine ⟨⟨q, .Plain ⟨eosInput⟩, false, false, false⟩, ?_⟩
+  simp only [uncheckedEmitter, eosSpan, bind_tc_ok]
+  show fictionet_proto_prefix_int.prefix_int.PutInteger.new 7#u8 128#u8
+    (UScalar.cast .U64 (Slice.len eosInput)) >>= _ = _
+  rw [hq, bind_tc_ok]
+
+/-- `ff ff ff ff` is no Huffman code: its bits start with EOS. -/
+theorem eos_no_string (s : List UInt8) :
+    ¬ Hpack.HuffDecodes (eosInput.val.map fun b => UInt8.ofNat b.val) s :=
+  Fictionet.Spec.Huffman.Facts.eos_not_decodes (out := []) [] [true, true] (by decide +kernel)
 
 #rfc_acceptance literal_encode_rfc
   (witness := ⟨exampleLiteral, exampleInput, exampleInput, exampleSpan, trivial⟩)
-  (mutant hpack.Literal.emitter := fun _ _ => ok (.Err .Text))
+  (mutant hpack.Literal.emitter := uncheckedEmitter)
   (refutes := fun claim => by
-    obtain ⟨s, W, he, -⟩ := claim exampleLiteral exampleInput exampleInput exampleSpan
-    simp at he)
-  (pin := 2816107218420372188)
+    obtain ⟨r, he, hr⟩ := claim eosLiteral eosInput eosInput eosSpan
+    obtain ⟨s, hs⟩ := uncheckedEmitter_eos
+    rw [hs, ok.injEq] at he
+    subst he
+    obtain ⟨-, -, hcodes, -⟩ := hr
+    obtain ⟨str, hstr⟩ := hcodes rfl
+    exact eos_no_string str hstr)
+  (pin := 10601688348646064350)
 
 #rfc_acceptance integer_octets_rfc
   (witness := ⟨exampleInput, trivial⟩)
@@ -87,7 +133,7 @@ theorem exampleSpan :
     obtain ⟨-, h2⟩ := claim exampleInput
     obtain ⟨p, W, he, -⟩ := h2 0#u64
     simp at he)
-  (pin := 10989804889852629844)
+  (pin := 2528242133450152941)
 
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc
