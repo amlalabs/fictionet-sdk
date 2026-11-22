@@ -3,6 +3,7 @@ module
 public import FictionetCore
 public import EntropySpec
 public import Table
+public import AddressOctets
 
 @[expose] public section
 
@@ -38,9 +39,12 @@ def isV4 : fictionet_core.addresses.Address → Bool
   | .V4 _ => true
   | .V6 _ => false
 
+/-- A multicast or limited-broadcast address, read on the number its octets
+spell: IPv4 class D and 255.255.255.255, IPv6 `ff00::/8`. -/
 def isGroup : fictionet_core.addresses.Address → Bool
-  | .V4 a => decide (a.val / 2 ^ 28 = 14 ∨ a.val = 2 ^ 32 - 1)
-  | .V6 a => decide (a.val / 2 ^ 120 = 255)
+  | .V4 a => decide ((core.num.U32.from_be_bytes a).val / 2 ^ 28 = 14 ∨
+      (core.num.U32.from_be_bytes a).val = 2 ^ 32 - 1)
+  | .V6 a => decide ((core.num.U128.from_be_bytes a).val / 2 ^ 120 = 255)
 
 def overlap (a b : Binding) : Bool :=
   decide (a.port = b.port) &&
@@ -50,7 +54,23 @@ theorem is_v4_spec (a : fictionet_core.addresses.Address) : Address.is_v4 a = ok
   cases a <;> rfl
 
 theorem same_spec (a b : fictionet_core.addresses.Address) : Address.same a b = ok (decide (a = b)) := by
-  cases a <;> cases b <;> simp [Address.same]
+  cases a with
+  | V4 x =>
+    cases b with
+    | V4 y =>
+      simp only [Address.same, lift, bind_ok, fictionet_core.addresses.Address.V4.injEq]
+      congr 1
+      exact decide_eq_decide.mpr
+        ⟨AddressOctets.u32_from_be_bytes_inj x y, fun h => congrArg _ h⟩
+    | V6 _ => simp [Address.same]
+  | V6 x =>
+    cases b with
+    | V4 _ => simp [Address.same]
+    | V6 y =>
+      simp only [Address.same, lift, bind_ok, fictionet_core.addresses.Address.V6.injEq]
+      congr 1
+      exact decide_eq_decide.mpr
+        ⟨AddressOctets.u128_from_be_bytes_inj x y, fun h => congrArg _ h⟩
 
 theorem shr_val {ty} (x : UScalar ty) (k : I32) (h0 : 0 ≤ k.val) (h1 : k.val < ty.numBits) :
     ∃ z, (x >>> k) = ok z ∧ z.val = x.val / 2 ^ k.toNat := by
@@ -59,7 +79,9 @@ theorem shr_val {ty} (x : UScalar ty) (k : I32) (h0 : 0 ≤ k.val) (h1 : k.val <
 
 theorem is_group_spec (a : fictionet_core.addresses.Address) : Address.is_group a = ok (isGroup a) := by
   cases a with
-  | V4 x =>
+  | V4 o =>
+    simp only [Address.is_group, lift, bind_ok, isGroup]
+    generalize core.num.U32.from_be_bytes o = x
     obtain ⟨z, hz, hzv⟩ := shr_val x 28#i32 (by decide) (by decide)
     change z.val = x.val / 2 ^ 28 at hzv
     have he : (z = 14#u32) ↔ x.val / 2 ^ 28 = 14 := by
@@ -67,12 +89,14 @@ theorem is_group_spec (a : fictionet_core.addresses.Address) : Address.is_group 
         fun h => UScalar.eq_of_val_eq (by rw [hzv, h]; rfl)⟩
     have hm : (x = core.num.U32.MAX) ↔ x.val = 2 ^ 32 - 1 := by
       exact ⟨fun h => h ▸ rfl, fun h => UScalar.eq_of_val_eq h⟩
-    simp only [Address.is_group, hz, bind_ok, isGroup]
+    simp only [hz, bind_ok]
     split <;> simp_all
-  | V6 x =>
+  | V6 o =>
+    simp only [Address.is_group, lift, bind_ok, isGroup]
+    generalize core.num.U128.from_be_bytes o = x
     obtain ⟨z, hz, hzv⟩ := shr_val x 120#i32 (by decide) (by decide)
     change z.val = x.val / 2 ^ 120 at hzv
-    simp only [Address.is_group, hz, bind_ok, isGroup]
+    simp only [hz, bind_ok]
     congr 1
     apply decide_eq_decide.mpr
     exact ⟨fun h => by rw [← hzv, h]; rfl,

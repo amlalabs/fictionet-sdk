@@ -58,14 +58,15 @@ impl Address {
     pub const fn is_group(&self) -> bool {
         match self {
             Self::V4(a) => {
+                let a = u32::from_be_bytes(*a);
                 // Class D is 224.0.0.0 to 239.255.255.255: the top four bits
                 // are 1110.
-                if a[0] >> 4 == 0xe {
+                if a >> 28 == 0xe {
                     return true;
                 }
-                u32::from_be_bytes(*a) == u32::MAX
+                a == u32::MAX
             }
-            Self::V6(a) => a[0] == 0xff,
+            Self::V6(a) => u128::from_be_bytes(*a) >> 120 == 0xff,
         }
     }
 }
