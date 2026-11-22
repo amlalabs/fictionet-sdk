@@ -244,19 +244,7 @@ impl Header {
         let mut used = 0usize;
         put(&mut bytes, &mut used, self.first_octet())?;
         if self.tag.number >= 31 {
-            let mut number = fictionet_codec::ber::PutBase128::new(
-                u128::from(self.tag.number),
-                u128::from(u32::MAX),
-            )
-            .map_err(|_| Error::Tag)?;
-            let Some(output) = bytes.get_mut(used..) else {
-                return Err(Error::TooLong);
-            };
-            let (n, done) = number.emit(output);
-            if !done {
-                return Err(Error::Tag);
-            }
-            used = used.checked_add(n).ok_or(Error::TooLong)?;
+            put_tag_number(&mut bytes, &mut used, self.tag.number)?;
         }
         self.finish_emitter(bytes, used)
     }
@@ -298,6 +286,20 @@ impl Header {
             at: 0,
         })
     }
+}
+/// Writes the subsequent identifier octets of a tag number from 31 up
+/// (X.690 8.1.2.4.2): the number in base 128, most significant group
+/// first, bit 8 set on every group but the last. A u32 has at most five
+/// groups, so every shift is under 32 bits.
+fn put_tag_number(bytes: &mut [u8], used: &mut usize, number: u32) -> Result<(), Error> {
+    let mut remaining = (u32::BITS - number.leading_zeros()).div_ceil(7);
+    while remaining != 0 {
+        remaining -= 1;
+        let group = (number >> (remaining * 7)) as u8 & 0x7f;
+        let octet = if remaining == 0 { group } else { group | 0x80 };
+        put(bytes, used, octet)?;
+    }
+    Ok(())
 }
 fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
     let Some(slot) = bytes.get_mut(*used) else {
