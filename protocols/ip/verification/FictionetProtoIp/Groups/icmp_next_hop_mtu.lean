@@ -35,7 +35,7 @@ def icmp.next_hop_mtu
     Source: 'protocols/ip/src/icmp.rs' -/
 def icmp.read_message
   (family : icmp.Family) (b : Array Std.U8 20#usize) :
-  Result (core.result.Result icmp.Message icmp.Error)
+  Result icmp.Message
   := do
   let code ← Array.index_usize b 1#usize
   let i ← Array.index_usize b 4#usize
@@ -66,68 +66,55 @@ def icmp.read_message
   let i20 ←
     lift (core.num.U32.from_be_bytes
       (Array.make 4#usize [ i16, i17, i18, i19 ]))
-  let i21 ← Array.index_usize b 0#usize
+  let kind ← Array.index_usize b 0#usize
   match family with
   | icmp.Family.V4 =>
-    match i21 with
+    match kind with
     | 0#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4EchoReply
-        { identifier := i2, sequence := i5 }))
+      ok (icmp.Message.V4EchoReply { identifier := i2, sequence := i5 })
     | 3#uscalar =>
       let nhm ← icmp.next_hop_mtu code i5
-      ok (core.result.Result.Ok (icmp.Message.V4DestinationUnreachable code
-        nhm))
-    | 4#uscalar => ok (core.result.Result.Ok icmp.Message.V4SourceQuench)
+      ok (icmp.Message.V4DestinationUnreachable code nhm)
+    | 4#uscalar => ok icmp.Message.V4SourceQuench
     | 5#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4Redirect code
-        (Array.make 4#usize [ i, i1, i3, i4 ])))
+      ok (icmp.Message.V4Redirect code (Array.make 4#usize [ i, i1, i3, i4 ]))
     | 8#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4EchoRequest
-        { identifier := i2, sequence := i5 }))
-    | 11#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4TimeExceeded code))
-    | 12#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4ParameterProblem code i))
+      ok (icmp.Message.V4EchoRequest { identifier := i2, sequence := i5 })
+    | 11#uscalar => ok (icmp.Message.V4TimeExceeded code)
+    | 12#uscalar => ok (icmp.Message.V4ParameterProblem code i)
     | 13#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4TimestampRequest
+      ok (icmp.Message.V4TimestampRequest
         {
           echo := { identifier := i2, sequence := i5 },
           originate := i10,
           receive := i15,
           transmit := i20
-        }))
+        })
     | 14#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4TimestampReply
+      ok (icmp.Message.V4TimestampReply
         {
           echo := { identifier := i2, sequence := i5 },
           originate := i10,
           receive := i15,
           transmit := i20
-        }))
+        })
     | 15#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4InformationRequest
-        { identifier := i2, sequence := i5 }))
+      ok (icmp.Message.V4InformationRequest
+        { identifier := i2, sequence := i5 })
     | 16#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V4InformationReply
-        { identifier := i2, sequence := i5 }))
-    | _ => ok (core.result.Result.Err icmp.Error.Type)
+      ok (icmp.Message.V4InformationReply { identifier := i2, sequence := i5 })
+    | _ => ok (icmp.Message.V4Unknown kind code)
   | icmp.Family.V6 =>
-    match i21 with
-    | 1#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6DestinationUnreachable code))
-    | 2#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6PacketTooBig word))
-    | 3#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6TimeExceeded code))
-    | 4#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6ParameterProblem code word))
+    match kind with
+    | 1#uscalar => ok (icmp.Message.V6DestinationUnreachable code)
+    | 2#uscalar => ok (icmp.Message.V6PacketTooBig word)
+    | 3#uscalar => ok (icmp.Message.V6TimeExceeded code)
+    | 4#uscalar => ok (icmp.Message.V6ParameterProblem code word)
     | 128#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6EchoRequest
-        { identifier := i2, sequence := i5 }))
+      ok (icmp.Message.V6EchoRequest { identifier := i2, sequence := i5 })
     | 129#uscalar =>
-      ok (core.result.Result.Ok (icmp.Message.V6EchoReply
-        { identifier := i2, sequence := i5 }))
-    | _ => ok (core.result.Result.Err icmp.Error.Type)
+      ok (icmp.Message.V6EchoReply { identifier := i2, sequence := i5 })
+    | _ => ok (icmp.Message.V6Unknown kind code)
 
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::ReadHeader}::finish_byte]:
     Source: 'protocols/ip/src/icmp.rs' -/
@@ -143,31 +130,23 @@ def icmp.ReadHeader.finish_byte
     if val != self.length
     then ok (core.result.Result.Ok (), { self with «have» := val })
     else
-      let r1 ← icmp.read_message self.family self.bytes
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let i ← Array.index_usize self.bytes 2#usize
-        let i1 ← Array.index_usize self.bytes 3#usize
-        let checksum ←
-          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i, i1 ]))
-        ok (core.result.Result.Ok (),
-          {
-            self
-              with
-              «have» := val,
-              done := true,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  { checksum, message := val1 })))
-          })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame icmp.Error) residual
-        ok (r2, { self with «have» := val })
+      let message ← icmp.read_message self.family self.bytes
+      let i ← Array.index_usize self.bytes 2#usize
+      let i1 ← Array.index_usize self.bytes 3#usize
+      let checksum ←
+        lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i, i1 ]))
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            «have» := val,
+            done := true,
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                { checksum, message })))
+        })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

@@ -13,6 +13,7 @@ public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_Boolean
 public import FictionetProtoSsh.Groups.ssh_byte
 public import FictionetProtoSsh.Groups.ssh_put_byte
+public import FictionetProtoSsh.Groups.ssh_authentication_names_none
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -147,17 +148,30 @@ def ssh.authentication.Failure.write
   (out : Slice Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
   := do
-  let (r, out1) ←
-    ssh.put_field input self.methods out «at» ssh.Content.Names
+  let r ← ssh.part input self.methods
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    ssh.Boolean.write self.partial out1 val
+    let b ← ssh.authentication.lists_none val
+    if b
+    then ok (core.result.Result.Err ssh.Error.Name, out)
+    else
+      let (r1, out1) ←
+        ssh.put_field input self.methods out «at» ssh.Content.Names
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ssh.Boolean.write self.partial out1 val1
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.Usize (core.convert.FromSame ssh.Error) residual
+        ok (r2, out1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame ssh.Error) residual
-    ok (r1, out1)
+    ok (r1, out)
 
 /-- [fictionet_proto_ssh::ssh::authentication::Message]
     Source: 'protocols/ssh/src/ssh/authentication.rs'

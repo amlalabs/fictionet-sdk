@@ -110,14 +110,6 @@ def mptcp.Sequence.width (self : mptcp.Sequence) : Result Std.U8 := do
   | mptcp.Sequence.Short _ => ok 4#u8
   | mptcp.Sequence.Long _ => ok 8#u8
 
-/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::acknowledgment_width]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-def mptcp.Sequence.acknowledgment_width
-  (field : Option mptcp.Sequence) : Result Std.U8 := do
-  match field with
-  | none => ok 0#u8
-  | some sequence => mptcp.Sequence.width sequence
-
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::push_byte]:
     Source: 'protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Sequence.push_byte
@@ -290,15 +282,5 @@ def mptcp.Dss.Insts.CoreCmpEq : core.cmp.Eq mptcp.Dss := {
   partialEqInst := mptcp.Dss.Insts.CoreCmpPartialEqDss
   assert_fields_are_eq := mptcp.Dss.Insts.CoreCmpEq.assert_fields_are_eq
 }
-
-/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Dss}::valid_fin]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-def mptcp.Dss.valid_fin (self : mptcp.Dss) : Result Bool := do
-  if self.data_fin
-  then
-    match self.mapping with
-    | none => ok false
-    | some mapping => ok (mapping.data_level_length != 0#u16)
-  else ok true
 
 end fictionet_proto_mptcp

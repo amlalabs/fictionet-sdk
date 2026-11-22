@@ -290,6 +290,34 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
         fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
           (toStr "sequence")) place.at (fictionet_codec.view.Value.Number i2)
       fictionet_codecviewViewInst.close view6
+    | icmp.Message.V4Unknown kind code =>
+      do
+      let view4 ←
+        fictionet_codecviewViewInst.«open» view2
+          (fictionet_codec.view.Name.Is (toStr "unknown")) place.at
+      let i1 ← lift (core.convert.num.FromU128U8.from kind)
+      let view5 ←
+        fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
+          (toStr "type")) place.at (fictionet_codec.view.Value.Number i1)
+      let i2 ← lift (core.convert.num.FromU128U8.from code)
+      let view6 ←
+        fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
+          (toStr "code")) place.at (fictionet_codec.view.Value.Number i2)
+      fictionet_codecviewViewInst.close view6
+    | icmp.Message.V6Unknown kind code =>
+      do
+      let view4 ←
+        fictionet_codecviewViewInst.«open» view2
+          (fictionet_codec.view.Name.Is (toStr "unknown")) place.at
+      let i1 ← lift (core.convert.num.FromU128U8.from kind)
+      let view5 ←
+        fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
+          (toStr "type")) place.at (fictionet_codec.view.Value.Number i1)
+      let i2 ← lift (core.convert.num.FromU128U8.from code)
+      let view6 ←
+        fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
+          (toStr "code")) place.at (fictionet_codec.view.Value.Number i2)
+      fictionet_codecviewViewInst.close view6
   fictionet_codecviewViewInst.close view3
 
 end fictionet_proto_ip

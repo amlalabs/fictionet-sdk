@@ -139,7 +139,6 @@ def mptcp.Keys.Insts.CoreCmpEq : core.cmp.Eq mptcp.Keys := {
 structure mptcp.Capable where
   version : Std.U8
   checksum_required : Bool
-  extensibility : Bool
   no_new_subflows : Bool
   algorithms : Std.U8
   keys : mptcp.Keys
@@ -181,13 +180,10 @@ def mptcp.Capable.Insts.CoreCmpPartialEqCapable.eq
   then
     if self.checksum_required = other.checksum_required
     then
-      if self.extensibility = other.extensibility
+      if self.no_new_subflows = other.no_new_subflows
       then
-        if self.no_new_subflows = other.no_new_subflows
-        then
-          if self.algorithms = other.algorithms
-          then mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq self.keys other.keys
-          else ok false
+        if self.algorithms = other.algorithms
+        then mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq self.keys other.keys
         else ok false
       else ok false
     else ok false

@@ -182,8 +182,8 @@ def Sockets.say
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (event : fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-  Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-  Clause0_Error) :
+  Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Settings
+  Clause0_Report Clause0_Error) :
   Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
@@ -651,8 +651,7 @@ def calls.Sockets.opening
     calls.Sockets.open MemoryInst self endpoint receive send
 
 /-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::slot_of]:
-    Source: 'engines/sockets/src/names.rs'
-    Visibility: public -/
+    Source: 'engines/sockets/src/names.rs' -/
 def names.Sockets.slot_of
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
@@ -731,7 +730,8 @@ def Sockets.refuse
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (command : fictionet_interface_sockets.Command Clause0_Datagram
-  Clause0_Params) (error : fictionet_interface_sockets.CallError) :
+  Clause0_Params Clause0_Settings)
+  (error : fictionet_interface_sockets.CallError) :
   Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
@@ -761,6 +761,44 @@ def Sockets.tell
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.tcp command
   ok { self with tcp := q }
+
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::set]:
+    Source: 'engines/sockets/src/calls.rs' -/
+def calls.Sockets.set
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (connection : fictionet_core.pool.Id) (settings : Clause0_Settings) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let w ← Sockets.writing_of MemoryInst self connection
+  let b ←
+    match w with
+    | Writing.Open => ok false
+    | Writing.Finished => ok false
+    | Writing.Aborted => ok true
+  let slot ←
+    if b
+    then ok none
+    else names.Sockets.slot_of MemoryInst self connection
+  match slot with
+  | none =>
+    Sockets.refuse MemoryInst self (fictionet_interface_sockets.Command.Set
+      connection settings)
+      fictionet_interface_sockets.CallError.ConnectionDoesNotExist
+  | some slot1 =>
+    Sockets.tell MemoryInst self (fictionet_interface_streams.Command.Set slot1
+      settings)
 
 /-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::status]:
     Source: 'engines/sockets/src/calls.rs' -/
@@ -1217,7 +1255,7 @@ def calls.Sockets.call
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (command : fictionet_interface_sockets.Command Clause0_Datagram
-  Clause0_Params) :
+  Clause0_Params Clause0_Settings) :
   Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
@@ -1231,6 +1269,8 @@ def calls.Sockets.call
     calls.Sockets.stream MemoryInst self connection call
   | fictionet_interface_sockets.Command.Status connection =>
     calls.Sockets.status MemoryInst self connection
+  | fictionet_interface_sockets.Command.Set connection settings =>
+    calls.Sockets.set MemoryInst self connection settings
   | fictionet_interface_sockets.Command.Udp call =>
     let (_, q) ← fictionet_core.queue.Queue.push self.udp call
     ok { self with udp := q }
@@ -1409,8 +1449,8 @@ def transport.user_event
   (event : fictionet_interface_streams.Event fictionet_core.pool.Id
   Clause0_Peer Clause0_Buffer Clause0_Info Clause0_Report Clause0_Error) :
   Result (Option (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
   := do
   match event with
   | fictionet_interface_streams.Event.Named _ => ok none

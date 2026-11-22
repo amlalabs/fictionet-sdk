@@ -878,21 +878,10 @@ theorem option_sized_total (snd : Bool) (h : ndp.Header) (o : ndp.NdOption) (sta
 
 /-! ### The fixed-field reads of the option bodies return -/
 
-theorem sent_prefix_total (wire : ndp.option_fixed.PrefixBody) :
-    ∃ r, ndp.option_fixed.sent_prefix wire = ok r := by
-  unfold ndp.option_fixed.sent_prefix
-  simp only [lift, Pz.u32_get, bind_ok]
-  by_cases h4 : wire.prefix_len < 128#u8
-  · obtain ⟨v, hv, -⟩ := LinkNdSender.host_bits_spec wire h4
-    simp only [h4, ↓reduceIte, hv, bind_ok]
-    split_ifs <;> exact ⟨_, rfl⟩
-  · simp only [h4, ↓reduceIte]
-    split_ifs <;> exact ⟨_, rfl⟩
-
 theorem prefix_total (wire : ndp.option_fixed.PrefixBody) (snd : Bool) :
     ∃ r, ndp.option_fixed.prefix wire snd = ok r := by
   unfold ndp.option_fixed.prefix
-  obtain ⟨r, hr⟩ := sent_prefix_total wire
+  obtain ⟨r, hr⟩ := LinkNdSender.sent_prefix_total wire
   cases snd
   · simp [lift, Pz.u32_get]
   · cases r <;> simp [hr, lift, Pz.u32_get]

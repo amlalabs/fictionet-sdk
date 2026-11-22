@@ -1,5 +1,5 @@
 //! UDP headers after RFC 768. The checksum over the pseudo-header and the
-//! data belongs to the caller.
+//! data is in `crate::datagram`.
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 

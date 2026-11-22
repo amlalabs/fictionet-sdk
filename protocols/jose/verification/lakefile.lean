@@ -22,10 +22,6 @@ package joseProto where
 @[default_target] lean_lib JoseVerifyCodec
 @[default_target] lean_lib JoseDecodeSound
 @[default_target] lean_lib JoseThumbprintCodec
-@[default_target] lean_lib JoseIndexedAgreement
-@[default_target] lean_lib JoseAsciiAgreement
-@[default_target] lean_lib JoseIndexedWork
-@[default_target] lean_lib JoseIndexedHeader
 @[default_target] lean_lib JoseCodecRfc
 @[default_target] lean_lib JoseFieldsRfc
 @[default_target] lean_lib JoseJwkRfc
@@ -34,3 +30,4 @@ package joseProto where
 @[default_target] lean_lib JoseUriRfc
 @[default_target] lean_lib JoseClaimsRfc
 @[default_target] lean_lib JoseJwtRfc
+@[default_target] lean_lib JoseBase64Instance

@@ -49,6 +49,8 @@ def icmp.kind_and_code
   | icmp.Message.V6ParameterProblem code _ => ok (icmp.Family.V6, 4#u8, code)
   | icmp.Message.V6EchoRequest _ => ok (icmp.Family.V6, 128#u8, 0#u8)
   | icmp.Message.V6EchoReply _ => ok (icmp.Family.V6, 129#u8, 0#u8)
+  | icmp.Message.V4Unknown kind code => ok (icmp.Family.V4, kind, code)
+  | icmp.Message.V6Unknown kind code => ok (icmp.Family.V6, kind, code)
 
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::Header}::emitter]:
     Source: 'protocols/ip/src/icmp.rs'

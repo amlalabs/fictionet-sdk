@@ -210,6 +210,7 @@ inductive mptcp.MptcpOption where
 | Fail : Std.U64 → mptcp.MptcpOption
 | FastClose : Std.U64 → mptcp.MptcpOption
 | TcpRst : Bool → Std.U8 → mptcp.MptcpOption
+| Experimental : Std.U8 → fictionet_codec.parse.Span → mptcp.MptcpOption
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::MptcpOption}::clone]:
     Source: 'protocols/mptcp/src/mptcp.rs'
@@ -263,6 +264,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.Join __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -275,6 +277,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.Dss __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -287,6 +290,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.AddAddr __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -299,6 +303,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.RemoveAddr __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -312,6 +317,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.Prio __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -324,6 +330,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.Fail _ => fail panic
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.Fail __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -336,6 +343,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | mptcp.MptcpOption.FastClose _ => fail panic
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.FastClose __self_0 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -348,6 +356,7 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
       | mptcp.MptcpOption.FastClose __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
     | mptcp.MptcpOption.TcpRst __self_0 __self_1 =>
       match other with
       | mptcp.MptcpOption.Capable _ => fail panic
@@ -362,6 +371,25 @@ def mptcp.MptcpOption.Insts.CoreCmpPartialEqMptcpOption.eq
         let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
         if b
         then lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
+        else ok false
+      | mptcp.MptcpOption.Experimental _ _ => fail panic
+    | mptcp.MptcpOption.Experimental __self_0 __self_1 =>
+      match other with
+      | mptcp.MptcpOption.Capable _ => fail panic
+      | mptcp.MptcpOption.Join _ => fail panic
+      | mptcp.MptcpOption.Dss _ => fail panic
+      | mptcp.MptcpOption.AddAddr _ => fail panic
+      | mptcp.MptcpOption.RemoveAddr _ => fail panic
+      | mptcp.MptcpOption.Prio _ => fail panic
+      | mptcp.MptcpOption.Fail _ => fail panic
+      | mptcp.MptcpOption.FastClose _ => fail panic
+      | mptcp.MptcpOption.TcpRst _ _ => fail panic
+      | mptcp.MptcpOption.Experimental __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then
+          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
+            __arg1_1
         else ok false
   else ok false
 
@@ -395,8 +423,7 @@ def mptcp.MptcpOption.Insts.CoreCmpEq : core.cmp.Eq mptcp.MptcpOption := {
 structure mptcp.Parser where
   «at» : Std.U8
   length : Std.U8
-  «prefix» : Std.U8
-  value : mptcp.MptcpOption
+  bytes : Array Std.U8 40#usize
   done : Bool
   out : Option (core.result.Result (fictionet_codec.parse.Fed
     mptcp.MptcpOption) mptcp.Error)
@@ -426,14 +453,7 @@ def mptcp.Parser.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Parser := {
     Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.parser : Result mptcp.Parser := do
-  ok
-    {
-      «at» := 0#u8,
-      length := 0#u8,
-      «prefix» := 0#u8,
-      value := (mptcp.MptcpOption.Prio false),
-      done := false,
-      out := none
-    }
+  let a := Array.repeat 40#usize 0#u8
+  ok { «at» := 0#u8, length := 0#u8, bytes := a, done := false, out := none }
 
 end fictionet_proto_mptcp
