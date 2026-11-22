@@ -1,5 +1,6 @@
 import RfcAcceptance
 import ProtoHttp2Small
+import ProtoHttp2Emit
 import Http2Wire
 
 /-! # RFC acceptance: HTTP/2 framing
@@ -48,6 +49,20 @@ def frameSize : List U8 := [0#u8, 5#u8, 0#u8, 0#u8, 64#u8, 0#u8]
     decide)
   (pin := 5943365871808015961)
 
+/-- A SETTINGS frame header with an empty payload on stream 0. -/
+def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
+
+#rfc_acceptance ProtoHttp2.header_emitter_rfc
+  (witness := ⟨settingsHeader, trivial⟩)
+  (mutant http2.FrameHeader.emitter := fun _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hm⟩ := claim settingsHeader
+    rw [Result.ok.injEq] at hr
+    subst hr
+    revert hm
+    decide)
+  (pin := 17344753783028374150)
+
 end ProtoHttp2Acceptance
 
 #rfc_coverage (spec := Http2ProtoSpec, Http2Wire)
@@ -56,7 +71,7 @@ end ProtoHttp2Acceptance
   Http2.settingValueViolations => ProtoHttp2.setting_parse_rfc
   Http2.SettingId.ofNat => ProtoHttp2.setting_parse_rfc
   Http2.parseHeader => not covered
-  Http2.encodeHeader => not covered
+  Http2.encodeHeader => ProtoHttp2.header_emitter_rfc
   Http2.splitFrame => not covered
   Http2.decodeFrame => not covered
   Http2.decodeBody => not covered
@@ -78,9 +93,9 @@ end ProtoHttp2Acceptance
   Http2.encodePriority => not covered
   Http2.padPrefix => not covered
   Http2.padSuffix => not covered
-  Http2.FrameHeader.inRange => not covered
-  Http2.FrameHeader.sendValid => not covered
-  Http2.FrameType.definedFlags => not covered
+  Http2.FrameHeader.inRange => ProtoHttp2.header_emitter_rfc
+  Http2.FrameHeader.sendValid => ProtoHttp2.header_emitter_rfc
+  Http2.FrameType.definedFlags => ProtoHttp2.header_emitter_rfc
   Http2.padSendViolations => not covered
   Http2.prioritySendViolations => not covered
   Http2.settingSendViolations => not covered
@@ -89,10 +104,10 @@ end ProtoHttp2Acceptance
   Http2.ErrorCode.toNat => not covered
   Http2.ErrorCode.valid => not covered
   Http2.ErrorCode.TreatedAs => not covered
-  Http2.FrameType.ofNat => not covered
+  Http2.FrameType.ofNat => ProtoHttp2.header_emitter_rfc
   Http2.FrameType.toNat => not covered
   Http2.beNat => ProtoHttp2.setting_parse_rfc
-  Http2.beBytes => not covered
+  Http2.beBytes => ProtoHttp2.header_emitter_rfc
   Http2.Properties.WellFormed => not covered
   Http2.Properties.PadOk => not covered
   Http2.Properties.PriOk => not covered
