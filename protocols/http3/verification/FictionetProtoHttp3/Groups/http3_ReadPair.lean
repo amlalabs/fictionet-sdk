@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
@@ -13,10 +12,9 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoHttp3.Groups.core_option_OptionResult_transpose
-public import FictionetProtoHttp3.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Pair
+public import FictionetProtoHttp3.Groups.http3_found
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,24 +67,20 @@ def http3.ReadPair.advance_byte
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let parser ←
+    let i ←
       fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
         self.integer byte
-    let (o1, parser1) ←
+    let (o1, i1) ←
       fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
-        parser
-    let r1 ← core.option.OptionResult.transpose o1
+        i
+    let r1 ← http3.found o1
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let o2 ←
-        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-          fictionet_proto_quic.quic.varint.VarInt) val1
-          (fictionet_codec.parse.Fed.found)
-      match o2 with
+      match val1 with
       | none =>
         ok (core.result.Result.Ok none,
-          { self with integer := parser1, used := val })
+          { self with integer := i1, used := val })
       | some number =>
         match self.first with
         | none =>
@@ -94,16 +88,16 @@ def http3.ReadPair.advance_byte
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let parser2 ←
+            let i2 ←
               fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-                parser1
+                i1
             ok (core.result.Result.Ok none,
-              { self with integer := parser2, first := o2, used := val })
+              { self with integer := i2, first := val1, used := val })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 (Option T) (core.convert.FromSame http3.Error) residual
-            ok (r3, { self with integer := parser1, used := val })
+            ok (r3, { self with integer := i1, used := val })
         | some first =>
           let r2 ← PairInst.second first number
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -111,17 +105,17 @@ def http3.ReadPair.advance_byte
           | core.ops.control_flow.ControlFlow.Continue _ =>
             let t ← PairInst.of first number
             ok (core.result.Result.Ok (some t),
-              { self with integer := parser1, used := val })
+              { self with integer := i1, used := val })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 (Option T) (core.convert.FromSame http3.Error) residual
-            ok (r3, { self with integer := parser1, used := val })
+            ok (r3, { self with integer := i1, used := val })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Option T) http3.Error.Insts.CoreConvertFromFlaw residual
-      ok (r2, { self with integer := parser1, used := val })
+      ok (r2, { self with integer := i1, used := val })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

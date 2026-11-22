@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ssh_Error
+public import FictionetProtoSsh.Groups.ssh_Utf8State
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,543 +26,60 @@ namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::ascii8]:
     Source: 'protocols/ssh/src/ssh.rs' -/
 def ssh.ascii8 (data : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
-  let i ← Slice.index_usize data «at»
-  let i1 ← «at» + 1#usize
-  let i2 ← Slice.index_usize data i1
-  let i3 ← «at» + 2#usize
-  let i4 ← Slice.index_usize data i3
-  let i5 ← «at» + 3#usize
-  let i6 ← Slice.index_usize data i5
-  let i7 ← «at» + 4#usize
-  let i8 ← Slice.index_usize data i7
-  let i9 ← «at» + 5#usize
-  let i10 ← Slice.index_usize data i9
-  let i11 ← «at» + 6#usize
-  let i12 ← Slice.index_usize data i11
-  let i13 ← «at» + 7#usize
-  let i14 ← Slice.index_usize data i13
-  let word ←
-    lift (core.num.U64.from_le_bytes
-      (Array.make 8#usize [ i, i2, i4, i6, i8, i10, i12, i14 ]))
-  let i15 ← lift (word &&& 9259542123273814144#u64)
-  ok (i15 = 0#u64)
+  let i := Slice.len data
+  let i1 ← i - «at»
+  if i1 < 8#usize
+  then ok false
+  else
+    let i2 ← Slice.index_usize data «at»
+    let i3 ← «at» + 1#usize
+    let i4 ← Slice.index_usize data i3
+    let i5 ← «at» + 2#usize
+    let i6 ← Slice.index_usize data i5
+    let i7 ← «at» + 3#usize
+    let i8 ← Slice.index_usize data i7
+    let i9 ← «at» + 4#usize
+    let i10 ← Slice.index_usize data i9
+    let i11 ← «at» + 5#usize
+    let i12 ← Slice.index_usize data i11
+    let i13 ← «at» + 6#usize
+    let i14 ← Slice.index_usize data i13
+    let i15 ← «at» + 7#usize
+    let i16 ← Slice.index_usize data i15
+    let word ←
+      lift (core.num.U64.from_le_bytes
+        (Array.make 8#usize [ i2, i4, i6, i8, i10, i12, i14, i16 ]))
+    let i17 ← lift (word &&& 9259542123273814144#u64)
+    ok (i17 = 0#u64)
 
 /-- [fictionet_proto_ssh::ssh::check_utf8]: loop 0:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh.check_utf8_loop
-  (data : Slice Std.U8) (left : Std.U8) (low : Std.U8) (high : Std.U8)
-  («at» : Std.Usize) :
+  (data : Slice Std.U8) (state : ssh.Utf8State) («at» : Std.Usize) :
   Result (core.result.Result Unit ssh.Error)
   := do
   let i := Slice.len data
   if «at» < i
   then
-    let octet ← Slice.index_usize data «at»
-    if left = 0#u8
-    then
-      let i1 := Slice.len data
-      let i2 ← i1 - «at»
-      if i2 >= 8#usize
-      then
-        let b ← ssh.ascii8 data «at»
-        if b
-        then
-          let at1 ← «at» + 7#usize
-          let at2 ← at1 + 1#usize
-          ssh.check_utf8_loop data left low high at2
-        else
-          if left > 0#u8
-          then
-            if (octet < low) || (octet > high)
-            then ok (core.result.Result.Err ssh.Error.Utf8)
-            else
-              let left1 ← left - 1#u8
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data left1 128#u8 191#u8 at1
-          else
-            if octet >= 128#u8
-            then
-              if 194#u8 <= octet
-              then
-                if octet <= 223#u8
-                then
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 1#u8 128#u8 191#u8 at1
-                else
-                  match octet with
-                  | 224#uscalar =>
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-                  | 237#uscalar =>
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-                  | 240#uscalar =>
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-                  | 244#uscalar =>
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-                  | _ =>
-                    if 225#u8 <= octet
-                    then
-                      if octet <= 236#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                      else
-                        if 238#u8 <= octet
-                        then
-                          if octet <= 239#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                          else
-                            if 241#u8 <= octet
-                            then
-                              if octet <= 243#u8
-                              then
-                                let at1 ← «at» + 1#usize
-                                ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                              else ok (core.result.Result.Err ssh.Error.Utf8)
-                            else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else
-                          if 241#u8 <= octet
-                          then
-                            if octet <= 243#u8
-                            then
-                              let at1 ← «at» + 1#usize
-                              ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                            else ok (core.result.Result.Err ssh.Error.Utf8)
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else
-                      if 238#u8 <= octet
-                      then
-                        if octet <= 239#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                        else
-                          if 241#u8 <= octet
-                          then
-                            if octet <= 243#u8
-                            then
-                              let at1 ← «at» + 1#usize
-                              ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                            else ok (core.result.Result.Err ssh.Error.Utf8)
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-              else
-                match octet with
-                | 224#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-                | 237#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-                | 240#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-                | 244#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-                | _ =>
-                  if 225#u8 <= octet
-                  then
-                    if octet <= 236#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                    else
-                      if 238#u8 <= octet
-                      then
-                        if octet <= 239#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                        else
-                          if 241#u8 <= octet
-                          then
-                            if octet <= 243#u8
-                            then
-                              let at1 ← «at» + 1#usize
-                              ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                            else ok (core.result.Result.Err ssh.Error.Utf8)
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else
-                    if 238#u8 <= octet
-                    then
-                      if octet <= 239#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-            else
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data left low high at1
-      else
-        if left > 0#u8
-        then
-          if (octet < low) || (octet > high)
-          then ok (core.result.Result.Err ssh.Error.Utf8)
-          else
-            let left1 ← left - 1#u8
-            let at1 ← «at» + 1#usize
-            ssh.check_utf8_loop data left1 128#u8 191#u8 at1
-        else
-          if octet >= 128#u8
-          then
-            if 194#u8 <= octet
-            then
-              if octet <= 223#u8
-              then
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 1#u8 128#u8 191#u8 at1
-              else
-                match octet with
-                | 224#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-                | 237#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-                | 240#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-                | 244#uscalar =>
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-                | _ =>
-                  if 225#u8 <= octet
-                  then
-                    if octet <= 236#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                    else
-                      if 238#u8 <= octet
-                      then
-                        if octet <= 239#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                        else
-                          if 241#u8 <= octet
-                          then
-                            if octet <= 243#u8
-                            then
-                              let at1 ← «at» + 1#usize
-                              ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                            else ok (core.result.Result.Err ssh.Error.Utf8)
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else
-                    if 238#u8 <= octet
-                    then
-                      if octet <= 239#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-            else
-              match octet with
-              | 224#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-              | 237#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-              | 240#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-              | 244#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-              | _ =>
-                if 225#u8 <= octet
-                then
-                  if octet <= 236#u8
-                  then
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                  else
-                    if 238#u8 <= octet
-                    then
-                      if octet <= 239#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                else
-                  if 238#u8 <= octet
-                  then
-                    if octet <= 239#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else
-                    if 241#u8 <= octet
-                    then
-                      if octet <= 243#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else ok (core.result.Result.Err ssh.Error.Utf8)
-          else
-            let at1 ← «at» + 1#usize
-            ssh.check_utf8_loop data left low high at1
+    let ascii ←
+      if state.left = 0#u8
+      then ssh.ascii8 data «at»
+      else ok false
+    if ascii
+    then let at1 ← «at» + 8#usize
+         ssh.check_utf8_loop data state at1
     else
-      if left > 0#u8
-      then
-        if (octet < low) || (octet > high)
-        then ok (core.result.Result.Err ssh.Error.Utf8)
-        else
-          let left1 ← left - 1#u8
-          let at1 ← «at» + 1#usize
-          ssh.check_utf8_loop data left1 128#u8 191#u8 at1
-      else
-        if octet >= 128#u8
-        then
-          if 194#u8 <= octet
-          then
-            if octet <= 223#u8
-            then
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data 1#u8 128#u8 191#u8 at1
-            else
-              match octet with
-              | 224#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-              | 237#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-              | 240#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-              | 244#uscalar =>
-                let at1 ← «at» + 1#usize
-                ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-              | _ =>
-                if 225#u8 <= octet
-                then
-                  if octet <= 236#u8
-                  then
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                  else
-                    if 238#u8 <= octet
-                    then
-                      if octet <= 239#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                      else
-                        if 241#u8 <= octet
-                        then
-                          if octet <= 243#u8
-                          then
-                            let at1 ← «at» + 1#usize
-                            ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                          else ok (core.result.Result.Err ssh.Error.Utf8)
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                else
-                  if 238#u8 <= octet
-                  then
-                    if octet <= 239#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else
-                    if 241#u8 <= octet
-                    then
-                      if octet <= 243#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else ok (core.result.Result.Err ssh.Error.Utf8)
-          else
-            match octet with
-            | 224#uscalar =>
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data 2#u8 160#u8 191#u8 at1
-            | 237#uscalar =>
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data 2#u8 128#u8 159#u8 at1
-            | 240#uscalar =>
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data 3#u8 144#u8 191#u8 at1
-            | 244#uscalar =>
-              let at1 ← «at» + 1#usize
-              ssh.check_utf8_loop data 3#u8 128#u8 143#u8 at1
-            | _ =>
-              if 225#u8 <= octet
-              then
-                if octet <= 236#u8
-                then
-                  let at1 ← «at» + 1#usize
-                  ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                else
-                  if 238#u8 <= octet
-                  then
-                    if octet <= 239#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                    else
-                      if 241#u8 <= octet
-                      then
-                        if octet <= 243#u8
-                        then
-                          let at1 ← «at» + 1#usize
-                          ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                        else ok (core.result.Result.Err ssh.Error.Utf8)
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else
-                    if 241#u8 <= octet
-                    then
-                      if octet <= 243#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else ok (core.result.Result.Err ssh.Error.Utf8)
-              else
-                if 238#u8 <= octet
-                then
-                  if octet <= 239#u8
-                  then
-                    let at1 ← «at» + 1#usize
-                    ssh.check_utf8_loop data 2#u8 128#u8 191#u8 at1
-                  else
-                    if 241#u8 <= octet
-                    then
-                      if octet <= 243#u8
-                      then
-                        let at1 ← «at» + 1#usize
-                        ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                      else ok (core.result.Result.Err ssh.Error.Utf8)
-                    else ok (core.result.Result.Err ssh.Error.Utf8)
-                else
-                  if 241#u8 <= octet
-                  then
-                    if octet <= 243#u8
-                    then
-                      let at1 ← «at» + 1#usize
-                      ssh.check_utf8_loop data 3#u8 128#u8 191#u8 at1
-                    else ok (core.result.Result.Err ssh.Error.Utf8)
-                  else ok (core.result.Result.Err ssh.Error.Utf8)
-        else
-          let at1 ← «at» + 1#usize
-          ssh.check_utf8_loop data left low high at1
+      let i1 ← Slice.index_usize data «at»
+      let r ← ssh.utf8_octet state i1
+      match r with
+      | core.result.Result.Ok next =>
+        let at1 ← «at» + 1#usize
+        ssh.check_utf8_loop data next at1
+      | core.result.Result.Err error => ok (core.result.Result.Err error)
   else
-    if left > 0#u8
+    if state.left > 0#u8
     then ok (core.result.Result.Err ssh.Error.Utf8)
     else ok (core.result.Result.Ok ())
 partial_fixpoint
@@ -572,6 +90,6 @@ partial_fixpoint
 @[reducible]
 def ssh.check_utf8
   (data : Slice Std.U8) : Result (core.result.Result Unit ssh.Error) := do
-  ssh.check_utf8_loop data 0#u8 128#u8 191#u8 0#usize
+  ssh.check_utf8_loop data ssh.UTF8_WHOLE 0#usize
 
 end fictionet_proto_ssh
