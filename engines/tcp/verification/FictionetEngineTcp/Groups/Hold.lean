@@ -14,7 +14,7 @@ public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.send_Ends
 public import FictionetEngineTcp.Groups.rules_Marks
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
@@ -66,6 +66,7 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   told : Bool
   syn : Option (fictionet_interface_datagrams.Datagram Clause0_Packet)
   sizes_wait : Bool
+  spent_test_owed : Bool
 
 /-- Trait declaration: [fictionet_engine_tcp::host::Memory]
     Source: 'engines/tcp/src/host/mod.rs'

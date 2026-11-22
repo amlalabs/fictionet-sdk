@@ -104,7 +104,8 @@ def rules.TcpConnection.return_to_listen
               echo_ce := false,
               cwr_pending := false,
               ecn_blocked_until := none,
-              sack_history_len := 0#usize
+              sack_history_len := 0#usize,
+              path_stale := true
           },
         sent := sr,
         window := w,

@@ -158,7 +158,8 @@ def TcpConnection.new
           logged := false,
           told := false,
           syn := none,
-          sizes_wait := false
+          sizes_wait := false,
+          spent_test_owed := false
         })
   else ok (core.result.Result.Err parts)
 

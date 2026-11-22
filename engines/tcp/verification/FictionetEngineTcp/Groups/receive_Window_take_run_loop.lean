@@ -14,6 +14,7 @@ public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
 public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.types_Payload_wide_len
 public import FictionetEngineTcp.Groups.receive_Window_bit_before
 public import FictionetEngineTcp.Groups.rules_AckNeed
@@ -217,22 +218,23 @@ def rules.TcpConnection.receive_text
             ({ self2 with tcb := { self2.tcb with held_fin := o }, window := w
              }, drained1)
       let i2 ← self.tcb.rcv_next + drained
-      let i3 ← control.sub0 self1.tcb.rcv_window drained
-      let i4 ← self1.tcb.unacked_bytes + drained
+      let self2 ← rules.TcpConnection.near memoryMemoryInst self1 i2
+      let i3 ← control.sub0 self2.tcb.rcv_window drained
+      let i4 ← self2.tcb.unacked_bytes + drained
       let stamps ←
-        if self1.tcb.timestamps_active
+        if self2.tcb.timestamps_active
         then ok 12#u64
         else ok 0#u64
-      let full ← control.sub0 self1.tcb.local_mss stamps
+      let full ← control.sub0 self2.tcb.local_mss stamps
       let i5 ← lift (UScalar.cast .U128 full)
       let i6 ←
         types.Payload.wide_len
           memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           p.payload
       let i7 ←
-        if (i5 <= i6) && (self1.tcb.unacked_segments < 2#u64)
-        then self1.tcb.unacked_segments + 1#u64
-        else ok self1.tcb.unacked_segments
+        if (i5 <= i6) && (self2.tcb.unacked_segments < 2#u64)
+        then self2.tcb.unacked_segments + 1#u64
+        else ok self2.tcb.unacked_segments
       let o ← if drained = 0#u64
                 then ok (some first)
                 else ok none
@@ -241,16 +243,16 @@ def rules.TcpConnection.receive_text
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.window
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self2.window
       if ((first != self.tcb.rcv_next) || (i1 > 0#u64)) || (i8 > 0#u64)
       then
         ok (rules.AckNeed.Immediate,
           {
-            self1
+            self2
               with
               tcb :=
                 {
-                  self1.tcb
+                  self2.tcb
                     with
                     rcv_next := i2,
                     rcv_window := i3,
@@ -260,16 +262,16 @@ def rules.TcpConnection.receive_text
                 }
           })
       else
-        let i9 ← 2#u64 * self1.tcb.local_mss
+        let i9 ← 2#u64 * self2.tcb.local_mss
         if (i9 <= i4) || (2#u64 <= i7)
         then
           ok (rules.AckNeed.Immediate,
             {
-              self1
+              self2
                 with
                 tcb :=
                   {
-                    self1.tcb
+                    self2.tcb
                       with
                       rcv_next := i2,
                       rcv_window := i3,
@@ -281,11 +283,11 @@ def rules.TcpConnection.receive_text
         else
           ok (rules.AckNeed.Delayable,
             {
-              self1
+              self2
                 with
                 tcb :=
                   {
-                    self1.tcb
+                    self2.tcb
                       with
                       rcv_next := i2,
                       rcv_window := i3,

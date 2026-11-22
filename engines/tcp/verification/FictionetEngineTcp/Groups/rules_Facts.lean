@@ -54,14 +54,26 @@ def rules.TcpConnection.take_segment
     if facts.envelope
     then
       let b1 := core.option.Option.is_some route
-      let o ←
+      let (o, b2) ←
         if (¬ self.tcb.route_from_user) && b1
-        then ok route
-        else ok self.tcb.source_route
+        then ok (route, true)
+        else ok (self.tcb.source_route, self.tcb.path_stale)
       let self1 ←
-        rules.TcpConnection.update_path memoryMemoryInst
-          { self with tcb := { self.tcb with source_route := o } }
-          self.tcb.path_mtu
+        if b2
+        then
+          rules.TcpConnection.update_path memoryMemoryInst
+            {
+              self
+                with
+                tcb := { self.tcb with source_route := o, path_stale := b2 }
+            } self.tcb.path_mtu
+        else
+          ok
+            {
+              self
+                with
+                tcb := { self.tcb with source_route := o, path_stale := b2 }
+            }
       let (refresh, self2, p1) ←
         rules.TcpConnection.receive_segment memoryMemoryInst self1 p facts.ce
       let t ←

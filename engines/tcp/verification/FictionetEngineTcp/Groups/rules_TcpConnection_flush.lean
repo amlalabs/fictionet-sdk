@@ -112,7 +112,8 @@ def rules.TcpConnection.flush
               cwr_pending := false,
               ecn_blocked_until := none,
               sack_history_len := 0#usize,
-              keep_probes := 0#u64
+              keep_probes := 0#u64,
+              path_stale := true
           },
         unsent := 0#u64,
         sent := sr,

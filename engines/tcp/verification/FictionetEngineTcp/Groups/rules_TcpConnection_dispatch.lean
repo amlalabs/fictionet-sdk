@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,8 +50,10 @@ def rules.TcpConnection.dispatch
       if c.cwnd < self.tcb.congestion.cwnd
       then ok { self.marks with reduced := true }
       else ok self.marks
-    rules.TcpConnection.send_text memoryMemoryInst
-      { self with tcb := { self.tcb with congestion := c }, marks := m } count
+    let self1 ←
+      rules.TcpConnection.near_congestion memoryMemoryInst
+        { self with tcb := { self.tcb with congestion := c }, marks := m }
+    rules.TcpConnection.send_text memoryMemoryInst self1 count
   else rules.TcpConnection.send_fin memoryMemoryInst self
 
 end fictionet_engine_tcp

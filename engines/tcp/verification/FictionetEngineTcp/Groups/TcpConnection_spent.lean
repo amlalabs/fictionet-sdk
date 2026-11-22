@@ -66,13 +66,22 @@ def rules.TcpConnection.abort_if_spent
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent)
   := do
-  let b ← TcpConnection.spent memoryMemoryInst self
-  if b
+  if self.spent_test_owed
   then
-    let self1 ← rules.TcpConnection.begin_event memoryMemoryInst self
-    let self2 ← rules.TcpConnection.abort_spent memoryMemoryInst self1
-    let self3 ← rules.TcpConnection.finish_event memoryMemoryInst self2 false
-    rules.TcpConnection.renew memoryMemoryInst self3
+    let b ←
+      TcpConnection.spent memoryMemoryInst
+        { self with spent_test_owed := false }
+    if b
+    then
+      let self1 ←
+        rules.TcpConnection.begin_event memoryMemoryInst
+          { self with spent_test_owed := false }
+      let self2 ← rules.TcpConnection.abort_spent memoryMemoryInst self1
+      let self3 ←
+        rules.TcpConnection.finish_event memoryMemoryInst self2 false
+      let self4 ← rules.TcpConnection.renew memoryMemoryInst self3
+      ok { self4 with spent_test_owed := false }
+    else ok { self with spent_test_owed := false }
   else ok self
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::finalize]:
