@@ -19,12 +19,17 @@
 
 use fictionet_proto_link::ndp;
 
-/// How many neighbours the IPv6 Neighbor Cache holds.
+use crate::memory::Memory;
+
+/// How many neighbours the IPv6 Neighbor Cache holds by default
+/// (`Config::neighbours6`).
 pub const NEIGHBOURS6: usize = 8;
-/// How many IPv6 addresses the interface holds.
+/// How many IPv6 addresses the interface holds by default
+/// (`Config::addresses6`).
 pub const ADDRESSES6: usize = 4;
-/// How many default routers are kept: "A host MUST retain at least two
-/// router addresses" (RFC 4861 section 6.3.4).
+/// How many default routers are kept by default (`Config::routers6`): "A
+/// host MUST retain at least two router addresses" (RFC 4861 section
+/// 6.3.4).
 pub const ROUTERS6: usize = 2;
 
 /// `MAX_RTR_SOLICITATION_DELAY`, 1 second (RFC 4861 section 10).
@@ -732,17 +737,17 @@ pub const NO_ROUTER6: Router6 = Router6 {
     until: 0,
 };
 
-/// A host's Neighbor Discovery state on one interface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Nd {
+/// A host's Neighbor Discovery state on one interface, its tables in the
+/// arenas `M` names.
+pub struct Nd<M: Memory> {
     /// The interface's addresses, first `own_len`.
-    pub own: [Own; ADDRESSES6],
+    pub own: M::Own,
     /// How many.
     pub own_len: usize,
     /// The Neighbor Cache.
-    pub cache: [Neighbour6; NEIGHBOURS6],
+    pub cache: M::Neighbours6,
     /// The Default Router List.
-    pub routers: [Router6; ROUTERS6],
+    pub routers: M::Routers6,
     /// `BaseReachableTime` (section 6.3.2).
     pub base_reachable_ms: u64,
     /// `ReachableTime`.
@@ -767,18 +772,72 @@ pub struct Nd {
     pub generation: u64,
 }
 
-impl Nd {
+/// A random draw between zero and `most`, both included, from the state
+/// `seed`, which it steps.
+const fn draw_from(seed: &mut u64, most: u64) -> u64 {
+    let mut x = *seed;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *seed = x;
+    if most == u64::MAX {
+        return x;
+    }
+    x % (most + 1)
+}
+
+/// A random `ReachableTime` for `base` from the state `seed`: between 0.5
+/// and 1.5 times it (RFC 4861 section 6.3.2).
+const fn sample_from(seed: &mut u64, base: u64) -> u64 {
+    let least = base.div_ceil(2);
+    let most = (base / 2).saturating_add(base);
+    least + draw_from(seed, most - least)
+}
+
+/// Where the address `address` is among `own`, or `own.len()`.
+#[must_use]
+pub const fn own_place_in(own: &[Own], address: u128) -> usize {
+    let mut at = 0;
+    while at < own.len() {
+        if own[at].address == address {
+            return at;
+        }
+        at += 1;
+    }
+    own.len()
+}
+
+/// Whether `address` is among `own` in `state`.
+#[must_use]
+pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
+    let at = own_place_in(own, address);
+    if at == own.len() {
+        return false;
+    }
+    let kept = own[at].state;
+    matches!(
+        (kept, state),
+        (OwnState::Tentative, OwnState::Tentative)
+            | (OwnState::Assigned, OwnState::Assigned)
+            | (OwnState::Duplicate, OwnState::Duplicate)
+    )
+}
+
+impl<M: Memory> Nd<M> {
     /// No addresses, no neighbours, the protocol's default variables, and
-    /// random draws from `seed`.
+    /// random draws from `seed`, on the arenas `own`, `cache` and
+    /// `routers`, every place of which is made empty.
     #[must_use]
-    pub const fn new(seed: u64) -> Self {
+    pub fn new(seed: u64, own: M::Own, cache: M::Neighbours6, routers: M::Routers6) -> Self {
+        let mut state = seed | 1;
+        let reachable_ms = sample_from(&mut state, REACHABLE_TIME_MS);
         let mut nd = Self {
-            own: [NO_OWN; ADDRESSES6],
+            own,
             own_len: 0,
-            cache: [NO_NEIGHBOUR6; NEIGHBOURS6],
-            routers: [NO_ROUTER6; ROUTERS6],
+            cache,
+            routers,
             base_reachable_ms: REACHABLE_TIME_MS,
-            reachable_ms: REACHABLE_TIME_MS,
+            reachable_ms,
             retrans_ms: RETRANS_TIMER_MS,
             cur_hop_limit: 0,
             link_mtu: MAX_ETHERNET_MTU,
@@ -786,74 +845,74 @@ impl Nd {
             loopback: Loopback::No,
             solicitations: 0,
             solicit_at: u64::MAX,
-            seed: seed | 1,
+            seed: state,
             generation: 0,
         };
-        nd.reachable_ms = nd.sample_reachable(REACHABLE_TIME_MS);
+        nd.own.as_mut().fill(NO_OWN);
+        nd.cache.as_mut().fill(NO_NEIGHBOUR6);
+        nd.routers.as_mut().fill(NO_ROUTER6);
         nd
     }
 
     /// A random draw between zero and `most`, both included.
     pub const fn draw(&mut self, most: u64) -> u64 {
-        let mut x = self.seed;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.seed = x;
-        if most == u64::MAX {
-            return x;
-        }
-        x % (most + 1)
+        draw_from(&mut self.seed, most)
     }
 
     /// A random `ReachableTime` for `base`: between 0.5 and 1.5 times it
     /// (RFC 4861 section 6.3.2).
     pub const fn sample_reachable(&mut self, base: u64) -> u64 {
-        let least = base.div_ceil(2);
-        let most = (base / 2).saturating_add(base);
-        least + self.draw(most - least)
+        sample_from(&mut self.seed, base)
     }
 
-    /// Where the interface's address `address` is, or `ADDRESSES6`.
+    /// The interface's addresses held.
     #[must_use]
-    pub const fn own_place(&self, address: u128) -> usize {
-        let mut at = 0;
-        while at < self.own_len {
-            if self.own[at].address == address {
-                return at;
-            }
-            at += 1;
-        }
-        ADDRESSES6
+    pub fn owned(&self) -> &[Own] {
+        &self.own.as_ref()[..self.own_len]
+    }
+
+    /// The places for the interface's addresses.
+    #[must_use]
+    pub fn own_capacity(&self) -> usize {
+        self.own.as_ref().len()
+    }
+
+    /// The places of the Neighbor Cache.
+    #[must_use]
+    pub fn cache_len(&self) -> usize {
+        self.cache.as_ref().len()
+    }
+
+    /// The places of the Default Router List.
+    #[must_use]
+    pub fn routers_len(&self) -> usize {
+        self.routers.as_ref().len()
+    }
+
+    /// Where the interface's address `address` is, or `own_len`.
+    #[must_use]
+    pub fn own_place(&self, address: u128) -> usize {
+        own_place_in(self.owned(), address)
     }
 
     /// Whether `address` is one of the interface's addresses in `state`.
     #[must_use]
-    pub const fn own_in(&self, address: u128, state: OwnState) -> bool {
-        let at = self.own_place(address);
-        if at == ADDRESSES6 {
-            return false;
-        }
-        let kept = self.own[at].state;
-        matches!(
-            (kept, state),
-            (OwnState::Tentative, OwnState::Tentative)
-                | (OwnState::Assigned, OwnState::Assigned)
-                | (OwnState::Duplicate, OwnState::Duplicate)
-        )
+    pub fn own_in(&self, address: u128, state: OwnState) -> bool {
+        own_in(self.owned(), address, state)
     }
 
     /// Whether a packet to `destination` is for this interface's Neighbor
     /// Discovery: all-nodes, an assigned address, or the solicited-node
     /// group of an address it holds or tests (RFC 4861 section 7.2.1).
     #[must_use]
-    pub const fn listens(&self, destination: u128) -> bool {
+    pub fn listens(&self, destination: u128) -> bool {
         if destination == ALL_NODES {
             return true;
         }
+        let owned = self.owned();
         let mut at = 0;
-        while at < self.own_len {
-            let own = self.own[at];
+        while at < owned.len() {
+            let own = owned[at];
             let kept = !matches!(own.state, OwnState::Duplicate);
             if kept & (solicited_node(own.address) == destination) {
                 return true;
@@ -868,41 +927,44 @@ impl Nd {
 
     /// The first assigned address, or zero.
     #[must_use]
-    pub const fn assigned_source(&self) -> u128 {
+    pub fn assigned_source(&self) -> u128 {
+        let owned = self.owned();
         let mut at = 0;
-        while at < self.own_len {
-            if matches!(self.own[at].state, OwnState::Assigned) {
-                return self.own[at].address;
+        while at < owned.len() {
+            if matches!(owned[at].state, OwnState::Assigned) {
+                return owned[at].address;
             }
             at += 1;
         }
         0
     }
 
-    /// Where the neighbour `address` is kept, or `NEIGHBOURS6`.
+    /// Where the neighbour `address` is kept, or `cache_len()`.
     #[must_use]
-    pub const fn place(&self, address: u128) -> usize {
+    pub fn place(&self, address: u128) -> usize {
+        let cache = self.cache.as_ref();
         if address == 0 {
-            return NEIGHBOURS6;
+            return cache.len();
         }
         let mut at = 0;
-        while at < NEIGHBOURS6 {
-            if self.cache[at].address == address {
+        while at < cache.len() {
+            if cache[at].address == address {
                 return at;
             }
             at += 1;
         }
-        NEIGHBOURS6
+        cache.len()
     }
 
     /// The entry for `address`, if any.
     #[must_use]
-    pub const fn entry(&self, address: u128) -> Option<Entry> {
+    pub fn entry(&self, address: u128) -> Option<Entry> {
         let at = self.place(address);
-        if at == NEIGHBOURS6 {
+        let cache = self.cache.as_ref();
+        if at == cache.len() {
             return None;
         }
-        Some(self.cache[at].entry)
+        Some(cache[at].entry)
     }
 
     /// The link-layer address of the neighbour `address`, when its entry
@@ -912,7 +974,7 @@ impl Nd {
     /// address").
     #[must_use]
     #[inline(never)]
-    pub const fn resolved(&self, address: u128) -> Option<[u8; 6]> {
+    pub fn resolved(&self, address: u128) -> Option<[u8; 6]> {
         match self.entry(address) {
             Some(en) => {
                 if matches!(en.reach, Reach::Incomplete) {
@@ -929,52 +991,57 @@ impl Nd {
     /// else the one whose timer runs out first (RFC 4861 section 5.3
     /// leaves the choice to the node).
     #[must_use]
-    pub const fn victim(&self) -> usize {
+    pub fn victim(&self) -> usize {
+        let count = self.cache_len();
         let empty = self.first_empty();
-        if empty < NEIGHBOURS6 {
+        if empty < count {
             return empty;
         }
         let stale = self.first_stale();
-        if stale < NEIGHBOURS6 {
+        if stale < count {
             return stale;
         }
         self.earliest()
     }
 
-    /// The first empty place, or `NEIGHBOURS6`.
+    /// The first empty place, or `cache_len()`.
     #[must_use]
-    pub const fn first_empty(&self) -> usize {
+    pub fn first_empty(&self) -> usize {
+        let cache = self.cache.as_ref();
         let mut at = 0;
-        while at < NEIGHBOURS6 {
-            if self.cache[at].address == 0 {
+        while at < cache.len() {
+            if cache[at].address == 0 {
                 return at;
             }
             at += 1;
         }
-        NEIGHBOURS6
+        cache.len()
     }
 
-    /// The first STALE place, or `NEIGHBOURS6`.
+    /// The first STALE place, or `cache_len()`.
     #[must_use]
-    pub const fn first_stale(&self) -> usize {
+    pub fn first_stale(&self) -> usize {
+        let cache = self.cache.as_ref();
         let mut at = 0;
-        while at < NEIGHBOURS6 {
-            if matches!(self.cache[at].entry.reach, Reach::Stale) {
+        while at < cache.len() {
+            if matches!(cache[at].entry.reach, Reach::Stale) {
                 return at;
             }
             at += 1;
         }
-        NEIGHBOURS6
+        cache.len()
     }
 
-    /// The place whose timer runs out first.
+    /// The place whose timer runs out first; the cache has at least one
+    /// place (`layout`).
     #[must_use]
-    pub const fn earliest(&self) -> usize {
+    pub fn earliest(&self) -> usize {
+        let cache = self.cache.as_ref();
         let mut best = 0;
-        let mut best_deadline = self.cache[0].deadline;
+        let mut best_deadline = cache[0].deadline;
         let mut at = 1;
-        while at < NEIGHBOURS6 {
-            let deadline = self.cache[at].deadline;
+        while at < cache.len() {
+            let deadline = cache[at].deadline;
             if deadline < best_deadline {
                 best = at;
                 best_deadline = deadline;
@@ -986,10 +1053,11 @@ impl Nd {
 
     /// Whether `address` is on the Default Router List.
     #[must_use]
-    pub const fn is_router(&self, address: u128) -> bool {
+    pub fn is_router(&self, address: u128) -> bool {
+        let routers = self.routers.as_ref();
         let mut at = 0;
-        while at < ROUTERS6 {
-            if (self.routers[at].address == address) & (address != 0) {
+        while at < routers.len() {
+            if (routers[at].address == address) & (address != 0) {
                 return true;
             }
             at += 1;
@@ -1001,7 +1069,7 @@ impl Nd {
     /// INCOMPLETE (known reachable or probably reachable) first, else any;
     /// zero for none.
     #[must_use]
-    pub const fn default_router(&self) -> u128 {
+    pub fn default_router(&self) -> u128 {
         let reachable = self.reachable_router();
         if reachable != 0 {
             return reachable;
@@ -1011,10 +1079,11 @@ impl Nd {
 
     /// A router whose entry is not INCOMPLETE, or zero.
     #[must_use]
-    pub const fn reachable_router(&self) -> u128 {
+    pub fn reachable_router(&self) -> u128 {
+        let count = self.routers_len();
         let mut at = 0;
-        while at < ROUTERS6 {
-            let r = self.routers[at].address;
+        while at < count {
+            let r = self.routers.as_ref()[at].address;
             if (r != 0) & self.resolved(r).is_some() {
                 return r;
             }
@@ -1025,10 +1094,11 @@ impl Nd {
 
     /// Any router, or zero.
     #[must_use]
-    pub const fn any_router(&self) -> u128 {
+    pub fn any_router(&self) -> u128 {
+        let routers = self.routers.as_ref();
         let mut at = 0;
-        while at < ROUTERS6 {
-            let r = self.routers[at].address;
+        while at < routers.len() {
+            let r = routers[at].address;
             if r != 0 {
                 return r;
             }

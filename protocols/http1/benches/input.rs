@@ -6,7 +6,8 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Fed;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_http1::http1::{self, After, Config, Decoder, Event, Limits};
 use std::fmt;
 use std::hint::black_box;
@@ -161,7 +162,7 @@ fn chunk_lines(_: &mut Server, bytes: &[u8]) -> usize {
 /// The same chunk lines from an input that shows no run: one byte at a time.
 #[inline(never)]
 fn chunk_lines_bytewise(_: &mut Server, bytes: &[u8]) -> usize {
-    chunk_lines_from(&mut fictionet_core::FromIter(bytes.iter().copied()))
+    chunk_lines_from(&mut fictionet_codec::FromIter(bytes.iter().copied()))
 }
 
 /// A reader under test: it takes the bytes and gives a count that depends on them.

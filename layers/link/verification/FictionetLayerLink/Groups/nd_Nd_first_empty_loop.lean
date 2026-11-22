@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
+public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_earliest_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_stale_loop
 @[expose] public section
@@ -22,40 +24,62 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::first_empty]: loop 0:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_empty]: loop 0:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
 def nd.Nd.first_empty_loop
-  (self : nd.Nd) («at» : Std.Usize) : Result Std.Usize := do
-  if «at» < nd.NEIGHBOURS6
+  (cache : Slice nd.Neighbour6) («at» : Std.Usize) : Result Std.Usize := do
+  let i := Slice.len cache
+  if «at» < i
   then
-    let n ← Array.index_usize self.cache «at»
+    let n ← Slice.index_usize cache «at»
     if n.address = 0#u128
     then ok «at»
     else let at1 ← «at» + 1#usize
-         nd.Nd.first_empty_loop self at1
-  else ok nd.NEIGHBOURS6
+         nd.Nd.first_empty_loop cache at1
+  else ok (Slice.len cache)
 partial_fixpoint
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::first_empty]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_empty]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-@[reducible]
-def nd.Nd.first_empty (self : nd.Nd) : Result Std.Usize := do
-  nd.Nd.first_empty_loop self 0#usize
+def nd.Nd.first_empty
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.Usize
+  := do
+  let cache ←
+    memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+      self.cache
+  nd.Nd.first_empty_loop cache 0#usize
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::victim]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::victim]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-def nd.Nd.victim (self : nd.Nd) : Result Std.Usize := do
-  let empty ← nd.Nd.first_empty self
-  if empty < nd.NEIGHBOURS6
+def nd.Nd.victim
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.Usize
+  := do
+  let count ← nd.Nd.cache_len memoryMemoryInst self
+  let empty ← nd.Nd.first_empty memoryMemoryInst self
+  if empty < count
   then ok empty
   else
-    let stale ← nd.Nd.first_stale self
-    if stale < nd.NEIGHBOURS6
+    let stale ← nd.Nd.first_stale memoryMemoryInst self
+    if stale < count
     then ok stale
-    else nd.Nd.earliest self
+    else nd.Nd.earliest memoryMemoryInst self
 
 end fictionet_layer_link

@@ -6,8 +6,8 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_run_loop
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSMU8_step
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSMU8_step
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_added
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_fail
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_first
@@ -592,15 +592,15 @@ theorem must_of_inv (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (s : prefi
     · exact ⟨_, by simp [outcome, hout], must_of_doomed hd⟩
 
 theorem next_out (s : prefix_int.Integer) :
-    prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next s =
+    prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s =
       ok (s.out, { s with out := none }) := by
-  simp [prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next,
+  simp [prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next,
     core.option.Option.take]
 
 theorem decode_from (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
     (s0 : prefix_int.Integer) (hinv : Inv N p mv mo s0 []) (input : List U8) :
     (feed fullF byteF s0 input).2 <:+ input ∧
-      ∃ o s2, prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
           (feed fullF byteF s0 input).1 = ok (o, s2) ∧
         ∃ out, outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out ∧
           DecoderMust N (lim mv mo) (input.map oct) out := by
@@ -634,7 +634,7 @@ theorem decode_refines (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (
     (input : List U8) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
       (feed fullF byteF s0 input).2 <:+ input ∧
-      ∃ o s2, prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
           (feed fullF byteF s0 input).1 = ok (o, s2) ∧
         ∃ out, outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out ∧
           DecoderMust N (lim mv mo) (input.map oct) out := by
@@ -652,14 +652,14 @@ source that holds its octets in order, whatever runs it exposes: one `step`
 of a fresh reader, then `next`, reports what `DecoderMust` requires for the
 octets the source held, and leaves the octets after the integer in the
 source. -/
-theorem step_refines {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
+theorem step_refines {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
     (valid : I → Prop) (hI : Fifo src held valid) (N : PrefixSize) (p : U8)
     (hp : p.val = N.n) (mv : U64) (mo : Usize) (now : fictionet_core.Time) (i : I)
     (hi : valid i) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
-      ∃ tick s1 i1, prefix_int.Integer.Insts.Fictionet_coreSMU8.step src s0 now i =
+      ∃ tick s1 i1, prefix_int.Integer.Insts.Fictionet_codecMachineSMU8.step src s0 now i =
           ok (tick, s1, i1) ∧ valid i1 ∧ held i1 <:+ held i ∧
-        ∃ o s2, prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next s1 =
+        ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 =
             ok (o, s2) ∧
           ∃ out, outcome o ((held i).length - (held i1).length) = some out ∧
             DecoderMust N (lim mv mo) ((held i).map oct) out := by

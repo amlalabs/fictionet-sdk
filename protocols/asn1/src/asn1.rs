@@ -7,7 +7,8 @@ use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 
 /// Maximum encoded size accepted for one element, in bytes.
 pub const MAX_INPUT: usize = 1_048_576;

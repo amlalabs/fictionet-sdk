@@ -52,7 +52,7 @@ local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv 
 
 theorem decode_rfc (m : List U8) :
     (do let p ← mptcp.MptcpOption.parser; m.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next s ⦃ r _ =>
+      ⦃ s => mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last v)) =>
           ∀ (ctx : MptcpSpec.SegFlags) (k : Nat) (o : MptcpSpec.MptcpOption), k ≤ m.length →
@@ -132,7 +132,7 @@ theorem decode_rfc (m : List U8) :
   rw [h0]
   simp only [bind_ok]
   rw [hf, WP.spec_ok]
-  rw [show mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next s' =
+  rw [show mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s' =
       ok (s'.out, { s' with out := none }) from rfl, WP.spec_ok, WP.uncurry'_pair]
   simp only [MptcpOptionRead.Outcome, List.nil_append] at ho
   revert ho
@@ -219,7 +219,7 @@ and the segment is one the value's form belongs to; when it holds an error
 or nothing, no prefix is valid on any segment. -/
 theorem valid_rfc (m : List U8) :
     (do let p ← mptcp.MptcpOption.parser; m.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next s ⦃ r _ =>
+      ⦃ s => mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last v)) =>
           ∀ (ctx : MptcpSpec.SegFlags) (k : Nat), k ≤ m.length →
@@ -232,7 +232,7 @@ theorem valid_rfc (m : List U8) :
   rw [h0]
   simp only [bind_ok]
   rw [hf, WP.spec_ok]
-  rw [show mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next s' =
+  rw [show mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s' =
       ok (s'.out, { s' with out := none }) from rfl, WP.spec_ok, WP.uncurry'_pair]
   simp only [MptcpOptionRead.Outcome, List.nil_append] at ho
   revert ho

@@ -71,7 +71,7 @@ theorem byte_streaming (d : huffman.Decode) (hd : Streaming d) (b : U8) :
 /-- Draining preserves the state needed by the next streaming call, including
 the case where it releases the last pending symbol or the EOS report. -/
 theorem next_streaming (d : huffman.Decode) (hd : Streaming d) :
-    ∃ r d', huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (r, d') ∧
+    ∃ r d', huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (r, d') ∧
       Streaming d' := by
   have hbound := hd.1
   obtain ⟨r, d', hn, hs, hf, _, h⟩ := next_spec d hbound
@@ -114,11 +114,11 @@ theorem decoder_lawful : LawfulOn decoder full advance Streaming where
 /-- Totality and exact consumption of the public streaming call. The FIFO
 law belongs to the input source; the decoder invariant comes from `new` and
 its own byte and drain transitions. No validity restriction is put on bytes. -/
-theorem step_spec {I : Type} (src : fictionet_core.Source I U8)
+theorem step_spec {I : Type} (src : fictionet_codec.machine.Source I U8)
     (held : I → List U8) (valid : I → Prop) (hI : Fifo src held valid)
     (d : huffman.Decode) (hd : Streaming d) (now : fictionet_core.Time)
     (i : I) (hi : valid i) :
-    ∃ tick d' i', huffman.Decode.Insts.Fictionet_coreSMU8.step src d now i =
+    ∃ tick d' i', huffman.Decode.Insts.Fictionet_codecMachineSMU8.step src d now i =
         ok (tick, d', i') ∧ valid i' ∧ Streaming d' ∧
       CodecInputProofs.feed full advance d (held i) = (d', held i') := by
   obtain ⟨tick, d', i', hp, hv, hf⟩ :=

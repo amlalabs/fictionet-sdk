@@ -1,0 +1,161 @@
+//! The layer's memory: one type parameter, `M: Memory`, names every arena.
+//!
+//! The caller computes what its limits need with [`layout`], makes each
+//! arena once, and hands them to [`Ip::new`](crate::Ip::new) as
+//! [`Arenas`]. The layer allocates nothing after: the interface's addresses
+//! (the prefixes its routes read), the reassembly slots and their octets,
+//! and the ICMP messages it owes live in the caller's memory for the
+//! layer's whole life. A datagram that arrives whole is read where it lies;
+//! a fragment's octets are copied once, into its slot, because IP keeps
+//! them until the datagram is whole; an ICMP message IP owes is written
+//! once, into its place, because IP keeps it until it is sent.
+
+use crate::icmp::Message;
+use crate::reasm::{DATA_MAX, Slot, slot_bytes};
+use crate::{Cidr4, Cidr6};
+
+/// Every arena of the layer, named by one type.
+pub trait Memory: Sized {
+    /// The interface's IPv4 addresses with their prefixes: a table arena.
+    /// The on-link routes are read from it (RFC 1122 section 3.3.1.1).
+    type Addresses4: AsRef<[Cidr4]> + AsMut<[Cidr4]>;
+    /// The interface's IPv6 addresses with their prefixes: a table arena
+    /// (RFC 4861 section 5.2's on-link determination reads it).
+    type Addresses6: AsRef<[Cidr6]> + AsMut<[Cidr6]>;
+    /// The reassembly slots, one datagram each: a table arena.
+    type Slots: AsRef<[Slot]> + AsMut<[Slot]>;
+    /// The reassembly octets, [`slot_bytes`] for each slot: a byte arena.
+    type Reassembly: AsRef<[u8]> + AsMut<[u8]>;
+    /// The ICMP messages owed, as a ring: a table arena of each one's
+    /// length and next hop.
+    type Messages: AsRef<[Message]> + AsMut<[Message]>;
+    /// The octets of the ICMP messages owed, one run per place of
+    /// `Messages`: a byte arena.
+    type MessageBytes: AsRef<[u8]> + AsMut<[u8]>;
+}
+
+/// The limits the user sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// How many IPv4 addresses the interface holds.
+    pub addresses4: usize,
+    /// How many IPv6 addresses the interface holds.
+    pub addresses6: usize,
+    /// How many datagrams are reassembled at once.
+    pub slots: usize,
+    /// The most data octets of a datagram reassembled: at least 576 less
+    /// its header for IPv4 (RFC 1122 section 3.3.2), 1500 for IPv6 (RFC
+    /// 8200 section 5), at most [`DATA_MAX`].
+    pub data_max: usize,
+    /// How many ICMP messages are kept owed at once. One more is not sent,
+    /// as an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a
+    /// host limit the errors it sends; an echo reply lost is a lost reply).
+    pub messages: usize,
+    /// The longest ICMP message kept, its IP header included: the link's
+    /// MTU. A message longer is not sent.
+    pub message_bytes: usize,
+}
+
+impl Limits {
+    /// Four addresses of each family, four datagrams of `data_max` data
+    /// octets reassembled at once, two ICMP messages of up to `mtu` octets
+    /// owed.
+    #[must_use]
+    pub const fn new(mtu: usize, data_max: usize) -> Self {
+        Self {
+            addresses4: crate::ADDRESSES,
+            addresses6: crate::ADDRESSES,
+            slots: crate::reasm::SLOTS,
+            data_max,
+            messages: crate::icmp::QUEUE,
+            message_bytes: mtu,
+        }
+    }
+}
+
+/// What the limits need: one count per arena, places for a table arena,
+/// octets for a byte arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// Places for IPv4 addresses.
+    pub addresses4: usize,
+    /// Places for IPv6 addresses.
+    pub addresses6: usize,
+    /// Reassembly slots.
+    pub slots: usize,
+    /// The most data octets of a datagram reassembled, a multiple of eight
+    /// no more than [`DATA_MAX`].
+    pub data_max: usize,
+    /// Octets of the reassembly arena: [`slot_bytes`] of `data_max` for
+    /// each slot.
+    pub reassembly_bytes: usize,
+    /// Places for ICMP messages owed.
+    pub messages: usize,
+    /// Octets of each ICMP message's place.
+    pub message_bytes: usize,
+    /// Octets of the ICMP messages' arena: `message_bytes` for each place.
+    pub messages_bytes: usize,
+}
+
+/// What `limits` need. The data of a slot is a whole number of eight-octet
+/// blocks (RFC 791 section 3.2), and no more than [`DATA_MAX`].
+#[must_use]
+pub const fn layout(limits: &Limits) -> Layout {
+    let capped = if limits.data_max > DATA_MAX {
+        DATA_MAX
+    } else {
+        limits.data_max
+    };
+    let data_max = capped / 8 * 8;
+    Layout {
+        addresses4: limits.addresses4,
+        addresses6: limits.addresses6,
+        slots: limits.slots,
+        data_max,
+        reassembly_bytes: limits.slots * slot_bytes(data_max),
+        messages: limits.messages,
+        message_bytes: limits.message_bytes,
+        messages_bytes: limits.messages * limits.message_bytes,
+    }
+}
+
+/// One value of each arena of `M`, handed to the layer once, when it is
+/// made. What the places hold is not read: the layer empties each table.
+pub struct Arenas<M: Memory> {
+    /// The IPv4 addresses.
+    pub addresses4: M::Addresses4,
+    /// The IPv6 addresses.
+    pub addresses6: M::Addresses6,
+    /// The reassembly slots.
+    pub slots: M::Slots,
+    /// The reassembly octets.
+    pub reassembly: M::Reassembly,
+    /// The ICMP messages owed.
+    pub messages: M::Messages,
+    /// Their octets.
+    pub message_bytes: M::MessageBytes,
+}
+
+impl<M: Memory> Arenas<M> {
+    /// Whether every arena has at least the places and octets `layout`
+    /// says.
+    #[must_use]
+    pub fn fit(&self, layout: &Layout) -> bool {
+        if self.addresses4.as_ref().len() < layout.addresses4 {
+            return false;
+        }
+        if self.addresses6.as_ref().len() < layout.addresses6 {
+            return false;
+        }
+        if self.slots.as_ref().len() < layout.slots {
+            return false;
+        }
+        if self.reassembly.as_ref().len() < layout.reassembly_bytes {
+            return false;
+        }
+        if self.messages.as_ref().len() < layout.messages {
+            return false;
+        }
+        self.message_bytes.as_ref().len() >= layout.messages_bytes
+    }
+}

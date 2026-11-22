@@ -243,10 +243,10 @@ impl Choice {
                 quote! { Self::#v => #t, }
             }
         });
-        let tag_impl = self.lifetime.as_ref().map_or_else(
-            || quote! { impl #name },
-            |l| quote! { impl<#l> #name<#l> },
-        );
+        let tag_impl = self
+            .lifetime
+            .as_ref()
+            .map_or_else(|| quote! { impl #name }, |l| quote! { impl<#l> #name<#l> });
         quote! {
             #tag_impl {
                 /// The tag number of this value's arm.

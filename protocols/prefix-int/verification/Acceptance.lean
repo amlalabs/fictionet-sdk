@@ -24,7 +24,7 @@ theorem c11_not_needMore :
 
 #rfc_acceptance decode_rfc
   (witness := ⟨N5, 5#u8, rfl, 1000#u64, 4#usize, (Slice.from [10#u8] (by scalar_tac)), trivial⟩)
-  (mutant prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next :=
+  (mutant prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next :=
     fun s => ok (none, s))
   (refutes := fun claim => by
     obtain ⟨s0, -, n, s1, -, o, s2, hnext, hm⟩ :=
@@ -32,7 +32,7 @@ theorem c11_not_needMore :
     simp only [ok.injEq, Prod.mk.injEq] at hnext
     obtain ⟨rfl, -⟩ := hnext
     exact c11_not_needMore hm)
-  (pin := 4243048594281417755)
+  (pin := 18393849096818090722)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨N5, 5#u8, rfl, 0#u8, 10#u64, trivial⟩)
@@ -77,13 +77,13 @@ theorem c11_not_needMore :
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨N5, 5#u8, rfl, 0#u8, by decide, 1337#u64, (Slice.from [0#u8, 0#u8, 0#u8] (by scalar_tac)),
     by decide, trivial⟩)
-  (mutant prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next :=
+  (mutant prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next :=
     fun s => ok (none, s))
   (refutes := fun claim => by
     obtain ⟨e, -, n, e', out', -, s0, -, m, s1, -, s2, hnext, -⟩ :=
       claim N5 5#u8 rfl 0#u8 (by decide) 1337#u64 (Slice.from [0#u8, 0#u8, 0#u8] (by scalar_tac)) (by decide)
     simp at hnext)
-  (pin := 1293545622740154983)
+  (pin := 17039012243624635905)
 
 #rfc_acceptance encode_flags_rfc
   (witness := ⟨N5, 5#u8, rfl, 1337#u64, 7, by simp [FlagsFit, N5], trivial⟩)
@@ -107,7 +107,7 @@ theorem c11_not_needMore :
 
 #rfc_acceptance decode_at_rfc
   (witness := ⟨5#u8, by decide, 1000#u64, 4#usize, (Slice.from [10#u8] (by scalar_tac)), trivial⟩)
-  (mutant prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next :=
+  (mutant prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next :=
     fun s => ok (some (.Ok (.Last 0#u64)), s))
   (refutes := fun claim => by
     obtain ⟨s0, -, n, s1, -, o, s2, hnext, hall⟩ :=
@@ -123,7 +123,7 @@ theorem c11_not_needMore :
     · exact absurd hrep (by decide)
     · simp only [List.take_succ_cons, List.take_nil, List.map_cons, List.map_nil] at hrep
       exact absurd hrep (by decide))
-  (pin := 16756248380485575123)
+  (pin := 16023369122750195634)
 
 #rfc_coverage (spec := PrefixIntProtoSpec)
   PrefixInt.DecoderMust => decode_rfc

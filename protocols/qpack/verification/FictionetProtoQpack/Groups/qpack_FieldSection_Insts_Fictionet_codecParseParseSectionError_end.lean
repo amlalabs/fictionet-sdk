@@ -78,9 +78,9 @@ def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.end
 @[reducible]
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError :
   fictionet_codec.parse.Parse qpack.FieldSection qpack.Section qpack.Error := {
-  fictionet_coreSMSelfU8Inst := qpack.FieldSection.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    qpack.FieldSection.Insts.Fictionet_coreSourceResultFedSectionError
+  machineSMSelfU8Inst := qpack.FieldSection.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    qpack.FieldSection.Insts.Fictionet_codecMachineSourceResultFedSectionError
   «end» := qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.end
   reset := qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

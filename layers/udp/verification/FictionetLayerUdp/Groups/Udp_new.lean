@@ -2,6 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_queues_fit_loop
+public import FictionetLayerUdp.Groups.memory_Arenas
+public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.memory_layout
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,21 +24,42 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::new]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::new]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.new
-  (M : Type _) (P : Type _) {R : Type _} (rows : R) : Result (Udp M P R) := do
-  ok
-    {
-      rows,
-      turn := 0#usize,
-      chosen := core.num.Usize.MAX,
-      source4 := 0#u32,
-      source6 := 0#u128,
-      size4_max := 0#usize,
-      size6_max := 0#usize,
-      queues := ()
-    }
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (config : memory.Config)
+  (arenas : memory.Arenas M Clause0_Meta Clause0_Payload Clause0_Rows) :
+  Result (Option (Udp M Clause0_Meta Clause0_Payload Clause0_Rows))
+  := do
+  let need ← memory.layout config
+  let i ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+      arenas.rows
+  if i < need.rows
+  then ok none
+  else
+    let b ←
+      memory.queues_fit memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+        memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+        memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows
+        need
+    if b
+    then
+      ok (some
+        {
+          rows := arenas.rows,
+          turn := 0#usize,
+          chosen := core.num.Usize.MAX,
+          source4 := 0#u32,
+          source6 := 0#u128,
+          size4_max := 0#usize,
+          size6_max := 0#usize
+        })
+    else ok none
 
 end fictionet_layer_udp

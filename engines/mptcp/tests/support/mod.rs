@@ -1,14 +1,14 @@
 #![allow(dead_code)]
 
 //! What the differential tests share: the option codec driven one byte at a
-//! time, the TCP option list and header codecs, and oracles written from the
-//! RFC text rather than from the engine.
+//! time, the TCP option list and fixed header read by the RFC's layout, and
+//! oracles written from the RFC text rather than from the engine.
 
-use fictionet_codec::Emit;
-use fictionet_codec::parse::{Bytewise, Fed, Parse};
-use fictionet_core::Source;
+use fictionet_codec::parse::{Bytewise, Parse, Span};
+use fictionet_codec::{Emit, Source};
 use fictionet_proto_mptcp::mptcp::{Error, MptcpOption};
-use fictionet_proto_tcp::tcp::{self, Header, OptionEvent, Options, TcpOption};
+use fictionet_proto_tcp::segment::Fields;
+use fictionet_proto_tcp::tcp::TcpOption;
 
 /// Parses one complete MPTCP option. The option must end exactly at the last
 /// byte of `wire`.
@@ -35,38 +35,68 @@ pub fn emit(option: &MptcpOption, bytes: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(out[..count].to_vec())
 }
 
-/// Parses a TCP option area into its ordered options.
+/// Reads a TCP option area into its ordered options, from the layout of
+/// RFC 9293 section 3.1: End of Option List ends the list and only zero
+/// padding follows; No-Operation is one octet; every other kind has a
+/// Length octet that counts the Kind and Length octets. MSS (kind 2, length
+/// 4), Window Scale (3, length 3) and Timestamps (8, length 10, RFC 7323)
+/// are read as theirs; every other option's data is its span in `area`.
+/// Panics on an area that is not well formed.
 pub fn tcp_options(area: &[u8]) -> Vec<TcpOption> {
-    let mut parser = Options::new();
     let mut options = Vec::new();
-    let take = |parser: &mut Options, options: &mut Vec<TcpOption>| {
-        while let Some(out) = parser.next() {
-            if let OptionEvent::Option(option) = out.expect("valid option area").found() {
-                options.push(option);
-            }
+    let mut at = 0;
+    while at < area.len() {
+        let kind = area[at];
+        if kind == 0 {
+            assert!(
+                area[at..].iter().all(|&byte| byte == 0),
+                "padding after End"
+            );
+            break;
         }
-    };
-    for &byte in area {
-        parser.byte(byte);
-        take(&mut parser, &mut options);
+        if kind == 1 {
+            options.push(TcpOption::Nop);
+            at += 1;
+            continue;
+        }
+        let length = usize::from(area[at + 1]);
+        assert!(length >= 2 && at + length <= area.len(), "option length");
+        let body = &area[at + 2..at + length];
+        options.push(match (kind, length) {
+            (2, 4) => TcpOption::MaximumSegmentSize(u16::from_be_bytes([body[0], body[1]])),
+            (3, 3) => TcpOption::WindowScale(body[0]),
+            (8, 10) => TcpOption::Timestamp {
+                value: u32::from_be_bytes([body[0], body[1], body[2], body[3]]),
+                echo: u32::from_be_bytes([body[4], body[5], body[6], body[7]]),
+            },
+            (2 | 3 | 8, _) => panic!("a length the kind does not allow"),
+            _ => TcpOption::Other {
+                kind,
+                data: Span {
+                    start: at + 2,
+                    end: at + length,
+                },
+            },
+        });
+        at += length;
     }
-    parser
-        .end()
-        .expect("option area ends on an option boundary");
-    take(&mut parser, &mut options);
     options
 }
 
-/// Parses a TCP header that has no options.
-pub fn tcp_header(bytes: &[u8; 20]) -> Header {
-    let mut parser = Header::parser();
-    for &byte in bytes {
-        parser.byte(byte);
+/// Reads the fixed header of a TCP segment (RFC 9293 section 3.1).
+pub fn tcp_header(bytes: &[u8; 20]) -> Fields {
+    Fields {
+        source_port: u16::from_be_bytes([bytes[0], bytes[1]]),
+        destination_port: u16::from_be_bytes([bytes[2], bytes[3]]),
+        sequence: u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+        acknowledgment: u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+        data_offset: bytes[12] >> 4,
+        reserved: bytes[12] & 0x0f,
+        flags: bytes[13],
+        window: u16::from_be_bytes([bytes[14], bytes[15]]),
+        checksum: u16::from_be_bytes([bytes[16], bytes[17]]),
+        urgent: u16::from_be_bytes([bytes[18], bytes[19]]),
     }
-    let out: Option<Result<Fed<Header>, tcp::Error>> = parser.next();
-    out.expect("a complete header")
-        .expect("a valid header")
-        .found()
 }
 
 /// Builds the 20 header bytes of a TCP segment with no options.

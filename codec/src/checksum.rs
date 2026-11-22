@@ -1,7 +1,8 @@
 //! Checksums over consecutive bytes, with equivalent byte and word transitions.
 
 use crate::parse::{Borrowed, Bytewise, pull};
-use fictionet_core::{Piece, SM, Source, Time};
+use crate::{SM, Source};
+use fictionet_core::{Piece, Time};
 
 mod vector;
 pub use vector::internet_simd;

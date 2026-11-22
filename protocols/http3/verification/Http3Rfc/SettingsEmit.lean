@@ -120,7 +120,7 @@ theorem settings_emitter_ok (st : http3.Settings) (bytes : Slice U8)
   have hcnt : s'.count = st.entries.count := UScalar.eq_of_val_eq (by rw [hs'.count, hcount])
   simp only [http3.Settings.emitter, ho, core.option.Option.ok_or, Library.result_branch_ok,
     bind_ok, hs0, loop_eq sl _ s0 0#usize rfl, h0, List.drop_zero, hrun, hend, uncurry_apply_pair,
-    http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next, Library.option_take,
+    http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next, Library.option_take,
     fictionet_codec.parse.Fed.found, hcnt, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
     fictionet_codec.emit.PutBytes.new]
 

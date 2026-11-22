@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_ROUTERS6
+public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_Nd_any_router_loop
 @[expose] public section
@@ -22,38 +23,69 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::reachable_router]: loop 0:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::reachable_router]: loop 0:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
 def nd.Nd.reachable_router_loop
-  (self : nd.Nd) («at» : Std.Usize) : Result Std.U128 := do
-  if «at» < nd.ROUTERS6
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (count : Std.Usize)
+  («at» : Std.Usize) :
+  Result Std.U128
+  := do
+  if «at» < count
   then
-    let r ← Array.index_usize self.routers «at»
-    let o ← nd.Nd.resolved self r.address
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
+        self.routers
+    let r ← Slice.index_usize s «at»
+    let o ← nd.Nd.resolved memoryMemoryInst self r.address
     let b := core.option.Option.is_some o
     if (r.address != 0#u128) && b
     then ok r.address
-    else let at1 ← «at» + 1#usize
-         nd.Nd.reachable_router_loop self at1
+    else
+      let at1 ← «at» + 1#usize
+      nd.Nd.reachable_router_loop memoryMemoryInst self count at1
   else ok 0#u128
 partial_fixpoint
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::reachable_router]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::reachable_router]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-@[reducible]
-def nd.Nd.reachable_router (self : nd.Nd) : Result Std.U128 := do
-  nd.Nd.reachable_router_loop self 0#usize
+def nd.Nd.reachable_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.U128
+  := do
+  let count ← nd.Nd.routers_len memoryMemoryInst self
+  nd.Nd.reachable_router_loop memoryMemoryInst self count 0#usize
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::default_router]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::default_router]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-def nd.Nd.default_router (self : nd.Nd) : Result Std.U128 := do
-  let reachable ← nd.Nd.reachable_router self
+def nd.Nd.default_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.U128
+  := do
+  let reachable ← nd.Nd.reachable_router memoryMemoryInst self
   if reachable != 0#u128
   then ok reachable
-  else nd.Nd.any_router self
+  else nd.Nd.any_router memoryMemoryInst self
 
 end fictionet_layer_link
