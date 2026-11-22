@@ -20,6 +20,7 @@ spec's terms.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetLookupBuild
+open fictionet_codec.machine
 
 namespace NetSetup
 

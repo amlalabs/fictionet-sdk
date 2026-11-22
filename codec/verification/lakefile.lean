@@ -20,6 +20,10 @@ lean_lib Library
 
 @[default_target] lean_lib Driver
 
+-- A translated source of `codec/src/machine.rs` meets an outlet of core's
+-- `Machine.lean`.
+@[default_target] lean_lib SourceRefines
+
 -- What each codec parser and emitter reads and writes, in the wire
 -- prelude's terms, proved over codec's translation.
 @[default_target] lean_lib CodecMeaning where

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoPrefixInt.Groups.prefix_int_Error
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSMU8
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSMU8
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_show
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
@@ -31,9 +31,9 @@ namespace fictionet_proto_prefix_int
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error :
   fictionet_codec.parse.Parse prefix_int.Integer Std.U64 prefix_int.Error := {
-  fictionet_coreSMSelfU8Inst := prefix_int.Integer.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error
+  machineSMSelfU8Inst := prefix_int.Integer.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error
   «end» := prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.end
   reset := prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

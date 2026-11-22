@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
 public import FictionetProtoHpack.Groups.decoder_DecodeError
 public import FictionetProtoHpack.Groups.decoder_Bound
@@ -68,7 +68,7 @@ def decoder.read_integer
       bound.value_max bound.octets_max
   let (reader1, position) ← decoder.read_integer_loop block reader «at»
   let (o, _) ←
-    fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+    fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
       reader1
   match o with
   | none => ok (core.result.Result.Err decoder.DecodeError.Compression)

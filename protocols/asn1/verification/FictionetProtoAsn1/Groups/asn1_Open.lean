@@ -2,15 +2,14 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
+public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
+public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.parse_Fed_found
-public import FictionetCodec.Groups.parse_pull_loop
-public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetProtoAsn1.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoAsn1.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
@@ -23,7 +22,7 @@ public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_coreSourceResultFedHeaderError_next
+public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecMachineSourceResultFedHeaderError_next
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Check
@@ -978,7 +977,8 @@ def asn1.Value.header_byte
   let gh ←
     asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte self.header byte
   let (o, gh1) ←
-    asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next gh
+    asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next
+      gh
   match o with
   | none => ok (core.result.Result.Ok none, { self with header := gh1 })
   | some found =>
@@ -1159,10 +1159,10 @@ def asn1.Value.advance_byte
             (core.convert.FromSame asn1.Error) residual
         ok (r1, self)
 
-/-- [fictionet_proto_asn1::asn1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::Value<U, O>}::next]:
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>, fictionet_proto_asn1::asn1::Error>> for fictionet_proto_asn1::asn1::Value<U, O>}::next]:
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
-def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
+def asn1.Value.Insts.Fictionet_codecMachineSourceResultFedEventError.next
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed asn1.Event)
     asn1.Error)) × (asn1.Value U O))
@@ -1258,17 +1258,17 @@ def asn1.Value.Insts.Fictionet_codecParseBytewise (U : Std.U32) (O : Bool) :
   run := fictionet_codec.parse.Bytewise.run.default
 }
 
-/-- [fictionet_proto_asn1::asn1::{impl fictionet_core::SM<u8> for fictionet_proto_asn1::asn1::Value<U, O>}::step]:
+/-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::machine::SM<u8> for fictionet_proto_asn1::asn1::Value<U, O>}::step]:
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
-def asn1.Value.Insts.Fictionet_coreSMU8.step
-  {I : Type _} {U : Std.U32} {O : Bool} (fictionet_coreSourceIU8Inst :
-  fictionet_core.Source I Std.U8) (self : asn1.Value U O)
+def asn1.Value.Insts.Fictionet_codecMachineSMU8.step
+  {I : Type _} {U : Std.U32} {O : Bool} (fictionet_codecmachineSourceIU8Inst :
+  fictionet_codec.machine.Source I Std.U8) (self : asn1.Value U O)
   (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (asn1.Value U O) × I)
   := do
   fictionet_codec.parse.pull (asn1.Value.Insts.Fictionet_codecParseBytewise U
-    O) fictionet_coreSourceIU8Inst self now inputs
+    O) fictionet_codecmachineSourceIU8Inst self now inputs
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}]
     Source: 'protocols/asn1/src/asn1.rs' -/
@@ -1326,13 +1326,14 @@ def asn1.Value.validate_loop
             asn1.Error.Unexpected)
       else
         let (o, self1, piece1) ←
-          asn1.Value.Insts.Fictionet_coreSMU8.step
-            (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+          asn1.Value.Insts.Fictionet_codecMachineSMU8.step
+            (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
             (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
             Std.U8))) self 0#u64 piece
         let progress := core.option.Option.is_some o
         let (o1, self2) ←
-          asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next self1
+          asn1.Value.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+            self1
         match o1 with
         | none => asn1.Value.validate_loop self2 piece1 (¬ progress) result
         | some out =>

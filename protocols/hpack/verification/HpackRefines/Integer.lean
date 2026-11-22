@@ -96,7 +96,7 @@ theorem read_integer_after (block : Slice U8) (here : Usize) (p : U8) (bound : d
     (h0 : fictionet_proto_prefix_int.prefix_int.Integer.with_limits p bound.value_max bound.octets_max = ok s0)
     (hloop : decoder.read_integer_loop block s0 here = ok (s1, pos)) :
     decoder.read_integer block here p bound = (do
-      let (o, _) ← fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next s1
+      let (o, _) ← fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1
       match o with
       | none => ok (core.result.Result.Err decoder.DecodeError.Compression)
       | some r =>
