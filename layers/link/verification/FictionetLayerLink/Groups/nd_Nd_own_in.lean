@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_own_place_in_loop
-public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

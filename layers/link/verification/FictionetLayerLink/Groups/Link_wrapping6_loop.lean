@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Link_advance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,7 +60,8 @@ def Link.wrapping6
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
+  let self1 ← Link.advance memoryMemoryInst self now
   let destination ← Link.wrapping6_loop out 0#u128 0#usize
-  discovery.Link.sending6 memoryMemoryInst self now hop destination
+  discovery.Link.sending6 memoryMemoryInst self1 self1.now hop destination
 
 end fictionet_layer_link

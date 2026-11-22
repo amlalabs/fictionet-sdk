@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.Kept
@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Event
+public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
@@ -95,12 +96,16 @@ def discovery.Link.resolve6
       if i2 = 0#u128
       then ok self
       else
-        let b1 ← nd.Nd.is_router memoryMemoryInst self.nd address
-        let router ← if b1
-                       then ok nd.IsRouter.Yes
-                       else ok nd.IsRouter.No
-        let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-        discovery.Link.apply6 memoryMemoryInst self now address after1 actions
-          discovery.Confirmed.No
+        let i3 ← nd.Nd.victim memoryMemoryInst self.nd
+        if i3 = i1
+        then ok self
+        else
+          let b1 ← nd.Nd.is_router memoryMemoryInst self.nd address
+          let router ← if b1
+                         then ok nd.IsRouter.Yes
+                         else ok nd.IsRouter.No
+          let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
+          discovery.Link.apply6 memoryMemoryInst self now address after1
+            actions discovery.Confirmed.No
 
 end fictionet_layer_link

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.spaced_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,9 +39,10 @@ def Link.ready_at
     memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
       self.neighbours
   let n ← Slice.index_usize s «at»
-  let ready ← spaced_from n.asked_at
-  if self.unheld_until > ready
-  then ok self.unheld_until
+  let ready ← spaced_from n.asked
+  let unheld ← when_ready_at self.unheld_since self.keep_ms
+  if unheld > ready
+  then ok unheld
   else ok ready
 
 end fictionet_layer_link

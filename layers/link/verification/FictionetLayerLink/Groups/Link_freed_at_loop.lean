@@ -33,7 +33,7 @@ def Link.freed_at_loop
   if «at» < i
   then
     let n ← Slice.index_usize neighbours «at»
-    let free_at ← spaced_from n.asked_at
+    let free_at ← spaced_from n.asked
     let b ←
       match n.kept with
       | Kept.Empty => ok false

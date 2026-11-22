@@ -6,6 +6,7 @@ public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
@@ -116,7 +117,15 @@ def discovery.Link.install
             self1
               with
               medium := m,
-              nd := { n with solicitations := 0#u8, solicit_at := i2 }
+              nd :=
+                {
+                  n
+                    with
+                    solicitations := 0#u8,
+                    solicit_at := i2,
+                    rs_delay := delay,
+                    last_rs := When.Never
+                }
           } i2
       else ok { self1 with medium := m, nd := { self1.nd with enabled := e } }
     let (own, self3) ←

@@ -8,7 +8,7 @@ public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
-public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
+public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

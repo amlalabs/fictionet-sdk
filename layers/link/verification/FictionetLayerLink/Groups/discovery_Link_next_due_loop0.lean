@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
@@ -13,7 +14,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
+public import FictionetLayerLink.Groups.when_latest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -71,15 +72,15 @@ def discovery.Link.next_due_loop1
   (t4 : Clause0_Routers6) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U8) (i7 : Std.U32) (i8 : Std.U8) (l : nd.Loopback) (i9 : Std.U8)
   (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64) (a1 : Array nd.Dest6 8#usize)
-  (e : nd.Enabled) (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.Usize)
-  (t5 : Clause0_Owed) (i16 : Std.Usize) (i17 : Std.Usize)
+  (e : nd.Enabled) (i13 : Std.U64) (i14 : Std.U64) (w : When) (w1 : When)
+  (i15 : Std.Usize) (t5 : Clause0_Owed) (i16 : Std.Usize) (i17 : Std.Usize)
   (a2 : Array OwedUp 16#usize) (i18 : Std.Usize) (i19 : Std.Usize)
-  (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64) (i23 : Std.U64)
-  (due : Std.U64) (cache : Slice nd.Neighbour6) (place : Std.Usize) :
+  (i20 : Std.U64) (i21 : Std.U64) (w2 : When) (i22 : Std.U64) (due : Std.U64)
+  (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.U64
   := do
-  let i24 := Slice.len cache
-  if place < i24
+  let i23 := Slice.len cache
+  if place < i23
   then
     let n ← Slice.index_usize cache place
     let due1 ←
@@ -97,7 +98,7 @@ def discovery.Link.next_due_loop1
         if b
         then ok due2
         else
-          let i25 ←
+          let i24 ←
             discovery.Link.ns_ready_at memoryMemoryInst
               {
                 medium := m,
@@ -126,7 +127,9 @@ def discovery.Link.next_due_loop1
                     dests := a1,
                     enabled := e,
                     enabled_at := i13,
-                    ns_unheld := i14,
+                    rs_delay := i14,
+                    last_rs := w,
+                    ns_unheld := w1,
                     dest_next := i15
                   },
                 owed := t5,
@@ -137,18 +140,18 @@ def discovery.Link.next_due_loop1
                 owed_up_len := i19,
                 now := i20,
                 due := i21,
-                unheld_until := i22,
-                arp_due := i23
+                unheld_since := w2,
+                arp_due := i22
               } n.last_ns
-          let ready ← discovery.active_at i25
+          let ready ← discovery.active_at i24
           if ready < due2
           then ok ready
           else ok due2
       else ok due
     let place1 ← place + 1#usize
     discovery.Link.next_due_loop1 memoryMemoryInst m a t i t1 i1 t2 i2 t3 t4 i3
-      i4 i5 i6 i7 i8 l i9 i10 i11 i12 a1 e i13 i14 i15 t5 i16 i17 a2 i18 i19
-      i20 i21 i22 i23 due1 cache place1
+      i4 i5 i6 i7 i8 l i9 i10 i11 i12 a1 e i13 i14 w w1 i15 t5 i16 i17 a2 i18
+      i19 i20 i21 w2 i22 due1 cache place1
   else ok due
 partial_fixpoint
 
@@ -199,9 +202,10 @@ def discovery.Link.next_due
       self.nd.cur_hop_limit self.nd.link_mtu self.nd.dad_transmits
       self.nd.loopback self.nd.solicitations self.nd.solicit_at self.nd.seed
       self.nd.generation self.nd.dests self.nd.enabled self.nd.enabled_at
-      self.nd.ns_unheld self.nd.dest_next self.owed self.owed_start
-      self.owed_len self.owed_up self.owed_up_start self.owed_up_len 
-      self.now self.due self.unheld_until self.arp_due due cache 0#usize
+      self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld self.nd.dest_next
+      self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
+      self.owed_up_len self.now self.due self.unheld_since self.arp_due due
+      cache 0#usize
   let routers ←
     memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.nd.routers

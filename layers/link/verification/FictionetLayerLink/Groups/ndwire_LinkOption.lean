@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetLayerLink.Groups.When
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,5 +38,6 @@ structure ndwire.NdOut where
   destination : Std.U128
   «to» : Array Std.U8 6#usize
   option : ndwire.LinkOption
+  anycast_at : When
 
 end fictionet_layer_link

@@ -19,6 +19,7 @@
 
 use fictionet_proto_link::ndp;
 
+use crate::When;
 use crate::memory::Memory;
 
 /// How many neighbours the IPv6 Neighbor Cache holds by default
@@ -712,20 +713,22 @@ pub const NO_OWN: Own = Own {
 /// One Neighbor Cache place: the neighbour (zero for an empty place), its
 /// entry, when its timer runs out and the solicitations sent since its
 /// state last changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Neighbour6 {
     /// The neighbour's address; zero for an empty place.
     pub address: u128,
     /// The entry.
     pub entry: Entry,
+    /// When the entry's current state timer was set.
+    pub since: u64,
     /// When its timer runs out; `u64::MAX` for none.
     pub deadline: u64,
     /// Solicitations sent in INCOMPLETE or PROBE.
     pub sent: u8,
     /// Solicitation owed for this neighbour, emitted on demand.
     pub want_ns: Solicit,
-    /// When the last solicitation for this neighbour went; `u64::MAX` for none.
-    pub last_ns: u64,
+    /// When the last solicitation for this neighbour went.
+    pub last_ns: When,
 }
 
 /// An empty Neighbor Cache place.
@@ -736,24 +739,31 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
         link: [0; 6],
         router: IsRouter::No,
     },
+    since: 0,
     deadline: u64::MAX,
     sent: 0,
     want_ns: Solicit::Nothing,
-    last_ns: u64::MAX,
+    last_ns: When::Never,
 };
 
 /// One Default Router List entry: the router and when its lifetime ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Router6 {
     /// The router's address; zero for an empty place.
     pub address: u128,
-    /// When its lifetime ends.
+    /// When the router's lifetime was last set.
+    pub since: u64,
+    /// The router's lifetime in milliseconds.
+    pub lifetime_ms: u64,
+    /// When its lifetime ends (saturated for wake scheduling).
     pub until: u64,
 }
 
 /// An empty router place.
 pub const NO_ROUTER6: Router6 = Router6 {
     address: 0,
+    since: 0,
+    lifetime_ms: 0,
     until: 0,
 };
 
@@ -893,9 +903,13 @@ pub struct Nd<M: Memory> {
     pub enabled: Enabled,
     /// When the interface was enabled (its first address installed).
     pub enabled_at: u64,
-    /// Latest send time of any evicted neighbour's solicitation; `u64::MAX`
-    /// for none (RFC 4861 section 7.3.3 spacing across cache eviction).
-    pub ns_unheld: u64,
+    /// Random delay drawn for the first Router Solicitation.
+    pub rs_delay: u64,
+    /// When the last Router Solicitation went.
+    pub last_rs: When,
+    /// Latest send time of any evicted neighbour's solicitation (RFC 4861
+    /// section 7.3.3 spacing across cache eviction).
+    pub ns_unheld: When,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).
     pub dest_next: usize,
@@ -968,7 +982,9 @@ impl<M: Memory> Nd<M> {
             dests: [NO_DEST6; DESTS6],
             enabled: Enabled::No,
             enabled_at: 0,
-            ns_unheld: u64::MAX,
+            rs_delay: 0,
+            last_rs: When::Never,
+            ns_unheld: When::Never,
             dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms,
@@ -1152,13 +1168,15 @@ impl<M: Memory> Nd<M> {
         cache.len()
     }
 
-    /// The first STALE place, or `cache_len()`.
+    /// The first STALE place with no pending solicitation, or `cache_len()`.
     #[must_use]
     pub fn first_stale(&self) -> usize {
         let cache = self.cache.as_ref();
         let mut at = 0;
         while at < cache.len() {
-            if matches!(cache[at].entry.reach, Reach::Stale) {
+            if matches!(cache[at].entry.reach, Reach::Stale)
+                & matches!(cache[at].want_ns, Solicit::Nothing)
+            {
                 return at;
             }
             at += 1;
@@ -1166,19 +1184,21 @@ impl<M: Memory> Nd<M> {
         cache.len()
     }
 
-    /// The place whose timer runs out first; the cache has at least one
-    /// place (`layout`).
+    /// The place with no pending solicitation whose timer runs out first, or
+    /// `cache_len()` when every place has a solicitation owed.
     #[must_use]
     pub fn earliest(&self) -> usize {
         let cache = self.cache.as_ref();
-        let mut best = 0;
-        let mut best_deadline = cache[0].deadline;
-        let mut at = 1;
+        let mut best = cache.len();
+        let mut best_deadline = u64::MAX;
+        let mut at = 0;
         while at < cache.len() {
-            let deadline = cache[at].deadline;
-            if deadline < best_deadline {
-                best = at;
-                best_deadline = deadline;
+            if matches!(cache[at].want_ns, Solicit::Nothing) {
+                let deadline = cache[at].deadline;
+                if (best == cache.len()) | (deadline < best_deadline) {
+                    best = at;
+                    best_deadline = deadline;
+                }
             }
             at += 1;
         }
