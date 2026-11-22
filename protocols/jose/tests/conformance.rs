@@ -218,6 +218,10 @@ fn protected_header_refusals() {
             Error::Critical,
         ),
         (
+            br#"{"alg":"Ed25519","typ":"aa-agent+jwt","cty":"JWT"}"#,
+            Error::Type,
+        ),
+        (
             br#"{"alg":"Ed25519","\u0061lg":"none","typ":"aa-agent+jwt"}"#,
             Error::Json,
         ),

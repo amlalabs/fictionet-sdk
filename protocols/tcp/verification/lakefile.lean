@@ -23,5 +23,7 @@ package protoTcp where
 -- the RFC spec alone (`TcpSegment`), which `Acceptance.lean` checks.
 @[default_target] lean_lib TcpSegmentRfc
 @[default_target] lean_lib TcpSegment
+-- One option written by `TcpOption::emitter` (`tcp.rs`), against the RFC spec.
+@[default_target] lean_lib TcpOptionRfc
 -- Concrete segments the acceptance file feeds to broken stand-ins.
 @[default_target] lean_lib TcpSegmentCheck

@@ -1,10 +1,12 @@
 import RfcAcceptance
 import TcpSegment
 import TcpSegmentCheck
+import TcpOptionRfc
 
 /-! # RFC acceptance: the TCP segment codec
 
-The top theorems of `protocols/tcp/src/segment.rs` (`TcpSegment`), each
+The top theorems of `protocols/tcp/src/segment.rs` (`TcpSegment`) and of
+the option emitter of `protocols/tcp/src/tcp.rs` (`TcpOptionRfc`), each
 checked against the TCP spec (`rfc/tcp`, `TcpProtoSpec`). Each mutant
 gives a wrong answer that the spec rules out on one concrete input: twenty
 zero octets, whose Data Offset of zero the spec refuses (RFC 9293 section
@@ -110,6 +112,17 @@ open fictionet_proto_tcp TcpSegmentCheck
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
   (pin := 7375679993754214486)
 
+#rfc_acceptance TcpOptionRfc.option_emitter_rfc
+  (witness := ⟨.End, sl [], trivial⟩)
+  (mutant tcp.TcpOption.emitter := fun _ _ => ok (.Err .Value))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hv⟩ := h .End (sl [])
+    rw [Result.ok.injEq] at hr
+    subst hr
+    exact hv)
+  (pin := 12217945550463763930)
+
 #rfc_coverage (spec := TcpProtoSpec, TcpProtoSpec.WireRoundTrip)
   TcpProtoSpec.decode => TcpSegmentRfc.decode_rfc
   TcpProtoSpec.parseHeader => TcpSegmentRfc.decode_rfc
@@ -158,3 +171,8 @@ open fictionet_proto_tcp TcpSegmentCheck
   TcpProtoSpec.WireRoundTrip.optionAreaOf => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.WireRoundTrip.OptionEncodable => TcpSegmentRfc.encode_with_rfc
   TcpProtoSpec.WireRoundTrip.OptionsEncodable => TcpSegmentRfc.encode_with_rfc
+  TcpProtoSpec.WireRoundTrip.encodeOption => TcpOptionRfc.option_emitter_rfc
+  TcpProtoSpec.parseOptions => TcpOptionRfc.option_emitter_rfc
+  TcpProtoSpec.decodeOption => TcpOptionRfc.option_emitter_rfc
+  TcpProtoSpec.wrongLength => TcpOptionRfc.option_emitter_rfc
+  TcpProtoSpec.maxShift => TcpOptionRfc.option_emitter_rfc
