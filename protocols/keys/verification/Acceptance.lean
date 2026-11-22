@@ -290,7 +290,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.EcPublicMust => KeysParse.one_asymmetric_key_rfc
   Keys.RsaKeyMust => KeysParse.rsa_versions_rfc
   Keys.AlgIdTlv => not covered
-  Keys.AlgMay => not covered
+  Keys.AlgMay => KeysParse.one_asymmetric_key_rfc
   Keys.AlgMust => not covered
   Keys.AttributeTlv => not covered
   Keys.AttributesTlv => not covered
