@@ -33,16 +33,19 @@ namespace UdpLayerForm
 theorem take_form {Message : Type} {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_layer_boundary.Rows R (Socket M P))
-    (self : Udp M P R) (below : fictionet_layer_boundary.Datagram) (octets : Slice U8)
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (self : Udp M P R) (proto : U8) (dg : fictionet_interface_datagrams.Datagram Unit)
+    (packet : Slice U8) (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
     (st : Udp.Host.State) (a : Udp.Host.Arrival) (n : Usize)
     (facts : Udp.Host.Facts) (log : List (Udp.Host.Ev Message))
     (hset : facts.settings = {})
     (hrun : Machines.Rfc.Runs (fun st : Udp.Host.State => st = { ports := [] })
       (fun st (e : Udp.Host.Ev Message) st' => e.Factual facts ∧ Udp.Host.Step st e.event e.result st')
       log st)
+    (hends : fictionet_interface_datagrams.DatagramTuple.ends_in dg packet = ok (src, dst))
+    (hbin : fictionet_interface_datagrams.DatagramTuple.bytes_in dg packet = ok octets)
     (hbytes : a.bytes = octs octets.val)
-    (haddr : fromIp below.addresses a)
+    (haddr : fromIp src dst a)
     (hip : ∀ ctx, a.ctx {} = some ctx → ctx.sourceInvalid = false ∧ Udp.IpDelivery ctx ∧
       (ctx.specificDestination = some ctx.addrs.dst ∨
         ∀ i s, rowsI.row self.rows i = ok (some s) → s.address = none))
@@ -63,7 +66,8 @@ theorem take_form {Message : Type} {M P R : Type}
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
-    ∃ r self', Udp.take refM mutM refP mutP rowsI self below octets = ok (r, self') ∧
+    ∃ r self', Udp.take refM mutM refP mutP rowsI self (.Upward (.Transport proto dg)) packet =
+        ok (r, self') ∧
       ∃ ar : Udp.Host.ArrivalResult,
         (Udp.Host.form Message facts).Allowed
           (log ++ [⟨.arrival facts.settings a, .arrival ar⟩]) ∧
@@ -73,10 +77,10 @@ theorem take_form {Message : Type} {M P R : Type}
         (Udp.Host.form Message facts).up ⟨.arrival facts.settings a, .arrival ar⟩ = [] ∧
         ((Udp.Host.form Message facts).down ⟨.arrival facts.settings a, .arrival ar⟩ =
             [.portUnreachable a] ↔
-          (r = .Refused .Unreachable ∧
+          (r = .Refused { datagram := () } ∧
             ∀ ctx, a.ctx {} = some ctx → ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs)) ∧
         match ar with
-        | .unclaimed _ => r = .Refused .Unreachable ∧ self' = self
+        | .unclaimed _ => r = .Refused { datagram := () } ∧ self' = self
         | .reject _ _ _ => r = .Done ∧ self' = self
         | .lost _ _ => r = .Done
         | .deliver _ _ _ _ => r = .Done ∧ ∃ i s back q,
@@ -85,16 +89,13 @@ theorem take_form {Message : Type} {M P R : Type}
             q.len.val = s.rx.len.val + 1 := by
   classical
   obtain ⟨r, self', ht, ctx, hctx, hm⟩ :=
-    take_rfc refM mutM refP mutP rowsI self below octets st a n hbytes haddr hip hopt hM hP hR hn
-      hports hwait hq
+    take_rfc refM mutM refP mutP rowsI self proto dg packet src dst octets st a n hends hbin hbytes
+      haddr hip hopt hM hP hR hn hports hwait hq
   refine ⟨r, self', ht, ?_⟩
   have step : ∀ ar, Udp.Host.ArrivalAllowed st {} a ar →
       (Udp.Host.form Message facts).Allowed (log ++ [⟨.arrival facts.settings a, .arrival ar⟩]) :=
     fun ar h => ⟨_, Machines.Rfc.Runs.snoc hrun ⟨rfl, by rw [hset]; exact ⟨h, rfl⟩⟩⟩
-  have noRefuse : ∀ r' : fictionet_core.layer.Arrival fictionet_layer_boundary.Blank
-      fictionet_layer_boundary.PortRefusal, r' = .Done → ¬ (r' = .Refused .Unreachable) := by
-    intro r' h1 h2; rw [h1] at h2; cases h2
-  rcases r with _ | _ | ⟨⟩
+  rcases r with _ | _ | ⟨⟨⟩⟩
   · rcases hm with ⟨hself, ⟨e, he⟩, -⟩ | ⟨-, -, -, p, d, -, -, -, -, hl, -⟩ |
         ⟨i, s, back, p, d, q, hrm, hself, -, -, hd, -, -, -, -, -, -, -, -, -, -, -, -, hql, -⟩
     · refine ⟨.reject e false false, step _ he, rfl, rfl, rfl, ?_, rfl, hself⟩
