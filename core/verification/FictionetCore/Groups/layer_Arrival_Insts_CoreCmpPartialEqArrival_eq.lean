@@ -43,11 +43,14 @@ def layer.Arrival.Insts.CoreCmpPartialEqArrival.eq
       | layer.Arrival.Up __arg1_0 =>
         core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
           __arg1_0
+      | layer.Arrival.Held => ok true
       | layer.Arrival.Refused _ => ok true
+    | layer.Arrival.Held => ok true
     | layer.Arrival.Refused __self_0 =>
       match other with
       | layer.Arrival.Done => ok true
       | layer.Arrival.Up _ => ok true
+      | layer.Arrival.Held => ok true
       | layer.Arrival.Refused __arg1_0 =>
         core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
           __arg1_0

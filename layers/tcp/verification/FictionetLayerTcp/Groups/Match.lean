@@ -129,4 +129,50 @@ def Tcp.find
   Tcp.find_loop fictionet_corelayerRowsRConnInst self.rows ends count count
     0#usize
 
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<B, R>}::connection]: loop 0:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def Tcp.connection_loop
+  {B : Type _} {R : Type _} (fictionet_corelayerRowsRConnInst :
+  fictionet_core.layer.Rows R (conn.Conn B)) (t : R) (ends : conn.Ends)
+  (count : Std.Usize) («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  if «at» < count
+  then
+    let o ← fictionet_corelayerRowsRConnInst.row t «at»
+    match o with
+    | none =>
+      let at1 ← «at» + 1#usize
+      Tcp.connection_loop fictionet_corelayerRowsRConnInst t ends count at1
+    | some row =>
+      let m ← matches_row row ends
+      let b ←
+        match m with
+        | Match.Connection => ok true
+        | Match.Listener => ok false
+        | Match.No => ok false
+      if b
+      then ok (some «at»)
+      else
+        let at1 ← «at» + 1#usize
+        Tcp.connection_loop fictionet_corelayerRowsRConnInst t ends count at1
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<B, R>}::connection]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def Tcp.connection
+  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
+  (conn.Conn B)) (self : Tcp B R) (ends : conn.Ends) :
+  Result (Option Std.Usize)
+  := do
+  let count ← fictionet_corelayerRowsRConnInst.count self.rows
+  Tcp.connection_loop fictionet_corelayerRowsRConnInst self.rows ends count
+    0#usize
+
 end fictionet_layer_tcp
