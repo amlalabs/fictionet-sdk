@@ -4,6 +4,7 @@ import Asn1Encode
 import Asn1Prim
 import Asn1Time
 import Asn1Utf8
+import Asn1SetOrder
 
 /-! # ASN.1 DER: the RFC acceptance test
 
@@ -18,6 +19,21 @@ namespace Asn1Acceptance
 
 /-- The header the mutant `claimsNull` reports after any octet: universal 5. -/
 def null5 : asn1.Header := ⟨⟨.Universal, false, 5#u32⟩, .Definite 0#usize⟩
+
+/-- A universal SET tag, constructed. -/
+def set17 : asn1.Tag := ⟨.Universal, true, 17#u32⟩
+
+/-- A frame holding a SET's components in canonical order, whose previous
+child was universal 1 (BOOLEAN). -/
+def setFrame : asn1.Open :=
+  ⟨set17, 0#usize, none,
+    ⟨.Ok (), set17, 0#usize, 0#u8, 0#u8, false, 0#u32, 0#u8, 0#u32, false, 0#u64, 0#usize, 0#u8,
+      0#usize, 0#u32, 0#usize⟩,
+    true, some ⟨.Universal, false, 1#u32⟩, 0#u8⟩
+
+theorem set17_string : asn1.Tag.string set17 = ok false := by
+  simp [asn1.Tag.string, set17, asn1.Class.Insts.CoreCmpPartialEqClass.eq]
+  match_lit
 
 /-- The start state of `Header::parser(Der)`. -/
 def start : asn1.GetHeader :=
@@ -146,6 +162,18 @@ def start : asn1.GetHeader :=
     exact hr' hr.symm)
   (pin := 13524761428155632876)
 
+#rfc_acceptance Asn1SetOrder.set_order_rfc
+  (witness := ⟨setFrame, ⟨.Universal, false, 1#u32⟩, ⟨.Universal, false, 2#u32⟩, set17_string,
+    rfl, rfl, trivial⟩)
+  (mutant asn1.Open.admit := fun s _ _ => ok (.Ok (), s))
+  (refutes := fun claim => by
+    obtain ⟨r, o', hr, hiff, _⟩ := claim setFrame ⟨.Universal, false, 1#u32⟩
+      ⟨.Universal, false, 1#u32⟩ set17_string rfl rfl
+    simp only [ok.injEq, Prod.mk.injEq] at hr
+    have hlt := hiff.mp hr.1.symm
+    simp [Asn1Spec.Tag.lt] at hlt)
+  (pin := 4141331452987149470)
+
 -- `contents_decode_rfc` states `PrimDecodes`, `PrimError`, `StringContent`,
 -- `NoEscapeSequence` and `BitStringContent` for the kinds it lists: BOOLEAN,
 -- INTEGER, ENUMERATED, BIT STRING without named bits, OCTET STRING, NULL,
@@ -186,7 +214,7 @@ def start : asn1.GetHeader :=
   Asn1Spec.SetOrderAnyType => not covered
   Asn1Spec.PaddedLe => not covered
   Asn1Spec.lexLe => not covered
-  Asn1Spec.Tag.lt => not covered
+  Asn1Spec.Tag.lt => Asn1SetOrder.set_order_rfc
   Asn1Spec.Decodes => not covered
   Asn1Spec.DecodesPrefix => not covered
   Asn1Spec.OpenPrefix => not covered

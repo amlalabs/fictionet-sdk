@@ -66,3 +66,5 @@ package protoQuic where
 @[default_target] lean_lib QuicFrameWriteRfc
 
 @[default_target] lean_lib QuicIntegerMeaning
+
+@[default_target] lean_lib QuicParamWriteRfc
