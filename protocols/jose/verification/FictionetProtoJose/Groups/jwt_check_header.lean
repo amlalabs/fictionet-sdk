@@ -56,7 +56,14 @@ def jwt.check_header
             lift (Array.to_slice (Array.make 3#usize [ 98#u8, 54#u8, 52#u8 ]))
           let o1 ← jsonJsonObjectInst.member doc source s4
           match o1 with
-          | none => ok (core.result.Result.Ok ())
+          | none =>
+            let s5 ←
+              lift (Array.to_slice
+                (Array.make 3#usize [ 99#u8, 116#u8, 121#u8 ]))
+            let o2 ← jsonJsonObjectInst.member doc source s5
+            match o2 with
+            | none => ok (core.result.Result.Ok ())
+            | some _ => ok (core.result.Result.Err Error.Type)
           | some _ => ok (core.result.Result.Err Error.Critical)
         | some _ => ok (core.result.Result.Err Error.Critical)
       else ok (core.result.Result.Err Error.Type)
