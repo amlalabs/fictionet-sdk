@@ -929,4 +929,237 @@ theorem output_good (a : Agreed) (cfg : Config) (now : Nat) (t : Tcb) (h : Ok a 
       rw [k3.phase, k2.phase, k1.phase] at hp
       rcases hp with hp | hp <;> rw [hp] at hsync <;> cases hsync
 
+/-! ## The application's calls -/
+
+theorem ok_note {a : Agreed} {t : Tcb} (h : Ok a t) (e : Entry Message) (he : e.event? = none)
+    (hq : quiet e = true) : Ok a (t.note e) :=
+  ok_qe h rfl (qe_snoc e (qe_refl _) he hq)
+
+theorem send_ok (a : Agreed) (now count : Nat) (urgent push : Bool) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.send now count urgent push t).fate) := by
+  unfold Tcb.send
+  dsimp only
+  repeat' split
+  all_goals exact ok_qe h rfl (qe_snoc _ (qe_refl _) rfl rfl)
+
+theorem receive_ok (a : Agreed) (now count : Nat) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.receive now count t).fate) := by
+  unfold Tcb.receive
+  split
+  · exact ok_note h _ rfl rfl
+  · rename_i hc
+    have hr : Ok a { t.note (.user now (.receive (t.rcvBuf.take count))) with rcvBuf := t.rcvBuf.drop count } :=
+      core_receive (v := view t) (log := t.log) h now count (by simp only [view]; omega)
+    dsimp only [fateTcb, Tcb.Step.keep]
+    split
+    · exact hr
+    · exact hr
+
+theorem close_ok (a : Agreed) (now : Nat) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.close now t).fate) := by
+  have h' : Ok a (t.note (.user now .close)) := ok_note h _ rfl rfl
+  unfold Tcb.close
+  dsimp only
+  split
+  · exact ok_note h _ rfl rfl
+  · split
+    · exact h'
+    · exact h'
+    · exact h'
+    · rename_i hph
+      exact core_close (v := view (t.note (.user now .close))) h' .finWait1 (Or.inl ⟨hph, rfl⟩)
+    · rename_i hph
+      exact core_close (v := view (t.note (.user now .close))) h' .lastAck (Or.inr ⟨hph, rfl⟩)
+    · exact ok_note h _ rfl rfl
+
+theorem abort_ok (a : Agreed) (cfg : Config) (now : Nat) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.abort cfg now t).fate) := by
+  have h' : Ok a (t.note (.user now .abort)) := ok_note h _ rfl rfl
+  unfold Tcb.abort
+  dsimp only
+  split
+  · exact h'
+  · exact h'
+  · exact h'
+  · exact h'
+  · exact h'
+  · exact ok_emit h' cfg now _ (shape_segment _ _ _ _ _ no_ws_none (fun hk => by simp [Tcb.flags] at hk))
+      (Or.inr rfl)
+
+/-! ## The timers -/
+
+theorem shape_transport {v v' : View} {log log' : Log} {s : Segment} (h : Shape v log s)
+    (h1 : v'.rcvNxt = v.rcvNxt) (h2 : v'.rcvWnd = v.rcvWnd)
+    (h3 : peerSyn (proj log') = peerSyn (proj log)) : Shape v' log' s :=
+  ⟨h.ws, fun hk hr => ⟨by rw [h1]; exact (h.ack hk hr).1, by rw [h2]; exact (h.ack hk hr).2.1,
+    by rw [h3]; exact (h.ack hk hr).2.2⟩⟩
+
+theorem peerSyn_qe {l l' : Log} (h : QuietExt l l') : peerSyn (proj l') = peerSyn (proj l) := by
+  obtain ⟨L, rfl, hL⟩ := h
+  rw [proj_quiets l L fun e he => (hL e he).1]
+
+theorem backoff_facts (cfg : Config) (now : Nat) (t : Tcb) :
+    view (Tcb.backoff cfg now t) = view t ∧ QuietExt t.log (Tcb.backoff cfg now t).log := by
+  unfold Tcb.backoff
+  dsimp only
+  split
+  · exact ⟨rfl, by rw [log_congest]; exact qe_snoc _ (qe_refl _) rfl rfl⟩
+  · exact ⟨rfl, qe_refl _⟩
+
+theorem adviseR1_facts (now : Nat) (t : Tcb) :
+    view (Tcb.adviseR1 now t) = view t ∧ QuietExt t.log (Tcb.adviseR1 now t).log := by
+  unfold Tcb.adviseR1
+  exact ⟨by rw [view_say]; rfl, qe_say _ _ _ _ (qe_snoc _ (qe_refl _) rfl rfl)⟩
+
+theorem front_facts {a : Agreed} {t : Tcb} (h : Ok a t) (cfg : Config) (s : Segment)
+    (hf : Tcb.front cfg t = some s) :
+    Shape (view t) t.log s ∧
+      (t.synAcked = true ∨ (t.synAcked = false ∧ s.header.flags.syn = true ∧ s.header.flags.rst = false ∧
+        s.header.seq = t.iss ∧ s.segLen = 1 ∧ t.synSent = true ∧ t.phase ≠ .listen ∧
+        t.sndNxt = t.iss + 1)) := by
+  unfold Tcb.front at hf
+  by_cases hun : t.synAcked = false
+  · simp only [hun, Bool.not_false, ↓reduceIte] at hf
+    by_cases hss : t.synSent = true
+    · simp only [hss, ↓reduceIte, Option.some.injEq] at hf
+      subst hf
+      obtain ⟨-, hb⟩ := h.beforeAck hun
+      obtain ⟨hi, -, -, hsn⟩ : (sndState a (proj t.log)).iss = some t.iss ∧
+          (sndState a (proj t.log)).una = t.iss ∧ (sndState a (proj t.log)).nxt = t.iss + 1 ∧
+          t.sndNxt = t.iss + 1 := by
+        rcases hb with ⟨-, -, hs⟩ | hb
+        · simp only [view] at hs; rw [hss] at hs; cases hs
+        · exact hb
+      have hph : t.phase = .synSent ∨ t.phase = .synReceived := by
+        cases hp : t.phase
+        case listen =>
+          have := h.listen (by simp [view, hp])
+          rw [this] at hi; cases hi
+        case synSent => exact Or.inl rfl
+        case synReceived => exact Or.inr rfl
+        all_goals exact absurd (h.sync (by simp [view, hp, TcpModel.Phase.synchronized])).1 (by simp [view, hun])
+      refine ⟨shape_syn h cfg hph, Or.inr ⟨hun, ?_, ?_, ?_, ?_, hss, ?_, hsn⟩⟩
+      · unfold Tcb.synSegment; split <;> rfl
+      · unfold Tcb.synSegment; split <;> rfl
+      · unfold Tcb.synSegment; split <;> rfl
+      · unfold Tcb.synSegment; split <;> rfl
+      · rcases hph with hp | hp <;> rw [hp] <;> decide
+    · simp only [hss, Bool.false_eq_true, ↓reduceIte] at hf
+      cases hf
+  · have hsa : t.synAcked = true := by simpa using hun
+    simp only [hsa, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hf
+    have hps : (peerSyn (proj t.log)).isSome = true := by
+      cases hp : t.phase
+      case listen => exact absurd ((h.early (Or.inl (by simp [view, hp]))).2.symm.trans hsa) Bool.false_ne_true
+      case synSent => exact absurd ((h.early (Or.inr (by simp [view, hp]))).2.symm.trans hsa) Bool.false_ne_true
+      case synReceived => exact absurd ((h.rcvd (by simp [view, hp])).2.symm.trans hsa) Bool.false_ne_true
+      all_goals exact (h.sync (by simp [view, hp, TcpModel.Phase.synchronized])).2
+    split at hf
+    · rw [Option.some.injEq] at hf
+      subst hf
+      exact ⟨shape_segment _ _ _ _ _ no_ws_none (fun _ _ => ⟨rfl, hps⟩), Or.inl hsa⟩
+    · split at hf
+      · rw [Option.some.injEq] at hf
+        subst hf
+        exact ⟨shape_segment _ _ _ _ _ no_ws_none (fun _ _ => ⟨rfl, hps⟩), Or.inl hsa⟩
+      · cases hf
+
+/-- The retransmission timer expires: the front segment again (or a probe),
+or the connection closes at R2. -/
+theorem retransmit_ok (a : Agreed) (cfg : Config) (now : Nat) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.retransmit cfg now t).1.fate) := by
+  unfold Tcb.retransmit
+  split
+  · rename_i s hfront
+    obtain ⟨hs, hsnd⟩ := front_facts h cfg s hfront
+    have h1 : Ok a (t.note (.timerExpired now)) := ok_note h _ rfl rfl
+    dsimp only
+    split
+    · show Ok a (Tcb.say now .ExcessiveRetransmission (t.note (.timerExpired now)))
+      exact ok_qe h1 (view_say _ _ _) (qe_say _ _ _ _ (qe_refl _))
+    · obtain ⟨t', ht', hv', hq'⟩ : ∃ t', (if (t.note (.timerExpired now)).sends + 1 = cfg.r1 then
+          Tcb.adviseR1 now (Tcb.backoff cfg now (t.note (.timerExpired now)))
+          else Tcb.backoff cfg now (t.note (.timerExpired now))) = t' ∧
+          view t' = view t ∧ QuietExt t.log t'.log := by
+        obtain ⟨hv1, hq1⟩ := backoff_facts cfg now (t.note (.timerExpired now))
+        split
+        · obtain ⟨hv2, hq2⟩ := adviseR1_facts now (Tcb.backoff cfg now (t.note (.timerExpired now)))
+          exact ⟨_, rfl, hv2.trans hv1, qe_trans (qe_snoc _ (qe_refl _) rfl rfl) (qe_trans hq1 hq2)⟩
+        · exact ⟨_, rfl, hv1, qe_trans (qe_snoc _ (qe_refl _) rfl rfl) hq1⟩
+      rw [ht']
+      show Ok a (Tcb.arm now (t'.emit cfg now s))
+      have ht'ok : Ok a t' := ok_qe h hv' hq'
+      have hs' : Shape (view t') t'.log s :=
+        shape_transport hs (congrArg View.rcvNxt hv') (congrArg View.rcvWnd hv') (peerSyn_qe hq')
+      apply ok_arm
+      rcases hsnd with hsa | ⟨hun, hsyn, hrst, hseq, hlen, hss, hnl, hsn⟩
+      · exact ok_emit ht'ok cfg now s hs' (Or.inl ((congrArg View.synAcked hv').trans hsa))
+      · have heq : ({ view t' with sndNxt := (view t').iss + 1, synSent := true } : View) = view t' := by
+          rw [hv']
+          simp only [view, hsn, hss]
+        have hc : Core a { view t' with sndNxt := (view t').iss + 1, synSent := true }
+            (t'.log ++ [Tcb.sentEntry cfg now t' t'.local'.address t'.remote.address s]) :=
+          core_emit_syn (v := view t') (log := t'.log) ht'ok _ _ hs'
+            (by rw [hv']; exact hun) (by rw [hv']; exact hnl) hsyn hrst
+            (by rw [hv']; exact hseq) hlen
+        rw [heq] at hc
+        exact hc
+  · split
+    · rename_i hc
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      dsimp only [fateTcb, Tcb.Step.keep]
+      apply ok_arm
+      exact ok_send_seg h hc.2 cfg now _ _ _ ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩ rfl
+    · exact h
+
+theorem tick_ok (a : Agreed) (cfg : Config) (now : Nat) (t : Tcb) (h : Ok a t) :
+    Ok a (fateTcb (Tcb.tick cfg now t).1.fate) := by
+  unfold Tcb.tick
+  repeat' split
+  all_goals first
+    | exact h
+    | exact retransmit_ok a cfg now t h
+
+/-! ## A record in LISTEN, and a record made -/
+
+/-- A segment a record in LISTEN takes but does not open on: dropped or
+answered with a reset. -/
+theorem listen_unprocessed_ok {a : Agreed} {t : Tcb} (h : Ok a t) (now : Nat) (e : Arrival) (bytes : Octets)
+    (m : RecvMore) (act : RxAction) (hact : act ≠ .process) :
+    Ok a (t.note (.received (Tcb.rxOf now t e bytes act) m)) :=
+  core_unprocessed (v := view t) (log := t.log) h _ m hact rfl rfl
+
+theorem listen_reset_ok {a : Agreed} {t : Tcb} (h : Ok a t) (cfg : Config) (now : Nat) (e : Arrival)
+    (bytes : Octets) (m : RecvMore) (src dst : Address) (sp dp : UInt16) (s : Segment) :
+    Ok a ((t.note (.received (Tcb.rxOf now t e bytes .replyRst) m)).note
+      (Tcb.sentEntry cfg now t src dst (Tcb.resetFor sp dp s))) :=
+  core_emit (v := view t) (log := t.log ++ [_]) (listen_unprocessed_ok h now e bytes m _ (by decide)) _ _
+    (shape_reset _ _ _ _ _) (Or.inr rfl)
+
+/-- The peer's <SYN> to a record in LISTEN: the record becomes the
+connection it opens, in SYN-RECEIVED. -/
+theorem listenSyn_ok {a : Agreed} {t : Tcb} (h : Ok a t) (hph : t.phase = .listen) (cfg : Config)
+    (now : Nat) (e : Arrival) (bytes : Octets) (m : RecvMore) (l r : Socket)
+    (hsyn : e.segment.header.flags.syn = true) (hack : e.segment.header.flags.ack = false)
+    (hlen : e.segment.data.length ≤ 65535) :
+    Ok a (Tcb.listenSyn cfg now (t.note (.received (Tcb.rxOf now t e bytes .process) m)) l r e.segment) := by
+  obtain ⟨-, hun⟩ := h.early (Or.inl hph)
+  have hiss := h.listen hph
+  have hpf : t.peerFin = false := fin_phase_false h (Or.inl hph)
+  have hver : (Tcb.rxOf now t e bytes .process).d.verdict = .accept := by simp [Tcb.rxOf, hph]
+  exact core_peerSyn (v := view t) (log := t.log) h (Or.inl hph) _ m rfl hver rfl hsyn hack hlen rfl rfl
+    ⟨rfl, Or.inl ⟨hiss, rfl, rfl⟩⟩ rfl rfl rfl hpf
+
+/-- A record just made by an OPEN, its log holding the OPEN. -/
+theorem fresh_ok (a : Agreed) (cfg : Config) (phase : TcpModel.Phase) (passive : Bool) (l r : Socket)
+    (iss : UInt32) (recv send : Buffer) (log : Log) (hlog : Quiet log)
+    (hph : phase = .listen ∨ phase = .synSent) :
+    Ok a (Tcb.fresh cfg phase passive l r iss recv send log) :=
+  core_fresh a _ log hlog hph rfl rfl rfl rfl rfl rfl
+
+theorem fresh_settled (cfg : Config) (passive : Bool) (l r : Socket) (iss : UInt32) (recv send : Buffer)
+    (log : Log) : Settled (Tcb.fresh cfg .listen passive l r iss recv send log) := by
+  intro hp
+  rcases hp with hp | hp <;> cases hp
+
 end TcpModel.Steps
