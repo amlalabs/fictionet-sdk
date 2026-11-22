@@ -12,6 +12,7 @@ import HttpsigInterface.SchemeRfc
 import HttpsigInterface.FieldNormalization
 import HttpsigInterface.CombineRfc
 import HttpsigInterface.EmitRfc
+import HttpsigInterface.FieldResolveRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -332,6 +333,36 @@ def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
     simp [StructuredFields.emitFieldLine] at omitted)
   (pin := 5213947414474974123)
 
+/-- An empty span. -/
+def noSpan : sf.Span := ⟨0#usize, 0#usize⟩
+
+/-- A request whose fields are all empty ranges. -/
+def bareRequest : signature.Request :=
+  ⟨noSpan, noSpan, noSpan, noSpan, noSpan, noSpan, noSpan, ⟨noSpan, noSpan⟩⟩
+
+/-- The field component `a` with no parameter, its name the first octet of `lowerA`. -/
+def fieldA : signature.Component := ⟨⟨0#usize, 1#usize⟩, 0#u8, noSpan⟩
+
+/-- A context with no fields. -/
+def noFieldContext : signature.Context := ⟨lowerA, noFields, .Request bareRequest⟩
+
+/-- Empty scratch storage. -/
+def noScratch : signature.Scratch := ⟨empty, Slice.from [] (fits _ (by simp))⟩
+
+#rfc_acceptance HttpsigInterface.field_component_rfc
+  (witness := ⟨lowerA, fieldA, noFieldContext, noScratch, lowerA, SignatureBase.noStructuredFields,
+    .request { method := "GET" }, none, false, rfl, by decide, by decide,
+    ⟨97#u8, by decide, by decide⟩, by decide, by decide, by simp [noFieldContext, noFields],
+    by simp [noFieldContext, noFields], trivial⟩)
+  (mutant signature.value.write_component := fun _ _ _ scratch out => ok (.Ok 0#usize, scratch, fun s => s, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, _, _, _, run, _⟩ := (claim lowerA fieldA noFieldContext noScratch lowerA
+      SignatureBase.noStructuredFields (.request { method := "GET" }) none false rfl (by decide) (by decide)
+      ⟨97#u8, by decide, by decide⟩ (by decide) (by decide) (by simp [noFieldContext, noFields])
+      (by simp [noFieldContext, noFields])).1 .unavailable (by decide)
+    simp at run)
+  (pin := 17929305439561025827)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -395,7 +426,9 @@ def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
   -- Field value normalization (RFC 9421 §2.1 steps 2 and 3, with the ASCII rule of §2.5).
   SignatureBase.unfold => HttpsigInterface.field_value_rfc
   SignatureBase.trimOWS => HttpsigInterface.field_value_rfc
-  SignatureBase.lowercase => HttpsigInterface.scheme_value_rfc
+  -- RFC 9421 §2.1: field names are lowercased when used as component names
+  -- (fieldLines compares `lowercase key` with the component name).
+  SignatureBase.lowercase => HttpsigInterface.field_component_rfc
   -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
   SignatureBase.parseAcceptSignature => not covered
   SignatureBase.decodeRequest => not covered
