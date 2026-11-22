@@ -114,84 +114,121 @@ def output.Conn.sent
              then ok «end»
              else ok self2.send.max
   let i7 ← lift (built.plan.flags &&& arrive.ACK)
-  let self3 ←
+  let (self3, timer_changed) ←
     if i7 != 0#u8
     then
-      if syn > 0#u64
-      then
-        arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
-          {
-            self2
-              with
-              ack_owed := false,
-              last_ack_sent := self2.recv.next,
-              timers := { self2.timers with ack := seq.FAR },
-              send := { self2.send with next := i5, max := i6 },
-              recv := { self2.recv with unacknowledged := 0#u8 }
-          }
-      else
-        arrive.Conn.offered coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
-          {
-            self2
-              with
-              ack_owed := false,
-              last_ack_sent := self2.recv.next,
-              timers := { self2.timers with ack := seq.FAR },
-              send := { self2.send with next := i5, max := i6 },
-              recv := { self2.recv with unacknowledged := 0#u8 }
-          } built.window
-    else ok { self2 with send := { self2.send with next := i5, max := i6 } }
-  let rto ←
-    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self3
-  let self4 ←
-    if built.plan.text > 0#u64
-    then
       do
-      let i8 ← seq.sub0 now self3.last_send
+      let (i8, timer_changed1) ←
+        if self2.timers.ack != seq.FAR
+        then ok (seq.FAR, true)
+        else ok (self2.timers.ack, idle)
       let c ←
-        if i8 > rto
+        if syn > 0#u64
         then
-          do
-          let i9 ← now - self3.last_send
-          congestion.idle_restart self3.congestion i9 rto
-        else ok self3.congestion
-      ok
-        {
-          self3
-            with
-            last_send := now,
-            timers := { self3.timers with persist := seq.FAR },
-            congestion := c
-        }
-    else ok self3
+          arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            {
+              self2
+                with
+                ack_owed := false,
+                last_ack_sent := self2.recv.next,
+                timers := { self2.timers with ack := i8 },
+                send := { self2.send with next := i5, max := i6 },
+                recv := { self2.recv with unacknowledged := 0#u8 }
+            }
+        else
+          arrive.Conn.offered coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            {
+              self2
+                with
+                ack_owed := false,
+                last_ack_sent := self2.recv.next,
+                timers := { self2.timers with ack := i8 },
+                send := { self2.send with next := i5, max := i6 },
+                recv := { self2.recv with unacknowledged := 0#u8 }
+            } built.window
+      ok (c, timer_changed1)
+    else
+      ok ({ self2 with send := { self2.send with next := i5, max := i6 } },
+        idle)
   let i8 ← built.plan.text + syn
   let i9 ← i8 + fin
-  let i10 ←
-    if (i9 > 0#u64) && (self4.timers.retransmit = seq.FAR)
-    then ok (core.num.U64.saturating_add now rto)
-    else ok self4.timers.retransmit
-  let self5 ←
+  let (i10, i11, persist_before, c, timer_changed1) ←
+    if (built.plan.text > 0#u64) || ((i9 > 0#u64) && (self3.timers.retransmit =
+      seq.FAR))
+    then
+      do
+      let rto ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self3
+      let (i12, i13, c1, timer_changed2) ←
+        if built.plan.text > 0#u64
+        then
+          do
+          let i14 ← seq.sub0 now self3.last_send
+          let c2 ←
+            if i14 > rto
+            then
+              do
+              let i15 ← now - self3.last_send
+              congestion.idle_restart self3.congestion i15 rto
+            else ok self3.congestion
+          let (i15, b1) ←
+            if self3.timers.persist != seq.FAR
+            then ok (seq.FAR, true)
+            else ok (self3.timers.persist, timer_changed)
+          ok (now, i15, c2, b1)
+        else
+          ok (self3.last_send, self3.timers.persist, self3.congestion,
+            timer_changed)
+      let (i14, b1) ←
+        if (i9 > 0#u64) && (self3.timers.retransmit = seq.FAR)
+        then
+          do
+          let i15 ← lift (core.num.U64.saturating_add now rto)
+          ok (i15, true)
+        else ok (self3.timers.retransmit, timer_changed2)
+      ok (i12, i14, i13, c1, b1)
+    else
+      ok (self3.last_send, self3.timers.retransmit, self3.timers.persist,
+        self3.congestion, timer_changed)
+  let self4 ←
     output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
-      { self4 with timers := { self4.timers with retransmit := i10 } } now
-  let self6 ←
+      {
+        self3
+          with
+          last_send := i10,
+          timers :=
+            { self3.timers with retransmit := i11, persist := persist_before },
+          congestion := c
+      } now
+  let timer_changed2 ←
+    if self4.timers.persist != persist_before
+    then ok true
+    else ok timer_changed1
+  let self5 ←
     if idle
     then
       alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self5
+        coreconvertAsMutBSliceU8Inst self4
+    else ok self4
+  let self6 ←
+    if timer_changed2
+    then
+      do
+      let t ← conn.Timers.settle self5.timers
+      ok { self5 with timers := t }
     else ok self5
-  let t ← conn.Timers.settle self6.timers
   let unsent ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      { self6 with timers := t }
+      self6
   let (n, b1) ←
     match self6.nagle with
     | conn.Nagle.On => ok (conn.Nagle.On, false)
     | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-  let b2 ← seq.reached t.persist self6.now
+  let b2 ← seq.reached self6.timers.persist self6.now
   let (f, b3) ←
     match self6.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, true)
@@ -227,7 +264,6 @@ def output.Conn.sent
           nagle := n,
           resend := r2,
           keep_alive_owed := ka,
-          timers := t,
           send := { self6.send with fin := f },
           reset := r3
       }
@@ -240,7 +276,6 @@ def output.Conn.sent
           nagle := n,
           resend := r2,
           keep_alive_owed := ka,
-          timers := t,
           send := { self6.send with fin := f },
           reset := r3
       }

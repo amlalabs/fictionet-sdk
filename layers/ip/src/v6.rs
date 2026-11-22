@@ -351,6 +351,7 @@ const fn multicast(address: u128) -> bool {
 /// headers walked, a fragment reassembled, the whole packet handed up with
 /// IP's facts about it (`interfaces/datagrams`' `Datagram`, its octets
 /// read in place), `ICMPv6` answered here.
+#[cold]
 #[inline(never)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,

@@ -296,8 +296,7 @@ def v4.fragment
   Clause0_Messages Clause0_MessageBytes)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  (link : fictionet_interface_packets.LinkCast) (h : v4.V4) (p : Slice Std.U8)
-  :
+  (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
@@ -305,86 +304,92 @@ def v4.fragment
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  let flags ← v4.be16 p 6#usize
-  let i ← lift (flags &&& 8192#u16)
-  let i1 ← lift (flags &&& 8191#u16)
-  let i2 ← lift (UScalar.cast .Usize i1)
-  let start ← i2 * 8#usize
-  let data ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) p { start := h.header, «end» := h.total }
-  let i3 := Slice.len data
-  let b ← core.num.Usize.is_multiple_of i3 8#usize
-  if (i != 0#u16) && (¬ b)
-  then ok (fictionet_core.layer.Arrival.Done, ip)
-  else
-    let i4 := Slice.len data
-    let «end» ← start + i4
-    if «end» > ip.reasm.data_max
+  let o ← v4.header_ok4 p
+  match o with
+  | none => ok (fictionet_core.layer.Arrival.Done, ip)
+  | some h =>
+    let flags ← v4.be16 p 6#usize
+    let i ← lift (flags &&& 8192#u16)
+    let i1 ← lift (flags &&& 8191#u16)
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let start ← i2 * 8#usize
+    let data ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) p { start := h.header, «end» := h.total }
+    let i3 := Slice.len data
+    let b ← core.num.Usize.is_multiple_of i3 8#usize
+    if (i != 0#u16) && (¬ b)
     then ok (fictionet_core.layer.Arrival.Done, ip)
     else
-      let i5 ← lift (core.convert.num.FromU128U32.from h.source)
-      let i6 ← lift (core.convert.num.FromU128U32.from h.destination)
-      let i7 ← v4.be16 p 4#usize
-      let i8 ← lift (core.convert.num.FromU32U16.from i7)
-      let («at», r) ←
-        v4.slot_for memoryMemoryInst ip.reasm
-          {
-            source := i5,
-            destination := i6,
-            id := i8,
-            version := reasm.Version.V4,
-            protocol := h.protocol
-          } now ip.host.config.reassembly_timeout_ms
-      if «at» = r.count
-      then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
+      let i4 := Slice.len data
+      let «end» ← start + i4
+      if «end» > ip.reasm.data_max
+      then ok (fictionet_core.layer.Arrival.Done, ip)
       else
-        let (b1, r1) ←
-          reasm.Reassembly.ends memoryMemoryInst r «at» «end» (i != 0#u16)
-        if b1
-        then
-          let i9 ← Slice.index_usize p 1#usize
-          let i10 ← lift (i9 &&& 3#u8)
-          let (b2, r2) ←
-            reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i10
-          if b2
-          then
-            let (_, r3) ←
-              reasm.Reassembly.place memoryMemoryInst r2 «at» start data
-                reasm.Overlaps.Allowed
-            let r4 ←
-              if start = 0#usize
-              then
-                do
-                let s ←
-                  core.slice.index.Slice.index
-                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-                    { «end» := h.header }
-                let r5 ←
-                  reasm.Reassembly.keep_headers memoryMemoryInst r3 «at» s
-                let (s1, as_mut_back) ←
-                  memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-                    r5.slots
-                let (slot, index_mut_back) ← Slice.index_mut_usize s1 «at»
-                let i11 := Slice.len data
-                let s2 :=
-                  index_mut_back { slot with zero := i11, cast := link }
-                let t := as_mut_back s2
-                ok { r5 with slots := t }
-              else ok r3
-            let b3 ← reasm.Reassembly.complete memoryMemoryInst r4 «at»
-            if b3
-            then
-              v4.reassembled memoryMemoryInst { ip with reasm := r4 } now
-                «at»
-            else
-              ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
-          else
-            let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
-            ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r3 })
+        let i5 ← lift (core.convert.num.FromU128U32.from h.source)
+        let i6 ← lift (core.convert.num.FromU128U32.from h.destination)
+        let i7 ← v4.be16 p 4#usize
+        let i8 ← lift (core.convert.num.FromU32U16.from i7)
+        let («at», r) ←
+          v4.slot_for memoryMemoryInst ip.reasm
+            {
+              source := i5,
+              destination := i6,
+              id := i8,
+              version := reasm.Version.V4,
+              protocol := h.protocol
+            } now ip.host.config.reassembly_timeout_ms
+        if «at» = r.count
+        then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
         else
-          let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
-          ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
+          let (b1, r1) ←
+            reasm.Reassembly.ends memoryMemoryInst r «at» «end» (i !=
+              0#u16)
+          if b1
+          then
+            let i9 ← Slice.index_usize p 1#usize
+            let i10 ← lift (i9 &&& 3#u8)
+            let (b2, r2) ←
+              reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i10
+            if b2
+            then
+              let (_, r3) ←
+                reasm.Reassembly.place memoryMemoryInst r2 «at» start data
+                  reasm.Overlaps.Allowed
+              let r4 ←
+                if start = 0#usize
+                then
+                  do
+                  let s ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+                      { «end» := h.header }
+                  let r5 ←
+                    reasm.Reassembly.keep_headers memoryMemoryInst r3 «at» s
+                  let (s1, as_mut_back) ←
+                    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+                      r5.slots
+                  let (slot, index_mut_back) ←
+                    Slice.index_mut_usize s1 «at»
+                  let i11 := Slice.len data
+                  let s2 :=
+                    index_mut_back { slot with zero := i11, cast := link }
+                  let t := as_mut_back s2
+                  ok { r5 with slots := t }
+                else ok r3
+              let b3 ← reasm.Reassembly.complete memoryMemoryInst r4 «at»
+              if b3
+              then
+                v4.reassembled memoryMemoryInst { ip with reasm := r4 } now
+                  «at»
+              else
+                ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
+            else
+              let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
+              ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r3 })
+          else
+            let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
+            ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
 
 /-- [fictionet_layer_ip::v4::icmp]:
     Source: 'layers/ip/src/v4.rs' -/

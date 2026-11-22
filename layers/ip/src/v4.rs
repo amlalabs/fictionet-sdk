@@ -255,7 +255,7 @@ pub fn arrive<'a, M: Memory>(
         return Arrival::Done;
     }
     if h.fragment {
-        return fragment(ip, now, link, &h, p);
+        return fragment(ip, now, link, p);
     }
     let arrived = Arrived {
         cast,
@@ -473,9 +473,13 @@ fn fragment<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
     link: LinkCast,
-    h: &V4,
     p: &[u8],
 ) -> Arrival<Above<'a>, Taken> {
+    // Read again here rather than handed over: taking `&h` would spill V4
+    // to the stack on the non-fragmented datagram hot path.
+    let Some(h) = header_ok4(p) else {
+        return Arrival::Done;
+    };
     let flags = be16(p, 6);
     let more = (flags & 0x2000) != 0;
     let start = ((flags & 0x1fff) as usize) * 8;

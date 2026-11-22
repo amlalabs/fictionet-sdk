@@ -439,6 +439,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "post-send state update stays in one body with lazy rto and dirty timer tracking"
+    )]
     #[inline]
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
@@ -448,6 +452,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
         let idle = self.idle_on();
+        let mut timer_changed = idle;
         if idle {
             self.idle_sent(plan, now);
         }
@@ -466,31 +471,46 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.last_ack_sent = self.recv.next;
             self.ack_owed = false;
             self.recv.unacknowledged = 0;
-            self.timers.ack = FAR;
+            if self.timers.ack != FAR {
+                self.timers.ack = FAR;
+                timer_changed = true;
+            }
             if syn > 0 {
                 self.offer_window();
             } else {
                 self.offered(built.window);
             }
         }
-        let rto = self.rto_ms();
-        if plan.text > 0 {
-            if sub0(now, self.last_send) > rto {
-                self.congestion =
-                    congestion::idle_restart(self.congestion, now - self.last_send, rto);
-            }
-            self.last_send = now;
-            self.timers.persist = FAR;
-        }
         let occupies = (plan.text + syn + fin) > 0;
-        if occupies & (self.timers.retransmit == FAR) {
-            self.timers.retransmit = now.saturating_add(rto);
+        if (plan.text > 0) | (occupies & (self.timers.retransmit == FAR)) {
+            let rto = self.rto_ms();
+            if plan.text > 0 {
+                if sub0(now, self.last_send) > rto {
+                    self.congestion =
+                        congestion::idle_restart(self.congestion, now - self.last_send, rto);
+                }
+                self.last_send = now;
+                if self.timers.persist != FAR {
+                    self.timers.persist = FAR;
+                    timer_changed = true;
+                }
+            }
+            if occupies & (self.timers.retransmit == FAR) {
+                self.timers.retransmit = now.saturating_add(rto);
+                timer_changed = true;
+            }
         }
+        let persist_before = self.timers.persist;
         self.arm_persist(now);
+        if self.timers.persist != persist_before {
+            timer_changed = true;
+        }
         if idle {
             self.arm_idle();
         }
-        self.timers.settle();
+        if timer_changed {
+            self.timers.settle();
+        }
         let unsent = self.unsent();
         let more_text = (unsent > 0)
             & ((unsent >= self.agreed.send_mss)
