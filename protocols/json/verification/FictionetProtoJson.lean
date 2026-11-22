@@ -95,5 +95,6 @@ public import FictionetProtoJson.Groups.parse_Index_push
 public import FictionetProtoJson.Groups.parse_enter
 public import FictionetProtoJson.Groups.parse_finish
 public import FictionetProtoJson.Groups.compare_number
+public import FictionetProtoJson.Groups.string_scalar
 public import FictionetProtoJson.Groups.parse_Cursor_Insts_CoreCloneClone_clone
 public import FictionetProtoJson.Groups.parse_Phase_Insts_CoreCloneClone_clone

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.uri_Class
+public import FictionetProtoJose.Groups.uri_is_hex
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,17 +20,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
-/-- [fictionet_proto_jose::uri::escapes]:
+/-- [fictionet_proto_jose::uri::h16]:
     Source: 'protocols/jose/src/uri.rs' -/
-def uri.escapes («class» : uri.Class) : Result Bool := do
-  match «class» with
-  | uri.Class.Scheme => ok false
-  | uri.Class.Userinfo => ok true
-  | uri.Class.RegName => ok true
-  | uri.Class.Path => ok true
-  | uri.Class.Query => ok true
-  | uri.Class.Digit => ok false
-  | uri.Class.Hex => ok false
-  | uri.Class.Future => ok false
+def uri.h16
+  (text : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
+  Result Bool
+  := do
+  if «end» <= start
+  then ok false
+  else
+    let i ← «end» - start
+    if i > 4#usize
+    then ok false
+    else uri.run text start «end» uri.Class.Hex
 
 end fictionet_proto_jose
