@@ -42,8 +42,6 @@ structure json.JsonObject (Self : Type _) where
   strings : Self → Std.Usize → Result Bool
   string_eq : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
     Bool
-  copy_string : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
-    ((core.result.Result Std.Usize Error) × (Slice Std.U8))
   has_string : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
     Bool
   copy_text : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
