@@ -81,17 +81,9 @@ def
     | fictionet_interface_datagrams.Upward.Error _ te =>
       let self1 ← Tcp.report memoryMemoryInst self te
       ok (fictionet_core.layer.Arrival.Done, self1)
-    | fictionet_interface_datagrams.Upward.None =>
-      ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Done _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Answer _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.PathMtu _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.RefusedSetting _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_streams::Notice<&'a [u8], fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]

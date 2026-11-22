@@ -206,17 +206,6 @@ impl<'a> Socket<'a> {
         self.row.close();
     }
 
-    /// Discards the ICMP errors at the front of the receive queue: this
-    /// smoltcp-shaped interface reads datagrams only.
-    fn skip_errors(&mut self) {
-        while let Some(m) = self.row.rx.front() {
-            if !matches!(m.entry, Entry::Error(_)) {
-                return;
-            }
-            self.row.rx.pop();
-        }
-    }
-
     /// The endpoint the socket is bound to.
     #[must_use]
     pub const fn endpoint(&self) -> IpListenEndpoint {
@@ -304,6 +293,17 @@ impl<'a> Socket<'a> {
         self.hop_limit = hop_limit;
     }
 
+    /// The entry of a datagram this socket queues: its port, IP's default
+    /// TOS, and the socket's hop limit.
+    const fn outbound(&self) -> Entry {
+        Entry::Outbound {
+            source_port: self.row.port,
+            tos: 0,
+            hop_limit: self.hop_limit,
+            dont_fragment: false,
+        }
+    }
+
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
@@ -342,7 +342,11 @@ impl<'a> Socket<'a> {
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
         let (local, remote) = self.addresses_for(&meta)?;
-        let Some(at) = self.row.tx.reserve(local, remote, meta.endpoint.port, size) else {
+        let Some(at) =
+            self.row
+                .tx
+                .reserve(local, remote, meta.endpoint.port, self.outbound(), size)
+        else {
             return Err(SendError::BufferFull);
         };
         Ok(&mut self.row.tx.payload.as_mut()[at..at + size])
@@ -376,7 +380,11 @@ impl<'a> Socket<'a> {
     ) -> Result<(), SendError> {
         let meta = meta.into();
         let (local, remote) = self.addresses_for(&meta)?;
-        if self.row.tx.push(local, remote, meta.endpoint.port, data) {
+        if self
+            .row
+            .tx
+            .push(local, remote, meta.endpoint.port, self.outbound(), data)
+        {
             Ok(())
         } else {
             Err(SendError::BufferFull)
@@ -390,7 +398,6 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
-        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
@@ -405,7 +412,6 @@ impl<'a> Socket<'a> {
     /// `Exhausted` when none waits; `Truncated` when it is longer than
     /// `data` (it is taken all the same, as smoltcp does).
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
-        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
@@ -429,7 +435,6 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
-        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };

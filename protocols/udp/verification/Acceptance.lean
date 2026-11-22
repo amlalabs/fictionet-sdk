@@ -78,7 +78,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hm
     revert hm'
     decide +kernel)
-  (pin := 10828524472149042373)
+  (pin := 17264756584204917611)
 
 #rfc_acceptance UdpRfc.read_rfc
   (witness := ⟨Std.Array.make 8#usize eightBytes rfl, [], trivial⟩)
@@ -150,7 +150,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hrej ctx0
     revert h'
     decide +kernel)
-  (pin := 14047928429711716782)
+  (pin := 4801434675559302224)
 
 #rfc_acceptance UdpDatagram.computed_rfc
   (witness := ⟨exNet, exAddrs, ⟨by decide +kernel, by decide +kernel⟩, sl exBlank,
@@ -200,7 +200,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     · obtain ⟨hno, -⟩ := hm'
       exact hno ⟨⟨1234, 53, 11, 0x4A37⟩, by decide +kernel,
         by unfold Udp.LengthOk; decide +kernel⟩)
-  (pin := 2587633947478527472)
+  (pin := 8757029742948426322)
 
 #rfc_acceptance UdpDatagram.write_rfc
   (witness := ⟨exNet, exSend, ⟨by decide +kernel, by decide +kernel⟩, 1234#u16, 53#u16,
@@ -220,7 +220,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     rw [hd] at h0
     revert h0
     decide +kernel)
-  (pin := 13744233496275639388)
+  (pin := 9955533665983926525)
 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`) and whole datagrams (`UdpDatagram`): the octets IP

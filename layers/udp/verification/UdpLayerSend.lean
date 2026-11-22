@@ -89,8 +89,8 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
     have h4 : LENGTH4_MAX.val = 65515 := length4_val
     simp only [h4, ite_true]
     constructor
-    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, by omega, by omega⟩
-    · rintro ⟨-, h1, h2⟩; exact ⟨by omega, by omega⟩
+    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, (fun _ => by omega), by omega, by omega⟩
+    · rintro ⟨-, -, h1, h2⟩; exact ⟨by omega, by omega⟩
   | V6 a =>
     simp only at hfam hmms
     obtain ⟨b, hb, hbv⟩ := fits_spec len LENGTH6_MAX size6 (by rw [length6_val]; omega)
@@ -99,8 +99,8 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
     have h6 : LENGTH6_MAX.val = 65535 := length6_val
     simp only [h6, Bool.false_eq_true, ite_false]
     constructor
-    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, by omega, by omega⟩
-    · rintro ⟨-, h1, h2⟩; exact ⟨by omega, by omega⟩
+    · rintro ⟨h1, h2⟩; exact ⟨⟨hsrc, hdst, by omega⟩, (fun h => by cases h), by omega, by omega⟩
+    · rintro ⟨-, -, h1, h2⟩; exact ⟨by omega, by omega⟩
 
 #print axioms fits_family_rfc
 

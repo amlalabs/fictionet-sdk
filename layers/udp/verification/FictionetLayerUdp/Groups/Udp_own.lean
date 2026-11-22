@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.group6
 @[expose] public section
@@ -22,23 +23,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::source_invalid]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::own]:
     Source: 'layers/udp/src/lib.rs' -/
-def source_invalid
-  (source : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
+def Udp.own
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  (a : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  match source with
-  | fictionet_core.addresses.Address.V4 a =>
-    let n ← lift (core.num.U32.from_be_bytes a)
-    let b ← group4 n
-    let i ← n >>> 24#i32
-    ok ((b || d.source_directed_broadcast) || (d.from_outside && (i =
-      127#u32)))
-  | fictionet_core.addresses.Address.V6 a =>
-    let n ← lift (core.num.U128.from_be_bytes a)
-    let b ← group6 n
-    ok (b || (d.from_outside && (n = 1#u128)))
+  match a with
+  | fictionet_core.addresses.Address.V4 o =>
+    let b ← group4 self.source4
+    let i ← lift (core.num.U32.from_be_bytes o)
+    ok (((self.source4 != 0#u32) && (¬ b)) && (i = self.source4))
+  | fictionet_core.addresses.Address.V6 o =>
+    let b ← group6 self.source6
+    let i ← lift (core.num.U128.from_be_bytes o)
+    ok (((self.source6 != 0#u128) && (¬ b)) && (i = self.source6))
 
 end fictionet_layer_udp

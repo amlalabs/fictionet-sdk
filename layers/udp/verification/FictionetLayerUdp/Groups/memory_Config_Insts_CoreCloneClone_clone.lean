@@ -26,4 +26,18 @@ def memory.Config.Insts.CoreCloneClone.clone
   (self : memory.Config) : Result memory.Config := do
   ok self
 
+/-- Trait implementation: [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Config}]
+    Source: 'layers/udp/src/memory.rs' -/
+@[reducible]
+def memory.Config.Insts.CoreCloneClone : core.clone.Clone memory.Config := {
+  clone := memory.Config.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::Copy for fictionet_layer_udp::memory::Config}]
+    Source: 'layers/udp/src/memory.rs' -/
+@[reducible]
+def memory.Config.Insts.CoreMarkerCopy : core.marker.Copy memory.Config := {
+  cloneInst := memory.Config.Insts.CoreCloneClone
+}
+
 end fictionet_layer_udp

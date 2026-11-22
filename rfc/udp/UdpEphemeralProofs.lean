@@ -120,7 +120,14 @@ theorem selects_none {f : Facts} {unique inUse : Nat → Prop} (h : Selects f un
 port by Algorithm 1, and does not end one in ERROR either. -/
 theorem simple_not_selected {f : Facts} {unique inUse : Nat → Prop} {r : Option Nat}
     (hl : f.largeLists = true) (ha : f.algorithm = .simple) : ¬ Selects f unique inUse r :=
-  fun h => h.1 hl ha
+  fun h => h.1 (Or.inl hl) ha
+
+/-- RFC 6056 5: a system whose unavailable list excludes all IANA Registered
+Ports selects no port by Algorithm 1 either. -/
+theorem registered_not_selected {f : Facts} {unique inUse : Nat → Prop} {r : Option Nat}
+    (hreg : ∀ p, Registered p → p ∈ f.unavailable) (ha : f.algorithm = .simple) :
+    ¬ Selects f unique inUse r :=
+  fun h => h.1 (Or.inr hreg) ha
 
 /-! ## The algorithms that try every port -/
 
@@ -258,7 +265,7 @@ theorem select_some {f : Facts} (check : Nat → Bool) (hp : f.Permitted)
 /-! ## Worked selections -/
 
 /-- Four ports, Algorithm 3. -/
-def exFacts : Facts := { range := ⟨1024, 1027, by decide, by decide⟩, algorithm := .hash }
+def exFacts : Facts := { range := ⟨1024, 1027, by decide, by decide, by decide⟩, algorithm := .hash }
 
 /-- With 1024 taken, the zero-valued Algorithm 3 selects 1025. -/
 example : select exFacts (fun p => p != 1024) = some (some 1025) := by decide
