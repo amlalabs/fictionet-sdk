@@ -27,7 +27,8 @@ namespace fictionet_layer_ip
 def reasm.UNKNOWN : Std.Usize := core.num.Usize.MAX
 
 /-- [fictionet_layer_ip::reasm::FREE]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'layers/ip/src/reasm.rs'
+    Visibility: public -/
 @[global_simps, irreducible]
 def reasm.FREE : reasm.Slot :=
   {

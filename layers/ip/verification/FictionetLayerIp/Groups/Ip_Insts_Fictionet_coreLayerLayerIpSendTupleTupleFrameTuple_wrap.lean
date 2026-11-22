@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_write_header
 public import FictionetLayerIp.Groups.v4_put16
 @[expose] public section
@@ -24,16 +25,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::wrap]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::wrap]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (_now : Std.U64)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (_now : Std.U64)
   (request : fictionet_interface_datagrams.IpSend Unit Unit)
   (out : Slice Std.U8) :
-  Result ((Ip B) × (Slice Std.U8))
+  Result ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) × (Slice
+    Std.U8))
   := do
   let (host, hops) ←
     match request.hop_limit with
@@ -47,9 +54,10 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
       let (i, _) := host.last4
       let (i1, o) ←
         if i != destination
-        then do
-             let o1 ← Host.next_hop4 host destination
-             ok (destination, o1)
+        then
+          do
+          let o1 ← Host.next_hop4 memoryMemoryInst host destination
+          ok (destination, o1)
         else ok host.last4
       let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
       let source ← lift (core.num.U32.from_be_bytes s)

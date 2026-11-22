@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
@@ -30,11 +31,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}::header]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::header]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
-  (self : Link) (request : fictionet_interface_packets.Frame Unit) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  (request : fictionet_interface_packets.Frame Unit) :
   Result (Option (fictionet_core.layer.Header
     fictionet_interface_frames.Device))
   := do
@@ -45,24 +53,38 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
   if b
   then ok (some { len := 0#usize, requested := (), least := 0#usize })
   else
-    let o ← Link.destination { self with medium := m } request.next_hop
+    let o ←
+      Link.destination memoryMemoryInst { self with medium := m }
+        request.next_hop
     match o with
     | none => ok none
     | some _ =>
       ok (some { len := HEADER, requested := (), least := MIN_FRAME })
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
-def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice :
-  fictionet_core.layer.Layer Link (fictionet_interface_packets.Frame Unit)
+def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice {M : Type _}
+  {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _} {Clause0_Own :
+  Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
+  {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Owed) : fictionet_core.layer.Layer (Link M Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Owed) (fictionet_interface_packets.Frame Unit)
   fictionet_interface_frames.Device := {
   header := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
+    memoryMemoryInst
   want := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.want
+    memoryMemoryInst
   prepare := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.prepare
+    memoryMemoryInst
   emit := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.emit
+    memoryMemoryInst
   wrap := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
+    memoryMemoryInst
   wake := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wake
+    memoryMemoryInst
 }
 
 end fictionet_layer_link

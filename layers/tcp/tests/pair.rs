@@ -2,10 +2,41 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_layer_tcp::{Arrived, Conn, Ends, State, Tcp};
+use fictionet_layer_tcp::{
+    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, State, Tcp, layout,
+};
 use fictionet_proto_tcp::segment::Network;
 
-type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
+/// A host's arenas in vectors, sized once when it is made.
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Rows = Vec<Conn<Vec<u8>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+/// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
+/// arenas made as `layout` says.
+fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
+    let config = Config {
+        connections,
+        receive_bytes,
+        send_bytes,
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| Conn::closed(vec![0; need.receive_bytes], vec![0; need.send_bytes]))
+        .collect();
+    let arenas = Arenas {
+        rows,
+        owed: vec![NO_RESET; need.owed],
+    };
+    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit the layout")
+}
 
 /// The ISN key of a host seeded with `seed`.
 fn key_of(seed: u32) -> [u8; 32] {
@@ -15,10 +46,7 @@ fn key_of(seed: u32) -> [u8; 32] {
 }
 
 fn host(rows: usize, seed: u32) -> Host {
-    let rows = (0..rows)
-        .map(|_| Conn::closed(vec![0; 4096], vec![0; 4096]))
-        .collect();
-    Tcp::new(rows, key_of(seed))
+    made(rows, 4096, 4096, seed)
 }
 
 const A: u32 = 0x0a00_0001;
@@ -300,10 +328,7 @@ fn isn_is_clock_plus_keyed_function() {
 /// other's shift: the passive end the peer's, the peer none.
 #[test]
 fn window_scale_in_effect_only_if_both_sent_it() {
-    let mut a: Host = Tcp::new(
-        vec![Conn::closed(vec![0; 1 << 20], vec![0; 4096])],
-        key_of(1000),
-    );
+    let mut a: Host = made(1, 1 << 20, 4096, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any)
@@ -596,4 +621,84 @@ fn zero_window_probes_back_off() {
             "each interval at least twice the last: {probes:?}"
         );
     }
+}
+
+/// The host takes its arenas once and refuses any smaller than the layout
+/// of its configuration: too few rows, too few places for resets, or a row
+/// whose buffers are short.
+#[test]
+fn arenas_smaller_than_the_layout_are_refused() {
+    let config = Config {
+        connections: 2,
+        receive_bytes: 1024,
+        send_bytes: 512,
+        resets: 3,
+    };
+    let need = layout(&config);
+    assert_eq!(need.rows, 2);
+    assert_eq!(need.owed, 3);
+    assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
+    let rows = |n: usize, rx: usize, tx: usize| -> Vec<Conn<Vec<u8>>> {
+        (0..n)
+            .map(|_| Conn::closed(vec![0; rx], vec![0; tx]))
+            .collect()
+    };
+    let make = |rows: Vec<Conn<Vec<u8>>>, owed: usize| {
+        Tcp::<Heap>::new(
+            &config,
+            Arenas {
+                rows,
+                owed: vec![NO_RESET; owed],
+            },
+            key_of(1),
+        )
+        .is_some()
+    };
+    assert!(make(rows(2, 1024, 512), 3));
+    assert!(!make(rows(1, 1024, 512), 3));
+    assert!(!make(rows(2, 1024, 512), 2));
+    assert!(!make(rows(2, 1023, 512), 3));
+    assert!(!make(rows(2, 1024, 511), 3));
+}
+
+/// The ring of resets owed holds as many as its arena has places, and one
+/// more is not sent: three segments for no connection owe three resets on a
+/// host whose owed arena has two places, and two go.
+#[test]
+fn resets_owed_fill_the_owed_arena() {
+    let config = Config {
+        connections: 1,
+        receive_bytes: 4096,
+        send_bytes: 4096,
+        resets: 2,
+    };
+    let arenas = Arenas {
+        rows: vec![Conn::closed(vec![0; 4096], vec![0; 4096])],
+        owed: vec![NO_RESET; 2],
+    };
+    let mut small: Host = Tcp::new(&config, arenas, key_of(7)).expect("fits");
+    let net = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut out = vec![0u8; 1600];
+    for port in 0..3u16 {
+        let ends = Ends {
+            network: Network::V4 {
+                source: B,
+                destination: A,
+            },
+            local_port: 2000 + port,
+            remote_port: 80,
+        };
+        let mut peer = host(1, 8 + u32::from(port));
+        peer.connect(0, ends, 0).unwrap();
+        let (len, _) = peer.pull(&mut out, 0).expect("a SYN");
+        assert!(matches!(small.take(&net, &out[..len], 0), Arrived::Closed));
+    }
+    let mut sent = 0;
+    while small.pull(&mut out, 0).is_some() {
+        sent += 1;
+    }
+    assert_eq!(sent, 2);
 }

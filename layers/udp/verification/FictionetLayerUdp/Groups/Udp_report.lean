@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerUdp.Groups.Entry
-public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue_push_parts
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.octet
 public import FictionetLayerUdp.Groups.quoted_source_loop
 public import FictionetLayerUdp.Groups.zero_checksum
@@ -33,19 +31,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::report]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::report]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.report
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (e : fictionet_interface_datagrams.TransportError (Slice Std.U8)
   fictionet_interface_datagrams.IcmpMessage) :
-  Result (Udp M P R)
+  Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   := do
   let (a, v4) ←
     match e.control.source with
@@ -69,20 +64,12 @@ def Udp.report
         let i5 ← Slice.index_usize e.quoted 1#usize
         let i6 ← lift (core.convert.num.FromU16U8.from i5)
         let port ← lift (i4 ||| i6)
-        let o1 ←
-          Udp.sender coreconvertAsRefMSliceMetaInst
-            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-            coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-            self port source
+        let o1 ← Udp.sender memoryMemoryInst self port source
         match o1 with
         | none => ok self
         | some «at» =>
           let b ← zero_checksum e.quoted
-          let b1 ←
-            Udp.own6 coreconvertAsRefMSliceMetaInst
-              coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-              coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-              self source
+          let b1 ← Udp.own6 memoryMemoryInst self source
           if ((¬ v4) && b) && (¬ b1)
           then ok self
           else
@@ -90,15 +77,19 @@ def Udp.report
             let i8 := Slice.len e.control.bytes
             let i9 := Slice.len e.original_header
             let (o2, row_mut_back) ←
-              fictionet_corelayerRowsRSocketInst.row_mut self.rows «at»
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
+                self.rows «at»
             match o2 with
             | none => let t := row_mut_back none
                       ok { self with rows := t }
             | some s =>
               let (_, q) ←
-                Queue.push_parts coreconvertAsRefMSliceMetaInst
-                  coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-                  coreconvertAsMutPSliceU8Inst s.rx
+                Queue.push_parts
+                  memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
+                  s.rx
                   {
                     «local» := e.control.destination,
                     remote := a,

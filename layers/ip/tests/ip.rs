@@ -8,7 +8,10 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast};
-use fictionet_layer_ip::{Above, Cidr4, Cidr6, Config, Ip, header_ok4, reassembly_bytes};
+use fictionet_layer_ip::{
+    Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
+    NO_MESSAGE, Slot, header_ok4, layout,
+};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -30,25 +33,55 @@ fn send(from: u32, to: u32) -> IpSend<(), ()> {
     }
 }
 
-fn ip() -> Ip<Vec<u8>> {
-    let mut c = Config::new(1500);
-    c.v4[0] = Cidr4 {
+/// The layer's arenas in vectors, sized once when it is made.
+struct Heap;
+
+impl Memory for Heap {
+    type Addresses4 = Vec<Cidr4>;
+    type Addresses6 = Vec<Cidr6>;
+    type Slots = Vec<Slot>;
+    type Reassembly = Vec<u8>;
+    type Messages = Vec<Message>;
+    type MessageBytes = Vec<u8>;
+}
+
+/// Arenas of vectors with what `layout` says `limits` need.
+fn heap(limits: &Limits) -> Arenas<Heap> {
+    let need = layout(limits);
+    Arenas {
+        addresses4: vec![NO_CIDR4; need.addresses4],
+        addresses6: vec![NO_CIDR6; need.addresses6],
+        slots: vec![FREE; need.slots],
+        reassembly: vec![0; need.reassembly_bytes],
+        messages: vec![NO_MESSAGE; need.messages],
+        message_bytes: vec![0; need.messages_bytes],
+    }
+}
+
+/// The layer for an MTU of 1500, reassembling 1504 data octets: this
+/// host at `ME`/24 and `ME6`/64.
+fn layer() -> Ip<Heap> {
+    let limits = Limits::new(1500, 1504);
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
-    };
-    c.v4_len = 1;
-    c.v6[0] = Cidr6 {
+    }));
+    assert!(l.host.add6(Cidr6 {
         address: ME6,
         prefix: 64,
-    };
-    c.v6_len = 1;
-    Ip::new(c, vec![0; reassembly_bytes(1504)])
+    }));
+    l
+}
+
+fn ip() -> Ip<Heap> {
+    layer()
 }
 
 /// A packet from the link as IP takes it: IPv4 in a frame to this host
 /// alone.
 fn arrive4<'a>(
-    l: &mut Ip<Vec<u8>>,
+    l: &mut Ip<Heap>,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
@@ -62,7 +95,7 @@ fn arrive4<'a>(
 
 /// IPv6 in a frame to this host alone.
 fn arrive6<'a>(
-    l: &mut Ip<Vec<u8>>,
+    l: &mut Ip<Heap>,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
@@ -301,4 +334,81 @@ fn ipv6_walks_its_extension_headers() {
     assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the Routing Type");
     let elsewhere = v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8]);
     assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
+}
+
+/// The layer takes its arenas once and refuses any smaller than the
+/// layout of its limits; the reassembly arena is `slot_bytes` of the data
+/// a slot holds, a whole number of eight-octet blocks, for each slot.
+#[test]
+fn arenas_smaller_than_the_layout_are_refused() {
+    let limits = Limits {
+        addresses4: 2,
+        addresses6: 1,
+        slots: 3,
+        data_max: 1001,
+        messages: 2,
+        message_bytes: 1280,
+    };
+    let need = layout(&limits);
+    assert_eq!(need.data_max, 1000);
+    assert_eq!(
+        need.reassembly_bytes,
+        3 * fictionet_layer_ip::slot_bytes(1000)
+    );
+    assert_eq!(need.messages_bytes, 2 * 1280);
+    let make = |a: Arenas<Heap>| Ip::new(Config::new(1500), &limits, a).is_some();
+    assert!(make(heap(&limits)));
+    let short = [
+        |a: &mut Arenas<Heap>| {
+            a.addresses4.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.addresses6.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.slots.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.reassembly.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.messages.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.message_bytes.pop();
+        },
+    ];
+    for (i, cut) in short.iter().enumerate() {
+        let mut a = heap(&limits);
+        cut(&mut a);
+        assert!(!make(a), "arena {i} short");
+    }
+}
+
+/// The ICMP messages owed are as many as their arena has places: with
+/// one, of three echo requests one reply goes, the others are lost.
+#[test]
+fn the_icmp_ring_is_its_arenas_size() {
+    let limits = Limits {
+        messages: 1,
+        ..Limits::new(1500, 1504)
+    };
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).unwrap();
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    for seq in 0..3u8 {
+        let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, seq, b'h', b'i'];
+        let sum = internet(&echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let _ = arrive4(&mut l, &v4(1, YOU, ME, &echo));
+    }
+    let mut sent = 0;
+    while let Some(h) = l.prepare(0) {
+        let mut out = vec![0; h.len];
+        l.emit(0, &mut out);
+        sent += 1;
+    }
+    assert_eq!(sent, 1);
 }

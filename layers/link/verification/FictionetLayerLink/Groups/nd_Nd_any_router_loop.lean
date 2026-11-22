@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_ROUTERS6
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.Neighbour
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,27 +21,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::any_router]: loop 0:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::any_router]: loop 0:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
 def nd.Nd.any_router_loop
-  (self : nd.Nd) («at» : Std.Usize) : Result Std.U128 := do
-  if «at» < nd.ROUTERS6
+  (routers : Slice nd.Router6) («at» : Std.Usize) : Result Std.U128 := do
+  let i := Slice.len routers
+  if «at» < i
   then
-    let r ← Array.index_usize self.routers «at»
+    let r ← Slice.index_usize routers «at»
     if r.address != 0#u128
     then ok r.address
     else let at1 ← «at» + 1#usize
-         nd.Nd.any_router_loop self at1
+         nd.Nd.any_router_loop routers at1
   else ok 0#u128
 partial_fixpoint
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::any_router]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::any_router]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-@[reducible]
-def nd.Nd.any_router (self : nd.Nd) : Result Std.U128 := do
-  nd.Nd.any_router_loop self 0#usize
+def nd.Nd.any_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.U128
+  := do
+  let routers ←
+    memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
+      self.routers
+  nd.Nd.any_router_loop routers 0#usize
 
 end fictionet_layer_link
