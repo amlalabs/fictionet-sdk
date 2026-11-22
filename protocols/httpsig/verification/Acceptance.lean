@@ -7,6 +7,7 @@ import HttpsigInterface.DisplayWriteRfc
 import HttpsigInterface.StringDecode
 import HttpsigInterface.QueryRfc
 import HttpsigInterface.DisplayDecodeRfc
+import HttpsigInterface.LowercaseRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -252,6 +253,22 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
     simp at run)
   (pin := 9070077373602211414)
 
+/-- The value `A`. -/
+def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.lowercase_write_rfc
+  (witness := ⟨upperA, oneOut, by simp [upperA], ⟨by simp [upperA], by simp [upperA], by simp [upperA],
+    by simp [upperA, oneOut], trivial⟩⟩)
+  (mutant signature.value.write_lowercase := fun value out => ok (.Ok 1#usize, value))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := claim upperA oneOut (by simp [upperA]) (by simp [upperA])
+      (by simp [upperA]) (by simp [upperA]) (by simp [upperA, oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    revert chars
+    decide +kernel)
+  (pin := 6770389418733255942)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -314,11 +331,11 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
   -- component-resolution hypotheses defined in this folder (SignatureRefinement.lean).
   SignatureBase.signatureBase => not covered
   SignatureBase.lines => not covered
-  -- Component value normalization (RFC 9421 §2.1, §2.2): proved only against models in this
-  -- folder (FieldNormalization.lean, SignatureLowercase.lean).
+  -- Field value normalization (RFC 9421 §2.1): proved only against models in this folder
+  -- (FieldNormalization.lean).
   SignatureBase.unfold => not covered
   SignatureBase.trimOWS => not covered
-  SignatureBase.lowercase => not covered
+  SignatureBase.lowercase => HttpsigInterface.lowercase_write_rfc
   -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
   SignatureBase.parseAcceptSignature => not covered
   SignatureBase.decodeRequest => not covered
