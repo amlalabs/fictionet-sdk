@@ -18,50 +18,141 @@ set_option autoImplicit false
 
 namespace IpLayerPads
 
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {M A4 A6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
 
-/-- The IP layer's `Takes` instance, over caller memory `B`. -/
+/-- The IP layer's `Takes` instance, over caller memory `M`. -/
 local notation "ipTakes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTupleOptionRefused iR iM
+  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+
+/-- `Host.hop6_for` never answers `Err (Sending.Now _)`. -/
+private theorem hop6_for_not_now (self : Host M A4 A6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : Host.hop6_for mem self rq d = ok (.Err (.Now hd))) : False := by
+  unfold Host.hop6_for at h
+  cases hsrc : rq.source with
+  | V4 _ => simp [hsrc] at h
+  | V6 s =>
+    simp [hsrc, lift] at h
+    split at h
+    · split at h
+      · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+      · simp at h
+    · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
+      | ret b =>
+        rw [hb] at h
+        cases b with
+        | false => simp at h
+        | true =>
+          cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+      | vis _ _ => rw [hb] at h; simp at h
+      | div => rw [hb] at h; simp at h
+
+private theorem now_branch_least (hdr : Usize) (most : U32)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (nh : fictionet_core.addresses.Address)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : (if rq.payload > most
+      then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
+      else do
+        let i1 ← fictionet_interface_datagrams.length hdr
+        let i2 ← i1 + rq.payload
+        ok (fictionet_core.layer.Sending.Now
+          ({ len := hdr, requested := { next_hop := nh, bytes := i2, tos := rq.tos },
+             least := 0#usize } : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))))
+      = ok (fictionet_core.layer.Sending.Now hd)) : hd.least.val = 0 := by
+  split at h
+  · simp at h
+  · cases hl : fictionet_interface_datagrams.length hdr with
+    | ret l =>
+      rw [hl] at h
+      simp only [bind_ok] at h
+      cases ha : l + rq.payload with
+      | ret tot =>
+        rw [ha] at h
+        simp only [bind_ok, Result.ok.injEq, fictionet_core.layer.Sending.Now.injEq] at h
+        rw [← h]; rfl
+      | vis _ _ => rw [ha] at h; simp at h
+      | div => rw [ha] at h; simp at h
+    | vis _ _ => rw [hl] at h; simp at h
+    | div => rw [hl] at h; simp at h
 
 /-- Every header IP answers has least length zero. -/
-theorem header_least (s : Ip B) (rq : fictionet_interface_datagrams.IpSend Unit Unit)
-    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame Unit))
-    (h : (ipTakes).LayerInst.header s rq = ok (some hd)) : hd.least.val = 0 := by
-  revert h
-  simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.header, Host.header_for]
-  split
-  · split
-    · rename_i d _
-      intro h
-      simp [lift] at h
-      cases hr : s.host.route4 (core.num.U32.from_be_bytes d) with
-      | ret hop =>
-        rw [hr] at h
+theorem header_least (s : Ip M A4 A6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by
+  rcases s with ⟨⟨cfg, a4, l4, a6, l6, last4, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
+  let hst : Host M A4 A6 Sl Re Ms Mb := ⟨cfg, a4, l4, a6, l6, last4, ident, lim, ic, (m4, m6)⟩
+  simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
+    Host.header_for] at h
+  cases hdst : rq.destination with
+  | V4 d =>
+    rw [hdst] at h
+    cases hsrc : rq.source with
+    | V6 _ => simp [hsrc] at h
+    | V4 src =>
+      simp only [hsrc, lift, bind_ok] at h
+      split at h
+      · simp at h
+      · change (do
+          let hop ← Host.route4 mem hst (core.num.U32.from_be_bytes d)
+          match hop with
+          | none => ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.NoRoute)
+          | some next_hop =>
+            if rq.payload > m4
+            then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
+            else do
+              let i2 ← fictionet_interface_datagrams.length v4.HEADER
+              let i3 ← i2 + rq.payload
+              ok (fictionet_core.layer.Sending.Now
+                { len := v4.HEADER, requested := { next_hop, bytes := i3, tos := rq.tos },
+                  least := 0#usize })) = ok (fictionet_core.layer.Sending.Now hd) at h
+        cases hr : Host.route4 mem hst (core.num.U32.from_be_bytes d) with
+        | ret hop =>
+          rw [hr] at h
+          simp only [bind_ok] at h
+          cases hop with
+          | none => simp at h
+          | some nh => exact now_branch_least v4.HEADER m4 rq nh hd h
+        | vis _ _ => rw [hr] at h; simp at h
+        | div => rw [hr] at h; simp at h
+  | V6 d =>
+    rw [hdst] at h
+    simp only [lift, bind_ok] at h
+    cases hr : Host.hop6_for mem hst
+        { rq with destination := .V6 d, options := () } (core.num.U128.from_be_bytes d) with
+    | ret res =>
+      rw [hr] at h
+      cases res with
+      | Err ans =>
+        simp only [bind_ok, Result.ok.injEq] at h
+        subst h
+        exact absurd hr (hop6_for_not_now mem hst
+          { rq with destination := .V6 d, options := () } (core.num.U128.from_be_bytes d) hd)
+      | Ok hop =>
+        simp only [bind_ok] at h
+        change (match hop with
+          | none => ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.NoRoute)
+          | some next_hop =>
+            if rq.payload > m6
+            then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
+            else do
+              let i1 ← fictionet_interface_datagrams.length v6.HEADER
+              let i2 ← i1 + rq.payload
+              ok (fictionet_core.layer.Sending.Now
+                { len := v6.HEADER, requested := { next_hop, bytes := i2, tos := rq.tos },
+                  least := 0#usize })) = ok (fictionet_core.layer.Sending.Now hd) at h
         cases hop with
         | none => simp at h
-        | some n => simp at h; rw [← h]; rfl
-      | vis e k => rw [hr] at h; simp [vis_not_ok] at h
-      | div => rw [hr] at h; simp at h
-    · simp
-  · split
-    · simp
-    · rename_i d _
-      intro h
-      simp [lift] at h
-      cases hr : s.host.hop6 rq.source (core.num.U128.from_be_bytes d) with
-      | ret hop =>
-        rw [hr] at h
-        cases hop with
-        | none => simp at h
-        | some n => simp at h; rw [← h]; rfl
-      | vis e k => rw [hr] at h; simp [vis_not_ok] at h
-      | div => rw [hr] at h; simp at h
+        | some nh => exact now_branch_least v6.HEADER m6 rq nh hd h
+    | vis _ _ => rw [hr] at h; simp at h
+    | div => rw [hr] at h; simp at h
 
 /-- IP pads nothing (`PadsNothing`), in every state. -/
 theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := by
   intro s rq hd _ h
-  rw [header_least iR iM s rq hd h]
+  rw [header_least mem s rq hd h]
   exact Nat.zero_le _
 
 #print axioms pads_nothing

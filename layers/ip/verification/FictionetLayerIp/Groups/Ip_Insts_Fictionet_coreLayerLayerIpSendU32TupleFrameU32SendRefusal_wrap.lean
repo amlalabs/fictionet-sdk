@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetProtoIp.Groups.ipv4_put32
+public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_write_header
-public import FictionetLayerIp.Groups.v4_put16
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,25 +60,41 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           ok (destination, o1)
         else ok host.last4
       let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
-      let source ← lift (core.num.U32.from_be_bytes s)
-      let out1 ←
-        v4.write_header out request.protocol hops host.identification source
-          destination
-      let out2 ← Slice.update out1 1#usize request.tos
+      let i3 ← lift (core.num.U32.from_be_bytes s)
+      let (_, out1) ←
+        fictionet_proto_ip.ipv4.write out
+          {
+            tos := request.tos,
+            identification := host.identification,
+            dont_fragment := request.dont_fragment,
+            ttl := hops,
+            protocol := request.protocol,
+            source := i3,
+            destination
+          }
       ok
         ({
            self
              with
              host := { host with last4 := (i1, o), identification := i2 }
-         }, out2)
+         }, out1)
     | fictionet_core.addresses.Address.V6 _ => ok ({ self with host }, out)
   | fictionet_core.addresses.Address.V6 s =>
     match request.destination with
     | fictionet_core.addresses.Address.V4 _ => ok ({ self with host }, out)
     | fictionet_core.addresses.Address.V6 d =>
-      let source ← lift (core.num.U128.from_be_bytes s)
-      let destination ← lift (core.num.U128.from_be_bytes d)
-      let out1 ← v6.write_header out request.protocol hops source destination
+      let i ← lift (core.num.U128.from_be_bytes s)
+      let i1 ← lift (core.num.U128.from_be_bytes d)
+      let (_, out1) ←
+        fictionet_proto_ip.ipv6.write out
+          {
+            traffic_class := request.tos,
+            flow_label := 0#u32,
+            next_header := request.protocol,
+            hop_limit := hops,
+            source := i,
+            destination := i1
+          }
       ok ({ self with host }, out1)
 
 end fictionet_layer_ip

@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
-public import FictionetLayerIp.Groups.v4_be16
+public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

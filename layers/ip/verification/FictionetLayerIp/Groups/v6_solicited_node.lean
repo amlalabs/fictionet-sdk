@@ -8,16 +8,17 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetProtoIp.Groups.ipv6_Tail
+public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_be128_loop
-public import FictionetLayerIp.Groups.v6_V6
-public import FictionetLayerIp.Groups.v6_be16
-public import FictionetLayerIp.Groups.v6_FRAGMENT
-public import FictionetLayerIp.Groups.v6_parameter
+public import FictionetLayerIp.Groups.v6_Problem
+public import FictionetLayerIp.Groups.v6_problem_of
+public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_icmp
+public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -106,35 +107,42 @@ def v6.arrive
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  let walked ← v6.walk p
-  let b ←
-    match walked with
-    | v6.Walked.Packet _ => ok false
-    | v6.Walked.Discard => ok true
-    | v6.Walked.Problem _ => ok false
-  if b
-  then ok (fictionet_core.layer.Arrival.Done, ip)
-  else
-    let i ← v6.be128 p 8#usize
-    let b1 ← v6.source_ok i
-    if b1
+  let decoded ← fictionet_proto_ip.ipv6.decode p
+  let o ← v6.ends decoded p
+  match o with
+  | none => ok (fictionet_core.layer.Arrival.Done, ip)
+  | some p1 =>
+    let (source, destination) := p1
+    let b ← v6.source_ok source
+    if b
     then
-      let i1 ← v6.be128 p 24#usize
-      let b2 ← v6.Host.for_us6 memoryMemoryInst ip.host i1
-      if b2
+      let b1 ← v6.Host.for_us6 memoryMemoryInst ip.host destination
+      if b1
       then
-        match walked with
-        | v6.Walked.Packet h =>
-          if h.protocol = v6.FRAGMENT
-          then v6.fragment memoryMemoryInst ip now link p
-          else
+        match decoded with
+        | core.result.Result.Ok h =>
+          match h.tail with
+          | fictionet_proto_ip.ipv6.Tail.Upper _ _ =>
             let (a, h1) ←
               v6.deliver memoryMemoryInst ip.host now h link false p
             ok (a, { ip with host := h1 })
-        | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
-        | v6.Walked.Problem problem =>
-          let h ← v6.parameter memoryMemoryInst ip.host now link p problem
-          ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
+          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+            let (a, h1) ←
+              v6.deliver memoryMemoryInst ip.host now h link false p
+            ok (a, { ip with host := h1 })
+          | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
+            let (a, h1) ←
+              v6.deliver memoryMemoryInst ip.host now h link false p
+            ok (a, { ip with host := h1 })
+          | fictionet_proto_ip.ipv6.Tail.Fragment «at» =>
+            v6.gather memoryMemoryInst ip now link p h «at»
+        | core.result.Result.Err refusal =>
+          let o1 ← v6.problem_of refusal
+          match o1 with
+          | none => ok (fictionet_core.layer.Arrival.Done, ip)
+          | some problem =>
+            let h ← v6.parameter memoryMemoryInst ip.host now link p problem
+            ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 
