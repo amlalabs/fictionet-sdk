@@ -567,7 +567,14 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     iss: u32,
     now: u64,
 ) -> Reply {
-    row.tick(now);
+    // The row's clock steps to `now`; its timers run only when one is due
+    // (`Conn::tick` does both).
+    if now > row.now {
+        row.now = now;
+    }
+    if reached(row.timers.wake, now) {
+        row.tick(now);
+    }
     match row.state {
         State::Listen => listen(row, decoded, seg, ends, iss, now),
         State::SynSent => {
