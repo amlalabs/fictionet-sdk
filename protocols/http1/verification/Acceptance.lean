@@ -114,6 +114,19 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => Witness.host_value_refuted claim)
   (pin := 10225481760371590340)
 
+#rfc_acceptance connect_port_rfc
+  (witness := ⟨Witness.port80, 0#usize, 2#usize, by decide, Witness.port80_bound,
+    Witness.port80_digits, trivial⟩)
+  (mutant http1.uri.connect_port := fun _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Witness.port80 0#usize 2#usize (by decide) Witness.port80_bound
+      Witness.port80_digits
+    simp only [ok.injEq] at hb
+    subst hb
+    have := hiff.mpr Witness.port80_valid
+    cases this)
+  (pin := 15130962290719504123)
+
 #rfc_acceptance media_type_rfc
   (witness := ⟨Witness.textPlain, trivial⟩)
   (mutant http1.send.media_type := fun _ => ok false)
@@ -279,7 +292,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hex
     subst hex
     exact absurd (hv.mpr (Or.inl Witness.ab_no_expect)) (by simp))
-  (pin := 15165789454029706817)
+  (pin := 1667540432130440911)
 
 #rfc_acceptance content_length_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, true,
@@ -390,7 +403,48 @@ The rules not covered yet, and what each needs:
   parameters, which stay in the field's octets.
 * `ServerAllowed`, `ServerConforms`, `ClientAllowed`, `ClientConforms`: what
   a server or client does over a connection, which `engines/http1` decides,
-  not this codec. -/
+  not this codec.
+
+The other rules of `Http1ProtoSpec`, listed after those above, are not
+covered either, for these reasons, group by group:
+
+* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`, `DIGIT`,
+  `RWS`, `BWS` and the like): no rule of their own; the grammars the
+  accepted theorems state are built from them.
+* Parts of start-lines and URIs (`scheme`, `host`, `port`, `regName`, the IP
+  address grammars, the paths, `query`, `Authority.Valid`, `AbsUri.Valid`,
+  `AbsUri.httpHostOk`, `Target.Valid`, `Target.fitsMethod`, `Version.Valid`,
+  `reasonPhrase`): decided only inside `RequestLine.Valid`,
+  `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
+  `status_line_rfc`, `host_value_rfc`). The readers of `uri.rs` for each
+  part are bridged to this package's scanners, with no theorem stating one
+  part against its rule alone.
+* Value grammars: `QuotedString`, `TokenOrQuoted`, `parameter(s)`,
+  `TransferParameter` and `TransferCodingParseB` are read only inside
+  `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
+  `connection_recv`), `ChunkExtItem` and `ChunkExts` only inside
+  `ChunkSizeLine` (`chunk_line_bytes_*`), with no theorem stating one alone.
+  The codec has no
+  reader of TE values (`TEValue`, `TEMemberParse(B)`, `Weight`, `QValue`,
+  `hasTeTrailers`) and no reader or writer of Date (`HttpDateRecv`,
+  `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
+* What a sender generates (`SenderList`, `SenderTransferEncoding`,
+  `KnownFieldsGrammar`, `ContentRangeValue`, `ContentRange.Valid`,
+  `NoForbiddenRepeats`, `ConnectionOptionsOk`, `SpareFields`, `ChunkedSend`,
+  `Request/ResponseSendWith`, `Request/ResponseSendRecommended`,
+  `upgradeList`, `acceptableCoding`): the checks in `send.rs`
+  (`known_field`, `content_range`, `repeats`, `connection_options`) have no
+  proof yet, as for `RequestSendOk`.
+* The head from raw octets and its size limits (`HeadSplitAny`, `LineEnd`,
+  `headPart`, `RecvFieldSectionL`, `FieldLinesWithin`, `FieldLineTooLong`,
+  `SectionWithin`, `ResponseWithin`, `ChunkedTrailerLines`,
+  `ChunkedTrailerPart`, `RecvRequestWords`, `RecvRequestHead`,
+  `respHeadDecodes`, `RecvFieldLineFraming`, `badRequestLineIn`,
+  `headComplete`): these need the `lines.rs` scanner, as for `HeadSplit`.
+* Server and client behaviour (error answers, where a request ends,
+  persistence after errors, `hasObsFold` and the other `Inevitably` errors,
+  what is delivered, status treatment, `Server*` and `Client*`): decided by
+  `engines/http1` over a connection, not by this codec. -/
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
@@ -403,6 +457,7 @@ The rules not covered yet, and what each needs:
   Http1Spec.StatusLine.Valid => status_line_rfc
   Http1Spec.StatusLine.Valid => status_line_encode
   Http1Spec.hostValue => host_value_rfc
+  Http1Spec.connectPortValid => connect_port_rfc
   Http1Spec.mediaType => media_type_rfc
   Http1Spec.ProtocolMatches => protocol_matches_rfc
   Http1Spec.FieldLine => field_encode
@@ -444,6 +499,7 @@ The rules not covered yet, and what each needs:
   Http1Spec.protocol => upgrade_recv
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
+  Http1Spec.hasOtherExpectation => expect_recv
   Http1Spec.Framing => framing_recv
   Http1Spec.Framing => response_framing_recv
   Http1Spec.persists => persists_recv
@@ -460,3 +516,146 @@ The rules not covered yet, and what each needs:
   Http1Spec.SendBody => not covered
   Http1Spec.RequestSendOk => not covered
   Http1Spec.ResponseSendOk => not covered
+  -- ABNF building blocks
+  Http1Spec.lit => not covered
+  Http1Spec.litCI => not covered
+  Http1Spec.oneOf => not covered
+  Http1Spec.alt => not covered
+  Http1Spec.alts => not covered
+  Http1Spec.cat => not covered
+  Http1Spec.cats => not covered
+  Http1Spec.rep => not covered
+  Http1Spec.repMin => not covered
+  Http1Spec.repRange => not covered
+  Http1Spec.star => not covered
+  Http1Spec.opt => not covered
+  Http1Spec.OptElem => not covered
+  Http1Spec.ALPHA => not covered
+  Http1Spec.DIGIT => not covered
+  Http1Spec.HEXDIG => not covered
+  Http1Spec.RWS => not covered
+  Http1Spec.BWS => not covered
+  -- parts of start-lines and URIs
+  Http1Spec.scheme => not covered
+  Http1Spec.userinfo => not covered
+  Http1Spec.host => not covered
+  Http1Spec.port => not covered
+  Http1Spec.regName => not covered
+  Http1Spec.ipLiteral => not covered
+  Http1Spec.ipv4address => not covered
+  Http1Spec.ipv6address => not covered
+  Http1Spec.ipvFuture => not covered
+  Http1Spec.h16 => not covered
+  Http1Spec.h16c => not covered
+  Http1Spec.h16pre => not covered
+  Http1Spec.ls32 => not covered
+  Http1Spec.dcolon => not covered
+  Http1Spec.decOctet => not covered
+  Http1Spec.pctEncoded => not covered
+  Http1Spec.pchar => not covered
+  Http1Spec.segment => not covered
+  Http1Spec.segmentNz => not covered
+  Http1Spec.pathAbempty => not covered
+  Http1Spec.pathAbsolute => not covered
+  Http1Spec.pathRootless => not covered
+  Http1Spec.absolutePath => not covered
+  Http1Spec.query => not covered
+  Http1Spec.Authority.Valid => not covered
+  Http1Spec.AbsUri.Valid => not covered
+  Http1Spec.AbsUri.httpHostOk => not covered
+  Http1Spec.Target.Valid => not covered
+  Http1Spec.Target.fitsMethod => not covered
+  Http1Spec.Version.Valid => not covered
+  Http1Spec.reasonPhrase => not covered
+  -- value grammars read inside a covered rule, or not read
+  Http1Spec.QuotedString => not covered
+  Http1Spec.quotedString => not covered
+  Http1Spec.TokenOrQuoted => not covered
+  Http1Spec.parameter => not covered
+  Http1Spec.parameters => not covered
+  Http1Spec.TransferParameter => not covered
+  Http1Spec.TransferCodingParseB => not covered
+  Http1Spec.ChunkExtItem => not covered
+  Http1Spec.ChunkExts => not covered
+  Http1Spec.TEValue => not covered
+  Http1Spec.TEMemberParse => not covered
+  Http1Spec.TEMemberParseB => not covered
+  Http1Spec.Weight => not covered
+  Http1Spec.QValue => not covered
+  Http1Spec.hasTeTrailers => not covered
+  Http1Spec.HttpDateRecv => not covered
+  Http1Spec.ImfFixdate => not covered
+  Http1Spec.HttpDate.Valid => not covered
+  Http1Spec.HttpDate.InGrammar => not covered
+  Http1Spec.RefreshResponseDate => not covered
+  -- what a sender generates
+  Http1Spec.SenderList => not covered
+  Http1Spec.SenderList1 => not covered
+  Http1Spec.SenderTransferEncoding => not covered
+  Http1Spec.KnownFieldsGrammar => not covered
+  Http1Spec.ContentRangeValue => not covered
+  Http1Spec.ContentRange.Valid => not covered
+  Http1Spec.NoForbiddenRepeats => not covered
+  Http1Spec.ConnectionOptionsOk => not covered
+  Http1Spec.SpareFields => not covered
+  Http1Spec.ChunkedSend => not covered
+  Http1Spec.RequestSendWith => not covered
+  Http1Spec.ResponseSendWith => not covered
+  Http1Spec.RequestSendRecommended => not covered
+  Http1Spec.ResponseSendRecommended => not covered
+  Http1Spec.upgradeList => not covered
+  Http1Spec.acceptableCoding => not covered
+  -- the head from raw octets, and its size limits
+  Http1Spec.HeadSplitAny => not covered
+  Http1Spec.LineEnd => not covered
+  Http1Spec.headPart => not covered
+  Http1Spec.RecvFieldSectionL => not covered
+  Http1Spec.FieldLinesWithin => not covered
+  Http1Spec.FieldLineTooLong => not covered
+  Http1Spec.SectionWithin => not covered
+  Http1Spec.ResponseWithin => not covered
+  Http1Spec.ChunkedTrailerLines => not covered
+  Http1Spec.ChunkedTrailerPart => not covered
+  Http1Spec.RecvRequestWords => not covered
+  Http1Spec.RecvRequestHead => not covered
+  Http1Spec.respHeadDecodes => not covered
+  Http1Spec.RecvFieldLineFraming => not covered
+  Http1Spec.badRequestLineIn => not covered
+  Http1Spec.headComplete => not covered
+  -- server and client behaviour
+  Http1Spec.AnswersError => not covered
+  Http1Spec.ErrorStatusOk => not covered
+  Http1Spec.RecommendedAnswer => not covered
+  Http1Spec.RequestEnd => not covered
+  Http1Spec.bodyPending => not covered
+  Http1Spec.canFinish => not covered
+  Http1Spec.closeRequired => not covered
+  Http1Spec.framingForbidsReuse => not covered
+  Http1Spec.contentFollows => not covered
+  Http1Spec.expectsContinue => not covered
+  Http1Spec.headPending => not covered
+  Http1Spec.headerTooLargeAt => not covered
+  Http1Spec.hasObsFold => not covered
+  Http1Spec.hasTrailerObsFold => not covered
+  Http1Spec.hasWsBeforeColon => not covered
+  Http1Spec.obsFoldErrorAt => not covered
+  Http1Spec.Inevitably => not covered
+  Http1Spec.MisdirectedAt => not covered
+  Http1Spec.ReconstructedTarget => not covered
+  Http1Spec.Delivers => not covered
+  Http1Spec.DeliversResponse => not covered
+  Http1Spec.FieldsDelivered => not covered
+  Http1Spec.FieldsEquiv => not covered
+  Http1Spec.FieldsSafe => not covered
+  Http1Spec.FieldDefs.merge => not covered
+  Http1Spec.NeedsClNormalization => not covered
+  Http1Spec.NormalizeContentLength => not covered
+  Http1Spec.StatusTreatment => not covered
+  Http1Spec.StatusTreatmentRecommended => not covered
+  Http1Spec.ServerAllowedUnder => not covered
+  Http1Spec.ServerHoldsOwnLengths => not covered
+  Http1Spec.ServerRecommended => not covered
+  Http1Spec.ClientAllowedUnder => not covered
+  Http1Spec.ClientAllowedUnder.headCompleteResp => not covered
+  Http1Spec.ClientHoldsOwnLengths => not covered
+  Http1Spec.ClientRecommended => not covered

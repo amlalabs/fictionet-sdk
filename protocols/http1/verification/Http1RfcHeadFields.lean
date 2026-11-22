@@ -549,11 +549,26 @@ theorem knownRef_expect (nm : Bytes) :
   generalize lowerBytes nm = l
   split_ifs <;> first | (subst_vars; decide +kernel) | simp_all
 
+/-- An expectation the scanner flags as not 100-continue is one. -/
+theorem each2_exp_false {es : List Bytes} {bs : List Bool} (h : Each2 Fields.Exp es bs) :
+    false ∈ bs → ∃ e ∈ es, ciEq e (str "100-continue") = false := by
+  induction h with
+  | nil =>
+    intro hb
+    cases hb
+  | @cons e b es bs hab _ ih =>
+    intro hb
+    rcases List.mem_cons.mp hb with rfl | hb'
+    · exact ⟨e, List.mem_cons_self .., hab.2.symm⟩
+    · obtain ⟨e', he', hc⟩ := ih hb'
+      exact ⟨e', List.mem_cons_of_mem _ he', hc⟩
+
 /-- RFC 9110 10.1.1, 5.3: over a field section the strict recipient accepts,
 `field::expect` at the section's first Expect line finds the field valid
 exactly when it is absent or its combined value is a list of expectations
-(`Expect = #expectation`), and finds 100-continue exactly when the spec's
-`hasExpect100` holds of the fields. -/
+(`Expect = #expectation`), finds 100-continue exactly when the spec's
+`hasExpect100` holds of the fields, and finds another member exactly when
+`hasOtherExpectation` holds (the member a server MAY answer with 417). -/
 theorem expect_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
     (ch : Choices) (hch : StrictLines ch) (afterStart : Bool) (fls : List Bytes)
     (hlen : count.val ≤ rows.val.length) (hsmall : count.val < 2 ^ 32)
@@ -571,7 +586,8 @@ theorem expect_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usi
         ∃ ex, http1.field.expect sec rows' fi false = ok ex ∧
           (ex.valid = true ↔ (combinedValue fs (str "Expect") = none ∨
             ∃ v es, combinedValue fs (str "Expect") = some v ∧ RecipientList expectation v es)) ∧
-          (ex.continue_100 = true ↔ hasExpect100 fs) := by
+          (ex.continue_100 = true ↔ hasExpect100 fs) ∧
+          (ex.other = true ↔ hasOtherExpectation fs) := by
   obtain ⟨out, rows', s, r, hsec, hsi, hra, hfs⟩ :=
     section_spec sec rows count ch hch afterStart fls hlen hsmall hn hrows
   obtain ⟨fi, hfi, hfiv⟩ := first_cast out http1.field.EXPECT
@@ -587,8 +603,60 @@ theorem expect_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usi
     | none => exact hfiv.trans (hz.mpr hc)
     | some v => rw [hfiv]; exact hj v hc
   obtain ⟨ex, hex, hc100⟩ := Http1Bridge.Field.expect_recipient sec rows' fi fs hjo
-  refine ⟨ex, hex, ?_, by rw [hc100]; exact hasExpect100B_iff fs⟩
-  rw [Http1Bridge.Field.expect_spec sec rows' fi _ hjo false, ok.injEq] at hex
+  have hspec := Http1Bridge.Field.expect_spec sec rows' fi _ hjo false
+  refine ⟨ex, hex, ?_, by rw [hc100]; exact hasExpect100B_iff fs, ?_⟩
+  swap
+  · rw [hspec, ok.injEq] at hex
+    subst hex
+    cases hc : combinedValue fs (str "Expect") with
+    | none =>
+      show false = true ↔ _
+      constructor
+      · intro h
+        cases h
+      · rintro ⟨v, es, h, -⟩
+        rw [hc] at h
+        cases h
+    | some v =>
+      simp only [Option.map_some, Http1Bridge.Field.listOf, Bool.false_eq_true, ite_false]
+      cases hr : recipientList scanExpectation v with
+      | none =>
+        show false = true ↔ _
+        constructor
+        · intro h
+          cases h
+        · rintro ⟨v', es, h, hRL, -⟩
+          rw [hc] at h
+          cases h
+          have hmem := Fields.list_mem hRL
+          rw [← Fields.exp_lang] at hRL
+          have := Fields.recipientListGo_complete Fields.scanExpectation_ok _ _ (Nat.lt_succ_self _)
+            es _ hRL (Fields.each2_exp es hmem)
+          rw [recipientList] at hr
+          rw [hr] at this
+          cases this
+      | some bs =>
+        show bs.contains false = true ↔ _
+        constructor
+        · intro h
+          rw [recipientList] at hr
+          obtain ⟨raws, hRL, hE⟩ := Fields.recipientListGo_sound Fields.scanExpectation_ok _ _ _ hr
+          rw [Fields.exp_lang] at hRL
+          exact ⟨v, raws, hc, hRL, each2_exp_false hE (by simpa using h)⟩
+        · rintro ⟨v', es, h, hRL, e, he, hce⟩
+          rw [hc] at h
+          cases h
+          have hmem := Fields.list_mem hRL
+          rw [← Fields.exp_lang] at hRL
+          have hr2 := Fields.recipientListGo_complete Fields.scanExpectation_ok _ _
+            (Nat.lt_succ_self _) es _ hRL (Fields.each2_exp es hmem)
+          rw [recipientList] at hr
+          rw [hr] at hr2
+          have hb := Option.some.inj hr2
+          subst hb
+          simp only [List.contains_eq_mem, List.mem_map, decide_eq_true_eq]
+          exact ⟨e, he, hce⟩
+  rw [hspec, ok.injEq] at hex
   subst hex
   cases hc : combinedValue fs (str "Expect") with
   | none => simp
