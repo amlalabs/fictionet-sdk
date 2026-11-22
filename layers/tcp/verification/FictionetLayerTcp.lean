@@ -175,6 +175,7 @@ public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.after
+public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_Arenas
@@ -185,6 +186,7 @@ public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Tcp_connection_loop
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.Tcp_owe
+public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -201,6 +203,7 @@ public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
+public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_write_reset
 public import FictionetLayerTcp.Groups.Tcp_earliest_loop
 public import FictionetLayerTcp.Groups.user_Conn_mss_for

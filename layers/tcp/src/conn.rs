@@ -326,6 +326,11 @@ pub struct Conn<B> {
     pub ack_delay_ms: u64,
     /// The ends; the local port alone in LISTEN.
     pub ends: Ends,
+    /// Precomputed constant pseudo-header + ports sum for RFC 1624
+    /// incremental checksums on established segments (both TX and RX).
+    pub tx_base_sum: u64,
+    /// Cached `segment::max_segment_len(&ends.network)`.
+    pub tx_max_len: usize,
     /// The agreed options.
     pub agreed: Agreed,
     /// The timers.
@@ -411,6 +416,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             opened: Opened::Active,
             isn: Isn::Seated,
             ends: NO_ENDS,
+            tx_base_sum: 0,
+            tx_max_len: 0,
             bound: Bound::Any,
             reset: Reset::None,
             send: Sending {

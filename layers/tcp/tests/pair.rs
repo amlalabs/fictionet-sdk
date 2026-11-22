@@ -702,3 +702,50 @@ fn resets_owed_fill_the_owed_arena() {
     }
     assert_eq!(sent, 2);
 }
+
+/// A corrupted established data segment or pure ACK taking the speculative
+/// fused RX path is dropped with zero observable state change, and a valid
+/// retransmission is received cleanly with exact bytes.
+#[test]
+fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
+    let (mut a, mut b) = open_pair();
+    let payload = b"speculative-rx-check-payload-0123456789abcdef";
+    assert_eq!(a.rows[0].send(payload).unwrap(), payload.len());
+    let mut out = vec![0u8; 1600];
+    let (len, net) = a.pull(&mut out, 10).expect("data segment");
+
+    let recv_next_before = b.rows[0].recv.next;
+    let recv_len_before = b.rows[0].recv.buffer.len;
+    let ts_before = b.rows[0].ts_recent;
+    let ack_owed_before = b.rows[0].ack_owed;
+
+    let mut bad = out[..len].to_vec();
+    bad[len - 1] ^= 0x80;
+    assert!(matches!(b.take(&net, &bad, 10), Arrived::Dropped));
+    assert_eq!(b.rows[0].recv.next, recv_next_before);
+    assert_eq!(b.rows[0].recv.buffer.len, recv_len_before);
+    assert_eq!(b.rows[0].ts_recent, ts_before);
+    assert_eq!(b.rows[0].ack_owed, ack_owed_before);
+
+    // Delivering the uncorrupted segment overwrites the speculative free tail
+    // and commits exact payload bytes.
+    assert!(matches!(b.take(&net, &out[..len], 10), Arrived::Row(0)));
+    assert_eq!(b.rows[0].recv.buffer.len, payload.len());
+    let mut got = vec![0u8; payload.len()];
+    b.rows[0].recv.buffer.read_at(0, &mut got);
+    b.rows[0].consume(payload.len());
+    assert_eq!(&got, payload);
+
+    // Pure ACK with corrupted checksum is also dropped cleanly.
+    let (ack_len, ack_net) = b.pull(&mut out, 10).expect("pure ACK");
+    let una_before = a.rows[0].send.una;
+    let mut bad_ack = out[..ack_len].to_vec();
+    bad_ack[17] ^= 1;
+    assert!(matches!(a.take(&ack_net, &bad_ack, 10), Arrived::Dropped));
+    assert_eq!(a.rows[0].send.una, una_before);
+    assert!(matches!(
+        a.take(&ack_net, &out[..ack_len], 10),
+        Arrived::Row(0)
+    ));
+    assert_eq!(a.rows[0].send.una, una_before + payload.len() as u64);
+}

@@ -42,6 +42,7 @@ pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
 
+use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
@@ -328,6 +329,12 @@ const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
 }
 
+/// Big-endian 32 bits at `at` in `bytes`.
+#[inline]
+const fn be32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
 impl<M: Memory> Tcp<M> {
     /// A host for `config` on the arenas `arenas`, the key of its ISNs
     /// `key`; `None` when an arena is smaller than `layout(config)` says.
@@ -521,7 +528,164 @@ impl<M: Memory> Tcp<M> {
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
     /// address the source), at `now`.
+    ///
+    /// Established, in-order ACK/data segments with standard 20-byte or
+    /// 32-byte Timestamps headers take the speculative fused path: header
+    /// fields are validated in registers using the connection's precomputed
+    /// `tx_base_sum`, payload octets are copied directly into the receive
+    /// ring's free tail while folding into the checksum (committed only if
+    /// the checksum verifies to zero), and pure ACKs verify in registers
+    /// without invoking `segment::decode`. Every other segment takes
+    /// `take_general` with identical RFC 9293/7323/5961 semantics.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
     pub fn take(&mut self, network: &Network, bytes: &[u8], now: u64) -> Arrived {
+        if bytes.len() >= 20 {
+            let w0 = be32(bytes, 0);
+            let source_port = (w0 >> 16) as u16;
+            let destination_port = (w0 & 0xffff) as u16;
+            let seq_wire = be32(bytes, 4);
+            let ack_wire = be32(bytes, 8);
+            let w3 = be32(bytes, 12);
+            let data_offset = (w3 >> 28) as usize;
+            let flags = ((w3 >> 16) & 0xff) as u8;
+            let window = (w3 & 0xffff) as u16;
+            let w4 = be32(bytes, 16);
+            let header_len = data_offset * 4;
+            if ((data_offset == 8) | (data_offset == 5))
+                & (header_len <= bytes.len())
+                & ((flags & (SYN | RST | FIN | URG | ACK)) == ACK)
+                && let Some(at) = self.find_for(network, source_port, destination_port)
+                && let Some(row) = self.rows.row_mut(at)
+                && (bytes.len() <= row.tx_max_len)
+                    & matches!(row.state, State::Established)
+                    & (seq_wire == wire(row.recv.next))
+                    & (row.recv.early.len == 0)
+                    & matches!(row.send.fin, Fin::None)
+                    & matches!(row.idle, Idle::Off)
+                    & !reached(row.timers.wake, now)
+            {
+                let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
+                    let o0 = be32(bytes, 20);
+                    let o1 = be32(bytes, 24);
+                    let o2 = be32(bytes, 28);
+                    let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
+                    if o0 == 0x0101_080a {
+                        (true, sum, Some((o1, o2)))
+                    } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
+                        (
+                            true,
+                            sum,
+                            Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
+                        )
+                    } else {
+                        (false, 0, None)
+                    }
+                } else {
+                    (true, 0, None)
+                };
+                if opt_ok & !row.paws_rejects_fields(flags, stamps) {
+                    let hdr_total = row.tx_base_sum
+                        + (bytes.len() as u64)
+                        + u64::from(seq_wire)
+                        + u64::from(ack_wire)
+                        + u64::from(w3)
+                        + u64::from(w4)
+                        + opt_sum;
+                    let text = bytes.len() - header_len;
+                    if text > 0 {
+                        let text64 = text as u64;
+                        if (ack_wire == wire(row.send.una))
+                            & (row.send.una <= row.send.max)
+                            & (text64 <= row.receive_window())
+                            & (text64 <= row.room())
+                        {
+                            let mut sum = Internet::of_total(hdr_total);
+                            row.recv
+                                .buffer
+                                .copy_into_free(&mut sum, &bytes[header_len..]);
+                            if sum.value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            row.heard(now);
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.update_window(row.recv.next, row.send.una, window);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            row.recv.buffer.len += text;
+                            row.recv.next += text64;
+                            row.changed = true;
+                            row.text_taken();
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    } else {
+                        let ack = lift_seq(row.send.una, ack_wire);
+                        if (row.send.una < ack) & (ack <= row.send.max) {
+                            if Internet::of_total(hdr_total).value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            row.heard(now);
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.advance_una(ack, stamps);
+                            row.update_window(row.recv.next, ack, window);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    }
+                }
+            }
+        }
+        self.take_general(network, bytes, now)
+    }
+
+    /// General RFC 9293 segment reception path for handshake, control,
+    /// out-of-order, non-standard option, and unmatched segments.
+    #[cold]
+    #[inline(never)]
+    fn take_general(&mut self, network: &Network, bytes: &[u8], now: u64) -> Arrived {
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };

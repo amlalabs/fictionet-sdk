@@ -984,7 +984,7 @@ theorem pseudo_sum_spec (net : segment.Network) (len : Usize) (hl : len.val < 65
   have hlu : (UScalar.cast UScalarTy.U64 len).val = len.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by have : (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 := rfl; omega)
   have hpr : (UScalar.cast UScalarTy.U64 segment.PROTOCOL).val = 6 := by simp [segment.PROTOCOL]
-  unfold segment.pseudo_sum
+  unfold segment.pseudo_sum segment.pseudo_const
   cases net with
   | V4 s d =>
     have hs : s.val < 4294967296 := by scalar_tac

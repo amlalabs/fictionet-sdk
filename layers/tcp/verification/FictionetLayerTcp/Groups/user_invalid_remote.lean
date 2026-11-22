@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetProtoTcp.Groups.segment_max_segment_len
+public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
@@ -86,11 +88,26 @@ def user.Conn.open_active
   let o ← user.Conn.open_active_refusal { self with owes := true } ends
   match o with
   | none =>
+    let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
+    let i1 ← lift (core.convert.num.FromU64U16.from ends.local_port)
+    let i2 ← i + i1
+    let i3 ← lift (core.convert.num.FromU64U16.from ends.remote_port)
+    let i4 ← i2 + i3
+    let i5 ← fictionet_proto_tcp.segment.max_segment_len ends.network
     let self1 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with owes := true, now, ends, opened := conn.Opened.Active }
-    let (i, i1) ←
+        {
+          self
+            with
+            owes := true,
+            now,
+            ends,
+            tx_base_sum := i4,
+            tx_max_len := i5,
+            opened := conn.Opened.Active
+        }
+    let (i6, i7) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst ends.network
     ok (core.result.Result.Ok (),
@@ -99,7 +116,7 @@ def user.Conn.open_active
           with
           state := conn.State.SynSent,
           changed := true,
-          agreed := { self1.agreed with send_mss := i1, receive_mss := i },
+          agreed := { self1.agreed with send_mss := i7, receive_mss := i6 },
           recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE }
       })
   | some e => ok (core.result.Result.Err e, { self with owes := true })

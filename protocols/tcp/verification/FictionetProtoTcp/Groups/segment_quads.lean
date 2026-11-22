@@ -41,27 +41,31 @@ def segment.quads (address : Std.U128) : Result Std.U64 := do
   let i12 ← lift (UScalar.cast .U64 i11)
   i10 + i12
 
-/-- [fictionet_proto_tcp::segment::pseudo_sum]:
-    Source: 'protocols/tcp/src/segment.rs' -/
-def segment.pseudo_sum
-  (network : segment.Network) (length : Std.Usize) : Result Std.U64 := do
+/-- [fictionet_proto_tcp::segment::pseudo_const]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.pseudo_const (network : segment.Network) : Result Std.U64 := do
   match network with
   | segment.Network.V4 source destination =>
     let i ← lift (UScalar.cast .U64 source)
     let i1 ← lift (UScalar.cast .U64 destination)
     let i2 ← i + i1
     let i3 ← lift (UScalar.cast .U64 segment.PROTOCOL)
-    let i4 ← i2 + i3
-    let i5 ← lift (UScalar.cast .U64 length)
-    i4 + i5
+    i2 + i3
   | segment.Network.V6 source destination =>
     let i ← segment.quads source
     let i1 ← segment.quads destination
     let i2 ← i + i1
     let i3 ← lift (UScalar.cast .U64 segment.PROTOCOL)
-    let i4 ← i2 + i3
-    let i5 ← lift (UScalar.cast .U64 length)
-    i4 + i5
+    i2 + i3
+
+/-- [fictionet_proto_tcp::segment::pseudo_sum]:
+    Source: 'protocols/tcp/src/segment.rs' -/
+def segment.pseudo_sum
+  (network : segment.Network) (length : Std.Usize) : Result Std.U64 := do
+  let i ← segment.pseudo_const network
+  let i1 ← lift (UScalar.cast .U64 length)
+  i + i1
 
 /-- [fictionet_proto_tcp::segment::checksum_ok]:
     Source: 'protocols/tcp/src/segment.rs' -/
