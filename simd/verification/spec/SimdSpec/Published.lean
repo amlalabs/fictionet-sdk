@@ -258,21 +258,29 @@ private theorem join_sums (low high full : Nat) (lowBound : low < 2 ^ 8)
   rw [Nat.mod_eq_of_lt lowBound, Nat.mod_eq_of_lt highBound, Nat.or_comm,
     ← Nat.shiftLeft_add_eq_or_of_lt lowBound, Nat.shiftLeft_eq, sum, Nat.add_comm]
 
-set_option maxHeartbeats 400000 in
+private theorem addv_toNat (bytes : Lanes 8) :
+    (addv bytes).toNat = byteSum (fun i => bytes.getD i 0) 8 % 2 ^ 8 := by
+  rw [addv, BitVec.toNat_ofNat]
+
 /-- USHR, USHL and the two ADDV reductions compute the abstract lane mask.
 The byte reductions preserve every bit because the sums are below 256. -/
 theorem armMask_mask (bytes : Lanes 16) : armMask bytes = Lanes.mask bytes := by
-  let low := byteSum (fun i => (half (weightedTopBits bytes) 0).getD i 0) 8
-  let high := byteSum (fun i => (half (weightedTopBits bytes) 8).getD i 0) 8
-  have lowEq : low = Lanes.maskPrefix bytes 8 := low_half_sum bytes 8 (by decide)
-  have highEq : Lanes.maskPrefix bytes 16 = Lanes.maskPrefix bytes 8 + high * 2 ^ 8 :=
+  have lowEq : byteSum (fun i => (half (weightedTopBits bytes) 0).getD i 0) 8 =
+      Lanes.maskPrefix bytes 8 := low_half_sum bytes 8 (by decide)
+  have highEq : Lanes.maskPrefix bytes 16 = Lanes.maskPrefix bytes 8 +
+      byteSum (fun i => (half (weightedTopBits bytes) 8).getD i 0) 8 * 2 ^ 8 :=
     high_half_sum bytes 8 (by decide)
+  have unfolded : armMask bytes =
+      (addv (half (weightedTopBits bytes) 0)).toNat |||
+        ((addv (half (weightedTopBits bytes) 8)).toNat <<< 8) := rfl
+  rw [unfolded, addv_toNat, addv_toNat, Lanes.mask]
+  generalize byteSum (fun i => (half (weightedTopBits bytes) 0).getD i 0) 8 = low at lowEq ⊢
+  generalize byteSum (fun i => (half (weightedTopBits bytes) 8).getD i 0) 8 = high at highEq ⊢
   have lowBound : low < 2 ^ 8 := by
     rw [lowEq]
     exact Lanes.maskPrefix_lt_pow bytes 8
-  have sum : Lanes.maskPrefix bytes 16 = low + high * 2 ^ 8 :=
-    highEq.trans (congrArg (· + high * 2 ^ 8) lowEq.symm)
-  simp only [armMask, addv, BitVec.toNat_ofNat, Lanes.mask]
+  have sum : Lanes.maskPrefix bytes 16 = low + high * 2 ^ 8 := by
+    rw [highEq, lowEq]
   exact join_sums low high _ lowBound sum (Lanes.maskPrefix_lt_pow bytes 16)
 
 end SimdSpec.Published

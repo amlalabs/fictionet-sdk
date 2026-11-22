@@ -70,22 +70,18 @@ def host.quoted_pair
       else
         let i3 ← host.big_endian header 12#usize 4#usize
         let i4 ← lift (UScalar.cast .U32 i3)
+        let source ← fictionet_core.addresses.Address.v4 i4
         let i5 ← host.big_endian header 16#usize 4#usize
         let i6 ← lift (UScalar.cast .U32 i5)
+        let destination ← fictionet_core.addresses.Address.v4 i6
         let i7 ← host.big_endian quoted 0#usize 2#usize
         let i8 ← lift (UScalar.cast .U16 i7)
         let i9 ← host.big_endian quoted 2#usize 2#usize
         let i10 ← lift (UScalar.cast .U16 i9)
         ok (some
           {
-            «local» :=
-              { address := (fictionet_core.addresses.Address.V4 i4), port := i8
-              },
-            remote :=
-              {
-                address := (fictionet_core.addresses.Address.V4 i6),
-                port := i10
-              }
+            «local» := { address := source, port := i8 },
+            remote := { address := destination, port := i10 }
           })
     else
       if version = 6#u8
@@ -95,23 +91,17 @@ def host.quoted_pair
         then ok none
         else
           let i3 ← host.big_endian header 8#usize 16#usize
+          let source ← fictionet_core.addresses.Address.v6 i3
           let i4 ← host.big_endian header 24#usize 16#usize
+          let destination ← fictionet_core.addresses.Address.v6 i4
           let i5 ← host.big_endian quoted 0#usize 2#usize
           let i6 ← lift (UScalar.cast .U16 i5)
           let i7 ← host.big_endian quoted 2#usize 2#usize
           let i8 ← lift (UScalar.cast .U16 i7)
           ok (some
             {
-              «local» :=
-                {
-                  address := (fictionet_core.addresses.Address.V6 i3),
-                  port := i6
-                },
-              remote :=
-                {
-                  address := (fictionet_core.addresses.Address.V6 i4),
-                  port := i8
-                }
+              «local» := { address := source, port := i6 },
+              remote := { address := destination, port := i8 }
             })
       else ok none
 

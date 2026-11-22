@@ -26,29 +26,26 @@ namespace fictionet_core
     Source: 'core/src/endpoints.rs' -/
 @[rust_loop_body]
 def endpoints.put_address_loop0.body
-  («at» : Std.Usize) (a : Std.U32) (out : Array Std.U8 40#usize)
+  («at» : Std.Usize) (a : Array Std.U8 4#usize) (out : Array Std.U8 40#usize)
   (i : Std.Usize) :
   Result (ControlFlow ((Array Std.U8 40#usize) × Std.Usize) (Array Std.U8
     40#usize))
   := do
   if i < 4#usize
   then
-    let i1 ← 3#usize - i
-    let i2 ← 8#usize * i1
-    let i3 ← a >>> i2
-    let i4 ← «at» + 1#usize
-    let i5 ← i4 + i
-    let i6 ← lift (UScalar.cast .U8 i3)
-    let a1 ← Array.update out i5 i6
-    let i7 ← i + 1#usize
-    ok (cont (a1, i7))
+    let i1 ← Array.index_usize a i
+    let i2 ← «at» + 1#usize
+    let i3 ← i2 + i
+    let a1 ← Array.update out i3 i1
+    let i4 ← i + 1#usize
+    ok (cont (a1, i4))
   else ok (done out)
 
 /-- [fictionet_core::endpoints::put_address]: loop 0:
     Source: 'core/src/endpoints.rs' -/
 @[rust_loop]
 def endpoints.put_address_loop0
-  (out : Array Std.U8 40#usize) («at» : Std.Usize) (a : Std.U32)
+  (out : Array Std.U8 40#usize) («at» : Std.Usize) (a : Array Std.U8 4#usize)
   (i : Std.Usize) :
   Result (Array Std.U8 40#usize)
   := do
@@ -60,30 +57,27 @@ def endpoints.put_address_loop0
     Source: 'core/src/endpoints.rs' -/
 @[rust_loop_body]
 def endpoints.put_address_loop1.body
-  («at» : Std.Usize) (a : Std.U128) (out : Array Std.U8 40#usize)
-  (i : Std.Usize) :
+  («at» : Std.Usize) (a : Array Std.U8 16#usize)
+  (out : Array Std.U8 40#usize) (i : Std.Usize) :
   Result (ControlFlow ((Array Std.U8 40#usize) × Std.Usize) (Array Std.U8
     40#usize))
   := do
   if i < 16#usize
   then
-    let i1 ← 15#usize - i
-    let i2 ← 8#usize * i1
-    let i3 ← a >>> i2
-    let i4 ← «at» + 1#usize
-    let i5 ← i4 + i
-    let i6 ← lift (UScalar.cast .U8 i3)
-    let a1 ← Array.update out i5 i6
-    let i7 ← i + 1#usize
-    ok (cont (a1, i7))
+    let i1 ← Array.index_usize a i
+    let i2 ← «at» + 1#usize
+    let i3 ← i2 + i
+    let a1 ← Array.update out i3 i1
+    let i4 ← i + 1#usize
+    ok (cont (a1, i4))
   else ok (done out)
 
 /-- [fictionet_core::endpoints::put_address]: loop 1:
     Source: 'core/src/endpoints.rs' -/
 @[rust_loop]
 def endpoints.put_address_loop1
-  (out : Array Std.U8 40#usize) («at» : Std.Usize) (a : Std.U128)
-  (i : Std.Usize) :
+  (out : Array Std.U8 40#usize) («at» : Std.Usize)
+  (a : Array Std.U8 16#usize) (i : Std.Usize) :
   Result (Array Std.U8 40#usize)
   := do
   loop

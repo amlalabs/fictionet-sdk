@@ -29,22 +29,23 @@ def groups.group_mac
   Result (Option (Array Std.U8 6#usize))
   := do
   match group with
-  | fictionet_core.addresses.Address.V4 a =>
-    let i ← a >>> 28#i32
-    if i != 14#u32
+  | fictionet_core.addresses.Address.V4 o =>
+    let i ← Array.index_usize o 0#usize
+    let i1 ← i >>> 4#i32
+    if i1 != 14#u8
     then ok none
     else
-      let o ← lift (core.num.U32.to_be_bytes a)
-      let i1 ← Array.index_usize o 1#usize
-      let i2 ← lift (i1 &&& 127#u8)
-      let i3 ← Array.index_usize o 2#usize
-      let i4 ← Array.index_usize o 3#usize
-      ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i2, i3, i4 ]))
+      let i2 ← Array.index_usize o 1#usize
+      let i3 ← lift (i2 &&& 127#u8)
+      let i4 ← Array.index_usize o 2#usize
+      let i5 ← Array.index_usize o 3#usize
+      ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i3, i4, i5 ]))
   | fictionet_core.addresses.Address.V6 a =>
-    let b ← is_multicast a
+    let a1 ← lift (core.num.U128.from_be_bytes a)
+    let b ← is_multicast a1
     if b
-    then let a1 ← multicast_mac a
-         ok (some a1)
+    then let a2 ← multicast_mac a1
+         ok (some a2)
     else ok none
 
 end fictionet_engine_link

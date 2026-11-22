@@ -330,15 +330,15 @@ def receive.Ip.redirect4
     if b
     then
       let i1 ← wire.be32 q 16#usize
+      let destination ← fictionet_core.addresses.Address.v4 i1
       let tos ←
         if code >= 2#u8
         then do
              let i2 ← wire.byte_at q 1#usize
              ok (some i2)
         else ok none
-      paths.Ip.redirect engineMemoryInst self sender
-        (fictionet_core.addresses.Address.V4 i1) tos
-        (fictionet_core.addresses.Address.V4 gateway)
+      let a ← fictionet_core.addresses.Address.v4 gateway
+      paths.Ip.redirect engineMemoryInst self sender destination tos a
     else ok self
 
 end fictionet_engine_ip

@@ -105,23 +105,28 @@ def send.Ip.direct
   | fictionet_core.addresses.Address.V4 s =>
     match destination with
     | fictionet_core.addresses.Address.V4 d =>
-      let b ← routes.must_send_direct4 s d
-      let b1 ← engine.multicast4 d
-      let b2 ← config.Config.connected4 self.config s d
-      ok (((b || (d = core.num.U32.MAX)) || b1) || b2)
+      let s1 ← lift (core.num.U32.from_be_bytes s)
+      let d1 ← lift (core.num.U32.from_be_bytes d)
+      let b ← routes.must_send_direct4 s1 d1
+      let b1 ← engine.multicast4 d1
+      let b2 ← config.Config.connected4 self.config s1 d1
+      ok (((b || (d1 = core.num.U32.MAX)) || b1) || b2)
     | fictionet_core.addresses.Address.V6 d =>
-      let b ← engine.multicast6 d
-      let b1 ← config.Config.on_link_to6 self.config d
+      let d1 ← lift (core.num.U128.from_be_bytes d)
+      let b ← engine.multicast6 d1
+      let b1 ← config.Config.on_link_to6 self.config d1
       ok (b || b1)
   | fictionet_core.addresses.Address.V6 _ =>
     match destination with
     | fictionet_core.addresses.Address.V4 d =>
-      let b ← engine.multicast4 d
-      let b1 ← config.Config.broadcast_to4 self.config d
-      ok (((d = core.num.U32.MAX) || b) || b1)
+      let d1 ← lift (core.num.U32.from_be_bytes d)
+      let b ← engine.multicast4 d1
+      let b1 ← config.Config.broadcast_to4 self.config d1
+      ok (((d1 = core.num.U32.MAX) || b) || b1)
     | fictionet_core.addresses.Address.V6 d =>
-      let b ← engine.multicast6 d
-      let b1 ← config.Config.on_link_to6 self.config d
+      let d1 ← lift (core.num.U128.from_be_bytes d)
+      let b ← engine.multicast6 d1
+      let b1 ← config.Config.on_link_to6 self.config d1
       ok (b || b1)
 
 end fictionet_engine_ip

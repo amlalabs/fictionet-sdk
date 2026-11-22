@@ -44,12 +44,20 @@ const fn same_lead6(a: u128, b: u128, length: u8) -> bool {
 pub const fn contains(prefix: Prefix, address: Address) -> bool {
     match prefix.address() {
         Address::V4(network) => match address {
-            Address::V4(value) => same_lead4(network, value, prefix.length()),
+            Address::V4(value) => same_lead4(
+                u32::from_be_bytes(network),
+                u32::from_be_bytes(value),
+                prefix.length(),
+            ),
             Address::V6(_) => false,
         },
         Address::V6(network) => match address {
             Address::V4(_) => false,
-            Address::V6(value) => same_lead6(network, value, prefix.length()),
+            Address::V6(value) => same_lead6(
+                u128::from_be_bytes(network),
+                u128::from_be_bytes(value),
+                prefix.length(),
+            ),
         },
     }
 }
@@ -60,23 +68,23 @@ pub const fn network(prefix: Prefix) -> Address {
     match prefix.address() {
         Address::V4(value) => {
             if prefix.length() == 0 {
-                return Address::V4(0);
+                return Address::v4(0);
             }
             if prefix.length() >= 32 {
                 return Address::V4(value);
             }
             let shift = 32 - prefix.length() as u32;
-            Address::V4((value >> shift) << shift)
+            Address::v4((u32::from_be_bytes(value) >> shift) << shift)
         }
         Address::V6(value) => {
             if prefix.length() == 0 {
-                return Address::V6(0);
+                return Address::v6(0);
             }
             if prefix.length() >= 128 {
                 return Address::V6(value);
             }
             let shift = 128 - prefix.length() as u32;
-            Address::V6((value >> shift) << shift)
+            Address::v6((u128::from_be_bytes(value) >> shift) << shift)
         }
     }
 }
@@ -104,9 +112,9 @@ pub fn decode<S: Source<u8>>(ipv6: bool, bytes: &mut S) -> Option<Address> {
         return None;
     }
     if ipv6 {
-        return Some(Address::V6(value));
+        return Some(Address::v6(value));
     }
-    Some(Address::V4(value as u32))
+    Some(Address::v4(value as u32))
 }
 
 /// The address ranges hosts treat specially (RFC 1122 3.2.1.3, RFC 3927,
@@ -167,8 +175,8 @@ const fn classify6(n: u128) -> Class {
 #[must_use]
 pub const fn classify(address: Address) -> Class {
     match address {
-        Address::V4(n) => classify4(n),
-        Address::V6(n) => classify6(n),
+        Address::V4(n) => classify4(u32::from_be_bytes(n)),
+        Address::V6(n) => classify6(u128::from_be_bytes(n)),
     }
 }
 
@@ -576,7 +584,7 @@ fn subnet_router6<P: Source<Prefix> + Copy>(subnets: P, a: u128) -> bool {
             Some(prefix) => match network(prefix) {
                 Address::V4(_) => {}
                 Address::V6(n) => {
-                    if n == a {
+                    if u128::from_be_bytes(n) == a {
                         return true;
                     }
                 }
@@ -845,7 +853,7 @@ fn subnets_valid6<L: Source<u128> + Copy, P: Source<Prefix> + Copy>(
             Some(prefix) => match network(prefix) {
                 Address::V4(_) => return false,
                 Address::V6(n) => {
-                    if !holds6(anycast, n) {
+                    if !holds6(anycast, u128::from_be_bytes(n)) {
                         return false;
                     }
                 }

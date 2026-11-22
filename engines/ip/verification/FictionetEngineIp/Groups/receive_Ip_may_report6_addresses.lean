@@ -5,7 +5,7 @@ public import FictionetEngineIp.Groups.config_ADDRESSES
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
-public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.wire_be128_past
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
