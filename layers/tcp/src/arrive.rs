@@ -7,7 +7,7 @@ use fictionet_proto_tcp::segment::Decoded;
 
 use crate::congestion::{self, Resend};
 use crate::conn::{
-    Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Fin, MSS_V4, MSS_V6, Opened, Stamps, State,
+    Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Fin, MSS_V4, MSS_V6, Opened, Scaling, Stamps, State,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -153,9 +153,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if let Some(shift) = decoded.options.window_scale {
             self.agreed.send_shift = if shift > 14 { 14 } else { shift };
             self.agreed.receive_shift = offered_shift;
+            self.agreed.scaling = Scaling::On;
         } else {
             self.agreed.send_shift = 0;
             self.agreed.receive_shift = 0;
+            self.agreed.scaling = Scaling::Off;
         }
         let stamps = decoded.options.timestamps;
         // RFC 9293 section 3.7.1: Eff.snd.MSS = min(SendMSS + 20, MMS_S)
@@ -170,7 +172,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.agreed.stamps = Stamps::Off;
             0
         };
-        self.agreed.send_mss = min64(peer, ours) - options;
+        self.agreed.send_mss = sub0(min64(peer, ours), options);
         self.congestion = congestion::Congestion::new(self.agreed.send_mss);
     }
 
@@ -238,6 +240,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
         }
+        if self.idle_on() {
+            self.arm_idle();
+        }
     }
 
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
@@ -260,6 +265,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// A reset taken (section 3.10.7.4, second check): back to LISTEN from
     /// a passive SYN-RECEIVED, else CLOSED.
+    /// Else "All segment queues should be flushed" and the TCB deleted: the
+    /// buffers are emptied.
     pub const fn reset(&mut self) {
         let back =
             matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive);
@@ -267,6 +274,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.listen_again();
         } else {
             self.close_row();
+            self.send.buffer.clear();
+            self.recv.buffer.clear();
+            self.recv.early.clear();
         }
         self.changed = true;
     }
@@ -399,7 +409,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let ack = lift_seq(self.send.una, seg.ack);
         if matches!(self.state, State::SynReceived) {
             if (self.send.una < ack) & (ack <= self.send.next) {
-                self.state = State::Established;
+                // A CLOSE queued in SYN-RECEIVED is processed now (RFC 9293
+                // section 3.10.4): FIN-WAIT-1.
+                self.state = if matches!(self.send.fin, Fin::None) {
+                    State::Established
+                } else {
+                    State::FinWait1
+                };
                 self.changed = true;
                 self.send.window = u64::from(seg.window) << self.agreed.send_shift;
                 self.send.max_window = self.send.window;
@@ -427,6 +443,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if (una <= ack) & (ack <= self.send.next) {
             self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
+        }
+        if self.idle_on() {
+            self.idle_acked();
         }
         self.after_ack()
     }
@@ -490,6 +509,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         } else {
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
+            if self.idle_on() {
+                self.outstanding_since = self.now;
+            }
         }
         self.changed = true;
     }

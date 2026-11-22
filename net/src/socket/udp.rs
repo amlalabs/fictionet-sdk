@@ -4,12 +4,14 @@
 //! The socket is one row of the UDP layer (`fictionet_layer_udp::Socket`):
 //! its two packet buffers are the row's queues. A datagram received is
 //! copied once, from the frame into the receive queue; a read copies it
-//! into the reader's slice. A datagram sent is copied into the send queue
-//! and written into the device's buffer at the next poll.
+//! into the reader's slice or reads it in place. A datagram sent is copied
+//! into the send queue, or written there in place, and written into the
+//! device's buffer at the next poll.
 //!
-//! What differs from smoltcp: a datagram's source address, when the socket
-//! is bound to none, is the interface's first address of the
-//! destination's family, chosen at the poll that sends it.
+//! What differs from smoltcp: a datagram's source address, when neither
+//! the datagram nor the socket names one, is the interface's first address
+//! of the destination's family, chosen at the poll that sends it; the hop
+//! limit is kept but datagrams go with the interface's.
 
 use fictionet_layer_boundary::Addresses;
 use fictionet_layer_udp::{Meta, Queue, Socket as Row};
@@ -116,25 +118,68 @@ pub struct Socket<'a> {
     /// The row.
     pub(crate) row: Queues<'a>,
     hop_limit: Option<u8>,
+    /// What the last `peek` read of the first datagram's entry.
+    peeked: UdpMetadata,
 }
 
-/// The remote end of an entry, as an endpoint.
-const fn endpoint_of(m: &Meta) -> (IpEndpoint, IpAddress) {
-    match m.addresses {
+impl core::fmt::Debug for Socket<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Socket")
+            .field("endpoint", &self.endpoint())
+            .finish_non_exhaustive()
+    }
+}
+
+/// An entry's addresses and port as the remote endpoint and the local
+/// address.
+const fn metadata_of(m: &Meta) -> UdpMetadata {
+    let (remote, local) = match m.addresses {
         Addresses::V4 {
             source,
             destination,
         } => (
-            IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::from_bits(source)), m.port),
+            IpAddress::Ipv4(Ipv4Address::from_bits(source)),
             IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
         ),
         Addresses::V6 {
             source,
             destination,
         } => (
-            IpEndpoint::new(IpAddress::Ipv6(Ipv6Address::from_bits(source)), m.port),
+            IpAddress::Ipv6(Ipv6Address::from_bits(source)),
             IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
         ),
+    };
+    UdpMetadata {
+        endpoint: IpEndpoint::new(remote, m.port),
+        local_address: Some(local),
+        meta: PacketMeta {},
+    }
+}
+
+/// The source of a datagram as a half-filled address pair: the
+/// datagram's own, else the socket's, else unspecified (the interface's,
+/// chosen at the poll), of the destination's family.
+const fn source_of(own: Option<IpAddress>, bound: Option<Addresses>, to: IpAddress) -> Addresses {
+    match (own, bound) {
+        (Some(IpAddress::Ipv4(a)), _) => Addresses::V4 {
+            source: a.to_bits(),
+            destination: 0,
+        },
+        (Some(IpAddress::Ipv6(a)), _) => Addresses::V6 {
+            source: a.to_bits(),
+            destination: 0,
+        },
+        (None, Some(bound)) => bound,
+        (None, None) => match to {
+            IpAddress::Ipv4(_) => Addresses::V4 {
+                source: 0,
+                destination: 0,
+            },
+            IpAddress::Ipv6(_) => Addresses::V6 {
+                source: 0,
+                destination: 0,
+            },
+        },
     }
 }
 
@@ -150,10 +195,12 @@ impl<'a> Socket<'a> {
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
             },
             hop_limit: None,
+            peeked: UdpMetadata::from(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0)),
         }
     }
 
-    /// Binds the socket to `endpoint`.
+    /// Binds the socket to `endpoint`: its port, and its address when it
+    /// names one.
     ///
     /// # Errors
     ///
@@ -192,8 +239,13 @@ impl<'a> Socket<'a> {
     /// The endpoint the socket is bound to.
     #[must_use]
     pub const fn endpoint(&self) -> IpListenEndpoint {
+        let addr = match self.row.address {
+            Some(Addresses::V4 { source, .. }) => Some(IpAddress::Ipv4(Ipv4Address::from_bits(source))),
+            Some(Addresses::V6 { source, .. }) => Some(IpAddress::Ipv6(Ipv6Address::from_bits(source))),
+            None => None,
+        };
         IpListenEndpoint {
-            addr: None,
+            addr,
             port: self.row.port,
         }
     }
@@ -204,16 +256,52 @@ impl<'a> Socket<'a> {
         self.row.port != 0
     }
 
-    /// Whether a datagram of one octet would fit the send buffer.
+    /// Whether the send buffer has room for another datagram's entry.
     #[must_use]
     pub fn can_send(&self) -> bool {
-        self.row.tx.place(1).is_some()
+        self.row.tx.len < self.row.tx.meta.len()
     }
 
     /// Whether a datagram waits to be read.
     #[must_use]
     pub const fn can_recv(&self) -> bool {
         self.row.rx.len > 0
+    }
+
+    /// How many datagrams the receive buffer holds.
+    #[must_use]
+    pub fn packet_recv_capacity(&self) -> usize {
+        self.row.rx.meta.len()
+    }
+
+    /// How many datagrams the send buffer holds.
+    #[must_use]
+    pub fn packet_send_capacity(&self) -> usize {
+        self.row.tx.meta.len()
+    }
+
+    /// How many octets of data the receive buffer holds.
+    #[must_use]
+    pub fn payload_recv_capacity(&self) -> usize {
+        self.row.rx.payload.len()
+    }
+
+    /// How many octets of data the send buffer holds.
+    #[must_use]
+    pub fn payload_send_capacity(&self) -> usize {
+        self.row.tx.payload.len()
+    }
+
+    /// The octets of data waiting to be sent.
+    #[must_use]
+    pub fn send_queue(&self) -> usize {
+        self.row.tx.octets()
+    }
+
+    /// The octets of data waiting to be read.
+    #[must_use]
+    pub fn recv_queue(&self) -> usize {
+        self.row.rx.octets()
     }
 
     /// The hop limit of datagrams sent, or the interface's.
@@ -224,57 +312,85 @@ impl<'a> Socket<'a> {
 
     /// Sets the hop limit; it is kept but datagrams go with the
     /// interface's.
+    ///
+    /// # Panics
+    ///
+    /// For a hop limit of zero (RFC 1122 section 3.2.1.7: a host MUST NOT
+    /// send a datagram with a Time-to-Live of zero).
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
+        if let Some(0) = hop_limit {
+            panic!("the time-to-live value of a packet must not be zero");
+        }
         self.hop_limit = hop_limit;
+    }
+
+    /// The addresses a datagram to `meta` goes with.
+    fn addresses_for(&self, meta: &UdpMetadata) -> Result<Addresses, SendError> {
+        if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
+            return Err(SendError::Unaddressable);
+        }
+        let source = source_of(meta.local_address, self.row.address, meta.endpoint.addr);
+        match (source, meta.endpoint.addr) {
+            (Addresses::V4 { source, .. }, IpAddress::Ipv4(d)) => Ok(Addresses::V4 {
+                source,
+                destination: d.to_bits(),
+            }),
+            (Addresses::V6 { source, .. }, IpAddress::Ipv6(d)) => Ok(Addresses::V6 {
+                source,
+                destination: d.to_bits(),
+            }),
+            _ => Err(SendError::Unaddressable),
+        }
+    }
+
+    /// Queues a datagram of `size` octets to `meta`'s endpoint and gives
+    /// its data to be written in place.
+    ///
+    /// # Errors
+    ///
+    /// `Unaddressable` for an unbound socket or an unspecified
+    /// destination, `BufferFull` when it does not fit.
+    pub fn send<T: Into<UdpMetadata>>(
+        &mut self,
+        size: usize,
+        meta: T,
+    ) -> Result<&mut [u8], SendError> {
+        let meta = meta.into();
+        let addresses = self.addresses_for(&meta)?;
+        let Some(at) = self.row.tx.reserve(addresses, meta.endpoint.port, size) else {
+            return Err(SendError::BufferFull);
+        };
+        Ok(&mut self.row.tx.payload.as_mut()[at..at + size])
+    }
+
+    /// Queues a datagram of at most `max_size` octets to `meta`'s endpoint:
+    /// `f` writes its data in place and answers its length.
+    ///
+    /// # Errors
+    ///
+    /// As `send`.
+    pub fn send_with<T, F>(&mut self, max_size: usize, meta: T, f: F) -> Result<usize, SendError>
+    where
+        T: Into<UdpMetadata>,
+        F: FnOnce(&mut [u8]) -> usize,
+    {
+        let size = f(self.send(max_size, meta)?);
+        self.row.tx.shorten_last(size);
+        Ok(size.min(max_size))
     }
 
     /// Queues `data` to `meta`'s endpoint.
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for an unbound socket or an unspecified
-    /// destination, `BufferFull` when it does not fit.
+    /// As `send`.
     pub fn send_slice<T: Into<UdpMetadata>>(
         &mut self,
         data: &[u8],
         meta: T,
     ) -> Result<(), SendError> {
         let meta = meta.into();
-        if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
-            return Err(SendError::Unaddressable);
-        }
-        let source = match (meta.local_address, self.row.address) {
-            (Some(IpAddress::Ipv4(a)), _) => Addresses::V4 {
-                source: a.to_bits(),
-                destination: 0,
-            },
-            (Some(IpAddress::Ipv6(a)), _) => Addresses::V6 {
-                source: a.to_bits(),
-                destination: 0,
-            },
-            (None, Some(bound)) => bound,
-            (None, None) => match meta.endpoint.addr {
-                IpAddress::Ipv4(_) => Addresses::V4 {
-                    source: 0,
-                    destination: 0,
-                },
-                IpAddress::Ipv6(_) => Addresses::V6 {
-                    source: 0,
-                    destination: 0,
-                },
-            },
-        };
-        let addresses = match (source, meta.endpoint.addr) {
-            (Addresses::V4 { source, .. }, IpAddress::Ipv4(d)) => Addresses::V4 {
-                source,
-                destination: d.to_bits(),
-            },
-            (Addresses::V6 { source, .. }, IpAddress::Ipv6(d)) => Addresses::V6 {
-                source,
-                destination: d.to_bits(),
-            },
-            _ => return Err(SendError::Unaddressable),
-        };
+        let addresses = self.addresses_for(&meta)?;
         if self.row.tx.push(addresses, meta.endpoint.port, data) {
             Ok(())
         } else {
@@ -282,27 +398,21 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// The first datagram waiting, read in place, and where it came from.
+    /// Takes the first datagram waiting: its data, read in place, and
+    /// where it came from.
     ///
     /// # Errors
     ///
     /// `Exhausted` when none waits.
-    pub fn peek(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
+    pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
-        let (endpoint, local) = endpoint_of(&m);
-        Ok((
-            self.row.rx.front_data(),
-            UdpMetadata {
-                endpoint,
-                local_address: Some(local),
-                meta: PacketMeta::default(),
-            },
-        ))
+        self.row.rx.pop();
+        Ok((self.row.rx.data(&m), metadata_of(&m)))
     }
 
-    /// Copies the first datagram waiting into `data` and takes it.
+    /// Takes the first datagram waiting and copies it into `data`.
     ///
     /// # Errors
     ///
@@ -312,8 +422,7 @@ impl<'a> Socket<'a> {
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
-        let (endpoint, local) = endpoint_of(&m);
-        let payload = self.row.rx.front_data();
+        let payload = self.row.rx.data(&m);
         let n = payload.len();
         let fits = n <= data.len();
         if fits {
@@ -323,13 +432,37 @@ impl<'a> Socket<'a> {
         if !fits {
             return Err(RecvError::Truncated);
         }
-        Ok((
-            n,
-            UdpMetadata {
-                endpoint,
-                local_address: Some(local),
-                meta: PacketMeta::default(),
-            },
-        ))
+        Ok((n, metadata_of(&m)))
+    }
+
+    /// The first datagram waiting, read in place and left in the buffer,
+    /// and where it came from.
+    ///
+    /// # Errors
+    ///
+    /// `Exhausted` when none waits.
+    pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
+        let Some(m) = self.row.rx.front() else {
+            return Err(RecvError::Exhausted);
+        };
+        self.peeked = metadata_of(&m);
+        Ok((self.row.rx.data(&m), &self.peeked))
+    }
+
+    /// Copies the first datagram waiting into `data` and leaves it in the
+    /// buffer.
+    ///
+    /// # Errors
+    ///
+    /// `Exhausted` when none waits; `Truncated`, copying nothing, when it
+    /// is longer than `data`.
+    pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<(usize, &UdpMetadata), RecvError> {
+        let (payload, meta) = self.peek()?;
+        let n = payload.len();
+        if data.len() < n {
+            return Err(RecvError::Truncated);
+        }
+        data[..n].copy_from_slice(payload);
+        Ok((n, meta))
     }
 }

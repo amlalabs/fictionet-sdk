@@ -1,24 +1,89 @@
 //! The user's calls on one row (RFC 9293 section 3.10.1 to 3.10.6): OPEN,
-//! SEND, RECEIVE, CLOSE and ABORT, with the data read and written in place
-//! in the row's buffers.
+//! SEND, RECEIVE, CLOSE, ABORT and STATUS, with the data read and written
+//! in place in the row's buffers, each answered with the RFC's own error
+//! where the RFC refuses it.
 
 use fictionet_proto_tcp::segment::{Decoded, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
-    Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, MSS_V4, MSS_V6, Opened, Stamps, State, Timers,
+    Bound, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, MSS_V4, MSS_V6, Opened, Reset, Stamps,
+    State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, min64};
 
-/// Why a call was refused (section 3.10).
+/// Why a call was refused and not serviced (section 3.10): the RFC's
+/// errors, each in its own words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallError {
-    /// "connection does not exist" or "connection illegal for this
-    /// process": the row is not in a state the call is for.
-    State,
-    /// "connection closing": a SEND after CLOSE.
+    /// "error: connection does not exist" (sections 3.10.2 to 3.10.6,
+    /// CLOSED STATE).
+    ConnectionDoesNotExist,
+    /// "error: connection closing" (sections 3.10.2 and 3.10.4): a SEND
+    /// or CLOSE after CLOSE.
+    ConnectionClosing,
+    /// "error: connection already exists" (section 3.10.1): an OPEN on a
+    /// connection in any state but CLOSED and LISTEN.
+    ConnectionAlreadyExists,
+    /// "error: remote socket unspecified" (section 3.10.1 and 3.10.2,
+    /// LISTEN STATE): a passive OPEN or a SEND on a row in LISTEN, or an
+    /// active OPEN without a remote socket.
+    RemoteSocketUnspecified,
+    /// An active OPEN to a broadcast or multicast address (section 3.9.1.1:
+    /// "A TCP implementation MUST reject as an error a local OPEN call for
+    /// an invalid remote IP address (e.g., a broadcast or multicast
+    /// address) (MUST-46)").
+    InvalidRemote,
+}
+
+/// What a RECEIVE finds (section 3.10.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Receive {
+    /// Octets are ready, or the call waits for them: in LISTEN, SYN-SENT
+    /// and SYN-RECEIVED it is "queued for processing after entering
+    /// ESTABLISHED state", and in the synchronized states before the
+    /// peer's FIN it waits for segments.
+    Ready,
+    /// "error: connection closing": the peer sent its FIN and every octet
+    /// before it was read (CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT).
     Closing,
+    /// "error: connection does not exist" (CLOSED STATE).
+    DoesNotExist,
+}
+
+/// Whether `network`'s remote (destination) address is one no connection
+/// may be opened to: an IPv4 multicast or limited broadcast address, or an
+/// IPv6 multicast address (MUST-46).
+#[must_use]
+pub const fn invalid_remote(network: &Network) -> bool {
+    match *network {
+        Network::V4 { destination, .. } => {
+            ((destination >> 28) == 0xe) | (destination == 0xffff_ffff)
+        }
+        Network::V6 { destination, .. } => (destination >> 120) == 0xff,
+    }
+}
+
+/// The first ephemeral port (RFC 6335 section 6: the Dynamic Ports,
+/// 49152-65535).
+pub const EPHEMERAL_FIRST: u16 = 49152;
+
+/// The ephemeral port of an active OPEN that names no local port, from the
+/// random value `draw` (RFC 6056 section 3.3.1, Algorithm 1: "next_ephemeral
+/// = min_ephemeral + (random() % num_ephemeral)").
+#[must_use]
+pub const fn ephemeral_port(draw: u32) -> u16 {
+    EPHEMERAL_FIRST + (draw % 16384) as u16
+}
+
+/// Whether `network`'s remote (destination) address is unspecified.
+#[must_use]
+pub const fn unspecified_remote(network: &Network) -> bool {
+    match *network {
+        Network::V4 { destination, .. } => destination == 0,
+        Network::V6 { destination, .. } => destination == 0,
+    }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
@@ -31,7 +96,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The sending side from ISS `iss` (wire value), lifted.
+    /// The sending side from ISS `iss` (wire value), lifted, and the
+    /// connection's timers stopped, the keep-alive counted from now.
     fn start_sending(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
         self.send.iss = start;
@@ -51,19 +117,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ack_owed = false;
         self.agreed.stamps = Stamps::Off;
         self.agreed.send_shift = 0;
+        self.agreed.scaling = crate::conn::Scaling::Off;
         self.agreed.receive_shift = shift_for(self.recv.buffer.capacity());
+        self.start_idle();
     }
 
     /// An active OPEN to `ends` with ISS `iss` at `now` (section 3.10.1):
-    /// SYN-SENT; the SYN goes at the next pull.
+    /// SYN-SENT; the SYN goes at the next pull. In LISTEN the connection
+    /// changes from passive to active.
     ///
     /// # Errors
     ///
-    /// `State` when the row is not CLOSED.
+    /// `ConnectionAlreadyExists` when the row is neither CLOSED nor LISTEN;
+    /// `RemoteSocketUnspecified` for a remote address or port of zero;
+    /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
     pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
         self.owes = true;
-        if !matches!(self.state, State::Closed) {
-            return Err(CallError::State);
+        if !matches!(self.state, State::Closed | State::Listen) {
+            return Err(CallError::ConnectionAlreadyExists);
+        }
+        if (ends.remote_port == 0) | unspecified_remote(&ends.network) {
+            return Err(CallError::RemoteSocketUnspecified);
+        }
+        if invalid_remote(&ends.network) {
+            return Err(CallError::InvalidRemote);
         }
         self.ends = ends;
         self.opened = Opened::Active;
@@ -79,17 +156,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         Ok(())
     }
 
-    /// A passive OPEN on the local port `port` (section 3.10.1): LISTEN.
+    /// A passive OPEN on the local port `port` for connections to `bound`
+    /// (section 3.10.1): LISTEN.
     ///
     /// # Errors
     ///
-    /// `State` when the row is not CLOSED.
-    pub const fn open_passive(&mut self, port: u16) -> Result<(), CallError> {
-        if !matches!(self.state, State::Closed) {
-            return Err(CallError::State);
+    /// `RemoteSocketUnspecified` in LISTEN (section 3.10.1, LISTEN STATE:
+    /// "If the remote socket was not specified, then return "error: remote
+    /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
+    pub const fn open_passive(&mut self, port: u16, bound: Bound) -> Result<(), CallError> {
+        match self.state {
+            State::Closed => {}
+            State::Listen => return Err(CallError::RemoteSocketUnspecified),
+            _ => return Err(CallError::ConnectionAlreadyExists),
         }
         self.ends.local_port = port;
         self.ends.remote_port = 0;
+        self.bound = bound;
         self.opened = Opened::Passive;
         self.listen_again();
         Ok(())
@@ -119,22 +202,41 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// SEND (section 3.10.2): as much of `data` as the send buffer has
-    /// room for. Answers the octets taken.
+    /// room for; in SYN-SENT and SYN-RECEIVED it is queued for after the
+    /// handshake. Answers the octets taken.
     ///
     /// # Errors
     ///
-    /// `Closing` after CLOSE; `State` in CLOSED, LISTEN and the states
-    /// after this end's FIN.
+    /// `ConnectionClosing` after CLOSE and in the states after this end's
+    /// FIN; `ConnectionDoesNotExist` in CLOSED; `RemoteSocketUnspecified`
+    /// in LISTEN.
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
         self.owes = true;
         if !matches!(self.send.fin, Fin::None) {
-            return Err(CallError::Closing);
+            return Err(CallError::ConnectionClosing);
         }
         match self.state {
             State::SynSent | State::SynReceived | State::Established | State::CloseWait => {
                 Ok(self.send.buffer.write(data))
             }
-            _ => Err(CallError::State),
+            State::Closed => Err(CallError::ConnectionDoesNotExist),
+            State::Listen => Err(CallError::RemoteSocketUnspecified),
+            _ => Err(CallError::ConnectionClosing),
+        }
+    }
+
+    /// What a RECEIVE finds now (section 3.10.3).
+    #[must_use]
+    pub const fn receive(&self) -> Receive {
+        if self.recv.buffer.len > 0 {
+            return Receive::Ready;
+        }
+        if self.recv.fin {
+            return Receive::Closing;
+        }
+        match self.state {
+            State::Closed => Receive::DoesNotExist,
+            _ => Receive::Ready,
         }
     }
 
@@ -164,49 +266,83 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// CLOSE (section 3.10.4). Answers `Ok` when the call was taken.
+    /// CLOSE (section 3.10.4). Answers `Ok` when the call was taken. The
+    /// FIN goes after every octet queued before it, and after the SYN. In
+    /// ESTABLISHED the connection enters FIN-WAIT-1 at once ("In any case,
+    /// enter FIN-WAIT-1 state"); in SYN-RECEIVED too when nothing was
+    /// queued ("If no SENDs have been issued and there is no pending data
+    /// to send, then form a FIN segment and send it, and enter FIN-WAIT-1
+    /// state"), else the CLOSE waits for ESTABLISHED; in CLOSE-WAIT the
+    /// state stays until the FIN goes (LAST-ACK).
     ///
     /// # Errors
     ///
-    /// `State` in CLOSED, and `Closing` after an earlier CLOSE.
+    /// `ConnectionDoesNotExist` in CLOSED, and `ConnectionClosing` after
+    /// an earlier CLOSE.
     pub const fn close(&mut self) -> Result<(), CallError> {
         self.owes = true;
+        if !matches!(self.send.fin, Fin::None) {
+            return Err(CallError::ConnectionClosing);
+        }
         match self.state {
-            State::Closed => Err(CallError::State),
+            State::Closed => Err(CallError::ConnectionDoesNotExist),
             State::Listen | State::SynSent => {
                 self.close_row();
                 Ok(())
             }
-            State::SynReceived | State::Established | State::CloseWait => {
-                if !matches!(self.send.fin, Fin::None) {
-                    return Err(CallError::Closing);
-                }
+            State::CloseWait => {
                 self.send.fin = Fin::Queued;
                 self.changed = true;
                 Ok(())
             }
-            _ => Err(CallError::Closing),
+            State::SynReceived => {
+                self.send.fin = Fin::Queued;
+                if self.send.buffer.len == 0 {
+                    self.state = State::FinWait1;
+                }
+                self.changed = true;
+                Ok(())
+            }
+            State::Established => {
+                self.send.fin = Fin::Queued;
+                self.state = State::FinWait1;
+                self.changed = true;
+                Ok(())
+            }
+            _ => Err(CallError::ConnectionClosing),
         }
     }
 
-    /// ABORT (section 3.10.5): the row CLOSED. Answers the sequence number
-    /// of the reset to send, `<SEQ=SND.NXT><CTL=RST>`, in the states that
-    /// send one.
-    pub const fn abort(&mut self) -> Option<u32> {
+    /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed. In
+    /// SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT the
+    /// reset `<SEQ=SND.NXT><CTL=RST>` is owed, held by the row until the
+    /// host sends it.
+    ///
+    /// # Errors
+    ///
+    /// `ConnectionDoesNotExist` in CLOSED.
+    pub const fn abort(&mut self) -> Result<(), CallError> {
         self.owes = true;
-        let sends = matches!(
-            self.state,
+        let sends = match self.state {
+            State::Closed => return Err(CallError::ConnectionDoesNotExist),
             State::SynReceived
-                | State::Established
-                | State::FinWait1
-                | State::FinWait2
-                | State::CloseWait
-        );
-        let seq = crate::seq::wire(self.send.next);
+            | State::Established
+            | State::FinWait1
+            | State::FinWait2
+            | State::CloseWait => true,
+            _ => false,
+        };
+        if sends {
+            self.reset = Reset::Owed {
+                ends: self.ends,
+                seq: crate::seq::wire(self.send.next),
+            };
+        }
         self.close_row();
         self.send.buffer.clear();
         self.recv.buffer.clear();
-        if sends { Some(seq) } else { None }
+        self.recv.early.clear();
+        Ok(())
     }
 }
 
@@ -219,10 +355,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The octets in the send buffer: sent and not acknowledged, and not
-    /// yet sent.
+    /// yet sent (STATUS, section 3.10.6: "send buffer").
     #[must_use]
     pub const fn send_queue(&self) -> usize {
         self.send.buffer.len
+    }
+
+    /// The octets ready to read (STATUS, section 3.10.6: "number of
+    /// octets awaiting acceptance").
+    #[must_use]
+    pub const fn receive_queue(&self) -> usize {
+        self.recv.buffer.len
     }
 }
 
