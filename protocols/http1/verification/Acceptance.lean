@@ -3,6 +3,7 @@ import Http1RfcRefute
 import Http1RfcEncodeWitness
 import Http1RfcFieldWitness
 import Http1RfcHeadWitness
+import Http1RfcFoldWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -169,6 +170,30 @@ open Http1Spec Http1Rfc
     have := hiff.mpr ⟨_, Witness.sectionAB⟩
     simp at this)
   (pin := 7144523779145819024)
+
+#rfc_acceptance field_section_fold_recv
+  (witness := ⟨Witness.foldSec, Witness.foldRows, 2#usize, strictChoices, Witness.strict_lines,
+    true, Witness.foldLines, Witness.foldRows_length, by decide, rfl, Witness.foldRows_rows,
+    Witness.foldRows_apart, Witness.foldSec_big, trivial⟩)
+  (mutant http1.head.unfold := fun bytes rows count => ok (count, bytes, rows))
+  (refutes := fun claim => by
+    obtain ⟨kept, sec', rows', out, rows'', hu, hsec, hiff, -⟩ := claim Witness.foldSec
+      Witness.foldRows 2#usize strictChoices Witness.strict_lines true Witness.foldLines
+      Witness.foldRows_length (by decide) rfl Witness.foldRows_rows Witness.foldRows_apart
+      Witness.foldSec_big
+    simp only [ok.injEq, Prod.mk.injEq] at hu
+    obtain ⟨rfl, rfl, rfl⟩ := hu
+    obtain ⟨out2, rows2, hsec2, hiff2, -⟩ := field_section_recv Witness.foldSec Witness.foldRows
+      2#usize strictChoices Witness.strict_lines true Witness.foldLines Witness.foldRows_length
+      (by decide) rfl (fun k hk => by
+        obtain ⟨r, h1, h2, h3, -, -, h6, h7⟩ := Witness.foldRows_rows k hk
+        exact ⟨r, h1, h2, h3.le, h6, h7⟩)
+    rw [hsec] at hsec2
+    simp only [ok.injEq, Prod.mk.injEq] at hsec2
+    obtain ⟨rfl, -⟩ := hsec2
+    obtain ⟨fs, hfs⟩ := hiff2.mp (hiff.mpr ⟨_, Witness.foldSection⟩)
+    exact Witness.foldLines_strict fs hfs)
+  (pin := 8816667413215755072)
 
 /-! ## The fields framing and routing depend on (RFC 9112 6.1, 3.2; RFC 9110 5.3, 7.2, 7.6.1, 7.8) -/
 
@@ -398,6 +423,8 @@ The rules not covered yet, and what each needs:
   Http1Spec.fieldContent => field_line_recv
   Http1Spec.OWS => field_line_recv
   Http1Spec.RecvFieldSection => field_section_recv
+  Http1Spec.RecvFieldSection => field_section_fold_recv
+  Http1Spec.Unfold => field_section_fold_recv
   Http1Spec.DropLeadingWs => field_section_recv
   Http1Spec.HeadSplit => not covered
   Http1Spec.headDecodes => not covered

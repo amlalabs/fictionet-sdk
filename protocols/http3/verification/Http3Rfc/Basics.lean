@@ -13,6 +13,9 @@ The constants and predicates of `http3.rs` against `Http3ProtoSpec`:
   variable-length integer holds.
 * `allowed_kind_rfc`: the frame types the frame header reader refuses are
   exactly the HTTP/2 types of section 7.2.8 (`isReservedH2FrameType`).
+* `known_kind_rfc`: the frame types `known_kind` names are the types of
+  section 7.2 (`isDefinedFrameType`), the HTTP/2 types of section 7.2.8 and
+  RFC 9218's two `PRIORITY_UPDATE` types.
 * `error_codes_rfc`: each `error_code` constant is the wire value of its
   error in section 8.1 (`H3Error.code`). -/
 
@@ -80,6 +83,42 @@ theorem allowed_kind_rfc (k : U64) :
        have e8 : k.val ≠ 8 := fun e => h8 (UScalar.eq_of_val_eq (by rw [e]; rfl))
        have e9 : k.val ≠ 9 := fun e => h9 (UScalar.eq_of_val_eq (by rw [e]; rfl))
        simp [Http3Spec.isReservedH2FrameType, e2, e6, e8, e9])
+
+/-- Sections 7.2 and 7.2.8: the frame types `known_kind` names are the types
+section 7.2 defines (`isDefinedFrameType`), the HTTP/2 types of section
+7.2.8 (`isReservedH2FrameType`), and RFC 9218's two `PRIORITY_UPDATE`
+types, 0xf0700 and 0xf0701; every other type is unknown. -/
+theorem known_kind_rfc (v : U64) :
+    http3.known_kind v = ok (Http3Spec.isDefinedFrameType v.val ||
+      Http3Spec.isReservedH2FrameType v.val || v.val == 984832 || v.val == 984833) := by
+  unfold http3.known_kind
+  have h0 : 0#u64 ≤ v := by scalar_tac
+  simp only [h0, ↓reduceIte]
+  by_cases h9 : v ≤ 9#u64
+  · simp only [h9, ↓reduceIte]
+    have hv : v.val ≤ 9 := by scalar_tac
+    have hc : v.val = 0 ∨ v.val = 1 ∨ v.val = 2 ∨ v.val = 3 ∨ v.val = 4 ∨ v.val = 5 ∨
+        v.val = 6 ∨ v.val = 7 ∨ v.val = 8 ∨ v.val = 9 := by omega
+    rcases hc with h | h | h | h | h | h | h | h | h | h <;>
+      simp [h, Http3Spec.isDefinedFrameType, Http3Spec.isReservedH2FrameType,
+        Http3Spec.FrameType.data, Http3Spec.FrameType.headers, Http3Spec.FrameType.cancelPush,
+        Http3Spec.FrameType.settings, Http3Spec.FrameType.pushPromise, Http3Spec.FrameType.goaway,
+        Http3Spec.FrameType.maxPushId]
+  · simp only [h9, ↓reduceIte]
+    have hv : 9 < v.val := by scalar_tac
+    split
+    all_goals first
+      | (simp only [ok.injEq]; decide)
+      | (rename_i a b c
+         have e1 : v.val ≠ 13 := fun e => a (UScalar.eq_of_val_eq (by rw [e]; rfl))
+         have e2 : v.val ≠ 984832 := fun e => b (UScalar.eq_of_val_eq (by rw [e]; rfl))
+         have e3 : v.val ≠ 984833 := fun e => c (UScalar.eq_of_val_eq (by rw [e]; rfl))
+         simp only [Http3Spec.isDefinedFrameType, Http3Spec.isReservedH2FrameType,
+           Http3Spec.FrameType.data, Http3Spec.FrameType.headers, Http3Spec.FrameType.cancelPush,
+           Http3Spec.FrameType.settings, Http3Spec.FrameType.pushPromise,
+           Http3Spec.FrameType.goaway, Http3Spec.FrameType.maxPushId, ok.injEq]
+         simp only [Bool.false_eq, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+         omega)
 
 /-- Section 8.1: the wire value of each HTTP/3 error code. -/
 theorem error_codes_rfc :

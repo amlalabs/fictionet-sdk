@@ -2,17 +2,19 @@ import FictionetProtoIp
 import IpCodecWire
 import IpProtoSpec
 import IpReceive4
+import Ipv4Options
 
 /-! # The IPv4 header reader against RFC 791 3.1 and RFC 1122 3.2.1
 
 `ip::ReadIpv4` fed a datagram one octet at a time (the `Bytewise` byte, as
 `pull` feeds it) and then read (`Source::next`), stated against the header
 layout of `rfc/ip` (`v4Version`, `v4Ihl`, `v4Tos`, `v4TotalLength`, ...), the
-options framing (`frameIpv4Options`) and the receive errors (`Ipv4HasError`,
-`V4HeaderTrusted`, `ChecksumVerifies`).
+options framing (`frameIpv4Options`), the rules each option breaks
+(`ipv4OptionErrors`, through `Ipv4Options`) and the receive errors
+(`Ipv4HasError`, `Ipv4OptionsError`, `V4HeaderTrusted`, `ChecksumVerifies`).
 
-The reader ends at the header: the datagram's data, its length against
-Total Length, and the contents of each option are the caller's. -/
+The reader ends at the header: the datagram's data and its length against
+Total Length are the caller's. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -742,20 +744,34 @@ theorem shl8 (x : U16) : x <<< 8#i32 = ok ⟨x.bv.shiftLeft 8⟩ := by
   show UScalar.shiftLeft_IScalar x 8#i32 = _
   rfl
 
-/-- The finishing checks: options closed, Total Length at least the header,
-the checksum. -/
-theorem finish_last (st : ip.ReadIpv4) (hat : st.at.val + 1 = st.length.val) (h60 : st.length.val ≤ 60) :
-    ip.ReadIpv4.finish_byte st ⦃ q =>
-      ((st.option_length = true ∨ st.option_left.val ≠ 0) ∧ q.1 = .Err .Option) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ total4 st < st.length.val ∧
-        q.1 = .Err .Length) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ st.length.val ≤ total4 st ∧
-        ¬ ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Err .Checksum) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ st.length.val ≤ total4 st ∧
-        ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Ok () ∧
-        q.2.done = true ∧ q.2.out = some (.Ok ()) ∧ q.2.header = st.header ∧
-        q.2.length = st.length ∧ q.2.payload_length.val = total4 st - st.length.val) ⦄ := by
+/-- The spec's framing of the options area of the header the reader holds. -/
+abbrev frameHeld (st : ip.ReadIpv4) : OptionFraming :=
+  frameIpv4Options 20 ((Ipv4Options.hb st.header st.length.val).drop 20)
+
+/-- What the finishing checks give: options framed, the contents of each
+option, Total Length at least the header, the checksum. -/
+def FinPost (st : ip.ReadIpv4) (q : (core.result.Result Unit ip.Error) × ip.ReadIpv4) : Prop :=
+  ((st.option_length = true ∨ st.option_left.val ≠ 0) ∧ q.1 = .Err .Option) ∨
+  (st.option_length = false ∧ st.option_left.val = 0 ∧ ¬ Ipv4Options.AllOk (frameHeld st) ∧
+    q.1 = .Err .Option) ∨
+  (st.option_length = false ∧ st.option_left.val = 0 ∧ total4 st < st.length.val ∧
+    q.1 = .Err .Length) ∨
+  (st.option_length = false ∧ st.option_left.val = 0 ∧ st.length.val ≤ total4 st ∧
+    ¬ ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Err .Checksum) ∨
+  (st.option_length = false ∧ st.option_left.val = 0 ∧ Ipv4Options.AllOk (frameHeld st) ∧
+    st.length.val ≤ total4 st ∧
+    ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Ok () ∧
+    q.2.done = true ∧ q.2.out = some (.Ok ()) ∧ q.2.header = st.header ∧
+    q.2.length = st.length ∧ q.2.payload_length.val = total4 st - st.length.val)
+
+/-- The finishing checks, for a header whose options the spec frames once the
+walk has closed them. -/
+theorem finish_last (st : ip.ReadIpv4) (hat : st.at.val + 1 = st.length.val) (h60 : st.length.val ≤ 60)
+    (h20 : 20 ≤ st.length.val)
+    (hfr : st.option_length = false → st.option_left.val = 0 → (frameHeld st).error = none) :
+    ip.ReadIpv4.finish_byte st ⦃ q => FinPost st q ⦄ := by
   have add := checked_add_one st.at (by omega)
+  unfold FinPost
   unfold ip.ReadIpv4.finish_byte
   simp only [lift, add, bind_ok, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
     usize_ne]
@@ -766,6 +782,19 @@ theorem finish_last (st : ip.ReadIpv4) (hat : st.at.val + 1 = st.length.val) (h6
   cases hol : st.option_length
   · by_cases hleft : st.option_left.val = 0
     · simp only [Bool.false_eq_true, ↓reduceIte, z0, hleft, decide_true, Bool.not_true]
+      apply WP.spec_bind (Ipv4Options.contents_spec st.header st.length h20 h60 (hfr hol hleft))
+      intro r hr
+      obtain ⟨hr, hiff⟩ := hr
+      rcases hr with rfl | rfl
+      swap
+      · simp only [bind_ok,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+        refine Or.inr (Or.inl ⟨trivial, trivial, fun h => ?_, trivial⟩)
+        have := hiff.mpr h
+        cases this
+      have okc : Ipv4Options.AllOk (frameHeld st) := hiff.mp rfl
+      simp only [bind_ok]
       have i2 := header_index st 2#usize (by simp)
       have i3 := header_index st 3#usize (by simp)
       simp only [show (2#usize : Usize).val = 2 by simp, show (3#usize : Usize).val = 3 by simp] at i2 i3
@@ -779,7 +808,7 @@ theorem finish_last (st : ip.ReadIpv4) (hat : st.at.val + 1 = st.length.val) (h6
       · rw [checked_sub_gt _ _ (by rw [wideVal]; exact short)]
         simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           core.convert.FromSame.from, bind_ok, bind_tc_ok, WP.spec_ok]
-        refine Or.inr (Or.inl ?_)
+        refine Or.inr (Or.inr (Or.inl ?_))
         simp [short]
       · rw [checked_sub_le _ _ (by rw [wideVal]; omega)]
         simp only [bind_ok]
@@ -811,14 +840,14 @@ theorem finish_last (st : ip.ReadIpv4) (hat : st.at.val + 1 = st.length.val) (h6
           simp only [WP.spec_ok]
           have nv : ¬ ChecksumVerifies (wire (st.header.val.take st.length.val)) :=
             fun c => nz (verified.mpr c)
-          refine Or.inr (Or.inr (Or.inl ⟨?_, ?_, ?_, nv, ?_⟩)) <;> first | trivial | omega
+          refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, ?_, ?_, nv, ?_⟩))) <;> first | trivial | omega
         · rename_i good
           have same : sum = 0#u16 := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr good)
           have zero : sum.val = 0 := by rw [same]; rfl
           simp only [WP.spec_ok]
           have cv : ChecksumVerifies (wire (st.header.val.take st.length.val)) := verified.mp zero
-          refine Or.inr (Or.inr (Or.inr ⟨?_, ?_, ?_, cv, ?_, ?_, ?_, ?_, ?_, lengthEq⟩)) <;>
-            first | trivial | omega
+          refine Or.inr (Or.inr (Or.inr (Or.inr ⟨?_, ?_, okc, ?_, cv, ?_, ?_, ?_, ?_, ?_,
+            lengthEq⟩))) <;> first | trivial | omega
     · simp only [Bool.false_eq_true, ↓reduceIte, z0, hleft, decide_false, Bool.not_false,
         WP.spec_ok]
       exact Or.inl ⟨Or.inr hleft, trivial⟩
@@ -875,13 +904,19 @@ def CleanArea (m : List U8) (L : Nat) : Prop :=
 /-- Total Length, from the message. -/
 def tl4 (m : List U8) : Nat := m[2]!.val * 256 + m[3]!.val
 
+/-- No option the spec frames in the options area of a header of `L` octets
+breaks a rule of its definition (`ipv4OptionErrors`, receiving). -/
+def OptsOk (m : List U8) (L : Nat) : Prop :=
+  Ipv4Options.AllOk (frameIpv4Options 20 (slice (wire m) 20 (L - 20)))
+
 /-- What the reader holds once the header of `L` octets has ended. -/
 def FinOut (m : List U8) (L : Nat) (s' : ip.ReadIpv4) : Prop :=
   s'.done = true ∧
-  ((s'.out = some (.Err .Option) ∧ ¬ CleanArea m L) ∨
+  ((s'.out = some (.Err .Option) ∧ (¬ CleanArea m L ∨ (CleanArea m L ∧ ¬ OptsOk m L))) ∨
    (CleanArea m L ∧ tl4 m < L ∧ s'.out = some (.Err .Length)) ∨
    (CleanArea m L ∧ L ≤ tl4 m ∧ ¬ ChecksumVerifies (wire (m.take L)) ∧ s'.out = some (.Err .Checksum)) ∨
-   (CleanArea m L ∧ L ≤ tl4 m ∧ ChecksumVerifies (wire (m.take L)) ∧ s'.out = some (.Ok ()) ∧
+   (CleanArea m L ∧ OptsOk m L ∧ L ≤ tl4 m ∧ ChecksumVerifies (wire (m.take L)) ∧
+     s'.out = some (.Ok ()) ∧
      (∀ i, i < L → s'.header.val[i]! = m[i]!) ∧ s'.length.val = L ∧
      s'.payload_length.val = tl4 m - L))
 
@@ -901,27 +936,62 @@ theorem take_wire (m : List U8) (H : Std.Array U8 60#usize) (L : Nat) (hL : L �
     rw [← getElem!_pos H.val i (by simp; omega), ← getElem!_pos m i (by omega)]
     exact this
 
+theorem area_w (m : List U8) (L : Nat) (hL : 20 ≤ L) (hm : L ≤ m.length) :
+    nats (slice (wire m) 20 (L - 20)) = optsTaken m L ∧ (slice (wire m) 20 (L - 20)).length = L - 20 := by
+  constructor
+  · simp only [nats, slice, optsTaken, List.map_take, List.map_drop, List.map_map]
+    congr 2
+  · simp [slice]; omega
+
+/-- The walk is clean exactly when the spec's framing finds no error and the
+padding is zero. -/
+theorem clean_w (m : List U8) (L : Nat) (hL : 20 ≤ L) (hm : L ≤ m.length) :
+    CleanArea m L ↔
+      ((frameIpv4Options 20 (slice (wire m) 20 (L - 20))).error = none ∧
+        ∀ k, k < (frameIpv4Options 20 (slice (wire m) 20 (L - 20))).padding.length →
+          byteAt (frameIpv4Options 20 (slice (wire m) 20 (L - 20))).padding k = 0) := by
+  obtain ⟨n, l⟩ := area_w m L hL hm
+  have := frame_iff (slice (wire m) 20 (L - 20)) 20
+  rw [n, l] at this
+  exact this
+
+/-- The options area the reader holds is the spec's options area of the octets. -/
+theorem held_eq (m : List U8) (H : Std.Array U8 60#usize) (L : Nat) (h60 : L ≤ 60)
+    (hm : L ≤ m.length) (hold : ∀ i, i < L → H.val[i]! = m[i]!) :
+    (Ipv4Options.hb H L).drop 20 = slice (wire m) 20 (L - 20) := by
+  have e := take_wire m H L h60 hm hold
+  unfold Ipv4Options.hb slice
+  rw [← List.map_take, e, List.map_take, List.drop_take]
+
+/-- Once the walk has closed the options of the header the reader holds, the
+spec frames them without error. -/
+theorem held_frame {m : List U8} {L : Nat} (st : ip.ReadIpv4) (hL : st.length.val = L) (h60 : L ≤ 60)
+    (h20 : 20 ≤ L) (hm : L ≤ m.length) (hold : ∀ i, i < L → st.header.val[i]! = m[i]!)
+    (τ : OSt) (hτ : orun normal (optsTaken m L) (L - 20) = some τ)
+    (hst : st.option_length = τ.pending ∧ st.option_left.val = τ.left) :
+    st.option_length = false → st.option_left.val = 0 → (frameHeld st).error = none := by
+  intro a b
+  have cl : CleanArea m L := ⟨τ, hτ, hst.1 ▸ a, hst.2 ▸ b⟩
+  unfold frameHeld
+  rw [hL, held_eq m st.header L h60 hm hold]
+  exact ((clean_w m L h20 hm).mp cl).1
+
 /-- From the finishing checks of a state that holds the header, to `FinOut`. -/
 theorem fin_of {m : List U8} {L : Nat} (st : ip.ReadIpv4) (hL : st.length.val = L) (h60 : L ≤ 60)
     (h20 : 20 ≤ L) (hm : L ≤ m.length) (hold : ∀ i, i < L → st.header.val[i]! = m[i]!)
     (τ : OSt) (hτ : orun normal (optsTaken m L) (L - 20) = some τ)
     (hst : st.option_length = τ.pending ∧ st.option_left.val = τ.left)
-    (q : (core.result.Result Unit ip.Error) × ip.ReadIpv4)
-    (hq : ((st.option_length = true ∨ st.option_left.val ≠ 0) ∧ q.1 = .Err .Option) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ total4 st < st.length.val ∧
-        q.1 = .Err .Length) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ st.length.val ≤ total4 st ∧
-        ¬ ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Err .Checksum) ∨
-      (st.option_length = false ∧ st.option_left.val = 0 ∧ st.length.val ≤ total4 st ∧
-        ChecksumVerifies (wire (st.header.val.take st.length.val)) ∧ q.1 = .Ok () ∧
-        q.2.done = true ∧ q.2.out = some (.Ok ()) ∧ q.2.header = st.header ∧
-        q.2.length = st.length ∧ q.2.payload_length.val = total4 st - st.length.val)) :
+    (q : (core.result.Result Unit ip.Error) × ip.ReadIpv4) (hq : FinPost st q) :
     (q.1 = .Ok () ∧ FinOut m L q.2) ∨
     (∃ e, q.1 = .Err e ∧ FinOut m L { q.2 with done := true, out := some (.Err e) }) := by
   have tt : total4 st = tl4 m := by
     unfold total4 tl4; rw [hold 2 (by omega), hold 3 (by omega)]
   have cw : (wire (st.header.val.take st.length.val)) = (wire (m.take L)) := by
     rw [hL]; exact take_wire m st.header L h60 hm hold
+  have fh : frameHeld st = frameIpv4Options 20 (slice (wire m) 20 (L - 20)) := by
+    unfold frameHeld; rw [hL, held_eq m st.header L h60 hm hold]
+  unfold FinPost at hq
+  rw [fh] at hq
   have clean_iff : CleanArea m L ↔ st.option_length = false ∧ st.option_left.val = 0 := by
     constructor
     · rintro ⟨τ', h', c⟩
@@ -931,15 +1001,17 @@ theorem fin_of {m : List U8} {L : Nat} (st : ip.ReadIpv4) (hL : st.length.val = 
     · rintro ⟨a, b⟩
       exact ⟨τ, hτ, hst.1 ▸ a, hst.2 ▸ b⟩
   rw [tt, cw, hL] at hq
-  rcases hq with ⟨bad, e⟩ | ⟨a, b, short, e⟩ | ⟨a, b, le, nc, e⟩ | ⟨a, b, le, cv, e, d, o, h, l, p⟩
-  · refine Or.inr ⟨_, e, rfl, Or.inl ⟨rfl, fun c => ?_⟩⟩
+  rcases hq with ⟨bad, e⟩ | ⟨a, b, nok, e⟩ | ⟨a, b, short, e⟩ | ⟨a, b, le, nc, e⟩ |
+    ⟨a, b, okc, le, cv, e, d, o, h, l, p⟩
+  · refine Or.inr ⟨_, e, rfl, Or.inl ⟨rfl, Or.inl fun c => ?_⟩⟩
     have := clean_iff.mp c
     rcases bad with x | x
     · rw [this.1] at x; cases x
     · exact x this.2
+  · exact Or.inr ⟨_, e, rfl, Or.inl ⟨rfl, Or.inr ⟨clean_iff.mpr ⟨a, b⟩, nok⟩⟩⟩
   · exact Or.inr ⟨_, e, rfl, Or.inr (Or.inl ⟨clean_iff.mpr ⟨a, b⟩, short, rfl⟩)⟩
   · exact Or.inr ⟨_, e, rfl, Or.inr (Or.inr (Or.inl ⟨clean_iff.mpr ⟨a, b⟩, le, nc, rfl⟩))⟩
-  · refine Or.inl ⟨e, d, Or.inr (Or.inr (Or.inr ⟨clean_iff.mpr ⟨a, b⟩, le, cv, o, ?_, ?_, ?_⟩))⟩
+  · refine Or.inl ⟨e, d, Or.inr (Or.inr (Or.inr ⟨clean_iff.mpr ⟨a, b⟩, okc, le, cv, o, ?_, ?_, ?_⟩))⟩
     · rw [h]; exact hold
     · rw [l, hL]
     · rw [p]
@@ -978,7 +1050,7 @@ theorem step_last_opt {m : List U8} {k : Nat} {s : ip.ReadIpv4} (hs : Pre4 m k s
     · subst hr
       change WP.spec (ok (core.result.Result.Err ip.Error.Option, s1)) _
       rw [WP.spec_ok]
-      refine Or.inr ⟨_, rfl, rfl, Or.inl ⟨rfl, ?_⟩⟩
+      refine Or.inr ⟨_, rfl, rfl, Or.inl ⟨rfl, Or.inl ?_⟩⟩
       rintro ⟨τ, h', -⟩
       rw [ostep_eq, hn] at h'
       cases h'
@@ -987,11 +1059,15 @@ theorem step_last_opt {m : List U8} {k : Nat} {s : ip.ReadIpv4} (hs : Pre4 m k s
       simp only at tp tl tleft tat tlen thead tdone tout tpay
       change WP.spec (ip.ReadIpv4.finish_byte s1) _
       have a1 : s1.at.val = k := by rw [tat, hs.at_eq]
-      apply WP.spec_mono (finish_last s1 (by rw [a1, tlen]; omega) (by rw [tlen]; exact h60))
+      have hold1 : ∀ i, i < s.length.val → s1.header.val[i]! = m[i]! := fun i hi => by
+        rw [thead]; exact hdr_holds hs (by omega) hm i (by omega)
+      have hτ1 : orun normal (optsTaken m s.length.val) (s.length.val - 20) = some τ := by
+        rw [ostep_eq]; exact hτ
+      apply WP.spec_mono (finish_last s1 (by rw [a1, tlen]; omega) (by rw [tlen]; exact h60)
+        (by rw [tlen]; omega)
+        (held_frame s1 (by rw [tlen]) h60 (by omega) (by omega) hold1 τ hτ1 ⟨tl, tleft⟩))
       intro q hq
-      exact fin_of s1 (by rw [tlen]) h60 (by omega) (by omega)
-        (fun i hi => by rw [thead]; exact hdr_holds hs (by omega) hm i (by omega)) τ
-        (by rw [ostep_eq]; exact hτ) ⟨tl, tleft⟩ q hq
+      exact fin_of s1 (by rw [tlen]) h60 (by omega) (by omega) hold1 τ hτ1 ⟨tl, tleft⟩ q hq
   · intro q hq
     obtain ⟨r, s1⟩ := q
     rcases hq with ⟨hr, fin⟩ | ⟨e, hr, fin⟩
@@ -1020,12 +1096,15 @@ theorem step_last_19 {m : List U8} {s : ip.ReadIpv4} (hs : Pre4 m 19 s) (hk : 20
   rw [adv]
   refine WP.spec_bind (Pₘ := fun q => (q.1 = .Ok () ∧ FinOut m s.length.val q.2) ∨
     (∃ e, q.1 = .Err e ∧ FinOut m s.length.val { q.2 with done := true, out := some (.Err e) })) ?_ ?_
-  · apply WP.spec_mono (finish_last _ (by simp [hs.at_eq]; omega) (by simp; omega))
+  · have hn : orun normal (optsTaken m s.length.val) (s.length.val - 20) = some normal := by
+      rw [← hk]; simp only [optsTaken, show (20 : Nat) - 20 = 0 from rfl, List.take_zero,
+        List.map_nil, orun]
+    apply WP.spec_mono (finish_last _ (by simp [hs.at_eq]; omega) (by simp; omega) (by simp; omega)
+      (held_frame (L := s.length.val) { s with header := hdr s m[19] } rfl (by omega) (by omega)
+        (by omega) (fun i hi => hdr_holds hs (by omega) hm i (by omega)) normal hn ⟨o1, o2⟩))
     intro q hq
     exact fin_of (L := s.length.val) { s with header := hdr s m[19] } rfl (by omega) (by omega) (by omega)
-      (fun i hi => hdr_holds hs (by omega) hm i (by omega)) normal
-      (by rw [← hk]; simp only [optsTaken, show (20 : Nat) - 20 = 0 from rfl, List.take_zero,
-        List.map_nil, orun]) ⟨o1, o2⟩ q hq
+      (fun i hi => hdr_holds hs (by omega) hm i (by omega)) normal hn ⟨o1, o2⟩ q hq
   · intro q hq
     obtain ⟨r, s1⟩ := q
     rcases hq with ⟨hr, fin⟩ | ⟨e, hr, fin⟩
@@ -1171,25 +1250,6 @@ theorem cv_w (m : List U8) (L : Nat) :
     ChecksumVerifies ((wire m).take L) ↔ ChecksumVerifies (wire (m.take L)) := by
   rw [List.map_take]
 
-theorem area_w (m : List U8) (L : Nat) (hL : 20 ≤ L) (hm : L ≤ m.length) :
-    nats (slice (wire m) 20 (L - 20)) = optsTaken m L ∧ (slice (wire m) 20 (L - 20)).length = L - 20 := by
-  constructor
-  · simp only [nats, slice, optsTaken, List.map_take, List.map_drop, List.map_map]
-    congr 2
-  · simp [slice]; omega
-
-/-- The walk is clean exactly when the spec's framing finds no error and the
-padding is zero. -/
-theorem clean_w (m : List U8) (L : Nat) (hL : 20 ≤ L) (hm : L ≤ m.length) :
-    CleanArea m L ↔
-      ((frameIpv4Options 20 (slice (wire m) 20 (L - 20))).error = none ∧
-        ∀ k, k < (frameIpv4Options 20 (slice (wire m) 20 (L - 20))).padding.length →
-          byteAt (frameIpv4Options 20 (slice (wire m) 20 (L - 20))).padding k = 0) := by
-  obtain ⟨n, l⟩ := area_w m L hL hm
-  have := frame_iff (slice (wire m) 20 (L - 20)) 20
-  rw [n, l] at this
-  exact this
-
 theorem trusted_w (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length)
     (cv : ChecksumVerifies (wire (m.take (hl4 m)))) : V4HeaderTrusted (wire m) := by
   obtain ⟨ne, v, h20⟩ := st
@@ -1281,7 +1341,9 @@ an option without its length, an option of a bad length, or padding that is
 not zero. -/
 theorem unclean_or (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length) (nc : ¬ CleanArea m (hl4 m)) :
     Ipv4HasError (wire m) .badChecksum ∨ ∃ p, Ipv4HasError (wire m) (.optionNoLength p) ∨
-      Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p) := by
+      Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p) ∨
+      Ipv4HasError (wire m) (.optionBadPointer p) ∨ Ipv4HasError (wire m) (.optionBadFlag p) ∨
+      Ipv4HasError (wire m) (.optionNoRoom p) := by
   obtain ⟨ne, v, h20⟩ := st
   by_cases cv : ChecksumVerifies (wire (m.take (hl4 m)))
   · have tr := trusted_w m ⟨ne, v, h20⟩ hm cv
@@ -1306,7 +1368,8 @@ theorem unclean_or (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length) (nc : 
         by_contra hz
         exact hn ⟨k, hk, hz⟩
       obtain ⟨k, hk, hz⟩ := this
-      refine ⟨(frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).padStart + k, Or.inr (Or.inr ?_)⟩
+      refine ⟨(frameIpv4Options 20 (slice (wire m) 20 (hl4 m - 20))).padStart + k,
+        Or.inr (Or.inr (Or.inl ?_))⟩
       refine (Witness.hasError_option rfl).mpr ⟨tr, ?_⟩
       rw [ar]
       exact Or.inr (Or.inr (Or.inr (Or.inr ⟨k, hk, hz, rfl⟩)))
@@ -1331,6 +1394,114 @@ theorem checked_or (m : List U8) (st : Start m) {E : Ipv4Error}
         by rw [len_w, hl_w m ne]; exact hm, ?_⟩
       rw [hl_w m ne, cv_w]; exact cv
   · exact Or.inr (Or.inl (trunc_w m st (by omega)))
+
+/-- The errors the contents of one option can give. -/
+def contentKind : Ipv4Error → Bool
+  | .optionBadLength _ | .optionBadPointer _ | .optionBadFlag _ | .optionNoRoom _ => true
+  | _ => false
+
+/-- An option breaks a rule of its definition only with a bad length, a bad
+pointer, a bad flag or no room for an entry. -/
+theorem content_shape (pos : Nat) (r : RawOption) (s : Bool) (e : Ipv4Error)
+    (h : e ∈ ipv4OptionErrors pos r s) :
+    ∃ p, e = .optionBadLength p ∨ e = .optionBadPointer p ∨ e = .optionBadFlag p ∨
+      e = .optionNoRoom p := by
+  have all : (ipv4OptionErrors pos r s).all contentKind = true := by
+    unfold ipv4OptionErrors
+    split
+    · rfl
+    · split_ifs <;> (try simp only [List.all_append]) <;> (try split_ifs) <;> simp [contentKind]
+  have k := List.all_eq_true.mp all e h
+  cases e <;> simp [contentKind] at k <;> simp
+
+/-- A header whose options the walk closes but some option of which breaks a
+rule of its definition has a bad checksum or that option error. -/
+theorem contents_or (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length) (nok : ¬ OptsOk m (hl4 m)) :
+    Ipv4HasError (wire m) .badChecksum ∨ ∃ p, Ipv4HasError (wire m) (.optionBadLength p) ∨
+      Ipv4HasError (wire m) (.optionBadPointer p) ∨ Ipv4HasError (wire m) (.optionBadFlag p) ∨
+      Ipv4HasError (wire m) (.optionNoRoom p) := by
+  obtain ⟨ne, v, h20⟩ := st
+  by_cases cv : ChecksumVerifies (wire (m.take (hl4 m)))
+  · have tr := trusted_w m ⟨ne, v, h20⟩ hm cv
+    have ar : slice (wire m) 20 (v4HeaderLen (wire m) - 20) = slice (wire m) 20 (hl4 m - 20) := by
+      rw [hl_w m ne]
+    right
+    unfold OptsOk Ipv4Options.AllOk at nok
+    push Not at nok
+    obtain ⟨p, o, mem, ne'⟩ := nok
+    obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ ne'
+    have err : Ipv4HasError (wire m) e :=
+      (Witness.hasError_option (Witness.optionErrors_kind p o false e he).1).mpr
+        ⟨tr, by rw [ar]; exact Or.inr (Or.inl ⟨p, o, mem, he⟩)⟩
+    obtain ⟨q, hq⟩ := content_shape p o false e he
+    rcases hq with rfl | rfl | rfl | rfl
+    · exact ⟨q, Or.inl err⟩
+    · exact ⟨q, Or.inr (Or.inl err)⟩
+    · exact ⟨q, Or.inr (Or.inr (Or.inl err))⟩
+    · exact ⟨q, Or.inr (Or.inr (Or.inr err))⟩
+  · left
+    show _ ∧ _ ∧ _ ∧ _
+    refine ⟨by rw [len_w]; omega, by rw [ihl_w m ne]; unfold hl4 at h20; omega,
+      by rw [len_w, hl_w m ne]; exact hm, ?_⟩
+    rw [hl_w m ne, cv_w]; exact cv
+
+/-- An options area the spec frames without error, with zero padding and no
+option breaking a rule of its definition, has no option error but a repeated
+option or two source routes (both may-reject). -/
+theorem accepted_options (m : List U8) (L : Nat) (h20 : 20 ≤ L) (hm : L ≤ m.length)
+    (cl : CleanArea m L) (ok : OptsOk m L) :
+    ∀ e, Ipv4OptionsError (slice (wire m) 20 (L - 20)) e →
+      ∃ p, e = .optionDuplicate p ∨ e = .twoSourceRoutes p := by
+  obtain ⟨fe, fp⟩ := (clean_w m L h20 hm).mp cl
+  intro e ho
+  rcases ho with f | ⟨p, r, mem, err⟩ | ⟨i, j, pi, pj, ri, rj, kk, -, -, -, -, -, rfl⟩ |
+    ⟨i, j, pi, pj, ri, rj, -, -, -, -, -, -, rfl⟩ | ⟨i, hi, hz, -⟩
+  · rw [fe] at f; cases f
+  · rw [ok p r mem] at err; cases err
+  · exact ⟨pj, Or.inl rfl⟩
+  · exact ⟨pj, Or.inr rfl⟩
+  · exact absurd (fp i hi) hz
+
+/-- A header the reader accepts breaks only rules it leaves to others: the
+datagram is shorter than Total Length (the reader ends at the header), More
+Fragments with data not a multiple of eight, or an option that appears twice
+or two source routes (both may-reject, RFC 791 3.2, RFC 1122 3.2.1.8). -/
+theorem accepted_errors (m : List U8) (st : Start m) (hm : hl4 m ≤ m.length)
+    (cv : ChecksumVerifies (wire (m.take (hl4 m)))) (le : hl4 m ≤ tl4 m)
+    (r6 : m[6]!.val / 128 % 2 = 0) (cl : CleanArea m (hl4 m)) (ok : OptsOk m (hl4 m)) :
+    ∀ e, Ipv4HasError (wire m) e →
+      ((wire m).length < v4TotalLength (wire m) ∧ e = .truncated) ∨ e = .fragmentMisaligned ∨
+        ∃ p, e = .optionDuplicate p ∨ e = .twoSourceRoutes p := by
+  obtain ⟨ne, v, h20⟩ := st
+  have tr := trusted_w m ⟨ne, v, h20⟩ hm cv
+  have hlw := hl_w m ne
+  have tlw := tl_w m (by omega)
+  have ar : slice (wire m) 20 (v4HeaderLen (wire m) - 20) = slice (wire m) 20 (hl4 m - 20) := by
+    rw [hlw]
+  intro e he
+  by_cases k : Witness.optionKind e = true
+  · rw [Witness.hasError_option k, ar] at he
+    obtain ⟨-, ho⟩ := he
+    exact Or.inr (Or.inr (accepted_options m (hl4 m) h20 hm cl ok e ho))
+  · obtain ⟨t20, tv, tihl, tlen, tcv⟩ := tr
+    cases e with
+    | truncated =>
+      left; refine ⟨?_, rfl⟩
+      rcases he with h | ⟨-, h⟩ | ⟨-, h⟩
+      · omega
+      · omega
+      · exact h
+    | badVersion => exact absurd tv he.2
+    | badIhl => have := he.2; omega
+    | badChecksum => exact absurd tcv he.2.2.2
+    | badTotalLength => have := he.2; rw [tlw, hlw] at this; omega
+    | reservedFlag =>
+      have := he.2
+      rw [rsv_w m (by omega)] at this
+      simp only [decide_eq_true_eq] at this
+      omega
+    | fragmentMisaligned => exact Or.inr (Or.inl rfl)
+    | _ => simp [Witness.optionKind] at k
 
 /-! ## The header the reader gives -/
 
@@ -1447,13 +1618,17 @@ theorem opts_prefix (m : List U8) (j L : Nat) (h : j ≤ L) :
 /-- RFC 791 3.1 and RFC 1122 3.2.1.1-3.2.1.2, receiving the header: the IPv4
 reader, fed a datagram one octet at a time and then read, gives no header
 only when the datagram is cut inside its header (`.truncated`); refuses only
-octets that break a rule of the spec (a version other than 4 as
-`.badVersion`, a failed checksum as `.badChecksum`); and otherwise has found
-the header trusted (version 4, IHL at least 5, the checksum verified), Total
+octets that break a rule of the spec, each Rust error for the spec errors it
+can come from (a version other than 4 as `.badVersion`, a failed checksum as
+`.badChecksum`, an option as an option error); and otherwise has found the
+header trusted (version 4, IHL at least 5, the checksum verified), Total
 Length at least the header, the reserved flag clear, an options area the
-spec frames without error and with zero padding, and gives every field the
-spec reads from the octets, with the options as the octets 20 to the header
-length. -/
+spec frames without error and with zero padding, no option breaking a rule
+of its definition (`ipv4OptionErrors`), and so no error at all
+(`Ipv4HasError`) but a datagram shorter than Total Length, a misaligned
+fragment, or a repeated option or two source routes; and gives every field
+the spec reads from the octets, with the options as the octets 20 to the
+header length. -/
 theorem ipv4_header_decode (m : List U8) :
     (do let p ← ip.ReadIpv4.new; m.foldlM ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte p)
       ⦃ s => ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next s ⦃ r _ =>
@@ -1464,6 +1639,13 @@ theorem ipv4_header_decode (m : List U8) :
           (frameIpv4Options 20 (slice (wire m) 20 (v4HeaderLen (wire m) - 20))).error = none ∧
           (∀ k, k < (frameIpv4Options 20 (slice (wire m) 20 (v4HeaderLen (wire m) - 20))).padding.length →
             byteAt (frameIpv4Options 20 (slice (wire m) 20 (v4HeaderLen (wire m) - 20))).padding k = 0) ∧
+          (∀ p o, (p, o) ∈ (frameIpv4Options 20 (slice (wire m) 20 (v4HeaderLen (wire m) - 20))).items →
+            ipv4OptionErrors p o = []) ∧
+          (∀ e, Ipv4OptionsError (slice (wire m) 20 (v4HeaderLen (wire m) - 20)) e →
+            ∃ p, e = .optionDuplicate p ∨ e = .twoSourceRoutes p) ∧
+          (∀ e, Ipv4HasError (wire m) e →
+            ((wire m).length < v4TotalLength (wire m) ∧ e = .truncated) ∨ e = .fragmentMisaligned ∨
+              ∃ p, e = .optionDuplicate p ∨ e = .twoSourceRoutes p) ∧
           h.traffic_class.val = v4Tos (wire m) ∧
           h.payload_length.val = v4TotalLength (wire m) - v4HeaderLen (wire m) ∧
           h.identification.val = v4Identification (wire m) ∧
@@ -1488,7 +1670,9 @@ theorem ipv4_header_decode (m : List U8) :
            | .Option =>
              Ipv4HasError (wire m) .truncated ∨ Ipv4HasError (wire m) .badChecksum ∨
                ∃ p, Ipv4HasError (wire m) (.optionNoLength p) ∨
-                 Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p)
+                 Ipv4HasError (wire m) (.optionBadLength p) ∨ Ipv4HasError (wire m) (.nonzeroPadding p) ∨
+                 Ipv4HasError (wire m) (.optionBadPointer p) ∨ Ipv4HasError (wire m) (.optionBadFlag p) ∨
+                 Ipv4HasError (wire m) (.optionNoRoom p)
            | _ => False)
         | none => Ipv4HasError (wire m) .truncated ⦄ ⦄ := by
   apply WP.spec_bind (pre_new m)
@@ -1532,9 +1716,20 @@ theorem ipv4_header_decode (m : List U8) :
     have st : Start m := ⟨ne, v, h20⟩
     have hlw := hl_w m ne
     have tlw := tl_w m (by omega)
-    rcases fin with ⟨o, nc⟩ | ⟨cl, short, o⟩ | ⟨cl, le, nc, o⟩ | ⟨cl, le, cv, o, hold, len, pay⟩
+    rcases fin with ⟨o, nc | ⟨cl, nok⟩⟩ | ⟨cl, short, o⟩ | ⟨cl, le, nc, o⟩ |
+      ⟨cl, okc, le, cv, o, hold, len, pay⟩
     · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
       exact ⟨unclean_w m st hm nc, Or.inr (unclean_or m st hm nc)⟩
+    · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
+      have co := contents_or m st hm nok
+      refine ⟨?_, Or.inr ?_⟩
+      · rcases co with h | ⟨p, h | h | h | h⟩ <;> exact ⟨_, h⟩
+      · rcases co with h | ⟨p, h | h | h | h⟩
+        · exact Or.inl h
+        · exact Or.inr ⟨p, Or.inr (Or.inl h)⟩
+        · exact Or.inr ⟨p, Or.inr (Or.inr (Or.inr (Or.inl h)))⟩
+        · exact Or.inr ⟨p, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))⟩
+        · exact Or.inr ⟨p, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))⟩
     · rw [next_err s _ o, WP.spec_ok, WP.uncurry'_pair]
       have bt : hl4 m ≤ m.length → ChecksumVerifies (wire (m.take (hl4 m))) →
           Ipv4HasError (wire m) .badTotalLength := fun hm cv => ⟨trusted_w m st hm cv, by
@@ -1551,7 +1746,10 @@ theorem ipv4_header_decode (m : List U8) :
       obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := fields m s.header (hl4 m) h20 hm hold
       obtain ⟨fe, fp⟩ := (clean_w m (hl4 m) h20 hm).mp cl
       refine ⟨trusted_w m st hm cv, by rw [tlw, hlw]; exact le, ?_, by rw [hlw]; exact fe,
-        by rw [hlw]; exact fp, f1, ?_, f2, f3, f4, f5, f6, f7, f8, f9, by simp, ?_⟩
+        by rw [hlw]; exact fp, by rw [hlw]; exact okc,
+        by rw [hlw]; exact accepted_options m (hl4 m) h20 hm cl okc,
+        accepted_errors m st hm cv le r6 cl okc,
+        f1, ?_, f2, f3, f4, f5, f6, f7, f8, f9, by simp, ?_⟩
       · rw [rsv_w m (by omega)]; exact decide_eq_false (by omega)
       · rw [pay, tlw, hlw]
       · show s.length.val = _
