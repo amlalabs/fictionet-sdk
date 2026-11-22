@@ -66,6 +66,7 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   told : Bool
   syn : Option (fictionet_interface_datagrams.Datagram Clause0_Packet)
   sizes_wait : Bool
+  spent_test_owed : Bool
 
 /-- Trait declaration: [fictionet_engine_tcp::host::Memory]
     Source: 'engines/tcp/src/host/mod.rs'
