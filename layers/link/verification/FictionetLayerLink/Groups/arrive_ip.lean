@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfaceFrames.Groups.Wire
 public import FictionetInterfacePackets.Groups.Frame
@@ -21,10 +22,10 @@ public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_header
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple_held_refused
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple_held
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple_refused
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal_header
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple_held_refused
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple_held
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,11 +71,11 @@ def arrive_ip
       | some input => ok (fictionet_core.layer.Arrival.Up input)
     | _ => ok fictionet_core.layer.Arrival.Done
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link}::arrive]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link}::arrive]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def
-  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.arrive
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple.arrive
   (self : Link) (now : Std.U64)
   (below : fictionet_interface_frames.Wire (Slice Std.U8)) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
@@ -131,26 +132,27 @@ def
           then ok (fictionet_core.layer.Arrival.Done, self2)
           else ok (fictionet_core.layer.Arrival.Up input, self2)
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def
-  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple
   : fictionet_core.layer.Takes Link (fictionet_interface_frames.Wire (Slice
   Std.U8)) (fictionet_interface_packets.IpInput (Slice Std.U8))
   fictionet_interface_frames.Device fictionet_interface_packets.Taken
-  (fictionet_interface_packets.Frame Unit) fictionet_interface_frames.Device
+  (fictionet_interface_packets.Frame Std.Usize)
+  fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
   Unit := {
-  LayerInst := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice
+  LayerInst := Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal
   HoldsInst := Link.Insts.Fictionet_coreLayerHoldsTuple
   arrive :=
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.arrive
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple.arrive
   refused :=
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.refused
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple.refused
   held :=
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.held
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple.held
   held_refused :=
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.held_refused
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameUsizeDeviceSendRefusalTuple.held_refused
 }
 
 end fictionet_layer_link

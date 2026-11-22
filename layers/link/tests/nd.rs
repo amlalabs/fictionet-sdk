@@ -5,7 +5,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput};
 use fictionet_layer_link::nd::{
@@ -192,10 +192,10 @@ fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
     frames
 }
 
-fn hop(address: u128) -> Frame<()> {
+fn hop(address: u128) -> Frame<usize> {
     Frame {
         next_hop: Address::V6(address.to_be_bytes()),
-        bytes: (),
+        bytes: 40,
         tos: 0,
     }
 }
@@ -389,7 +389,7 @@ fn other_ipv6_packets_go_up() {
 #[test]
 fn an_unresolved_neighbour_is_solicited_then_reached() {
     let mut l = assigned();
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
     l.want(3000, &hop(YOU));
     let sent = not_rs(drain(&mut l, 3000));
     assert_eq!(
@@ -422,7 +422,9 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
     l.arrive(3600, Wire { bytes: &f });
     let en = l.nd.entry(YOU).expect("an entry");
     assert_eq!((en.reach, en.link), (Reach::Reachable, PEER));
-    let h = l.header(&hop(YOU)).expect("resolved");
+    let Sending::Now(h) = l.header(&hop(YOU)) else {
+        panic!("resolved")
+    };
     assert_eq!(h.len, HEADER);
     let mut out = vec![0; HEADER + 40];
     l.wrap(3600, &hop(YOU), &mut out);
@@ -479,7 +481,10 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
     let reachable = l.nd.reachable_ms;
     drain(&mut l, 3000 + reachable);
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
-    assert!(l.header(&hop(YOU)).is_some(), "STALE still sends");
+    assert!(
+        matches!(l.header(&hop(YOU)), Sending::Now(_)),
+        "STALE still sends"
+    );
     let t = 3000 + reachable + 10;
     let mut out = vec![0; HEADER + 40];
     l.wrap(t, &hop(YOU), &mut out);

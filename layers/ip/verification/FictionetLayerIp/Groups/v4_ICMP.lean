@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Error
 public import FictionetLayerIp.Groups.v4_put32
 public import FictionetLayerIp.Groups.v4_put16

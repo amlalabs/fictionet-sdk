@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Refused
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_be32
 public import FictionetLayerIp.Groups.v4_be16

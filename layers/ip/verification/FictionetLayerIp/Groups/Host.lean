@@ -2,8 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.layer_Header
+public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.mask6
@@ -33,6 +39,7 @@ structure Host where
   identification : Std.U16
   limit : icmp.Limit
   icmp : icmp.Icmp
+  payload_max : (Std.Usize × Std.Usize)
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::new]:
     Source: 'layers/ip/src/lib.rs'
@@ -40,13 +47,15 @@ structure Host where
 def Host.new (config : Config) : Result Host := do
   let l ← icmp.Limit.new
   let i ← icmp.Icmp.new
+  let p ← payload_max config.mtu
   ok
     {
       config,
       last4 := (0#u32, none),
       identification := 0#u16,
       limit := l,
-      icmp := i
+      icmp := i,
+      payload_max := p
     }
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop4]: loop 0:
@@ -198,5 +207,103 @@ def Host.hop6
     if b
     then Host.next_hop6 self destination
     else ok none
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::hop6_for]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Host.hop6_for
+  (self : Host) (send : fictionet_interface_datagrams.IpSend Std.Usize Unit)
+  (destination : Std.U128) :
+  Result (core.result.Result (Option fictionet_core.addresses.Address)
+    (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.Usize)
+    fictionet_interface_datagrams.SendRefusal))
+  := do
+  match send.source with
+  | fictionet_core.addresses.Address.V4 _ =>
+    ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+      fictionet_interface_datagrams.SendRefusal.Arguments))
+  | fictionet_core.addresses.Address.V6 s =>
+    let source ← lift (core.num.U128.from_be_bytes s)
+    if source = 0#u128
+    then
+      if send.initializing
+      then
+        let o ← Host.next_hop6 self destination
+        ok (core.result.Result.Ok o)
+      else
+        ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.Arguments))
+    else
+      let b ← Host.holds6 self source
+      if b
+      then
+        let o ← Host.next_hop6 self destination
+        ok (core.result.Result.Ok o)
+      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::header_for]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Host.header_for
+  (self : Host) (send : fictionet_interface_datagrams.IpSend Std.Usize Unit) :
+  Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
+    Std.Usize) fictionet_interface_datagrams.SendRefusal)
+  := do
+  match send.destination with
+  | fictionet_core.addresses.Address.V4 d =>
+    match send.source with
+    | fictionet_core.addresses.Address.V4 s =>
+      let i ← lift (core.num.U32.from_be_bytes s)
+      if (i = 0#u32) && (¬ send.initializing)
+      then
+        ok (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.Arguments)
+      else
+        let (most, _) := self.payload_max
+        let i1 ← lift (core.num.U32.from_be_bytes d)
+        let hop ← Host.route4 self i1
+        match hop with
+        | none =>
+          ok (fictionet_core.layer.Sending.Never
+            fictionet_interface_datagrams.SendRefusal.NoRoute)
+        | some next_hop =>
+          if send.payload > most
+          then
+            ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.TooLarge)
+          else
+            let i2 ← v4.HEADER + send.payload
+            ok (fictionet_core.layer.Sending.Now
+              {
+                len := v4.HEADER,
+                requested := { next_hop, bytes := i2, tos := send.tos },
+                least := 0#usize
+              })
+    | fictionet_core.addresses.Address.V6 _ =>
+      ok (fictionet_core.layer.Sending.Never
+        fictionet_interface_datagrams.SendRefusal.Arguments)
+  | fictionet_core.addresses.Address.V6 d =>
+    let i ← lift (core.num.U128.from_be_bytes d)
+    let r ← Host.hop6_for self { send with options := () } i
+    match r with
+    | core.result.Result.Ok hop =>
+      let (_, most) := self.payload_max
+      match hop with
+      | none =>
+        ok (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.NoRoute)
+      | some next_hop =>
+        if send.payload > most
+        then
+          ok (fictionet_core.layer.Sending.Never
+            fictionet_interface_datagrams.SendRefusal.TooLarge)
+        else
+          let i1 ← v6.HEADER + send.payload
+          ok (fictionet_core.layer.Sending.Now
+            {
+              len := v6.HEADER,
+              requested := { next_hop, bytes := i1, tos := send.tos },
+              least := 0#usize
+            })
+    | core.result.Result.Err answer => ok answer
 
 end fictionet_layer_ip

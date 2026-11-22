@@ -5,9 +5,9 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, PairRefusal, Takes};
-use fictionet_interface_datagrams::{IpSend, PortUnreachable, Up, Upward};
-use fictionet_interface_packets::{IpInput, LinkCast};
+use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes};
+use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Upward};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_ip::{Above, Cidr4, Cidr6, Config, Ip, header_ok4, reassembly_bytes};
 
 const ME: u32 = 0x0a00_0001;
@@ -15,7 +15,7 @@ const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 
-fn send(from: u32, to: u32) -> IpSend<(), ()> {
+fn send(from: u32, to: u32) -> IpSend<usize, ()> {
     IpSend {
         source: Address::v4(from),
         destination: Address::v4(to),
@@ -24,7 +24,7 @@ fn send(from: u32, to: u32) -> IpSend<(), ()> {
         hop_limit: None,
         dont_fragment: false,
         options: (),
-        payload: (),
+        payload: 20,
         receiver_limit: None,
         initializing: false,
     }
@@ -243,8 +243,11 @@ fn a_refusal_is_answered_with_destination_unreachable() {
 fn headers_are_written_for_the_transports() {
     let mut l = ip();
     let d = send(ME, YOU);
-    let h = l.header(&d).unwrap();
-    assert_eq!((h.len, h.requested.next_hop), (20, Address::v4(YOU)));
+    let h = now(l.header(&d));
+    assert_eq!(
+        (h.len, h.requested.next_hop, h.requested.bytes),
+        (20, Address::v4(YOU), 40)
+    );
     let mut out = vec![0u8; 40];
     l.wrap(0, &d, &mut out);
     let w = header_ok4(&out).unwrap();
@@ -253,12 +256,52 @@ fn headers_are_written_for_the_transports() {
         (40, 6, ME, YOU)
     );
     let far = send(ME, 0x0808_0808);
-    assert!(l.header(&far).is_none(), "no route without a gateway");
+    assert!(
+        matches!(l.header(&far), Sending::Never(SendRefusal::NoRoute)),
+        "no route without a gateway"
+    );
     l.host.config.gateway4 = 0x0a00_00fe;
     l.configured();
     assert_eq!(
-        l.header(&far).unwrap().requested.next_hop,
+        now(l.header(&far)).requested.next_hop,
         Address::v4(0x0a00_00fe)
+    );
+}
+
+fn now(answer: Sending<Frame<usize>, SendRefusal>) -> Header<Frame<usize>> {
+    match answer {
+        Sending::Now(h) => h,
+        other => panic!("a header now, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_send_ip_can_never_make_is_refused_with_sends_error() {
+    let l = ip();
+    let mut big = send(ME, YOU);
+    big.payload = l.host.config.mtu;
+    assert!(
+        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
+        "over the MTU"
+    );
+    let mut huge = send(ME, YOU);
+    huge.payload = 70_000;
+    assert!(
+        matches!(l.header(&huge), Sending::Never(SendRefusal::TooLarge)),
+        "over 65,535"
+    );
+    assert!(
+        matches!(
+            l.header(&send(0, YOU)),
+            Sending::Never(SendRefusal::Arguments)
+        ),
+        "RFC 1122 3.2.1.3 (a): the unspecified source only while initializing"
+    );
+    let mut mixed = send(ME, YOU);
+    mixed.destination = Address::v6(YOU6);
+    assert!(
+        matches!(l.header(&mixed), Sending::Never(SendRefusal::Arguments)),
+        "two families"
     );
 }
 
