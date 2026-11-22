@@ -27,10 +27,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::output::Built}::len]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::output::Built}::length]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
-def output.Built.len (self : output.Built) : Result Std.Usize := do
+def output.Built.length (self : output.Built) : Result Std.Usize := do
   let i ← lift (UScalar.cast .Usize self.plan.text)
   self.header + i
 
@@ -94,7 +94,7 @@ def Tcp.choose_loop
               coreconvertAsMutBSliceU8Inst
               fictionet_layer_boundaryRowsRConnInst t1 i now count seen1
           | some built =>
-            let i3 ← output.Built.len built
+            let i3 ← output.Built.length built
             let t1 := row_mut_back (some { row1 with now := i2 })
             ok (some (i3, row1.ends.network), t1, Prepared.Row «at» built)
       else

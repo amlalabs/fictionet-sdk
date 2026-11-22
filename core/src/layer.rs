@@ -22,6 +22,13 @@
 //! differently, and `emit` writes exactly that output and records that it
 //! went.
 
+// The joins are the seams the compiler fuses: each is a few lines of glue,
+// and the whole stack is one pass only if every one of them is inlined.
+#![allow(
+    clippy::inline_always,
+    reason = "the joins must inline: the fused pass is the design"
+)]
+
 /// A layer of a stack, as calls. Times are milliseconds; `u64::MAX` is
 /// never.
 pub trait Layer {
@@ -209,7 +216,9 @@ where
 }
 
 /// The next output of two layers: the lower layer's own first, else the
-/// upper layer's under the lower layer's header. When the lower layer
+/// upper layer's under the lower layer's header.
+///
+/// When the lower layer
 /// cannot send the upper's output yet, it is told (`want`), and its own
 /// output, if that made one, goes instead.
 #[inline(always)]
@@ -253,15 +262,12 @@ fn prepare_lower<L: Layer, R>(
     pending: &mut Pending<R>,
     now: u64,
 ) -> Option<Header<L::Requested>> {
-    match lower.prepare(now) {
-        Some(own) => {
-            *pending = Pending::Lower;
-            Some(own)
-        }
-        None => {
-            *pending = Pending::Nothing;
-            None
-        }
+    if let Some(own) = lower.prepare(now) {
+        *pending = Pending::Lower;
+        Some(own)
+    } else {
+        *pending = Pending::Nothing;
+        None
     }
 }
 
@@ -293,8 +299,13 @@ pub fn emit_through<L, U>(
 /// Writes the headers of two layers for `request` into the front of `out`:
 /// the upper layer's behind the lower layer's, then the lower layer's.
 #[inline(always)]
-pub fn wrap_through<L, U>(lower: &mut L, upper: &mut U, now: u64, request: &U::Request, out: &mut [u8])
-where
+pub fn wrap_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    now: u64,
+    request: &U::Request,
+    out: &mut [u8],
+) where
     L: Layer,
     U: Layer<Requested = L::Request>,
 {
@@ -321,7 +332,12 @@ where
     type UpperRefusal = U::UpperRefusal;
 
     #[inline(always)]
-    fn arrive(&mut self, now: u64, below: &L::Below, octets: &[u8]) -> Arrival<U::Above, L::Refusal> {
+    fn arrive(
+        &mut self,
+        now: u64,
+        below: &L::Below,
+        octets: &[u8],
+    ) -> Arrival<U::Above, L::Refusal> {
         arrive_through(&mut self.lower, &mut self.upper, now, below, octets)
     }
 
@@ -352,7 +368,13 @@ where
 
     #[inline(always)]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
-        emit_through(&mut self.lower, &mut self.upper, &mut self.pending, now, out);
+        emit_through(
+            &mut self.lower,
+            &mut self.upper,
+            &mut self.pending,
+            now,
+            out,
+        );
     }
 
     #[inline(always)]

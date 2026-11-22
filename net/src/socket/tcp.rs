@@ -14,8 +14,8 @@
 //! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps on every SYN.
-//! - An ACK goes at once for every segment with data: the delayed-ACK time
-//!   is kept but not yet used.
+//! - The delayed ACK (10 ms unless set) waits for its time or a second
+//!   segment of text, whichever comes first.
 //! - The keep-alive and user timeout are kept but not yet used.
 
 use fictionet_layer_boundary::Addresses;
@@ -189,7 +189,7 @@ const fn bits(address: IpAddress) -> Option<u32> {
 }
 
 /// The ends of a connection from `local` to `remote`.
-fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Option<Ends> {
+const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Option<Ends> {
     let network = match (local, remote.addr) {
         (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => Network::V4 {
             source: s.to_bits(),
@@ -215,12 +215,14 @@ impl<'a> Socket<'a> {
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
-        Self {
+        let mut socket = Self {
             conn: Conn::closed(rx.storage, tx.storage),
             timeout: None,
             keep_alive: None,
-            ack_delay: Some(Duration::from_millis(10)),
-        }
+            ack_delay: None,
+        };
+        socket.set_ack_delay(Some(Duration::from_millis(10)));
+        socket
     }
 
     /// The connection's state.
@@ -291,7 +293,7 @@ impl<'a> Socket<'a> {
 
     /// The local endpoint of a connection.
     #[must_use]
-    pub fn local_endpoint(&self) -> Option<IpEndpoint> {
+    pub const fn local_endpoint(&self) -> Option<IpEndpoint> {
         if !self.is_active() {
             return None;
         }
@@ -304,15 +306,13 @@ impl<'a> Socket<'a> {
 
     /// The remote endpoint of a connection.
     #[must_use]
-    pub fn remote_endpoint(&self) -> Option<IpEndpoint> {
+    pub const fn remote_endpoint(&self) -> Option<IpEndpoint> {
         if !self.is_active() {
             return None;
         }
         let addr = match self.conn.ends.network {
             Network::V4 { destination, .. } => IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
-            Network::V6 { destination, .. } => {
-                IpAddress::Ipv6(Ipv6Address::from_bits(destination))
-            }
+            Network::V6 { destination, .. } => IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
         };
         Some(IpEndpoint::new(addr, self.conn.ends.remote_port))
     }
@@ -361,7 +361,10 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// `Unaddressable` for port zero, `InvalidState` when open.
-    pub fn listen<T: Into<IpListenEndpoint>>(&mut self, local_endpoint: T) -> Result<(), ListenError> {
+    pub fn listen<T: Into<IpListenEndpoint>>(
+        &mut self,
+        local_endpoint: T,
+    ) -> Result<(), ListenError> {
         let endpoint = local_endpoint.into();
         if endpoint.port == 0 {
             return Err(ListenError::Unaddressable);
@@ -412,14 +415,14 @@ impl<'a> Socket<'a> {
     }
 
     /// Closes this end (CLOSE): the FIN goes after the data.
-    pub fn close(&mut self) {
+    pub const fn close(&mut self) {
         let _ = self.conn.close();
     }
 
     /// Aborts the connection (ABORT). The reset RFC 9293 sends is not sent
     /// from a socket outside its set; the peer learns of the abort from
     /// the reset its next segment draws.
-    pub fn abort(&mut self) {
+    pub const fn abort(&mut self) {
         let _ = self.conn.abort();
     }
 
@@ -457,7 +460,7 @@ impl<'a> Socket<'a> {
     }
 
     /// The state of the receive side for a read.
-    fn readable(&self) -> Result<(), RecvError> {
+    const fn readable(&self) -> Result<(), RecvError> {
         if self.conn.recv.buffer.len > 0 {
             return Ok(());
         }

@@ -4,6 +4,7 @@
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_proto_tcp::segment::Network;
 
+use crate::assemble::Early;
 use crate::congestion::Congestion;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
@@ -167,8 +168,13 @@ pub struct Receiving<B> {
     pub urgent: u64,
     /// The peer's FIN came: RCV.NXT is past it.
     pub fin: bool,
-    /// The text up to RCV.NXT, not yet read.
+    /// The text up to RCV.NXT, not yet read, and early text past it.
     pub buffer: Ring<B>,
+    /// The runs of early text held in the buffer's room.
+    pub early: Early,
+    /// Segments of text taken since the last acknowledgment sent (RFC 9293
+    /// section 3.8.6.3: an ACK for at least every second one).
+    pub unacknowledged: u8,
 }
 
 /// What this end agreed with the peer in the handshake.
@@ -278,6 +284,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 urgent: CYCLE,
                 fin: false,
                 buffer: Ring::new(rx),
+                early: Early::EMPTY,
+                unacknowledged: 0,
             },
             agreed: Agreed {
                 send_mss: DEFAULT_MSS_V4,
@@ -311,7 +319,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The octets held but not yet sent once (SND.NXT up to the end of the
     /// buffer).
     #[must_use]
-    pub fn unsent(&self) -> u64 {
+    pub const fn unsent(&self) -> u64 {
         let sent = sub0(self.send.next, self.send.una);
         sub0(self.send.buffer.len as u64, sent)
     }

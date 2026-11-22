@@ -16,24 +16,28 @@ pub const LIMIT: u64 = 4_611_686_018_427_387_904;
 pub const FAR: u64 = u64::MAX;
 
 /// The smaller of two.
+#[inline]
 #[must_use]
 pub const fn min64(a: u64, b: u64) -> u64 {
     if a < b { a } else { b }
 }
 
 /// The larger of two.
+#[inline]
 #[must_use]
 pub const fn max64(a: u64, b: u64) -> u64 {
     if a < b { b } else { a }
 }
 
 /// Natural-number subtraction: zero when `b` exceeds `a`.
+#[inline]
 #[must_use]
 pub const fn sub0(a: u64, b: u64) -> u64 {
-    if a < b { 0 } else { a - b }
+    a.saturating_sub(b)
 }
 
 /// The wire value of a position (RFC 9293 section 3.4).
+#[inline]
 #[must_use]
 pub const fn wire(position: u64) -> u32 {
     (position & 0xffff_ffff) as u32
@@ -41,6 +45,7 @@ pub const fn wire(position: u64) -> u32 {
 
 /// RFC 9293 section 3.4 (`TcpSpec.liftSeq`): the position of `s` nearest
 /// `base`, half a cycle away counting as below.
+#[inline]
 #[must_use]
 pub const fn lift_seq(base: u64, s: u32) -> u64 {
     let d = ((s as u64) + CYCLE - (base & 0xffff_ffff)) & 0xffff_ffff;
@@ -52,6 +57,7 @@ pub const fn lift_seq(base: u64, s: u32) -> u64 {
 }
 
 /// `rfc/tcp`'s `lt32`: `s` comes before `t` in sequence space.
+#[inline]
 #[must_use]
 pub const fn lt32(s: u32, t: u32) -> bool {
     let d = ((t as u64) + CYCLE - (s as u64)) & 0xffff_ffff;
@@ -60,12 +66,14 @@ pub const fn lt32(s: u32, t: u32) -> bool {
 
 /// RFC 9293 section 3.10.7.4 (`TcpSpec.inWindow`): `position` lies in the
 /// window of `window` octets from `next`.
+#[inline]
 #[must_use]
 pub const fn in_window(next: u64, window: u64, position: u64) -> bool {
     (next <= position) & (position < next + window)
 }
 
 /// Whether the deadline `at` has come by `now`.
+#[inline]
 #[must_use]
 pub const fn reached(at: u64, now: u64) -> bool {
     (at <= now) & (at < FAR)

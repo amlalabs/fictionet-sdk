@@ -63,7 +63,7 @@ pub struct Datagram {
 
 impl Number for Datagram {
     fn number(&self) -> u32 {
-        self.protocol as u32
+        u32::from(self.protocol)
     }
 }
 

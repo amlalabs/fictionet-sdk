@@ -25,15 +25,38 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     loop {
         let mut moved = false;
         while let Some(w) = a.pull(&mut out, now) {
-            let net = Network::V4 { source: A, destination: B };
+            let net = Network::V4 {
+                source: A,
+                destination: B,
+            };
             assert_eq!(w.1, net);
-            let _ = b.take(&Network::V4 { source: A, destination: B }, &out[..w.0], now);
+            let _ = b.take(
+                &Network::V4 {
+                    source: A,
+                    destination: B,
+                },
+                &out[..w.0],
+                now,
+            );
             moved = true;
             count += 1;
         }
         while let Some(w) = b.pull(&mut out, now) {
-            assert_eq!(w.1, Network::V4 { source: B, destination: A });
-            let _ = a.take(&Network::V4 { source: B, destination: A }, &out[..w.0], now);
+            assert_eq!(
+                w.1,
+                Network::V4 {
+                    source: B,
+                    destination: A
+                }
+            );
+            let _ = a.take(
+                &Network::V4 {
+                    source: B,
+                    destination: A,
+                },
+                &out[..w.0],
+                now,
+            );
             moved = true;
             count += 1;
         }
@@ -48,7 +71,10 @@ fn open_pair() -> (Host, Host) {
     let mut b = host(1, 900_000);
     b.rows[0].open_passive(80).unwrap();
     let ends = Ends {
-        network: Network::V4 { source: A, destination: B },
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
         local_port: 10000,
         remote_port: 80,
     };
@@ -83,9 +109,9 @@ fn handshake_text_and_close() {
 #[test]
 fn bulk_both_ways() {
     let (mut a, mut b) = open_pair();
-    let mut now = 2;
     let mut got = 0;
     for round in 0..200u64 {
+        let now = 2 + round;
         let data: Vec<u8> = (0..1000).map(|i| (i as u64 + round) as u8).collect();
         let n = a.rows[0].send(&data).unwrap();
         assert!(n > 0);
@@ -95,7 +121,6 @@ fn bulk_both_ways() {
         got += k;
         b.rows[0].consume(k);
         settle(&mut a, &mut b, now);
-        now += 1;
     }
     assert_eq!(got, 200 * 1000);
 }
@@ -105,16 +130,36 @@ fn segment_for_no_connection_is_reset() {
     let mut a = host(1, 5);
     let mut b = host(1, 7);
     let ends = Ends {
-        network: Network::V4 { source: A, destination: B },
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
         local_port: 10000,
         remote_port: 81,
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
     let w = a.pull(&mut out, 1).unwrap();
-    assert_eq!(b.take(&Network::V4 { source: A, destination: B }, &out[..w.0], 1), Arrived::Closed);
+    assert_eq!(
+        b.take(
+            &Network::V4 {
+                source: A,
+                destination: B
+            },
+            &out[..w.0],
+            1
+        ),
+        Arrived::Closed
+    );
     let w = b.pull(&mut out, 1).unwrap();
-    a.take(&Network::V4 { source: B, destination: A }, &out[..w.0], 1);
+    a.take(
+        &Network::V4 {
+            source: B,
+            destination: A,
+        },
+        &out[..w.0],
+        1,
+    );
     assert_eq!(a.rows[0].state, State::Closed);
 }
 
@@ -130,4 +175,54 @@ fn lost_segment_is_sent_again() {
     settle(&mut a, &mut b, wake);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 100);
+}
+
+#[test]
+fn early_text_is_held_until_the_gap_fills() {
+    let (mut a, mut b) = open_pair();
+    let mut out1 = vec![0u8; 1600];
+    let mut out2 = vec![0u8; 1600];
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[1; 100]).unwrap();
+    let (n1, _) = a.pull(&mut out1, 2).unwrap();
+    a.rows[0].send(&[2; 100]).unwrap();
+    let (n2, _) = a.pull(&mut out2, 2).unwrap();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    b.take(&up, &out2[..n2], 2);
+    assert_eq!(b.rows[0].readable().0.len(), 0);
+    b.take(&up, &out1[..n1], 2);
+    let (x, y) = b.rows[0].readable();
+    assert_eq!(x.len() + y.len(), 200);
+    assert!(x[..100].iter().all(|&o| o == 1) && x[100..].iter().all(|&o| o == 2));
+}
+
+#[test]
+fn delayed_ack_waits_for_its_time_or_a_second_segment() {
+    let (mut a, mut b) = open_pair();
+    b.rows[0].ack_delay_ms = 10;
+    a.rows[0].set_nagle_off();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let mut out = vec![0u8; 1600];
+    a.rows[0].send(&[1; 100]).unwrap();
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    b.take(&up, &out[..n], 2);
+    assert!(b.pull(&mut out, 2).is_none(), "the ACK waits");
+    a.rows[0].send(&[1; 100]).unwrap();
+    let (n, _) = a.pull(&mut out, 3).unwrap();
+    b.take(&up, &out[..n], 3);
+    assert!(
+        b.pull(&mut out, 3).is_some(),
+        "the second segment is acknowledged at once"
+    );
+    a.rows[0].send(&[1; 100]).unwrap();
+    let (n, _) = a.pull(&mut out, 4).unwrap();
+    b.take(&up, &out[..n], 4);
+    assert!(b.pull(&mut out, 4).is_none());
+    assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
 }

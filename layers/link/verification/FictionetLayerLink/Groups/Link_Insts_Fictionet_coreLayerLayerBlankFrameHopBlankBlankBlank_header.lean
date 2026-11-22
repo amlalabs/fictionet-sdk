@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Hop
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link
 public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.LayerLinkBlankFrameHopBlankBlankBlank_header_closure_Insts_CoreOpsFunctionFnOnceTupleArrayU86HeaderBlank
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +42,8 @@ def Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.header
       { len := 0#usize, requested := fictionet_layer_boundary.Blank.Empty })
   else
     let o ← Link.destination { self with medium := m } request self.now
-    match o with
-    | none => ok none
-    | some _ =>
-      ok (some
-        { len := HEADER, requested := fictionet_layer_boundary.Blank.Empty })
+    core.option.Option.map
+      LayerLinkBlankFrameHopBlankBlankBlank.header.closure.Insts.CoreOpsFunctionFnOnceTupleArrayU86HeaderBlank
+      o ()
 
 end fictionet_layer_link

@@ -9,9 +9,9 @@ use crate::iface::{SocketHandle, SocketSet};
 #[derive(Debug)]
 pub enum Socket<'a> {
     /// A TCP socket.
-    Tcp(tcp::Socket<'a>),
+    Tcp(Box<tcp::Socket<'a>>),
     /// A UDP socket.
-    Udp(udp::Socket<'a>),
+    Udp(Box<udp::Socket<'a>>),
 }
 
 impl core::fmt::Debug for udp::Socket<'_> {

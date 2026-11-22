@@ -24,6 +24,6 @@ namespace fictionet_layer_boundary
     Visibility: public -/
 def Datagram.Insts.Fictionet_coreLayerNumber.number
   (self : Datagram) : Result Std.U32 := do
-  ok (UScalar.cast .U32 self.protocol)
+  ok (core.convert.num.FromU32U8.from self.protocol)
 
 end fictionet_layer_boundary

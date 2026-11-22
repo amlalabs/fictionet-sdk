@@ -121,7 +121,7 @@ def arrive.Conn.arrive_ack
   then
     if (self.send.una < ack) && (ack <= self.send.next)
     then
-      let i ← lift (UScalar.cast .U64 seg.window)
+      let i ← lift (core.convert.num.FromU64U16.from seg.window)
       let i1 ← i <<< self.agreed.send_shift
       let i2 ← seq.lift_seq self.recv.next seg.seq
       let low ← seq.sub0 self.send.una i1

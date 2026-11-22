@@ -62,6 +62,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         count
     }
 
+    /// Writes `data` into the free room `offset` octets past the held
+    /// ones, without counting it as held. The room holds it.
+    pub fn write_at(&mut self, offset: usize, data: &[u8]) {
+        let capacity = self.storage.as_ref().len();
+        let count = data.len();
+        if count == 0 {
+            return;
+        }
+        let at = (self.start + self.len + offset) % capacity;
+        let first = if count < capacity - at {
+            count
+        } else {
+            capacity - at
+        };
+        self.storage.as_mut()[at..at + first].copy_from_slice(&data[..first]);
+        self.storage.as_mut()[..count - first].copy_from_slice(&data[first..]);
+    }
+
+    /// Counts `count` more octets past the held ones as held: octets
+    /// written earlier by `write_at`.
+    pub fn extend(&mut self, count: usize) {
+        let room = self.storage.as_ref().len() - self.len;
+        self.len += if count < room { count } else { room };
+    }
+
     /// Copies `count` octets from `offset` past the first into `out`, which
     /// is `count` long. The ring holds them.
     pub fn read_at(&self, offset: usize, out: &mut [u8]) {
@@ -92,7 +117,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         if end <= capacity {
             return (&self.storage.as_ref()[self.start..end], &[]);
         }
-        (&self.storage.as_ref()[self.start..], &self.storage.as_ref()[..end - capacity])
+        (
+            &self.storage.as_ref()[self.start..],
+            &self.storage.as_ref()[..end - capacity],
+        )
     }
 
     /// The `count` octets from `offset` past the first, in the one or two
@@ -108,7 +136,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         if end <= capacity {
             return (&self.storage.as_ref()[at..end], &[]);
         }
-        (&self.storage.as_ref()[at..], &self.storage.as_ref()[..end - capacity])
+        (
+            &self.storage.as_ref()[at..],
+            &self.storage.as_ref()[..end - capacity],
+        )
     }
 
     /// Drops the first `count` octets, at most all.

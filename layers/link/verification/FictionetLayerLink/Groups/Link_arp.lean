@@ -39,37 +39,44 @@ def Link.arp
   else
     let i1 ← be16 p 0#usize
     let i2 ← be16 p 2#usize
-    let i3 ← Slice.index_usize p 4#usize
-    let i4 ← Slice.index_usize p 5#usize
-    if (((i1 != 1#u16) || (i2 != IPV4)) || (i3 != 6#u8)) || (i4 != 4#u8)
+    if (i1 != 1#u16) || (i2 != IPV4)
     then ok self
     else
-      let sender_link ← six p 8#usize
-      let sender ← be32 p 14#usize
-      let target ← be32 p 24#usize
-      let (merged, self1) ← Link.learn self sender sender_link now Insert.No
-      let b ← Link.ours self1 target
-      if b
-      then
-        let self2 ←
-          if merged
-          then ok self1
-          else
-            do
-            let (_, self3) ←
-              Link.learn self1 sender sender_link now Insert.Yes
-            ok self3
-        let i5 ← be16 p 6#usize
-        if i5 = 1#u16
-        then
-          Link.owe self2
-            {
-              operation := 2#u16,
-              target_link := sender_link,
-              target := sender,
-              sender := target
-            }
-        else ok self2
-      else ok self1
+      let i3 ← Slice.index_usize p 4#usize
+      if i3 != 6#u8
+      then ok self
+      else
+        let i4 ← Slice.index_usize p 5#usize
+        if i4 != 4#u8
+        then ok self
+        else
+          let sender_link ← six p 8#usize
+          let sender ← be32 p 14#usize
+          let target ← be32 p 24#usize
+          let (merged, self1) ←
+            Link.learn self sender sender_link now Insert.No
+          let b ← Link.ours self1 target
+          if b
+          then
+            let self2 ←
+              if merged
+              then ok self1
+              else
+                do
+                let (_, self3) ←
+                  Link.learn self1 sender sender_link now Insert.Yes
+                ok self3
+            let i5 ← be16 p 6#usize
+            if i5 = 1#u16
+            then
+              Link.owe self2
+                {
+                  operation := 2#u16,
+                  target_link := sender_link,
+                  target := sender,
+                  sender := target
+                }
+            else ok self2
+          else ok self1
 
 end fictionet_layer_link

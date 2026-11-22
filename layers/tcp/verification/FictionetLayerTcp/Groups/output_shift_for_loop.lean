@@ -23,6 +23,7 @@ public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
 public import FictionetLayerTcp.Groups.Arrived
@@ -78,7 +79,7 @@ def user.Conn.start_sending
   (self : conn.Conn B) (iss : Std.U32) :
   Result (conn.Conn B)
   := do
-  let i ← lift (UScalar.cast .U64 iss)
+  let i ← lift (core.convert.num.FromU64U32.from iss)
   let start ← seq.CYCLE + i
   let r ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -86,6 +87,7 @@ def user.Conn.start_sending
   let r1 ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv.buffer
+  let e ← assemble.Early.clear self.recv.early
   let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst r1
@@ -108,7 +110,12 @@ def user.Conn.start_sending
               buffer := r,
               fin := conn.Fin.None
           },
-        recv := { self.recv with fin := false, buffer := r1 },
+        recv :=
+          {
+            self.recv
+              with
+              fin := false, buffer := r1, early := e, unacknowledged := 0#u8
+          },
         agreed :=
           {
             self.agreed
@@ -134,7 +141,7 @@ def user.Conn.accept_syn
   let self1 ←
     user.Conn.start_sending coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with ends, now, owes := true } iss
-  let i ← lift (UScalar.cast .U64 seg.seq)
+  let i ← lift (core.convert.num.FromU64U32.from seg.seq)
   let i1 ← seq.CYCLE + i
   let i2 ← i1 + 1#u64
   let self2 ←
@@ -146,7 +153,7 @@ def user.Conn.accept_syn
             { self1.recv with irs := i1, next := i2, edge := i2, urgent := i2 },
           last_ack_sent := i2
       } decoded self1.agreed.receive_shift
-  let i3 ← lift (UScalar.cast .U64 seg.window)
+  let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←
     arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst

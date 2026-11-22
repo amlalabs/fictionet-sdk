@@ -15,8 +15,10 @@
 //! - Fragments are dropped: reassembly is not yet in the IP layer.
 //! - The layers count whole milliseconds.
 
-use fictionet_core::layer::{Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through};
-use fictionet_layer_boundary::{Datagram, Hop, Blank, Rows};
+use fictionet_core::layer::{
+    Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
+};
+use fictionet_layer_boundary::{Blank, Datagram, Hop, Rows};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
 use fictionet_layer_tcp::{Conn, Tcp};
@@ -218,7 +220,7 @@ impl Context {
     /// The initial sequence number of an active open now (RFC 9293
     /// section 3.4.1): the 4-microsecond clock, offset by a value drawn
     /// from the interface's seed.
-    pub(crate) fn next_iss(&mut self) -> u32 {
+    pub(crate) const fn next_iss(&mut self) -> u32 {
         // xorshift64*: a new offset for each open.
         let mut x = self.iss;
         x ^= x >> 12;
@@ -269,7 +271,8 @@ impl Interface {
             (Medium::Ethernet, HardwareAddress::Ethernet(a)) => (
                 LinkMedium::Ethernet,
                 a.0,
-                caps.max_transmission_unit.saturating_sub(fictionet_layer_link::HEADER),
+                caps.max_transmission_unit
+                    .saturating_sub(fictionet_layer_link::HEADER),
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
@@ -386,10 +389,18 @@ impl Interface {
 
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
-    fn first_addresses(&self) -> (u32, u128) {
+    const fn first_addresses(&self) -> (u32, u128) {
         let config = &self.lower.upper.config;
-        let v4 = if config.v4_len > 0 { config.v4[0].address } else { 0 };
-        let v6 = if config.v6_len > 0 { config.v6[0].address } else { 0 };
+        let v4 = if config.v4_len > 0 {
+            config.v4[0].address
+        } else {
+            0
+        };
+        let v6 = if config.v6_len > 0 {
+            config.v6[0].address
+        } else {
+            0
+        };
         (v4, v6)
     }
 
@@ -422,17 +433,16 @@ impl Interface {
             });
             changed = true;
         }
-        loop {
-            let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) else {
-                break;
-            };
+        while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
             let Some(tx) = device.transmit(timestamp) else {
                 self.pending = Pending::Nothing;
                 break;
             };
             let lower = &mut self.lower;
             let pending = &mut self.pending;
-            tx.consume(next.len, |buf| emit_through(lower, upper, pending, now, buf));
+            tx.consume(next.len, |buf| {
+                emit_through(lower, upper, pending, now, buf);
+            });
             changed = true;
         }
         if changed {
@@ -642,6 +652,7 @@ impl<'a> SocketSet<'a> {
     /// # Panics
     ///
     /// When `handle` names no socket of this kind.
+    #[must_use]
     pub fn get<T: AnySocket<'a>>(&self, handle: SocketHandle) -> &T {
         T::downcast(self, handle).expect("handle names a socket of this kind")
     }
@@ -663,8 +674,12 @@ impl<'a> SocketSet<'a> {
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
         let place = self.places.get(handle.0).copied().unwrap_or(Place::Gone);
         let socket = match place {
-            Place::Tcp(at) => self.transports.first.rows.0[at].take().map(Socket::Tcp),
-            Place::Udp(at) => self.transports.second.rows.0[at].take().map(Socket::Udp),
+            Place::Tcp(at) => self.transports.first.rows.0[at]
+                .take()
+                .map(|s| Socket::Tcp(Box::new(s))),
+            Place::Udp(at) => self.transports.second.rows.0[at]
+                .take()
+                .map(|s| Socket::Udp(Box::new(s))),
             Place::Gone => None,
         };
         self.places[handle.0] = Place::Gone;

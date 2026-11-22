@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,7 +92,9 @@ def conn.Conn.closed
           edge := seq.CYCLE,
           urgent := seq.CYCLE,
           fin := false,
-          buffer := r1
+          buffer := r1,
+          early := assemble.Early.EMPTY,
+          unacknowledged := 0#u8
         },
       agreed :=
         {

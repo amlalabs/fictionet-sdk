@@ -1,15 +1,15 @@
-//! IPv6 (RFC 8200, RFC 4291) and ICMPv6 (RFC 4443).
+//! IPv6 (RFC 8200, RFC 4291) and `ICMPv6` (RFC 4443).
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Blank, PortRefusal};
+use fictionet_layer_boundary::{Addresses, Blank, Cast, Datagram, Frame, PortRefusal};
 
 use crate::Ip;
 
 /// The fixed header.
 pub const HEADER: usize = 40;
-/// ICMPv6's next-header value.
+/// `ICMPv6`'s next-header value.
 const ICMP6: u8 = 58;
 /// Hop-by-Hop Options.
 const HOP_BY_HOP: u8 = 0;
@@ -28,7 +28,7 @@ const fn be16(b: &[u8], at: usize) -> u16 {
 }
 
 /// Big-endian 128 bits at `at`.
-fn be128(b: &[u8], at: usize) -> u128 {
+const fn be128(b: &[u8], at: usize) -> u128 {
     let mut value = 0u128;
     let mut i = 0;
     while i < 16 {
@@ -65,7 +65,7 @@ impl Ip {
     /// all-nodes group, or the solicited-node group of one of them (RFC
     /// 4291 section 2.8).
     #[must_use]
-    pub fn for_us6(&self, destination: u128) -> bool {
+    pub const fn for_us6(&self, destination: u128) -> bool {
         if destination == 0xff02_0000_0000_0000_0000_0000_0000_0001 {
             return true;
         }
@@ -164,10 +164,8 @@ fn extension(p: &[u8], end: usize, next: u8, at: usize, first: bool) -> Ext {
         return Ext::Bad;
     }
     let options = (next == HOP_BY_HOP) | (next == DESTINATION);
-    if options {
-        if !options_skippable(&p[at + 2..at + length]) {
-            return Ext::Bad;
-        }
+    if options && !options_skippable(&p[at + 2..at + length]) {
+        return Ext::Bad;
     }
     Ext::Next {
         next: p[at],
@@ -175,11 +173,11 @@ fn extension(p: &[u8], end: usize, next: u8, at: usize, first: bool) -> Ext {
     }
 }
 
-/// Whether every option of an options header may be skipped: Pad1, PadN,
+/// Whether every option of an options header may be skipped: Pad1, `PadN`,
 /// or a type whose two high bits are 00 (RFC 8200 section 4.2). The other
 /// actions discard the packet (with or without an ICMP message, which this
 /// node does not send yet).
-fn options_skippable(area: &[u8]) -> bool {
+const fn options_skippable(area: &[u8]) -> bool {
     let mut at = 0;
     while at < area.len() {
         let kind = area[at];
@@ -205,8 +203,8 @@ const fn source_ok(source: u128) -> bool {
 }
 
 /// An IPv6 packet from the link: its headers walked, its payload handed
-/// up, ICMPv6 echo answered here.
-pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
+/// up, `ICMPv6` echo answered here.
+pub fn arrive(ip: &mut Ip, now: u64, below: Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
     let _ = (now, below);
     let Some(h) = walk(p) else {
         return Arrival::Done;
@@ -233,7 +231,7 @@ pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagra
     })
 }
 
-/// The ICMPv6 checksum of `message` from `source` to `destination` (RFC
+/// The `ICMPv6` checksum of `message` from `source` to `destination` (RFC
 /// 4443 section 2.3): the pseudo-header of RFC 8200 section 8.1 and the
 /// message, its checksum field as it is.
 fn checksum6(source: u128, destination: u128, message: &[u8]) -> u16 {
@@ -290,7 +288,7 @@ fn echo(ip: &mut Ip, h: &V6, p: &[u8]) {
 /// (unrecognized next header) when no transport takes it (RFC 4443 sections
 /// 3.1 and 3.4), unless section 2.4 (e) forbids one: a multicast
 /// destination.
-pub fn refused(ip: &mut Ip, now: u64, below: &Frame, p: &[u8], why: PairRefusal<PortRefusal>) {
+pub fn refused(ip: &mut Ip, now: u64, below: Frame, p: &[u8], why: PairRefusal<PortRefusal>) {
     let _ = now;
     if !matches!(below.cast, Cast::Unicast) {
         return;
@@ -308,7 +306,7 @@ pub fn refused(ip: &mut Ip, now: u64, below: &Frame, p: &[u8], why: PairRefusal<
     error(ip, &h, p, kind, code, pointer);
 }
 
-/// An ICMPv6 error of `kind` and `code` about `p`, quoting as much of it
+/// An `ICMPv6` error of `kind` and `code` about `p`, quoting as much of it
 /// as fits the minimum MTU (RFC 4443 section 2.4 (c)).
 fn error(ip: &mut Ip, h: &V6, p: &[u8], kind: u8, code: u8, pointer: u32) {
     let quoted = if h.end < 1280 - HEADER - 8 {

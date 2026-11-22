@@ -139,10 +139,11 @@ theorem and_low (x : U64) : (x &&& 4294967295#u64).val = x.val % 4294967296 := b
   rw [this, Nat.and_two_pow_sub_one_eq_mod]
 
 theorem sub0_spec (a b : U64) : seq.sub0 a b ⦃ r => r.val = a.val - b.val ⦄ := by
-  unfold seq.sub0
-  split
-  · simp only [WP.spec_ok]; scalar_tac
-  · step*
+  simp only [seq.sub0, core.num.U64.saturating_sub, UScalar.saturating_sub, WP.spec_ok]
+  have ha := a.hBounds
+  simp only [UScalar.val, BitVec.toNat_ofNat] at *
+  simp only [UScalarTy.numBits] at *
+  omega
 
 theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
     seq.lift_seq base s ⦃ p => p.val = lifted base.val s.val ⦄ := by

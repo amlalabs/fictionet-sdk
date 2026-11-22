@@ -22,8 +22,6 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.sub0 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
-  if a < b
-  then ok 0#u64
-  else a - b
+  ok (core.num.U64.saturating_sub a b)
 
 end fictionet_layer_tcp

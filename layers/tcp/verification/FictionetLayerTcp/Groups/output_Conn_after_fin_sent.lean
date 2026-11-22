@@ -97,6 +97,7 @@ def output.Conn.sent
           self1
             with
             send := { self1.send with next := i5, max := i6 },
+            recv := { self1.recv with unacknowledged := 0#u8 },
             last_ack_sent := self1.recv.next,
             timers := { self1.timers with ack := seq.FAR },
             ack_owed := false

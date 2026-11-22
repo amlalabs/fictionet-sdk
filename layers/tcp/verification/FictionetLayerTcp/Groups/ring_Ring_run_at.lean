@@ -85,14 +85,19 @@ def output.Conn.copy_text
       (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
       { «end» := split }
   let (_, sum1, s1) ← fictionet_codec.checksum.Internet.copy sum first s
-  let out1 := index_mut_back s1
-  let (s2, index_mut_back1) ←
-    core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-      { start := split }
-  let (_, sum2, s3) ← fictionet_codec.checksum.Internet.copy sum1 second s2
-  let out2 := index_mut_back1 s3
-  ok (sum2, out2)
+  let b ← core.slice.Slice.is_empty second
+  if b
+  then let out1 := index_mut_back s1
+       ok (sum1, out1)
+  else
+    let out1 := index_mut_back s1
+    let (s2, index_mut_back1) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+        { start := split }
+    let (_, sum2, s3) ← fictionet_codec.checksum.Internet.copy sum1 second s2
+    let out2 := index_mut_back1 s3
+    ok (sum2, out2)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::write]:
     Source: 'layers/tcp/src/output.rs'

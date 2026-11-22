@@ -16,7 +16,7 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 @[expose] public section
@@ -45,7 +45,7 @@ def arrive.Conn.sample
   Result (conn.Conn B)
   := do
   let now ← lift (self.now &&& 4294967295#u64)
-  let sent ← lift (UScalar.cast .U64 echo)
+  let sent ← lift (core.convert.num.FromU64U32.from echo)
   if sent > now
   then ok self
   else
@@ -119,7 +119,7 @@ def arrive.Conn.arrive_syn_sent
         let b2 ← arrive.has seg.flags arrive.SYN
         if b2
         then
-          let i ← lift (UScalar.cast .U64 seg.seq)
+          let i ← lift (core.convert.num.FromU64U32.from seg.seq)
           let i1 ← seq.CYCLE + i
           let i2 ← i1 + 1#u64
           let self1 ←
@@ -133,12 +133,12 @@ def arrive.Conn.arrive_syn_sent
                   last_ack_sent := i2,
                   owes := true
               } decoded shift
-          let i3 ← lift (UScalar.cast .U64 seg.window)
+          let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
           let i4 ← i3 <<< self1.agreed.send_shift
           if (self.send.una < ack) && (ack <= self.send.next)
           then
             let ack1 ← seq.lift_seq self1.send.una seg.ack
-            let i5 ← lift (UScalar.cast .U64 seg.window)
+            let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
             let self2 ←
               arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst
@@ -168,7 +168,7 @@ def arrive.Conn.arrive_syn_sent
                 }
             ok (arrive.Reply.None, self3)
           else
-            let i5 ← lift (UScalar.cast .U64 seg.window)
+            let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
             ok (arrive.Reply.None,
               {
                 self1
@@ -194,7 +194,7 @@ def arrive.Conn.arrive_syn_sent
       let b2 ← arrive.has seg.flags arrive.SYN
       if b2
       then
-        let i ← lift (UScalar.cast .U64 seg.seq)
+        let i ← lift (core.convert.num.FromU64U32.from seg.seq)
         let i1 ← seq.CYCLE + i
         let i2 ← i1 + 1#u64
         let self1 ←
@@ -207,9 +207,9 @@ def arrive.Conn.arrive_syn_sent
                 last_ack_sent := i2,
                 owes := true
             } decoded shift
-        let i3 ← lift (UScalar.cast .U64 seg.window)
+        let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let i4 ← i3 <<< self1.agreed.send_shift
-        let i5 ← lift (UScalar.cast .U64 seg.window)
+        let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
         ok (arrive.Reply.None,
           {
             self1

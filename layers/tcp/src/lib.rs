@@ -14,6 +14,7 @@
 //! place.
 
 mod arrive;
+mod assemble;
 mod congestion;
 mod conn;
 mod output;
@@ -22,18 +23,19 @@ mod seq;
 mod user;
 
 pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
+pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
 pub use output::{Built, Plan, shift_for};
-pub use seq::reached;
 pub use ring::Ring;
+pub use seq::reached;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
 pub use user::CallError;
 
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, Blank, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Blank, Datagram, PortRefusal, Rows};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// A reset the host owes for a segment no connection took.
@@ -268,7 +270,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             }
             at += 1;
         }
-        if listener < count { Some(listener) } else { None }
+        if listener < count {
+            Some(listener)
+        } else {
+            None
+        }
     }
 
     /// Queues a reset for `ends`, unless the queue is full.
@@ -302,7 +308,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             return Arrived::Dropped;
         };
         let seg = seg_of(&decoded, bytes.len());
-        let ends = ends_of(network, decoded.fields.source_port, decoded.fields.destination_port);
+        let ends = ends_of(
+            network,
+            decoded.fields.source_port,
+            decoded.fields.destination_port,
+        );
         let Some(at) = self.find(&ends) else {
             self.owe(ends, arrive::reset_for(&seg));
             return Arrived::Closed;
@@ -346,7 +356,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 }
                 if let Some(built) = row.build(&plan) {
                     self.prepared = Prepared::Row { row: at, built };
-                    return Some((built.len(), row.ends.network));
+                    return Some((built.length(), row.ends.network));
                 }
             }
             seen += 1;
@@ -376,10 +386,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
             Prepared::Row { row, built } => {
-                if let Some(conn) = self.rows.row_mut(row) {
-                    if conn.write(&built, out) {
-                        conn.sent(&built.plan, now);
-                    }
+                if let Some(conn) = self.rows.row_mut(row)
+                    && conn.write(&built, out)
+                {
+                    conn.sent(&built.plan, now);
                 }
                 self.turn = row;
             }
@@ -459,10 +469,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(row) = self.rows.row_mut(at) {
-                if reached(row.timers.wake, now) {
-                    row.tick(now);
-                }
+            if let Some(row) = self.rows.row_mut(at)
+                && reached(row.timers.wake, now)
+            {
+                row.tick(now);
             }
             at += 1;
         }
@@ -480,7 +490,7 @@ enum Match {
 }
 
 /// How `row` stands to a segment with `ends`.
-fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
+const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     let state = row.state;
     if matches!(state, State::Listen) {
         if row.ends.local_port == ends.local_port {

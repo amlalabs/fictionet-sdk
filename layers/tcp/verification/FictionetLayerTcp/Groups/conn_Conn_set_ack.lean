@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,5 +32,32 @@ def conn.Conn.set_ack
   := do
   let t ← conn.Timers.settle { self.timers with ack := «at» }
   ok { self with timers := t }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::text_taken]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.text_taken
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result (conn.Conn B)
+  := do
+  let i ← lift (core.num.U8.saturating_add self.recv.unacknowledged 1#u8)
+  if (self.ack_delay_ms = 0#u64) || (i >= 2#u8)
+  then
+    ok
+      {
+        self
+          with
+          recv := { self.recv with unacknowledged := i }, ack_owed := true
+      }
+  else
+    if self.timers.ack = seq.FAR
+    then
+      let «at» ←
+        lift (core.num.U64.saturating_add self.now self.ack_delay_ms)
+      conn.Conn.set_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        { self with recv := { self.recv with unacknowledged := i } } «at»
+    else ok { self with recv := { self.recv with unacknowledged := i } }
 
 end fictionet_layer_tcp
