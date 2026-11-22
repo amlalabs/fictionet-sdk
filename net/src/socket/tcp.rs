@@ -535,8 +535,7 @@ impl<'a> Socket<'a> {
             return Err(ConnectError::Unaddressable);
         };
         self.leave_time_wait();
-        let iss = cx.next_iss();
-        match self.conn.open_active(ends, iss, cx.now_ms()) {
+        match self.conn.open_active(ends, cx.now_ms()) {
             Ok(()) => Ok(()),
             Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
             Err(_) => Err(ConnectError::Unaddressable),

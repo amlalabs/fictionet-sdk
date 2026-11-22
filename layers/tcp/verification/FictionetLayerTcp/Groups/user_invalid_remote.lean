@@ -10,7 +10,6 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.Tcp_next_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
@@ -81,7 +80,7 @@ def user.Conn.open_active_refusal
 def user.Conn.open_active
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (ends : conn.Ends) (iss : Std.U32) (now : Std.U64) :
+  (self : conn.Conn B) (ends : conn.Ends) (now : Std.U64) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
   := do
   let o ← user.Conn.open_active_refusal { self with owes := true } ends
@@ -90,7 +89,7 @@ def user.Conn.open_active
     let self1 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with opened := conn.Opened.Active, ends, now, owes := true } iss
+        { self with opened := conn.Opened.Active, ends, now, owes := true }
     let (i, i1) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst ends.network
@@ -116,21 +115,18 @@ def Tcp.connect
   (now : Std.U64) :
   Result ((core.result.Result Unit user.CallError) × (Tcp B R))
   := do
-  let (iss, self1) ←
-    Tcp.next_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      fictionet_corelayerRowsRConnInst self now
   let (o, row_mut_back) ←
-    fictionet_corelayerRowsRConnInst.row_mut self1.rows «at»
+    fictionet_corelayerRowsRConnInst.row_mut self.rows «at»
   match o with
   | none =>
     let t := row_mut_back none
     ok (core.result.Result.Err user.CallError.ConnectionDoesNotExist,
-      { self1 with rows := t })
+      { self with rows := t })
   | some row =>
     let (r, row1) ←
       user.Conn.open_active coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst row ends iss now
+        coreconvertAsMutBSliceU8Inst row ends now
     let t := row_mut_back (some row1)
-    ok (r, { self1 with rows := t })
+    ok (r, { self with rows := t })
 
 end fictionet_layer_tcp

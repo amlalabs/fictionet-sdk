@@ -125,27 +125,16 @@ def arrive.Conn.advance_una
              then ok ack
              else ok self.send.next
   let self1 ←
-    match seg.stamps with
-    | none =>
-      ok
-        {
-          self
-            with
-            send :=
-              { self.send with una := ack, next := i2, buffer := r, fin := f }
-        }
-    | some p =>
-      let (_, echo) := p
-      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
-        {
-          self
-            with
-            send :=
-              { self.send with una := ack, next := i2, buffer := r, fin := f }
-        } echo
+    arrive.Conn.sample_from coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst
+      {
+        self
+          with
+          send :=
+            { self.send with una := ack, next := i2, buffer := r, fin := f }
+      } seg
   let c ←
-    congestion.new_ack self1.congestion acked self.send.una self1.send.next
+    congestion.new_ack self1.congestion acked self.send.una self1.send.max
   if ack >= self1.send.max
   then
     let self2 ←

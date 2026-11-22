@@ -10,8 +10,11 @@ public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_options
 public import FictionetLayerTcp.Groups.output_Planned
@@ -66,34 +69,45 @@ def Tcp.offer
     then
       match row1.reset with
       | conn.Reset.None =>
+        let b1 ←
+          user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst row1
+        let row2 ←
+          if b1
+          then
+            do
+            let i ← isn self.key row1.ends now
+            user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst row1 i
+          else ok row1
         let p ←
           output.Conn.plan coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row1
+            coreconvertAsMutBSliceU8Inst row2
         match p with
         | output.Planned.Segment plan =>
-          let i ← if now > row1.now
+          let i ← if now > row2.now
                     then ok now
-                    else ok row1.now
+                    else ok row2.now
           let o1 ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { row1 with now := i } plan
+              coreconvertAsMutBSliceU8Inst { row2 with now := i } plan
           match o1 with
           | none =>
-            let t := row_mut_back (some { row1 with now := i })
+            let t := row_mut_back (some { row2 with now := i })
             ok (none, { self with rows := t })
           | some built =>
             let i1 ← output.Built.length built
-            let t := row_mut_back (some { row1 with now := i })
-            ok (some (i1, row1.ends.network),
+            let t := row_mut_back (some { row2 with now := i })
+            ok (some (i1, row2.ends.network),
               { self with rows := t, prepared := (Prepared.Row «at»), built })
         | output.Planned.Held =>
-          let row2 ←
+          let row3 ←
             output.Conn.hold coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { row1 with owes := false } now
-          let t := row_mut_back (some row2)
+              coreconvertAsMutBSliceU8Inst { row2 with owes := false } now
+          let t := row_mut_back (some row3)
           ok (none, { self with rows := t })
         | output.Planned.Nothing =>
-          let t := row_mut_back (some { row1 with owes := false })
+          let t := row_mut_back (some { row2 with owes := false })
           ok (none, { self with rows := t })
       | conn.Reset.Owed ends seq =>
         let t := row_mut_back (some { row1 with reset := conn.Reset.None })

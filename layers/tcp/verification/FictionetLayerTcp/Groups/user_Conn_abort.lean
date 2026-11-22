@@ -56,7 +56,7 @@ def user.Conn.abort
       if sends
       then
         do
-        let i ← seq.wire self.send.next
+        let i ← seq.wire self.send.max
         ok (conn.Reset.Owed self.ends i, self.send)
       else ok (self.reset, self.send)
     let self1 ←

@@ -174,7 +174,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
             return Some(Plan {
                 flags: ACK,
-                seq: self.send.next,
+                seq: self.send.max,
                 text: 0,
             });
         }

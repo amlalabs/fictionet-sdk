@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
@@ -60,6 +61,29 @@ def arrive.Conn.sample
         }
     ok { self with rtt := t }
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.sample_from
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (seg : arrive.Seg) :
+  Result (conn.Conn B)
+  := do
+  let (s, on) ←
+    match self.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
+  match seg.stamps with
+  | none => ok { self with agreed := { self.agreed with stamps := s } }
+  | some p =>
+    let (_, echo) := p
+    if on
+    then
+      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        { self with agreed := { self.agreed with stamps := s } } echo
+    else ok { self with agreed := { self.agreed with stamps := s } }
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::syn_acked]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.syn_acked
@@ -69,15 +93,11 @@ def arrive.Conn.syn_acked
   Result (conn.Conn B)
   := do
   let self1 ←
-    match seg.stamps with
-    | none => ok self
-    | some p =>
-      let (_, echo) := p
-      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self echo
+    arrive.Conn.sample_from coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self seg
   let t ← fictionet_core.rtt.Tcp.begin_data self1.rtt
   let self2 ←
-    if self1.send.una >= self1.send.next
+    if self1.send.una >= self1.send.max
     then
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self1 with rtt := t } seq.FAR
@@ -112,14 +132,14 @@ def arrive.Conn.arrive_syn_sent
   if b
   then
     let ack ← seq.lift_seq self.send.una seg.ack
-    if (ack <= self.send.iss) || (ack > self.send.next)
+    if (ack <= self.send.iss) || (ack > self.send.max)
     then let r ← arrive.reset_for seg
          ok (r, { self with owes := true })
     else
       let b1 ← arrive.has seg.flags arrive.RST
       if b1
       then
-        if (self.send.una < ack) && (ack <= self.send.next)
+        if (self.send.una < ack) && (ack <= self.send.max)
         then
           let self1 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
@@ -146,10 +166,14 @@ def arrive.Conn.arrive_syn_sent
               } decoded shift
           let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
           let i4 ← i3 <<< self1.agreed.send_shift
-          if (self.send.una < ack) && (ack <= self.send.next)
+          if (self.send.una < ack) && (ack <= self.send.max)
           then
             let ack1 ← seq.lift_seq self1.send.una seg.ack
-            let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
+            let i5 ←
+              if self1.send.next < ack1
+              then ok ack1
+              else ok self1.send.next
+            let i6 ← lift (core.convert.num.FromU64U16.from seg.window)
             let self2 ←
               arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst
@@ -161,10 +185,11 @@ def arrive.Conn.arrive_syn_sent
                         self1.send
                           with
                           una := ack1,
-                          window := i5,
+                          next := i5,
+                          window := i6,
                           wl1 := self1.recv.irs,
                           wl2 := ack1,
-                          max_window := i5
+                          max_window := i6
                       }
                 } seg
             let self3 ←

@@ -156,6 +156,11 @@ def arrive.Conn.arrive_ack
               changed := true
           })
       else
+        let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let offered ← i3 <<< self.agreed.send_shift
+        let i4 ← if offered > i1
+                   then ok offered
+                   else ok i1
         let b2 ←
           match s1 with
           | conn.State.Closed => ok false
@@ -183,7 +188,7 @@ def arrive.Conn.arrive_ack
                       window := i1,
                       wl1 := i2,
                       wl2 := ack,
-                      max_window := i1,
+                      max_window := i4,
                       fin := f
                   },
                 changed := true
@@ -205,7 +210,7 @@ def arrive.Conn.arrive_ack
                           window := i1,
                           wl1 := i2,
                           wl2 := ack,
-                          max_window := i1,
+                          max_window := i4,
                           fin := f
                       },
                     changed := true
@@ -227,7 +232,7 @@ def arrive.Conn.arrive_ack
                             window := i1,
                             wl1 := i2,
                             wl2 := ack,
-                            max_window := i1,
+                            max_window := i4,
                             fin := f
                         },
                       changed := true
@@ -245,7 +250,7 @@ def arrive.Conn.arrive_ack
                             window := i1,
                             wl1 := i2,
                             wl2 := ack,
-                            max_window := i1,
+                            max_window := i4,
                             fin := f
                         },
                       changed := true
@@ -254,9 +259,9 @@ def arrive.Conn.arrive_ack
             if (self.send.una <= ack) && (ack <= self1.send.max)
             then
               do
-              let i3 ← seq.lift_seq self1.recv.next seg.seq
+              let i5 ← seq.lift_seq self1.recv.next seg.seq
               arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self1 i3 ack seg.window
+                coreconvertAsMutBSliceU8Inst self1 i5 ack seg.window
             else ok self1
           let b3 ←
             alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
@@ -277,6 +282,12 @@ def arrive.Conn.arrive_ack
     if (ack < low) || (ack > self.send.max)
     then ok (arrive.Step.Drop, { self with state := s, ack_owed := true })
     else
+      let i ← lift (core.convert.num.FromU64U16.from seg.window)
+      let offered ← i <<< self.agreed.send_shift
+      let i1 ←
+        if offered > self.send.max_window
+        then ok offered
+        else ok self.send.max_window
       let b1 ←
         match s with
         | conn.State.Closed => ok false
@@ -291,27 +302,45 @@ def arrive.Conn.arrive_ack
         | conn.State.LastAck => ok false
         | conn.State.TimeWait => ok true
       if b1
-      then ok (arrive.Step.Go, { self with state := s })
+      then
+        ok (arrive.Step.Go,
+          { self with state := s, send := { self.send with max_window := i1 } })
       else
         let self1 ←
           if (self.send.una < ack) && (ack <= self.send.max)
           then
             arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { self with state := s } ack seg
+              coreconvertAsMutBSliceU8Inst
+              {
+                self
+                  with
+                  state := s, send := { self.send with max_window := i1 }
+              } ack seg
           else
             if ((ack = self.send.una) && (seg.text = 0#usize)) &&
               (self.send.max > self.send.una)
             then
               arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst { self with state := s } seg
-            else ok { self with state := s }
+                coreconvertAsMutBSliceU8Inst
+                {
+                  self
+                    with
+                    state := s, send := { self.send with max_window := i1 }
+                } seg
+            else
+              ok
+                {
+                  self
+                    with
+                    state := s, send := { self.send with max_window := i1 }
+                }
         let self2 ←
           if (self.send.una <= ack) && (ack <= self1.send.max)
           then
             do
-            let i ← seq.lift_seq self1.recv.next seg.seq
+            let i2 ← seq.lift_seq self1.recv.next seg.seq
             arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self1 i ack seg.window
+              coreconvertAsMutBSliceU8Inst self1 i2 ack seg.window
           else ok self1
         let b2 ←
           alive.Conn.idle_on coreconvertAsRefBSliceU8Inst

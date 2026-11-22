@@ -46,6 +46,17 @@ pub enum Opened {
     Passive,
 }
 
+/// Whether the connection's ISS is still to be chosen (RFC 9293 section
+/// 3.4.1): it is chosen when the first SYN or SYN,ACK is built, so the ISN
+/// is the clock's at the time that segment is sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Isn {
+    /// Still to be chosen.
+    Due,
+    /// Chosen.
+    Seated,
+}
+
 /// Where this end's FIN stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fin {
@@ -281,6 +292,8 @@ pub struct Conn<B> {
     pub state: State,
     /// How it was opened.
     pub opened: Opened,
+    /// Whether its ISS is still to be chosen.
+    pub isn: Isn,
     /// The ends; the local port alone in LISTEN.
     pub ends: Ends,
     /// The local address a row in LISTEN takes connections for.
@@ -365,8 +378,19 @@ pub const MSS_V6: u64 = 1440;
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
 pub const DEFAULT_MSS_V6: u64 = 1220;
-/// The maximum segment lifetime, in milliseconds (RFC 9293 section 3.4.2).
-pub const MSL_MS: u64 = 60_000;
+/// The maximum segment lifetime, in milliseconds: "In this specification
+/// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
+pub const MSL_MS: u64 = 120_000;
+
+/// The ends of a closed row: none.
+const NO_ENDS: Ends = Ends {
+    network: Network::V4 {
+        source: 0,
+        destination: 0,
+    },
+    local_port: 0,
+    remote_port: 0,
+};
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A closed row on the buffers `rx` and `tx`.
@@ -376,14 +400,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         Self {
             state: State::Closed,
             opened: Opened::Active,
-            ends: Ends {
-                network: Network::V4 {
-                    source: 0,
-                    destination: 0,
-                },
-                local_port: 0,
-                remote_port: 0,
-            },
+            isn: Isn::Seated,
+            ends: NO_ENDS,
             bound: Bound::Any,
             reset: Reset::None,
             send: Sending {

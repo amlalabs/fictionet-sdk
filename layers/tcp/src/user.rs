@@ -7,8 +7,8 @@ use fictionet_proto_tcp::segment::{Decoded, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
-    Bound, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, MSS_V4, MSS_V6, Opened, Reset, Stamps,
-    State, Timers,
+    Bound, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, Isn, MSS_V4, MSS_V6, Opened, Reset,
+    Stamps, State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, min64};
@@ -186,15 +186,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The sending side from ISS `iss` (wire value), lifted, and the
-    /// connection's timers stopped, the keep-alive counted from now.
-    fn start_sending(&mut self, iss: u32) {
-        let start = CYCLE + u64::from(iss);
-        self.send.iss = start;
-        self.send.una = start;
-        self.send.next = start;
-        self.send.max = start;
-        self.send.wl2 = start;
+    /// The sending side, its ISS chosen when the first SYN is built
+    /// (`seat_iss`), and the connection's timers stopped, the keep-alive
+    /// counted from now.
+    fn start_sending(&mut self) {
+        self.seat_iss(0);
+        self.isn = Isn::Due;
         self.send.window = 0;
         self.send.max_window = 0;
         self.send.fin = Fin::None;
@@ -212,16 +209,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.start_idle();
     }
 
-    /// An active OPEN to `ends` with ISS `iss` at `now` (section 3.10.1):
-    /// SYN-SENT; the SYN goes at the next pull. In LISTEN the connection
-    /// changes from passive to active.
+    /// Whether the row's ISS is still to be chosen: its first SYN is still
+    /// to go, in SYN-SENT or SYN-RECEIVED with nothing sent (SND.NXT never
+    /// past ISS), and no ISS was seated.
+    #[must_use]
+    pub const fn syn_unsent(&self) -> bool {
+        if !matches!(self.isn, Isn::Due) {
+            return false;
+        }
+        if !matches!(self.state, State::SynSent | State::SynReceived) {
+            return false;
+        }
+        self.send.max == self.send.iss
+    }
+
+    /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
+    /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
+    /// is sent (RFC 9293 section 3.4.1).
+    pub fn seat_iss(&mut self, iss: u32) {
+        let start = CYCLE + u64::from(iss);
+        self.send.iss = start;
+        self.send.una = start;
+        self.send.next = start;
+        self.send.max = start;
+        self.send.wl2 = start;
+        self.isn = Isn::Seated;
+    }
+
+    /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
+    /// SYN goes at the next pull, with the ISN chosen then. In LISTEN the
+    /// connection changes from passive to active.
     ///
     /// # Errors
     ///
     /// `ConnectionAlreadyExists` when the row is neither CLOSED nor LISTEN;
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
-    pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
+    pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
         self.owes = true;
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
@@ -229,7 +253,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ends = ends;
         self.opened = Opened::Active;
         self.now = now;
-        self.start_sending(iss);
+        self.start_sending();
         let mss = Self::mss_for(&ends.network);
         self.agreed.receive_mss = mss.0;
         self.agreed.send_mss = mss.1;
@@ -261,13 +285,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
-    /// `ends`: SYN-RECEIVED with ISS `iss`; the SYN,ACK goes at the next
-    /// pull.
-    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, iss: u32, now: u64) {
+    /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
+    /// ISN chosen then.
+    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, now: u64) {
         self.owes = true;
         self.ends = ends;
         self.now = now;
-        self.start_sending(iss);
+        self.start_sending();
         let shift = self.agreed.receive_shift;
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
@@ -402,10 +426,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 | State::FinWait2
                 | State::CloseWait
         );
+        // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
+        // (`send.max`).
         if sends {
             self.reset = Reset::Owed {
                 ends: self.ends,
-                seq: crate::seq::wire(self.send.next),
+                seq: crate::seq::wire(self.send.max),
             };
         }
         self.close_row();
