@@ -23,15 +23,14 @@ the Rust's own items, packets and buffers read as their octets), and
 `rfc_refines` gives `m.RefinesRfc new r (rd.after b u w d) Valid`: the Rust
 against `rfc/tcp` alone, with the model only inside the proof.
 
-Three things core's form and its reading of `rfc/tcp` lack today, so the
-statement cannot yet be written:
+The whole-host reading `r` is `TcpProtoSpec.HostForm.form`
+(`RfcFormTcpHost.lean`): every record's connection logs by the endpoint
+rules, and `rfc/tcp`'s host rules (`Lookup.Dispatch`, `ClosedOk`,
+`ListenOk`, `HostOpenOk`) between them. `TcpModel.Closed` proves the
+model's CLOSED and LISTEN replies against `ClosedOk`, `ListenOk` and
+`RstFormOk` directly. Two things core's form and its reading of `rfc/tcp`
+still lack, so the statement cannot yet be written:
 
-* A whole-host reading. `TcpProtoSpec.form` (`RfcFormTcp.lean`) reads one
-  connection's incarnations over one fixed `Network`; `rfc/tcp` also states
-  the host (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`), and
-  no `Rfc` reads them with every connection. `TcpModel.Closed` proves the
-  model's CLOSED and LISTEN replies against `ClosedOk`, `ListenOk` and
-  `RstFormOk` directly.
 * In-place SEND. The many-streams `Call.Send count` carries no octets: they
   are written into the send buffer first (`InPlace::writable_front_mut`,
   here `Host.write`). A `Reading.above` maps an item and what was handed up

@@ -112,6 +112,13 @@ and every Lean package that requires it.
   log made.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
+  `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
+  (`TcpProtoSpec.HostForm.form`): every connection record's logs by the
+  endpoint rules, each for its socket pair, and `rfc/tcp`'s host rules
+  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`).
+  `HostForm.record_iff_form` and `HostForm.allowed_one_record_iff`: a
+  record, and a host of one record, whose events name one pair are read as
+  `TcpProtoSpec.form` reads them over that pair's IP layer.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.
