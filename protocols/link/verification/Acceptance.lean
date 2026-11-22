@@ -7,7 +7,8 @@ The top theorems of `protocols/link` (`LinkRfc`), each checked against
 the link spec (`rfc/link`, `LinkProtoSpec`). Each mutant gives a wrong
 answer that the spec rules out on one input: an empty ARP packet, a
 60-octet frame of zeros, a request for an empty IPv4 frame, a prefix with
-a bit after its length. See `core/verification/README.md`, "The RFC
+a bit after its length, an end of input that skips the checks of a
+received ND message. See `core/verification/README.md`, "The RFC
 acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_link
@@ -44,6 +45,47 @@ theorem prefixOne :
 
 /-- A prefix option with Prefix Length 0 and the prefix 1. -/
 def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1#u128⟩
+
+
+/-- A host with no addresses, as a receiver's methods answer. -/
+def viewU : ndp.ReceiverView Unit :=
+  ⟨fun _ => ok .Host, fun _ _ => ok false, fun _ _ => ok false, fun _ _ => ok false,
+    fun _ _ => ok none, fun _ => ok none⟩
+
+/-- The same host, as the spec's receiver. -/
+def rxU : Link.Nd.Receiver :=
+  ⟨.host, fun _ => none, fun _ => false, fun _ => false, fun _ => false, none⟩
+
+theorem rxU_wf : rxU.WellFormed :=
+  ⟨fun _ h => by simp [rxU] at h, fun _ h => by simp [rxU] at h⟩
+
+/-- An envelope from and to the unspecified address, hop limit 255. -/
+def envU : ndp.Envelope := ⟨0#u128, 0#u128, 255#u8, 0#usize, 0#usize, none⟩
+
+/-- The same envelope, as the spec's IPv6 fields. -/
+def ipU : Link.Nd.IpFields :=
+  { src := Link.Nd.ip6At ((Wire.beBytes 16 envU.source.val).map Link.ofWire) 0
+    dst := Link.Nd.ip6At ((Wire.beBytes 16 envU.destination.val).map Link.ofWire) 0
+    hopLimit := 255 }
+
+/-- The mutant `end`: it skips every check and ends the message. -/
+def endSkips {R : Type} (_ : ndp.ReceiverView R) (s : ndp.Message R) :
+    Result (core.result.Result Unit ndp.Error × ndp.Message R) :=
+  ok (.Ok (), { s with done := true, ended := true })
+
+/-- The one octet 133, a Router Solicitation's type, through `byte` from
+the start: the fixed header is open and the parser is not full. -/
+theorem byte133 (sum : fictionet_codec.checksum.Internet) :
+    ∃ t : ndp.Message Unit, ndp.Message.Insts.Fictionet_codecParseBytewise.byte viewU
+        (LinkNdDriveHeader.init envU () sum) 133#u8 = ok t ∧ t.done = false ∧ t.out = none := by
+  obtain ⟨sz, hs, hk⟩ := LinkNdDriveHeader.size_kind 133#u8
+  have hk' : sz.val = 8 := by simpa [Link.Nd.kindOf, Link.Nd.Kind.fixedLen] using hk
+  have hstart := LinkNdFixed.start_byte 133#u8 sz hs
+  simp only [hk', show ¬ (8 : Nat) = 0 by decide, ↓reduceIte] at hstart
+  obtain ⟨t, -, hb⟩ := LinkNdRun.byte_header viewU (LinkNdDriveHeader.init envU () sum) 133#u8 rxU
+    (fun v _ => ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => ⟨none, rfl, rfl⟩⟩)
+    rfl rfl rfl (by simp [LinkNdDriveHeader.init]) _ _ hstart
+  exact ⟨_, hb, rfl, rfl⟩
 
 #rfc_acceptance LinkRfc.arp_decode_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -163,25 +205,63 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
     exact hm)
   (pin := 17105557800892159136)
 
+#rfc_acceptance LinkRfc.nd_receive_rfc
+  (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    by decide, trivial⟩)
+  (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [] (by decide)
+    obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
+    rw [hrecv] at hr
+    simp [envU, LinkNdDriveHeader.init, endSkips,
+      ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next,
+      core.option.Option.take] at hr
+    subst hr
+    obtain ⟨H, os, he, -⟩ := hm
+    simp at he)
+  (pin := 9500918850612998023)
+
+#rfc_acceptance LinkRfc.nd_rejects_rfc
+  (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    by decide, trivial⟩)
+  (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [133#u8]
+      (by decide)
+    obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
+    obtain ⟨t, hb, hd, ho⟩ := byte133 sum
+    simp only [envU] at hb
+    rw [hrecv] at hr
+    simp [envU, hb, LinkNdRun.full_spec, hd, ho, endSkips,
+      ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next,
+      core.option.Option.take] at hr
+    subst hr
+    exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
+  (pin := 15359704055403138157)
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
   Link.Arp.WellFormed => LinkRfc.arp_encode_rfc
   Link.Arp.Encodes => LinkRfc.arp_encode_rfc
-  Link.Arp.Encodes => LinkRfc.arp_encode_complete_rfc
   Link.Eth.decode => LinkRfc.eth_decode_rfc
   Link.Eth.decodeFor => LinkRfc.eth_decode_rfc
   Link.Eth.padAllowed => LinkRfc.eth_decode_rfc
   Link.Eth.Receives => LinkRfc.eth_receives_rfc
   Link.Eth.Encodes => LinkRfc.eth_encode_rfc
-  Link.Eth.Encodes => LinkRfc.eth_encode_complete_rfc
   Link.Eth.padLengthOk => LinkRfc.eth_encode_rfc
   Link.Eth.ZeroPadded => LinkRfc.eth_encode_rfc
   Link.Eth.EncodesFor => LinkRfc.eth_encode_rfc
   Link.Eth.Ipv4Encodes => LinkRfc.eth_encode_rfc
-  Link.Nd.maskPrefix => not covered
-  Link.Nd.bodyOf => not covered
-  Link.Nd.kindOf => not covered
+  Link.Nd.maskPrefix => LinkRfc.nd_receive_rfc
+  Link.Nd.bodyOf => LinkRfc.nd_receive_rfc
+  Link.Nd.kindOf => LinkRfc.nd_receive_rfc
   Link.Nd.interpret => LinkRfc.nd_put_option_rfc
   Link.Nd.RawOption.bytes => LinkRfc.nd_put_option_rfc
   Link.Arp.EthFrameFor => not covered
@@ -195,13 +275,13 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Nd.Ipv6PacketMatches => not covered
   Link.Nd.NoLinkLocalPrefix => not covered
   Link.Nd.ProtectedRedirectMaximal => not covered
-  Link.Nd.Receives => not covered
+  Link.Nd.Receives => LinkRfc.nd_receive_rfc
   Link.Nd.ReceivesInEthernet => not covered
   Link.Nd.Recommended => not covered
   Link.Nd.RedirectQuote => not covered
-  Link.Nd.Rejects => not covered
+  Link.Nd.Rejects => LinkRfc.nd_rejects_rfc
   Link.Nd.SameEnvelope => not covered
-  Link.Nd.Valid => not covered
+  Link.Nd.Valid => LinkRfc.nd_rejects_rfc
   Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.linkAddrOk => not covered
   Link.Nd.optionSenderOk => LinkRfc.nd_put_option_rfc

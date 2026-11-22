@@ -5,6 +5,7 @@ import LinkEthEncode
 import LinkNdPrefix
 import LinkNdEmitRfc
 import LinkNdOptionRfc
+import LinkNdReceive
 
 /-! # The link codecs against `LinkProtoSpec`
 
@@ -392,5 +393,221 @@ theorem nd_put_option_rfc (option : ndp.NdOption) (bytes : Slice U8) :
     obtain ⟨o, hw, hmeet⟩ := hm
     exact ⟨o, (writes_iff _ _ _).mp hw, by cases option <;> exact hmeet⟩
   | Err _ => cases option <;> exact hm
+
+/-! ## Receiving a whole ND message (RFC 4861 sections 4, 6.1, 7.1, 8.1, 9) -/
+
+/-- `received⟦R, I, env, rcv, icmp⟧`: what a caller of `ndp::Message`, with
+the receiver `rcv` of type `R` (methods `I`), gets for the whole ICMPv6
+message `icmp` carried in the IPv6 envelope `env`: `Message::receiving`,
+then each octet in order through `Bytewise::byte`, taking the waiting
+event with `Source::next` whenever `Bytewise::full` says the parser is
+full, and at the end `Parse::end` and `next` for the last event. It is
+the events in order, or the first refusal (`LinkNdDrive.received`). -/
+local syntax "received⟦" term ", " term ", " term ", " term ", " term "⟧" : term
+
+local macro_rules
+  | `(received⟦$R, $I, $env, $rcv, $icmp⟧) => `(
+    (Std.bind (ndp.Message.receiving $I $env $rcv) fun r0 =>
+      match r0 with
+      | .Err e => ok (Except.error e)
+      | .Ok s0 =>
+        Std.bind (List.foldl
+          (fun (acc : Result (Except ndp.Error (List ndp.Event × ndp.Message $R))) (b : U8) =>
+            Std.bind acc fun a => match a with
+            | .error e => ok (.error e)
+            | .ok p =>
+              Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.byte $I p.2 b) fun t =>
+              Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.full $I t) fun f =>
+              if f then
+                Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next $I t)
+                  fun q => match q.1 with
+                  | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev], q.2))
+                  | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev], q.2))
+                  | some (.Err e) => ok (.error e)
+                  | none => ok (.ok (p.1, q.2))
+              else ok (.ok (p.1, t)))
+          (ok (.ok ([], s0))) $icmp) fun a =>
+        match a with
+        | .error e => ok (.error e)
+        | .ok p =>
+          Std.bind (ndp.Message.Insts.Fictionet_codecParseParseEventError.end $I p.2) fun q =>
+          match q.1 with
+          | .Err e => ok (.error e)
+          | .Ok _ =>
+            Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next $I q.2)
+              fun q2 => match q2.1 with
+              | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev]))
+              | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev]))
+              | some (.Err e) => ok (.error e)
+              | none => ok (.ok p.1) : Result (Except ndp.Error (List ndp.Event))))
+
+/-- `body⟦H⟧`: the RFC 4861 message body a header event stands for. -/
+local syntax "body⟦" term "⟧" : term
+
+local macro_rules
+  | `(body⟦$H⟧) => `((match ($H : ndp.Header) with
+    | .RouterSolicitation => .rs
+    | .RouterAdvertisement hop managed other lifetime reachable retrans =>
+      .ra (if hop.val = 0 then none else some hop.val) managed other lifetime.val
+        (if reachable.val = 0 then none else some reachable.val)
+        (if retrans.val = 0 then none else some retrans.val)
+    | .NeighborSolicitation target => .ns addr⟦target⟧
+    | .NeighborAdvertisement router solicited overrides target =>
+      .na router solicited overrides addr⟦target⟧
+    | .Redirect target destination => .redirect addr⟦target⟧ addr⟦destination⟧ : Link.Nd.Body))
+
+/-- `opt⟦o, icmp⟧`: the RFC 4861 option value an option event stands for,
+its spans read from the message `icmp`. -/
+local syntax "opt⟦" term ", " term "⟧" : term
+
+local macro_rules
+  | `(opt⟦$o, $D⟧) => `((match ($o : ndp.NdOption) with
+    | .SourceLinkLayer m => .sourceLinkAddr (m.val.map Link.ofWire)
+    | .TargetLinkLayer m => .targetLinkAddr (m.val.map Link.ofWire)
+    | .PrefixInformation p => .prefixInfo
+        { prefixLength := p.prefix_len.val, onLink := p.on_link, autonomous := p.autonomous,
+          validLifetime := Link.Nd.lifetimeOf p.valid_lifetime.val,
+          preferredLifetime := Link.Nd.lifetimeOf p.preferred_lifetime.val,
+          prefixAddr := addr⟦p.prefix⟧ }
+    | .RedirectedHeader sp =>
+      .redirectedHeader (((($D).drop sp.start.val).take (sp.end.val - sp.start.val)).map Link.ofWire)
+    | .Mtu m => .mtu m.val
+    | .Unknown k sp =>
+      .unrecognized k.val (((($D).drop sp.start.val).take (sp.end.val - sp.start.val)).map
+        Link.ofWire) : Link.Nd.Option'))
+
+theorem received_eq {R : Type} (I : ndp.ReceiverView R) (env : ndp.Envelope) (rcv : R)
+    (icmp : List U8) : LinkNdDrive.received I env rcv icmp = received⟦R, I, env, rcv, icmp⟧ := rfl
+
+theorem body_eq (H : ndp.Header) : LinkNdValidate.bodyView H = body⟦H⟧ := by
+  cases H <;> simp [LinkNdValidate.bodyView, ip6At_beBytes]
+
+theorem opt_eq (D : List U8) (o : ndp.NdOption) : LinkNdOptionRead.meaning D o = opt⟦o, D⟧ := by
+  cases o <;> rfl
+
+/-- The receiver's answers, and the envelope, in the spec's terms: what
+`received_receives` and `received_rejects` take. -/
+theorem receiver_calls {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
+    (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
+    (hvalid : ∀ a, I.valid rcv a = ok (rx.valid addr⟦a⟧))
+    (hproxied : ∀ a, I.proxied rcv a = ok (rx.proxied addr⟦a⟧))
+    (htentative : ∀ a, I.tentative rcv a = ok (rx.tentative addr⟦a⟧))
+    (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
+      hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧) :
+    LinkNdHeader.ReceiverCalls I rcv rx where
+  role := by rw [hrole]; cases rx.role <;> rfl
+  valid a := by rw [hvalid, ip6At_beBytes]
+  proxied a := by rw [hproxied, ip6At_beBytes]
+  tentative a := by rw [htentative, ip6At_beBytes]
+  firstHop d := by
+    obtain ⟨hop, h1, h2⟩ := hfirst d
+    refine ⟨hop, h1, ?_⟩
+    rw [← ip6At_beBytes, ← h2]
+    cases hop <;> simp [ip6At_beBytes]
+
+theorem envelope_fields (env : ndp.Envelope) (ip : Link.Nd.IpFields)
+    (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
+    (hext : ip.extensionHeaders.length = env.extension_length.val)
+    (hcd : ip.checksumDestination = env.checksum_destination.map (fun x => addr⟦x⟧)) :
+    ip.src = LinkWire.ip6 env.source.val ∧ ip.dst = LinkWire.ip6 env.destination.val ∧
+      Wire.beBytes 16 env.source.val = ip.src.toList.map Link.toWire ∧
+      Wire.beBytes 16 (LinkNdChecksum.destination env).val =
+        ip.pseudoDestination.toList.map Link.toWire := by
+  rw [ip6At_beBytes] at hsrc hdst
+  refine ⟨hsrc, hdst, by rw [hsrc, LinkWire.ip6_bytes], ?_⟩
+  unfold LinkNdChecksum.destination Link.Nd.IpFields.pseudoDestination
+  by_cases he : env.extension_length = 0#usize
+  · have hz : ip.extensionHeaders.isEmpty = true := by
+      rw [List.isEmpty_iff, ← List.length_eq_zero_iff, hext, he]; rfl
+    simp [he, hz, hdst]
+  · have hz : ip.extensionHeaders.isEmpty = false := by
+      cases h : ip.extensionHeaders.isEmpty
+      · rfl
+      · rw [List.isEmpty_iff, ← List.length_eq_zero_iff, hext] at h
+        exact absurd (UScalar.eq_of_val_eq (by simpa using h)) he
+    simp only [he, ↓reduceIte, hz, Bool.false_eq_true, hcd, hdst]
+    cases env.checksum_destination <;> simp [ip6At_beBytes]
+
+/-- The ND parser, on every message, against RFC 4861: what a caller of
+`ndp::Message` gets for a whole ICMPv6 message is an outcome
+`Link.Nd.Receives` allows. It is the header event, one event for each
+option the message delivers and then `End`, and the receiver accepts the
+body the header stands for with the options the events stand for (each
+what `Link.Nd.interpret` reads, a Prefix Information prefix masked by
+`Link.Nd.maskPrefix`); or it is a refusal, and the receiver discards the
+message. The receiver's answers and the envelope are the spec's receiver
+and IPv6 fields; the message is at most 2^32 - 1 octets, the most the
+32-bit upper-layer length of the checksum pseudo-header carries. -/
+theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
+    (hwf : rx.WellFormed)
+    (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
+    (hvalid : ∀ a, I.valid rcv a = ok (rx.valid addr⟦a⟧))
+    (hproxied : ∀ a, I.proxied rcv a = ok (rx.proxied addr⟦a⟧))
+    (htentative : ∀ a, I.tentative rcv a = ok (rx.tentative addr⟦a⟧))
+    (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
+      hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
+    (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    (env : ndp.Envelope) (ip : Link.Nd.IpFields)
+    (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
+    (hhop : ip.hopLimit = env.hop_limit.val)
+    (hext : ip.extensionHeaders.length = env.extension_length.val)
+    (hcd : ip.checksumDestination = env.checksum_destination.map (fun x => addr⟦x⟧))
+    (icmp : List U8) (hlen : icmp.length ≤ 4294967295) :
+    ∃ r, received⟦R, I, env, rcv, icmp⟧ = ok r ∧
+      match r with
+      | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
+          evs = .Header H :: os.map .Option ++ [.End] ∧
+          Link.Nd.Receives rx ip (icmp.map Link.ofWire)
+            (.accept body⟦H⟧ (os.map fun o => opt⟦o, icmp⟧))
+      | .error _ => Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard := by
+  obtain ⟨hs, hd, hsb, hdb⟩ := envelope_fields env ip hsrc hdst hext hcd
+  obtain ⟨r, hr, hm⟩ := LinkNdReceive.received_receives I rx hwf rcv
+    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
+    hdb icmp hlen
+  refine ⟨r, by rw [← received_eq]; exact hr, ?_⟩
+  cases r with
+  | ok evs =>
+    obtain ⟨H, os, he, hrec⟩ := hm
+    refine ⟨H, os, he, ?_⟩
+    rw [body_eq] at hrec
+    have hfun : LinkNdOptionRead.meaning icmp = fun o => opt⟦o, icmp⟧ := funext (opt_eq icmp)
+    rw [hfun] at hrec
+    exact hrec
+  | error e => exact hm
+
+/-- The ND parser refuses exactly what RFC 4861 lets a receiver discard:
+a message of an ND type it refuses breaks a rule (`Link.Nd.Rejects`), or
+is valid (`Link.Nd.Valid`) with a used option the receiver cannot use on
+Ethernet; a message it takes breaks no rule. A Redirect received by a
+router, which the router may discard privately (section 8.2), is the one
+exception to the first. -/
+theorem nd_rejects_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
+    (hwf : rx.WellFormed)
+    (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
+    (hvalid : ∀ a, I.valid rcv a = ok (rx.valid addr⟦a⟧))
+    (hproxied : ∀ a, I.proxied rcv a = ok (rx.proxied addr⟦a⟧))
+    (htentative : ∀ a, I.tentative rcv a = ok (rx.tentative addr⟦a⟧))
+    (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
+      hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
+    (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    (env : ndp.Envelope) (ip : Link.Nd.IpFields)
+    (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
+    (hhop : ip.hopLimit = env.hop_limit.val)
+    (hext : ip.extensionHeaders.length = env.extension_length.val)
+    (hcd : ip.checksumDestination = env.checksum_destination.map (fun x => addr⟦x⟧))
+    (icmp : List U8) (hlen : icmp.length ≤ 4294967295) :
+    ∃ r, received⟦R, I, env, rcv, icmp⟧ = ok r ∧
+      match r with
+      | .ok _ => ∀ e, ¬ Link.Nd.Rejects rx ip (icmp.map Link.ofWire) e
+      | .error _ => ∀ k, Link.Nd.kindOf (Link.byteAt (icmp.map Link.ofWire) 0) = some k →
+          ¬ (rx.role = .router ∧ k = .redirect) →
+          (∃ e, Link.Nd.Rejects rx ip (icmp.map Link.ofWire) e) ∨
+            ∃ m, Link.Nd.Valid rx ip (icmp.map Link.ofWire) m ∧
+              (Link.Nd.usedOptions m).any Link.Nd.unusableOnEthernet = true := by
+  obtain ⟨hs, hd, hsb, hdb⟩ := envelope_fields env ip hsrc hdst hext hcd
+  obtain ⟨r, hr, hm⟩ := LinkNdReceive.received_rejects I rx hwf rcv
+    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
+    hdb icmp hlen
+  exact ⟨r, by rw [← received_eq]; exact hr, hm⟩
 
 end LinkRfc

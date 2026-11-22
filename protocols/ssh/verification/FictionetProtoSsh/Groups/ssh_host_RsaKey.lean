@@ -8,6 +8,7 @@ public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Content
 public import FictionetProtoSsh.Groups.ssh_fits
 public import FictionetProtoSsh.Groups.ssh_put
+public import FictionetProtoSsh.Groups.ssh_whole
 public import FictionetProtoSsh.Groups.ssh_host_SSH_RSA
 public import FictionetProtoSsh.Groups.ssh_check_positive
 @[expose] public section
@@ -117,10 +118,10 @@ def ssh_host.RsaKey.fits
     Source: 'protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaKey.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
+  (source : Slice Std.U8) :
   Result (core.result.Result (ssh_host.RsaKey × Std.Usize) ssh.Error)
   := do
-  let r ← ssh_host.algorithm source «at»
+  let r ← ssh_host.algorithm source 0#usize
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -128,17 +129,25 @@ def ssh_host.RsaKey.parse
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (e, at1) := val1
-      let r2 ← ssh_host.positive source at1
+      let (e, «at») := val1
+      let r2 ← ssh_host.positive source «at»
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let (n, at2) := val2
+        let (n, at1) := val2
         let r3 ← ssh_host.RsaKey.fits { e, n }
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok ({ e, n }, at2))
+          let r4 ← ssh.whole source at1
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            ok (core.result.Result.Ok ({ e, n }, val3))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (ssh_host.RsaKey × Std.Usize) (core.convert.FromSame ssh.Error)
+              residual
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (ssh_host.RsaKey × Std.Usize) (core.convert.FromSame ssh.Error)

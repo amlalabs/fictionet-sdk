@@ -177,6 +177,20 @@ pub const fn byte(source: &[u8], at: usize) -> Result<(u8, usize), Error> {
     Ok((source[at], at + 1))
 }
 
+/// `at`, when it is the end of `source`: a message or blob whose format
+/// lists every field takes the whole of it.
+///
+/// # Errors
+///
+/// `Shape(Spare)` when octets follow `at`.
+#[inline]
+pub const fn whole(source: &[u8], at: usize) -> Result<usize, Error> {
+    if at < source.len() {
+        return Err(Error::Shape(Flaw::Spare));
+    }
+    Ok(at)
+}
+
 /// A `fictionet-pz` struct at `at`, and the offset after it.
 ///
 /// # Errors
@@ -1294,9 +1308,7 @@ impl Message {
     #[inline]
     pub fn parse(source: &[u8]) -> Result<(Self, usize), Error> {
         let (message, at) = Self::read(source)?;
-        if at < source.len() {
-            return Err(Error::Shape(Flaw::Spare));
-        }
+        let at = whole(source, at)?;
         Ok((message, at))
     }
 
@@ -1835,8 +1847,8 @@ pub(crate) mod tests {
     }
 
     /// Reading `wire` gives `value` and ends at its end. A bounded message
-    /// is refused at every cut, and read from the front of `wire` twice it
-    /// ends where the second copy starts.
+    /// (one whose format lists every field) is refused at every cut, and
+    /// refused when octets follow it.
     pub fn reads_back<T: PartialEq + core::fmt::Debug>(
         parse: impl Fn(&[u8]) -> Result<(T, usize), Error>,
         wire: &[u8],
@@ -1847,18 +1859,16 @@ pub(crate) mod tests {
         assert_eq!(&found, value);
         assert_eq!(end, wire.len());
         if bounded {
-            refuses_every_cut(&parse, wire);
+            for cut in 0..wire.len() {
+                assert!(parse(&wire[..cut]).is_err(), "a cut message is refused");
+            }
             let mut twice = wire.to_vec();
             twice.extend_from_slice(wire);
-            let (found, end) = parse(&twice).expect("the first of two messages reads");
-            assert_eq!(&found, value);
-            assert_eq!(end, wire.len(), "the second message is left");
-        }
-    }
-
-    fn refuses_every_cut<T>(parse: impl Fn(&[u8]) -> Result<(T, usize), Error>, wire: &[u8]) {
-        for cut in 0..wire.len() {
-            assert!(parse(&wire[..cut]).is_err(), "a cut message is refused");
+            assert_eq!(
+                parse(&twice),
+                Err(Error::Shape(Flaw::Spare)),
+                "octets after a message whose format lists every field are refused"
+            );
         }
     }
 
@@ -2006,13 +2016,8 @@ pub(crate) mod tests {
     fn messages_read_back_and_fixed_ones_refuse_cuts_and_spare_octets() {
         for (message, source) in messages() {
             let wire = written(|out, at| message.write(&source, out, at));
-            reads_back(Message::parse, &wire, &message, false);
-            if !matches!(message, Message::Other(..)) {
-                refuses_every_cut(Message::parse, &wire);
-                let mut twice = wire.clone();
-                twice.extend_from_slice(&wire);
-                assert_eq!(Message::parse(&twice), Err(Error::Shape(Flaw::Spare)));
-            }
+            let bounded = !matches!(message, Message::Other(..));
+            reads_back(Message::parse, &wire, &message, bounded);
         }
         assert_eq!(Message::parse(&[21, 0]), Err(Error::Shape(Flaw::Spare)));
         assert_eq!(
