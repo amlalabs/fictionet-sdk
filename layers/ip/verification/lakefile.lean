@@ -17,3 +17,6 @@ package layerIp where
 
 -- Reassembly against rfc/ip (RFC 791 3.2, RFC 1122 3.3.2, RFC 3168 5.3).
 @[default_target] lean_lib IpLayerReassemble
+
+-- IP asks the link for no padding (Calls.PadsNothing).
+@[default_target] lean_lib IpLayerPads
