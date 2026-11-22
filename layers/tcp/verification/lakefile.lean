@@ -42,3 +42,6 @@ package layerTcp where
 
 -- RFC 9293 section 3.9.2.2: an ICMP error on a connection against rfc/tcp.
 @[default_target] lean_lib TcpLayerIcmp
+
+-- RFC 9293 sections 3.3.1, 3.5.2, 3.9.1.1, 3.10.7.1-2: host dispatch, CLOSED and LISTEN.
+@[default_target] lean_lib TcpLayerDispatch
