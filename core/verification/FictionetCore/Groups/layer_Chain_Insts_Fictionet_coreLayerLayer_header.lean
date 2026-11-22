@@ -7,6 +7,7 @@ public import FictionetCore.Groups.layer_Pending
 public import FictionetCore.Groups.layer_header_through
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
@@ -30,64 +31,72 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Request, Clause2_Clause0_Requested> for fictionet_core::layer::Chain<L, U, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause1_Answer, Clause1_Request>}::header]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Refusal, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause1_Clause1_Answer, Clause2_Above, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Request>}::header]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerLayer.header
-  {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
-  Type _} {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested :
-  Type _} {Clause0_Clause1_Answer : Type _} {Clause1_Request : Type _}
-  {Clause2_Below : Type _} {Clause2_Above : Type _} {Clause2_Refusal : Type _}
-  {Clause2_UpperRefusal : Type _} {Clause2_Clause0_Request : Type _}
-  {Clause2_Clause0_Requested : Type _} {Clause2_Clause1_Answer : Type _}
-  (TakesInst : layer.Takes U Clause2_Above Clause0_Above Clause2_UpperRefusal
-  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause1_Answer) (LayerInst : layer.Layer U Clause1_Request
-  Clause2_Clause0_Request) (TakesInst1 : layer.Takes L Clause2_Below
-  Clause2_Above Clause2_Refusal Clause2_UpperRefusal Clause2_Clause0_Request
-  Clause2_Clause0_Requested Clause2_Clause1_Answer)
-  (self : layer.Chain L U Clause2_Below Clause2_Above Clause2_Refusal
+  {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause1_Below : Type _}
+  {Clause1_Above : Type _} {Clause1_Refusal : Type _} {Clause1_UpperRefusal :
+  Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
+  Type _} {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer :
+  Type _} {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  (LayerInst : layer.Layer U Clause0_Request Clause1_Clause0_Request
+  Clause1_Clause0_Unsendable) (TakesInst : layer.Takes L Clause1_Below
+  Clause1_Above Clause1_Refusal Clause1_UpperRefusal Clause1_Clause0_Request
+  Clause1_Clause0_Requested Clause1_Clause0_Unsendable Clause1_Clause1_Answer)
+  (TakesInst1 : layer.Takes U Clause1_Above Clause2_Above Clause1_UpperRefusal
   Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
-  Clause2_Clause1_Answer Clause0_Above Clause0_UpperRefusal
-  Clause0_Clause0_Request Clause0_Clause0_Requested Clause0_Clause1_Answer
-  Clause1_Request) (request : Clause1_Request) :
-  Result (Option (layer.Header Clause2_Clause0_Requested))
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer)
+  (self : layer.Chain L U Clause1_Below Clause1_Above Clause1_Refusal
+  Clause1_UpperRefusal Clause1_Clause0_Request Clause1_Clause0_Requested
+  Clause1_Clause0_Unsendable Clause1_Clause1_Answer Clause2_Above
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Request)
+  (request : Clause0_Request) :
+  Result (layer.Sending Clause1_Clause0_Requested Clause1_Clause0_Unsendable)
   := do
-  layer.header_through TakesInst1.LayerInst LayerInst self.lower self.upper
+  layer.header_through TakesInst.LayerInst LayerInst self.lower self.upper
     request
 
-/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Request, Clause2_Clause0_Requested> for fictionet_core::layer::Chain<L, U, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause1_Answer, Clause1_Request>}]
+/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Refusal, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause1_Clause1_Answer, Clause2_Above, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Request>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
 def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
-  {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
-  {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause1_Answer : Type _} {Clause1_Request : Type _} {Clause2_Below :
-  Type _} {Clause2_Above : Type _} {Clause2_Refusal : Type _}
-  {Clause2_UpperRefusal : Type _} {Clause2_Clause0_Request : Type _}
-  {Clause2_Clause0_Requested : Type _} {Clause2_Clause1_Answer : Type _}
-  (TakesInst : layer.Takes U Clause2_Above Clause0_Above Clause2_UpperRefusal
-  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause1_Answer) (LayerInst : layer.Layer U Clause1_Request
-  Clause2_Clause0_Request) (TakesInst1 : layer.Takes L Clause2_Below
-  Clause2_Above Clause2_Refusal Clause2_UpperRefusal Clause2_Clause0_Request
-  Clause2_Clause0_Requested Clause2_Clause1_Answer) : layer.Layer (layer.Chain
-  L U Clause2_Below Clause2_Above Clause2_Refusal Clause2_UpperRefusal
-  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause1_Answer
-  Clause0_Above Clause0_UpperRefusal Clause0_Clause0_Request
-  Clause0_Clause0_Requested Clause0_Clause1_Answer Clause1_Request)
-  Clause1_Request Clause2_Clause0_Requested := {
-  header := layer.Chain.Insts.Fictionet_coreLayerLayer.header TakesInst
-    LayerInst TakesInst1
-  want := layer.Chain.Insts.Fictionet_coreLayerLayer.want TakesInst LayerInst
+  {Clause0_Request : Type _} {Clause1_Below : Type _} {Clause1_Above : Type _}
+  {Clause1_Refusal : Type _} {Clause1_UpperRefusal : Type _}
+  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
+  {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer : Type _}
+  {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  (LayerInst : layer.Layer U Clause0_Request Clause1_Clause0_Request
+  Clause1_Clause0_Unsendable) (TakesInst : layer.Takes L Clause1_Below
+  Clause1_Above Clause1_Refusal Clause1_UpperRefusal Clause1_Clause0_Request
+  Clause1_Clause0_Requested Clause1_Clause0_Unsendable Clause1_Clause1_Answer)
+  (TakesInst1 : layer.Takes U Clause1_Above Clause2_Above Clause1_UpperRefusal
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer) : layer.Layer (layer.Chain
+  L U Clause1_Below Clause1_Above Clause1_Refusal Clause1_UpperRefusal
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause0_Unsendable
+  Clause1_Clause1_Answer Clause2_Above Clause2_UpperRefusal
+  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable
+  Clause2_Clause1_Answer Clause0_Request) Clause0_Request
+  Clause1_Clause0_Requested Clause1_Clause0_Unsendable := {
+  header := layer.Chain.Insts.Fictionet_coreLayerLayer.header LayerInst
+    TakesInst TakesInst1
+  want := layer.Chain.Insts.Fictionet_coreLayerLayer.want LayerInst TakesInst
     TakesInst1
-  prepare := layer.Chain.Insts.Fictionet_coreLayerLayer.prepare TakesInst
-    LayerInst TakesInst1
-  emit := layer.Chain.Insts.Fictionet_coreLayerLayer.emit TakesInst LayerInst
+  prepare := layer.Chain.Insts.Fictionet_coreLayerLayer.prepare LayerInst
+    TakesInst TakesInst1
+  emit := layer.Chain.Insts.Fictionet_coreLayerLayer.emit LayerInst TakesInst
     TakesInst1
-  wrap := layer.Chain.Insts.Fictionet_coreLayerLayer.wrap TakesInst LayerInst
+  unsent := layer.Chain.Insts.Fictionet_coreLayerLayer.unsent LayerInst
+    TakesInst TakesInst1
+  wrap := layer.Chain.Insts.Fictionet_coreLayerLayer.wrap LayerInst TakesInst
     TakesInst1
-  wake := layer.Chain.Insts.Fictionet_coreLayerLayer.wake TakesInst LayerInst
+  wake := layer.Chain.Insts.Fictionet_coreLayerLayer.wake LayerInst TakesInst
     TakesInst1
 }
 

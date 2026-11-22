@@ -29,15 +29,16 @@ def layer.held_through
   {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
   {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause1_Answer : Type _} {Clause1_Above : Type _}
-  {Clause1_UpperRefusal : Type _} {Clause1_Clause0_Request : Type _}
-  {Clause1_Clause0_Requested : Type _} {Clause1_Clause1_Answer : Type _}
+  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
+  {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
+  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
+  {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer : Type _}
   (TakesInst : layer.Takes L Clause0_Below Clause0_Above Clause0_Refusal
   Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause1_Answer) (TakesInst1 : layer.Takes U Clause0_Above
-  Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
-  (lower : L) (upper : U) (now : Std.U64) :
+  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (TakesInst1 : layer.Takes
+  U Clause0_Above Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause0_Unsendable
+  Clause1_Clause1_Answer) (lower : L) (upper : U) (now : Std.U64) :
   Result (L × U)
   := do
   let o ← TakesInst.held lower
@@ -66,15 +67,17 @@ def layer.arrive_through
   {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
   {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause1_Answer : Type _} {Clause1_Above : Type _}
-  {Clause1_UpperRefusal : Type _} {Clause1_Clause0_Request : Type _}
-  {Clause1_Clause0_Requested : Type _} {Clause1_Clause1_Answer : Type _}
+  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
+  {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
+  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
+  {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer : Type _}
   (TakesInst : layer.Takes L Clause0_Below Clause0_Above Clause0_Refusal
   Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause1_Answer) (TakesInst1 : layer.Takes U Clause0_Above
-  Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
-  (lower : L) (upper : U) (now : Std.U64) (below : Clause0_Below) :
+  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (TakesInst1 : layer.Takes
+  U Clause0_Above Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause0_Unsendable
+  Clause1_Clause1_Answer) (lower : L) (upper : U) (now : Std.U64)
+  (below : Clause0_Below) :
   Result ((layer.Arrival Clause1_Above Clause0_Refusal) × L × U)
   := do
   let (a, lower1) ← TakesInst.arrive lower now below

@@ -47,4 +47,46 @@ def layer.Header.Insts.CoreCmpPartialEqHeader {R : Type _}
   eq := layer.Header.Insts.CoreCmpPartialEqHeader.eq corecmpPartialEqInst
 }
 
+/-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Sending<R, F>> for fictionet_core::layer::Sending<R, F>}::eq]:
+    Source: 'core/src/layer.rs'
+    Visibility: public -/
+def layer.Sending.Insts.CoreCmpPartialEqSending.eq
+  {R : Type _} {F : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
+  (corecmpPartialEqInst1 : core.cmp.PartialEq F F) (self : layer.Sending R F)
+  (other : layer.Sending R F) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | layer.Sending.Now __self_0 =>
+      match other with
+      | layer.Sending.Now __arg1_0 =>
+        layer.Header.Insts.CoreCmpPartialEqHeader.eq corecmpPartialEqInst
+          __self_0 __arg1_0
+      | layer.Sending.Later => ok true
+      | layer.Sending.Never _ => ok true
+    | layer.Sending.Later => ok true
+    | layer.Sending.Never __self_0 =>
+      match other with
+      | layer.Sending.Now _ => ok true
+      | layer.Sending.Later => ok true
+      | layer.Sending.Never __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
+          __arg1_0
+  else ok false
+
+/-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Sending<R, F>> for fictionet_core::layer::Sending<R, F>}]
+    Source: 'core/src/layer.rs' -/
+@[reducible]
+def layer.Sending.Insts.CoreCmpPartialEqSending {R : Type _} {F : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq R R) (corecmpPartialEqInst1 :
+  core.cmp.PartialEq F F) : core.cmp.PartialEq (layer.Sending R F)
+  (layer.Sending R F) := {
+  eq := layer.Sending.Insts.CoreCmpPartialEqSending.eq corecmpPartialEqInst
+    corecmpPartialEqInst1
+}
+
 end fictionet_core
