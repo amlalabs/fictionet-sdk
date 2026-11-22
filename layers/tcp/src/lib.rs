@@ -384,6 +384,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                     return Some((segment::FIXED_LEN, ends.network));
                 }
                 let Some(plan) = row.plan() else {
+                    row.stalled(now);
                     row.owes = false;
                     seen += 1;
                     continue;

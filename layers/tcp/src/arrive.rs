@@ -549,7 +549,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let (c, resend) = congestion::duplicate_ack(self.congestion, flight);
         self.congestion = c;
         if matches!(resend, Resend::First) {
-            self.send.next = self.send.una;
+            self.resend = Resend::First;
         }
     }
 

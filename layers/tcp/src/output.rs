@@ -12,7 +12,7 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamps};
 
 use crate::arrive::{ACK, FIN, PSH, SYN};
-use crate::congestion;
+use crate::congestion::{self, Resend};
 use crate::conn::{Conn, Fin, Nagle, Scaling, Stamps, State};
 use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
 
@@ -129,6 +129,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send.next == self.send.iss {
             return self.plan_syn(SYN | ACK);
         }
+        if matches!(self.resend, Resend::First) {
+            return self.plan_resend();
+        }
         let text = self.sendable();
         let fin = self.fin_goes(text);
         if (text > 0) | fin {
@@ -161,6 +164,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             });
         }
         self.plan_ack()
+    }
+
+    /// Fast retransmit (RFC 5681 section 3.2, step 3): the first
+    /// unacknowledged segment alone, from SND.UNA, at most one SMSS; the
+    /// FIN with it when it is the last outstanding.
+    const fn plan_resend(&self) -> Option<Plan> {
+        let s = &self.send;
+        let text = min64(min64(sub0(s.max, s.una), s.buffer.len as u64), self.agreed.send_mss);
+        let fin = match s.fin {
+            Fin::Sent(at) => s.una + text == at,
+            _ => false,
+        };
+        let mut flags = ACK;
+        if text > 0 {
+            flags |= PSH;
+        }
+        if fin {
+            flags |= FIN;
+        }
+        Some(Plan {
+            flags,
+            seq: s.una,
+            text,
+        })
     }
 
     /// The options of a segment with control bits `flags`: on a SYN, the
@@ -275,6 +302,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The state after the planned segment went at `now`.
     pub fn sent(&mut self, plan: &Plan, now: u64) {
+        if matches!(self.resend, Resend::First) & (plan.seq == self.send.una) {
+            self.resend = Resend::No;
+        }
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
         if self.idle_on() {
@@ -331,9 +361,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The persist timer runs while text waits on a zero window and
     /// nothing is outstanding (section 3.8.6.1).
+    /// Nothing goes now at `now`: with text waiting on a zero window and
+    /// nothing outstanding, the persist timer starts (section 3.8.6.1,
+    /// MUST-35), whether the window closed before any text went or the
+    /// text came after it closed.
+    pub const fn stalled(&mut self, now: u64) {
+        if self.send.window != 0 {
+            return;
+        }
+        let synchronized = !matches!(
+            self.state,
+            State::Closed | State::Listen | State::SynSent | State::SynReceived | State::TimeWait
+        );
+        if synchronized {
+            self.arm_persist(now);
+            self.timers.settle();
+        }
+    }
+
     const fn arm_persist(&mut self, now: u64) {
         let stalled = (self.unsent() > 0) & (self.send.window == 0);
-        let outstanding = self.send.max > self.send.una;
+        // Nothing in flight from SND.NXT on: after a retransmission timeout
+        // moved it back, the probe is the first octet again.
+        let outstanding = self.send.next > self.send.una;
         if stalled & !outstanding & (self.timers.persist == FAR) {
             self.timers.persist = now.saturating_add(self.rto_ms());
         }
@@ -379,6 +429,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.congestion = congestion::timeout(self.congestion, flight);
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
+        self.resend = Resend::No;
+        if self.send.window == 0 {
+            // Nothing fits a zero window: the octet at SND.UNA goes again as
+            // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
+            self.timers.persist = now;
+        }
         self.timers.retransmit = now.saturating_add(self.rto_ms());
     }
 }
