@@ -11,6 +11,7 @@ import HttpsigInterface.LowercaseRfc
 import HttpsigInterface.SchemeRfc
 import HttpsigInterface.FieldNormalization
 import HttpsigInterface.CombineRfc
+import HttpsigInterface.EmitRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -315,6 +316,22 @@ def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
     simp at run)
   (pin := 9466021992952323909)
 
+#rfc_acceptance HttpsigInterface.emit_field_line_rfc
+  (witness := ⟨one, three, .item, .header, [], by simp [one, three], _, one_parses, trivial⟩)
+  (mutant sf.serialize.write_node := fun _ _ _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, _, writes⟩ := claim one three .item .header [] (by simp [one, three]) _ one_parses
+    obtain ⟨_, _, run, omitted, _⟩ := writes two (fun wire encoded => by
+      have known := StructuredFields.Properties.one_serializes
+      unfold StructuredFields.Serializes at encoded known
+      rw [known] at encoded
+      cases Option.some.inj encoded
+      simp [two])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp [StructuredFields.emitFieldLine] at omitted)
+  (pin := 5213947414474974123)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -350,8 +367,8 @@ def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
   StructuredFields.knownMembers => not covered
   -- Access by key: signature::lookup is proved only against the arena chain model.
   StructuredFields.byKey => not covered
-  -- Field lines: the crate writes field values, not field lines; no code.
-  StructuredFields.emitFieldLine => not covered
+  -- Field lines (RFC 9651 §4.1 step 1): write_node returns zero exactly for an omitted line.
+  StructuredFields.emitFieldLine => HttpsigInterface.emit_field_line_rfc
   -- Signature-Input members (RFC 9421 §4.1): signature::parse_signature_input runs
   -- sf::parse_unique_dictionary and the metadata and component validators, none proved
   -- against decodeInput, decodeComponent or validateInput.
