@@ -1,0 +1,201 @@
+//! Keep-alives (RFC 9293 section 3.8.4, RFC 1122 section 4.2.3.6) and the
+//! user timeout (RFC 9293 section 3.9.1.1): the row's idle timer.
+//!
+//! A keep-alive is `<SEQ=SND.NXT-1><ACK=RCV.NXT><CTL=ACK>` with no data
+//! (SHLD-12). It goes only with keep-alives on (MUST-24, off by default,
+//! MUST-25), with nothing outstanding and no segment heard for an interval
+//! (MUST-26), the interval the user's (MUST-27). An unanswered keep-alive
+//! never closes the connection by itself (MUST-29).
+//!
+//! The user timeout runs while something is outstanding, from no earlier
+//! than the first transmission of the oldest octet outstanding: "If data is
+//! not successfully delivered to the destination within the timeout period,
+//! the TCP endpoint will abort the connection". It does not end the
+//! connection while the peer answers zero-window probes (MUST-37). With
+//! keep-alives on and nothing outstanding, it ends a connection that
+//! answered none of two keep-alives or more within the timeout of when it
+//! was last heard. The connection is deleted
+//! (`TcpProtoSpec.CloseCause.timeout`); the reset of section 3.10.5 is
+//! ABORT's, which the timeout is not.
+//!
+//! With neither on, as by default, a row keeps none of this: each hook
+//! returns after one test. Turning either on starts from the row's clock,
+//! which is no earlier than the last segment heard or sent.
+
+use crate::conn::{Conn, Idle, State};
+use crate::output::Plan;
+use crate::seq::{FAR, min64, reached};
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// Whether keep-alives or the user timeout are on.
+    #[inline]
+    #[must_use]
+    pub const fn idle_on(&self) -> bool {
+        let idle = self.idle;
+        matches!(idle, Idle::On)
+    }
+
+    /// `idle` from the two settings.
+    const fn settle_idle(&mut self) {
+        self.idle = if (self.keep_alive_ms & self.user_timeout_ms) == FAR {
+            Idle::Off
+        } else {
+            Idle::On
+        };
+    }
+
+    /// A new connection at `self.now`: heard now, no keep-alive sent,
+    /// nothing outstanding.
+    pub(crate) const fn start_idle(&mut self) {
+        let now = self.now;
+        self.last_heard = now;
+        self.keep_alive_from = now;
+        self.probes_unanswered = 0;
+        self.keep_alive_owed = false;
+        self.probe_answered = false;
+        self.outstanding_since = now;
+        self.arm_idle();
+    }
+
+    /// A segment arrived for the row at `now`.
+    #[inline]
+    pub const fn heard(&mut self, now: u64) {
+        if !self.idle_on() {
+            return;
+        }
+        self.last_heard = now;
+        self.probes_unanswered = 0;
+        self.keep_alive_owed = false;
+        self.keep_alive_from = now;
+        self.arm_idle();
+    }
+
+    /// The idle timer from the keep-alive and user timeout deadlines,
+    /// worked out from the fields.
+    pub(crate) const fn arm_idle(&mut self) {
+        let keep_alive = if self.keep_alive_ms == FAR {
+            FAR
+        } else {
+            self.keep_alive_from.saturating_add(self.keep_alive_ms)
+        };
+        self.keep_alive_at = if self.keep_alive_owed {
+            FAR
+        } else {
+            keep_alive
+        };
+        self.user_timeout_at = self.user_timeout_deadline();
+        self.timers.idle = min64(self.keep_alive_at, self.user_timeout_at);
+        self.timers.settle();
+    }
+
+    /// When the user timeout expires, from the fields.
+    const fn user_timeout_deadline(&self) -> u64 {
+        if self.user_timeout_ms == FAR {
+            return FAR;
+        }
+        if self.send.max > self.send.una {
+            return self.outstanding_since.saturating_add(self.user_timeout_ms);
+        }
+        if (self.keep_alive_ms != FAR) & (self.probes_unanswered >= 2) {
+            return self.last_heard.saturating_add(self.user_timeout_ms);
+        }
+        FAR
+    }
+
+    /// Starts keeping the idle state, when neither timer was on before.
+    const fn start_keeping(&mut self) {
+        if self.idle_on() {
+            return;
+        }
+        let now = self.now;
+        self.last_heard = now;
+        self.keep_alive_from = now;
+        self.probes_unanswered = 0;
+        self.keep_alive_owed = false;
+        self.outstanding_since = now;
+        self.probe_answered = self.send.window == 0;
+    }
+
+    /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
+    pub const fn set_keep_alive(&mut self, interval_ms: u64) {
+        self.start_keeping();
+        self.keep_alive_ms = interval_ms;
+        self.keep_alive_owed = false;
+        self.owes = true;
+        self.settle_idle();
+        self.arm_idle();
+    }
+
+    /// Sets the user timeout to `timeout_ms`, `FAR` for none.
+    pub const fn set_user_timeout(&mut self, timeout_ms: u64) {
+        self.start_keeping();
+        self.user_timeout_ms = timeout_ms;
+        self.settle_idle();
+        self.arm_idle();
+    }
+
+    /// The planned segment `plan` is going at `now`, with keep-alives or
+    /// the user timeout on: before the row's variables move.
+    pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
+        if plan.seq < self.send.next {
+            // A keep-alive (SND.NXT-1).
+            self.keep_alive_owed = false;
+            self.probes_unanswered = self.probes_unanswered.saturating_add(1);
+            self.keep_alive_from = now;
+        }
+        let flags = plan.flags & (crate::arrive::SYN | crate::arrive::FIN);
+        let occupies = (plan.text > 0) | (flags != 0);
+        if occupies & (self.send.max == self.send.una) {
+            self.outstanding_since = now;
+        }
+        if (plan.text > 0) & (self.send.window == 0) {
+            // A zero-window probe: not answered yet.
+            self.probe_answered = false;
+        }
+    }
+
+    /// An acknowledgment was taken, with keep-alives or the user timeout
+    /// on: a zero-window probe sent before it is answered. (When it moved
+    /// SND.UNA, what is still outstanding was first sent no later than
+    /// now: `advance_una` sets `outstanding_since`.)
+    pub(crate) const fn idle_acked(&mut self) {
+        self.probe_answered = true;
+        self.arm_idle();
+    }
+
+    /// Whether the idle timer expired by `now` and deleted the connection
+    /// for the user timeout.
+    pub(crate) const fn idle_due(&mut self, now: u64) -> bool {
+        if !reached(self.timers.idle, now) {
+            return false;
+        }
+        if reached(self.user_timeout_at, now) {
+            if (self.send.window == 0) & self.probe_answered {
+                self.outstanding_since = now;
+            } else {
+                self.close_row();
+                return true;
+            }
+        }
+        if reached(self.keep_alive_at, now) {
+            self.keep_alive_due(now);
+        }
+        self.arm_idle();
+        false
+    }
+
+    /// The keep-alive timer expired at `now`: a keep-alive is owed when
+    /// the connection is synchronized and nothing is outstanding, its FIN
+    /// included; else the timer starts again.
+    const fn keep_alive_due(&mut self, now: u64) {
+        let eligible = matches!(
+            self.state,
+            State::Established | State::CloseWait | State::FinWait2
+        );
+        if eligible & (self.send.max == self.send.una) {
+            self.keep_alive_owed = true;
+            return;
+        }
+        self.keep_alive_from = now;
+    }
+}

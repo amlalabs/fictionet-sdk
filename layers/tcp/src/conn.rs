@@ -89,6 +89,44 @@ pub struct Ends {
     pub remote_port: u16,
 }
 
+/// The local address a row in LISTEN takes connections for (RFC 9293
+/// section 3.9.1.1, OPEN's "local IP address", MUST-43).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    /// Every local address.
+    Any,
+    /// This IPv4 address alone.
+    V4(u32),
+    /// This IPv6 address alone.
+    V6(u128),
+}
+
+/// The reset an ABORT owes (RFC 9293 section 3.10.5,
+/// `<SEQ=SND.NXT><CTL=RST>`), held by the row until the host sends it, so
+/// a row opened again before then still sends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reset {
+    /// None owed.
+    None,
+    /// Owed to the connection with these ends, at this sequence number.
+    Owed {
+        /// The aborted connection's ends.
+        ends: Ends,
+        /// Its SND.NXT.
+        seq: u32,
+    },
+}
+
+/// Whether a row keeps its idle timer: keep-alives or the user timeout are
+/// on (`alive.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Idle {
+    /// Neither is on.
+    Off,
+    /// One or both are on.
+    On,
+}
+
 /// The connection's deadlines, each a time or `FAR`, and the earliest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timers {
@@ -100,7 +138,10 @@ pub struct Timers {
     pub time_wait: u64,
     /// A delayed acknowledgment is due (section 3.8.6.3).
     pub ack: u64,
-    /// The earliest of the four.
+    /// The next keep-alive is due (section 3.8.4) or the user timeout
+    /// expires (section 3.9.1.1), whichever is first (`alive.rs`).
+    pub idle: u64,
+    /// The earliest of the five.
     pub wake: u64,
 }
 
@@ -111,15 +152,15 @@ impl Timers {
         persist: FAR,
         time_wait: FAR,
         ack: FAR,
+        idle: FAR,
         wake: FAR,
     };
 
     /// The earliest deadline, worked out again.
     pub const fn settle(&mut self) {
-        self.wake = min64(
-            min64(self.retransmit, self.persist),
-            min64(self.time_wait, self.ack),
-        );
+        let first = min64(self.retransmit, self.persist);
+        let second = min64(self.time_wait, self.ack);
+        self.wake = min64(min64(first, second), self.idle);
     }
 }
 
@@ -177,6 +218,16 @@ pub struct Receiving<B> {
     pub unacknowledged: u8,
 }
 
+/// Whether window scaling was agreed (RFC 7323 section 2.2): both sides
+/// sent the Window Scale option in their SYNs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scaling {
+    /// Not agreed: both shifts are zero.
+    Off,
+    /// Agreed.
+    On,
+}
+
 /// What this end agreed with the peer in the handshake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Agreed {
@@ -190,6 +241,8 @@ pub struct Agreed {
     pub receive_shift: u8,
     /// Timestamps.
     pub stamps: Stamps,
+    /// Window scaling.
+    pub scaling: Scaling,
 }
 
 /// One connection, or a row of the host holding none (CLOSED) or waiting
@@ -201,6 +254,10 @@ pub struct Conn<B> {
     pub opened: Opened,
     /// The ends; the local port alone in LISTEN.
     pub ends: Ends,
+    /// The local address a row in LISTEN takes connections for.
+    pub bound: Bound,
+    /// The reset an ABORT owes.
+    pub reset: Reset,
     /// The sending side.
     pub send: Sending<B>,
     /// The receiving side.
@@ -236,6 +293,36 @@ pub struct Conn<B> {
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
     pub owes: bool,
+    /// The keep-alive interval in milliseconds (section 3.8.4, MUST-24 and
+    /// MUST-27); `FAR` while keep-alives are off, as they are by default
+    /// (MUST-25).
+    pub keep_alive_ms: u64,
+    /// The user timeout in milliseconds (section 3.9.1.1: "If data is not
+    /// successfully delivered to the destination within the timeout
+    /// period, the TCP endpoint will abort the connection"); `FAR` for
+    /// none.
+    pub user_timeout_ms: u64,
+    /// When a segment last arrived for the row.
+    pub last_heard: u64,
+    /// The later of `last_heard` and when the last keep-alive went: the
+    /// next keep-alive is due an interval after it.
+    pub keep_alive_from: u64,
+    /// Keep-alives sent since a segment last arrived.
+    pub probes_unanswered: u8,
+    /// A keep-alive is owed now.
+    pub keep_alive_owed: bool,
+    /// A time no earlier than the first transmission of the oldest
+    /// position outstanding: the user timeout runs from it.
+    pub outstanding_since: u64,
+    /// An acknowledgment arrived since the last zero-window probe went
+    /// (section 3.8.6.1, MUST-37).
+    pub probe_answered: bool,
+    /// Whether keep-alives or the user timeout are on.
+    pub idle: Idle,
+    /// When the next keep-alive is due.
+    pub keep_alive_at: u64,
+    /// When the user timeout expires.
+    pub user_timeout_at: u64,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
@@ -265,6 +352,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 local_port: 0,
                 remote_port: 0,
             },
+            bound: Bound::Any,
+            reset: Reset::None,
             send: Sending {
                 iss: CYCLE,
                 una: CYCLE,
@@ -293,6 +382,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 send_shift: 0,
                 receive_shift: 0,
                 stamps: Stamps::Off,
+                scaling: Scaling::Off,
             },
             ts_recent: 0,
             last_ack_sent: CYCLE,
@@ -307,6 +397,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             now: 0,
             changed: false,
             owes: false,
+            keep_alive_ms: FAR,
+            user_timeout_ms: FAR,
+            last_heard: 0,
+            keep_alive_from: 0,
+            probes_unanswered: 0,
+            keep_alive_owed: false,
+            outstanding_since: 0,
+            probe_answered: false,
+            idle: Idle::Off,
+            keep_alive_at: FAR,
+            user_timeout_at: FAR,
         }
     }
 

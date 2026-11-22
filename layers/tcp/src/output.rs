@@ -13,7 +13,7 @@ use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamp
 
 use crate::arrive::{ACK, FIN, PSH, SYN};
 use crate::congestion;
-use crate::conn::{Conn, Fin, Nagle, Stamps, State};
+use crate::conn::{Conn, Fin, Nagle, Scaling, Stamps, State};
 use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
@@ -122,8 +122,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         None
     }
 
-    /// Text, the FIN, or an owed acknowledgment, in a synchronized state.
+    /// Text, the FIN, or an owed acknowledgment, in a synchronized state;
+    /// the SYN,ACK first in FIN-WAIT-1 entered from SYN-RECEIVED while it
+    /// is not yet sent or is due again (section 3.10.4).
     const fn plan_open(&self) -> Option<Plan> {
+        if self.send.next == self.send.iss {
+            return self.plan_syn(SYN | ACK);
+        }
         let text = self.sendable();
         let fin = self.fin_goes(text);
         if (text > 0) | fin {
@@ -147,6 +152,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 text: 1,
             });
         }
+        if self.keep_alive_owed & (self.send.max == self.send.una) {
+            // A keep-alive (section 3.8.4): SEG.SEQ = SND.NXT-1, no data.
+            return Some(Plan {
+                flags: ACK,
+                seq: self.send.next - 1,
+                text: 0,
+            });
+        }
         self.plan_ack()
     }
 
@@ -166,7 +179,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if syn {
             options.mss = Some(self.agreed.receive_mss as u16);
-            let scaled = self.agreed.receive_shift > 0;
+            // On a SYN,ACK only when the peer's SYN carried the option
+            // (RFC 7323 section 2.2), which agrees scaling.
+            let scaled = matches!(self.agreed.scaling, Scaling::On);
             if active_syn | scaled {
                 options.window_scale = Some(self.agreed.receive_shift);
             }
@@ -262,6 +277,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn sent(&mut self, plan: &Plan, now: u64) {
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
+        if self.idle_on() {
+            self.idle_sent(plan, now);
+        }
         if plan.flags & FIN != 0 {
             self.send.fin = Fin::Sent(plan.seq + plan.text);
             self.after_fin_sent();
@@ -293,6 +311,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.timers.retransmit = now.saturating_add(self.rto_ms());
         }
         self.arm_persist(now);
+        if self.idle_on() {
+            self.arm_idle();
+        }
         self.timers.settle();
         if self.send.next >= LIMIT {
             self.close_row();
@@ -334,6 +355,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.owes = true;
         if reached(self.timers.time_wait, now) {
             self.close_row();
+            return;
+        }
+        if self.idle_due(now) {
             return;
         }
         if reached(self.timers.retransmit, now) {
