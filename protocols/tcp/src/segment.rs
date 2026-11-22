@@ -498,10 +498,12 @@ fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
         at += 3;
     }
     if let Some(stamps) = options.timestamps {
-        bytes[at] = TIMESTAMPS;
-        bytes[at + 1] = 10;
-        put32(bytes, at + 2, stamps.value);
-        put32(bytes, at + 6, stamps.echo);
+        put16(bytes, at, (u16::from(TIMESTAMPS) << 8) + 10);
+        put64(
+            bytes,
+            at + 2,
+            (u64::from(stamps.value) << 32) + u64::from(stamps.echo),
+        );
         at += 10;
     }
     if matches!(options.sack_permitted, Permitted::Yes) {
@@ -560,27 +562,39 @@ pub const fn header_len(
 /// options, into the first `header_len` octets of `bytes`, the checksum
 /// field zero.
 fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_len: usize) {
-    put16(bytes, 0, outgoing.source_port);
-    put16(bytes, 2, outgoing.destination_port);
-    put32(bytes, 4, outgoing.sequence);
-    put32(bytes, 8, outgoing.acknowledgment);
-    bytes[12] = ((header_len / 4) as u8) << 4;
-    bytes[13] = outgoing.flags;
-    put16(bytes, 14, outgoing.window);
-    bytes[16] = 0;
-    bytes[17] = 0;
-    put16(bytes, 18, outgoing.urgent);
+    // The padding, fewer than four zeros, ends the header: its last word
+    // zero first, the options and `extra` written over the rest of it.
+    put32(bytes, header_len - 4, 0);
+    // The fixed header in three stores: the ports and Sequence Number,
+    // then Acknowledgment Number, Data Offset, the control bits and
+    // Window, then a zero checksum and Urgent Pointer.
+    put64(
+        bytes,
+        0,
+        (u64::from(outgoing.source_port) << 48)
+            + (u64::from(outgoing.destination_port) << 32)
+            + u64::from(outgoing.sequence),
+    );
+    put64(
+        bytes,
+        8,
+        (u64::from(outgoing.acknowledgment) << 32)
+            + (((header_len / 4) as u64) << 28)
+            + (u64::from(outgoing.flags) << 16)
+            + u64::from(outgoing.window),
+    );
+    put32(bytes, 16, u32::from(outgoing.urgent));
     let end = put_options(bytes, &outgoing.options);
     let mut at = 0;
     while at < extra.len() {
         bytes[end + at] = extra[at];
         at += 1;
     }
-    let mut pad = end + extra.len();
-    while pad < header_len {
-        bytes[pad] = 0;
-        pad += 1;
-    }
+}
+
+/// Writes `value` big-endian at `at`: one store.
+fn put64(bytes: &mut [u8], at: usize, value: u64) {
+    bytes[at..at + 8].copy_from_slice(&value.to_be_bytes());
 }
 
 /// The fixed header of `outgoing` with a Data Offset of `header_len / 4`
