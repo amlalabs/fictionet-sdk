@@ -67,7 +67,13 @@ impl Link {
             ndp::Header::RouterAdvertisement { .. } => {
                 self.router_advertised(now, &envelope, &read);
             }
-            _ => {}
+            ndp::Header::Redirect {
+                target,
+                destination,
+            } => {
+                self.redirected(now, target, destination, read.tlla);
+            }
+            ndp::Header::RouterSolicitation => {}
         }
         true
     }
@@ -394,10 +400,22 @@ impl Link {
         self.apply6(now, address, after, actions, Confirmed::No);
     }
 
-    /// A packet goes to the neighbour `address` (RFC 4861 section 7.3.3):
-    /// a STALE entry turns DELAY.
+    /// A valid Redirect (RFC 4861 section 8.3): the target's entry
+    /// (`redirect_learn`), and the destination's next hop in the
+    /// Destination Cache.
+    fn redirected(&mut self, now: u64, target: u128, destination: u128, tlla: Option<[u8; 6]>) {
+        let before = self.nd.entry(target);
+        let after = nd::redirect_learn(target, destination, tlla, before);
+        self.apply6(now, target, after, nd::NO_ACTIONS, Confirmed::No);
+        self.nd.set_dest(destination, target);
+    }
+
+    /// A packet to `destination` goes to the neighbour `address`: the
+    /// Destination Cache keeps its next hop (RFC 4861 section 5.2), and a
+    /// STALE entry turns DELAY (section 7.3.3).
     #[inline(never)]
-    pub fn sending6(&mut self, now: u64, address: u128) {
+    pub fn sending6(&mut self, now: u64, address: u128, destination: u128) {
+        self.nd.set_dest(destination, address);
         let at = self.nd.place(address);
         if at == NEIGHBOURS6 {
             return;

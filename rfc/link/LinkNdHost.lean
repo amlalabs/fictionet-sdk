@@ -1229,6 +1229,42 @@ def raLearn (slla : Option Eth.Mac) : Option Entry → Option Entry
 /-- The Destination Cache: the next hop of each destination with an entry. -/
 abbrev DestinationCache := Ip6 → Option Ip6
 
+/-
+RFC 4861 section 5.2, verbatim:
+
+   For efficiency reasons, next-hop determination is not performed on
+   every packet that is sent.  Instead, the results of next-hop
+   determination computations are saved in the Destination Cache (which
+   also contains updates learned from Redirect messages).  When the
+   sending node has a packet to send, it first examines the Destination
+   Cache.  If no entry exists for the destination, next-hop
+   determination is invoked to create a Destination Cache entry.
+-/
+
+/-- A packet to `destination` sent to the next hop `hop`: the Destination
+Cache holds the next hop it was sent to (section 5.2). -/
+def DestinationCache.sent (dc : DestinationCache) (destination hop : Ip6) : DestinationCache :=
+  fun d => if d = destination then some hop else dc d
+
+/-
+RFC 4861 section 5.3, verbatim:
+
+   To limit the storage needed for the Destination and Neighbor Caches,
+   a node may need to garbage-collect old entries.  However, care must
+   be taken to ensure that sufficient space is always present to hold
+   the working set of active entries.  A small cache may result in an
+   excessive number of Neighbor Discovery messages if entries are
+   discarded and rebuilt in quick succession.  Any Least Recently Used
+   (LRU)-based policy that only reclaims entries that have not been used
+   in some time (e.g., ten minutes or more) should be adequate for
+   garbage-collecting unused entries.
+-/
+
+/-- Garbage collection of the Destination Cache entry of `destination`
+(section 5.3): a node may need to discard it to limit storage. -/
+def DestinationCache.collect (dc : DestinationCache) (destination : Ip6) : DestinationCache :=
+  fun d => if d = destination then none else dc d
+
 /-- Removing router `r` makes every destination that used it perform
 next-hop determination again (sections 6.3.5 and 7.3.3). -/
 def DestinationCache.dropRouter (dc : DestinationCache) (r : Ip6) : DestinationCache :=

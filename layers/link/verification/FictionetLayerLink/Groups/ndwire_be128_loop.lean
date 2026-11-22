@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::be128]: loop 0:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'layers/link/src/ndwire.rs'
+    Visibility: public -/
 @[rust_loop]
 def ndwire.be128_loop
   (b : Slice Std.U8) («at» : Std.Usize) (value : Std.U128) (i : Std.Usize) :
@@ -38,7 +39,8 @@ def ndwire.be128_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::ndwire::be128]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'layers/link/src/ndwire.rs'
+    Visibility: public -/
 @[reducible]
 def ndwire.be128
   (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U128 := do

@@ -2,12 +2,14 @@
 module
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.ndwire_Gathered
+public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_proxied
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_valid
@@ -63,9 +65,11 @@ public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_solicit
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.nd_Nd_set_dest
 public import FictionetLayerLink.Groups.nd_Nd_entry
-public import FictionetLayerLink.Groups.nd_Nd_draw
 public import FictionetLayerLink.Groups.nd_same_link
+public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
@@ -123,6 +127,8 @@ public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.NONE
 public import FictionetLayerLink.Groups.spaced_from
 public import FictionetLayerLink.Groups.NOTHING_OWED
+public import FictionetLayerLink.Groups.nd_NO_DEST6
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
@@ -149,6 +155,7 @@ public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_arp_frame
+public import FictionetLayerLink.Groups.Link_wrapping6
 public import FictionetLayerLink.Groups.Link_request_header
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCloneClone_clone
@@ -220,6 +227,10 @@ public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreMarkerCopy
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCmpPartialEqRouter6_eq
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreMarkerCopy
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpPartialEqDest6_eq
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreCmpPartialEqNd_eq

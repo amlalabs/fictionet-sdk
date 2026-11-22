@@ -26,6 +26,7 @@ public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_Nd_resolved
@@ -221,7 +222,10 @@ def discovery.Link.discovery
               discovery.Link.advertised self1 now target (router, solicited,
                 overrides) read.tlla
             ok (true, self2)
-          | fictionet_proto_link.ndp.Header.Redirect _ _ => ok (true, self1)
+          | fictionet_proto_link.ndp.Header.Redirect target destination =>
+            let self2 ←
+              discovery.Link.redirected self1 now target destination read.tlla
+            ok (true, self2)
       else ok (true, self1)
 
 end fictionet_layer_link
