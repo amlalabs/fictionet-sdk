@@ -296,6 +296,35 @@ theorem plaintext_unparsed : ∀ (s : Slice U8),
     simp [anyRecord] at h)
   (pin := 6707502789000758907)
 
+/-- The rule `Tls.PlainRecordFault` as far as a record reader can see it: the reader has no
+connection state. For every valid `tlsPlaintextG` encoding followed by anything: if some
+receive state outside early-data skipping gives the record no MUST fault, it is read back with
+the rest; if every receive state gives it a MUST fault (a type RFC 8446 does not define, a
+fragment over the limit, an empty handshake fragment, an alert record of other than one alert,
+or a change_cipher_spec record other than the single octet 0x01), it is refused. -/
+theorem plaintext_rfc : ∀ (r : Tls.TLSPlaintext), Tls.tlsPlaintextG.syn r →
+    ∀ (s : Slice U8) (tail : List U8), wire(s.val) = Tls.tlsPlaintextG.enc r ++ wire(tail) →
+    ((∃ ctx : Tls.RecordCtx, ctx.skippingEarlyCiphertext = false ∧
+        ∀ a, ¬ Tls.PlainRecordFault ctx r .must a) →
+      ∃ r' rest, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Ok (r', rest)) ∧
+        plain(r') = r ∧ rest.val = tail) ∧
+    ((∀ ctx, ∃ a, Tls.PlainRecordFault ctx r .must a) →
+      ∃ e, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Err e)) :=
+  fun r hs s tail hb =>
+    ⟨fun ⟨ctx, hk, hf⟩ => TlsRecord.plain_complete ctx hk r hf s tail hb,
+     fun hall => TlsRecord.plain_refuses_faulty r hs s tail hb hall⟩
+
+#rfc_acceptance plaintext_rfc
+  (witness := ⟨hsRecordSpec, by simp [Tls.tlsPlaintextG, hsRecordSpec], hsRecordS, [],
+    hsRecord_enc, trivial⟩)
+  (mutant tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read := anyRecord 0#u8)
+  (refutes := fun claim => by
+    have h := claim badRecordSpec (by simp [Tls.tlsPlaintextG, badRecordSpec]) badRecordS []
+      badRecord_enc
+    obtain ⟨e, he⟩ := h.2 (fun _ => ⟨_, .undefinedType undefined25⟩)
+    simp [anyRecord] at he)
+  (pin := 9402487339918236442)
+
 /-- Encode (`Tls.PlainRecordOk`): for a record a sender may put on the wire
 unprotected, `header` writes five octets that, then the fragment, are the
 record's `tlsPlaintextG` encoding. -/
@@ -444,7 +473,12 @@ theorem handshake_roundtrip : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m)
     simp at hh)
   (pin := 6895619233303924807)
 
-/-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8) -/
+/-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8)
+
+The reader keeps the stapled OCSP response as a span and does not decode its DER, so it
+accepts responses that are not one complete DER OCSPResponse
+(`X509Spec.Ocsp.OcspResponseDer`, part of `Tls.certificateStatusG.syn`). The theorems below
+state the TLS framing only, and `Tls.certificateStatusG` is listed as not covered. -/
 
 /-- Decode: a status `read` gives is, at the front of the octets, the
 `certificateStatusG` encoding of an OCSP response of `<1..2^24-1>` octets;
@@ -653,6 +687,72 @@ theorem protected_complete : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto) (c 
     obtain ⟨v, hv, -⟩ := h
     cases hv)
   (pin := 5697839190559007227)
+
+/-- An application_data record of at most 2^14 + 256 octets has no MUST fault for a receiver
+that skips records that fail to deprotect, at read sequence 0, with a read side that never
+decrypts. -/
+theorem skipping_no_fault (c : Tls.TLSCiphertext) (ht : c.opaqueType = Tls.ContentType.applicationData)
+    (hl : c.encryptedRecord.length ≤ 2 ^ 14 + 256) :
+    ∀ a, ¬ Tls.ProtectedRecordFault skipping noDecrypt c .must a := by
+  intro a h
+  cases h <;> simp_all [skipping, quiet, noDecrypt, Tls.deprotectWith,
+    Tls.ContentType.applicationData, Tls.ContentType.changeCipherSpec]
+  omega
+
+/-- The rule `Tls.ProtectedRecordFault` as far as a record reader can see it: the reader has
+neither the connection state nor the read keys. For every valid `tlsCiphertextG` encoding
+followed by anything: if the record is application_data with the fixed legacy version
+(which Appendix D lets a receiver validate) and some connection state and read keys give it
+no MUST fault, it is read back exactly; if every connection state and read keys give it a
+MUST fault (an outer type other than application_data and change_cipher_spec, a
+change_cipher_spec other than the single octet 0x01, or more than 2^14 + 256 octets), it is
+refused. -/
+theorem protected_rfc : ∀ (c : Tls.TLSCiphertext), Tls.tlsCiphertextG.syn c →
+    ∀ (b : Slice U8) (tail : List U8), wire(b.val) = Tls.tlsCiphertextG.enc c ++ wire(tail) →
+    tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ((c.opaqueType = Tls.ContentType.applicationData ∧
+          c.legacyRecordVersion = Tls.Version.tls12 ∧
+          ∃ ctx rc, ∀ a, ¬ Tls.ProtectedRecordFault ctx rc c .must a) →
+        ∃ v, out = .Ok v ∧ cipher(b, v) = c ∧ r.at.val = b.length - tail.length) ∧
+      ((∀ ctx rc, ∃ a, Tls.ProtectedRecordFault ctx rc c .must a) → ∃ e, out = .Err e) ⦄ := by
+  intro c hs b tail hb
+  by_cases hok : c.opaqueType = Tls.ContentType.applicationData ∧
+      c.legacyRecordVersion = Tls.Version.tls12 ∧ c.encryptedRecord.length ≤ 2 ^ 14 + 256
+  · obtain ⟨ht, hv, hl⟩ := hok
+    refine WP.spec_mono (ciphertext_complete c ht hv hl b tail hb) ?_
+    rintro ⟨out, r⟩ h
+    rw [WP.uncurry'_pair] at h ⊢
+    refine ⟨fun _ => h, fun hall => ?_⟩
+    obtain ⟨a, ha⟩ := hall skipping noDecrypt
+    exact absurd ha (skipping_no_fault c ht hl a)
+  · have hbad : c.opaqueType ≠ Tls.ContentType.applicationData ∨
+        c.legacyRecordVersion ≠ Tls.Version.tls12 ∨ 2 ^ 14 + 256 < c.encryptedRecord.length := by
+      by_contra hc
+      simp only [not_or, not_not, not_lt] at hc
+      exact hok hc
+    refine WP.spec_mono (ciphertext_refuses c hs b tail hb hbad) ?_
+    rintro ⟨out, r⟩ h
+    rw [WP.uncurry'_pair] at h ⊢
+    refine ⟨fun ⟨ht, hv, ctx, rc, hf⟩ => ?_, fun _ => h⟩
+    have hl : c.encryptedRecord.length ≤ 2 ^ 14 + 256 := by
+      by_contra hc
+      exact hf _ (.overflow ht (by omega))
+    exact absurd ⟨ht, hv, hl⟩ hok
+
+theorem ctBad_fault : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto),
+    ∃ a, Tls.ProtectedRecordFault ctx rc ctBad .must a :=
+  fun _ _ => ⟨_, .outerType (by simp only [ctBad]; decide) (by simp only [ctBad]; decide)⟩
+
+#rfc_acceptance protected_rfc
+  (witness := ⟨ctSpec0, by simp [Tls.tlsCiphertextG, ctSpec0], ctS, [], ct_enc0, trivial⟩)
+  (mutant tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := anyCipher)
+  (refutes := fun claim => by
+    have h := claim ctBad (by simp [Tls.tlsCiphertextG, ctBad]) ctBadS [] ctBad_enc
+    simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h.2 ctBad_fault
+    simp at he)
+  (pin := 13375636979287953757)
 
 /-! ## Extension data and handshake bodies (`TlsBodies`, `TlsExtensions`) -/
 
@@ -3580,7 +3680,9 @@ of the data. The reader keeps the responder IDs and the extensions as spans: the
 RFC 6066 asks of them (`Tls.OcspResponderId`, `Tls.OcspRequestExtensions`) is not read. -/
 
 /-- Decode: a status request `read_from` gives is, at the front of the octets, the encoding
-of a status request with the framing of `Tls.statusRequestCH`, carrying what the reader gives. -/
+of a status request with the framing of `Tls.statusRequestCH`, carrying what the reader gives.
+It does not state the DER conditions of `Tls.statusRequestCH.syn`, which the reader does not
+check, so `Tls.statusRequestCH` is listed as not covered. -/
 theorem statusRequest_decode : ∀ (b : Slice U8),
     tls.StatusRequest.Insts.Fictionet_proto_tlsTlsWireWire.read_from
         { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
@@ -3665,14 +3767,14 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
 #rfc_coverage (spec := TlsProtoSpec)
   Tls.tlsPlaintextG => plaintext_decode
   Tls.ContentType.Defined => plaintext_decode
-  Tls.PlainRecordFault => plaintext_complete
+  Tls.PlainRecordFault => plaintext_rfc
   Tls.PlainRecordOk => plaintext_encode
   Tls.handshakeG => handshake_decode
-  Tls.certificateStatusG => status_decode
+  Tls.certificateStatusG => not covered
   Tls.statusTypeOcsp => status_refuses
   X509Spec.Ocsp.OcspResponseDer => not covered
   Tls.tlsCiphertextG => ciphertext_decode
-  Tls.ProtectedRecordFault => protected_complete
+  Tls.ProtectedRecordFault => protected_rfc
   Tls.alertG => alert_decode
   Tls.clientHelloG => clientHello_decode
   Tls.serverHelloG => serverHello_decode
@@ -3716,7 +3818,7 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
   Tls.serverNameListG => serverNameList_decode
   Tls.serverNameEE => serverNameEE_decode
   Tls.protocolNameListG => protocolNames_decode
-  Tls.statusRequestCH => statusRequest_complete
+  Tls.statusRequestCH => not covered
   Tls.OcspResponderId => not covered
   Tls.OcspRequestExtensions => not covered
   Tls.statusRequestCR => statusRequestCR_decode

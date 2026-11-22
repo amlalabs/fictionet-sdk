@@ -2,6 +2,7 @@ import Http1BridgeStartLineRef
 import Http1BridgeHostValue
 import Http1BridgeSendMedia
 import Http1BridgeSendProtocol
+import Http1BridgeSendRange
 
 /-! # Start-lines and Host values, against RFC 9112 and RFC 3986
 
@@ -20,6 +21,10 @@ grammar:
 * `host_value_rfc`: `uri::host_value` accepts exactly the octets that are a
   Host field value, `uri-host [ ":" port ]` (RFC 9110 7.2, RFC 3986 3.2.2,
   3.2.3).
+* `content_range_rfc`: `send::content_range`, the check a sender makes of a
+  Content-Range it generates, accepts exactly the octets that are a
+  Content-Range value (RFC 9110 14.4, `ContentRangeValue`) that the section
+  does not call invalid (`ContentRange.Valid`).
 * `connect_port_rfc`: `uri::connect_port` accepts exactly the ports of a
   CONNECT target that are valid: not empty and at most 65535 (RFC 9110 9.3.6,
   `connectPortValid`).
@@ -129,6 +134,18 @@ theorem connect_port_rfc (bytes : Slice U8) (frm stop : Usize) (h1 : frm.val ≤
   rw [hs]
   exact Http1Bridge.connectPortB_iff _
 
+/-- RFC 9110 14.4, 2.2: `send::content_range` returns `true` exactly when the
+octets are a Content-Range value, `range-unit SP ( range-resp /
+unsatisfied-range )`, that is not invalid: no last position below the first,
+no complete length at or below the last position. -/
+theorem content_range_rfc (bytes : Slice U8) :
+    ∃ b, http1.send.content_range bytes = ok b ∧
+      (b = true ↔ ∃ cr, ContentRangeValue (bytes.val.map (fun b : U8 => UInt8.ofNat b.val)) cr ∧
+        cr.Valid) := by
+  refine ⟨_, Http1Bridge.Range.content_range_spec bytes, ?_⟩
+  rw [Http1Bridge.Range.crR_eq]
+  exact Ref.contentRangeB_iff _
+
 /-- RFC 9110 8.3.1: `send::media_type` returns `true` exactly when the octets
 are a `media-type`. -/
 theorem media_type_rfc (bytes : Slice U8) :
@@ -193,5 +210,6 @@ theorem status_line_recv (line : Slice U8) (clean : Bool)
 #print axioms status_line_rfc
 #print axioms host_value_rfc
 #print axioms connect_port_rfc
+#print axioms content_range_rfc
 
 end Http1Rfc
