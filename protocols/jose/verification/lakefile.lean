@@ -33,3 +33,6 @@ package joseProto where
 @[default_target] lean_lib JoseBase64Instance
 @[default_target] lean_lib JoseIndexedText
 @[default_target] lean_lib JoseIndexedObject
+@[default_target] lean_lib JoseIndexedMeaning
+@[default_target] lean_lib JoseIndexedParser
+@[default_target] lean_lib JosePublicRfc
