@@ -27,6 +27,7 @@ namespace fictionet_core
 structure layer.Header (R : Type _) where
   len : Std.Usize
   requested : R
+  least : Std.Usize
 
 /-- Trait declaration: [fictionet_core::layer::Layer]
     Source: 'core/src/layer.rs'

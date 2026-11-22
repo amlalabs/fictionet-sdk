@@ -26,4 +26,18 @@ def Neighbour.Insts.CoreCloneClone.clone
   (self : Neighbour) : Result Neighbour := do
   ok self
 
+/-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::Neighbour}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def Neighbour.Insts.CoreCloneClone : core.clone.Clone Neighbour := {
+  clone := Neighbour.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::Neighbour}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def Neighbour.Insts.CoreMarkerCopy : core.marker.Copy Neighbour := {
+  cloneInst := Neighbour.Insts.CoreCloneClone
+}
+
 end fictionet_layer_link

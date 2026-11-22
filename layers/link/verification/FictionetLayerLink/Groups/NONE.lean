@@ -24,6 +24,11 @@ namespace fictionet_layer_link
 @[global_simps, irreducible]
 def NONE : Neighbour :=
   let a := Array.repeat 6#usize 0#u8
-  { address := 0#u32, link := a, «until» := 0#u64 }
+  {
+    address := 0#u32,
+    link := a,
+    «until» := 0#u64,
+    asked_at := core.num.U64.MAX
+  }
 
 end fictionet_layer_link

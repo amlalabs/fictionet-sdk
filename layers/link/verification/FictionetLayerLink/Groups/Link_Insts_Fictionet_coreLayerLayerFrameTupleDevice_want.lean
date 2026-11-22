@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.RETRY_MS
-public import FictionetLayerLink.Groups.Link
-public import FictionetLayerLink.Groups.Link_owe
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.Link_resolve4
+public import FictionetLayerLink.Groups.Link_advance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,21 +32,20 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.want
   (request : fictionet_interface_packets.Frame Unit) :
   Result Link
   := do
-  match request.next_hop with
-  | fictionet_core.addresses.Address.V4 octets =>
-    let address ← lift (core.num.U32.from_be_bytes octets)
-    let i ← lift (core.num.U64.saturating_add self.asked_at RETRY_MS)
-    if (self.asked = address) && ((self.asked_at != core.num.U64.MAX) && (now <
-      i))
-    then ok self
-    else
-      if self.addresses_len = 0#usize
-      then ok self
-      else
-        let sender ← Array.index_usize self.addresses 0#usize
-        let a := Array.repeat 6#usize 0#u8
-        Link.owe { self with asked := address, asked_at := now }
-          { operation := 1#u16, target_link := a, target := address, sender }
-  | fictionet_core.addresses.Address.V6 _ => ok self
+  let (m, b) ←
+    match self.medium with
+    | Medium.Ethernet => ok (Medium.Ethernet, false)
+    | Medium.Ip => ok (Medium.Ip, true)
+  if b
+  then ok { self with medium := m }
+  else
+    let self1 ← Link.advance { self with medium := m } now
+    match request.next_hop with
+    | fictionet_core.addresses.Address.V4 a =>
+      let i ← lift (core.num.U32.from_be_bytes a)
+      Link.resolve4 self1 now i
+    | fictionet_core.addresses.Address.V6 a =>
+      let i ← lift (core.num.U128.from_be_bytes a)
+      discovery.Link.resolve6 self1 now i
 
 end fictionet_layer_link
