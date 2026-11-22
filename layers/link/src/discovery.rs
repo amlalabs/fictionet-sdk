@@ -14,6 +14,7 @@ use crate::nd::{
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
 use crate::{Link, Medium, Owed};
+use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
 /// 7.3.1): a solicited advertisement or advice from above.
@@ -386,52 +387,105 @@ impl Link {
         self.apply6(now, address, after, actions, Confirmed::No);
     }
 
-    /// Advice from above that the path to the neighbour `address` works
-    /// (RFC 4861 section 7.3.1).
-    pub fn confirm6(&mut self, now: u64, address: u128) {
+    /// Advice from above that the path to a neighbour works (`Confirm`,
+    /// RFC 4861 section 7.3.1).
+    pub fn confirm6(&mut self, now: u64, confirm: Confirm) {
+        let address = confirm.neighbor;
         let before = self.nd.entry(address);
         let (after, actions) = nd::nud_step(before, Event::UpperConfirm);
         self.apply6(now, address, after, actions, Confirmed::Yes);
     }
 
-    /// The interface's IPv6 addresses become `list`, the first
-    /// `ADDRESSES6`: an address it held keeps its state; a new one is
-    /// tested before it is assigned (RFC 4862 section 5.4), at once on a
-    /// bare IP link, which has no Neighbor Discovery, or when
-    /// `DupAddrDetectTransmits` is zero; one left out is withdrawn. The
-    /// first address on Ethernet starts the Router Solicitations, the first
-    /// after a random delay of up to a second (RFC 4861 section 6.3.7).
-    pub const fn set_addresses6(&mut self, now: u64, list: &[u128]) {
-        let mut fresh = [NO_OWN; ADDRESSES6];
-        let mut len = 0;
-        let mut i = 0;
-        while (i < list.len()) & (len < ADDRESSES6) {
-            let address = list[i];
-            let at = self.nd.own_place(address);
-            fresh[len] = if at < ADDRESSES6 {
-                self.nd.own[at]
-            } else {
-                self.new_own(now, address)
-            };
-            len += 1;
-            i += 1;
+    /// IP installs or withdraws an IPv6 address (`AddressRequest`, RFC 4862
+    /// section 5.4). A new unicast address is tested before it is
+    /// assigned; an anycast address is not tested (RFC 4862 section 5.4:
+    /// "Duplicate Address Detection MUST NOT be performed on anycast
+    /// addresses"), nor any on a bare IP link, which has no Neighbor
+    /// Discovery, or when `DupAddrDetectTransmits` is zero. An address held
+    /// already keeps its state. The first address on Ethernet starts the
+    /// Router Solicitations, the first after a random delay of up to a
+    /// second (RFC 4861 section 6.3.7). A withdrawn address leaves the
+    /// interface.
+    pub const fn request(&mut self, now: u64, request: AddressRequest) {
+        match request {
+            AddressRequest::Install {
+                address, anycast, ..
+            } => self.install(now, address, anycast),
+            AddressRequest::Withdraw(address) => self.withdraw(address),
+        }
+    }
+
+    /// Installs `address`.
+    const fn install(&mut self, now: u64, address: u128, anycast: bool) {
+        if self.nd.own_place(address) < ADDRESSES6 {
+            return;
+        }
+        if self.nd.own_len == ADDRESSES6 {
+            return;
         }
         let ethernet = matches!(self.medium, Medium::Ethernet);
-        if ethernet & (self.nd.own_len == 0) & (len > 0) {
+        if ethernet & (self.nd.own_len == 0) {
             let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
             self.nd.solicitations = 0;
             self.nd.solicit_at = now.saturating_add(delay);
             self.schedule(self.nd.solicit_at);
         }
-        self.nd.own = fresh;
-        self.nd.own_len = len;
+        let own = self.new_own(now, address, anycast);
+        self.nd.own[self.nd.own_len] = own;
+        self.nd.own_len += 1;
         self.nd.generation += 1;
+    }
+
+    /// Withdraws `address`.
+    const fn withdraw(&mut self, address: u128) {
+        let mut at = self.nd.own_place(address);
+        if at == ADDRESSES6 {
+            return;
+        }
+        while at + 1 < self.nd.own_len {
+            self.nd.own[at] = self.nd.own[at + 1];
+            at += 1;
+        }
+        self.nd.own_len -= 1;
+        self.nd.own[self.nd.own_len] = NO_OWN;
+        self.nd.generation += 1;
+    }
+
+    /// What became of the address `address` IP installed
+    /// (`AddressReport`, RFC 4862 section 5.4): assigned once found unique,
+    /// a duplicate never; `None` while it is tested or not held.
+    #[must_use]
+    pub const fn report(&self, address: u128) -> Option<AddressReport> {
+        let at = self.nd.own_place(address);
+        if at == ADDRESSES6 {
+            return None;
+        }
+        match self.nd.own[at].state {
+            OwnState::Tentative => None,
+            OwnState::Assigned => Some(AddressReport::Assigned(address)),
+            OwnState::Duplicate => Some(AddressReport::Duplicate {
+                address,
+                ipv6_disabled: false,
+            }),
+        }
+    }
+
+    /// The link's MTU and `CurHopLimit` (`LinkParameters`, RFC 4861 section
+    /// 6.3.2), as Router Advertisements left them; a `CurHopLimit` of zero
+    /// while none gave one.
+    #[must_use]
+    pub const fn parameters(&self) -> LinkParameters {
+        LinkParameters {
+            link_mtu: self.nd.link_mtu,
+            cur_hop_limit: self.nd.cur_hop_limit,
+        }
     }
 
     /// A new address: tentative, its first solicitation due now; assigned
     /// at once without a test.
-    const fn new_own(&mut self, now: u64, address: u128) -> Own {
-        let tested = matches!(self.medium, Medium::Ethernet) & (self.nd.dad_transmits != 0);
+    const fn new_own(&mut self, now: u64, address: u128, anycast: bool) -> Own {
+        let tested =
+            matches!(self.medium, Medium::Ethernet) & nd::needs_dad(self.nd.dad_transmits, anycast);
         let mut own = NO_OWN;
         own.address = address;
         if tested {

@@ -20,12 +20,13 @@
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
+    Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
-use fictionet_layer_boundary::{Blank, Datagram, Frame, Hop, Rows};
+use fictionet_interface_frames::Wire;
+use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
-use fictionet_layer_link::{Link, Medium as LinkMedium, OwnState};
-use fictionet_layer_tcp::{Conn, Tcp};
+use fictionet_layer_link::{Link, Medium as LinkMedium};
+use fictionet_layer_tcp::{Conn, Tcp, ToIp};
 use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
@@ -246,7 +247,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip, Hop, Frame>;
+type Lower = Chain<Link, Ip>;
 
 /// A network interface.
 pub struct Interface {
@@ -254,7 +255,7 @@ pub struct Interface {
     hardware: HardwareAddress,
     lower: Lower,
     /// What the last `prepare` chose between the two halves.
-    pending: Pending<Datagram>,
+    pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
     /// The link's count of address and router changes IP last took.
@@ -354,14 +355,16 @@ impl Interface {
         &mut self.inner.routes
     }
 
-    /// Gives the link and IP layers the addresses and routes.
+    /// Gives the link and IP layers the addresses and routes: IPv4's to
+    /// both, IPv6's to the link as `AddressRequest`s (each new one
+    /// installed, each dropped one withdrawn), and to IP once the link
+    /// reports it assigned (`configure6`).
     fn configure(&mut self) {
+        let now = self.inner.now_ms();
         let config = &mut self.lower.upper.config;
         config.v4_len = 0;
         let link = &mut self.lower.lower;
         link.addresses_len = 0;
-        let mut v6 = [0u128; IFACE_MAX_ADDR_COUNT];
-        let mut v6_len = 0;
         for cidr in self.inner.addrs.iter() {
             match cidr.address() {
                 IpAddress::Ipv4(a) => {
@@ -377,21 +380,39 @@ impl Interface {
                         link.addresses_len += 1;
                     }
                 }
-                IpAddress::Ipv6(a) => {
-                    v6[v6_len] = a.to_bits();
-                    v6_len += 1;
-                }
+                IpAddress::Ipv6(a) => link.request(
+                    now,
+                    AddressRequest::Install {
+                        address: a.to_bits(),
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                ),
+            }
+        }
+        let mut at = 0;
+        while at < link.nd.own_len {
+            let held = link.nd.own[at].address;
+            let kept = self
+                .inner
+                .addrs
+                .iter()
+                .any(|c| matches!(c.address(), IpAddress::Ipv6(a) if a.to_bits() == held));
+            if kept {
+                at += 1;
+            } else {
+                link.request(now, AddressRequest::Withdraw(held));
             }
         }
         config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
-        link.set_addresses6(self.inner.now_ms(), &v6[..v6_len]);
         self.configure6();
         self.inner.routes.changed = false;
     }
 
-    /// Gives IP the IPv6 addresses the link found unique (RFC 4862 section
-    /// 5.4) and the default router: the route set, else one the link
-    /// learned from Router Advertisements (RFC 4861 section 6.3.6).
+    /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
+    /// section 5.4) and the default router: the route set, else one the
+    /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
     fn configure6(&mut self) {
         let link = &self.lower.lower;
         let config = &mut self.lower.upper.config;
@@ -401,7 +422,7 @@ impl Interface {
                 continue;
             };
             let address = a.to_bits();
-            if !link.nd.own_in(address, OwnState::Assigned) {
+            if !matches!(link.report(address), Some(AddressReport::Assigned(_))) {
                 continue;
             }
             if config.v6_len < config.v6.len() {
@@ -474,7 +495,7 @@ impl Interface {
             let lower = &mut self.lower;
             rx.consume(|frame| {
                 let mut passed = None;
-                let _ = arrive_through(lower, upper, &mut passed, now, &Blank::Empty, frame);
+                let _ = arrive_through(lower, upper, &mut passed, now, &Wire, frame);
             });
             changed = true;
         }
@@ -645,9 +666,9 @@ impl<'a> SocketSet<'a> {
             places: Vec::new(),
             transports: Pair::new(
                 Tcp::new(TcpRows(Vec::new()), 0),
-                u32::from(fictionet_layer_tcp::PROTOCOL),
+                fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
-                u32::from(fictionet_layer_udp::PROTOCOL),
+                fictionet_layer_udp::PROTOCOL,
             ),
             seeded: false,
         }

@@ -4,8 +4,10 @@
 //! Solicitation and Advertisement, and the messages the codec refuses.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer};
-use fictionet_layer_boundary::{Blank, Hop, Version};
+use fictionet_interface_frames::Wire;
+use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput};
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
@@ -168,6 +170,18 @@ fn read(f: &[u8]) -> Sent {
     }
 }
 
+fn install(l: &mut Link, address: u128) {
+    l.request(
+        0,
+        AddressRequest::Install {
+            address,
+            anycast: false,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+}
+
 fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Some(h) = l.prepare(now) {
@@ -176,6 +190,14 @@ fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
         frames.push(out);
     }
     frames
+}
+
+fn hop(address: u128) -> Frame<()> {
+    Frame {
+        next_hop: Address::V6(address.to_be_bytes()),
+        bytes: (),
+        tos: 0,
+    }
 }
 
 fn group_mac(group: u128) -> [u8; 6] {
@@ -195,7 +217,7 @@ fn not_rs(frames: Vec<Vec<u8>>) -> Vec<Sent> {
 /// A link whose address `ME` passed its test, at time 2000.
 fn assigned() -> Link {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     drain(&mut l, 0);
     drain(&mut l, 1000);
     drain(&mut l, 2000);
@@ -207,7 +229,7 @@ fn assigned() -> Link {
 fn a_new_address_is_tested_then_assigned() {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
     let generation = l.nd.generation;
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Tentative));
     let sent = not_rs(drain(&mut l, 0));
     assert_eq!(
@@ -236,7 +258,7 @@ fn a_new_address_is_tested_then_assigned() {
 #[test]
 fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     drain(&mut l, 0);
     let f = icmp6(
         group_mac(ALL_NODES),
@@ -246,7 +268,7 @@ fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
         255,
         &na(false, false, true, ME, Some(PEER)),
     );
-    assert_eq!(l.arrive(10, &Blank::Empty, &f), Arrival::Done);
+    assert!(matches!(l.arrive(10, &Wire, &f), Arrival::Done));
     assert!(l.nd.own_in(ME, OwnState::Duplicate));
     drain(&mut l, 5000);
     assert!(
@@ -258,11 +280,11 @@ fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
 #[test]
 fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     drain(&mut l, 0);
     let g = solicited_node(ME);
     let f = icmp6(group_mac(g), PEER, 0, g, 255, &ns(ME, None));
-    l.arrive(10, &Blank::Empty, &f);
+    l.arrive(10, &Wire, &f);
     assert!(l.nd.own_in(ME, OwnState::Duplicate));
     assert!(not_rs(drain(&mut l, 10)).is_empty(), "never answered");
 }
@@ -270,11 +292,11 @@ fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_
 #[test]
 fn a_solicitation_for_a_tentative_address_from_a_unicast_source_is_not_answered() {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     drain(&mut l, 0);
     let g = solicited_node(ME);
     let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
-    l.arrive(10, &Blank::Empty, &f);
+    l.arrive(10, &Wire, &f);
     assert!(
         l.nd.own_in(ME, OwnState::Tentative),
         "RFC 4862 5.4.3: address resolution, ignored"
@@ -288,9 +310,8 @@ fn a_solicitation_is_answered_and_its_source_learned_stale() {
     let mut l = assigned();
     let g = solicited_node(ME);
     let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
-    assert_eq!(
-        l.arrive(3000, &Blank::Empty, &f),
-        Arrival::Done,
+    assert!(
+        matches!(l.arrive(3000, &Wire, &f), Arrival::Done),
         "not handed up"
     );
     let en =
@@ -321,7 +342,7 @@ fn a_solicitation_from_the_unspecified_address_is_answered_to_all_nodes() {
     let mut l = assigned();
     let g = solicited_node(ME);
     let f = icmp6(group_mac(g), PEER, 0, g, 255, &ns(ME, None));
-    l.arrive(3000, &Blank::Empty, &f);
+    l.arrive(3000, &Wire, &f);
     let sent = not_rs(drain(&mut l, 3000));
     assert_eq!(sent.len(), 1);
     assert_eq!(
@@ -337,13 +358,13 @@ fn messages_the_codec_refuses_change_nothing() {
     let mut l = assigned();
     let g = solicited_node(ME);
     let low = icmp6(group_mac(g), PEER, YOU, g, 254, &ns(ME, Some(PEER)));
-    assert_eq!(l.arrive(3000, &Blank::Empty, &low), Arrival::Done);
+    assert!(matches!(l.arrive(3000, &Wire, &low), Arrival::Done));
     let mut bad = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
     let at = HEADER + 40 + 2;
     bad[at] ^= 1;
-    l.arrive(3000, &Blank::Empty, &bad);
+    l.arrive(3000, &Wire, &bad);
     let other = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(YOU, Some(PEER)));
-    l.arrive(3000, &Blank::Empty, &other);
+    l.arrive(3000, &Wire, &other);
     assert_eq!(l.nd.entry(YOU), None, "RFC 4861 7.1.1: silently discarded");
     assert!(not_rs(drain(&mut l, 3000)).is_empty());
 }
@@ -352,19 +373,19 @@ fn messages_the_codec_refuses_change_nothing() {
 fn other_ipv6_packets_go_up() {
     let mut l = assigned();
     let mut f = icmp6(OURS, PEER, YOU, ME, 64, &[128, 0, 0, 0, 0, 1, 0, 1]);
-    match l.arrive(3000, &Blank::Empty, &f) {
-        Arrival::Up(r) => assert_eq!(r.said.version, Version::V6),
+    match l.arrive(3000, &Wire, &f) {
+        Arrival::Up(r) => assert!(matches!(r.said, IpInput::Ipv6 { .. })),
         _ => panic!("an echo request goes up to IP"),
     }
     f[HEADER + 6] = 6;
-    assert!(matches!(l.arrive(3000, &Blank::Empty, &f), Arrival::Up(_)));
+    assert!(matches!(l.arrive(3000, &Wire, &f), Arrival::Up(_)));
 }
 
 #[test]
 fn an_unresolved_neighbour_is_solicited_then_reached() {
     let mut l = assigned();
-    assert!(l.header(&Hop::V6(YOU)).is_none());
-    l.want(3000, &Hop::V6(YOU));
+    assert!(l.header(&hop(YOU)).is_none());
+    l.want(3000, &hop(YOU));
     let sent = not_rs(drain(&mut l, 3000));
     assert_eq!(
         sent,
@@ -380,7 +401,7 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
         "RFC 4861 7.2.2: to the solicited-node group, with the source link-layer address"
     );
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Incomplete));
-    l.want(3500, &Hop::V6(YOU));
+    l.want(3500, &hop(YOU));
     assert!(
         not_rs(drain(&mut l, 3500)).is_empty(),
         "at most one per RetransTimer"
@@ -393,13 +414,13 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
         255,
         &na(false, true, true, YOU, Some(PEER)),
     );
-    l.arrive(3600, &Blank::Empty, &f);
+    l.arrive(3600, &Wire, &f);
     let en = l.nd.entry(YOU).expect("an entry");
     assert_eq!((en.reach, en.link), (Reach::Reachable, PEER));
-    let h = l.header(&Hop::V6(YOU)).expect("resolved");
+    let h = l.header(&hop(YOU)).expect("resolved");
     assert_eq!(h.len, HEADER);
     let mut out = vec![0; HEADER + 40];
-    l.wrap(3600, &Hop::V6(YOU), &mut out);
+    l.wrap(3600, &hop(YOU), &mut out);
     assert_eq!(&out[..6], &PEER);
     assert_eq!(&out[12..14], &[0x86, 0xdd]);
 }
@@ -407,7 +428,7 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
 #[test]
 fn resolution_fails_after_three_solicitations() {
     let mut l = assigned();
-    l.want(3000, &Hop::V6(YOU));
+    l.want(3000, &hop(YOU));
     let mut solicitations = not_rs(drain(&mut l, 3000)).len();
     for t in [4000, 5000, 6000] {
         solicitations += not_rs(drain(&mut l, t)).len();
@@ -432,14 +453,14 @@ fn an_advertisement_without_an_entry_is_discarded() {
         255,
         &na(false, true, true, YOU, Some(PEER)),
     );
-    l.arrive(3000, &Blank::Empty, &f);
+    l.arrive(3000, &Wire, &f);
     assert_eq!(l.nd.entry(YOU), None, "RFC 4861 7.2.5: no entry is created");
 }
 
 #[test]
 fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
     let mut l = assigned();
-    l.want(3000, &Hop::V6(YOU));
+    l.want(3000, &hop(YOU));
     drain(&mut l, 3000);
     let f = icmp6(
         OURS,
@@ -449,14 +470,14 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
         255,
         &na(false, true, true, YOU, Some(PEER)),
     );
-    l.arrive(3000, &Blank::Empty, &f);
+    l.arrive(3000, &Wire, &f);
     let reachable = l.nd.reachable_ms;
     drain(&mut l, 3000 + reachable);
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
-    assert!(l.header(&Hop::V6(YOU)).is_some(), "STALE still sends");
+    assert!(l.header(&hop(YOU)).is_some(), "STALE still sends");
     let t = 3000 + reachable + 10;
     let mut out = vec![0; HEADER + 40];
-    l.wrap(t, &Hop::V6(YOU), &mut out);
+    l.wrap(t, &hop(YOU), &mut out);
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
     let t = t + DELAY_FIRST_PROBE_TIME_MS;
     let probe = not_rs(drain(&mut l, t));
@@ -482,7 +503,7 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
 #[test]
 fn a_solicited_advertisement_in_probe_confirms() {
     let mut l = assigned();
-    l.want(3000, &Hop::V6(YOU));
+    l.want(3000, &hop(YOU));
     drain(&mut l, 3000);
     let solicited = icmp6(
         OURS,
@@ -492,7 +513,7 @@ fn a_solicited_advertisement_in_probe_confirms() {
         255,
         &na(false, true, false, YOU, Some(PEER)),
     );
-    l.arrive(3000, &Blank::Empty, &solicited);
+    l.arrive(3000, &Wire, &solicited);
     let unsolicited = icmp6(
         OURS,
         OTHER,
@@ -501,7 +522,7 @@ fn a_solicited_advertisement_in_probe_confirms() {
         255,
         &na(false, false, true, YOU, Some(OTHER)),
     );
-    l.arrive(3100, &Blank::Empty, &unsolicited);
+    l.arrive(3100, &Wire, &unsolicited);
     let en = l.nd.entry(YOU).unwrap();
     assert_eq!(
         (en.reach, en.link),
@@ -516,7 +537,7 @@ fn a_solicited_advertisement_in_probe_confirms() {
         255,
         &na(false, true, false, YOU, Some(PEER)),
     );
-    l.arrive(3200, &Blank::Empty, &stray);
+    l.arrive(3200, &Wire, &stray);
     let en = l.nd.entry(YOU).unwrap();
     assert_eq!(
         (en.reach, en.link),
@@ -531,14 +552,14 @@ fn a_solicited_advertisement_in_probe_confirms() {
         255,
         &na(false, true, false, YOU, None),
     );
-    l.arrive(3300, &Blank::Empty, &confirm);
+    l.arrive(3300, &Wire, &confirm);
     assert_eq!(l.nd.entry(YOU).unwrap().reach, Reach::Reachable);
 }
 
 #[test]
 fn router_solicitations_go_until_an_advertisement_comes() {
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     let mut times = Vec::new();
     for t in (0..20_000).step_by(100) {
         for f in drain(&mut l, t) {
@@ -553,7 +574,7 @@ fn router_solicitations_go_until_an_advertisement_comes() {
     assert!(times[0] <= 1000, "within MAX_RTR_SOLICITATION_DELAY");
     assert!(times[1] - times[0] >= 4000 && times[2] - times[1] >= 4000);
     let mut l = Link::new(Medium::Ethernet, OURS, 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     drain(&mut l, 0);
     drain(&mut l, 1000);
     drain(&mut l, 2000);
@@ -565,7 +586,7 @@ fn router_solicitations_go_until_an_advertisement_comes() {
         255,
         &ra(64, 1800, 0, 0, Some(PEER), Some(1400)),
     );
-    l.arrive(2100, &Blank::Empty, &f);
+    l.arrive(2100, &Wire, &f);
     let mut later = 0;
     for t in (2100..20_000).step_by(100) {
         later += drain(&mut l, t)
@@ -596,7 +617,7 @@ fn a_router_that_turns_host_leaves_the_router_list() {
         255,
         &ra(64, 1800, 0, 0, Some(PEER), None),
     );
-    l.arrive(3000, &Blank::Empty, &f);
+    l.arrive(3000, &Wire, &f);
     assert!(l.nd.is_router(ROUTER));
     let host = icmp6(
         OURS,
@@ -606,7 +627,7 @@ fn a_router_that_turns_host_leaves_the_router_list() {
         255,
         &na(false, false, false, ROUTER, None),
     );
-    l.arrive(3100, &Blank::Empty, &host);
+    l.arrive(3100, &Wire, &host);
     assert!(
         !l.nd.is_router(ROUTER),
         "RFC 4861 7.2.5: removed from the Default Router List"
@@ -625,7 +646,7 @@ fn a_router_lifetime_ends() {
         255,
         &ra(0, 10, 0, 0, Some(PEER), None),
     );
-    l.arrive(3000, &Blank::Empty, &f);
+    l.arrive(3000, &Wire, &f);
     assert!(l.nd.is_router(ROUTER));
     drain(&mut l, 12_999);
     assert!(l.nd.is_router(ROUTER));
@@ -636,7 +657,57 @@ fn a_router_lifetime_ends() {
 #[test]
 fn an_ip_link_assigns_at_once() {
     let mut l = Link::new(Medium::Ip, [0; 6], 7);
-    l.set_addresses6(0, &[ME]);
+    install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Assigned));
     assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn the_link_reports_what_became_of_an_address() {
+    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    assert_eq!(l.report(ME), None, "tentative: nothing yet");
+    drain(&mut l, 0);
+    drain(&mut l, 1000);
+    assert_eq!(l.report(ME), Some(AddressReport::Assigned(ME)));
+    install(&mut l, YOU);
+    drain(&mut l, 1000);
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        YOU,
+        ALL_NODES,
+        255,
+        &na(false, false, true, YOU, Some(PEER)),
+    );
+    l.arrive(1010, &Wire, &f);
+    assert_eq!(
+        l.report(YOU),
+        Some(AddressReport::Duplicate {
+            address: YOU,
+            ipv6_disabled: false
+        })
+    );
+    l.request(2000, AddressRequest::Withdraw(YOU));
+    assert_eq!(l.report(YOU), None);
+    assert_eq!(l.report(ME), Some(AddressReport::Assigned(ME)));
+}
+
+#[test]
+fn an_anycast_address_is_not_tested() {
+    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    assert_eq!(l.report(ME), Some(AddressReport::Assigned(ME)));
+    assert!(
+        not_rs(drain(&mut l, 0)).is_empty(),
+        "RFC 4862 5.4: no test of an anycast address"
+    );
 }
