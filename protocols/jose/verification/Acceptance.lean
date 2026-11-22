@@ -4,6 +4,8 @@ import JoseFieldsRfc
 import JoseJwkRfc
 import JoseVerifyRfc
 import JoseVerifyExample
+import JoseUriRfc
+import JoseClaimsRfc
 import JoseSatisfiable
 
 /-! # JOSE compact JWS: the RFC acceptance test
@@ -156,6 +158,9 @@ def emptyJson : json.JsonObject Unit where
   string_eq _ _ _ _ := ok false
   copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
+  copy_text _ _ _ output := ok (.Err .Json, output)
+  element _ _ _ := ok none
+  number_order _ _ _ _ := ok (.Err .Json)
 
 /-- A zero Ed25519 public key. -/
 def key0 : jwk.PublicJwk := ⟨Array.make 32#usize (List.replicate 32 0#u8) (by simp)⟩
@@ -189,7 +194,7 @@ def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (
       (fun _ => ⟨none, rfl, by simp [JoseProtoSpec.lookup]⟩)
       (fun _ _ => by simp [emptyJson])).mp rfl
     simp [JoseProtoSpec.CompactHeader, JoseProtoSpec.lookup] at h)
-  (pin := 1037454601803835301)
+  (pin := 4442878044053513195)
 
 #rfc_acceptance JoseFieldsRfc.parse_claims_rfc
   (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
@@ -288,6 +293,9 @@ def jwkJson : json.JsonObject Unit where
     | .text t => put t output
     | _ => ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
+  copy_text _ _ _ output := ok (.Err .Json, output)
+  element _ _ _ := ok none
+  number_order _ _ _ _ := ok (.Err .Json)
 
 theorem jwk_found (n : Bytes) : (jwkHandle n).map jwkValue = JoseProtoSpec.lookup n jwkMembers := by
   unfold jwkHandle
@@ -490,6 +498,9 @@ def hdrJson : json.JsonObject Unit where
   string_eq _ _ i query := ok (decide (hdrValue i = .text query.val))
   copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
+  copy_text _ _ _ output := ok (.Err .Json, output)
+  element _ _ _ := ok none
+  number_order _ _ _ _ := ok (.Err .Json)
 
 theorem hdr_found (n : Bytes) :
     (hdrHandle n).map hdrValue = JoseProtoSpec.lookup n JoseVerifyExample.members := by
@@ -549,7 +560,7 @@ def typJwt : Slice U8 := Slice.from (JoseProtoSpec.utf8 "JWT") (by
   omega)
 
 /-- Buffers for the example. -/
-def ws1 : jwt.Workspace := ⟨room, room, ⟨0#usize, 0#usize, 0#usize, 0#usize⟩⟩
+def ws1 : jwt.Workspace := ⟨room, room, room, ⟨0#usize, 0#usize, 0#usize, 0#usize⟩⟩
 
 /-- The example's compact serialization. -/
 def wire1 : Bytes := JoseProtoSpec.compact JoseProtoSpec.base64url JoseVerifyExample.header
@@ -584,10 +595,13 @@ theorem verify_accepted : ∃ n final back,
       some (.text (JoseProtoSpec.utf8 "Ed25519")) := by decide
   have crit : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") JoseVerifyExample.members = none := by
     decide
+  have noCty : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "cty") JoseVerifyExample.members = none := by
+    decide
   refine (JoseFieldsRfc.check_header_rfc hdrJson () bytes typJwt JoseVerifyExample.members hdrValue
     hdr_unique (fun fieldName => ⟨_, rfl, hdr_found _⟩) (fun _ _ => rfl)).mpr
     ⟨⟨hdr_unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
-      Or.inl (by decide), by decide, by decide, crit, by decide⟩
+      Or.inl (by decide), by decide, by decide, crit, by decide,
+      by simp [JoseProtoSpec.DirectJwtContent, noCty], noCty⟩
   cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
 
 #rfc_acceptance JoseVerifyRfc.verify_compact_rfc
@@ -606,6 +620,224 @@ theorem verify_accepted : ∃ n final back,
     simp [none0] at len)
   (pin := 18031472511181569951)
 
+/-- `s:`, the shortest URI. -/
+def sColon : Slice U8 := Slice.from [115#u8, 58#u8] (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  simp; omega)
+
+/-- `1:`, which has a colon and is no URI. -/
+def oneColon : Slice U8 := Slice.from [49#u8, 58#u8] (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  simp; omega)
+
+theorem add_lit {x y z : Usize} (h : x.val + y.val = z.val) : x + y = ok z := by
+  obtain ⟨w, run, wv⟩ := JoseCodec.ok_of_spec (UScalar.add_spec (x := x) (y := y) (by
+    have := z.hBounds
+    rw [← h] at this
+    scalar_tac))
+  rw [run]
+  congr
+  apply UScalar.eq_of_val_eq
+  rw [wv, h]
+
+theorem sColon_val : sColon.val = [115#u8, 58#u8] := by simp [sColon]
+
+theorem sColon_len : sColon.len = 2#usize := by
+  apply UScalar.eq_of_val_eq
+  simp [Slice.len, sColon_val]
+
+theorem sColon_index (i : Usize) (x : U8) (h : sColon.val[i.val]? = some x) :
+    sColon.index_usize i = ok x := by
+  simp [Slice.index_usize, Slice.getElem?_Usize_eq, h]
+
+theorem sColon_colon : uri.find_loop sColon sColon.len 58#u8 0#usize = ok 1#usize := by
+  have r0 := sColon_index 0#usize 115#u8 (by simp [sColon_val])
+  have r1 := sColon_index 1#usize 58#u8 (by simp [sColon_val])
+  have step : uri.find_loop sColon 2#usize 58#u8 1#usize = ok 1#usize := by
+    rw [uri.find_loop]
+    simp [r1]
+  rw [uri.find_loop, sColon_len]
+  simp [r0, add_lit (x := 0#usize) (y := 1#usize) (z := 1#usize) (by simp), step]
+
+theorem sColon_uri : uri.is_uri sColon = ok true := by
+  have r0 := sColon_index 0#usize 115#u8 (by simp [sColon_val])
+  have scheme : uri.run_loop sColon 1#usize uri.Class.Scheme 1#usize = ok true := by
+    rw [uri.run_loop]; simp
+  have hash : uri.find_loop sColon 2#usize 35#u8 2#usize = ok 2#usize := by
+    rw [uri.find_loop]; simp
+  have question : uri.find_loop sColon 2#usize 63#u8 2#usize = ok 2#usize := by
+    rw [uri.find_loop]; simp
+  unfold uri.is_uri uri.scheme uri.hier_part uri.optional_query
+  simp only [uri.find, uri.run]
+  rw [sColon_colon]
+  have two : (1#usize : Usize) + 1#usize = ok 2#usize := add_lit (by simp)
+  simp [sColon_len, r0, uri.is_alpha, scheme, two, hash, question]
+
+#rfc_acceptance JoseUriRfc.is_uri_rfc
+  (witness := ⟨sColon, sColon_uri, trivial⟩)
+  (mutant uri.is_uri := fun _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨scheme, hier, query, fragment, _, _, _, _, spelled⟩ := claim none0 rfl
+    have len := congrArg List.length spelled
+    simp [none0] at len)
+  (pin := 4508902385164725880)
+
+theorem empty_string_or_uri : uri.string_or_uri none0 = ok true := by
+  unfold uri.string_or_uri
+  simp only [uri.find]
+  rw [uri.find_loop]
+  simp [none0, Slice.len]
+
+#rfc_acceptance JoseUriRfc.string_or_uri_rfc
+  (witness := ⟨none0, empty_string_or_uri, trivial⟩)
+  (mutant uri.string_or_uri := fun _ => ok true)
+  (refutes := fun claim => by
+    have h := claim oneColon rfl (by simp [oneColon])
+    obtain ⟨scheme, hier, query, fragment, ⟨first, rest, rfl, alpha, _⟩, _, _, _, spelled⟩ := h
+    have v : oneColon.val = [49#u8, 58#u8] := by simp [oneColon]
+    rw [v] at spelled
+    simp only [List.cons_append, List.cons.injEq] at spelled
+    rw [← spelled.1] at alpha
+    simp [JoseProtoSpec.Rfc3986.alpha] at alpha)
+  (pin := 18443288610036326496)
+
+/-- No registered claim. -/
+def noClaims : jwt.RegisteredClaims := ⟨none, none, none, none, none, none, none⟩
+
+theorem empty_claims_parse : jwt.parse_claims emptyJson () none0 = ok (.Ok noClaims) :=
+  (JoseFieldsRfc.parse_claims_rfc emptyJson () none0 [] (fun _ => .other) (fun _ => none)
+    (fun _ => ⟨0#usize, 0#usize⟩) (by simp [JoseProtoSpec.NamesUnique]) (fun _ => rfl)
+    (fun _ => by simp [JoseProtoSpec.lookup]) (fun _ => ⟨.Other, rfl, by simp⟩)
+    (fun _ h => by simp [emptyJson] at h) (fun _ => rfl) noClaims).mpr
+    ⟨rfl, ⟨none, none, none, none, none, none, none⟩,
+      by simp [JoseProtoSpec.NamesUnique], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- A recipient at time 1. -/
+def recipient1 : jwt.Recipient := ⟨none0, 1#u64⟩
+
+theorem empty_claims_valid :
+    jwt.validate_claims emptyJson () none0 recipient1 none0 = ok (.Ok noClaims, none0) := by
+  unfold jwt.validate_claims
+  rw [empty_claims_parse]
+  unfold jwt.claim_uri jwt.audience_uris jwt.check_audience jwt.check_dates
+  simp [emptyJson, core.result.Result.Insts.CoreOpsTry.branch, lift]
+
+/-- A claims object whose `exp` is 0. -/
+def expiredMembers : JoseProtoSpec.Object := [(JoseProtoSpec.utf8 "exp", .number 0)]
+
+def expiredHandle (n : Bytes) : Option Usize := if n = JoseProtoSpec.utf8 "exp" then some 0#usize else none
+
+def expiredValue (i : Usize) : JoseProtoSpec.Value := if i = 0#usize then .number 0 else .other
+
+/-- A JSON object view of `expiredMembers`. -/
+def expiredJson : json.JsonObject Unit where
+  member _ _ fieldName := ok (expiredHandle fieldName.val)
+  kind _ i := ok (if i = 0#usize then .Number else .Other)
+  span _ _ := ok ⟨0#usize, 0#usize⟩
+  strings _ _ := ok false
+  string_eq _ _ i query := ok (decide (expiredValue i = .text query.val))
+  copy_string _ _ _ output := ok (.Err .Json, output)
+  has_string _ _ _ _ := ok false
+  copy_text _ _ _ output := ok (.Err .Json, output)
+  element _ _ _ := ok none
+  number_order _ _ _ now := ok (.Ok (if (0 : Rat) < now.val then .Less
+    else if (0 : Rat) = now.val then .Equal else .Greater))
+
+theorem expired_found (n : Bytes) :
+    (expiredHandle n).map expiredValue = JoseProtoSpec.lookup n expiredMembers := by
+  unfold expiredHandle
+  by_cases a : n = JoseProtoSpec.utf8 "exp"
+  · subst a; decide
+  have a' : (JoseProtoSpec.utf8 "exp" == n) = false := by simpa using Ne.symm a
+  simp only [a, ↓reduceIte, Option.map_none]
+  simp only [JoseProtoSpec.lookup, expiredMembers, List.find?, a', Option.map_none]
+
+theorem expired_kind (i : Usize) : ∃ k : json.Kind, expiredJson.kind () i = ok k ∧
+    match expiredValue i with
+    | .text _ => k = .String
+    | .number _ => k = .Number
+    | .texts _ => k = .Array
+    | .bool _ => k ≠ .String ∧ k ≠ .Number
+    | .other => k ≠ .String ∧ k ≠ .Number := by
+  by_cases zero : i = 0#usize
+  · subst zero; exact ⟨.Number, rfl, by simp [expiredValue]⟩
+  · exact ⟨.Other, by simp [expiredJson, zero], by simp [expiredValue, zero]⟩
+
+theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .number q) :
+    expiredJson.number_order () none0 i now =
+      ok (.Ok (if q < now.val then .Less else if q = now.val then .Equal else .Greater)) := by
+  have : q = 0 := by
+    by_cases zero : i = 0#usize
+    · simp [expiredValue, zero] at h; exact h.symm
+    · simp [expiredValue, zero] at h
+  subst this
+  rfl
+
+#rfc_acceptance JoseClaimsRfc.validate_claims_rfc
+  (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
+    fun _ => ⟨0#usize, 0#usize⟩, by simp [JoseProtoSpec.NamesUnique], fun _ => rfl,
+    fun _ => by simp [JoseProtoSpec.lookup], fun _ => ⟨.Other, rfl, by simp⟩,
+    fun _ h => by simp [emptyJson] at h, fun _ => rfl, fun _ _ => by simp [emptyJson],
+    fun _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
+    fun _ _ wrong => by simp at wrong, fun _ _ _ wrong => by simp at wrong,
+    recipient1, none0, noClaims, none0, empty_claims_valid, trivial⟩)
+  (mutant jwt.validate_claims := fun _ _ _ _ text => ok (.Ok noClaims, text))
+  (refutes := fun claim => by
+    obtain ⟨claims, ⟨_, _, _, _, expC, _, _, _⟩, ⟨_, _, _, expOk, _⟩⟩ :=
+      claim expiredJson () none0 expiredMembers expiredValue expiredHandle
+        (fun _ => ⟨0#usize, 0#usize⟩) (by simp [JoseProtoSpec.NamesUnique, expiredMembers])
+        (fun _ => rfl) expired_found expired_kind
+        (fun i h => by
+          by_cases zero : i = 0#usize <;> simp [expiredJson, zero] at h)
+        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ h => by simp [expiredJson] at h)
+        (fun _ _ _ _ h => by simp [expiredJson] at h)
+        (fun i ss h => by
+          by_cases zero : i = 0#usize <;> simp [expiredValue, zero] at h)
+        expired_orders recipient1 none0 noClaims none0 rfl
+    have lookupExp : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "exp") expiredMembers =
+        some (.number 0) := by decide
+    rw [lookupExp] at expC
+    obtain ⟨q, hq, hc⟩ := expC
+    simp only [JoseProtoSpec.NumberValue, Option.some.injEq] at hq
+    have := expOk q hc
+    rw [← hq] at this
+    revert this
+    norm_num [recipient1])
+  (pin := 10553380997531883859)
+
+#rfc_acceptance JoseClaimsRfc.validate_claims_leeway_rfc
+  (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
+    fun _ => ⟨0#usize, 0#usize⟩, by simp [JoseProtoSpec.NamesUnique], fun _ => rfl,
+    fun _ => by simp [JoseProtoSpec.lookup], fun _ => ⟨.Other, rfl, by simp⟩,
+    fun _ h => by simp [emptyJson] at h, fun _ => rfl, fun _ _ => by simp [emptyJson],
+    fun _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
+    fun _ _ wrong => by simp at wrong, fun _ _ _ wrong => by simp at wrong,
+    recipient1, none0, noClaims, none0, empty_claims_valid, trivial⟩)
+  (mutant jwt.validate_claims := fun _ _ _ _ text => ok (.Ok noClaims, text))
+  (refutes := fun claim => by
+    obtain ⟨claims, ⟨_, _, _, _, expC, _, _, _⟩, ⟨_, _, _, _, _, expOk, _⟩⟩ :=
+      claim expiredJson () none0 expiredMembers expiredValue expiredHandle
+        (fun _ => ⟨0#usize, 0#usize⟩) (by simp [JoseProtoSpec.NamesUnique, expiredMembers])
+        (fun _ => rfl) expired_found expired_kind
+        (fun i h => by
+          by_cases zero : i = 0#usize <;> simp [expiredJson, zero] at h)
+        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ h => by simp [expiredJson] at h)
+        (fun _ _ _ _ h => by simp [expiredJson] at h)
+        (fun i ss h => by
+          by_cases zero : i = 0#usize <;> simp [expiredValue, zero] at h)
+        expired_orders recipient1 none0 noClaims none0 rfl
+    have lookupExp : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "exp") expiredMembers =
+        some (.number 0) := by decide
+    rw [lookupExp] at expC
+    obtain ⟨q, hq, hc⟩ := expC
+    simp only [JoseProtoSpec.NumberValue, Option.some.injEq] at hq
+    have := expOk q hc
+    simp only [add_zero] at this
+    rw [← hq] at this
+    revert this
+    norm_num [recipient1])
+  (pin := 16095979861405040659)
+
 #rfc_coverage (spec := JoseProtoSpec)
   JoseProtoSpec.dot => JoseCodecRfc.split_rfc
   JoseProtoSpec.compact => JoseCodecRfc.encode_jws_rfc
@@ -615,9 +847,55 @@ theorem verify_accepted : ∃ n final back,
   JoseProtoSpec.SignedJwtValidation => not covered
   JoseProtoSpec.DirectSignedJwtValidation => not covered
   JoseProtoSpec.ClaimsGrammar => JoseFieldsRfc.parse_claims_rfc
-  JoseProtoSpec.ClaimsValid => not covered
+  JoseProtoSpec.ClaimsValid => JoseClaimsRfc.validate_claims_rfc
   JoseProtoSpec.JwkValidation => JoseJwkRfc.key_members_rfc
   JoseProtoSpec.thumbprintInput => JoseFieldsRfc.thumbprint_input_rfc
   JoseProtoSpec.VerifyContract => not covered
+  JoseProtoSpec.CriticalRecipient => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.CriticalProducer => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.CriticalChoice.Holds => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.JwtEncodedPayload => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.OptionalClaim => JoseFieldsRfc.parse_claims_rfc
+  JoseProtoSpec.Ed25519Okp => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.UseKeyOpsConsistent => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.NamesUnique => not covered
+  JoseProtoSpec.KeyUseProducer => not covered
+  JoseProtoSpec.TypRecommendation => not covered
+  JoseProtoSpec.JwkSetValidation => not covered
+  JoseProtoSpec.JwkSetEd25519Key => not covered
+  JoseProtoSpec.ClaimsValidWithLeeway => JoseClaimsRfc.validate_claims_leeway_rfc
+  JoseProtoSpec.DateValidWithLeeway => JoseClaimsRfc.validate_claims_leeway_rfc
+  JoseProtoSpec.DirectJwtContent => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.jwtMediaType => not covered
+  JoseProtoSpec.Uri3986 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.StringOrURI => JoseUriRfc.string_or_uri_rfc
+  JoseProtoSpec.Rfc3986.Uri => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Scheme => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.HierPart => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Authority => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Userinfo => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Host => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPLiteral => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPv6address => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Groups => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Leading => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Ls32 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.H16 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPv4address => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.DecOctet => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPvFuture => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.RegName => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathAbempty => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathAbsolute => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathRootless => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Segment => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.SegmentNz => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Query => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.pcharPlain => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.unreserved => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.subDelim => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.alpha => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.digit => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.hexdig => JoseUriRfc.is_uri_rfc
 
 end JoseAcceptance

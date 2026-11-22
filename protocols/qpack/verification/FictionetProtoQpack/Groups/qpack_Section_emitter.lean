@@ -7,7 +7,7 @@ public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Put
-public import FictionetProtoQpack.Groups.qpack_put_literal_closure
+public import FictionetProtoQpack.Groups.qpack_put_literal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
