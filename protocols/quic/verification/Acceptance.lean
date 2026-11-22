@@ -7,6 +7,8 @@ import QuicFrameReject
 import QuicIntegerRfc
 import QuicPacketRfc
 import QuicPacketSplit
+import QuicPacketBits
+import QuicFrameFields
 import QuicWire
 import QuicPacketWire
 
@@ -202,6 +204,43 @@ theorem none31 : QuicSpec.NoFrameAt
     simp [sl] at hl)
   (pin := 10332901023857952855)
 
+#rfc_acceptance QuicPacketBits.packet_bits_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨-, hf⟩ := h
+    unfold QuicSpec.FixedBit QuicSpec.byte0 at hf
+    simp [sl] at hf)
+  (pin := 2086653083199712180)
+
+#rfc_acceptance QuicPacketBits.packet_pn_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨pnOff, -, ht, -⟩ := h
+    have hl := congrArg List.length ht
+    simp [sl] at hl)
+  (pin := 14559383598181048527)
+
+#rfc_acceptance QuicFrameFields.frame_fields_rfc
+  (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
+  (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok .Ping, r))
+  (refutes := fun claim => by
+    have h := claim rPing (by simp [rPing]) (by simp [rPing, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨F, ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩, -⟩ := h
+    simp at hbs
+    rw [hbs.1] at hk
+    simp at hk)
+  (pin := 14941865942535174825)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -227,11 +266,11 @@ end QuicAcceptance
   QuicSpec.FramesEnc => not covered
   QuicSpec.AckNegative => QuicFrameRfc.frame_read_rfc
   QuicSpec.AckAcknowledges => not covered
-  QuicSpec.WireProofs.FieldsOk => not covered
-  QuicSpec.WireProofs.LongLastStream => not covered
+  QuicSpec.WireProofs.FieldsOk => QuicFrameFields.frame_fields_rfc
+  QuicSpec.WireProofs.LongLastStream => QuicFrameFields.frame_fields_rfc
   -- RFC 9000 section 17, RFC 9001 section 5: packets.
-  QuicSpec.IsLong => not covered
-  QuicSpec.FixedBit => not covered
+  QuicSpec.IsLong => QuicPacketBits.packet_bits_rfc
+  QuicSpec.FixedBit => QuicPacketBits.packet_bits_rfc
   QuicSpec.LongPrefix => QuicPacketRfc.packet_read_rfc
   QuicSpec.FirstPacket => QuicPacketSplit.packet_split_rfc
   QuicSpec.DatagramPackets => not covered
@@ -239,7 +278,7 @@ end QuicAcceptance
   QuicSpec.PacketImage => QuicPacketRfc.packet_read_rfc
   QuicSpec.LongPnImage => QuicPacketRfc.packet_read_rfc
   QuicSpec.WireDcid => QuicPacketSplit.packet_split_rfc
-  QuicSpec.PnOffsetOf => not covered
+  QuicSpec.PnOffsetOf => QuicPacketBits.packet_pn_rfc
   QuicSpec.PnDecode => not covered
   QuicSpec.PnLenOk => not covered
   QuicSpec.VnDecode => QuicPacketSplit.vn_decode_rfc
