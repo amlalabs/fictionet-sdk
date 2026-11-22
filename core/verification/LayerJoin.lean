@@ -2556,7 +2556,8 @@ theorem pair_quiet_finished
   · exact (hn₃ rfl).2 w₃ ew₃ hwboth.1 ⟨t₃, epu₃⟩
   · exact (hn₄ rfl).2 w₄ ew₄ hwboth.2 ⟨t₄, epu₄⟩
 
-/-- A pair preserves well-founded `pull = .Taken` progress from its two layers. -/
+/-- A pair preserves well-founded `pull = .Taken` progress from its two layers,
+directly from `MeetsRfc.progress` with no extra hypotheses. -/
 theorem pair_pull_progress
     {la : layer.Takes A₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq N KA}
     {lb : layer.Takes B₀ Ab Ab₂ Rf' Ur₂ Rq₂ Rq N KB}
@@ -2570,16 +2571,12 @@ theorem pair_pull_progress
     {Rel₄ : B₀ → List E₄ → List (Ev Ab Ab₂ Rq₂ Ur₂ Rq Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {szM : Rq → Nat → Prop}
     (m₃ : MeetsRfc la a₃ r₃ rd₃ b₃ backT u₃ Rel₃ sz₃ szM)
-    (m₄ : MeetsRfc lb a₄ r₄ rd₄ b₄ backT u₄ Rel₄ sz₄ szM)
-    (hnoInc : ∀ {s₁ l₁ h₁} (now : U64) s₁', Rel₃ s₁ l₁ h₁ → la.pull s₁ now = ok (.Nothing, s₁') →
-      ∀ (rk : A₀ → Nat),
-        (∀ {s l h} (now : U64) s', Rel₃ s l h → la.pull s now = ok (.Taken, s') → rk s' < rk s) →
-        rk s₁' ≤ rk s₁) :
+    (m₄ : MeetsRfc lb a₄ r₄ rd₄ b₄ backT u₄ Rel₄ sz₄ szM) :
     ∃ rank : layer.Pair A₀ B₀ Ab Ab₁ Rf' Ur₁ Rq₁ Rq N KA Ab₂ Ur₂ Rq₂ Rq N KB Rq₂ → Nat,
       ∀ {s s'} (now : U64) {l₃ h₃ l₄ h₄}, Rel₃ s.first l₃ h₃ → Rel₄ s.second l₄ h₄ →
         (pairT num lb la).pull s now = ok (.Taken, s') → rank s' < rank s := by
-  obtain ⟨rk₃, hrk₃⟩ := m₃.pullProgress
-  obtain ⟨rk₄, hrk₄⟩ := m₄.pullProgress
+  obtain ⟨rk₃, hrk₃_t, hrk₃_n, -, -⟩ := m₃.progress
+  obtain ⟨rk₄, hrk₄_t, -, -, -⟩ := m₄.progress
   refine ⟨fun s => rk₃ s.first + rk₄ s.second, fun {s s'} now {l₃ h₃ l₄ h₄} rel₃ rel₄ ep => ?_⟩
   obtain ⟨p₃, t₃, -, ep₃, -⟩ := m₃.pull now rel₃
   simp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull,
@@ -2588,7 +2585,7 @@ theorem pair_pull_progress
   | Up _ => simp at ep
   | Taken =>
     simp at ep; subst ep
-    have hlt := hrk₃ now t₃ rel₃ ep₃
+    have hlt := hrk₃_t now t₃ rel₃ ep₃
     dsimp only; omega
   | Nothing =>
     obtain ⟨p₄, t₄, -, ep₄, -⟩ := m₄.pull now rel₄
@@ -2597,14 +2594,18 @@ theorem pair_pull_progress
     | Up _ => simp at ep
     | Taken =>
       simp at ep; subst ep
-      have hle := hnoInc now t₃ rel₃ ep₃ rk₃ hrk₃
-      have hlt := hrk₄ now t₄ rel₄ ep₄
+      have hle := hrk₃_n now t₃ rel₃ ep₃
+      have hlt := hrk₄_t now t₄ rel₄ ep₄
       dsimp only; omega
     | Nothing => simp at ep
 
-/-- A quiescent chain whose two parts both prepare `none`, whose combined
+/-- A quiescent chain whose combined `prepare` returns `none`, whose combined
 `wake` is `U64.max`, and whose combined `pull` returns `.Nothing` finishes
-BOTH layers' RFC logs (whenever each is recoverable). -/
+BOTH layers' RFC logs (whenever each is recoverable), provided `prepare_through`
+did not just drop an unsendable upper unit via `Sending::Never` without
+re-polling `upper` (a known single-step limitation of `core/src/layer.rs:461-464`).
+Both `lower.prepare = none` and the `Sending::Later` branch are handled
+automatically without extra hypotheses. -/
 theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU} {api₁ : Api L Q A} {api₂ : Api U Q' A'}
     {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
@@ -2618,60 +2619,95 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (m₁ : MeetsRfc lo api₁ r₁ rd₁ b₁ back backM Rel₁ szM szD)
     (m₂ : MeetsRfc up api₂ r₂ rd₂ b₂ backM backU Rel₂ szU szM)
     {s s' s'' : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
-    {s₁ : L} {s₂ : U} {now w : U64} {l₁ h₁ l₂ h₂}
+    {now w : U64} {l₁ h₁ l₂ h₂}
     (rel₁ : Rel₁ s.lower l₁ h₁) (rel₂ : Rel₂ s.upper l₂ h₂)
-    (hp₁ : lo.LayerInst.prepare s.lower now = ok (none, s₁))
-    (hp₂ : up.LayerInst.prepare s.upper now = ok (none, s₂))
     (hprep : (chainT up lo).LayerInst.prepare s now = ok (none, s'))
     (hwake : (chainT up lo).LayerInst.wake s' = ok w) (hmax : w.val = U64.max)
-    (hpull : (chainT up lo).pull s' now = ok (.Nothing, s'')) :
+    (hpull : (chainT up lo).pull s' now = ok (.Nothing, s''))
+    (hnoNever : ∀ s₁ unit s₂, lo.LayerInst.prepare s.lower now = ok (none, s₁) →
+      up.LayerInst.prepare s.upper now = ok (some unit, s₂) →
+      ∀ f, lo.LayerInst.header s₁ unit.requested ≠ ok (.Never f)) :
     ∃ es₁ es₂, Rel₁ s'.lower (l₁ ++ es₁) h₁ ∧ Rel₂ s'.upper (l₂ ++ es₂) h₂ ∧
       (r₁.Recoverable (l₁ ++ es₁) (r₁.latest (l₁ ++ es₁)) → r₁.Finished (l₁ ++ es₁)) ∧
       (r₂.Recoverable (l₂ ++ es₂) (r₂.latest (l₂ ++ es₂)) → r₂.Finished (l₂ ++ es₂)) := by
   obtain ⟨o₁, t₁, es₁, ep₁, r₁', -, -, hn₁⟩ := m₁.prepare now rel₁
-  obtain ⟨o₂, t₂, es₂, ep₂, r₂', -, -, hn₂⟩ := m₂.prepare now rel₂
-  rw [hp₁] at ep₁; simp only [ok.injEq, Prod.mk.injEq] at ep₁; obtain ⟨rfl, rfl⟩ := ep₁
-  rw [hp₂] at ep₂; simp only [ok.injEq, Prod.mk.injEq] at ep₂; obtain ⟨rfl, rfl⟩ := ep₂
-  simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, hp₁, hp₂] at hprep
-  subst hprep
-  obtain ⟨w₁, ew₁, -⟩ := m₁.wake r₁'
-  obtain ⟨w₂, ew₂, -⟩ := m₂.wake r₂'
-  have hwboth : w₁.val = U64.max ∧ w₂.val = U64.max := by
-    have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
-    have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
-    simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, ew₁, ew₂] at hwake
-    by_cases c : w₁.val < w₂.val
-    · simp [c] at hwake; subst hwake; omega
-    · simp [c] at hwake; subst hwake; omega
-  obtain ⟨p₁, u₁, -, epu₁, -⟩ := m₁.pull now r₁'
-  obtain ⟨p₂, u₂, -, epu₂, -⟩ := m₂.pull now r₂'
-  have hpboth : p₁ = .Nothing ∧ p₂ = .Nothing := by
-    simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, epu₁] at hpull
-    cases p₁ with
-    | Up x =>
-      obtain ⟨a₂, s₂', ea₂, hb₂, h2⟩ := m₂.lawful.arrive now x ⟨_, r₂'⟩
-      simp [ea₂] at hpull
-      cases a₂ with
-      | Done => simp at hpull
-      | Up _ => simp at hpull
-      | Held =>
-        rcases h2 with ⟨_, _, hk₂⟩ | ⟨c, _⟩
-        · obtain ⟨s₂'', er₂, -⟩ := (hk₂ rfl).drop
-          simp [er₂] at hpull
-        · cases c
-      | Refused why =>
-        obtain ⟨u₁', er₁, -⟩ := m₁.answers.pulled now x why ⟨_, r₁'⟩ epu₁ hb₂
-        simp [er₁] at hpull
-    | Taken => simp at hpull
-    | Nothing =>
-      simp [epu₂] at hpull
-      cases p₂ with
-      | Up _ => simp at hpull
-      | Taken => simp at hpull
-      | Nothing => exact ⟨rfl, rfl⟩
-  obtain ⟨rfl, rfl⟩ := hpboth
-  exact ⟨es₁, es₂, r₁', r₂', (hn₁ rfl).2 w₁ ew₁ hwboth.1 ⟨u₁, epu₁⟩,
-    (hn₂ rfl).2 w₂ ew₂ hwboth.2 ⟨u₂, epu₂⟩⟩
+  simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁] at hprep
+  cases o₁ with
+  | some own => simp at hprep
+  | none =>
+    obtain ⟨o₂, t₂, es₂, ep₂, r₂', -, hs₂, hn₂⟩ := m₂.prepare now rel₂
+    simp [ep₂] at hprep
+    cases o₂ with
+    | some unit =>
+      obtain ⟨-, hszU, -, -, -⟩ := hs₂ unit rfl
+      obtain ⟨so, ehd, -, hlater, -⟩ := m₁.header unit.requested r₁'
+      simp [ehd] at hprep
+      cases so with
+      | Now outer =>
+        cases hadd : outer.len + unit.len with
+        | ret en => simp [hadd] at hprep; split at hprep <;> simp at hprep
+        | vis _ _ => simp [hadd] at hprep
+        | div => simp [hadd] at hprep
+      | Never f => exact absurd ehd (hnoNever t₁ unit t₂ ep₁ ep₂ f)
+      | Later =>
+        obtain ⟨t₁w, esw, ewant, r₁w, -, -⟩ := m₁.want now unit.requested r₁'
+        obtain ⟨o₁', t₁', es₁', ep₁', r₁'', -, -, -⟩ := m₁.prepare now r₁w
+        simp [ewant, layer.prepare_lower, ep₁'] at hprep
+        cases o₁' with
+        | some own => simp at hprep
+        | none =>
+          simp at hprep
+          obtain ⟨-, rfl⟩ := hprep
+          have hbusy := (hlater rfl now t₁w ewant).2 t₁' ep₁'
+          obtain ⟨w₁, ew₁, hne⟩ := hbusy
+          obtain ⟨w₂, ew₂, -⟩ := m₂.wake r₂'
+          have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
+          have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
+          simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, ew₁, ew₂] at hwake
+          by_cases c : w₁.val < w₂.val
+          · simp [c] at hwake; subst hwake; exact absurd hmax hne
+          · simp [c] at hwake; subst hwake; omega
+    | none =>
+      simp at hprep
+      obtain ⟨-, rfl⟩ := hprep
+      obtain ⟨w₁, ew₁, -⟩ := m₁.wake r₁'
+      obtain ⟨w₂, ew₂, -⟩ := m₂.wake r₂'
+      have hwboth : w₁.val = U64.max ∧ w₂.val = U64.max := by
+        have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
+        have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
+        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, ew₁, ew₂] at hwake
+        by_cases c : w₁.val < w₂.val
+        · simp [c] at hwake; subst hwake; omega
+        · simp [c] at hwake; subst hwake; omega
+      obtain ⟨p₁, u₁, -, epu₁, -⟩ := m₁.pull now r₁'
+      obtain ⟨p₂, u₂, -, epu₂, -⟩ := m₂.pull now r₂'
+      have hpboth : p₁ = .Nothing ∧ p₂ = .Nothing := by
+        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, epu₁] at hpull
+        cases p₁ with
+        | Up x =>
+          obtain ⟨a₂, s₂', ea₂, hb₂, h2⟩ := m₂.lawful.arrive now x ⟨_, r₂'⟩
+          simp [ea₂] at hpull
+          cases a₂ with
+          | Done => simp at hpull
+          | Up _ => simp at hpull
+          | Held =>
+            rcases h2 with ⟨_, _, hk₂⟩ | ⟨c, _⟩
+            · obtain ⟨s₂'', er₂, -⟩ := (hk₂ rfl).drop
+              simp [er₂] at hpull
+            · cases c
+          | Refused why =>
+            obtain ⟨u₁', er₁, -⟩ := m₁.answers.pulled now x why ⟨_, r₁'⟩ epu₁ hb₂
+            simp [er₁] at hpull
+        | Taken => simp at hpull
+        | Nothing =>
+          simp [epu₂] at hpull
+          cases p₂ with
+          | Up _ => simp at hpull
+          | Taken => simp at hpull
+          | Nothing => exact ⟨rfl, rfl⟩
+      obtain ⟨rfl, rfl⟩ := hpboth
+      exact ⟨es₁, es₂, r₁', r₂', (hn₁ rfl).2 w₁ ew₁ hwboth.1 ⟨u₁, epu₁⟩,
+        (hn₂ rfl).2 w₂ ew₂ hwboth.2 ⟨u₂, epu₂⟩⟩
 
 end Whole
 

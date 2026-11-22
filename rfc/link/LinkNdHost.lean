@@ -965,14 +965,14 @@ RFC 4861 sections 6.3.2 and 10, verbatim (note: RFC 4861 Verified Erratum 2046
 corrects "RetransTimer seconds" in section 7.2.6 above to "RetransTimer
 milliseconds", matching sections 6.3.2 and 10):
 
-   RetransTimer   The time between retransmitted Neighbor Solicitation
-                  messages.  Used by address resolution and the Neighbor
-                  Unreachability Detection algorithm (see Sections 7.2
-                  and 7.3).
+        RetransTimer   The time between retransmissions of Neighbor
+                       Solicitation messages to a neighbor when
+                       resolving the address or when probing the
+                       reachability of a neighbor.
 
-                  Default: RETRANS_TIMER milliseconds
+                       Default: RETRANS_TIMER milliseconds
 
-   Protocol Constants (section 10):
+10.  Protocol Constants
 
             RETRANS_TIMER                 1,000 milliseconds
 -/

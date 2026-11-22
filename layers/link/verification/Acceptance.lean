@@ -118,7 +118,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 9186872586825510281)
+  (pin := 9533720637051972586)
 
 end LinkLayerAcceptance
 
@@ -170,7 +170,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 5927548001368454711)
+  (pin := 13396834932922065222)
 
 #rfc_acceptance LinkNdHostRfc.nud_step_rfc
   (witness := ⟨none, .Send .No, trivial⟩)

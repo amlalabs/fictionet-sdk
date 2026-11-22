@@ -181,9 +181,10 @@ def discovery.Link.apply6
           | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
         let want_ns1 ←
           if b3
-          then if «at» = i
-               then ok nd.Solicit.Nothing
-               else ok before.want_ns
+          then
+            if («at» = i) || (¬ b2)
+            then ok nd.Solicit.Nothing
+            else ok before.want_ns
           else ok want_ns
         let b4 ←
           match confirmed with
@@ -303,9 +304,10 @@ def discovery.Link.apply6
         | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
       let want_ns1 ←
         if b3
-        then if «at» = i
-             then ok nd.Solicit.Nothing
-             else ok before.want_ns
+        then
+          if («at» = i) || (¬ b2)
+          then ok nd.Solicit.Nothing
+          else ok before.want_ns
         else ok want_ns
       let b4 ←
         match confirmed with

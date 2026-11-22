@@ -2592,7 +2592,7 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
         env.hop_limit = 255#u8 ∧
         (LinkNdEmitRfc.kindOf H).fixedLen + options.val.length ≤ MAX ∧
         LinkNdAddressFacts.AddressValid (LinkNdEmitRfc.bodyOf H) ip.src ip.dst ∧
-        ndp.sent_header H = ok (.Ok ()) ∧
+        ndp.sent_header H env = ok (.Ok ()) ∧
         (∀ target, H = .NeighborSolicitation target → env.source = 0#u128 →
           ip.dst = Link.Nd.solicitedNode (LinkNdEmitRfc.addr target)) ∧
         ∃ (c : U16) (opts : List Link.Nd.RawOption),
@@ -2622,7 +2622,7 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
   -- Helper: show `ndp.PutMessage.new` equals `putMessageBody` once header validation passes.
   have hnew_body :
       ndp.validate_header H env = ok (.Ok ()) →
-      ndp.sent_header H = ok (.Ok ()) →
+      ndp.sent_header H env = ok (.Ok ()) →
       (∀ target, H = .NeighborSolicitation target → env.source = 0#u128 →
         env.destination = (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128))) →
       ndp.PutMessage.new env H options = putMessageBody env H options := by
@@ -2645,6 +2645,8 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
       | _ => rfl
     · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
       rfl
+  -- Helper: `LinkWire.ip6 1 = Link.Nd.loopback`.
+  have hlb1 : Link.Nd.isLoopback (LinkWire.ip6 1) = true := by decide
   -- Helper: derive `¬ Encodes` from `validate_header ≠ Ok ()`.
   have hval_refutes : ∀ e, ndp.validate_header H env = ok (.Err e) →
       ∀ s cause opts icmp, ¬ Link.Nd.Encodes s cause (LinkNdEmitRfc.bodyOf H) opts ip icmp := by
@@ -2655,11 +2657,11 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
       have hok := (LinkNdValidate.validate_header_accepts H env).mpr hav
       rw [hv] at hok; simp at hok
     apply hnot
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hspec⟩ := henc
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hspec⟩ := henc
     cases H with
     | RouterSolicitation => trivial
     | RouterAdvertisement _ _ _ _ _ _ => exact hspec.2.1
-    | NeighborSolicitation target => exact ⟨hspec.2.2.1, fun hu => (hspec.2.2.2.2.1 hu).2⟩
+    | NeighborSolicitation target => exact ⟨hspec.2.2.1, fun hu => (hspec.2.2.2.2.2.1 hu).2⟩
     | NeighborAdvertisement _ solicited _ target =>
       refine ⟨hspec.2.2.1, fun hsol => ?_⟩
       cases hm : Link.Nd.isMulticast ip.dst
@@ -2678,22 +2680,43 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
       | answers _ _ => exact False.elim hcause
       | answersRs _ _ => exact False.elim hcause
   -- Helper: derive `¬ Encodes` from `sent_header ≠ Ok ()`.
-  have hsent_refutes : ∀ e, ndp.sent_header H = ok (.Err e) →
+  have hsent_refutes : ∀ e, ndp.sent_header H env = ok (.Err e) →
       ∀ s cause opts icmp, ¬ Link.Nd.Encodes s cause (LinkNdEmitRfc.bodyOf H) opts ip icmp := by
     intro e hs s cause opts icmp henc
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hspec⟩ := henc
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hdu, hdl, hsl, _, hspec⟩ := henc
+    have hd0 : env.destination ≠ 0#u128 := by
+      intro h0; rw [h0] at hdst
+      have : (0#u128).val = 0 := rfl
+      rw [hdst, this, LinkNdAddressFacts.unspecified 0 (by decide)] at hdu; simp at hdu
+    have hd1 : env.destination ≠ 1#u128 := by
+      intro h1; rw [h1] at hdst
+      have : (1#u128).val = 1 := rfl
+      rw [hdst, this, hlb1] at hdl; simp at hdl
+    have hs1 : env.source ≠ 1#u128 := by
+      intro h1; rw [h1] at hsrc
+      have : (1#u128).val = 1 := rfl
+      rw [hsrc, this, hlb1] at hsl; simp at hsl
     cases H with
-    | RouterSolicitation => simp [ndp.sent_header] at hs
-    | NeighborAdvertisement _ _ _ _ => simp [ndp.sent_header] at hs
-    | Redirect _ _ => simp [ndp.sent_header] at hs
+    | RouterSolicitation =>
+      have hok := LinkNdSender.sent_header_others .RouterSolicitation env hd0 hd1 hs1
+        (fun _ _ _ _ _ _ h => by simp at h) (by simp) (by simp)
+      rw [hs] at hok; simp at hok
+    | NeighborAdvertisement r sol ov t =>
+      have hok := LinkNdSender.sent_header_others (.NeighborAdvertisement r sol ov t) env hd0 hd1 hs1
+        (fun _ _ _ _ _ _ h => by simp at h) (by simp) (by simp)
+      rw [hs] at hok; simp at hok
+    | Redirect t d =>
+      have hok := LinkNdSender.sent_header_others (.Redirect t d) env hd0 hd1 hs1
+        (fun _ _ _ _ _ _ h => by simp at h) (by simp) (by simp)
+      rw [hs] at hok; simp at hok
     | RouterAdvertisement hop managed other lifetime reachable retrans =>
       obtain ⟨_, _, _, hmax4, _, _, _, hlife, hreach, _⟩ := hspec
       have hr_le : reachable.val ≤ 3600000 := by
         by_cases hz : reachable.val = 0
         · omega
         · exact hreach reachable.val (by simp [hz])
-      have hok := LinkNdSender.sent_header_accepts hop managed other lifetime reachable retrans
-        s.maxRtrAdvInterval hmax4 hlife hr_le
+      have hok := LinkNdSender.sent_header_accepts hop managed other lifetime reachable retrans env
+        hd0 hd1 hs1 s.maxRtrAdvInterval hmax4 hlife hr_le
       rw [hs] at hok; simp at hok
     | NeighborSolicitation target =>
       have hne0 : target ≠ 0#u128 := by
@@ -2703,8 +2726,15 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
           simp [LinkNdEmitRfc.addr, LinkWire.ip6, Link.Nd.ip6At, Vector.ext_iff]
         rw [haddr0, LinkNdAddressFacts.unspecified 0 (by decide)] at hu
         simp at hu
-      have hok := LinkNdSender.sent_header_others (.NeighborSolicitation target)
-        (fun _ _ _ _ _ _ h => by simp at h) (fun h => hne0 (by injection h))
+      have hne1 : target ≠ 1#u128 := by
+        intro h1; subst h1
+        have hl := hspec.2.2.2.2.1
+        have haddr1 : LinkNdEmitRfc.addr 1#u128 = LinkWire.ip6 1 := by
+          simp [LinkNdEmitRfc.addr, LinkWire.ip6, Link.Nd.ip6At, Vector.ext_iff]
+        rw [haddr1, hlb1] at hl
+        simp at hl
+      have hok := LinkNdSender.sent_header_others (.NeighborSolicitation target) env hd0 hd1 hs1
+        (fun _ _ _ _ _ _ h => by simp at h) (fun h => hne0 (by injection h)) (fun h => hne1 (by injection h))
       rw [hs] at hok; simp at hok
   -- Now run `validate_header`, `sent_header`, NS `source = 0` check, and `putMessageBody`!
   cases hval : LinkNdValidate.addressResult H env with
@@ -2723,13 +2753,29 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
     have hav : LinkNdAddressFacts.AddressValid (LinkNdEmitRfc.bodyOf H) ip.src ip.dst := by
       rw [← hbody_view, hsrc, hdst]
       exact (LinkNdValidate.validate_header_accepts H env).mp hv
-    obtain ⟨rs, hs⟩ : ∃ rs, ndp.sent_header H = ok rs := by
-      cases H with
-      | RouterAdvertisement hop managed other lifetime reachable retrans =>
-        unfold ndp.sent_header; dsimp only; split_ifs <;> exact ⟨_, rfl⟩
-      | NeighborSolicitation target =>
-        unfold ndp.sent_header; dsimp only; split <;> exact ⟨_, rfl⟩
-      | _ => exact ⟨_, rfl⟩
+    obtain ⟨rs, hs⟩ : ∃ rs, ndp.sent_header H env = ok rs := by
+      by_cases hd0 : env.destination = 0#u128
+      · exact ⟨.Err .Destination, by unfold ndp.sent_header; simp [hd0]⟩
+      · by_cases hd1 : env.destination = 1#u128
+        · exact ⟨.Err .Destination, by unfold ndp.sent_header; simp [hd1]⟩
+        · by_cases hs1 : env.source = 1#u128
+          · exact ⟨.Err .Source, by unfold ndp.sent_header; simp [hd0, hd1, hs1]⟩
+          · cases H with
+            | NeighborSolicitation target =>
+              by_cases ht0 : target = 0#u128
+              · subst ht0; exact ⟨.Err .Target, (LinkNdSender.sent_header_ns_refuses env hd0 hd1 hs1).1⟩
+              · by_cases ht1 : target = 1#u128
+                · subst ht1; exact ⟨.Err .Target, (LinkNdSender.sent_header_ns_refuses env hd0 hd1 hs1).2⟩
+                · exact ⟨.Ok (), LinkNdSender.sent_header_others _ env hd0 hd1 hs1
+                    (fun _ _ _ _ _ _ h => by cases h) (fun h => ht0 (by injection h))
+                    (fun h => ht1 (by injection h))⟩
+            | RouterAdvertisement hop managed other lifetime reachable retrans =>
+              unfold ndp.sent_header
+              simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+              split_ifs <;> exact ⟨_, rfl⟩
+            | _ =>
+              exact ⟨.Ok (), LinkNdSender.sent_header_others _ env hd0 hd1 hs1
+                (fun _ _ _ _ _ _ h => by cases h) (by intro h; cases h) (by intro h; cases h)⟩
     cases rs with
     | Err e =>
       refine ⟨.Err e, ?_, fun _ s cause opts icmp _ => hsent_refutes e hs s cause opts icmp⟩
@@ -2757,11 +2803,11 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
           rw [hstep1, bind_ok, hstep2, bind_ok,
             ite_eq_left_of_eq_true _ _ (eq_true (bne_iff_ne.mpr hne))]
         · intro _ s cause opts icmp _ henc
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hspec⟩ := henc
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hspec⟩ := henc
           have hsrc_unspec : Link.Nd.isUnspecified ip.src = true := by
             rw [hsrc, h0, show (0#u128 : U128).val = 0 from rfl,
               LinkNdAddressFacts.unspecified 0 (by decide)]; rfl
-          have hdst_sol : Link.Nd.isSolicitedNode ip.dst = true := (hspec.2.2.2.2.1 hsrc_unspec).2
+          have hdst_sol : Link.Nd.isSolicitedNode ip.dst = true := (hspec.2.2.2.2.2.1 hsrc_unspec).2
           have hdst_eq : ip.dst = Link.Nd.solicitedNode (LinkNdEmitRfc.addr target) := by
             rcases hspec.2.1 with h | h
             · exact h
@@ -2883,7 +2929,7 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
             exact hslla_opts h0 hsol
         | Err e =>
           intro hle s cause opts icmp hdrop_opts henc
-          obtain ⟨_, _, _, _, _, hopts_drop, _, _, hopts_ok, hhop_enc, _, hbody_enc⟩ := henc
+          obtain ⟨_, _, _, _, _, hopts_drop, _, _, hopts_ok, hhop_enc, _, _, _, _, hbody_enc⟩ := henc
           rw [hkind_body] at hopts_drop
           rcases hspec with hhop_ne | hgt | hsend_none
           · apply hhop_ne; apply UScalar.eq_of_val_eq
@@ -2897,7 +2943,7 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
                       LinkNdAddressFacts.unspecified 0 (by decide)]; rfl
                   cases H with
                   | RouterSolicitation => exact hbody_enc.2.1 hunspec
-                  | NeighborSolicitation target => exact (hbody_enc.2.2.2.2.1 hunspec).1
+                  | NeighborSolicitation target => exact (hbody_enc.2.2.2.2.2.1 hunspec).1
                   | _ => simp [LinkNdOptionRead.solicits] at hsol⟩
             rw [hsend_none] at hso; simp at hso
 

@@ -754,7 +754,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
       ∀ (now : U64) (f : N), ∃ es, Rel s (l ++ es) (h ++ [.above (.request rq),
           .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' → Busy m s' now) ∧
+    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
+      Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
+        ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
       Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
@@ -789,27 +791,32 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
-  /-- `pull` cannot loop forever returning `.Taken`: there is a well-founded
-  rank that strictly decreases on every `.Taken` step, ruling out a broken
-  layer that evades `prepare`'s `Finished` check by never returning `.Nothing`. -/
-  pullProgress : ∃ rank : S → Nat, ∀ {s l h} (now : U64) s', Rel s l h →
-    m.pull s now = ok (.Taken, s') → rank s' < rank s
-  /-- A finite wake after a quiet poll (`prepare = none` and `pull = .Nothing`)
-  must lie strictly in the future (when the clock is below `U64.max / 2`, so no
-  protocol timer duration saturates `u64::MAX`) and make real progress when
-  polled at `w`: producing a down output, producing an up record, clearing the
-  wake to `U64.max`, or strictly decreasing a well-founded rank. This rules out
-  spurious `wake = 0` or constant-wake stalls that would otherwise bypass
-  `Busy` and `Finished`. -/
-  wakeProgress : ∃ rank : S → Nat, ∀ {s l h} (now : U64) s' s'' (w : U64),
-    Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
-    m.pull s' now = ok (.Nothing, s'') →
-    m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
-    r.clock l now < w.val ∧
-      ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
-        (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
-          (∃ w'', m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max) ∨
-          rank s3 < rank s')
+  /-- Combined well-founded progress across `pull`, quiet `prepare`, and `wake`.
+  A single rank `rank : S → Nat` ensures:
+  (1) `pull = .Taken` strictly decreases `rank` (ruling out infinite `.Taken` loops);
+  (2) `pull = .Nothing` and quiet `prepare = none` never increase `rank` (ruling
+      out a flip-flop that resets the rank on `prepare = none` and loops via
+      `pull = .Taken`);
+  (3) when both `prepare = none` and `pull = .Nothing` at `now` with a finite
+      wake `w ≠ U64.max` (and `r.clock l now < U64.max / 2`), `w` lies strictly
+      in the future (`r.clock l now < w.val`) and polling at `w` either produces
+      a down output, produces an up record, reaches true quiescence (`wake = U64.max`
+      AND `pull = .Nothing`, which forces `r.Finished` via `prepare`), or strictly
+      decreases `rank`. -/
+  progress : ∃ rank : S → Nat,
+    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s' s'' (w : U64),
+      Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+      m.pull s' now = ok (.Nothing, s'') →
+      m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+      r.clock l now < w.val ∧
+        ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+          (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+            (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+              m.pull s3 w = ok (.Nothing, s4)) ∨
+            rank s3 < rank s'))
 
 /-- The layer built by `new` refines the RFC spec `r cfg`: for every
 configuration the constructor returns normally, the layer it builds meets
@@ -1252,11 +1259,11 @@ theorem taken_loop_fails (api : Api S Q A) (r : Rfc E B U W D)
     (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64) :
     ¬ MeetsRfc (takenLoop S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
   intro hm
-  obtain ⟨rank, hdec⟩ := hm.pullProgress
+  obtain ⟨rank, hdec, -, -, -⟩ := hm.progress
   exact Nat.lt_irrefl (rank s) (hdec 0#u64 s rel rfl)
 
 /-- The layer that does nothing with `wake = 0` meets no RFC spec from any
-related state whose clock at `0` is below `U64.max / 2`: `wakeProgress` rules
+related state whose clock at `0` is below `U64.max / 2`: `progress` rules
 out returning `wake = 0` when neither `prepare` nor `pull` has work ready. -/
 theorem wake_zero_fails (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
@@ -1267,7 +1274,7 @@ theorem wake_zero_fails (api : Api S Q A) (r : Rfc E B U W D)
     (hclk : r.clock l 0#u64 < U64.max / 2) :
     ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N 0#u64) api r rd bound back backUp Rel sized sizedDown := by
   intro hm
-  obtain ⟨rank, hprog⟩ := hm.wakeProgress
+  obtain ⟨rank, -, -, -, hprog⟩ := hm.progress
   have hlt := (hprog 0#u64 s s 0#u64 rel rfl rfl rfl (by simp [U64.max, U64.numBits]) hclk).1
   exact Nat.not_lt_zero _ hlt
 
@@ -1284,15 +1291,68 @@ theorem wake_const_fails (api : Api S Q A) (r : Rfc E B U W D)
     (hfin : wake.val ≠ U64.max) (hclk : r.clock l 0#u64 < U64.max / 2) :
     ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
   intro hm
-  obtain ⟨rank, hprog⟩ := hm.wakeProgress
+  obtain ⟨rank, -, -, -, hprog⟩ := hm.progress
   obtain ⟨-, o'', s3, ep, hcase⟩ := hprog 0#u64 s s wake rel rfl rfl rfl hfin hclk
   simp only [nothing, ok.injEq, Prod.mk.injEq] at ep
   obtain ⟨rfl, rfl⟩ := ep
-  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', ew, hmax⟩ | hlt
+  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', s4, ew, hmax, -⟩ | hlt
   · simp at hs
   · simp [nothing] at hp
   · simp only [nothing, ok.injEq] at ew; subst ew; exact hfin hmax
   · exact Nat.lt_irrefl _ hlt
+
+/-- A 2-state flip-flop that alternates `prepare = none` (armed `true → false`,
+setting `wake = U64.max`) and `pull = .Taken` (armed `false → true`, resetting
+`wake = d`), attempting to evade `Finished` and `Busy` forever. -/
+def flipFlop (Bl Ab Rf Ur Rq Rd N : Type) (d : U64) : layer.Takes Bool Bl Ab Rf Ur Rq Rd N Unit where
+  LayerInst :=
+    { header := fun _ _ => ok .Later
+      want := fun _ _ _ => ok true
+      prepare := fun armed now =>
+        if armed && decide (d.val ≤ now.val) then ok (none, false) else ok (none, true)
+      emit := fun s _ out => ok (s, out)
+      unsent := fun s _ _ => ok s
+      wrap := fun s _ _ out => ok (s, out)
+      wake := fun armed => ok (if armed then d else core.num.U64.MAX) }
+  HoldsInst := { release := fun s _ _ => ok s }
+  arrive := fun s _ _ => ok (.Done, s)
+  refused := fun s _ _ => ok s
+  held := fun _ => ok none
+  held_refused := fun _ _ => ok ()
+  pull := fun armed _ => if armed then ok (.Nothing, true) else ok (.Taken, true)
+
+/-- The 2-state `prepare <-> pull = .Taken` flip-flop meets no RFC spec from
+an armed state with a future finite wake: the single combined rank cannot
+strictly decrease on both `prepare true d = (none, false)` and
+`pull false d = (.Taken, true)`. -/
+theorem flipFlop_fails (api : Api Bool Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : Bool → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel true l h) (d : U64)
+    (hpos : 0 < d.val) (hfin : d.val ≠ U64.max) (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (flipFlop Bl Ab Rf Ur Rq Rd N d) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, htaken, -, -, hprog⟩ := hm.progress
+  have hprep0 : (flipFlop Bl Ab Rf Ur Rq Rd N d).LayerInst.prepare true 0#u64 = ok (none, true) := by
+    simp [flipFlop]; omega
+  obtain ⟨-, o'', s3, ep, hcase⟩ := hprog 0#u64 true true d rel hprep0 rfl rfl hfin hclk
+  have hep_val : (flipFlop Bl Ab Rf Ur Rq Rd N d).LayerInst.prepare true d = ok (none, false) := by
+    simp [flipFlop]
+  rw [hep_val] at ep
+  simp only [ok.injEq, Prod.mk.injEq] at ep
+  obtain ⟨rfl, rfl⟩ := ep
+  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', s4, -, -, hp⟩ | hlt
+  · simp at hs
+  · simp [flipFlop] at hp
+  · simp [flipFlop] at hp
+  · obtain ⟨o1, s1, es1, ep1, rel1, -⟩ := hm.prepare d rel
+    rw [hep_val] at ep1
+    simp only [ok.injEq, Prod.mk.injEq] at ep1
+    obtain ⟨-, rfl⟩ := ep1
+    have hlt2 := htaken d true rel1 rfl
+    omega
 
 end Nothing
 
@@ -1306,6 +1366,7 @@ end Nothing
 #print axioms taken_loop_fails
 #print axioms wake_zero_fails
 #print axioms wake_const_fails
+#print axioms flipFlop_fails
 
 end Calls
 end Machines

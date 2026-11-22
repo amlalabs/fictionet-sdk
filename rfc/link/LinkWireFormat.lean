@@ -735,7 +735,7 @@ none of the validity checks a receiver applies to every message of the kind. -/
 theorem Encodes.commonBroken {s : Sender} {cause : Cause} {body : Body} {opts : List RawOption}
     {ip : IpFields} {icmp : Bytes} (h : Encodes s cause body opts ip icmp) (checkRedirect : Bool) :
     Nd.commonBroken body.kind ip icmp checkRedirect = [] := by
-  obtain ⟨-, long, -, code, hb, hopts, -, sum, hok, hop, -, rules⟩ := h
+  obtain ⟨-, long, -, code, hb, hopts, -, sum, hok, hop, -, -, -, -, rules⟩ := h
   have framed : ∀ o ∈ opts, o.Framed := fun o m => optionSenderOk_framed (hok o m).1
   have valid := checksumValid_of_checksumFor ip icmp (by have := body.kind.fixedLen_ge; omega) sum
   unfold Nd.commonBroken
@@ -752,7 +752,7 @@ theorem Encodes.commonBroken {s : Sender} {cause : Cause} {body : Body} {opts : 
     obtain ⟨-, ll, -⟩ := rules
     simp [ll]
   | ns target =>
-    obtain ⟨-, -, notMc, -, unspec, -⟩ := rules
+    obtain ⟨-, -, notMc, -, -, unspec, -⟩ := rules
     cases hu : isUnspecified ip.src
     · simp [notMc]
     · obtain ⟨noSlla, sn⟩ := unspec hu

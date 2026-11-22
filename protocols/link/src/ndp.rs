@@ -1013,7 +1013,13 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
 /// 4 seconds. Comparing the lifetime with the router's own
 /// MaxRtrAdvInterval is the advertising router's duty. A receiver takes
 /// any value (section 6.1.2 sets no bound).
-fn sent_header(header: Header) -> Result<(), Error> {
+fn sent_header(header: Header, envelope: Envelope) -> Result<(), Error> {
+    if (envelope.destination == 0) | (envelope.destination == 1) {
+        return Err(Error::Destination);
+    }
+    if envelope.source == 1 {
+        return Err(Error::Source);
+    }
     match header {
         Header::RouterAdvertisement {
             router_lifetime,
@@ -1027,7 +1033,7 @@ fn sent_header(header: Header) -> Result<(), Error> {
                 return Err(Error::RouterLifetime);
             }
         }
-        Header::NeighborSolicitation { target: 0 } => {
+        Header::NeighborSolicitation { target: 0 | 1 } => {
             return Err(Error::Target);
         }
         _ => {}
@@ -1187,7 +1193,7 @@ pub struct PutMessage<'a> {
 impl<'a> PutMessage<'a> {
     pub fn new(envelope: Envelope, header: Header, options: &'a [u8]) -> Result<Self, Error> {
         validate_header(header, envelope)?;
-        sent_header(header)?;
+        sent_header(header, envelope)?;
         if envelope.source == 0 {
             if let Header::NeighborSolicitation { target } = header {
                 let wanted = 0xff02_0000_0000_0000_0000_0001_ff00_0000 | (target & 0xff_ffff);

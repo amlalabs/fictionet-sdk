@@ -5552,6 +5552,15 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
   ∧ (∀ o ∈ opts, optionSenderOk o ∧ linkAddrOk s cause k o)
   -- Hop Limit 255 (4.1 to 4.5 IP fields).
   ∧ ip.hopLimit = 255
+  -- "The unspecified address must not be used as the destination address
+  -- of IPv6 packets" (RFC 4291 section 2.5.2); "The loopback address must
+  -- not be used as the source address in IPv6 packets that are sent
+  -- outside of a single node. An IPv6 packet with a destination address of
+  -- loopback must never be sent outside of a single node" (RFC 4291
+  -- section 2.5.3; both sections quoted verbatim above).
+  ∧ isUnspecified ip.dst = false
+  ∧ isLoopback ip.dst = false
+  ∧ isLoopback ip.src = false
   -- "When adding options to an ND packet, a node MUST NOT exceed the link
   -- MTU" (9), counting the IPv6 header and any extension headers.
   ∧ ip.packetSize icmp.length ≤ s.linkMtu
@@ -5623,12 +5632,13 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- Destination: the solicited-node address of the target, or the
       -- target (4.3).
       ∧ (ip.dst = solicitedNode target ∨ ip.dst = target)
-      -- Target "MUST NOT be a multicast address" (4.3), and the
-      -- unspecified address "must never be assigned to any node" and
-      -- "must not be used as the destination address of IPv6 packets"
-      -- (RFC 4291 section 2.5.2).
+      -- Target "MUST NOT be a multicast address" (4.3), and neither the
+      -- unspecified address nor the loopback address may be sent or
+      -- targeted on the wire (RFC 4291 sections 2.5.2 and 2.5.3, quoted
+      -- verbatim above).
       ∧ isMulticast target = false
       ∧ isUnspecified target = false
+      ∧ isLoopback target = false
       -- From the unspecified address: no SLLA (4.3) and a solicited-node
       -- destination (7.1.1).
       ∧ (isUnspecified ip.src → has optSourceLinkAddr = false ∧ isSolicitedNode ip.dst)
@@ -6227,7 +6237,7 @@ theorem soliciting_wellFormed : soliciting.WellFormed :=
 the host may send. -/
 example : Nd.Encodes soliciting .none .rs [] rsIp rsWire := by
   refine ⟨soliciting_wellFormed, by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide +kernel, by simp, rfl, by decide, ?_⟩
+    by decide +kernel, by simp, rfl, by decide, by decide, by decide, by decide, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals rfl
@@ -6240,7 +6250,7 @@ theorem rs_not_allNodes (s : Nd.Sender) (cause : Nd.Cause) (opts : List Nd.RawOp
     (ip : Nd.IpFields) (icmp : Bytes) (dst : ip.dst = Nd.allNodes) :
     ¬ Nd.Encodes s cause .rs opts ip icmp := by
   intro h
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, dest⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, dest⟩ := h
   rw [dst] at dest
   exact absurd dest (by decide)
 
@@ -6279,7 +6289,7 @@ example : Nd.Encodes (advertiser 4000) .none (.ra (some 64) false false 12000 no
     raIp raLong := by
   refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
-    by decide, ?_⟩
+    by decide, by decide, by decide, by decide, ?_⟩
   exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
     Or.inr ⟨by decide, by decide⟩, by simp, by simp, rfl⟩
 
@@ -6289,7 +6299,7 @@ example : Nd.Encodes (advertiser 65535) .none (.ra (some 64) false false 65535 n
     raIp raLongest := by
   refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
-    by decide, ?_⟩
+    by decide, by decide, by decide, by decide, ?_⟩
   exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
     Or.inr ⟨by decide, by decide⟩, by simp, by simp, rfl⟩
 
@@ -6300,7 +6310,7 @@ theorem ra_ceilings {s : Nd.Sender} {cause : Nd.Cause} {hop : Option Nat}
     {opts : List Nd.RawOption} {ip : Nd.IpFields} {icmp : Bytes}
     (h : Nd.Encodes s cause (.ra hop managed other lifetime reachable retrans) opts ip icmp) :
     4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535 ∧ lifetime ≤ 65535 := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -, -, life, -⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -, -, life, -⟩ := h
   exact ⟨low, high, by omega⟩
 
 /-- RFC 4861 section 6.2.1: MinRtrAdvInterval "MUST be no less than 3
@@ -6311,7 +6321,7 @@ theorem ra_min_interval {s : Nd.Sender} {cause : Nd.Cause} {hop : Option Nat}
     {opts : List Nd.RawOption} {ip : Nd.IpFields} {icmp : Bytes}
     (h : Nd.Encodes s cause (.ra hop managed other lifetime reachable retrans) opts ip icmp) :
     3 ≤ s.minRtrAdvInterval ∧ 4 * s.minRtrAdvInterval ≤ 3 * s.maxRtrAdvInterval := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -⟩ := h
   exact ⟨low, high⟩
 
 /-- A MinRtrAdvInterval of 2 seconds, or of more than three quarters of

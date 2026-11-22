@@ -202,7 +202,7 @@ theorem sends_arp_request :
 address sends from the unspecified address to all-routers. -/
 theorem rs_encodes : Nd.Encodes Examples.soliciting .none .rs [] Examples.rsIp Examples.rsWire := by
   refine ⟨Examples.soliciting_wellFormed, by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide +kernel, by simp, rfl, by decide, ?_⟩
+    by decide +kernel, by simp, rfl, by decide, by decide, by decide, by decide, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals rfl
@@ -331,7 +331,8 @@ def nsWire : Bytes := build nsIp (.ns xLl) [yLinkOpt]
 
 theorem ns_encodes : Encodes senderY .none (.ns xLl) [yLinkOpt] nsIp nsWire := by
   refine ⟨senderY_wellFormed, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals decide +kernel
@@ -340,9 +341,10 @@ theorem ns_encodes : Encodes senderY .none (.ns xLl) [yLinkOpt] nsIp nsWire := b
     refine ⟨?_, ?_⟩
     · unfold optionSenderOk; decide
     · exact ⟨fun _ => rfl, fun h => absurd h (by decide)⟩
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact Or.inl rfl
     · exact Or.inl rfl
+    · decide +kernel
     · decide +kernel
     · decide +kernel
     · intro h; exact absurd h (by decide +kernel)
@@ -356,7 +358,8 @@ def naWire : Bytes := build naIp naBody [xLinkOpt]
 
 theorem na_encodes : Encodes senderX (.answers nsIp nsWire) naBody [xLinkOpt] naIp naWire := by
   refine ⟨senderX_wellFormed, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, ?_⟩
   · exact ⟨by decide +kernel, fun i h5 h8 => by
       obtain rfl | rfl | rfl : i = 5 ∨ i = 6 ∨ i = 7 := by omega
       all_goals decide +kernel⟩
@@ -400,7 +403,8 @@ def prefixInfo : PrefixInfo := ⟨64, true, true, .seconds 86400, .seconds 14400
 theorem ra_encodes : Encodes (Examples.advertiser 600) .none raBody [rLinkOpt, pio] raIp raWire := by
   refine ⟨Examples.advertiser_wellFormed _, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, show byteAt raWire 5 % 64 = 0 by decide +kernel,
-    by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, ?_⟩
   · intro o m
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m
     rcases m with rfl | rfl

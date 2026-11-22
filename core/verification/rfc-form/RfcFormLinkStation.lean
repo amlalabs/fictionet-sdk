@@ -163,6 +163,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r w ∧
       q' = { q with owed := rest }
   | .request t target p r w, q' => q.clock ≤ t ∧
+      target ≠ [255, 255, 255, 255] ∧
+      (¬ ∃ a b c d : UInt8, target = [a, b, c, d] ∧ a.toNat / 16 = 14) ∧
       Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∧
       Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
       q' = { q with asked := q.asked ++ [(target, t)], clock := t }

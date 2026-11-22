@@ -366,8 +366,8 @@ theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rfl
+  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
+    uncurry_apply_pair, Link.stale_would_fill_active]
 
 theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
     (out : Slice U8) (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :

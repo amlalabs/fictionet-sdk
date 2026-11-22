@@ -83,6 +83,9 @@ structure Config where
   loopback : Bool
   maxRtrAdvInterval : Nat
   minRtrAdvInterval : Nat
+  /-- Maximum scheduling slack (milliseconds) past a Neighbor Discovery timer
+  deadline (`DELAY_FIRST_PROBE_TIME`, `RetransTimer`, router invalidation). -/
+  timerSlack : Nat := 1000
 
 /-- The interface's link-local address formed from its hardware address
 (RFC 2464 sections 4 and 5): the one a duplicate may disable IP on
@@ -180,14 +183,25 @@ structure NdState where
   /-- Whether IPv6 operation on the interface was disabled after a hardware
   link-local Duplicate Address Detection failure (RFC 4862 section 5.4.5). -/
   ipv6Disabled : Bool := false
+  /-- Most recent timestamp at which a Router Advertisement changed
+  `RetransTimer` (so an RA shortening `RetransTimer` gives a fresh slack
+  window from receipt time rather than retroactively missing past deadlines). -/
+  retransChangedAt : Nat := 0
+  /-- Most recent timestamp at which any Neighbor Solicitation was sent
+  (supports `NsSpacing` across cache evictions). -/
+  lastAnyNs : Nat := 0
+  /-- Timestamps at which Duplicate Address Detection completed uniquely
+  (RFC 4861 section 6.3.7). -/
+  dadFinished : List Nat := []
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
-addresses found duplicate during DAD, and Neighbor Discovery's state. -/
+addresses found duplicate during DAD (with whether IPv6 was disabled), and
+Neighbor Discovery's state. -/
 structure State where
   arp : Station.State
   addrs4 : List (Nat × Bytes)
-  dups : List Ip6
+  dups : List (Ip6 × Bool)
   nd : NdState
 
 /-- The station configuration using the interface's current IPv4 addresses. -/
@@ -212,21 +226,22 @@ def NdState.test (n : NdState) (a : Ip6) : Option Dad :=
 /-- A tentative address. -/
 def NdState.tentative (n : NdState) (a : Ip6) : Bool := (n.test a).isSome
 
-/-- The current first-hop router for `d` (RFC 4861 section 8.1): a Destination
-Cache entry `h` that is off-link (`h ≠ d`) and known to be a router (on the
-Default Router List or with `IsRouter` set in the Neighbor Cache). -/
-def NdState.firstHopRouter (n : NdState) (d : Ip6) : Option Ip6 :=
+/-- The current first-hop router for `d` at time `t` (RFC 4861 section 8.1): a
+Destination Cache entry `h` that is off-link (`h ≠ d`) and known to be a live
+router (alive on the Default Router List at `t`, or with `IsRouter` set in the
+Neighbor Cache). -/
+def NdState.firstHopRouter (n : NdState) (t : Nat) (d : Ip6) : Option Ip6 :=
   match n.dest d with
   | some h =>
-    if h ≠ d ∧ ((n.routers h).isSome || (n.cache h).any (·.isRouter)) then some h else none
+    if h ≠ d ∧ (alive t (n.routers h) || (n.cache h).any (·.isRouter)) then some h else none
   | none => none
 
-/-- What the receiving rules read (`Nd.Receiver`): a host, its first-hop router
-for a destination from the Destination Cache (verified to be an off-link router,
-RFC 4861 section 8.1), its assigned addresses valid, its tentative ones, no
-proxy service, no configured MTU. -/
-def NdState.rx (n : NdState) : Receiver :=
-  ⟨.host, n.firstHopRouter, n.assigned, fun _ => false, n.tentative, none⟩
+/-- What the receiving rules read at time `t` (`Nd.Receiver`): a host, its
+first-hop router for a destination from the Destination Cache (verified to be
+an off-link live router, RFC 4861 section 8.1), its assigned addresses valid,
+its tentative ones, no proxy service, no configured MTU. -/
+def NdState.rx (n : NdState) (t : Nat) : Receiver :=
+  ⟨.host, n.firstHopRouter t, n.assigned, fun _ => false, n.tentative, none⟩
 
 /-- What the sending rules read (`Nd.Sender`). -/
 def NdState.sender (c : Config) (n : NdState) : Sender where
@@ -266,15 +281,21 @@ def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
 /-! ## Changes to the Neighbor Discovery state -/
 
 /-- Entry `e` for neighbor `a` at `t`; the entry's timer is set at `t`
-when its state changed or `confirmed` (a reachability confirmation), and
-its solicitation count restarts with a new state. -/
+when its state changed or `confirmed` (a reachability confirmation), its
+solicitation count restarts with a new state, and any pending Neighbor
+Solicitations for `a` that no longer match `e`'s state are dropped
+(RFC 4861 sections 7.2.5 and 7.3.2). -/
 def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confirmed : Bool) :
     NdState :=
   let moved := decide ((n.cache a).map (·.reach) ≠ e.map (·.reach))
+  let keepM := e.any (·.reach == .incomplete)
+  let keepU := e.any (·.reach == .probe)
   { n with
     cache := fun x => if x = a then e else n.cache x
     since := fun x => if x = a ∧ (moved || confirmed) = true then t else n.since x
-    sent := fun x => if x = a ∧ moved = true then 0 else n.sent x }
+    sent := fun x => if x = a ∧ moved = true then 0 else n.sent x
+    owedNs := n.owedNs.filter fun p =>
+      if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 
 /-- What a step's actions for neighbor `a` make the host do: solicitations
 owed, the router removed from the Default Router List with the Destination
@@ -306,14 +327,20 @@ def NdState.setTest (n : NdState) (a : Ip6) (d : Dad) : NdState :=
 
 /-- The end of tentative address `a`'s test with verdict `v` (`TestEnds`),
 its reports owed to IP, and recording `ipv6Disabled` when IPv6 operation is
-disabled on the interface (RFC 4862 section 5.4.5). -/
+disabled on the interface (RFC 4862 section 5.4.5, clearing pending IPv6
+transmission/resolution obligations when IPv6 is disabled). -/
 def NdState.Ends (c : Config) (n : NdState) (a : Ip6) (v : DadVerdict) (n' : NdState) : Prop :=
   ∃ own' reports, TestEnds n.own a (c.hardwareLinkLocal a) v own' reports ∧
     let disabled := reports.any fun | .duplicate _ d => d | _ => false
+    let dis := n.ipv6Disabled || disabled
     n' = { n with
-      own := own'
+      own := if dis then own'.filter (fun o => match o.status with
+        | .assigned _ => true | .tentative _ => false) else own'
       owedUp := n.owedUp ++ reports.map Up.report
-      ipv6Disabled := n.ipv6Disabled || disabled }
+      owedNa := if dis then [] else n.owedNa
+      owedNs := if dis then [] else n.owedNs
+      cache := if dis then (fun _ => none) else n.cache
+      ipv6Disabled := dis }
 
 /-- What an accepted Neighbor Discovery message does at `t`, with the
 IPv6 fields `ip` and ICMP octets `icmp` it came in, by its fixed part
@@ -363,8 +390,9 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
       n' = { n1 with
         vars := vars'
         routers := fun x => if x = ip.src then deadline else n.routers x
-        dest := if deadline = none then n.dest.dropRouter ip.src else n.dest
+        dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest
         ras := if lifetime = 0 then n.ras else n.ras ++ [t]
+        retransChangedAt := if retrans.getD 0 ≠ 0 then t else n.retransChangedAt
         owedUp := n.owedUp ++
           (if vars'.parameters = n.vars.parameters then [] else [Up.parameters vars'.parameters]) }
   | .redirect target destination, os, n' =>
@@ -378,6 +406,9 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
 inductive Ev where
   /-- A station event (`Station.Step`). -/
   | station (e : Station.Ev)
+  /-- An incoming IPv6 Ethernet frame silently dropped while IPv6 operation is
+  disabled on the interface (RFC 4862 section 5.4.5). -/
+  | ipv6DisabledDrop (b : Bytes) (f : Frame)
   /-- Time passes to `t`. -/
   | tick (t : Nat)
   /-- A frame carrying a Neighbor Discovery message, at `t`, and its
@@ -389,9 +420,9 @@ inductive Ev where
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
-  /-- An owed solicitation the host cannot send: it has no assigned address
-  to send it from (`solicitationSource`). -/
-  | nsUnsendable (target : Ip6) (act : Action)
+  /-- An owed solicitation the host cannot send at `t`: it has no assigned
+  address to send it from (`solicitationSource`). -/
+  | nsUnsendable (t : Nat) (target : Ip6) (act : Action)
   /-- A Duplicate Address Detection solicitation for `a`, at `t`. -/
   | dadNs (t : Nat) (a : Ip6) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
       (r : Request) (w : Bytes)
@@ -403,17 +434,17 @@ inductive Ev where
   | nud (t : Nat) (a : Ip6) (ev : Event)
   /-- Address resolution for `a` starts at `t`. -/
   | resolve (t : Nat) (a : Ip6)
-  /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`. -/
-  | send6 (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
+  /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`, at `t`. -/
+  | send6 (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
   /-- Garbage collection of the Neighbor Cache entry of `a` (RFC 4861
   section 5.3). -/
   | collect (a : Ip6)
   /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
   section 5.3). -/
   | collectDest (d : Ip6)
-  /-- Dropping a Default Router List entry while retaining at least two others
-  (RFC 4861 section 6.3.4, `RouterRetention`). -/
-  | collectRouter (a : Ip6)
+  /-- Dropping a Default Router List entry at `t` while retaining at least two
+  live others (RFC 4861 section 6.3.4, `RouterRetention`). -/
+  | collectRouter (t : Nat) (a : Ip6)
   /-- Router `a`'s lifetime ends at `t`. -/
   | routerExpires (t : Nat) (a : Ip6)
   /-- Address lifetimes at `t` (`Ages`). -/
@@ -444,14 +475,13 @@ def State.reportOf (q : State) (a : List UInt8) : Option StackBoundary.AddressRe
       | .assigned _ => true
       | .tentative _ => false then
     some (.assigned a)
-  else if q.dups.any fun d => d.toList == a then
-    some (.duplicate a false)
-  else
-    none
+  else match q.dups.find? fun d => d.1.toList == a with
+    | some (_, dis) => some (.duplicate a dis)
+    | none => none
 
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
-`f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 section 2.5.2,
-and RFC 4861 section 7.2.2. -/
+`f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
+2.5.3, and RFC 4861 section 7.2.2. -/
 def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
@@ -466,7 +496,7 @@ def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
     (match q.nd.cache hop with
       | some en => en.reach = .incomplete
       | none => true) ∧
-    (hop = unspecified ∨
+    (hop = unspecified ∨ hop = loopback ∨
       ((¬ ∃ a, q.nd.assigned a = true) ∧
        (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d))))
 
@@ -485,17 +515,27 @@ def NsAddressed (n : NdState) (target : Ip6) (act : Action) (ip : IpFields) (r :
       en.linkAddr = some m ∧ r.dst = m
   | _ => False
 
+/-- Keep only queued Neighbor Advertisements whose target is still an assigned
+address in `own` (RFC 4861 section 7.2.4, RFC 4862 section 2). -/
+def filterAssignedNa (own : List OwnAddress) (owed : List Solicited) : List Solicited :=
+  owed.filter fun s => own.any fun o =>
+    o.address == s.target && match o.status with
+      | .assigned _ => true
+      | .tentative _ => false
+
 /-- One event, over the host's state, by the rules of `rfc/link`. -/
 def Step (c : Config) (q : State) : Ev → State → Prop
   | .station e, q' => ∃ arp', Station.Step (q.station c) q.arp e arp' ∧ q' = { q with arp := arp' } ∧
       (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
-        (q.nd.ipv6Disabled = true → ∀ data mc, out ≠ some (.ipv6 data mc)))
+        (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data))
+  | .ipv6DisabledDrop b f, q' => q.nd.ipv6Disabled = true ∧ Eth.Receives b (.ok f) ∧
+      (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ q' = q.at t
   | .nd b f t ip icmp out, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst then
-          Nd.Receives q.nd.rx ip icmp out
+          Nd.Receives (q.nd.rx t) ip icmp out
         else out = .discard) ∧
       match out with
       | .discard => q' = q.at t
@@ -503,7 +543,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           let newDups := match body with
             | .ns target | .na _ _ _ target =>
               if q.nd.tentative target && !n'.tentative target && !n'.assigned target then
-                if target ∈ q.dups then q.dups else q.dups ++ [target]
+                let dis := n'.ipv6Disabled && c.hardwareLinkLocal target
+                if q.dups.any (fun p => p.1 == target) then q.dups else q.dups ++ [(target, dis)]
               else q.dups
             | _ => q.dups
           q' = { q.at t with nd := n', dups := newDups }
@@ -523,35 +564,40 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
+      t ≤ max (max q.nd.lastAnyNs (q.nd.since target) + q.nd.vars.retransTimer)
+            q.nd.retransChangedAt + c.timerSlack ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
+        lastAnyNs := t
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x } }
-  | .nsUnsendable target act, q' => (target, act) ∈ q.nd.owedNs ∧
+  | .nsUnsendable t target act, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      (target, act) ∈ q.nd.owedNs ∧
       (¬ ∃ a, q.nd.assigned a = true) ∧
-      q' = { q with nd := { q.nd with
+      t ≤ max (q.nd.since target) q.nd.retransChangedAt + c.timerSlack ∧
+      q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
-        since := fun x => if x = target then q.arp.clock else q.nd.since x } }
+        since := fun x => if x = target then t else q.nd.since x } }
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
-      (match (q.nd.dadTimes a).getLast? with
-        | none => q.nd.started a ≤ t
-        | some prev => prev + q.nd.vars.retransTimer ≤ t) ∧
+      let due := match (q.nd.dadTimes a).getLast? with
+        | none => q.nd.started a
+        | some prev => prev + q.nd.vars.retransTimer
+      due ≤ t ∧ t ≤ max due q.nd.retransChangedAt + c.timerSlack ∧
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
         dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x } }
   | .dadEnd t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.test a = some d ∧
       dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) t d = .unique ∧
-      ∃ n', q.nd.Ends c a .unique n' ∧ q' = { q.at t with nd := n' }
+      ∃ n', q.nd.Ends c a .unique n' ∧
+      q' = { q.at t with nd := { n' with dadFinished := n'.dadFinished ++ [t] } }
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
-      (∃ e, (q.nd.enabled = some e ∨
-        (∃ a, q.nd.assigned a = true ∧ q.nd.dadTimes a ≠ [] ∧
-          e = (q.nd.dadTimes a).getLast?.getD 0 + q.nd.vars.retransTimer)) ∧
+      (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
       EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t] } }
@@ -560,6 +606,13 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         (ev = .retransTimeout (q.nd.sent a) ∧
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
+      (match ev, q.nd.cache a with
+        | .delayTimeout, some en => en.reach = .delay → t ≤ q.nd.since a + delayFirstProbeTime + c.timerSlack
+        | .retransTimeout n, some en =>
+          ((en.reach = .incomplete ∧ n < maxMulticastSolicit) ∨
+           (en.reach = .probe ∧ n < maxUnicastSolicit)) →
+          t ≤ max (q.nd.since a + q.nd.vars.retransTimer) q.nd.retransChangedAt + c.timerSlack
+        | _, _ => True) ∧
       let r := nudStep (q.nd.cache a) ev
       let n1 := (q.nd.setEntry t a r.1 false).act a r.2
       let n2 := match ev with
@@ -567,36 +620,39 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | _ => n1
       q' = { q.at t with nd := n2 }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
-      q.nd.cache a = none ∧ isUnspecified a = false ∧ isMulticast a = false ∧
+      q.nd.cache a = none ∧ isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
       q' = { q.at t with nd := (q.nd.setEntry t a r.1 false).act a r.2 }
-  | .send6 f hop r w, q' => q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
+  | .send6 t f hop r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
       r.src = c.station.recog.station ∧ r.tag = none ∧
       Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
       let dst := ip6At f.bytes 24
-      let q₁ := if isMulticast hop || isMulticast dst || isUnspecified dst then q
-        else { q with nd := { q.nd with dest := q.nd.dest.sent dst hop } }
+      let qt := q.at t
+      let q₁ := if isMulticast hop || isMulticast dst || isUnspecified dst then qt
+        else { qt with nd := { qt.nd with dest := qt.nd.dest.sent dst hop } }
       if isMulticast hop then q' = q₁ else
       ∃ en m, q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧
         r.dst = m ∧
         let s := nudStep (some en) (.send en.isRouter)
-        q' = { q₁ with nd := (q₁.nd.setEntry q.arp.clock hop s.1 false).act hop s.2 }
+        q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
   | .collect a, q' => ∃ en, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
       q' = { q with nd := q.nd.setEntry q.arp.clock a none false }
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
-  | .collectRouter a, q' =>
+  | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
-        alive q.arp.clock (q.nd.routers r₁) = true ∧ alive q.arp.clock (q.nd.routers r₂) = true) ∧
-      q' = { q with nd := { q.nd with
+        alive t (q.nd.routers r₁) = true ∧ alive t (q.nd.routers r₂) = true) ∧
+      q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a } }
-  | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧ d ≤ t ∧
+  | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧
+      d ≤ t ∧ t ≤ d + c.timerSlack ∧
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a } }
   | .age t own' reports, q' => q.arp.clock ≤ t ∧ Ages t q.nd.own own' reports ∧
       q' = { q.at t with nd := { q.nd with
         own := own'
+        owedNa := filterAssignedNa own' q.nd.owedNa
         owedUp := q.nd.owedUp ++ reports.map Up.report } }
   | .address4 rq, q' =>
       match rq with
@@ -610,9 +666,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       AddressRequestAllowed c.transmits t q.nd.own rq own' reports ∧
       q' = { q.at t with
         dups := match rq with
-          | .install a .. | .withdraw a => q.dups.filter (fun d => d.toList != a)
+          | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
         nd := { q.nd with
           own := own'
+          owedNa := filterAssignedNa own' q.nd.owedNa
           owedUp := q.nd.owedUp ++ reports.map Up.report
           started := match rq with
             | .install a .. => fun x => if x.toList = a then t else q.nd.started x
@@ -636,13 +693,18 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
 
-/-- Nothing owed (`Finished`). -/
+/-- Nothing owed (`Finished`). When IPv6 operation has been disabled on the
+interface (RFC 4862 section 5.4.5), IPv4 station obligations and owed upward
+reports still apply while IPv6 transmission/resolution timers do not block
+quiescence. -/
 def Done (c : Config) (q : State) : Prop :=
-  Station.Done (q.station c) q.arp ∧ q.nd.owedNa = [] ∧ q.nd.owedNs = [] ∧ q.nd.owedUp = [] ∧
-  (∀ o ∈ q.nd.own, ∀ d, o.status ≠ .tentative d) ∧
-  (∀ a en, q.nd.cache a = some en → en.reach = .reachable ∨ en.reach = .stale) ∧
-  (∀ a d, q.nd.routers a = some d → q.arp.clock < d) ∧
-  Ages q.arp.clock q.nd.own q.nd.own []
+  Station.Done (q.station c) q.arp ∧ q.nd.owedUp = [] ∧
+  (q.nd.ipv6Disabled = false →
+    q.nd.owedNa = [] ∧ q.nd.owedNs = [] ∧
+    (∀ o ∈ q.nd.own, ∀ d, o.status ≠ .tentative d) ∧
+    (∀ a en, q.nd.cache a = some en → en.reach = .reachable ∨ en.reach = .stale) ∧
+    (∀ a d, q.nd.routers a = some d → q.arp.clock < d) ∧
+    Ages q.arp.clock q.nd.own q.nd.own [])
 
 /-- The state the host starts in: nothing learned, no address, the
 configured variables. -/
@@ -673,11 +735,12 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
   Rfc.ofSteps (fun q => q = State.initial c) (Step c) (Done c)
     (fun
       | .station (.bad b _) | .station (.ip b _ _) | .station (.arp b _ _ _ _)
-      | .station (.arpBad b _ _) | .station (.arpIgnored b _) | .nd b .. => [.frame b]
+      | .station (.arpBad b _ _) | .station (.arpIgnored b _) | .ipv6DisabledDrop b _
+      | .nd b .. => [.frame b]
       | .deviceRefusedSend _ _ f | .deviceRefusedOwn f => [.deviceRefused f]
       | _ => [])
     (fun
-      | .station (.send f _) | .send6 f .. => [.send f]
+      | .station (.send f _) | .send6 _ f .. => [.send f]
       | .sendRefused h n _ | .deviceRefusedSend h n _ => [.sendRequest h n]
       | .station .taken => [.taken]
       | .address4 rq => [.address4 rq]
@@ -697,13 +760,14 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (fun
       | .station (.reply _ w) | .station (.request _ _ _ _ w) | .station (.send _ w) => [.frame w]
       | .na _ _ _ _ _ _ w | .ns _ _ _ _ _ _ _ w | .dadNs _ _ _ _ _ _ w | .rs _ _ _ _ _ w
-      | .send6 _ _ _ w => [.frame w]
+      | .send6 _ _ _ _ w => [.frame w]
       | .deviceRefusedSend .. | .deviceRefusedOwn _ => [.deviceRequest]
       | _ => [])
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
-      | .tick t | .nd _ _ t _ _ _ | .na t .. | .ns t .. | .dadNs t .. | .dadEnd t _ | .rs t ..
-      | .nud t _ _ | .resolve t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
+      | .tick t | .nd _ _ t _ _ _ | .na t .. | .ns t .. | .nsUnsendable t .. | .dadNs t ..
+      | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
+      | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
         some t
       | _ => none)
 
@@ -723,7 +787,7 @@ open Link.Examples
 
 /-- Y of `RfcFormLinkStation`'s checks, with RFC 4861's default variables,
 one Duplicate Address Detection solicitation, no multicast loopback. -/
-def y : Config := ⟨Station.Checks.y, ⟨1500, 0, 30000, 30000, 1000⟩, 1, false, 600, 198⟩
+def y : Config := ⟨Station.Checks.y, ⟨1500, 0, 30000, 30000, 1000⟩, 1, false, 600, 198, 1000⟩
 
 /-- The run of a one-event log: the state the event leaves. -/
 theorem runs_single {c : Config} {e : Ev} {q : State}
@@ -775,7 +839,7 @@ theorem answered_finished :
   refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl, fun _ _ _ h => by cases h⟩, ?_⟩
-  refine ⟨⟨rfl, ?_⟩, rfl, rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩
+  refine ⟨⟨rfl, ?_⟩, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
   rotate_left
   · intro o h; simp [State.initial] at h
   · intro a en h; simp [State.initial] at h
@@ -801,7 +865,7 @@ def xRecognition : Recognition where
 /-- Station X, holding `xLl` for IPv6, with the one-minute ARP timeout. -/
 def x : Config :=
   ⟨⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩⟩, ⟨1500, 0, 30000, 30000, 1000⟩,
-    1, false, 600, 198⟩
+    1, false, 600, 198, 1000⟩
 
 /-- `xLl`, assigned, with infinite lifetimes. -/
 def xOwn : OwnAddress := ⟨xLl, false, .assigned false, none, none⟩
@@ -817,7 +881,7 @@ def n1 : NdState :=
   { (n0.setEntry 0 nsIp.src (nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src)) false) with
     owedNa := [⟨0, nsIp, nsWire, xLl⟩] }
 
-theorem rx_x : n0.rx = receiverX := by
+theorem rx_x : n0.rx 0 = receiverX := by
   simp only [NdState.rx, receiverX]
   congr 1
   · funext a
@@ -830,7 +894,7 @@ theorem rx_x : n0.rx = receiverX := by
     simp [NdState.tentative, NdState.test, n0, xOwn]
 
 /-- X's view takes Y's solicitation as valid. -/
-theorem ns_valid_x : Valid n0.rx nsIp nsWire ⟨.ns xLl, nsOptions⟩ := rx_x ▸ ns_valid
+theorem ns_valid_x : Valid (n0.rx 0) nsIp nsWire ⟨.ns xLl, nsOptions⟩ := rx_x ▸ ns_valid
 
 theorem test_x : n0.test xLl = none := by simp [NdState.test, n0, xOwn]
 theorem assigned_x : n0.assigned xLl = true := by simp [NdState.assigned, n0, xOwn]
@@ -842,8 +906,9 @@ theorem ns_owes : Accepts x n0 0 nsIp nsWire (.ns xLl) nsOptions n1 := by
 
 /-- With the advertisement owed, X's log is not finished. -/
 theorem owed_not_done (arp : Station.State) : ¬ Done x ⟨arp, x.station.st.addrs, [], n1⟩ := by
-  rintro ⟨-, h, -⟩
-  simp [n1] at h
+  rintro ⟨-, -, h⟩
+  have hna := (h rfl).1
+  simp [n1] at hna
 
 /-- The advertisement section 7.2.4 gives: to Y, solicited, overriding,
 with X's link-layer address. -/
@@ -901,7 +966,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
 
 /-- Once it went, nothing is owed: the log is finished. -/
 theorem answered_done : Done x answered := by
-  refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
   · intro o h d
     simp only [answered, State.at, n1, n0, NdState.setEntry, List.mem_singleton] at h
     subst h; simp [xOwn]
