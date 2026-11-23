@@ -71,3 +71,6 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: Opaque.
 @[default_target] lean_lib DnsEncWalkOpaque
+
+-- What Message::emitter accepts once names and RDATA pass; what the fields stand for.
+@[default_target] lean_lib DnsEncAccept
