@@ -697,3 +697,603 @@ syntax (name := rfcCoverage) "#rfc_coverage " "(" &"spec" " := " ident,+ ")"
     {if unlisted.isEmpty then "" else "\nnot listed: " ++ ", ".intercalate (unlisted.toList.map toString)}"
 
 end RfcAcceptance
+
+/-! # The shape of a top theorem: `#stack_shape`
+
+`#rfc_acceptance` checks what a statement is made of: which constants, and
+that it can fail. It does not check the statement's form. A hypothesis on an
+arriving packet, or on the layer's own state, passes it when written as a
+`notation` over RFC spec constants, since a notation leaves no constant; and
+so does a conclusion of hand-written clauses with antecedents of their own,
+or an API that admits only some calls. `#stack_shape` checks the form, as
+checks B and C of the stack acceptance proposal define it
+(`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5).
+`core/verification/README.md`, "The shape of a top theorem", says how to use
+it.
+
+`#stack_shape t (starts := s₁ s₂ …)` refuses `t`, listing every check it
+fails, unless all of these hold. Before any check, every definition of the
+statement written outside an RFC spec, a translation, Aeneas's library,
+Lean's core and `core/verification` is unfolded (the acceptance file's own
+package, and any other package), and every `let` is substituted; a notation
+is already gone when the statement is elaborated. So a hypothesis hidden in
+a notation, a local `def` or `abbrev` is checked as written out.
+
+* **B1, the hypotheses.** Of the statement's binders, the only
+  propositions, and the only data whose type carries a proof about its
+  arguments (`{s // P s}`, `Fin n`, a structure with a proof field over its
+  parameters), are:
+  - exactly one constructor answer, `new a₁ … aₙ = ok (some s₀)` or
+    `new a₁ … aₙ = ok s₀`, where `new` is a function of an Aeneas
+    translation and `a₁ … aₙ` (the configuration) and `s₀` (the start
+    state) are binders;
+  - lawfulness of the storage the user supplies: an application of one of
+    `storageForms`, forms of `core/verification`, whose arguments name only
+    binders the constructor or the form's layer takes, never `s₀`;
+  - liveness: an application of one of `livenessForms`, forms of
+    `core/verification`, that does not name `s₀`.
+  Any other is refused with its binder's name and its text: one on the
+  start state, an input, a call, the configuration or a parameter.
+* **B2, a configuration the constructor accepts.** Each theorem `sᵢ` states
+  `∃ s, new c₁ … cₙ = ok (some s)` for the same `new` and a configuration
+  with no free variable (name the default configuration and the bench's),
+  and rests on the foundations alone. At least one is named.
+* **B3, every configuration.** A literal given as a value to the form, to a
+  function of a translation, to an RFC spec or to any part of the value
+  built there (a structure, a tuple, a list, a function) fixes a value of
+  the configuration and is refused. A literal stands only as a bound: an
+  operand of `≤`, `<`, `≥` or `>`, or a parameter the form uses only as one
+  (`MeetsRfc`'s `bound`). Types, instances and proofs are not values.
+* **C1, the form.** After the binders, the conclusion is
+  `∃ Rel, Rel s₀ [] [] ∧ F …` where `F` is one of `forms`, a form of
+  `core/verification`, with the existential relation as its relation: one
+  designated form, not clauses written by hand, so no antecedent can carry a
+  hypothesis into the conclusion. The form's layer is an instance of an
+  Aeneas translation, its API's call runs a function of a translation, and
+  no argument but the relation names the start state `s₀`: the RFC spec is
+  a function of the configuration, not read off the code's state.
+* **C2, the API.** Every `Api` the form takes admits every call: `admits`
+  reduces to `True` under its binders.
+* **C3, the reading.** Every `Reading` the form takes is a constant of an
+  RFC spec or of `core/verification` (where `rfc-form` reads the RFC specs
+  as `Rfc`, and `Reading.id`), never one written at the theorem. (An `rfc/`
+  package cannot name a translated record type, so a reading of the
+  translation's records is shared and pinned in `core/verification`.)
+* **C4, nothing ruled out.** No relation the form takes reduces to `False`
+  under its binders (a `back` or `backUp` of `fun _ _ => False` rules out
+  every refusal instead of checking it); the readings' `up` and `down` do
+  not reduce to `False`; and the type of the API's calls has a value (not
+  `Empty`, or another type with no constructor, as `Api.none` has).
+
+`#stack_shape` is not `#rfc_acceptance`: a top theorem passes both.
+-/
+
+namespace StackShape
+
+open RfcAcceptance
+
+/-- The forms a top theorem may conclude with: `∃ Rel, Rel s₀ [] [] ∧ F …`.
+The stack forms of the proposal (`StackAllowed`, `StackOnTime`) join this
+list when they are in `core/verification`. -/
+def forms : Array Name := #[`Machines.Calls.MeetsRfc]
+
+/-- The forms a hypothesis on the storage the user supplies may take. -/
+def storageForms : Array Name :=
+  #[`Machines.Storage.SliceLawful, `Machines.Storage.RowsLawful, `PoolProofs.Lawful]
+
+/-- The forms a liveness hypothesis may take: the caller polled on time.
+The proposal's `Driven` is not in `core/verification` yet, so no theorem
+can use it until it is. -/
+def livenessForms : Array Name := #[`Machines.Calls.Driven]
+
+/-- A short form of an expression for a message: one line, at most `width`
+characters. -/
+def short (e : Expr) (width : Nat := 120) : MetaM String := do
+  let text := (← ppExpr e).pretty 100000
+  let text := " ".intercalate (text.splitOn "\n" |>.map (·.trimAscii.toString) |>.filter (· ≠ ""))
+  return if text.length > width then (text.take width).toString ++ " …" else text
+
+/-- Whether `c` is a constant of `core/verification` (or a package under it). -/
+def framework (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  if (← getEnv).find? c |>.isNone then return false
+  return (← constSource ctx c) == .framework
+
+/-- Whether `c` is a function or instance of an Aeneas translation. -/
+def translated (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  if (← getEnv).find? c |>.isNone then return false
+  return (← constSource ctx c) matches .translation true _
+
+/-- `e` with every definition written outside an RFC spec, a translation,
+Aeneas's library, Lean's core and `core/verification` unfolded, and every
+`let` substituted. -/
+def unfoldLocal (ctx : RfcAcceptance.Context) (e : Expr) : MetaM Expr := do
+  let e ← zetaReduce (← instantiateMVars e)
+  let e ← Meta.transform e (pre := fun x => do
+    match x.getAppFn with
+    | .const c ls =>
+      match (← getEnv).find? c with
+      | some (.defnInfo d) =>
+        match ← constSource ctx c with
+        | .own | .other _ =>
+          return .visit ((d.value.instantiateLevelParams d.levelParams ls).beta x.getAppArgs)
+        | _ => return .continue
+      | _ => return .continue
+    | _ => return .continue)
+  Core.betaReduce (← zetaReduce e)
+
+/-- Whether `t` is a type, or a family of types or propositions. -/
+def isTypeLike (t : Expr) : MetaM Bool :=
+  forallTelescope t fun _ b => return b.isSort
+
+/-- Whether a value of the inductive type `c` carries a proof: it has a
+constructor with a proof field. For a type of Lean's core, Aeneas's library
+or a translation, only a proof about the type's parameters counts (`Fin n`'s
+`isLt`, `Subtype`'s `property`); `Slice`'s bound on its own length is how
+the library represents a slice. For any other type, every proof field
+counts. -/
+def carriesField (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  let some (.inductInfo i) := (← getEnv).find? c | return false
+  let representation := (← constSource ctx c) matches .leanCore | .library | .translation ..
+  for k in i.ctors do
+    let some info := (← getEnv).find? k | continue
+    let found ← forallTelescope info.type fun ys _ => do
+      let params := ys.extract 0 i.numParams
+      for y in ys.extract i.numParams ys.size do
+        let yt ← inferType y
+        if ← isProp yt then
+          if !representation || params.any (fun p => yt.containsFVar p.fvarId!) then return true
+      return false
+    if found then return true
+  return false
+
+/-- Whether the type `t` carries a proposition: it has a proposition or a
+predicate as an argument somewhere, or a type whose values carry a proof
+(`carriesField`). -/
+partial def carriesProof (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
+  match t with
+  | .mdata _ b => carriesProof ctx b
+  | .forallE n d b bi =>
+    if ← carriesProof ctx d then return true
+    withLocalDecl n bi d fun x => carriesProof ctx (b.instantiate1 x)
+  | .lam n d b bi => withLocalDecl n bi d fun x => carriesProof ctx (b.instantiate1 x)
+  | .app .. =>
+    if let .const c _ := t.getAppFn then
+      if ← carriesField ctx c then return true
+    for a in t.getAppArgs do
+      let ta ← inferType a
+      if ← isProp a then return true
+      if ← forallTelescope ta fun _ r => return r.isProp then return true
+      if ← carriesProof ctx a then return true
+    return false
+  | .const c _ => carriesField ctx c
+  | _ => return false
+
+/-- Whether `t` is the type of a type or a family of types (not of a
+proposition or a predicate). -/
+def isTypeFamily (t : Expr) : MetaM Bool :=
+  forallTelescope t fun _ b => return b.isSort && !b.isProp
+
+/-- Whether `e` is a type, an instance or a proof: not a value. A
+proposition or a relation is a value. -/
+def notValue (e : Expr) : MetaM Bool := do
+  try
+    let t ← inferType e
+    if ← isTypeFamily t then return true
+    if (← isClass? t).isSome then return true
+    isProp t
+  catch _ => return true
+
+/-- Whether `e` is a literal: a raw natural number or `OfNat.ofNat`. -/
+def isLiteral (e : Expr) : Bool :=
+  e matches .lit (.natVal _) || e.isAppOfArity ``OfNat.ofNat 3
+
+/-- Whether `e` is an order: `≤`, `<`, `≥` or `>`. -/
+def isOrder (e : Expr) : Bool :=
+  (e.isAppOf ``LE.le || e.isAppOf ``LT.lt || e.isAppOf ``GE.ge || e.isAppOf ``GT.gt) &&
+    e.getAppNumArgs == 4
+
+/-- Check B3 on a value: each value in it built on a literal (the
+application whose argument is the literal), except an order, whose operands
+are bounds. Types, instances and proofs inside are not values. -/
+partial def literals (e : Expr) : StateT (Array String) MetaM Unit := do
+  if isLiteral e then
+    let text ← short e 80
+    modify (·.push text)
+    return
+  match e with
+  | .mdata _ b => literals b
+  | .lam n d b bi => withLocalDecl n bi d fun x => literals (b.instantiate1 x)
+  | .forallE n d b bi =>
+    if ← isProp d then literals d
+    withLocalDecl n bi d fun x => literals (b.instantiate1 x)
+  | .proj _ _ b => literals b
+  | .app .. =>
+    if isOrder e then return
+    let mut fixed := false
+    for a in e.getAppArgs do
+      if ← notValue a then continue
+      if isLiteral a then fixed := true
+      else literals a
+    if fixed then
+      let text ← short e 80
+      modify (·.push text)
+  | _ => pure ()
+
+/-- Whether every occurrence of `p` in `e` is an operand of an order. -/
+partial def onlyAsBound (p : FVarId) (e : Expr) : Bool :=
+  match e with
+  | .fvar q => q != p
+  | .mdata _ b => onlyAsBound p b
+  | .proj _ _ b => onlyAsBound p b
+  | .lam _ d b _ | .forallE _ d b _ => onlyAsBound p d && onlyAsBound p b
+  | .letE _ t v b _ => onlyAsBound p t && onlyAsBound p v && onlyAsBound p b
+  | .app .. =>
+    let args := e.getAppArgs
+    let order := e.isAppOf ``LE.le || e.isAppOf ``LT.lt || e.isAppOf ``GE.ge || e.isAppOf ``GT.gt
+    if order && args.size == 4 then
+      let operand (x : Expr) := x == .fvar p || onlyAsBound p x
+      onlyAsBound p args[0]! && onlyAsBound p args[1]! && operand args[2]! && operand args[3]!
+    else
+      onlyAsBound p e.getAppFn && args.all (onlyAsBound p)
+  | _ => true
+
+/-- The parameters (by position) that the inductive form `f` uses only as
+an operand of an order, in every constructor field. -/
+def boundParams (f : Name) : MetaM (Array Bool) := do
+  let some (.inductInfo i) := (← getEnv).find? f | return #[]
+  let mut out : Array Bool := Array.replicate i.numParams true
+  for k in i.ctors do
+    let some info := (← getEnv).find? k | continue
+    let marks ← forallTelescope info.type fun ys _ => do
+      let rest ← ys.extract i.numParams ys.size |>.mapM fun y => inferType y
+      return (ys.extract 0 i.numParams).map fun p => rest.all (onlyAsBound p.fvarId!)
+    out := (out.zip marks).map fun (a, b) => a && b
+  return out
+
+/-- Whether `e`, applied to fresh binders for its arguments, reduces to
+`False`. -/
+def holdsOfNothing (e : Expr) : MetaM Bool := do
+  forallTelescope (← inferType e) fun ys _ => do
+    return (← whnf (mkAppN e ys)).isConstOf ``False
+
+/-- Whether the type `t` has no value: an inductive type with no
+constructor. -/
+def noValue (t : Expr) : MetaM Bool := do
+  match (← whnf t).getAppFn with
+  | .const c _ =>
+    match (← getEnv).find? c with
+    | some (.inductInfo i) => return i.ctors.isEmpty
+    | _ => return false
+  | _ => return false
+
+/-- The constructor answer `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, when
+`t` is one: the constructor, its arguments that are values, and the start
+state. An argument that is not a binder fixes the configuration (B3). -/
+def constructorAnswer (ctx : RfcAcceptance.Context) (xs : Array Expr) (t : Expr) :
+    MetaM (Option (Name × Array Expr × Expr)) := do
+  let some (_, lhs, rhs) := t.eq? | return none
+  let start (r : Expr) : Option Expr :=
+    match r.getAppFnArgs with
+    | (`Aeneas.Std.Result.ok, #[_, v]) =>
+      match v.getAppFnArgs with
+      | (``Option.some, #[_, s]) => if s.isFVar && xs.contains s then some s else none
+      | _ => if v.isFVar && xs.contains v then some v else none
+    | _ => none
+  let call (l : Expr) : MetaM (Option (Name × Array Expr)) := do
+    let .const c _ := l.getAppFn | return none
+    -- A function the translation defines: not a field of a translated
+    -- trait or structure (`rows.count`), not an auxiliary definition.
+    let env ← getEnv
+    unless env.find? c matches some (.defnInfo _) do return none
+    if env.isProjectionFn c || auxiliary env c then return none
+    unless ← translated ctx c do return none
+    let mut config := #[]
+    for a in l.getAppArgs do
+      unless ← notValue a do config := config.push a
+    return some (c, config)
+  for (l, r) in [(lhs, rhs), (rhs, lhs)] do
+    if let some s := start r then
+      if let some (c, config) ← call l then
+        unless config.any (·.containsFVar s.fvarId!) do return some (c, config, s)
+  return none
+
+/-- The antecedents of the implications of `e`, in positive position, as
+text (printed where their binders are in scope), leaving out those that
+apply a binder (a relation's `Rel s l h`). -/
+partial def antecedents (e : Expr) (acc : Array String) : MetaM (Array String) := do
+  match e with
+  | .forallE n t b bi =>
+    -- The relation's own antecedent (`Rel s l h`, its head a binder) is not
+    -- a condition of the clause's own.
+    let own := !b.hasLooseBVars && (← isProp t) && !t.getAppFn.isFVar
+    let acc ← if own then pure (acc.push (← short t 150)) else pure acc
+    withLocalDecl n bi t fun x => antecedents (b.instantiate1 x) acc
+  | _ =>
+    match e.getAppFnArgs with
+    | (``And, #[a, b]) => antecedents b (← antecedents a acc)
+    | (``Or, #[a, b]) => antecedents b (← antecedents a acc)
+    | (``Exists, #[_, .lam n t b bi]) =>
+      withLocalDecl n bi t fun x => antecedents (b.instantiate1 x) acc
+    | _ => return acc
+
+/-- The names of the binders among `xs` that `e` names. -/
+def namesIn (xs : Array Expr) (e : Expr) : MetaM (List String) := do
+  let mut out := []
+  for x in xs do
+    if e.containsFVar x.fvarId! && !(← isTypeFamily (← inferType x)) then
+      out := out ++ [toString (← x.fvarId!.getUserName).eraseMacroScopes]
+  return out
+
+/-- What the checks found: the refusals, and what the report names. -/
+structure Found where
+  refusals : Array String := #[]
+  report : Array String := #[]
+  constructor : Option Name := none
+
+/-- Adds a refusal. -/
+def Found.refuse (f : Found) (why : String) : Found := { f with refusals := f.refusals.push why }
+
+/-- Adds a report line. -/
+def Found.note (f : Found) (line : String) : Found := { f with report := f.report.push line }
+
+/-- Check B3 on `e`, which `what` names: its literals, at most four listed. -/
+def checkLiterals (found : Found) (what : String) (e : Expr) : MetaM Found := do
+  let (_, lits) ← (literals e).run #[]
+  let mut found := found
+  for l in lits.toList.take 4 do
+    found := found.refuse
+      s!"B3 (every configuration): {what} fixes the value {l}; a literal stands only as a bound"
+  if lits.size > 4 then
+    found := found.refuse s!"B3 (every configuration): and {lits.size - 4} more literals in {what}"
+  return found
+
+/-- Checks C1 to C4, and B3, on the argument `a` of the form, the parameter
+`nm`; `s` is the start state; `bound` when the form uses the parameter only
+as a bound. The layer, when `a` is one. -/
+def checkArgument (ctx : RfcAcceptance.Context) (found : Found) (nm : Name) (a s : Expr) (bound : Bool) :
+    MetaM (Found × Option Expr) := do
+  let mut found := found
+  -- B3 skips a bound, and an argument C1 or C3 already refused.
+  let mut skip := bound
+  let mut machine := none
+  if ← notValue a then return (found, none)
+  if a.containsFVar s.fvarId! then
+    found := found.refuse
+      s!"C1 (form): the form's argument {nm} names the start state {← s.fvarId!.getUserName}: {← short a}"
+    skip := true
+  -- What B3 reads of the argument: an API's call (its `admits` is C2's).
+  let mut value := a
+  let ty ← whnfR (← inferType a)
+  match ty.getAppFn.constName? with
+  | some `fictionet_core.layer.Takes =>
+    machine := some a
+    let ok ← match a.getAppFn with
+      | .const c _ => translated ctx c
+      | _ => pure false
+    unless ok do
+      found := found.refuse
+        s!"C1 (form): the form's layer {nm} is not an instance of an Aeneas translation: {← short a}"
+      skip := true
+  | some `Machines.Calls.Api =>
+    let admits ← whnf (← mkAppM `Machines.Calls.Api.admits #[a])
+    let all ← lambdaTelescope admits fun _ b => do return (← whnf b).isConstOf ``True
+    unless all do
+      found := found.refuse s!"C2 (API): the API admits only some calls: {← short admits 300}"
+    let call ← whnf (← mkAppM `Machines.Calls.Api.call #[a])
+    value := call
+    let runs ← lambdaTelescope call fun _ b => b.getUsedConstants.anyM (translated ctx)
+    unless runs do
+      found := found.refuse
+        s!"C1 (form): the API's call runs no function of an Aeneas translation: {← short call}"
+    if ← noValue (ty.getArg! 1) then
+      found := found.refuse
+        s!"C4 (nothing ruled out): the API's calls are of type {← short (ty.getArg! 1)}, which has no value: the theorem covers no call"
+  | some `Machines.Reading =>
+    -- A constant of an RFC spec or of core/verification, applied to types
+    -- and binders only: not a structure written in place, and not a
+    -- combinator given conversions written in place.
+    let mut ok ← match a.getAppFn with
+      | .const c _ => do
+        let src ← constSource ctx c
+        let ctor := (← getEnv).find? c matches some (.ctorInfo _)
+        pure (!ctor && (src matches .rfc _ || src == .framework))
+      | _ => pure false
+    for x in a.getAppArgs do
+      unless (← notValue x) || x.isFVar do ok := false
+    unless ok do
+      found := found.refuse
+        s!"C3 (reading): the reading {nm} is not a constant of an RFC spec or of core/verification applied to binders: it is written at the theorem: {← short a}"
+      skip := true
+    for field in [`Machines.Reading.up, `Machines.Reading.down] do
+      if ← holdsOfNothing (← mkAppM field #[a]) then
+        found := found.refuse
+          s!"C4 (nothing ruled out): the reading's {field.getString!} is False: nothing it reads is checked"
+  | _ =>
+    if ← forallTelescope ty fun _ b => return b.isProp then
+      if ← holdsOfNothing a then
+        found := found.refuse s!"C4 (nothing ruled out): the form's relation {nm} holds of nothing: {← short a}"
+  unless skip do
+    found ← checkLiterals found s!"the form's argument {nm}" value
+  return (found, machine)
+
+/-- Checks C1 to C4 on the conclusion `body`: `∃ Rel, Rel s₀ [] [] ∧ F …`.
+The form's layer, when there is one. -/
+def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr) (body : Expr) :
+    MetaM (Found × Option Expr) := do
+  let handWritten : MetaM (Found × Option Expr) := do
+    let ants ← antecedents body #[]
+    let lines := (ants.toList.take 3).map fun a => s!"\n   antecedent: {a}"
+    return (found.refuse
+      (s!"C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of {forms.toList}: it is written by hand, with {ants.size} antecedent{if ants.size == 1 then "" else "s"} of its own" ++
+        String.join lines), none)
+  let (``Exists, #[_, .lam n t b bi]) := body.getAppFnArgs | handWritten
+  withLocalDecl n bi t fun r => do
+    let (``And, #[first, form]) := (b.instantiate1 r).getAppFnArgs | handWritten
+    let .const f ls := form.getAppFn | handWritten
+    unless forms.contains f && (← framework ctx f) do return ← handWritten
+    let startOk := first.getAppFn == r && first.getAppNumArgs == 3 &&
+      (first.getArg! 1).isAppOfArity ``List.nil 1 && (first.getArg! 2).isAppOfArity ``List.nil 1 &&
+      (match start with
+        | some s => first.getArg! 0 == s
+        | none => (first.getArg! 0).isFVar)
+    unless startOk do
+      return (found.refuse
+        s!"C1 (form): the first conjunct is not `Rel s₀ [] []` for the start state: {← short first}", none)
+    let s := first.getArg! 0
+    let names ← forallTelescope (← inferType (mkConst f ls)) fun ps _ =>
+      ps.mapM fun p => p.fvarId!.getUserName
+    let bounds ← boundParams f
+    let args := form.getAppArgs
+    let mut found := found.note s!"form: {f}"
+    let mut machine := none
+    let mut related := false
+    for i in [0:args.size] do
+      let a := args[i]!
+      if a == r then
+        related := true
+        continue
+      let (found', m) ← checkArgument ctx found (names.getD i `arg) a s (bounds.getD i false)
+      found := found'
+      if m.isSome then machine := m
+    unless related do
+      found := found.refuse "C1 (form): the form's relation is not the existential `Rel`"
+    return (found, machine)
+
+/-- The binder `s` of a conclusion `∃ Rel, Rel s [] [] ∧ …`. -/
+def startOf (xs : Array Expr) (body : Expr) : MetaM (Option Expr) := do
+  let (``Exists, #[_, .lam n t b bi]) := body.getAppFnArgs | return none
+  withLocalDecl n bi t fun r => do
+    let (``And, #[first, _]) := (b.instantiate1 r).getAppFnArgs | return none
+    if first.getAppFn == r && first.getAppNumArgs == 3 then
+      let s := first.getArg! 0
+      if s.isFVar && xs.contains s then return some s
+    return none
+
+/-- Checks B1, B3 (on the hypotheses) and C1 to C4 on a statement. -/
+def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := do
+  let type ← unfoldLocal ctx type
+  forallTelescope type fun xs body => do
+    let mut found : Found := {}
+    let mut hyps : Array Expr := #[]
+    for x in xs do
+      let t ← inferType x
+      if ← isTypeLike t then continue
+      if (← isProp t) || (← carriesProof ctx t) then hyps := hyps.push x
+    -- B1: the constructor answer, for the start state the conclusion
+    -- relates to the empty log when it does.
+    let related ← startOf xs body
+    let mut answer : Option (Expr × Name × Array Expr × Expr) := none
+    let mut answers := 0
+    for h in hyps do
+      if let some a ← constructorAnswer ctx xs (← inferType h) then
+        unless related.all (· == a.2.2) do continue
+        answers := answers + 1
+        if answer.isNone then answer := some (h, a)
+    if answers > 1 then
+      found := found.refuse
+        s!"B1 (hypotheses): {answers} hypotheses are constructor answers; the start state is built by one"
+    let start := answer.map fun (_, _, _, s) => s
+    match answer with
+    | none =>
+      found := found.refuse
+        "B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built"
+    | some (h, c, config, s) =>
+      found := { found with constructor := some c }
+      found := found.note
+        s!"constructor: {← h.fvarId!.getUserName}, {c} on {← namesIn xs (mkAppN (mkConst c) config)} builds {← s.fvarId!.getUserName}"
+      for a in config do
+        unless a.isFVar && xs.contains a do
+          found := found.refuse
+            s!"B3 (every configuration): the constructor's argument {← short a 80} is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts"
+    -- C1 to C4.
+    let (found', machine) ← checkForm ctx found start body
+    found := found'
+    -- B1: every other hypothesis.
+    let users := (match answer with | some (_, _, config, _) => config.toList | none => []) ++
+      machine.toList
+    for h in hyps do
+      if answer.any (·.1 == h) then continue
+      let t ← inferType h
+      let name := (← h.fvarId!.getUserName).eraseMacroScopes
+      let head := t.getAppFn.constName?
+      let isForm (list : Array Name) : MetaM Bool := do
+        match head with
+        | some c => return list.contains c && (← framework ctx c)
+        | none => return false
+      if ← isForm storageForms then
+        let mut others := #[]
+        for x in xs do
+          if !t.containsFVar x.fvarId! || (← isTypeLike (← inferType x)) then continue
+          if start == some x || !users.any (·.containsFVar x.fvarId!) then others := others.push x
+        if others.isEmpty then
+          found := found.note s!"storage: {name}, {head.get!}"
+          found ← checkLiterals found s!"hypothesis {name}" t
+        else
+          found := found.refuse
+            s!"B1 (hypotheses): {name} is a storage form on {← namesIn others t}, which is not storage the constructor or the layer takes: {← short t}"
+      else if ← isForm livenessForms then
+        if start.any (t.containsFVar ·.fvarId!) then
+          found := found.refuse s!"B1 (hypotheses): {name} is a liveness form on the start state: {← short t}"
+        else
+          found := found.note s!"liveness: {name}, {head.get!}"
+          found ← checkLiterals found s!"hypothesis {name}" t
+      else if !(← isProp t) then
+        found := found.refuse
+          s!"B1 (hypotheses): {name} is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form {storageForms.toList}: {← short t}"
+      else
+        found := found.refuse
+          s!"B1 (hypotheses): {name} names {← namesIn xs t} and is not a constructor answer, a storage form {storageForms.toList} or a liveness form {livenessForms.toList}: {← short t}"
+    return found
+
+/-- Whether `type` is `∃ s, new c = ok (some s)` with `c` closed. -/
+def startsShape (new : Name) (type : Expr) : MetaM Bool := do
+  let (``Exists, #[_, .lam n t b bi]) := type.getAppFnArgs | return false
+  withLocalDecl n bi t fun s => do
+    let some (_, l, r) := (b.instantiate1 s).eq? | return false
+    let rightStart := match r.getAppFnArgs with
+      | (`Aeneas.Std.Result.ok, #[_, v]) => v.isAppOfArity ``Option.some 2 && v.appArg! == s
+      | _ => false
+    return rightStart && l.isAppOf new && !l.hasFVar
+
+/-- Check B2 on one theorem: `∃ s, new c = ok (some s)` for the constructor
+`new` on a closed configuration, proved on the foundations. -/
+def checkStart (ctx : RfcAcceptance.Context) (new : Option Name) (thm : Name) :
+    MetaM (Option String) := do
+  let type ← unfoldLocal ctx (← statementOf thm)
+  let some new := new
+    | return some s!"B2 (a configuration the constructor accepts): {thm} cannot be checked: the statement has no constructor answer"
+  unless ← startsShape new type do
+    return some s!"B2 (a configuration the constructor accepts): {thm} does not state `∃ s, {new} c = ok (some s)` with a configuration c that has no free variable: {← short type}"
+  let extra ← extraAxioms thm
+  unless extra.isEmpty do
+    return some s!"B2 (a configuration the constructor accepts): {thm} rests on {extra.toList}"
+  return none
+
+syntax (name := stackShape) "#stack_shape " ident
+  (ppIndent(ppLine "(" &"starts" " := " ident+ ")"))? : command
+
+@[command_elab stackShape] def elabStackShape : CommandElab := fun stx => do
+  let `(#stack_shape $thmId $[(starts := $starts*)]?) := stx | throwUnsupportedSyntax
+  let ctx ← context
+  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo thmId
+  let type ← liftCoreM <| statementOf thm
+  let found ← liftTermElabM <| checkStatement ctx type
+  let mut refusals := found.refusals
+  let mut report := found.report
+  let starts := starts.getD #[]
+  if starts.isEmpty then
+    refusals := refusals.push
+      "B2 (a configuration the constructor accepts): no theorem is named in `(starts := …)` that the constructor accepts the default configuration"
+  for s in starts do
+    let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo s
+    match ← liftTermElabM <| checkStart ctx found.constructor name with
+    | some why => refusals := refusals.push why
+    | none => report := report.push s!"starts: {name}"
+  unless refusals.isEmpty do
+    -- In the order of the checks, each check's lines in the order found.
+    let order := ["B1", "B2", "B3", "C1", "C2", "C3", "C4"]
+    let sorted := order.flatMap fun k => refusals.toList.filter (·.startsWith k)
+    throwError "#stack_shape {thm} refused:\n{"\n".intercalate sorted}"
+  logInfo m!"#stack_shape {thm}: accepted\n{"\n".intercalate report.toList}"
+
+end StackShape
