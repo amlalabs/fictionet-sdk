@@ -670,7 +670,8 @@ theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
     (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
     (hp : ∃ p ∈ st.ports, p.Receives d) :
     (∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options) ∨
-      (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧ st.Waiting p) := by
+      (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧
+        (st.Waiting p ∨ s.ExceedsBuffer a d)) := by
   obtain ⟨ctx', hc', hr⟩ := hr
   rw [hc] at hc'
   cases hc'
@@ -693,17 +694,19 @@ theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
     obtain ⟨p, hm, hrc⟩ := hp
     exact absurd hrc (hn p hm)
 
-/-- With nothing held at the receive ports that take it, an acceptable
-datagram that a receive port takes is delivered: no other outcome is
-allowed. -/
+/-- With nothing held at the receive ports that take it and the datagram
+fitting any configured receive buffer, an acceptable datagram that a receive
+port takes is delivered: no other outcome is allowed. -/
 theorem arrival_delivers {st : State} {s : ReceiveSettings} {a : Arrival}
     {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered} (hr : ArrivalAllowed st s a r)
     (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
-    (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q) :
+    (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q)
+    (hfit : ¬ s.ExceedsBuffer a d := by simp [ReceiveSettings.ExceedsBuffer]) :
     ∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options := by
-  rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait⟩
+  rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait | hex⟩
   · exact h
   · exact absurd hwait (hw p hm hrc)
+  · exact absurd hex hfit
 
 /-- A receive operation on a port that holds a datagram returns one held for
 that port: no other outcome is allowed. -/
@@ -986,7 +989,7 @@ theorem lost_when_waiting :
     Step { ports := [exPort], held := [exHeld] } (.arrival {} exArrival : Event Unit)
       (.arrival (.lost exPort exDelivered)) { ports := [exPort], held := [exHeld] } :=
   ⟨⟨exCtx, exArrival_ctx, exArrival_accept, List.mem_singleton_self _, exPort_receives,
-    exHeld, List.mem_singleton_self _, rfl⟩, rfl⟩
+    Or.inl ⟨exHeld, List.mem_singleton_self _, rfl⟩⟩, rfl⟩
 
 /-- A specific destination that contradicts the header is something IP must
 not supply: with it, the worked datagram has no allowed outcome. -/
@@ -1146,6 +1149,7 @@ theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message
     (run : Run start (pre ++ (.bind h f d0 req, .bind (.bound p)) :: mid) c)
     (open_ : KeepsOpen p mid) (arrive : Step c (.arrival s a : Event Message) (.arrival r) c')
     (keepUp : ∀ q ∈ c.ports, q.Receives d → ¬ c.Waiting q)
+    (hfit : ¬ s.ExceedsBuffer a d)
     (hc : a.ctx s = some ctx) (acc : AcceptAllowed ctx a.bytes d) (recv : p.Receives d) :
     ∃ q o t, r = .deliver q d o t ∧ q.Receives d ∧ o = a.options := by
   obtain ⟨b, _, hrest⟩ := Run.append_inv (xs := pre) run
@@ -1153,7 +1157,7 @@ theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message
   | cons hbind hmid =>
     obtain ⟨_, rfl⟩ := hbind
     have hp := run_keeps hmid List.mem_cons_self open_
-    obtain ⟨q, o, t, hq, _, hrq, ho⟩ := arrival_delivers arrive.1 hc acc ⟨p, hp, recv⟩ keepUp
+    obtain ⟨q, o, t, hq, _, hrq, ho⟩ := arrival_delivers arrive.1 hc acc ⟨p, hp, recv⟩ keepUp hfit
     exact ⟨q, o, t, hq, hrq, ho⟩
 
 /-- The datagrams held for receive port `p`. -/

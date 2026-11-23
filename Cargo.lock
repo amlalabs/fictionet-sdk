@@ -969,6 +969,7 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-streams",
  "fictionet-proto-http1",
 ]
 
@@ -1094,6 +1095,7 @@ dependencies = [
 name = "fictionet-interface-streams"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-byte-stream",
 ]

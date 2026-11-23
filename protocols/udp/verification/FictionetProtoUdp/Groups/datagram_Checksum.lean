@@ -26,4 +26,60 @@ inductive datagram.Checksum where
 | Computed : datagram.Checksum
 | Omitted : datagram.Checksum
 
+/-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Checksum}::clone]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Checksum.Insts.CoreCloneClone.clone
+  (self : datagram.Checksum) : Result datagram.Checksum := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Checksum}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Checksum.Insts.CoreCloneClone : core.clone.Clone datagram.Checksum
+  := {
+  clone := datagram.Checksum.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Checksum}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Checksum.Insts.CoreMarkerCopy : core.marker.Copy datagram.Checksum
+  := {
+  cloneInst := datagram.Checksum.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Checksum}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Checksum.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq datagram.Checksum := {
+}
+
+/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Checksum> for fictionet_proto_udp::datagram::Checksum}::eq]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Checksum.Insts.CoreCmpPartialEqChecksum.eq
+  (self : datagram.Checksum) (other : datagram.Checksum) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Checksum> for fictionet_proto_udp::datagram::Checksum}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Checksum.Insts.CoreCmpPartialEqChecksum : core.cmp.PartialEq
+  datagram.Checksum datagram.Checksum := {
+  eq := datagram.Checksum.Insts.CoreCmpPartialEqChecksum.eq
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Checksum}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+impl_def datagram.Checksum.Insts.CoreCmpEq : core.cmp.Eq datagram.Checksum := {
+  partialEqInst := datagram.Checksum.Insts.CoreCmpPartialEqChecksum
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    datagram.Checksum.Insts.CoreCmpEq
+}
+
 end fictionet_proto_udp

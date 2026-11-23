@@ -6822,9 +6822,9 @@ RFC 4034 4.1.2:
   Bits representing pseudo-types MUST be clear, as they do not appear
   in zone data.
 -/
-/-- RFC 4034 4.1.2: every window in an NSEC Type Bit Maps tail leaves
-pseudo-types clear (in window 0: OPT = 41 at octet 5 bit 6, and TSIG/QTYPEs
-250..255 at octet 31 low 6 bits). -/
+/-- RFC 4034 4.1.2 and RFC 6895 3.1: every window in an NSEC Type Bit Maps tail
+leaves pseudo-types clear (in window 0: OPT = 41 at octet 5 bit 6, and
+TKEY = 249, TSIG = 250, QTYPEs 251..255 at octet 31 low 7 bits). -/
 def typeBitmapsNoPseudo (tail : Bytes) (p : Nat := 0) : Bool :=
   if _h : p < tail.length then
     let w := octet tail p
@@ -6833,7 +6833,7 @@ def typeBitmapsNoPseudo (tail : Bytes) (p : Nat := 0) : Bool :=
       let okW :=
         if w == 0 then
           (n ≤ 5 || (octet tail (p + 2 + 5) / 64) % 2 == 0) &&
-          (n ≤ 31 || octet tail (p + 2 + 31) % 64 == 0)
+          (n ≤ 31 || octet tail (p + 2 + 31) % 128 == 0)
         else true
       okW && typeBitmapsNoPseudo tail (p + 2 + n)
     else false
@@ -6902,11 +6902,6 @@ def SenderRules (m : Message) : Prop :=
   -- CLASS = ANY and TTL = 0.
   (∀ r ∈ m.answer ++ m.authority, r.type.val ≠ 250) ∧
   (∀ r ∈ m.additionalRRs, r.type.val = 250 → r.rclass.val = RRClass.any ∧ r.ttlRaw.val = 0) ∧
-  -- RFC 8659 4.1: CAA reserved flag bits (low 7 bits of flags octet) MUST be 0.
-  (∀ r ∈ m.records, r.type.val = 257 → ∀ f ns t, r.rdata = .fields f ns t → octet f 0 % 128 = 0) ∧
-  -- RFC 4034 4.1.2: NSEC type bit maps leave pseudo-type bits clear.
-  (∀ r ∈ m.records, r.type.val = 47 → ∀ f ns t, r.rdata = .fields f ns t →
-    typeBitmapsNoPseudo t = true) ∧
   -- RFC 6891 6.1.4: Z set to zero by senders. Section 9: option code 65535 is
   -- reserved.
   (∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535) ∧
@@ -9091,21 +9086,27 @@ octets of the RDATA field", and "RDATA a variable length string of octets
 that describes the resource. The format of this information varies
 according to the TYPE and CLASS of the resource record." The RDATA written
 out in place (`flatRData`) fits RDLENGTH and reads back, with the sender's
-decoder for its TYPE and CLASS (`rdataFormat`), as the same RDATA. -/
+decoder for its TYPE and CLASS (`rdataFormat`), as the same RDATA.
+At the provisioning/zone-loading boundary, RFC 8659 4.1 also requires CAA
+records to clear all reserved flag bits, and RFC 4034 4.1.2 / RFC 6895 3.1
+require NSEC type bit maps to clear pseudo-type bits (OPT, TKEY, TSIG, QTYPEs);
+resolvers relaying upstream records ignore those bits instead of rejecting them. -/
 def RDataOnLoad (r : RR) : Prop :=
   let b := flatRData r.rdata
   b.length < 2 ^ 16 ∧
-    match decodeRData b false [] (rdataFormat r.type.val r.rclass.val) 0 b.length with
-    | .ok (rd, _) => rd = r.rdata
-    | .error _ => False
+    (match decodeRData b false [] (rdataFormat r.type.val r.rclass.val) 0 b.length with
+     | .ok (rd, _) => rd = r.rdata
+     | .error _ => False) ∧
+    (r.type.val = 257 → match r.rdata with | .fields f _ _ => octet f 0 % 128 = 0 | _ => True) ∧
+    (r.type.val = 47 → match r.rdata with | .fields _ _ t => typeBitmapsNoPseudo t = true | _ => True)
 
 instance (r : RR) : Decidable (RDataOnLoad r) := by
   unfold RDataOnLoad
   dsimp only
   cases decodeRData (flatRData r.rdata) false [] (rdataFormat r.type.val r.rclass.val)
     0 (flatRData r.rdata).length with
-  | error _ => infer_instance
-  | ok p => cases p; infer_instance
+  | error _ => cases r.rdata <;> infer_instance
+  | ok p => cases p; cases r.rdata <;> infer_instance
 
 /- RFC text (verbatim):
 RFC 1034 4.1:
@@ -9494,9 +9495,19 @@ def AaOnlyForServedZones (served : List (Zone × Fin (2 ^ 16))) (r : Message) : 
   r.header.aa = true →
     -- RFC 1034 3.7.1: "responses to QCLASS=* queries can never be
     -- authoritative", so the question's class is the served zone's own.
-    (∀ q ∈ r.question, ∃ z ∈ served, z.1.Contains q.qname ∧ q.qclass = z.2) ∧
+    -- RFC 4035 2.6: DS (43) and NSEC (47) at the parent side of a zone cut
+    -- are authoritative for the parent zone.
+    (∀ q ∈ r.question, ∃ z ∈ served,
+      (z.1.Contains q.qname ∨
+        ∃ c ∈ z.1.cuts, Name.Equiv q.qname c ∧ (q.qtype.val = 43 ∨ q.qtype.val = 47)) ∧
+      q.qclass = z.2) ∧
     (∀ a ∈ r.answer, AaCovers r a →
-      ∃ z ∈ served, z.1.Contains a.name ∧ a.rclass = z.2)
+      ∃ z ∈ served,
+        (z.1.Contains a.name ∨
+          ∃ c ∈ z.1.cuts, Name.Equiv a.name c ∧
+            (a.type.val = 43 ∨ a.type.val = 47 ∨
+              (a.type.val = 46 ∧ (a.covered = some [0, 43] ∨ a.covered = some [0, 47])))) ∧
+        a.rclass = z.2)
 
 /- RFC text (verbatim):
 RFC 2181 6.1:
@@ -9830,37 +9841,74 @@ RFC 1035 4.1.1:
                   and specifies that the responding name server is an
                   authority for the domain name in question section.
 -/
-/-- RFC 2181 5.1, 6.1 and RFC 3596 2.3: when answering successfully from
-this authoritative zone, every directly selected RR is returned. Unlike
-RRSet closure starting from an emitted RR, this forbids an empty AAAA
-answer when the zone contains the requested AAAA data. Zone containment
-excludes referrals at child cuts; glue is not promoted into answers. -/
+/-- RFC 1034 section 4.3.2 step 3: names reached by following answer CNAMEs
+from the actual question, in its class. Unrelated answers cannot make a
+referral or a negative answer look like a completed positive answer.
+Every hop compares names as DNS does, without ASCII case (RFC 1035 2.3.3,
+RFC 4343 section 3): a CNAME whose RDATA names `Target.example.` leads to
+the RRs owned by `target.example.` (`equiv`), not only to the question. -/
+inductive AnswerName (q : Question) (answer : List RR) (cls : Fin (2 ^ 16)) : Name → Prop
+  | question (n : Name) : Name.Equiv n q.qname → AnswerName q answer cls n
+  | cname (r : RR) (n : Name) : r ∈ answer →
+      r.rclass = cls →
+      r.type.val = RRType.cname → r.rdata = .cname n →
+      AnswerName q answer cls r.name → AnswerName q answer cls n
+  | equiv (m n : Name) : AnswerName q answer cls m → Name.Equiv m n → AnswerName q answer cls n
+
+/-- RFC 2181 5.1, 6.1, RFC 1034 4.3.2 step 3a, RFC 2308 2.1, RFC 6604 3 and
+RFC 3596 2.3: when answering from this authoritative zone:
+* AA is set on authoritative NOERROR/NXDOMAIN/YXDOMAIN answers for names in `z`
+  (except QCLASS ANY, RFC 1034 3.7.1);
+* an existing terminal name (including an empty non-terminal) reached along the
+  answer chain MUST NOT receive NXDOMAIN, whereas an in-zone CNAME chain ending
+  at a non-existent name MAY (and MUST, under `ZoneWildcardRules`) receive
+  NXDOMAIN (RFC 2308 2.1 Type 2, RFC 6604 3);
+* whenever QTYPE is neither CNAME nor ANY and a reached in-zone name owns a
+  CNAME in `configured`, that CNAME MUST be copied into `full.answer`
+  (RFC 1034 4.3.2 step 3a);
+* on NOERROR, every directly selected RR at each reached terminal in-zone name
+  is returned in `full.answer`. -/
 def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
     (q full : Message) : Prop :=
   ZoneStructure z cls configured ∧
   -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
   -- reports that authority, rather than merely avoiding false AA claims.
   -- Section 7.1 excludes QCLASS ANY: such an answer cannot be authoritative.
-  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain) →
     (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true) ∧
-  -- RFC 1034 4.3.2 step 3a, RFC 4592 2.2.2, RFC 8020 3.1: existing names
-  -- (including empty non-terminals) in this zone MUST NOT receive NXDOMAIN.
-  (∀ qn ∈ q.question, qn.qclass = cls → z.Contains qn.qname →
-    (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
-      Name.AtOrBelow r.name qn.qname) →
-    full.rcode ≠ Rcode.nxDomain) ∧
-  (full.rcode = Rcode.noError → ∀ qn ∈ q.question, z.Contains qn.qname →
+  -- RFC 1034 4.3.2 step 3a, RFC 4592 2.2.2, RFC 8020 3.1, RFC 2308 2.1,
+  -- RFC 6604 3: existing terminal names (including ENTs) reached in this zone
+  -- MUST NOT receive NXDOMAIN; an alias node being followed to a target is not
+  -- terminal, so an in-zone CNAME chain ending at an absent target may get NXDOMAIN.
+  (∀ qn ∈ q.question, qn.qclass = cls →
+    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+      (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
+        Name.AtOrBelow r.name n) →
+      (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+        ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+          c.type.val = RRType.cname) →
+      full.rcode ≠ Rcode.nxDomain) ∧
+  -- RFC 1034 4.3.2 step 3a: if a reached in-zone node owns a CNAME and QTYPE
+  -- is neither CNAME nor ANY, copy that CNAME RR into the answer section.
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+    ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+      qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
+      ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+        ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name n → c.type.val = RRType.cname →
+          ∃ x ∈ full.answer, SameRR x c) ∧
+  (full.rcode = Rcode.noError → ∀ qn ∈ q.question,
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
-    -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
-    -- target unless the question selects the CNAME itself. Step 3b's
-    -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
-    -- with a CNAME (RFC 2181 section 10.1); their presence must not
-    -- turn that restart into a direct answer requirement.
-    (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
-      ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name qn.qname ∧
-        c.type.val = RRType.cname) →
-    ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name qn.qname →
-      QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
+    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+      -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
+      -- target unless the question selects the CNAME itself. Step 3b's
+      -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
+      -- with a CNAME (RFC 2181 section 10.1); their presence must not
+      -- turn that restart into a direct answer requirement.
+      (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+        ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+          c.type.val = RRType.cname) →
+      ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
+        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
 
 /- RFC text (verbatim):
 RFC 1034 4.3.3:
@@ -10145,36 +10193,67 @@ RFC 6672 3.1:
   can check the CNAME against the DNAME record and validate the
   signature over the DNAME RR.
 -/
-/-- RFC 1034 4.3.2 step 3c and 4.3.3, for a response `full` to `q` from the
-authoritative data `configured` of zone `z` in class `cls`. For each
-question name in `z` that does not exist:
-* when the "*" label exists at the closest node (`WildcardSource`), and the
-  response is NOERROR, every RR at the wildcard node that matches QTYPE is
-  in the answer section with its owner set to QNAME ("copy them into the
-  answer section, but set the owner of the RR to be QNAME, and not the node
-  with the "*" label"), with its contents unmodified ("the contents of the
-  wildcard RRs are not modified when used to synthesize RRs");
-* when it does not, the name is original (it is the question), so the
-  response is an authoritative name error ("If the name is original, set
-  an authoritative name error in the response").
-And wildcards never answer for a name that exists: every answer RR owned
-by an existing question name is the zone's own RR at that name, or a CNAME
-synthesized from one of the zone's DNAMEs (RFC 6672 3.2). -/
+/-- RFC 1034 4.3.2 step 3c, 4.3.3, RFC 2308 2.1, RFC 6604 3 and RFC 6672 3.1/3.2,
+for a response `full` to `q` from the authoritative data `configured` of zone `z`
+in class `cls`. Applied to every name `n` in `z` reached from `qn` along the
+answer's CNAME chain (`AnswerName qn full.answer cls n`):
+* when `n` does not exist and is below a DNAME `d` of `z` (`DnameMatch`):
+  RFC 6672 3.1 and 3.2 step 3.C require copying `d` into `full.answer`, and
+  either returning `YXDOMAIN` (when substitution exceeds 255 octets) or
+  synthesizing a CNAME (`CnameSynthesizable d c`, matching `d`'s TTL) into
+  `full.answer` with `NOERROR` (or `NXDOMAIN` only if the redirected chain ends
+  at an absent name);
+* when `n` does not exist and no DNAME matches:
+  - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
+    `NXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
+    at `n`, and even an `NXDOMAIN` after a wildcard CNAME must include the
+    synthesized CNAME;
+  - if no wildcard matches, `full.rcode = Rcode.nxDomain ∧ full.header.aa = true`
+    (RFC 1034 4.3.2 step 3c, RFC 2308 2.1 Type 2, RFC 6604 3);
+* when `n` exists: if `n` is terminal (not a followed CNAME), `full.rcode ≠ Rcode.nxDomain`,
+  and every answer RR owned by `n` comes from `configured` or DNAME synthesis. -/
 def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
     (q full : Message) : Prop :=
-  ∀ qn ∈ q.question, qn.qclass = cls → z.Contains qn.qname →
-    (¬ z.NameExists cls configured qn.qname → ¬ z.DnameMatch cls configured qn.qname →
-      ((∃ src, WildcardSource z cls configured qn.qname src) → full.rcode ≠ Rcode.nxDomain) ∧
-      (∀ src, WildcardSource z cls configured qn.qname src → full.rcode = Rcode.noError →
-        ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
-          (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
-          ∃ x ∈ full.answer, SameRR x { a with name := qn.qname }) ∧
-      ((¬ ∃ src, WildcardSource z cls configured qn.qname src) →
-        full.rcode = Rcode.nxDomain ∧ full.header.aa = true)) ∧
-    (z.NameExists cls configured qn.qname →
-      full.rcode ≠ Rcode.nxDomain ∧
-      ∀ x ∈ full.answer, Name.Equiv x.name qn.qname → x.rclass = cls →
-        (∃ a ∈ configured, SameRR a x) ∨ (∃ d ∈ configured, CnameSynthesizable d x))
+  ∀ qn ∈ q.question, qn.qclass = cls →
+    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+      -- RFC 6672 3.1 and 3.2 step 3.C: strict subdomain of a DNAME in `z`.
+      (¬ z.NameExists cls configured n →
+        ∀ d ∈ configured, d.rclass = cls → d.type.val = 39 →
+          Name.AtOrBelow d.name z.origin → Name.AtOrBelow n d.name → ¬ Name.Equiv n d.name →
+          ∀ target, d.rdata = .fields [] [target] [] →
+            (n.dnameSubstitute d.name target = .yxdomain →
+              full.rcode = Rcode.yxDomain ∧ full.header.aa = true ∧
+              ∃ x ∈ full.answer, SameRR x d) ∧
+            (∀ n', n.dnameSubstitute d.name target = .redirected n' →
+              (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) ∧
+              full.header.aa = true ∧
+              (∃ x ∈ full.answer, SameRR x d) ∧
+              (∃ c ∈ full.answer, Name.Equiv c.name n ∧ CnameSynthesizable d c ∧
+                c.ttlRaw = d.ttlRaw))) ∧
+      (¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
+        ((∃ src, WildcardSource z cls configured n src ∧
+            (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+              ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name src ∧
+                c.type.val = RRType.cname)) →
+          full.rcode ≠ Rcode.nxDomain) ∧
+        (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
+          ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
+            (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
+            ∃ x ∈ full.answer, SameRR x { a with name := n }) ∧
+        (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.nxDomain →
+          qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
+          ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name src →
+            c.type.val = RRType.cname →
+            ∃ x ∈ full.answer, SameRR x { c with name := n }) ∧
+        ((¬ ∃ src, WildcardSource z cls configured n src) →
+          full.rcode = Rcode.nxDomain ∧ full.header.aa = true)) ∧
+      (z.NameExists cls configured n →
+        ((qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+            ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+              c.type.val = RRType.cname) →
+          full.rcode ≠ Rcode.nxDomain) ∧
+        ∀ x ∈ full.answer, Name.Equiv x.name n → x.rclass = cls →
+          (∃ a ∈ configured, SameRR a x) ∨ (∃ d ∈ configured, CnameSynthesizable d x))
 
 /- RFC text (verbatim):
 RFC 1034 3.6.2:
@@ -11680,19 +11759,8 @@ RFC 4343 3:
   are interpreted as the upper- and lower-case version of "Y" with an
   acute accent, they might.
 -/
-/-- RFC 1034 section 4.3.2 step 3: names reached by following answer CNAMEs
-from the actual question, in its class. Unrelated answers cannot make a
-referral or a negative answer look like a completed positive answer.
-Every hop compares names as DNS does, without ASCII case (RFC 1035 2.3.3,
-RFC 4343 section 3): a CNAME whose RDATA names `Target.example.` leads to
-the RRs owned by `target.example.` (`equiv`), not only to the question. -/
-inductive AnswerName (q : Question) (answer : List RR) (cls : Fin (2 ^ 16)) : Name → Prop
-  | question (n : Name) : Name.Equiv n q.qname → AnswerName q answer cls n
-  | cname (r : RR) (n : Name) : r ∈ answer →
-      r.rclass = cls →
-      r.type.val = RRType.cname → r.rdata = .cname n →
-      AnswerName q answer cls r.name → AnswerName q answer cls n
-  | equiv (m n : Name) : AnswerName q answer cls m → Name.Equiv m n → AnswerName q answer cls n
+-- `AnswerName` is defined above `ZoneAnswerComplete` so zone answer and
+-- wildcard rules apply along the full CNAME/DNAME chain.
 
 /- RFC text (verbatim):
 RFC 1034 4.3.2:
@@ -17464,7 +17532,7 @@ def NegativeCacheServes (now : Nat) (c : List NegativeEntry) (e : NegativeEntry)
   (match e.denial with
     | .nameError => r.rcode = Rcode.nxDomain
     | .noData _ => r.rcode = Rcode.noError ∧ ¬ TerminalAnswer q r e.rclass) ∧
-  (∃ s ∈ r.authority, SameRR s e.soa ∧ s.ttlRaw.val ≤ e.expires - now) ∧
+  (∃ s ∈ r.authority, SameRR s e.soa ∧ s.ttlRaw.val = e.expires - now) ∧
   (q.dnssecOk = true → ∀ x ∈ e.denialRecords, ∃ y ∈ r.authority, SameRR y x) ∧
   (q.dnssecOk = false →
     (∀ qn ∈ q.question, ¬ QuestionSelectsType qn.qtype.val 24 ∧
@@ -17653,13 +17721,39 @@ RFC 2308 7.2:
   server does not exist, in which case it applies to all queries to
   that specific IP address.
 -/
+/-- RFC 2308 7.1 and 7.2: admitting a failure or dead-server cache entry at
+time `now` pins `e.cached = now` and caps `e.expires ≤ now + 300` (five minutes),
+preventing future-dated `cached` timestamps from extending the five-minute limit. -/
+def FailureCacheAdmit (now : Nat) (e : FailureEntry) : Prop :=
+  e.cached = now ∧ e.expires ≤ now + 300
+
+/-- RFC 2308 7.1: updating a server-failure cache at time `now`. Every retained
+entry is active (`e.cached ≤ now < e.expires`), bounded by 5 minutes, and keyed
+by a query tuple; every entry in `new` was either already active in `old` or
+freshly admitted at `now` (`FailureCacheAdmit`). -/
+def ServerFailureCacheUpdate (now : Nat) (old new : List FailureEntry) : Prop :=
+  ServerFailureCache new ∧
+  (∀ e ∈ new, e.cached ≤ now ∧ now < e.expires) ∧
+  ∀ e ∈ new, (e ∈ old ∧ e.cached ≤ now ∧ now < e.expires) ∨ FailureCacheAdmit now e
+
+/-- RFC 2308 7.2: updating a dead-server cache at time `now`. Every retained
+entry is active (`e.cached ≤ now < e.expires`), bounded by 5 minutes, and
+wildcard-question entries require a transport absence indication; every entry in
+`new` was either already active in `old` or freshly admitted at `now`. -/
+def DeadServerCacheUpdate (absent : FailureEntry → Prop) (now : Nat)
+    (old new : List FailureEntry) : Prop :=
+  DeadServerCache absent new ∧
+  (∀ e ∈ new, e.cached ≤ now ∧ now < e.expires) ∧
+  ∀ e ∈ new, (e ∈ old ∧ e.cached ≤ now ∧ now < e.expires) ∨ FailureCacheAdmit now e
+
 /-- RFC 2308 7.1 and 7.2: the cached indication `e` applies at time `now`
-to the question `qn` asked of `server`: the entry is alive, is for that
-server address, and is for that query tuple or for every query to the
-address. -/
+to the question `qn` asked of `server`: the entry was cached no later than
+`now` and has not expired (`e.cached ≤ now < e.expires`), is for that server
+address, and is for that query tuple or for every query to the address. -/
 def FailureEntry.Applies (e : FailureEntry) (now : Nat) (qn : Question) (server : Bytes) :
     Prop :=
-  now < e.expires ∧ e.server = server ∧ ∀ t, e.question = some t → QuestionMatches t qn
+  e.cached ≤ now ∧ now < e.expires ∧ e.server = server ∧
+    ∀ t, e.question = some t → QuestionMatches t qn
 
 /-! ## Transport -/
 
@@ -17995,18 +18089,16 @@ unpredictable query ID for outgoing queries, utilizing the full range
 available (0-65535)." `weight history id port` is the relative chance that
 the query sent after `history` (everything an observer may have seen: every
 earlier query and its ID and port among it) carries `id` from source port
-`port`. For every history the chance is one positive count for every ID and
-every port of the range the platform can use, and zero for any other port:
-no observer predicts either better than a uniform guess over the full ID
-range and the whole usable port range. `usable` is the platform's fact
-("possible and practicable"); it includes the ports the administrator has
-excluded, since "Resolver implementations SHOULD provide means to avoid
-usage of certain ports". -/
-def UnpredictableQueryIdentity {History : Type} (usable : Fin (2 ^ 16) → Prop)
+`port`. `unavailable` is the platform/administrator unavailability predicate
+shared with `PortExclusionsUnavailable`: every port of `QueryPortRange` that
+is not `unavailable` receives the same positive count, and all other ports
+receive zero. Thus a fixed-port resolver cannot pass unless the platform
+genuinely makes every other port unavailable. -/
+def UnpredictableQueryIdentity {History : Type} (unavailable : Fin (2 ^ 16) → Prop)
     (weight : History → Fin (2 ^ 16) → Fin (2 ^ 16) → Nat) : Prop :=
   ∀ history, ∃ count, 0 < count ∧ ∀ id port,
-    (QueryPortRange port ∧ usable port → weight history id port = count) ∧
-    (¬ (QueryPortRange port ∧ usable port) → weight history id port = 0)
+    (QueryPortRange port ∧ ¬ unavailable port → weight history id port = count) ∧
+    (¬ (QueryPortRange port ∧ ¬ unavailable port) → weight history id port = 0)
 
 /- RFC text (verbatim):
 RFC 5452 9.2:
