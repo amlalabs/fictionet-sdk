@@ -7,7 +7,9 @@ use crate::iface::{
     Config, Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
 };
 use crate::phy::{FixedLoopback, Medium};
-use crate::socket::{Socket, dhcpv4, dns, tcp, udp};
+#[cfg(feature = "socket-dhcpv4")]
+use crate::socket::dhcpv4;
+use crate::socket::{Socket, dns, tcp, udp};
 use crate::time::{Duration, Instant};
 use crate::wire::{
     DnsQueryType, EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr,
@@ -277,14 +279,17 @@ fn facade_helpers_and_wire_exports() {
 fn socket_enum_size_stays_bounded_by_tcp() {
     let tcp_sz = size_of::<tcp::Socket<'_>>();
     let udp_sz = size_of::<udp::Socket<'_>>();
-    let dhcp_sz = size_of::<dhcpv4::Socket<'_>>();
+    #[cfg(feature = "socket-dhcpv4")]
+    {
+        let dhcp_sz = size_of::<dhcpv4::Socket<'_>>();
+        assert!(
+            dhcp_sz <= tcp_sz,
+            "dhcpv4::Socket ({dhcp_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
+        );
+    }
     let dns_sz = size_of::<dns::Socket<'_>>();
     let enum_sz = size_of::<Socket<'_>>();
     let storage_sz = size_of::<SocketStorage<'_>>();
-    assert!(
-        dhcp_sz <= tcp_sz,
-        "dhcpv4::Socket ({dhcp_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
-    );
     assert!(
         dns_sz <= tcp_sz,
         "dns::Socket ({dns_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
@@ -396,6 +401,7 @@ fn nostd_dns_fixed_slice_query_and_reply() {
     assert_eq!(result.as_slice(), &[IpAddress::v4(203, 0, 113, 7)]);
 }
 
+#[cfg(feature = "socket-dhcpv4")]
 #[test]
 fn nostd_dhcpv4_fixed_slice_poll_boots_and_schedules() {
     let mut device = FixedLoopback::<4, 1514>::new(Medium::Ethernet);

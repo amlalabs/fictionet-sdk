@@ -472,7 +472,9 @@ fn test_socket_set_iterate_remove_readd() {
         match socket {
             Any::Tcp(s) => s.listen(80).unwrap(),
             Any::Udp(s) => s.bind(53).unwrap(),
-            Any::Dhcpv4(_) | Any::Dns(_) => {}
+            #[cfg(feature = "socket-dhcpv4")]
+            Any::Dhcpv4(_) => {}
+            Any::Dns(_) => {}
         }
     }
     assert!(set.get::<tcp::Socket<'_>>(t).is_listening());

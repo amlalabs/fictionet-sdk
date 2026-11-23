@@ -15,15 +15,16 @@ publish = false
 workspace = true
 
 [features]
-default = ["std", "async"]
+default = ["std", "async", "socket-dhcpv4"]
 std = ["alloc"]
 alloc = []
 async = []
+socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp"]
 
 [dependencies]
 fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
-fictionet-engine-dhcp = { path = "../engines/dhcp" }
+fictionet-engine-dhcp = { path = "../engines/dhcp", optional = true }
 fictionet-engine-dns = { path = "../engines/dns" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
@@ -33,7 +34,7 @@ fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
-fictionet-proto-dhcp = { path = "../protocols/dhcp" }
+fictionet-proto-dhcp = { path = "../protocols/dhcp", optional = true }
 fictionet-proto-dns = { path = "../protocols/dns" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-udp = { path = "../protocols/udp" }

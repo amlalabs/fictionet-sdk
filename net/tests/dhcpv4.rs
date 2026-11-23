@@ -2,6 +2,7 @@
 //! the formally verified `fictionet_engine_dhcp::Client` through
 //! `Interface::poll`, `poll_egress`, and `poll_ingress_single` alongside TCP,
 //! UDP, and DNS sockets in the same `SocketSet`.
+#![cfg(feature = "socket-dhcpv4")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
