@@ -1,4 +1,5 @@
 import TcpLayerArrive
+import TcpLayerSackEcn
 import CodecMeaning.Copy
 
 /-! # The segment a pull writes, against rfc/tcp
@@ -9,7 +10,9 @@ segment carrying the planned position, RCV.NXT when ACK is set, and the
 send buffer's text from that position, of one of the plan's kinds
 (`PlanOk`): text from the point the row sends from within the send window,
 cwnd and Eff.snd.MSS or the persist probe, an ACK alone at SND.NXT, a fast
-retransmit from SND.UNA, or a keep-alive. The text is
+retransmit from SND.UNA, or a keep-alive; or it is the lost segment
+`plan_lost` gives while the scoreboard's lost segments are owed (RFC 6675).
+`segment_written_rfc` is the written octets for any plan. The text is
 copied and summed in one pass by `Internet::copy` (`CodecMeaning.copy_spec`),
 and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
 
@@ -60,7 +63,10 @@ theorem fits_mss (c : conn.Conn B E) (u v : U64) (h : output.Conn.fits iR iM eR 
   have hv := min64_val _ _ _ h
   omega
 
-/-- The text `sendable_unsent` allows: none, or what `fits` allows. -/
+/-- The text `sendable_unsent` allows: none, or text within the send window
+and cwnd from SND.UNA (RFC 5681 section 2: no data "with a sequence number
+higher than the sum of the highest acknowledged sequence number and the
+minimum of cwnd and rwnd") and within one segment. -/
 theorem sendable_unsent_val (c : conn.Conn B E) (unsent v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent = ok v) :
     v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
@@ -75,11 +81,24 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent v : U64)
     have hiv := min64_val _ _ _ hi
     have hv := min64_val _ _ _ h
     exact Or.inr ⟨by omega, by omega⟩
-  · iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  · obtain ⟨window, hwin, h⟩ := bind_ok_inv h
+    have hwv := min64_val _ _ _ hwin
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hiv := add_ok _ _ _ hi
+    obtain ⟨usable, husable, h⟩ := bind_ok_inv h
+    obtain ⟨usable', husable', huv⟩ := ok_of_spec (sub0_spec i c.send.next)
+    rw [husable] at husable'
+    have e := ok_inj husable'
+    subst e
+    obtain ⟨both, hboth, h⟩ := bind_ok_inv h
+    have hbv := min64_val _ _ _ hboth
+    obtain ⟨b, -, h⟩ := bind_ok_inv h
+    obtain ⟨i1, -, h⟩ := bind_ok_inv h
     split at h
-    · rcases fits_val iR iM eR eM _ _ _ h with h1 | h0
-      · exact Or.inr ⟨h1, fits_mss iR iM eR eM _ _ _ h⟩
+    · have hv := min64_val _ _ _ h
+      by_cases h0 : v.val = 0
       · exact Or.inl h0
+      · exact Or.inr ⟨by omega, by omega⟩
     · left; rw [← ok_inj h]; rfl
 
 /-- The text `sendable` allows: none, or what `fits` allows. -/
@@ -122,118 +141,132 @@ theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
   · obtain rfl := Option.some.inj (ok_inj h); exact Or.inr (Or.inl ⟨rfl, rfl⟩)
   · simp at h
 
-theorem first_hole_loop_bounds (e : assemble.Early) (max : U64) :
+theorem max64_val (a b v : U64) (h : seq.max64 a b = ok v) : v.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    have : a.val < b.val := hlt
+    rw [← ok_inj h]; omega
+  · rename_i hge
+    have : ¬ a.val < b.val := hge
+    rw [← ok_inj h]; omega
+
+theorem first_hole_loop_bounds (rows : Slice assemble.Run) (len : Usize) (max : U64) :
     ∀ (n : Nat) (cur : U64) (i : Usize) (hs he : U64),
-      e.len.val - i.val ≤ n → cur.val ≤ max.val →
-      assemble.Early.first_hole_loop e max cur i = ok (hs, he) →
+      len.val - i.val ≤ n → cur.val ≤ max.val →
+      assemble.first_hole_loop rows len max cur i = ok (hs, he) →
       cur.val ≤ hs.val ∧ he.val ≤ max.val := by
   intro n
   induction n with
   | zero =>
     intro cur i hs he hn hcm h
-    unfold assemble.Early.first_hole_loop at h
-    have hge : ¬ i < e.len := by scalar_tac
+    unfold assemble.first_hole_loop at h
+    have hge : ¬ i < len := by scalar_tac
     simp only [hge, ↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨le_refl _, le_refl _⟩
   | succ k ih =>
     intro cur i hs he hn hcm h
-    unfold assemble.Early.first_hole_loop at h
+    unfold assemble.first_hole_loop at h
     split at h
     · rename_i hlt
-      obtain ⟨i1, -, h⟩ := bind_ok_inv h
+      obtain ⟨run, -, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
         have hi2v := add_ok _ _ _ hi2
         exact ih cur i2 hs he (by scalar_tac) hcm h
       · rename_i hgt1
-        obtain ⟨i2, -, h⟩ := bind_ok_inv h
         split at h
-        · split at h
-          · rename_i hlt2
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨le_refl _, by scalar_tac⟩
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨le_refl _, le_refl _⟩
+        · obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+          have hi1v := min64_val _ _ _ hi1
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          exact ⟨le_refl _, by omega⟩
         · split at h
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
             exact ⟨hcm, le_refl _⟩
           · rename_i hltm
             obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
             have hi3v := add_ok _ _ _ hi3
-            obtain ⟨a, b⟩ := ih i1 i3 hs he (by scalar_tac) (by scalar_tac) h
+            obtain ⟨a, b⟩ := ih run.end i3 hs he (by scalar_tac) (by scalar_tac) h
             exact ⟨by scalar_tac, b⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact ⟨le_refl _, le_refl _⟩
 
-theorem first_hole_bounds (e : assemble.Early) (fr max hs he : U64)
-    (h : assemble.Early.first_hole e fr max = ok (hs, he)) :
+/-- The hole `first_hole` finds in the rows starts at or after `fr`, and
+when it holds a position it ends at or before `max`. -/
+theorem first_hole_bounds (rows : Slice assemble.Run) (len : Usize) (fr max hs he : U64)
+    (h : assemble.first_hole rows len fr max = ok (hs, he)) :
     fr.val ≤ hs.val ∧ (hs.val < he.val → he.val ≤ max.val) := by
-  unfold assemble.Early.first_hole at h
+  unfold assemble.first_hole at h
   split at h
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨le_refl _, fun hlt => absurd hlt (Nat.lt_irrefl _)⟩
   · rename_i hlt
-    obtain ⟨a, b⟩ := first_hole_loop_bounds e max e.len.val fr 0#usize hs he (by omega)
+    obtain ⟨a, b⟩ := first_hole_loop_bounds rows len max len.val fr 0#usize hs he (by omega)
       (by scalar_tac) h
     exact ⟨a, fun _ => b⟩
 
-theorem plan_resend_ok (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_resend iR iM eR eM c = ok pl) :
+/-- `plan_again` plans the segment it is given. -/
+theorem plan_again_fields (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
+    (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) :
+    pl.seq = start ∧ pl.text = text := by
+  unfold output.Conn.plan_again at h
+  obtain ⟨fin, -, h⟩ := bind_ok_inv h
+  obtain ⟨fl, -, h⟩ := bind_ok_inv h
+  split at h
+  · obtain ⟨fl1, -, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+
+/-- A fast retransmit, or a partial acknowledgment's (`plan_first`, RFC
+5681 section 3.2 step 3, RFC 6582 section 3.2 step 3): from SND.UNA or
+past it, no more than is outstanding and one segment. -/
+theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_first iR iM eR eM c = ok pl) :
     c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
       pl.text.val ≤ c.agreed.send_mss.val ∧
       (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val) := by
-  unfold output.Conn.plan_resend at h
-  obtain ⟨sack_on, -, h⟩ := bind_ok_inv h
+  unfold output.Conn.plan_first at h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  have hiv := min64_val _ _ _ hi
+  obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
+  have hfrv := max64_val _ _ _ hfr
+  obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
+  unfold assemble.Runs.first_hole at hfh
+  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
+  obtain ⟨h1, h2⟩ := first_hole_bounds _ _ _ _ _ _ hfh
+  simp only [uncurry_apply_pair] at h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
   have hsab : c.send.una.val ≤ start.val ∧ avail.val ≤ c.send.max.val - start.val ∧
       (start = c.send.una ∨ start.val + avail.val ≤ c.send.max.val) := by
     split at hsa
-    · obtain ⟨⟨hs, he⟩, hfh, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨h1, h2⟩ := first_hole_bounds _ _ _ _ _ hfh
-      simp only [uncurry_apply_pair] at hsa
-      split at hsa
-      · rename_i hlt
-        have hlt' : hs.val < he.val := hlt
-        have hmax := h2 hlt'
-        obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
-        simp only [lift, bind_ok] at hsa
-        obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨i1, hi1, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨_, hi1v⟩ := sub_ok _ _ _ hi1
-        obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-        have hi2v := min64_val _ _ _ hi2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-        exact ⟨h1, by omega, Or.inr (by omega)⟩
-      · obtain ⟨i, hi, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨i', hi', hiv⟩ := ok_of_spec (sub0_spec c.send.max c.send.una)
-        rw [hi] at hi'; obtain rfl := ok_inj hi'
-        simp only [lift, bind_ok] at hsa
-        obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-        have hi2v := min64_val _ _ _ hi2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-        exact ⟨le_refl _, by omega, Or.inl rfl⟩
-    · obtain ⟨i, hi, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨i', hi', hiv⟩ := ok_of_spec (sub0_spec c.send.max c.send.una)
-      rw [hi] at hi'; obtain rfl := ok_inj hi'
+    · rename_i hc
+      have hlt' : hs.val < he.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
+      have hmax := h2 hlt'
       simp only [lift, bind_ok] at hsa
-      obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-      have hi2v := min64_val _ _ _ hi2
+      obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨_, _, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨i3, hi3, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨_, hi3v⟩ := sub_ok _ _ _ hi3
+      obtain ⟨i4, hi4, hsa⟩ := bind_ok_inv hsa
+      have hi4v := min64_val _ _ _ hi4
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      exact ⟨by omega, by omega, Or.inr (by omega)⟩
+    · obtain ⟨i1, hi1, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨i1', hi1', hi1v⟩ := ok_of_spec (sub0_spec c.send.max c.send.una)
+      rw [hi1] at hi1'; obtain rfl := ok_inj hi1'
+      simp only [lift, bind_ok] at hsa
+      obtain ⟨i3, hi3, hsa⟩ := bind_ok_inv hsa
+      have hi3v := min64_val _ _ _ hi3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       exact ⟨le_refl _, by omega, Or.inl rfl⟩
   simp only [uncurry_apply_pair] at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   have htv := min64_val _ _ _ ht
-  obtain ⟨fin, -, h⟩ := bind_ok_inv h
-  obtain ⟨fl, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨fl1, -, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    exact ⟨hsab.1, by simp only; omega, by simp only; omega,
-      hsab.2.2.imp id (fun hle => by simp only; omega)⟩
-  · rw [← ok_inj h]
-    exact ⟨hsab.1, by simp only; omega, by simp only; omega,
-      hsab.2.2.imp id (fun hle => by simp only; omega)⟩
+  obtain ⟨e1, e2⟩ := plan_again_fields iR iM eR eM _ _ _ _ h
+  rw [e1, e2]
+  exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
@@ -269,8 +302,13 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
         exact plan_ack_ok iR iM eR eM _ _ ho
 
+/-- What `plan` chooses is one of `PlanOk`'s kinds, or, when the lost
+segments of the scoreboard are owed (`Resend::Lost`), the lost segment
+`plan_lost` gives (RFC 6675 section 4, NextSeg rule 1). -/
 theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : PlanOk c pl := by
+    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
+    PlanOk c pl ∨ (c.resend = conn.Resend.Lost ∧
+      output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
     intro o ho
     unfold output.segment_or_nothing at ho
@@ -386,7 +424,46 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     split at h
     · exact ha h
     · exact hb h
-  have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
+  have nw : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
+    intro hs
+    unfold output.Conn.plan_new at hs
+    obtain ⟨u, -, hs⟩ := bind_ok_inv hs
+    apply ite_ok hs
+    · intro hs
+      obtain ⟨⟨f, b1⟩, hfb, hs⟩ := bind_ok_inv hs
+      have hf : f = c.send.fin := by
+        cases hc : c.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
+      subst hf
+      simp only [uncurry_apply_pair] at hs
+      obtain ⟨⟨owed, b2⟩, hob, hs⟩ := bind_ok_inv hs
+      have ho : owed = c.keep_alive_owed := by
+        cases hc : c.keep_alive_owed <;> rw [hc] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
+      subst ho
+      simp only [uncurry_apply_pair] at hs
+      apply ite_ok hs
+      · intro hs
+        obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        have := son o hs; subst this
+        exact plan_ack_ok iR iM eR eM _ _ ho
+      · intro hs
+        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+        apply ite_ok hs
+        · intro hs
+          apply ite_ok hs
+          · intro hs; exact plan_ecn_hold_ok iR iM eR eM _ _ _ hs
+          · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
+        · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
+    · intro hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+      apply ite_ok hs
+      · intro hs
+        apply ite_ok hs
+        · intro hs; exact plan_ecn_hold_ok iR iM eR eM _ _ _ hs
+        · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
+      · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
+  have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) →
+      PlanOk c pl ∨ (c.resend = conn.Resend.Lost ∧
+        output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
     intro hs
     unfold output.Conn.plan_open at hs
     apply ite_ok hs
@@ -394,65 +471,47 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       obtain ⟨i, -, hs⟩ := bind_ok_inv hs
       obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
       have := son o hs; subst this
-      exact syn _ ho
+      exact Or.inl (syn _ ho)
     · intro hs
       obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
       have hr : r = c.resend := by
         cases hc : c.resend <;> rw [hc] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
       subst hr
-      simp only [uncurry_apply_pair] at hs
+      have hce : ({ c with resend := c.resend } : conn.Conn B E) = c := rfl
+      simp only [uncurry_apply_pair, hce] at hs
       apply ite_ok hs
+      · intro hs; exact Or.inl (nw hs)
       · intro hs
-        obtain ⟨p, hp, hs⟩ := bind_ok_inv hs
-        have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-        obtain ⟨a1, a2, a3, a4⟩ := plan_resend_ok iR iM eR eM _ _ hp
-        exact Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩))
-      · intro hs
-        obtain ⟨u, -, hs⟩ := bind_ok_inv hs
-        apply ite_ok hs
-        · intro hs
-          obtain ⟨⟨f, b1⟩, hfb, hs⟩ := bind_ok_inv hs
-          have hf : f = c.send.fin := by
-            cases hc : c.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-          subst hf
-          simp only [uncurry_apply_pair] at hs
-          obtain ⟨⟨owed, b2⟩, hob, hs⟩ := bind_ok_inv hs
-          have ho : owed = c.keep_alive_owed := by
-            cases hc : c.keep_alive_owed <;> rw [hc] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
-          subst ho
-          simp only [uncurry_apply_pair] at hs
-          apply ite_ok hs
-          · intro hs
-            obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-            have := son o hs; subst this
-            exact plan_ack_ok iR iM eR eM _ _ ho
-          · intro hs
-            obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-            apply ite_ok hs
-            · intro hs
-              apply ite_ok hs
-              · intro hs; exact plan_ecn_hold_ok iR iM eR eM _ _ _ hs
-              · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
-            · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
-        · intro hs
-          obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-          apply ite_ok hs
-          · intro hs
-            apply ite_ok hs
-            · intro hs; exact plan_ecn_hold_ok iR iM eR eM _ _ _ hs
-            · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
-          · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
+        unfold output.Conn.plan_owed at hs
+        obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        cases o with
+        | none => exact Or.inl (nw hs)
+        | some p =>
+          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+          rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM c] at ho
+          have key : (c.resend = conn.Resend.Lost ∧
+                output.Conn.plan_lost iR iM eR eM c = ok (some p)) ∨
+              ∃ p', output.Conn.plan_first iR iM eR eM c = ok p' ∧ p' = p := by
+            cases hr : c.resend <;> rw [hr] at ho <;> dsimp only at ho <;>
+              first
+                | exact Or.inl ⟨rfl, ho⟩
+                | (obtain ⟨p', hp, ho⟩ := bind_ok_inv ho
+                   exact Or.inr ⟨p', hp, Option.some.inj (ok_inj ho)⟩)
+          rcases key with hlost | ⟨p', hp, rfl⟩
+          · exact Or.inr hlost
+          · obtain ⟨a1, a2, a3, a4⟩ := plan_first_ok iR iM eR eM _ _ hp
+            exact Or.inl (Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩)))
   unfold output.Conn.plan at h
   split at h
   all_goals first
     | exact opn h
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
-       first | exact plan_ack_ok iR iM eR eM c pl ho | exact syn _ ho)
+       first | exact Or.inl (plan_ack_ok iR iM eR eM c pl ho) | exact Or.inl (syn _ ho))
     | (obtain ⟨i, -, h⟩ := bind_ok_inv h
        obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
-       exact syn _ ho)
+       exact Or.inl (syn _ ho))
 
 /-! ## The text, read from the send buffer -/
 
@@ -483,7 +542,7 @@ theorem ringRead_split (st : List U8) (a count : Nat) (ha : a ≤ st.length)
     omega
 
 theorem run_at_facts (r : ring.Ring B) (offset count : Usize) (a b : Slice U8)
-    (h : ring.Ring.run_at iR iM eR eM r offset count = ok (a, b)) :
+    (h : ring.Ring.run_at iR iM r offset count = ok (a, b)) :
     ∃ st, iR.as_ref r.storage = ok st ∧ a.length + b.length = count.val ∧
       a.val ++ b.val = ((st.val ++ st.val).drop
         (if r.start.val + offset.val < st.length then r.start.val + offset.val
@@ -598,7 +657,7 @@ theorem copy_text_facts (c : conn.Conn B E) (sum : fictionet_codec.checksum.Inte
       sum' = out'.val.foldl CodecMeaning.ibyte sum := by
   unfold output.Conn.copy_text at h
   obtain ⟨⟨first, second⟩, hra, h⟩ := bind_ok_inv h
-  obtain ⟨st, hst, hlen, hval⟩ := run_at_facts iR iM eR eM _ _ _ _ _ hra
+  obtain ⟨st, hst, hlen, hval⟩ := run_at_facts iR iM _ _ _ _ _ hra
   refine ⟨st, hst, ?_⟩
   simp only [Slice.len_val] at hlen hval
   have hol : out.length = out.val.length := rfl
@@ -1612,6 +1671,64 @@ local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
 
+/-- RFC 9293 section 3.1: the segment written for a plan. For any planned
+segment `pl` at or below the highest position sent, of at most a window
+plus SYN and FIN of text, that `build` builds and `write` writes, the octets
+written are ones `rfc/tcp`'s decoder (`TcpProtoSpec.decode`) decodes to a
+segment whose sequence number is the planned position's wire value, whose
+acknowledgment number is RCV.NXT's wire value when the ACK bit is set, and
+whose text is the send buffer's octets from that position on (the ring's
+storage read from `start + (position - SND.UNA)`, less the capacity once
+past it, and on round its end), as long as planned. `segment_out_rfc` is
+this for the segment `plan` chooses; it also covers a lost segment sent
+again (`plan_lost`), which lies below the highest position sent. -/
+theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (pl : output.Plan)
+    (b : output.Built) (out out' : Slice U8)
+    (hsq : pl.seq.val ≤ c.send.max.val)
+    (htlt : pl.text.val ≤ 1073741826)
+    (hN2 : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
+      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
+    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
+    (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
+    (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
+    (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
+    ∃ s : TcpProtoSpec.Segment,
+      TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
+      s.header.seq = UInt32.ofNat pl.seq.val ∧
+      (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
+      (∃ st, iR.as_ref c.send.buffer.storage = ok st ∧
+        s.data = ⟪((st.val ++ st.val).drop
+          (if c.send.buffer.start.val + (pl.seq.val - c.send.una.val) < st.length
+            then c.send.buffer.start.val + (pl.seq.val - c.send.una.val)
+            else c.send.buffer.start.val + (pl.seq.val - c.send.una.val) - st.length)).take
+          s.data.length⟫) ∧
+      s.data.length = pl.text.val := by
+  have hbp := build_facts iR iM eR eM c pl b hbuild
+  have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
+  have hmax : 4294967295 ≤ Usize.max := by
+    rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
+  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hdl, h4⟩ := write_facts iR iM eR eM c b out out'
+    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
+  rw [hbp] at h1 h2 h3 h4
+  rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
+    Nat.mod_eq_of_lt (by omega : pl.seq.val - c.send.una.val < 2 ^ System.Platform.numBits)] at h4
+  rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl
+  refine ⟨TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s0, hencs.1, ?_, ?_, ?_, ?_⟩
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    exact h1
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    intro ha
+    rw [h3] at ha
+    exact h2 ha
+  · refine ⟨st, hst, ?_⟩
+    simp only [TcpProtoSpec.WireRoundTrip.sent]
+    rw [hdl, h4]
+  · simp only [TcpProtoSpec.WireRoundTrip.sent]
+    exact hdl
+
 /-- RFC 9293 sections 3.1, 3.4, 3.8.4 and 3.8.6.2.1, RFC 5681 sections 3.1
 and 3.2: the segment a pull writes. For the segment `plan` chooses, `build`
 builds and `write` writes (the steps `Tcp::choose` and `Tcp::write_chosen`
@@ -1625,8 +1742,14 @@ planned; the plan is one of `PlanOk`'s kinds: at `send.next` (the point the
 row sends from) with no text, text that fits the send window and cwnd from
 SND.UNA and Eff.snd.MSS, or the one-octet probe of an expired persist timer
 (RFC 9293 section 3.8.6.1); an acknowledgment alone at the highest position
-sent (rfc/tcp's SND.NXT); a fast retransmit from SND.UNA of no more than is
-outstanding and one segment; or a keep-alive at SND.NXT - 1.
+sent (rfc/tcp's SND.NXT); a fast retransmit or a partial acknowledgment's
+retransmission, from SND.UNA or past it, of no more than is outstanding and
+one segment; or a keep-alive at SND.NXT - 1.
+
+The other case is new with RFC 6675 loss recovery: while the scoreboard's
+lost segments are owed (`Resend::Lost`), the plan may be the lost segment
+`plan_lost` gives (NextSeg rule 1). What that segment is, is the theorem
+about `plan_lost`; the octets written for it are `segment_written_rfc`'s.
 
 Hypotheses, each a layer invariant of every reachable row: SND.UNA ≤
 `send.next` ≤ `send.max` ≤ SND.UNA + 2^30 + 2 (the layer never
@@ -1649,7 +1772,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
     (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
-    ∃ s : TcpProtoSpec.Segment,
+    (∃ s : TcpProtoSpec.Segment,
       TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
       s.header.seq = UInt32.ofNat pl.seq.val ∧
       (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
@@ -1670,40 +1793,23 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       (c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.agreed.send_mss.val ∧
         (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val)) ∨
-      (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una)) := by
-  have hpo := plan_ok iR iM eR eM c pl hplan
-  have hbp := build_facts iR iM eR eM c pl b hbuild
-  have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
-    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
-  have htlt : pl.text.val ≤ 1073741826 := by
-    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
-  have hsq : pl.seq.val ≤ c.send.max.val := by
-    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
-    · rw [e]; exact hX
-    · rw [e]
-    · rw [e]; omega
-    · omega
-    · omega
-  have hmax : 4294967295 ≤ Usize.max := by
-    rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
-  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hdl, h4⟩ := write_facts iR iM eR eM c b out out'
-    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
-  rw [hbp] at h1 h2 h3 h4
-  rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
-    Nat.mod_eq_of_lt (by omega : pl.seq.val - c.send.una.val < 2 ^ System.Platform.numBits)] at h4
-  rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl
-  refine ⟨TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s0, hencs.1, ?_, ?_, ?_, ?_, hpo⟩
-  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
-    exact h1
-  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
-    intro ha
-    rw [h3] at ha
-    exact h2 ha
-  · refine ⟨st, hst, ?_⟩
-    simp only [TcpProtoSpec.WireRoundTrip.sent]
-    rw [hdl, h4]
-  · simp only [TcpProtoSpec.WireRoundTrip.sent]
-    exact hdl
+      (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una))) ∨
+    (c.resend = conn.Resend.Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+  rcases plan_ok iR iM eR eM c pl hplan with hpo | hlost
+  · left
+    have htlt : pl.text.val ≤ 1073741826 := by
+      rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+    have hsq : pl.seq.val ≤ c.send.max.val := by
+      rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
+      · rw [e]; exact hX
+      · rw [e]
+      · rw [e]; omega
+      · omega
+      · omega
+    obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
+      hsum hml hbuf hbuild hw
+    exact ⟨s, k1, k2, k3, k4, k5, hpo⟩
+  · exact Or.inr hlost
 
 end TcpLayerSegmentOut
 

@@ -158,7 +158,7 @@ theorem open_passive_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallErr
 /-- RFC 9293 section 3.10 as `rfc/tcp` states it (`RefusedOk`): every
 refusal of SEND, CLOSE, ABORT and a passive OPEN is one the RFC allows,
 given an endpoint log the row reads as (see the module's notes). -/
-theorem calls_rfc {B M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
+theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (prior : TcpProtoSpec.RefusedOk net a tr)
     (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
@@ -214,7 +214,7 @@ theorem calls_rfc {B M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
 
 /-- RFC 9293 section 3.9.1.4 and 3.10.2 as `rfc/tcp` states them
 (`SendAfterCloseOk`): a SEND the row takes comes after no CLOSE. -/
-theorem send_after_close_rfc {B M : Type} (c : conn.Conn B E)
+theorem send_after_close_rfc {B E M : Type} (c : conn.Conn B E)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (data : TcpProtoSpec.Bytes)
     (prior : TcpProtoSpec.SendAfterCloseOk tr)
     (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None) :
@@ -290,7 +290,7 @@ live connection not listening, and MUST-46's rejection where the remote is
 a multicast or limited broadcast address (`Network.remoteGroup`); and it
 is refused so wherever the remote is one ("MUST reject"). The log's
 network is the OPEN's addresses. -/
-theorem open_active_rfc {B M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
+theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)

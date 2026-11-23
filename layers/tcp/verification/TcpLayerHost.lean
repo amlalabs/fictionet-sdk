@@ -212,7 +212,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
 /-! ## No room while resets fill the queue -/
 
 section room
-variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst)
 
@@ -239,7 +239,7 @@ while the host holds as many resets as its owed arena has places,
 octets, and the host owes an output: `prepare` answers one (`Owes`), the
 first reset. Hypothesis: the queue's invariant (`TcpLayerQueue.HostOk`,
 which every call of the host keeps and `Tcp::new` sets). -/
-theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) (hq : TcpLayerQueue.HostOk lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length) :
     Tcp.take mem s n bytes syns now = ok (.Untaken, s) ∧
