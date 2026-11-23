@@ -47,8 +47,20 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
     × Self)
   emit : Self → Std.U64 → Slice Std.U8 → Result (Self × (Slice Std.U8))
   unsent : Self → Std.U64 → Self_Unsendable → Result Self
+  deferred : Self → Std.U64 → Result Self
   wrap : Self → Std.U64 → Self_Request → Slice Std.U8 → Result (Self ×
     (Slice Std.U8))
   wake : Self → Result Std.U64
+
+/-- [fictionet_core::layer::Layer::deferred]:
+    Source: 'core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.deferred.default
+  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
+  (Clause0_Unsendable : Type _) (self : Self) (_now : Std.U64) :
+  Result Self
+  := do
+  ok self
 
 end fictionet_core

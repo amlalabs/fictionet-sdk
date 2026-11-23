@@ -241,6 +241,14 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has a pending upward
     /// report for `pull` (0 extra work on steady-state hot path).
     pub reports_owed: bool,
+    /// Fast-path flag: true only when at least one row or owed reset was put
+    /// off by the layer below at `deferred_at` (`Layer::deferred`).
+    pub any_deferred: bool,
+    /// Whether the oldest owed reset was put off by the layer below at
+    /// `deferred_at`.
+    pub owed_deferred: bool,
+    /// Timestamp `now` at which outputs were deferred by the layer below.
+    pub deferred_at: u64,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -480,6 +488,9 @@ impl<M: Memory> Tcp<M> {
             prepared: Prepared::Nothing,
             built: Built::NONE,
             reports_owed: false,
+            any_deferred: false,
+            owed_deferred: false,
+            deferred_at: FAR,
         })
     }
 
@@ -671,9 +682,6 @@ impl<M: Memory> Tcp<M> {
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
     pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
-        if self.owed_len == self.owed.as_ref().len() {
-            return Arrived::Untaken;
-        }
         if bytes.len() >= 20 {
             let w0 = be32(bytes, 0);
             let source_port = (w0 >> 16) as u16;
@@ -824,9 +832,6 @@ impl<M: Memory> Tcp<M> {
         if !ce {
             return self.take(network, bytes, syns, now);
         }
-        if self.owed_len == self.owed.as_ref().len() {
-            return Arrived::Untaken;
-        }
         self.take_general(network, bytes, syns, true, now)
     }
 
@@ -852,6 +857,9 @@ impl<M: Memory> Tcp<M> {
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
+            if self.owed_len == self.owed.as_ref().len() {
+                return Arrived::Untaken;
+            }
             let ends = ends_of(network, source_port, destination_port);
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
@@ -914,7 +922,10 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
-        if self.owed_len > 0 {
+        if self.any_deferred && self.deferred_at != now {
+            self.clear_deferred();
+        }
+        if self.owed_len > 0 && !(self.any_deferred && self.owed_deferred) {
             self.prepared = Prepared::Reset;
             return Some(segment::FIXED_LEN);
         }
@@ -954,6 +965,9 @@ impl<M: Memory> Tcp<M> {
             }
         }
         if !row.owes {
+            return None;
+        }
+        if self.any_deferred && row.deferred {
             return None;
         }
         if !matches!(row.reset, Reset::None) {
@@ -1045,6 +1059,51 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
+    /// Clears all lower-layer deferrals once time advances or an arrival
+    /// updates lower-layer state (e.g., ARP/ND resolution).
+    #[cold]
+    #[inline(never)]
+    pub fn clear_deferred(&mut self) {
+        self.any_deferred = false;
+        self.owed_deferred = false;
+        self.deferred_at = FAR;
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at) {
+                row.deferred = false;
+            }
+            at += 1;
+        }
+    }
+
+    /// The segment `choose` chose cannot go yet: the layer below answered
+    /// `Sending::Later` at `now`. Marks that row (or owed reset) deferred at
+    /// `now` so `earliest` stops returning `0` for it while the layer below
+    /// resolves, and advances `turn` so other rows can still send.
+    #[cold]
+    #[inline(never)]
+    pub fn deferred_chosen(&mut self, now: u64) {
+        match self.prepared {
+            Prepared::Reset => {
+                self.any_deferred = true;
+                self.owed_deferred = true;
+                self.deferred_at = now;
+            }
+            Prepared::Row(row) => {
+                if let Some(conn) = self.rows.row_mut(row) {
+                    conn.deferred = true;
+                }
+                self.any_deferred = true;
+                self.deferred_at = now;
+                let next = row + 1;
+                self.turn = if next < self.rows.count() { next } else { 0 };
+            }
+            Prepared::Nothing => {}
+        }
+        self.prepared = Prepared::Nothing;
+    }
+
     /// The first reset owed, taken off the queue.
     fn take_owed(&mut self) -> Owed {
         let places = self.owed.as_ref();
@@ -1072,13 +1131,22 @@ impl<M: Memory> Tcp<M> {
         let _ = segment::write(&owed.ends.network, &outgoing, &[], segment::FIXED_LEN, out);
     }
 
+    /// Delay in milliseconds before retrying a segment deferred by the layer below
+    /// (`Layer::deferred`, matching `layers/link`'s ARP retry interval).
+    pub const DEFER_RETRY_MS: u64 = 1_000;
+
     /// The earliest moment the host has work with no new input: now, when
     /// a segment is owed or held text waits for its persist timer to
     /// start; else the earliest deadline of its rows.
     #[must_use]
     pub fn earliest(&self) -> u64 {
+        let mut has_deferred = false;
         if self.owed_len > 0 {
-            return 0;
+            if self.any_deferred && self.owed_deferred {
+                has_deferred = true;
+            } else {
+                return 0;
+            }
         }
         let count = self.rows.count();
         let mut wake = FAR;
@@ -1086,18 +1154,29 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 // A reset or segment owed, or text held whose persist timer
-                // the next pull starts (`offer`): work now.
+                // the next pull starts (`offer`): work now, unless the lower
+                // layer already deferred this row at the current instant.
                 if row.owes
                     && (matches!(row.reset, Reset::Owed { .. })
                         | !matches!(row.plan(), Planned::Nothing))
                 {
-                    return 0;
+                    if self.any_deferred && row.deferred {
+                        has_deferred = true;
+                    } else {
+                        return 0;
+                    }
                 }
                 if row.timers.wake < wake {
                     wake = row.timers.wake;
                 }
             }
             at += 1;
+        }
+        if has_deferred {
+            let retry = self.deferred_at.saturating_add(Self::DEFER_RETRY_MS);
+            if retry < wake {
+                wake = retry;
+            }
         }
         wake
     }
@@ -1699,6 +1778,10 @@ impl<M: Memory> Layer for Tcp<M> {
 
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.unsent_chosen(now);
+    }
+
+    fn deferred(&mut self, now: u64) {
+        self.deferred_chosen(now);
     }
 
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}

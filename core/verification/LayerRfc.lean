@@ -553,6 +553,9 @@ def pad (n : Nat) (o : List U8) : List U8 := o ++ List.replicate (n - o.length) 
 theorem pad_of_le {n : Nat} {o : List U8} (h : n ≤ o.length) : pad n o = o := by
   simp [pad, Nat.sub_eq_zero_of_le h]
 
+@[simp] theorem pad_length (n : Nat) (o : List U8) : (pad n o).length = max n o.length := by
+  simp [pad]; omega
+
 /-- A `Refused` answer holds the record `b` it refuses. -/
 def Hands (back : Rf → Bl → Prop) (b : Bl) : layer.Arrival Ab Rf → Prop
   | .Refused f => back f b
@@ -638,9 +641,18 @@ def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
     ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- The layer owes the layer below an output at `now`: its `prepare`
-answers one. -/
-def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
+answers one (never `pull`). Under Form 2 Decision 2, `arrive` may leave an
+incoming record untaken (`.offered`) ONLY while `OwesPrepare` holds AND the
+RFC spec's `controlOnly` predicate holds for that arrival (so upper-layer and
+open-connection data is never dropped, and a quiet layer with `prepare = none`
+must take every control arrival as well). Every `RefinesRfc` instantiation
+should also be audited on its `api.admits`, `sized`, `Due`, and `controlOnly`
+predicates. -/
+def OwesPrepare (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
+
+/-- Alias for `OwesPrepare` (`prepare = some` only). -/
+abbrev Owes := @OwesPrepare
 
 /-- In the states `P` holds of, every header the layer answers asks no
 least length beyond its own: the join pads nothing behind it. A layer that
@@ -683,14 +695,18 @@ handed up holds that record (`backUp`). Nothing here names a protocol. -/
 structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
-    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop := fun _ _ => True)
+    (sizedDown : Rd → Nat → Prop := fun _ _ => True) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
   refused. Right after an `Up`, the upper layer's refusal of the record
-  handed up is taken as an input from above. Only while the layer owes an
-  output may it leave the record untaken: it answers `Done`, and its events
-  take nothing. -/
+  handed up is taken as an input from above. Only while `prepare` owes a
+  downward output (`OwesPrepare`) AND the arrival is control-only
+  (`r.controlOnly`) may the layer leave the record untaken: it answers `Done`,
+  and its events take nothing. Upper-layer and open-connection data is always
+  taken. -/
   arrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
@@ -700,7 +716,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-       (a = .Done ∧ Owes m s now ∧ ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+       (a = .Done ∧ OwesPrepare m s now ∧ r.controlOnly l (rd.below (downs h) (.record b)) ∧
+        ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
   /-- A call of the API the layer admits is taken by events at the call,
   which hand its answer up. -/
@@ -727,21 +744,27 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   if the layer below can never send what this layer asks of it, the error it
   answers is this SEND's (its events take the SEND, hand down the request,
   take the error and hand it up). With `Later`, the layer has work after
-  `want`. With `Never f`, events at any time take the SEND from above and
-  hand up its error `f` (RFC 1122 3.4), the state as it is. -/
+  `want` (and a finite wake if `prepare` returns `none`). With `Never f`,
+  events at any time take the SEND from above and hand up its error `f`
+  (RFC 1122 3.4), the state as it is. -/
   header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o, m.LayerInst.header s rq = ok o ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+        sized rq (out.length - hd.len.val) →
         ∃ s' out' es, m.LayerInst.wrap s now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+          sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
       ∀ (now : U64) (f : N), ∃ es, Rel s (l ++ es) (h ++ [.above (.request rq),
           .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' → Busy m s' now) ∧
+    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
+      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨ m.LayerInst.header s' rq = ok .Later) →
+      Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
+        ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
       Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
@@ -750,31 +773,73 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     m.LayerInst.want s now rq = ok s' ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   /-- `prepare` returns; its events take nothing. With `some hd`, `emit`
-  writes exactly `hd.len` octets, and its events make them an output down;
-  or, when the layer below can never send it, `unsent` drops it, and its
-  events hand down the SEND and take its error (RFC 1122 3.4). With `none`,
-  what was due by now was done, and with no wake and nothing owed up
-  (`pull` answers `Nothing`) nothing is owed. -/
+  writes exactly `hd.len` octets and its events make them an output down;
+  `unsent` drops it when the layer below can never send it (RFC 1122 3.4);
+  and `deferred` marks it waiting when the layer below answered `Later`
+  (Form 2 Decision 1). With `none` and nothing owed up (`pull = .Nothing`),
+  what was due by now was done, nothing is `Due` while `wake > clock`, and
+  with no wake (`wake = U64.max`) the log is `Finished`. -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
-    (∀ hd, o = some hd → hd.len.val ≤ bound ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+    (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
+      OnTime r l es (r.clock l now) (r.clock l now) ∧
       (∀ out : Slice U8, out.length = hd.len.val →
         ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
           Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-      ∀ f : N, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+      (∀ f : N, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
         Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-    (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-      ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-        (∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-        r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))
+      (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
+        Rel s'' (l ++ es ++ es') h ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+    (o = none → OnTime r l es (r.clock l now) (r.clock l now) ∧
+      ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+        OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+          ¬ r.Due (l ++ es) (r.clock l now)) ∧
+        ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
   /-- The wake comes before every time the log can be finished only
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
+  /-- Combined well-founded progress across `pull`, quiet `prepare`, `wake`,
+  and per-instant `emit`/`unsent` burst termination:
+  (1) `pull = .Taken` strictly decreases `rank`;
+  (2) `pull = .Nothing` and quiet `prepare = none` never increase `rank`;
+  (3) when both `prepare = none` and `pull = .Nothing` at `now` with a finite
+      wake `w ≠ U64.max` (and `r.clock l now < U64.max / 2`), `w` lies strictly
+      in the future (`r.clock l now < w.val`) and polling at `w` either produces
+      a down output, produces an up record, reaches true quiescence (`wake = U64.max`
+      AND `pull = .Nothing`), or strictly decreases `rank`;
+  (4) `emit` and `unsent` strictly decrease `burst` so the layer comes to rest
+      in finitely many steps at any fixed instant `now`. -/
+  progress : ∃ (rank burst : S → Nat),
+    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s' s'' (w : U64),
+      Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+      m.pull s' now = ok (.Nothing, s'') →
+      m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+      r.clock l now < w.val ∧
+        ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+          (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+            (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+              m.pull s3 w = ok (.Nothing, s4)) ∨
+            rank s3 < rank s')) ∧
+    (∀ {s l h} (now : U64) hd s' out s'' out',
+      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+      out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
+      burst s'' < burst s) ∧
+    (∀ {s l h} (now : U64) hd s' f s'',
+      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+      m.LayerInst.unsent s' now f = ok s'' →
+      burst s'' < burst s)
 
 /-- The layer built by `new` refines the RFC spec `r cfg`: for every
 configuration the constructor returns normally, the layer it builds meets
@@ -783,9 +848,11 @@ invalid configurations. -/
 def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K)
     (api : Api S Q A) (r : Cfg → Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
-    (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop) (Valid : Cfg → Prop) : Prop :=
+    (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop) (Valid : Cfg → Prop)
+    (sized : Rq → Nat → Prop := fun _ _ => True)
+    (sizedDown : Rd → Nat → Prop := fun _ _ => True) : Prop :=
   ∃ Rel : Cfg → S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop,
-    (∀ cfg, MeetsRfc m api (r cfg) rd bound back backUp (Rel cfg)) ∧
+    (∀ cfg, MeetsRfc m api (r cfg) rd bound back backUp (Rel cfg) sized sizedDown) ∧
     ∀ cfg, ∃ result, new cfg = ok result ∧ match result with
       | some s => Rel cfg s [] []
       | none => ¬ Valid cfg
@@ -848,54 +915,59 @@ record handed up, as `arrive_through` does; a call of the API; `want`;
 `prepare`, alone or followed by `emit` on a buffer of the length it
 answered; `wrap` on a buffer that holds the header `header` answered. -/
 inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
-    (backUp : Ur → Ab → Prop) (s₀ : S) : S → Prop
-  | start : Reach m api backUp s₀ s₀
+    (backUp : Ur → Ab → Prop) (s₀ : S) (sized : Rq → Nat → Prop := fun _ _ => True) : S → Prop
+  | start : Reach m api backUp s₀ sized s₀
   | arrive {s s' : S} {now : U64} {b : Bl} {a : layer.Arrival Ab Rf} :
-      Reach m api backUp s₀ s → m.arrive s now b = ok (a, s') → Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → m.arrive s now b = ok (a, s') → Reach m api backUp s₀ sized s'
   | refused {s s' s'' : S} {now : U64} {b : Bl} {x : Ab} {why : Ur} :
-      Reach m api backUp s₀ s → m.arrive s now b = ok (.Up x, s') → backUp why x →
-      m.refused s' now why = ok s'' → Reach m api backUp s₀ s''
+      Reach m api backUp s₀ sized s → m.arrive s now b = ok (.Up x, s') → backUp why x →
+      m.refused s' now why = ok s'' → Reach m api backUp s₀ sized s''
   | release {s s' s'' : S} {now : U64} {b : Bl} :
-      Reach m api backUp s₀ s → m.arrive s now b = ok (.Held, s') →
-      m.HoldsInst.release s' now none = ok s'' → Reach m api backUp s₀ s''
+      Reach m api backUp s₀ sized s → m.arrive s now b = ok (.Held, s') →
+      m.HoldsInst.release s' now none = ok s'' → Reach m api backUp s₀ sized s''
   | heldRefused {s s' s'' : S} {now : U64} {b : Bl} {x : Ab} {why : Ur} {k : K} :
-      Reach m api backUp s₀ s → m.arrive s now b = ok (.Held, s') → m.held s' = ok (some x) →
+      Reach m api backUp s₀ sized s → m.arrive s now b = ok (.Held, s') → m.held s' = ok (some x) →
       backUp why x → m.held_refused s' why = ok k →
-      m.HoldsInst.release s' now (some k) = ok s'' → Reach m api backUp s₀ s''
+      m.HoldsInst.release s' now (some k) = ok s'' → Reach m api backUp s₀ sized s''
   | call {s s' : S} {now : U64} {q : Q} {x : A} :
-      Reach m api backUp s₀ s → api.admits s q → api.call s now q = ok (x, s') →
-      Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → api.admits s q → api.call s now q = ok (x, s') →
+      Reach m api backUp s₀ sized s'
   | pull {s s' : S} {now : U64} {p : layer.Pulled Ab} :
-      Reach m api backUp s₀ s → m.pull s now = ok (p, s') → Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → m.pull s now = ok (p, s') → Reach m api backUp s₀ sized s'
   | pulledRefused {s s' s'' : S} {now : U64} {x : Ab} {why : Ur} :
-      Reach m api backUp s₀ s → m.pull s now = ok (.Up x, s') → backUp why x →
-      m.refused s' now why = ok s'' → Reach m api backUp s₀ s''
+      Reach m api backUp s₀ sized s → m.pull s now = ok (.Up x, s') → backUp why x →
+      m.refused s' now why = ok s'' → Reach m api backUp s₀ sized s''
   | want {s s' : S} {now : U64} {rq : Rq} :
-      Reach m api backUp s₀ s → m.LayerInst.want s now rq = ok s' → Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → m.LayerInst.want s now rq = ok s' → Reach m api backUp s₀ sized s'
   | prepare {s s' : S} {now : U64} {o : Option (layer.Header Rd)} :
-      Reach m api backUp s₀ s → m.LayerInst.prepare s now = ok (o, s') →
-      Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → m.LayerInst.prepare s now = ok (o, s') →
+      Reach m api backUp s₀ sized s'
   | emit {s s' s'' : S} {now : U64} {hd : layer.Header Rd} {out out' : Slice U8} :
-      Reach m api backUp s₀ s → m.LayerInst.prepare s now = ok (some hd, s') →
+      Reach m api backUp s₀ sized s → m.LayerInst.prepare s now = ok (some hd, s') →
       out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
-      Reach m api backUp s₀ s''
+      Reach m api backUp s₀ sized s''
   | unsent {s s' s'' : S} {now : U64} {hd : layer.Header Rd} {f : N} :
-      Reach m api backUp s₀ s → m.LayerInst.prepare s now = ok (some hd, s') →
-      m.LayerInst.unsent s' now f = ok s'' → Reach m api backUp s₀ s''
+      Reach m api backUp s₀ sized s → m.LayerInst.prepare s now = ok (some hd, s') →
+      m.LayerInst.unsent s' now f = ok s'' → Reach m api backUp s₀ sized s''
+  | deferred {s s' s'' : S} {now : U64} {hd : layer.Header Rd} :
+      Reach m api backUp s₀ sized s → m.LayerInst.prepare s now = ok (some hd, s') →
+      m.LayerInst.deferred s' now = ok s'' → Reach m api backUp s₀ sized s''
   | wrap {s s' : S} {now : U64} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
-      Reach m api backUp s₀ s → m.LayerInst.header s rq = ok (.Now hd) →
-      hd.len.val ≤ out.length → m.LayerInst.wrap s now rq out = ok (s', out') →
-      Reach m api backUp s₀ s'
+      Reach m api backUp s₀ sized s → m.LayerInst.header s rq = ok (.Now hd) →
+      hd.len.val ≤ out.length → sized rq (out.length - hd.len.val) →
+      m.LayerInst.wrap s now rq out = ok (s', out') →
+      Reach m api backUp s₀ sized s'
 
 variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
   {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
 
 /-- Every state the calls bring a layer to, from a state that meets the
 RFC spec, meets it, with the log and what crossed grown. -/
-theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s : S}
-    (run : Reach m api backUp s₀ s) {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown) {s₀ s : S}
+    (run : Reach m api backUp s₀ sized s) {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (rel : Rel s₀ l h) : ∃ l' h', Rel s l' h' ∧ l <+: l' ∧ h <+: h' := by
   induction run with
   | start => exact ⟨l, h, rel, List.prefix_refl _, List.prefix_refl _⟩
@@ -905,7 +977,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    rcases k with ⟨es, r', -⟩ | ⟨-, -, es, r', -⟩
+    rcases k with ⟨es, r', -⟩ | ⟨-, -, -, es, r', -⟩
     · exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
     · exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
   | refused _ ea hb er ih =>
@@ -1007,7 +1079,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    obtain ⟨-, -, k, -⟩ := k _ rfl
+    obtain ⟨-, -, -, k, -⟩ := k _ rfl
     obtain ⟨s'', out', es', ee', -, r'', -⟩ := k _ hl
     rw [ee] at ee'
     simp only [ok.injEq, Prod.mk.injEq] at ee'
@@ -1020,21 +1092,34 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    obtain ⟨-, -, -, k⟩ := k _ rfl
+    obtain ⟨-, -, -, -, k, -⟩ := k _ rfl
     obtain ⟨s'', es', eu', r'', -⟩ := k _
     rw [eu] at eu'
     simp only [ok.injEq] at eu'
     subst eu'
     refine ⟨_, _, r'', pl.trans ?_, ph.trans (List.prefix_append _ _)⟩
     rw [List.append_assoc]; exact List.prefix_append _ _
-  | wrap _ eh hl ew ih =>
+  | deferred _ ep ed ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨o, s', es, e', -, -, k, -⟩ := hm.prepare _ r₁
+    rw [ep] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    obtain ⟨-, -, -, -, -, k⟩ := k _ rfl
+    obtain ⟨s'', es', ed', r'', -⟩ := k
+    rw [ed] at ed'
+    simp only [ok.injEq] at ed'
+    subst ed'
+    refine ⟨_, _, r'', pl.trans ?_, ph⟩
+    rw [List.append_assoc]; exact List.prefix_append _ _
+  | wrap _ eh hl hsz ew ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
     obtain ⟨o, eh', k, -⟩ := hm.header _ r₁
     rw [eh] at eh'
     simp only [ok.injEq] at eh'
     subst eh'
     obtain ⟨-, -, k, -⟩ := k _ rfl
-    obtain ⟨s', out', es, ew', -, -, r', -⟩ := k _ _ hl
+    obtain ⟨s', out', es, ew', -, -, -, r', -⟩ := k _ _ hl hsz
     rw [ew] at ew'
     simp only [ok.injEq, Prod.mk.injEq] at ew'
     obtain ⟨rfl, rfl⟩ := ew'
@@ -1045,8 +1130,9 @@ for a valid configuration, has an RFC log the RFC allows, whose events took
 exactly what crossed, read, and made exactly what was handed over: a
 statement in the RFC spec's own items. -/
 theorem RefinesRfc.reach {Cfg : Type} {new : Cfg → Result (Option S)} {r : Cfg → Rfc E B U W D}
-    {Valid : Cfg → Prop} (hr : RefinesRfc new m api r rd bound back backUp Valid) {cfg : Cfg}
-    (valid : Valid cfg) : ∃ s₀, new cfg = ok (some s₀) ∧ ∀ s, Reach m api backUp s₀ s →
+    {Valid : Cfg → Prop} (hr : RefinesRfc new m api r rd bound back backUp Valid sized sizedDown)
+    {cfg : Cfg} (valid : Valid cfg) : ∃ s₀, new cfg = ok (some s₀) ∧
+      ∀ s, Reach m api backUp s₀ sized s →
       ∃ (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)), Kept (r cfg) rd l h := by
   obtain ⟨Rel, meets, starts⟩ := hr
   obtain ⟨result, e, start⟩ := starts cfg
@@ -1112,6 +1198,7 @@ def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf
     prepare := fun s _ => ok (none, s)
     emit := fun s _ out => ok (s, out)
     unsent := fun s _ _ => ok s
+    deferred := fun s _ => ok s
     wrap := fun s _ _ out => ok (s, out)
     wake := fun _ => ok wake }
   HoldsInst := { release := fun s _ _ => ok s }
@@ -1130,16 +1217,17 @@ its `header` answers `Later`, and it has no work. -/
 theorem nothing_fails [Nonempty Rq] (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
     (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
-    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (s : S) (l : List E)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
     (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64)
     (never : wake.val = U64.max) :
-    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel := by
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
   intro hm
   obtain ⟨rq⟩ := ‹Nonempty Rq›
   obtain ⟨o, e, -, busy, -⟩ := hm.header rq rel
   simp only [nothing, ok.injEq] at e
   subst e
-  rcases busy rfl 0#u64 s rfl with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
+  rcases (busy rfl 0#u64 s rfl (Or.inr rfl)).1 with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
   · simp only [nothing, ok.injEq] at ew
     subst ew
     exact hw never
@@ -1156,8 +1244,10 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)} {bound : Nat}
     {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
     {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel) {s : S}
-    {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) (now : U64) (b : Bl) :
+    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown)
+    {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h)
+    (now : U64) (b : Bl) :
     ∃ es es', r.Allowed (l ++ es ++ es') ∧
       es.flatMap r.below = [rd.below (downs h) (.record b)] ∧ es.flatMap r.above = [] ∧
       es.flatMap r.up = [] ∧ es.flatMap r.down = [] ∧
@@ -1173,7 +1263,8 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
   obtain ⟨rfl, rfl⟩ := e'
-  obtain ⟨onP, -⟩ := none' rfl
+  obtain ⟨-, hnone⟩ := none' rfl
+  obtain ⟨onP, -⟩ := hnone ⟨s, rfl⟩
   have k := hm.kept rel
   have k' := hm.kept r'
   have k'' := hm.kept r''
@@ -1195,6 +1286,165 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     rw [← same] at rec' ⊢
     exact onP rec'
 
+/-- A layer that returns `pull = .Taken` without advancing state meets no RFC
+spec on any relation that relates some state: `progress` rules out infinite
+`.Taken` loops. -/
+def takenLoop (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit :=
+  { nothing S Bl Ab Rf Ur Rq Rd N wake with pull := fun s _ => ok (.Taken, s) }
+
+theorem taken_loop_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64) :
+    ¬ MeetsRfc (takenLoop S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, -, hdec, -⟩ := hm.progress
+  exact Nat.lt_irrefl (rank s) (hdec 0#u64 s rel rfl)
+
+/-- The layer that does nothing with `wake = 0` meets no RFC spec from any
+related state whose clock at `0` is below `U64.max / 2`. -/
+theorem wake_zero_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h)
+    (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N 0#u64) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, -, -, -, -, hprog, -⟩ := hm.progress
+  have hlt := (hprog 0#u64 s s 0#u64 rel rfl rfl rfl (by simp [U64.max, U64.numBits]) hclk).1
+  exact Nat.not_lt_zero _ hlt
+
+/-- The layer that does nothing with ANY finite constant `wake ≠ U64.max`
+meets no RFC spec from any related state whose clock at `0` is below
+`U64.max / 2`. -/
+theorem wake_const_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64)
+    (hfin : wake.val ≠ U64.max) (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, -, -, -, -, hprog, -⟩ := hm.progress
+  obtain ⟨-, o'', s3, ep, hcase⟩ := hprog 0#u64 s s wake rel rfl rfl rfl hfin hclk
+  simp only [nothing, ok.injEq, Prod.mk.injEq] at ep
+  obtain ⟨rfl, rfl⟩ := ep
+  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', s4, ew, hmax, -⟩ | hlt
+  · simp at hs
+  · simp [nothing] at hp
+  · simp only [nothing, ok.injEq] at ew; subst ew; exact hfin hmax
+  · exact Nat.lt_irrefl _ hlt
+
+/-- A 2-state flip-flop that alternates `prepare = none` and `pull = .Taken`. -/
+def flipFlop (Bl Ab Rf Ur Rq Rd N : Type) (d : U64) : layer.Takes Bool Bl Ab Rf Ur Rq Rd N Unit where
+  LayerInst :=
+    { header := fun _ _ => ok .Later
+      want := fun _ _ _ => ok true
+      prepare := fun armed now =>
+        if armed && decide (d.val ≤ now.val) then ok (none, false) else ok (none, true)
+      emit := fun s _ out => ok (s, out)
+      unsent := fun s _ _ => ok s
+      deferred := fun s _ => ok s
+      wrap := fun s _ _ out => ok (s, out)
+      wake := fun armed => ok (if armed then d else core.num.U64.MAX) }
+  HoldsInst := { release := fun s _ _ => ok s }
+  arrive := fun s _ _ => ok (.Done, s)
+  refused := fun s _ _ => ok s
+  held := fun _ => ok none
+  held_refused := fun _ _ => ok ()
+  pull := fun armed _ => if armed then ok (.Nothing, true) else ok (.Taken, true)
+
+/-- The 2-state `prepare <-> pull = .Taken` flip-flop meets no RFC spec from
+an armed state with a future finite wake. -/
+theorem flipFlop_fails (api : Api Bool Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : Bool → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel true l h) (d : U64)
+    (hpos : 0 < d.val) (hfin : d.val ≠ U64.max) (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (flipFlop Bl Ab Rf Ur Rq Rd N d) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, -, htaken, -, -, hprog, -⟩ := hm.progress
+  have hprep0 : (flipFlop Bl Ab Rf Ur Rq Rd N d).LayerInst.prepare true 0#u64 = ok (none, true) := by
+    simp [flipFlop]; omega
+  obtain ⟨-, o'', s3, ep, hcase⟩ := hprog 0#u64 true true d rel hprep0 rfl rfl hfin hclk
+  have hep_val : (flipFlop Bl Ab Rf Ur Rq Rd N d).LayerInst.prepare true d = ok (none, false) := by
+    simp [flipFlop]
+  rw [hep_val] at ep
+  simp only [ok.injEq, Prod.mk.injEq] at ep
+  obtain ⟨rfl, rfl⟩ := ep
+  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', s4, -, -, hp⟩ | hlt
+  · simp at hs
+  · simp [flipFlop] at hp
+  · simp [flipFlop] at hp
+  · obtain ⟨o1, s1, es1, ep1, rel1, -⟩ := hm.prepare d rel
+    rw [hep_val] at ep1
+    simp only [ok.injEq, Prod.mk.injEq] at ep1
+    obtain ⟨-, rfl⟩ := ep1
+    have hlt2 := htaken d true rel1 rfl
+    omega
+
+/-- A layer that answers `prepare = some` and leaves state unchanged on `emit`
+forever at a fixed instant meets no RFC spec: `progress`'s burst rank rules
+out non-terminating per-instant emit loops. -/
+def emitLoop (S Bl Ab Rf Ur Rq Rd N : Type) (req : Rd) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit where
+  LayerInst :=
+    { (nothing S Bl Ab Rf Ur Rq Rd N core.num.U64.MAX).LayerInst with
+      prepare := fun s _ => ok (some { len := 0#usize, requested := req, least := 0#usize }, s) }
+  HoldsInst := { release := fun s _ _ => ok s }
+  arrive := fun s _ _ => ok (.Done, s)
+  refused := fun s _ _ => ok s
+  held := fun _ => ok none
+  held_refused := fun _ _ => ok ()
+  pull := fun s _ => ok (.Nothing, s)
+
+theorem emit_loop_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (req : Rd) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) :
+    ¬ MeetsRfc (emitLoop S Bl Ab Rf Ur Rq Rd N req) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨-, burst, -, -, -, -, hemit, -⟩ := hm.progress
+  let empty : Slice U8 := Slice.from [] (by simp)
+  have hlt := hemit 0#u64 { len := 0#usize, requested := req, least := 0#usize } s empty s empty
+    rel rfl (by simp [empty, Slice.length]) rfl
+  exact Nat.lt_irrefl _ hlt
+
+/-- A quiet layer (`prepare = none`, `pull = .Nothing`, `wake > clock`) meets
+no RFC spec from a state where `r.Due` holds (and no silent event clears it):
+`MeetsRfc.prepare` requires `¬ r.Due` at rest. -/
+theorem due_silent_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (now wake : U64)
+    (hgt : r.clock l now < wake.val)
+    (hdue : ∀ es, es.flatMap r.below = [] → es.flatMap r.above = [] →
+      es.flatMap r.up = [] → es.flatMap r.down = [] → r.Due (l ++ es) (r.clock l now)) :
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨o, s', es, ep, rel', -, -, hnone⟩ := hm.prepare now rel
+  simp only [nothing, ok.injEq, Prod.mk.injEq] at ep
+  obtain ⟨rfl, rfl⟩ := ep
+  obtain ⟨-, hq⟩ := hnone rfl
+  obtain ⟨-, hndue, -⟩ := hq ⟨s, rfl⟩
+  have hnot := hndue wake rfl hgt
+  have k := hm.kept rel
+  have k' := hm.kept rel'
+  obtain ⟨tb, ta, tu, td⟩ := Kept.step (es := es) (xs := []) k (by rw [List.append_nil]; exact k')
+  exact hnot (hdue es (by simpa [tookBelow] using tb) (by simpa [tookAbove] using ta)
+    (by simpa [ups] using List.forall₂_nil_left_iff.mp tu)
+    (by simpa [downs] using List.forall₂_nil_left_iff.mp td))
+
 end Nothing
 
 #print axioms Kept.gave
@@ -1204,6 +1454,12 @@ end Nothing
 #print axioms RefinesRfc.reach
 #print axioms nothing_fails
 #print axioms nothing_only_drops
+#print axioms taken_loop_fails
+#print axioms wake_zero_fails
+#print axioms wake_const_fails
+#print axioms flipFlop_fails
+#print axioms emit_loop_fails
+#print axioms due_silent_fails
 
 end Calls
 end Machines

@@ -4594,7 +4594,8 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       es.flatMap Udp.Host.Ev.below = [] ∧ es.flatMap Udp.Host.Ev.above = [] ∧
       List.Forall₂ upRel (match p with | .Up x => [.record x] | _ => []) (es.flatMap Udp.Host.Ev.up) ∧
       es.flatMap Udp.Host.Ev.down = [] ∧
-      Sim refM refP rowsI c s' q' (ups ++ (match p with | .Up x => [.record x] | _ => [])) n := by
+      Sim refM refP rowsI c s' q' (ups ++ (match p with | .Up x => [.record x] | _ => [])) n ∧
+      p ≠ .Taken := by
   cases hse : s.send_error with
   | some f =>
     have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
@@ -4605,7 +4606,7 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       [.deliverError (ipSendRefusalOf f)], q', ?_,
       fun e he => by simp at he; subst he; trivial,
       Or.inr ⟨_, rfl, ⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl⟩,
-      rfl, rfl, .cons rfl .nil, rfl, ?_⟩
+      rfl, rfl, .cons rfl .nil, rfl, ?_, fun h => by cases h⟩
     · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse]
@@ -4632,7 +4633,7 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         rw [ha0]; split <;> rfl, bind_ok, hr]
     rcases r with _ | at'
     · refine ⟨.Nothing, s, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
-        (by simpa using hs)⟩
+        (by simpa using hs), fun h => by cases h⟩
       simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, hns]
@@ -4692,13 +4693,13 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             [.failSend (sendFactsOf c q.host.ports req) req rep .doesNotFit], q_next, ?_,
             (fun e he => by simp at he; subst he; show sendFactsOf c q.host.ports req = facts.sendFacts _ _; rw [hsendFacts]),
             Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl⟩,
-            rfl, rfl, .cons rfl .nil, rfl, hsim_next⟩
+            rfl, rfl, .cons rfl .nil, rfl, hsim_next, fun h => by cases h⟩
           simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, hns, hfirst, hb, href]
         · -- Sendable: nothing to pull (prepare will take it).
           refine ⟨.Nothing, s, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl,
-            .nil, rfl, (by simpa using hs)⟩
+            .nil, rfl, (by simpa using hs), fun h => by cases h⟩
           simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, hns, hfirst, hb]
@@ -5084,7 +5085,8 @@ theorem emit_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q2 ∧
       ev.below = [] ∧ ev.above = [] ∧ ev.up = [] ∧
       List.Forall₂ downRel [.unit hd.requested out'.val] ev.down ∧
-      Sim refM refP rowsI c s2 q2 ups n := by
+      Sim refM refP rowsI c s2 q2 ups n ∧
+      q2.sending.length < q.sending.length := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, hch, hatn, hsock, hv, hsok, hfam, hadd, hres,
     hrq, -⟩ := hready
   obtain ⟨hs4, hs6, hz4, hz6⟩ := hs.config
@@ -5160,7 +5162,7 @@ theorem emit_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     { q with host := ⟨q.host.ports, q.host.held, q.host.pmtus, q.host.sent + 1⟩, sending := pre ++ post },
     hemit, hout2_len, by show sendFactsOf c q.host.ports req = facts.sendFacts _ _; rw [hsendFacts],
     ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl⟩,
-    rfl, rfl, rfl, .cons (hdown out2.val rfl) .nil, hsim2⟩
+    rfl, rfl, rfl, .cons (hdown out2.val rfl) .nil, hsim2, by rw [hsplit]; simp; omega⟩
 
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
@@ -5181,7 +5183,8 @@ theorem unsent_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       es.flatMap Udp.Host.Ev.above = [] ∧
       es.flatMap Udp.Host.Ev.up = [] ∧
       List.Forall₂ downRel [.request hd.requested] (es.flatMap Udp.Host.Ev.down) ∧
-      Sim refM refP rowsI c s2 q2 ups n := by
+      Sim refM refP rowsI c s2 q2 ups n ∧
+      q2.sending.length < q.sending.length := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, hch, hatn, hsock, hv, hsok, hfam, hadd, hres,
     hrq, -⟩ := hready
   obtain ⟨hs4, hs6, hz4, hz6⟩ := hs.config
@@ -5224,9 +5227,10 @@ theorem unsent_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl⟩
       (RunSteps.cons (q1 := q2) trivial
         ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0]⟩ .nil),
-    rfl, rfl, rfl, .cons hdown .nil, hsim2⟩
+    rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp; omega⟩
 
-/-- `Layer.wake` always returns in any `Sim` state. -/
+/-- `Layer.wake` always returns in any `Sim` state, and returns `U64.MAX`
+whenever no sends are queued (`q.sending = []`). -/
 theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
@@ -5234,11 +5238,12 @@ theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     {n : Usize} (hs : Sim refM refP rowsI c s q ups n) :
     ∃ w : U64,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok w := by
+        ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok w ∧
+      (q.sending = [] → w = core.num.U64.MAX) := by
   have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
   set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-  obtain ⟨r, hr, -⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
+  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
     hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
       simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
       rw [Nat.mod_eq_of_lt]
@@ -5252,9 +5257,30 @@ theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       rw [ha0]; split <;> rfl, bind_ok, hr]
   cases r with
   | none => exact ⟨core.num.U64.MAX, by
-      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns]⟩
-  | some _ => exact ⟨0#u64, by
-      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns]⟩
+      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns],
+      fun _ => rfl⟩
+  | some at' =>
+    refine ⟨0#u64, by
+      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns],
+      fun hnil => ?_⟩
+    exfalso
+    obtain ⟨hatn, sock, hsock, hne⟩ := hm
+    obtain ⟨g, hg, _, hperm⟩ := hs.rows
+    obtain ⟨es0, met, pay, hv, hfa⟩ := (hg at' sock hatn hsock).tx
+    have hge : g at' = [] := by
+      have hfl : ((List.range n.val).flatMap fun j =>
+          if h : j < 2 ^ UScalarTy.Usize.numBits then g (UScalar.ofNatCore j h) else []) = [] :=
+        List.Perm.nil_eq (hperm.trans (by rw [hnil]))
+      have hmem := List.flatMap_eq_nil_iff.mp hfl at'.val (List.mem_range.mpr hatn)
+      have hb := at'.hBounds
+      simp only [hb, ↓reduceDIte] at hmem
+      have heq : UScalar.ofNatCore at'.val hb = at' := UScalar.eq_of_val_eq (UScalar.ofNatCore_val_eq hb)
+      rw [heq] at hmem; exact hmem
+    have hes_nil : es0 = [] := by
+      cases es0 with
+      | nil => rfl
+      | cons _ _ => rw [hge] at hfa; cases hfa
+    exact hne (UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl))
 
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
 from any time `t`: every queued send can be drained by `.send` (when it fits

@@ -117,6 +117,7 @@ structure conn.Conn (B : Type _) where
   recv_cold : conn.RecvCold
   cc : conn.Cc
   offer_timestamps : Bool
+  deferred : Bool
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
     Source: 'layers/tcp/src/alive.rs'
