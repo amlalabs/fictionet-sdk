@@ -1092,14 +1092,17 @@ impl<
 
     /// The rule for a decoder event (`CodecInput`). `base` is where in the
     /// segment the step that reported it began.
-    fn decoded(&mut self, event: proto::Event, base: usize) {
+    pub(crate) fn decoded(&mut self, event: proto::Event, base: usize) {
         match event {
+            // Content is carried only for the body being read: content of
+            // a message no exchange took is dropped, never carried into the
+            // next message (RFC 9112 6.3 item 6 counts a body's own octets).
             proto::Event::Content(span) => {
-                self.carry = Some(Span {
-                    start: base + span.start,
-                    end: base + span.end,
-                });
                 if let Read::Body(rd) = self.read {
+                    self.carry = Some(Span {
+                        start: base + span.start,
+                        end: base + span.end,
+                    });
                     let _ = self.receive_data(rd);
                 }
             }

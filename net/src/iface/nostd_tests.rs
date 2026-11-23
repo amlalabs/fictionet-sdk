@@ -671,3 +671,199 @@ mod async_waker_tests {
         }
     }
 }
+
+#[test]
+fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
+    let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
+    let mut iface = Interface::new(
+        Config::new(HardwareAddress::Ip),
+        &mut device,
+        Instant::from_millis(1000),
+    );
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .unwrap();
+    });
+
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+
+    let mut s_rx = [0u8; 256];
+    let mut s_tx = [0u8; 256];
+    let mut c_rx = [0u8; 256];
+    let mut c_tx = [0u8; 256];
+    let mut server = tcp::Socket::new(
+        tcp::SocketBuffer::new(&mut s_rx[..]),
+        tcp::SocketBuffer::new(&mut s_tx[..]),
+    );
+    server.set_ack_delay(None);
+    server.listen(8080).unwrap();
+
+    let mut client = tcp::Socket::new(
+        tcp::SocketBuffer::new(&mut c_rx[..]),
+        tcp::SocketBuffer::new(&mut c_tx[..]),
+    );
+    client.set_ack_delay(None);
+    client
+        .connect(iface.context(), (IpAddress::v4(10, 0, 0, 1), 8080), 42000)
+        .unwrap();
+
+    let sh = sockets.add(server);
+    let ch = sockets.add(client);
+
+    // Complete handshake at t = 1000..1005 ms.
+    let mut now = Instant::from_millis(1000);
+    for _ in 0..6 {
+        let _ = iface.poll(now, &mut device, &mut sockets);
+        now += Duration::from_millis(1);
+    }
+    assert_eq!(
+        sockets.get::<tcp::Socket<'_>>(ch).state(),
+        tcp::State::Established
+    );
+    assert_eq!(
+        sockets.get::<tcp::Socket<'_>>(sh).state(),
+        tcp::State::Established
+    );
+
+    // Queue data on client and emit SYN/data segment onto loopback, then drop
+    // the packet from the loopback by draining into a fresh empty device so
+    // the client arms an RTO timer after t = 1010 ms.
+    let t_send = Instant::from_millis(1010);
+    assert_eq!(
+        sockets
+            .get_mut::<tcp::Socket<'_>>(ch)
+            .send_slice(b"retransmit-me")
+            .unwrap(),
+        13
+    );
+    let _ = iface.poll_egress(t_send, &mut device, &mut sockets);
+    // Discard the first transmission so only RTO retransmission can deliver it.
+    let mut drop_dev = FixedLoopback::<16, 1500>::new(Medium::Ip);
+    let rto_at = iface
+        .poll_at(t_send, &sockets)
+        .expect("RTO timer must be armed");
+    assert!(rto_at > t_send);
+
+    // (a) Poll with timestamps earlier than last_now (1010 ms): no panic,
+    // nothing fires early, poll_at/poll_delay stay anchored at clamped last_now.
+    for earlier in [
+        Instant::from_millis(1009),
+        Instant::from_millis(500),
+        Instant::ZERO,
+        Instant::from_millis(-500),
+    ] {
+        iface.poll_maintenance(earlier);
+        let _ = iface.poll_egress(earlier, &mut drop_dev, &mut sockets);
+        assert_eq!(
+            iface.poll_ingress_single(earlier, &mut drop_dev, &mut sockets),
+            PollIngressSingleResult::None
+        );
+        let _ = iface.poll(earlier, &mut drop_dev, &mut sockets);
+        // Nothing was transmitted early onto drop_dev!
+        assert_eq!(
+            iface.poll_at(earlier, &sockets),
+            Some(rto_at),
+            "poll_at must stay anchored at RTO deadline when clock goes back"
+        );
+        let expected_delay =
+            Duration::from_micros((rto_at.total_micros() - t_send.total_micros()) as u64);
+        assert_eq!(
+            iface.poll_delay(earlier, &sockets),
+            Some(expected_delay),
+            "poll_delay must compute from clamped last_now"
+        );
+    }
+
+    // (b) Polling with the exact same `now` twice does not panic or fire early.
+    let _ = iface.poll(t_send, &mut drop_dev, &mut sockets);
+    let _ = iface.poll(t_send, &mut drop_dev, &mut sockets);
+    assert!(!sockets.get::<tcp::Socket<'_>>(sh).can_recv());
+
+    // Once time advances past `rto_at` (> last_now), the owed retransmit goes
+    // out and the server receives the payload.
+    let mut after_rto = rto_at + Duration::from_millis(1);
+    for _ in 0..4 {
+        let _ = iface.poll(after_rto, &mut drop_dev, &mut sockets);
+        after_rto += Duration::from_millis(1);
+    }
+    let mut buf = [0u8; 32];
+    let n = sockets
+        .get_mut::<tcp::Socket<'_>>(sh)
+        .recv_slice(&mut buf)
+        .unwrap();
+    assert_eq!(&buf[..n], b"retransmit-me");
+}
+
+#[test]
+fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
+    let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
+    let mut iface = Interface::new(
+        Config::new(HardwareAddress::Ip),
+        &mut device,
+        Instant::from_millis(1_000_000),
+    );
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .unwrap();
+    });
+
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+
+    let mut rm1 = [udp::PacketMetadata::EMPTY; 2];
+    let mut rp1 = [0u8; 64];
+    let mut tm1 = [udp::PacketMetadata::EMPTY; 2];
+    let mut tp1 = [0u8; 64];
+    let mut u1 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rm1[..], &mut rp1[..]),
+        udp::PacketBuffer::new(&mut tm1[..], &mut tp1[..]),
+    );
+    u1.bind(7000).unwrap();
+
+    let mut rm2 = [udp::PacketMetadata::EMPTY; 2];
+    let mut rp2 = [0u8; 64];
+    let mut tm2 = [udp::PacketMetadata::EMPTY; 2];
+    let mut tp2 = [0u8; 64];
+    let mut u2 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rm2[..], &mut rp2[..]),
+        udp::PacketBuffer::new(&mut tm2[..], &mut tp2[..]),
+    );
+    u2.bind(7001).unwrap();
+
+    let h1 = sockets.add(u1);
+    let h2 = sockets.add(u2);
+
+    // Advance clock to t = 5_000_000 ms, then jump sharply backwards including
+    // negative i64::MIN, then forward again.
+    let t_hi = Instant::from_millis(5_000_000);
+    let _ = iface.poll(t_hi, &mut device, &mut sockets);
+
+    sockets
+        .get_mut::<udp::Socket<'_>>(h1)
+        .send_slice(b"jump", (IpAddress::v4(10, 0, 0, 1), 7001))
+        .unwrap();
+
+    // Extreme backwards poll_at / poll_delay must not panic or underflow.
+    let extreme_back = Instant::from_micros_const(i64::MIN);
+    assert_eq!(iface.poll_at(extreme_back, &sockets), Some(t_hi));
+    assert_eq!(
+        iface.poll_delay(extreme_back, &sockets),
+        Some(Duration::ZERO)
+    );
+
+    // Polling at a large backwards jump still emits queued work safely using
+    // the clamped clock without panicking.
+    let _ = iface.poll(Instant::from_millis(1), &mut device, &mut sockets);
+    let _ = iface.poll(extreme_back, &mut device, &mut sockets);
+    let _ = iface.poll(Instant::from_millis(5_000_010), &mut device, &mut sockets);
+
+    let mut buf = [0u8; 16];
+    let (n, _) = sockets
+        .get_mut::<udp::Socket<'_>>(h2)
+        .recv_slice(&mut buf)
+        .unwrap();
+    assert_eq!(&buf[..n], b"jump");
+}

@@ -43,6 +43,7 @@ fictionet-proto-dhcp = { path = "../protocols/dhcp", optional = true }
 fictionet-proto-dns = { path = "../protocols/dns" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-udp = { path = "../protocols/udp" }
+fictionet-stack = { path = "../stack" }
 
 [dev-dependencies]
 divan = "0.1"

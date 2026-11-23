@@ -71,3 +71,25 @@ impl<T> core::ops::DerefMut for ManagedSlice<'_, T> {
         self.as_mut()
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::ManagedSlice;
+
+    #[kani::proof]
+    fn kani_managed_slice_borrowed_lawful() {
+        let mut backing: [u8; 4] = kani::any();
+        let idx: usize = kani::any();
+        let other: usize = kani::any();
+        let val: u8 = kani::any();
+        kani::assume(idx < 4 && other < 4 && idx != other);
+        let before_other = backing[other];
+
+        let mut ms = ManagedSlice::from(&mut backing[..]);
+        assert!(ms.as_ref().len() == 4);
+        assert!(ms.as_mut().len() == 4);
+        ms.as_mut()[idx] = val;
+        assert!(ms.as_ref()[idx] == val);
+        assert!(ms.as_ref()[other] == before_other);
+    }
+}
