@@ -38,7 +38,7 @@ theorem peer_close_allowed :
     · simp
     · simp only [reduceCtorEq, false_implies, implies_true, true_and, ServerEvent.recvRequest.injEq]
       exact ⟨fun j _ _ _ ⟨hj, _⟩ => ⟨hj.symm, fun ⟨_, _, _, _, hm, _⟩ => by simp at hm⟩,
-        fun i h => by simp [ServerEvent.continueDue] at h⟩
+        by simp, fun i h => by simp [ServerEvent.continueDue] at h⟩
   · simp [ServerEvent.switchesAt]
 
 end Http1Spec.Properties

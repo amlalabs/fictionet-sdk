@@ -2,10 +2,9 @@ import Http1Properties.NeverStuck
 
 /-! # `ServerTraceOk`, one event at a time
 
-`ServerStepOk` is `ServerTraceOk` looking back only: the clause that names the
-next event ("the server closes after this response") is read at that next
-event (`ServerEvent.closeDue`). The two are the same rule
-(`serverTraceOk_iff_steps`), so a run that adds one event at a time meets
+`ServerStepOk` is the clause `ServerTraceOk` asks of each event after the events
+before it. Every clause of `ServerTraceOk` looks back only, so the two are the
+same rule (`serverTraceOk_iff_steps`), and a run that adds one event at a time meets
 `ServerTraceOk` exactly when each event meets `ServerStepOk` after the events
 so far (`serverTraceOk_snoc`).
 -/
@@ -14,12 +13,10 @@ namespace Http1Spec
 
 set_option autoImplicit false
 
-/-- The last event is a response the server closes after (the first duty of
-`ServerEvent.owes`). -/
+/-- A response that ends the connection was sent (the first duty of
+`ServerEvent.owes`, before the close). -/
 def ServerEvent.closeDue (ch : Choices) (es : List ServerEvent) : Prop :=
-  ∃ pre i s c, es = pre ++ [.sendResponse i s c] ∧
-    (c = true ∨ (isInformational s = false ∧
-      (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i)))
+  ∃ i s c, ServerEvent.sendResponse i s c ∈ es ∧ ServerEvent.closesAfter ch es i s c
 
 /-- What `ServerTraceOk` asks of event `e` after the events `pre`. -/
 def ServerStepOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
@@ -52,7 +49,7 @@ def ServerStepOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
         safeMethodKnown safe m = true)) ∧
   (∀ i, e = .finishProcessing i → ServerEvent.process i ∈ pre ∧
     ServerEvent.finishProcessing i ∉ pre) ∧
-  (ServerEvent.closeDue ch pre → e = .close) ∧
+  (ServerEvent.closeDue ch pre → e = .close ∨ e = .peerClosed) ∧
   (∀ i, ServerEvent.continueDue ch pre i →
     (∃ s c, e = .sendResponse i s c ∧ (s = 100 ∨ isInformational s = false)) ∨
     e = .process i ∨ e = .finishProcessing i ∨ e = .recvContent i ∨
@@ -61,23 +58,7 @@ def ServerStepOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
 theorem serverTraceOk_iff_steps (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
     (es : List ServerEvent) :
     ServerTraceOk ch persistent safe es ↔
-      ∀ pre e post, es = pre ++ e :: post → ServerStepOk ch persistent safe pre e := by
-  constructor
-  · intro h pre e post hs
-    obtain ⟨h1, h2, h3, h4, h5, h6, -, h8⟩ := h pre e post hs
-    refine ⟨h1, h2, h3, h4, h5, h6, ?_, h8⟩
-    rintro ⟨q, i, s, c, rfl, hd⟩
-    have hq := (h q (.sendResponse i s c) (e :: post) (by simp [hs])).2.2.2.2.2.2.1 i s c rfl hd
-    simpa using hq
-  · intro h pre e post hs
-    obtain ⟨h1, h2, h3, h4, h5, h6, -, h8⟩ := h pre e post hs
-    refine ⟨h1, h2, h3, h4, h5, h6, ?_, h8⟩
-    intro i s c he hd
-    cases post with
-    | nil => exact Or.inr rfl
-    | cons x rest =>
-      have := (h (pre ++ [e]) x rest (by simp [hs])).2.2.2.2.2.2.1 ⟨pre, i, s, c, by rw [he], hd⟩
-      exact Or.inl (by simp [this])
+      ∀ pre e post, es = pre ++ e :: post → ServerStepOk ch persistent safe pre e := Iff.rfl
 
 theorem serverTraceOk_nil (ch : Choices) (persistent : Bool) (safe : Bytes → Bool) :
     ServerTraceOk ch persistent safe [] := by

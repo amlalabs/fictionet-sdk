@@ -52,11 +52,10 @@ theorem server_close_step {ch : Choices} {persistent : Bool} {safe : Bytes → B
     (hc : ServerEvent.close ∉ es) : ServerStopOk ch persistent safe (es ++ [.close]) := by
   refine ⟨fun pre e post hs => ?_, fun ho => ho.1 (by simp)⟩
   rcases snoc_split hs with ⟨post0, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
-  · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h pre e post0 rfl
-    exact ⟨h1, h2, h3, h4, h5, h6, fun i s c he hcl => head_close_snoc (h7 i s c he hcl), h8⟩
+  · exact h pre e post0 rfl
   · exact ⟨fun h => absurd h hc, fun _ => rfl, fun _ _ _ he => (by cases he),
       fun _ _ _ _ he => (by cases he),
-      fun _ he => (by cases he), fun _ he => (by cases he), fun _ _ _ he => (by cases he),
+      fun _ he => (by cases he), fun _ he => (by cases he), fun _ => Or.inl rfl,
       fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))⟩
 
 /-- A client that has not closed may close, and then owes nothing. -/
@@ -110,35 +109,23 @@ theorem continueDue_unique {ch : Choices} {es : List ServerEvent} {i j : Nat}
   · exact h
   · exact absurd (hi.2.2.2.2 j h) hj.2.2.2.1
 
-/-- The response after which `ServerTraceOk` makes closing the next event. -/
-def ServerEvent.closeNext (ch : Choices) (pre : List ServerEvent) : ServerEvent → Prop
-  | .sendResponse i s c => c = true ∨ (isInformational s = false ∧
-      (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))
-  | _ => False
-
 /-- A server owed an immediate answer to a 100-continue request may send the
 100 (Continue), unless the rules make closing its next event: after a response
-that ends the connection, or after a protocol switch (RFC 9110 7.8, 9.3.6). -/
+that ends the connection (`ServerEvent.closesAfter`), or after a protocol switch
+(RFC 9110 7.8, 9.3.6). -/
 theorem server_continue_step {ch : Choices} {persistent : Bool} {safe : Bytes → Bool}
     {es : List ServerEvent} {i : Nat} (h : ServerTraceOk ch persistent safe es)
     (hd : ServerEvent.continueDue ch es i) (hc : ServerEvent.close ∉ es)
     (hsw : ¬ ∃ j s c, ServerEvent.sendResponse j s c ∈ es ∧ ServerEvent.switchesAt es j s)
-    (hlast : ¬ ∃ pre e, es = pre ++ [e] ∧ ServerEvent.closeNext ch pre e) :
+    (hlast : ¬ ∃ j s c, ServerEvent.sendResponse j s c ∈ es ∧ ServerEvent.closesAfter ch es j s c) :
     ServerTraceOk ch persistent safe (es ++ [.sendResponse i 100 false]) := by
   intro pre e post hs
   rcases snoc_split hs with ⟨post0, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
-  · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h pre e post0 rfl
-    refine ⟨h1, h2, h3, h4, h5, h6, fun i' s c he hcl => ?_, h8⟩
-    rcases h7 i' s c he hcl with h7 | rfl
-    · left
-      cases post0 with
-      | nil => cases h7
-      | cons a as => simpa using h7
-    · exact absurd ⟨pre, e, by simp, by subst he; exact hcl⟩ hlast
+  · exact h pre e post0 rfl
   · obtain ⟨⟨m, v, fs, k, hm, h11, _⟩, hnc, hn100, hna, hall⟩ := hd
     refine ⟨fun h => absurd h hc, fun hs' => absurd hs' hsw, fun i' s c he => ?_,
       fun _ _ _ _ he => (by cases he),
-      fun _ he => (by cases he), fun _ he => (by cases he), fun i' s c he hcl => ?_,
+      fun _ he => (by cases he), fun _ he => (by cases he), fun hcl => absurd hcl hlast,
       fun i' hd' => ?_⟩
     · cases he
       refine ⟨⟨m, v, fs, hm⟩, hna, fun j hj => hall j hj, fun _ m' v' fs' hm' => ?_,
@@ -149,8 +136,6 @@ theorem server_continue_step {ch : Choices} {persistent : Bool} {safe : Bytes �
         cases h11
       · rintro ⟨j, s, c, _, hj, hsj⟩
         exact hsw ⟨j, s, c, hj, hsj⟩
-    · cases he
-      rcases hcl with h | ⟨h, _⟩ <;> cases h
     · have := continueDue_unique hd' ⟨⟨m, v, fs, k, hm, h11, by assumption⟩, hnc, hn100, hna, hall⟩
       subst this
       exact Or.inl ⟨100, false, rfl, Or.inl rfl⟩
