@@ -340,11 +340,11 @@ theorem request_head_rows (bytes : Slice U8) (lines : http1.lines.Scanner)
   rw [hsec] at hsec1
   simp only [Result.ok.injEq, Prod.mk.injEq] at hsec1
   obtain ⟨rfl, rfl⟩ := hsec1
-  obtain ⟨hl, hla, -⟩ := hfsr fs ((recvFieldSection_strict_iff ch hS.toStrictLines true fls fs).mpr hfs)
+  obtain ⟨hl, hla, -, hna⟩ := hfsr fs ((recvFieldSection_strict_iff ch hS.toStrictLines true fls fs).mpr hfs)
   refine ⟨hra.length, hl, fun k hk => ?_⟩
   obtain ⟨row, hrow, hre, -⟩ := hra.read k (by omega)
   refine ⟨row, hrow, ?_, ?_⟩
-  · rw [hre]; exact (hla.names k hk).2.2
+  · rw [hre]; exact (hna.names k hk).2.2
   · rw [hre]; exact hla.value k hk
 
 /-! ## The host information of an absolute-form target -/
