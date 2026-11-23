@@ -52,3 +52,5 @@ package protoIp where
 @[default_target] lean_lib Ipv4SendWalk
 
 @[default_target] lean_lib Ipv4EncodeComplete
+
+@[default_target] lean_lib IpAddress
