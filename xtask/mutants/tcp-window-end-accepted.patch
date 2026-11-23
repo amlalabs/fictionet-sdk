@@ -1,0 +1,19 @@
+rule: RFC 9293 section 3.10.7.4, Table 6: RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND; the mutant accepts the octet at RCV.NXT+RCV.WND, outside the window
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerAcceptable.acceptable_rfc
+theorem: TcpLayerArrive.arrive_rfc
+
+diff --git a/layers/tcp/src/seq.rs b/layers/tcp/src/seq.rs
+index aaecffc4ea..c150c457f8 100644
+--- a/layers/tcp/src/seq.rs
++++ b/layers/tcp/src/seq.rs
+@@ -73,7 +73,7 @@ pub const fn lt32(s: u32, t: u32) -> bool {
+ #[inline]
+ #[must_use]
+ pub const fn in_window(next: u64, window: u64, position: u64) -> bool {
+-    (next <= position) & (position < next.wrapping_add(window))
++    (next <= position) & (position <= next.wrapping_add(window))
+ }
+ 
+ /// Whether the deadline `at` has come by `now`.

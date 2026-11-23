@@ -1,0 +1,21 @@
+rule: RFC 791 section 3.1: IHL is at least 5 (20 octets); the mutant accepts a header with IHL 4
+crate: proto-ip
+package: protocols/ip/verification
+package: layers/ip/verification
+theorem: Ipv4Decode.ipv4_header_decode
+theorem: Ipv4Decode.ipv4_datagram_decode
+theorem: IpLayerTop.ip_meets_rfc
+
+diff --git a/protocols/ip/src/ipv4.rs b/protocols/ip/src/ipv4.rs
+index 0148033571..cfba873de2 100644
+--- a/protocols/ip/src/ipv4.rs
++++ b/protocols/ip/src/ipv4.rs
+@@ -151,7 +151,7 @@ fn decode_other(p: &[u8], first: u8, direction: Direction) -> Result<Header, Err
+         return Err(Error::BadVersion);
+     }
+     let header_len = ((first & 15) as usize) * 4;
+-    if header_len < HEADER_MIN {
++    if header_len < 16 {
+         return Err(Error::BadIhl);
+     }
+     if p.len() < header_len {
