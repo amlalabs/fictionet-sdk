@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Cubic
+import TcpLayerCubic
 
 /-! # SACK (RFC 2018 / RFC 6675) and ECN (RFC 3168 / RFC 9438) against `rfc/tcp`
 
@@ -54,22 +55,23 @@ set_option quotPrecheck false
 
 namespace TcpLayerSackEcn
 
-/-- Abstract `TcpProtoSpec.Cubic.State` view of a `conn.Conn`'s congestion and
-CUBIC fields. Written as a local notation so no theorem signature mentions a
-package-local definition (required by `#rfc_acceptance`). -/
+/-- Abstract real-arithmetic `TcpProtoSpec.Cubic.State` view of a `conn.Conn`'s
+congestion and CUBIC fields. Written as a local notation so no theorem signature
+mentions a package-local definition (required by `#rfc_acceptance`). -/
 local notation "cubicState⟦" c "⟧" =>
-  ({ cwnd := (congestion.Congestion.cwnd (conn.Conn.congestion c)).val,
-     ssthresh := (congestion.Congestion.ssthresh (conn.Conn.congestion c)).val,
-     mss := (congestion.Congestion.mss (conn.Conn.congestion c)).val,
-     wMax := (congestion.Cubic.w_max (conn.Cc.cubic (conn.Conn.cc c))).val,
-     cwndPrior := (congestion.Cubic.cwnd_prior (conn.Cc.cubic (conn.Conn.cc c))).val,
-     cwndEpoch := (congestion.Cubic.cwnd_epoch (conn.Cc.cubic (conn.Conn.cc c))).val,
-     wEst := (congestion.Cubic.w_est (conn.Cc.cubic (conn.Conn.cc c))).val,
-     kMs := (congestion.Cubic.k_ms (conn.Cc.cubic (conn.Conn.cc c))).val,
-     tEpoch := (congestion.Cubic.t_epoch (conn.Cc.cubic (conn.Conn.cc c))).val,
+  ({ cwnd := ((congestion.Congestion.cwnd (conn.Conn.congestion c)).val : ℝ),
+     ssthresh := ((congestion.Congestion.ssthresh (conn.Conn.congestion c)).val : ℝ),
+     smss := ((congestion.Congestion.mss (conn.Conn.congestion c)).val : ℝ),
+     wMax := ((congestion.Cubic.w_max (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
+     cwndPrior := ((congestion.Cubic.cwnd_prior (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
+     cwndEpoch := ((congestion.Cubic.cwnd_epoch (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
+     wEst := ((congestion.Cubic.w_est (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
+     k := ((congestion.Cubic.k_ms (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ) / 1000,
+     tEpoch := ((congestion.Cubic.t_epoch (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ) / 1000,
      epochActive := congestion.Cubic.epoch_active (conn.Cc.cubic (conn.Conn.cc c)),
      fastConvergence := congestion.Cubic.fast_convergence (conn.Cc.cubic (conn.Conn.cc c)),
-     inTimeout := false } :
+     inTimeout := match congestion.Congestion.recovery (conn.Conn.congestion c) with
+       | congestion.Recovery.Timeout => true | _ => false } :
     TcpProtoSpec.Cubic.State)
 
 /-! ## Private Result, Scalar, Array, and Conn Helpers -/
@@ -1213,95 +1215,14 @@ theorem tx_tos_ecn_rfc
 
 /-! ## 7. `handle_ece_rfc` (RFC 3168 §6.1.2 / RFC 5681 / RFC 9438 §4.6) -/
 
-private theorem cubic_w_max_update_spec (cwnd w_max out : U64) (fc : Bool)
-    (h : congestion.cubic_w_max_update cwnd w_max fc = ok out) :
-    TcpProtoSpec.Cubic.FastConvergenceOk cwnd.val w_max.val fc out.val := by
-  unfold congestion.cubic_w_max_update at h
-  unfold TcpProtoSpec.Cubic.FastConvergenceOk
-  split at h
-  · rename_i hcond
-    have hfc : fc = true ∧ cwnd.val < w_max.val := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond; exact hcond
-    simp only [hfc, and_self, ↓reduceIte, lift, bind_ok] at h ⊢
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    have hout := ok_inj h
-    have hcw : (UScalar.cast .U128 cwnd).val = cwnd.val := by
-      have hlt : cwnd.val < 2 ^ 64 := cwnd.hBounds
-      have hcast : (UScalar.cast .U128 cwnd).val = cwnd.val % 2 ^ 128 := by
-        simp only [UScalar.cast, UScalar.val, BitVec.toNat_setWidth]; rfl
-      rw [hcast, Nat.mod_eq_of_lt (by omega)]
-    have hm := mul_ok _ 17#u128 i1 hi1
-    have hd := (div_ok i1 20#u128 i2 hi2).2
-    have hi2_val : i2.val = (cwnd.val * 17) / 20 := by
-      rw [hd, hm, hcw]; rfl
-    have hi2_lt : i2.val < 2 ^ 64 := by
-      have hlt : cwnd.val < 2 ^ 64 := cwnd.hBounds; rw [hi2_val]; omega
-    rw [← hout]
-    have hcast : (UScalar.cast .U64 i2).val = i2.val % 2 ^ 64 := by
-      simp only [UScalar.cast, UScalar.val, BitVec.toNat_setWidth]; rfl
-    rw [hcast, Nat.mod_eq_of_lt hi2_lt, hi2_val]
-    rfl
-  · rename_i hcond
-    have hnot : ¬ (fc = true ∧ cwnd.val < w_max.val) := by
-      intro hpair
-      have hc : (fc && (cwnd < w_max)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq]; exact hpair
-      exact hcond hc
-    simp only [hnot, ↓reduceIte]
-    rw [← ok_inj h]
-
-private theorem cubic_on_ece_spec
-    {B : Type} (c : conn.Conn B) (c_out : congestion.Congestion) (cb_out : congestion.Cubic)
-    (flight : U64)
-    (h : congestion.cubic_on_ece c.congestion c.cc.cubic flight = ok (c_out, cb_out)) :
-    TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ flight.val
-      cubicState⟦{ c with congestion := c_out, cc := { c.cc with cubic := cb_out } }⟧ := by
-  unfold congestion.cubic_on_ece at h
-  obtain ⟨wm, hwm, h⟩ := bind_ok_inv h
-  have hfc := cubic_w_max_update_spec c.congestion.cwnd c.cc.cubic.w_max
-    wm c.cc.cubic.fast_convergence hwm
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-  have hfl128 : (UScalar.cast .U128 flight).val = flight.val := by
-    have hlt : flight.val < 2 ^ 64 := flight.hBounds
-    have hcast : (UScalar.cast .U128 flight).val = flight.val % 2 ^ 128 := by
-      simp only [UScalar.cast, UScalar.val, BitVec.toNat_setWidth]; rfl
-    rw [hcast, Nat.mod_eq_of_lt (by omega)]
-  have hm := mul_ok _ 7#u128 i2 hi2
-  have hd := (div_ok i2 10#u128 i3 hi3).2
-  have hi3_val : i3.val = (flight.val * 7) / 10 := by
-    rw [hd, hm, hfl128]; rfl
-  have hi3_lt : i3.val < 2 ^ 64 := by
-    have hlt : flight.val < 2 ^ 64 := flight.hBounds; rw [hi3_val]; omega
-  have hraw : (UScalar.cast .U64 i3).val = (flight.val * 7) / 10 := by
-    have hc : (UScalar.cast .U64 i3).val = i3.val % 2 ^ 64 := by
-      simp only [UScalar.cast, UScalar.val, BitVec.toNat_setWidth]; rfl
-    rw [hc, Nat.mod_eq_of_lt hi3_lt, hi3_val]
-  have hi4v := max64_val hi4
-  have hi5v := mul_ok 2#u64 c.congestion.mss i5 hi5
-  have hi6v := max64_val hi6
-  unfold TcpProtoSpec.Cubic.EceDecreaseOk TcpProtoSpec.Cubic.cubicSsthresh
-  dsimp only [TcpProtoSpec.Cubic.betaNum, TcpProtoSpec.Cubic.betaDen]
-  refine ⟨hfc, rfl, ?_, ?_, ?_, ?_, rfl⟩
-  · rw [hi4v, hraw]
-  · rw [hi6v, hraw, hi5v]; rfl
-  · rw [hi4v]; exact Nat.le_max_right _ _
-  · rw [hi6v, hi5v]; exact Nat.le_max_right _ _
-
 /-- RFC 3168 §§5, 6.1.2, RFC 5681, and RFC 9438 §4.6: `arrive.Conn.handle_ece`
 enforces once-per-window ECN reduction (`una < reduced_until → c' = c`);
 otherwise it sets `cwr_owed = true` and `reduced_until = send.max`, and:
 * when `cwnd ≤ mss`, sets `timer_hold = true` and restarts the retransmit timer
   to `saturating_add now rto` (`EceTimerOk`, RFC 3168 §6.1.2);
 * when `cwnd > mss`, reduces `cwnd` and `ssthresh` via Reno (`max (cwnd / 2) mss`
-  and `TcpProtoSpec.lossThreshold (max - una) mss`) or CUBIC
-  (`TcpProtoSpec.Cubic.EceDecreaseOk`). -/
+  and `TcpProtoSpec.lossThreshold (max - una) mss`) or CUBIC (refining an exact
+  real-arithmetic `TcpProtoSpec.Cubic.EceDecreaseOk` transition within `< 1` byte). -/
 theorem handle_ece_rfc
     {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (c c' : conn.Conn B)
@@ -1321,8 +1242,16 @@ theorem handle_ece_rfc
           c'.congestion.ssthresh.val =
             TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val) ∧
         (c.cc.algorithm = congestion.Algorithm.Cubic →
-          TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ (c.send.max.val - c.send.una.val)
-            cubicState⟦c'⟧))) := by
+          ∃ s_rfc : TcpProtoSpec.Cubic.State,
+            TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ ((c.send.max.val - c.send.una.val : Nat) : ℝ) s_rfc ∧
+            s_rfc.wMax - 1 < (c'.cc.cubic.w_max.val : ℝ) ∧ (c'.cc.cubic.w_max.val : ℝ) ≤ s_rfc.wMax ∧
+            (c'.cc.cubic.cwnd_prior.val : ℝ) = s_rfc.cwndPrior ∧
+            s_rfc.cwnd - 1 < (c'.congestion.cwnd.val : ℝ) ∧ (c'.congestion.cwnd.val : ℝ) ≤ s_rfc.cwnd ∧
+            s_rfc.ssthresh - 1 < (c'.congestion.ssthresh.val : ℝ) ∧
+            (c'.congestion.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
+            c.congestion.mss.val ≤ c'.congestion.cwnd.val ∧
+            2 * c.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
+            c'.cc.cubic.epoch_active = false))) := by
   unfold arrive.Conn.handle_ece at h
   split at h
   · rename_i hlt
@@ -1370,7 +1299,7 @@ theorem handle_ece_rfc
         exact ⟨rfl, rfl⟩
       · intro hcubic
         rw [hcubic] at halgo
-        have hece := cubic_on_ece_spec c cc_out cb_out flight halgo
+        have hece := TcpLayerCubic.cubic_on_ece_rfc c.congestion cc_out c.cc.cubic cb_out flight halgo
         rw [hfv] at hece
         exact hece
 
@@ -1444,40 +1373,67 @@ private theorem u8_disjoint_or_val (a b : U8) (ha : a.val % 16 = 0) (hb : b.val 
     rw [hbt, Bool.or_false]
     simp [Nat.testBit, Nat.shiftRight_eq_div_pow, hsum]
 
-/-- RFC 3168 §5: `ce_of d` returns `true` iff the IP header in `d.packet` has
+/-- RFC 3168 §5: `ce_of network d` returns `true` iff the IP header in `d.packet` has
 at least 2 octets and carries the ECN Congestion Experienced codepoint `0b11`
-(`3`) in IPv6's Traffic Class field (when the version nibble is `6`) or IPv4's
-TOS octet (byte 1). -/
+(`3`) in IPv6's Traffic Class field (for `Network.V6`) or IPv4's TOS octet
+(byte 1, for `Network.V4`). -/
 theorem ce_of_spec
+    (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (b : Bool)
-    (h : ce_of d = ok b) :
+    (h : ce_of network d = ok b) :
     b = true ↔
       (2 ≤ d.packet.val.length ∧
-       if (d.packet.val[0]!).val / 16 = 6 then
+       match (generalizing := false) network with
+       | .V6 _ _ =>
          (((d.packet.val[0]!).val % 16) * 16 + (d.packet.val[1]!).val / 16) % 4 = 3
-       else
+       | .V4 _ _ =>
          (d.packet.val[1]!).val % 4 = 3) := by
-  unfold ce_of at h
-  dsimp only at h
-  split at h
-  · rename_i hlt
-    have hltv : d.packet.val.length < 2 := hlt
-    have hb := ok_inj h
-    rw [← hb]
-    simp only [Bool.false_eq_true, false_iff]
-    omega
-  · rename_i hge
-    have hgev : 2 ≤ d.packet.val.length := by
-      have : ¬ (d.packet.val.length < 2) := hge; omega
-    obtain ⟨b0, hb0, h⟩ := bind_ok_inv h
-    have ⟨_, hb0eq⟩ := slice_index_ok d.packet 0#usize b0 hb0
-    change b0 = d.packet.val[0]! at hb0eq
-    obtain ⟨ver, hver, h⟩ := bind_ok_inv h
-    have hverv := u8_shr4_val b0 ver hver
+  cases network with
+  | V4 _ _ =>
+    unfold ce_of at h
+    dsimp only at h
     split at h
-    · rename_i hv6
-      have hv6v : (d.packet.val[0]!).val / 16 = 6 := by
-        rw [← hb0eq, ← hverv, hv6]; rfl
+    · rename_i hlt
+      have hltv : d.packet.val.length < 2 := hlt
+      have hb := ok_inj h
+      rw [← hb]
+      simp only [Bool.false_eq_true, false_iff]
+      omega
+    · rename_i hge
+      have hgev : 2 ≤ d.packet.val.length := by
+        have : ¬ (d.packet.val.length < 2) := hge; omega
+      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+      have ⟨_, hb1eq⟩ := slice_index_ok d.packet 1#usize b1 hb1
+      change b1 = d.packet.val[1]! at hb1eq
+      simp only [lift, bind_ok] at h
+      have hb := ok_inj h
+      rw [← hb]
+      simp only [hgev, true_and, decide_eq_true_eq]
+      constructor
+      · intro heq
+        have hv : (b1 &&& 3#u8).val = 3 := by rw [heq]; rfl
+        rw [u8_and3_val, hb1eq] at hv
+        exact hv
+      · intro hmod
+        apply UScalar.eq_of_val_eq
+        rw [u8_and3_val, hb1eq]
+        exact hmod
+  | V6 _ _ =>
+    unfold ce_of at h
+    dsimp only at h
+    split at h
+    · rename_i hlt
+      have hltv : d.packet.val.length < 2 := hlt
+      have hb := ok_inj h
+      rw [← hb]
+      simp only [Bool.false_eq_true, false_iff]
+      omega
+    · rename_i hge
+      have hgev : 2 ≤ d.packet.val.length := by
+        have : ¬ (d.packet.val.length < 2) := hge; omega
+      obtain ⟨b0, hb0, h⟩ := bind_ok_inv h
+      have ⟨_, hb0eq⟩ := slice_index_ok d.packet 0#usize b0 hb0
+      change b0 = d.packet.val[0]! at hb0eq
       simp only [lift, bind_ok] at h
       obtain ⟨hi, hhi, h⟩ := bind_ok_inv h
       have hhiv := u8_and15_shl4_val b0 hi hhi
@@ -1491,7 +1447,7 @@ theorem ce_of_spec
         have hlt16 : lo.val < 16 := by have : b1.val < 2 ^ 8 := b1.hBounds; rw [hlov]; omega
         rw [u8_disjoint_or_val hi lo (by rw [hhiv]; omega) hlt16, hhiv, hlov]
       rw [← hb]
-      simp only [hv6v, ↓reduceIte, hgev, true_and, decide_eq_true_eq]
+      simp only [hgev, true_and, decide_eq_true_eq]
       constructor
       · intro heq
         have hv : ((hi ||| lo) &&& 3#u8).val = 3 := by rw [heq]; rfl
@@ -1500,27 +1456,6 @@ theorem ce_of_spec
       · intro hmod
         apply UScalar.eq_of_val_eq
         rw [u8_and3_val, htos_val, hb0eq, hb1eq]
-        exact hmod
-    · rename_i hnv6
-      have hnv6v : (d.packet.val[0]!).val / 16 ≠ 6 := by
-        intro heq
-        have : ver = 6#u8 := UScalar.eq_of_val_eq (by rw [hverv, hb0eq]; exact heq)
-        exact hnv6 this
-      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      have ⟨_, hb1eq⟩ := slice_index_ok d.packet 1#usize b1 hb1
-      change b1 = d.packet.val[1]! at hb1eq
-      simp only [lift, bind_ok] at h
-      have hb := ok_inj h
-      rw [← hb]
-      simp only [hnv6v, ↓reduceIte, hgev, true_and, decide_eq_true_eq]
-      constructor
-      · intro heq
-        have hv : (b1 &&& 3#u8).val = 3 := by rw [heq]; rfl
-        rw [u8_and3_val, hb1eq] at hv
-        exact hv
-      · intro hmod
-        apply UScalar.eq_of_val_eq
-        rw [u8_and3_val, hb1eq]
         exact hmod
 
 /-! ## 9. `ecn_syn_flags_rfc` (RFC 3168 §§6.1.1–6.1.2) -/

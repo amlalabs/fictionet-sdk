@@ -256,11 +256,11 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
   obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
   have hc : Tcp.choose_len mem s now =
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { s with prepared := Prepared.Reset, chosen_tos := 0#u8, chosen_hop_limit := none }) := by
+        { s with prepared := Prepared.Reset }) := by
     unfold Tcp.choose_len
     simp only [hpos, ↓reduceIte]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
-    { s with prepared := Prepared.Reset, chosen_tos := 0#u8, chosen_hop_limit := none }, ?_⟩
+    { s with prepared := Prepared.Reset }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hc, bind_ok]

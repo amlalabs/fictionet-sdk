@@ -781,8 +781,9 @@ private theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slic
   rw [hcast, hcast] at hsv
   exact ⟨s, hs, hsv⟩
 
-private theorem ce_of_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, ce_of d = ok b := by
+private theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ b, ce_of network d = ok b := by
   unfold ce_of
   by_cases hlt : Slice.len d.packet < 2#usize
   · simp only [hlt, ↓reduceIte]; exact ⟨false, rfl⟩
@@ -790,20 +791,21 @@ private theorem ce_of_ok (d : fictionet_interface_datagrams.Datagram (Slice U8))
     have hge : 2 ≤ d.packet.val.length := by
       have : ¬ (Slice.len d.packet).val < 2 := hlt
       rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by simp [Slice.length]; omega))
-    obtain ⟨i2, hi2, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i1 4#i32 (by decide) (by decide))
-    rw [hi1, bind_ok, hi2, bind_ok]
-    by_cases h6 : i2 = 6#u8
-    · simp only [h6, ↓reduceIte, lift, bind_ok]
-      obtain ⟨i4, hi4, -⟩ := ok_of_spec
-        (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
-      obtain ⟨i5, hi5, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
-      obtain ⟨i6, hi6, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i5 4#i32 (by decide) (by decide))
-      rw [hi4, bind_ok, hi5, bind_ok, hi6, bind_ok]
-      exact ⟨_, rfl⟩
-    · simp only [h6, ↓reduceIte, lift, bind_ok]
+    cases network with
+    | V4 _ _ =>
       obtain ⟨tos, htos, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
       rw [htos, bind_ok]
+      simp only [lift, bind_ok]
+      exact ⟨_, rfl⟩
+    | V6 _ _ =>
+      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by simp [Slice.length]; omega))
+      obtain ⟨i3, hi3, -⟩ := ok_of_spec
+        (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
+      obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
+      obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
+      rw [hi1, bind_ok]
+      simp only [lift, bind_ok]
+      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]
       exact ⟨_, rfl⟩
 
 private theorem quoted_ends_loop_ok (orig : Slice U8) (h40 : 40 ≤ orig.length) :
@@ -2011,7 +2013,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
               | .Unicast => false | _ => true)) || (dg.source_directed_broadcast || dg.source_anycast)
             then Syns.Ignored else Syns.Taken
           have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
-          obtain ⟨ce, hce⟩ := ce_of_ok dg
+          obtain ⟨ce, hce⟩ := ce_of_ok net dg
           by_cases hfull : s.owed_len.val = cap
           · -- Queue is full: Untaken + Owes
             have hhost : TcpLayerQueue.HostOk lw s :=
@@ -2432,7 +2434,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
         let hd : fictionet_core.layer.Header Rd :=
           { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := rq, least := 0#usize }
         let s1 : Tcp M Bf Rw Ow :=
-          { s with prepared := .Reset, chosen_tos := 0#u8, chosen_hop_limit := none }
+          { s with prepared := .Reset }
         have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (some hd, s1) := by
           unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len

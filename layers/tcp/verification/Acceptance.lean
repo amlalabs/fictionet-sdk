@@ -111,7 +111,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 5090621803033761893)
+  (pin := 15534975889408763411)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -122,7 +122,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 10205840095333334211)
+  (pin := 15522756976096908073)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, heldRow, [], 0, [], by
@@ -137,7 +137,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 6949728748011117518)
+  (pin := 14615896080601801489)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -506,8 +506,7 @@ theorem needs_full_header_T :
     output.Conn.needs_full_header asRef asMut rowT ackPlan = ok false := by
   unfold output.Conn.needs_full_header
   simp only [rowT, rowA, ackPlan, arrive.SYN, conn.COLD_TX, lift, bind_ok]
-  have h1 : (16#u8 &&& 2#u8) = 0#u8 := by decide
-  simp [h1]
+  rfl
 
 theorem build_T : ∃ w, output.Conn.build asRef asMut rowT ackPlan =
     ok (some { plan := ackPlan, header := 20#usize, window := w }) := by
@@ -809,8 +808,6 @@ def testHost : Tcp Unit (Slice U8) (Slice (Option (conn.Conn (Slice U8)))) (Slic
   prepared := .Nothing
   built := emptyBuilt
   reports_owed := false
-  chosen_tos := 0#u8
-  chosen_hop_limit := none
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -1032,7 +1029,7 @@ theorem syn_sent_bad_ack :
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
     exact absurd (hrst hact).1 (by simp))
-  (pin := 384360567079812587)
+  (pin := 59986164608522647)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1087,12 +1084,20 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
   (witness := ⟨Unit, testAgreed, testCong, trivial⟩)
   (mutant congestion.timeout := fun c _ => ok { c with cwnd := 100000#u64 })
   (refutes := fun claim => by
+    let txSyn : TcpProtoSpec.Tx :=
+      { t := 0, bytes := [], seg := synSeg, ect := false, dontFragment := false,
+        pathProbeLimit := none,
+        loc := { rcvWnd := 0, mmsS := 536, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
+    let sm : TcpProtoSpec.SendMore :=
+      { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 0, rcvUser := 0,
+        localAddress := .v4 0#32 }
     have h := (claim testAgreed testCong).2.2.1 0#u64 { testCong with cwnd := 100000#u64 }
-      ([TcpProtoSpec.Entry.timerExpired (Message := Unit) 1]) 1 rfl (by decide) (by decide) rfl
+      ([TcpProtoSpec.Entry.sent (Message := Unit) txSyn sm, TcpProtoSpec.Entry.timerExpired 1])
+      1 rfl (by decide) (by decide) (by decide) rfl
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 10427507941278645107)
+  (pin := 3047133679266043182)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -1143,7 +1148,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
       missing_row_mut rfl).1 rfl
     exact absurd h (by simp))
-  (pin := 13471263093156565096)
+  (pin := 18021840771456613471)
 
 #rfc_acceptance TcpLayerCalls.connect_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
@@ -1157,7 +1162,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 17082591560743199206)
+  (pin := 16327880435662773158)
 
 #rfc_acceptance TcpLayerCalls.listen_call_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
@@ -1171,7 +1176,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 2906900560906114539)
+  (pin := 3054259862078396047)
 
 theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
@@ -1198,7 +1203,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       row_cache plain_syns_of rfl).1
       (by simp [testHost, lawfulOwed, sl1])
     exact absurd h.1 (by simp))
-  (pin := 1949132673669329257)
+  (pin := 14829956636003588647)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
@@ -1448,39 +1453,53 @@ theorem cubic_duplicate_ack_wit :
   (mutant congestion.icbrt := fun n =>
     ok (if n < 8#u64 then (if n = 0#u64 then 0#u64 else 1#u64) else 2#u64))
   (refutes := fun claim => by
-    obtain ⟨r, hr, hfloor⟩ := claim 27#u64
+    obtain ⟨r, hr, hfloor, -, -⟩ := claim 27#u64
     have hr2 : r = 2#u64 := (TcpLayerArrive.ok_inj hr).symm
     subst hr2
     have hlt := hfloor.2
     revert hlt
     decide)
-  (pin := 17679754454645779155)
+  (pin := 14110273316356888340)
 
 #rfc_acceptance TcpLayerCubic.cubic_k_ms_rfc
   (witness := ⟨1000#u64, 1000#u64, 1460#u64, 0#u64, cubic_k_ms_zero_wit, trivial⟩)
   (mutant congestion.cubic_k_ms := fun w c m =>
     if (w ≤ c) || (m = 0#u64) then ok 0#u64 else ok 1000#u64)
   (refutes := fun claim => by
-    have h := claim 146000#u64 102200#u64 1460#u64 1000#u64 (by simp)
-    unfold TcpProtoSpec.Cubic.KOk TcpProtoSpec.Cubic.IsCbrtFloor at h
-    revert h
-    decide)
-  (pin := 2471866149601637368)
+    have h := (claim 146000#u64 102200#u64 1460#u64 1000#u64 (by simp)).2.2
+      (by decide) (by decide)
+    have hlt := h.2 (by decide)
+    have hsat := @TcpProtoSpec.Cubic.cubicK_satisfies (146000 : ℝ) (102200 : ℝ) (1460 : ℝ)
+      (by norm_num)
+    have hnn : (0 : ℝ) ≤ TcpProtoSpec.Cubic.cubicK 146000 102200 1460 := hsat.2.1
+    have heq : TcpProtoSpec.Cubic.C * (1460 : ℝ) *
+        (TcpProtoSpec.Cubic.cubicK 146000 102200 1460) ^ 3 = max 0 (146000 - 102200) := hsat.2.2
+    have hC : TcpProtoSpec.Cubic.C = 4 / 10 := rfl
+    rw [hC] at heq
+    have hlt' : TcpProtoSpec.Cubic.cubicK 146000 102200 1460 < (1001 : ℝ) / 1000 := by
+      have hv : ((1000#u64 : U64).val : ℝ) = 1000 := by norm_num
+      have hw : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
+      have hc : ((102200#u64 : U64).val : ℝ) = 102200 := by norm_num
+      have hm : ((1460#u64 : U64).val : ℝ) = 1460 := by norm_num
+      rw [hv, hw, hc, hm] at hlt
+      linarith
+    have hcube : (TcpProtoSpec.Cubic.cubicK 146000 102200 1460) ^ 3 < ((1001 : ℝ) / 1000) ^ 3 := by
+      nlinarith [sq_nonneg (TcpProtoSpec.Cubic.cubicK 146000 102200 1460)]
+    norm_num at heq hcube
+    linarith)
+  (pin := 11567395356417637424)
 
 #rfc_acceptance TcpLayerCubic.cubic_w_rfc
   (witness := ⟨14600#u64, 0#u64, 1460#u64, 0#u64, 14600#u64, cubic_w_at_zero_wit, trivial⟩)
   (mutant congestion.cubic_w := fun w k m t =>
     if t < k then ok (core.num.U64.saturating_add w m) else ok w)
   (refutes := fun claim => by
-    have h := claim 146000#u64 4217#u64 1460#u64 2000#u64 147460#u64 (by
+    have h := (claim 146000#u64 4217#u64 1460#u64 2000#u64 147460#u64 (by
       simp only [show (2000#u64 < 4217#u64) from by decide, ↓reduceIte]
-      rw [sat_add_u64_eq 146000#u64 1460#u64 147460#u64 (by decide)])
-    unfold TcpProtoSpec.Cubic.WCubicOk TcpProtoSpec.Cubic.wCubic TcpProtoSpec.Cubic.cubicDeltaBytes
-      TcpProtoSpec.Cubic.cNum TcpProtoSpec.Cubic.cDen TcpProtoSpec.Cubic.deltaMaxMs
-      TcpProtoSpec.Cubic.maxWindow at h
+      rw [sat_add_u64_eq 146000#u64 1460#u64 147460#u64 (by decide)])).1 (by decide)
     revert h
     decide)
-  (pin := 4181455569611179392)
+  (pin := 5448311243797199729)
 
 #rfc_acceptance TcpLayerCubic.cubic_target_rfc
   (witness := ⟨14600#u64, 14600#u64, 0#u64, 1460#u64, 0#u64, 0#u64, 14600#u64,
@@ -1488,35 +1507,40 @@ theorem cubic_duplicate_ack_wit :
   (mutant congestion.cubic_target := fun cwnd _ _ _ _ _ =>
     ok (core.num.U64.saturating_add cwnd cwnd))
   (refutes := fun claim => by
-    have h := claim 14600#u64 14600#u64 0#u64 1460#u64 5000#u64 100#u64 29200#u64
+    have h := (claim 14600#u64 14600#u64 0#u64 1460#u64 5000#u64 100#u64 29200#u64
       (by dsimp only; rw [sat_add_u64_eq 14600#u64 14600#u64 29200#u64 (by decide)])
-      (by decide) (by decide)
-    have hle := h.2.2
-    unfold TcpProtoSpec.Cubic.maxWindow at hle
-    revert hle
-    decide)
-  (pin := 13573673856755977277)
+      (by decide) (by decide)).2.1
+    have h1 : ((29200#u64 : U64).val : ℝ) = 29200 := by norm_num
+    have h2 : ((14600#u64 : U64).val : ℝ) = 14600 := by norm_num
+    rw [h1, h2] at h
+    norm_num at h)
+  (pin := 9901904531231462219)
 
 #rfc_acceptance TcpLayerCubic.cubic_w_max_update_rfc
   (witness := ⟨146000#u64, 146000#u64, false, 146000#u64, cubic_w_max_update_wit, trivial⟩)
   (mutant congestion.cubic_w_max_update := fun cwnd _ _ => ok cwnd)
   (refutes := fun claim => by
-    have h := claim 116800#u64 146000#u64 true 116800#u64 rfl
-    unfold TcpProtoSpec.Cubic.FastConvergenceOk TcpProtoSpec.Cubic.fastConvNum
-      TcpProtoSpec.Cubic.fastConvDen at h
-    revert h
-    decide)
-  (pin := 14150779698799227161)
+    have h := (claim 116800#u64 146000#u64 true 116800#u64 rfl).2.1
+    unfold TcpProtoSpec.Cubic.fastConvergenceWMax at h
+    rw [TcpProtoSpec.Cubic.fastConvFactor_eq] at h
+    have h1 : ((116800#u64 : U64).val : ℝ) = 116800 := by norm_num
+    have h2 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
+    rw [h1, h2] at h
+    norm_num at h)
+  (pin := 12684356732838680862)
 
 #rfc_acceptance TcpLayerCubic.cubic_ssthresh_rfc
   (witness := ⟨146000#u64, 1460#u64, 102200#u64, cubic_ssthresh_wit, trivial⟩)
   (mutant congestion.cubic_ssthresh := fun flight mss => congestion.loss_threshold flight mss)
   (refutes := fun claim => by
-    have h := claim 146000#u64 1460#u64 73000#u64 loss_threshold_146000
-    unfold TcpProtoSpec.Cubic.cubicSsthresh TcpProtoSpec.Cubic.betaNum TcpProtoSpec.Cubic.betaDen at h
-    revert h
-    decide)
-  (pin := 6366054617692707850)
+    have h := (claim 146000#u64 1460#u64 73000#u64 loss_threshold_146000).1
+    unfold TcpProtoSpec.Cubic.cubicSsthresh TcpProtoSpec.Cubic.betaCubic at h
+    have h1 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
+    have h2 : ((1460#u64 : U64).val : ℝ) = 1460 := by norm_num
+    have h3 : ((73000#u64 : U64).val : ℝ) = 73000 := by norm_num
+    rw [h1, h2, h3] at h
+    norm_num at h)
+  (pin := 4196741242622578477)
 
 #rfc_acceptance TcpLayerCubic.cubic_on_loss_rfc
   (witness := ⟨testCubicCong, { testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 },
@@ -1528,14 +1552,22 @@ theorem cubic_duplicate_ack_wit :
           w_max := c.cwnd, cwnd_prior := c.cwnd, epoch_active := false,
           cwnd_cnt := 0#u64, est_rem := 0#u64 }))
   (refutes := fun claim => by
-    have h := claim testCubicCong { testCubicCong with cwnd := 73000#u64, ssthresh := 73000#u64 }
-      testCubic cubicLossAfter 146000#u64
-      (by simp only [testCubicCong, testCubic, cubicLossAfter, loss_threshold_146000, bind_ok])
-    have hs := h.2.2.1
-    unfold TcpProtoSpec.Cubic.cubicSsthresh TcpProtoSpec.Cubic.betaNum TcpProtoSpec.Cubic.betaDen at hs
-    revert hs
-    decide)
-  (pin := 513349318616512033)
+    obtain ⟨s_rfc, hloss, -, -, -, hss_lo, -⟩ :=
+      claim testCubicCong { testCubicCong with cwnd := 73000#u64, ssthresh := 73000#u64 }
+        testCubic cubicLossAfter 146000#u64
+        (by simp only [testCubicCong, testCubic, cubicLossAfter, loss_threshold_146000, bind_ok])
+    have hsseq : s_rfc.ssthresh =
+        TcpProtoSpec.Cubic.cubicSsthresh (146000#u64 : U64).val testCubicCong.mss.val :=
+      hloss.2.2.1
+    rw [hsseq] at hss_lo
+    unfold TcpProtoSpec.Cubic.cubicSsthresh TcpProtoSpec.Cubic.betaCubic at hss_lo
+    dsimp only [testCubicCong] at hss_lo
+    have h1 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
+    have h2 : ((1460#u64 : U64).val : ℝ) = 1460 := by norm_num
+    have h3 : ((73000#u64 : U64).val : ℝ) = 73000 := by norm_num
+    rw [h1, h2, h3] at hss_lo
+    norm_num at hss_lo)
+  (pin := 5705314216799237896)
 
 #rfc_acceptance TcpLayerCubic.cubic_on_ece_rfc
   (witness := ⟨testCubicCong, { testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 },
@@ -1544,13 +1576,13 @@ theorem cubic_duplicate_ack_wit :
     ok ({ c with cwnd := c.mss, ssthresh := c.mss },
         { cb with w_max := c.cwnd, cwnd_prior := c.cwnd, epoch_active := false }))
   (refutes := fun claim => by
-    have h := claim testCubicCong { testCubicCong with cwnd := 1460#u64, ssthresh := 1460#u64 }
-      testCubic { testCubic with w_max := 146000#u64, cwnd_prior := 146000#u64, epoch_active := false }
-      1460#u64 rfl
-    have hfl := h.2.2.2.2.2.1
-    revert hfl
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, hss2, -⟩ :=
+      claim testCubicCong { testCubicCong with cwnd := 1460#u64, ssthresh := 1460#u64 }
+        testCubic { testCubic with w_max := 146000#u64, cwnd_prior := 146000#u64, epoch_active := false }
+        1460#u64 rfl
+    revert hss2
     decide)
-  (pin := 7269933103324982083)
+  (pin := 2665912378655380777)
 
 #rfc_acceptance TcpLayerCubic.cubic_timeout_rfc
   (witness := ⟨{ testCubicCong with recovery := .Timeout },
@@ -1560,14 +1592,18 @@ theorem cubic_duplicate_ack_wit :
     ok ({ c with cwnd := c.mss, duplicate_acks := 0#u64, recovery := .Timeout },
         { cb with w_max := 0#u64, epoch_active := false }))
   (refutes := fun claim => by
-    have h := claim testCubicCong
-      { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout }
-      testCubic { testCubic with w_max := 0#u64, epoch_active := false }
-      146000#u64 rfl
-    have hk := h.2.1
-    revert hk
-    decide)
-  (pin := 12457815855642468818)
+    obtain ⟨s_rfc, hto, -, hk, -⟩ :=
+      claim testCubicCong
+        { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout }
+        testCubic { testCubic with w_max := 0#u64, epoch_active := false }
+        146000#u64 rfl
+    have hk0 : s_rfc.k = 0 := hto.2.1
+    rw [hk0] at hk
+    dsimp only [testCubic] at hk
+    have h1 : ((4217#u64 : U64).val : ℝ) = 4217 := by norm_num
+    rw [h1] at hk
+    norm_num at hk)
+  (pin := 10002040321108037652)
 
 #rfc_acceptance TcpLayerCubic.cubic_hystart_exit_rfc
   (witness := ⟨testCubicCong, { testCubicCong with ssthresh := 146000#u64 },
@@ -1583,9 +1619,11 @@ theorem cubic_duplicate_ack_wit :
       testCubic { cubicHystartAfter with k_ms := 4217#u64 }
       5000#u64 rfl
     have hk := h.2.2.2.2.2.1
-    revert hk
-    decide)
-  (pin := 9163026028801269786)
+    dsimp only [cubicHystartAfter] at hk
+    have h1 : ((4217#u64 : U64).val : ℝ) = 4217 := by norm_num
+    rw [h1] at hk
+    norm_num at hk)
+  (pin := 5632412163036477609)
 
 #rfc_acceptance TcpLayerCubic.cubic_idle_restart_rfc
   (witness := ⟨testCubicCong, testCubicCong, testCubic, testCubic,
@@ -1593,12 +1631,20 @@ theorem cubic_duplicate_ack_wit :
   (mutant congestion.cubic_idle_restart := fun c cb _ _ => ok (c, cb))
   (refutes := fun claim => by
     have h := (claim testCubicCong testCubicCong { testCubic with epoch_active := false }
-      { testCubic with epoch_active := false } 5000#u64 1000#u64 rfl).1 (by decide)
+      { testCubic with epoch_active := false } 5000#u64 1000#u64 rfl).1
+    unfold TcpProtoSpec.Cubic.IdleRestartOk TcpProtoSpec.Cubic.initialWindowBytes
+      TcpProtoSpec.Cubic.initialWindowSegs at h
+    have h5 : ((5000#u64 : U64).val : ℝ) = 5000 := by norm_num
+    have h1 : ((1000#u64 : U64).val : ℝ) = 1000 := by norm_num
+    have hc : ((testCubicCong.cwnd : U64).val : ℝ) = 146000 := by
+      dsimp only [testCubicCong]; norm_num
+    have hm : ((testCubicCong.mss : U64).val : ℝ) = 1460 := by
+      dsimp only [testCubicCong]; norm_num
+    simp only [h5, h1, hc, hm] at h
+    rw [ite_eq_left (by norm_num)] at h
     have hcw := h.1
-    unfold TcpProtoSpec.Cubic.initialWindow at hcw
-    revert hcw
-    decide)
-  (pin := 8604786785500571855)
+    norm_num at hcw)
+  (pin := 3485375957245458914)
 
 #rfc_acceptance TcpLayerCubic.cubic_update_est_rfc
   (witness := ⟨testCubic, testCubic, 0#u64, 1460#u64, 1460#u64,
@@ -1607,16 +1653,26 @@ theorem cubic_duplicate_ack_wit :
     if cwnd = 0#u64 then ok cb
     else ok { cb with w_est := core.num.U64.saturating_add cb.w_est 20#u64, est_rem := 0#u64 })
   (refutes := fun claim => by
-    have h := claim testCubic { testCubic with w_est := 102220#u64, est_rem := 0#u64 }
+    have h := (claim testCubic { testCubic with w_est := 102220#u64, est_rem := 0#u64 }
       102200#u64 1460#u64 1460#u64
       (by simp only [show ¬ (102200#u64 = 0#u64) from by decide, ↓reduceIte, testCubic]
           rw [sat_add_u64_eq 102200#u64 20#u64 102220#u64 (by decide)])
-      (by decide) (by decide) (by decide)
-    unfold TcpProtoSpec.Cubic.WEstStepOk TcpProtoSpec.Cubic.alphaScaled
-      TcpProtoSpec.Cubic.alphaNum TcpProtoSpec.Cubic.alphaDen TcpProtoSpec.Cubic.maxWindow at h
-    revert h
-    decide)
-  (pin := 609299843377533750)
+      (by decide) (by decide) (by decide)).2 (by decide)
+    have hle := h.2.2.1
+    unfold TcpProtoSpec.Cubic.wEstStep TcpProtoSpec.Cubic.effectiveAlpha at hle
+    rw [TcpProtoSpec.Cubic.alphaCubic_eq] at hle
+    have h1 : ((102220#u64 : U64).val : ℝ) = 102220 := by norm_num
+    have h2 : ((102200#u64 : U64).val : ℝ) = 102200 := by norm_num
+    have h3 : ((testCubic.cwnd_prior : U64).val : ℝ) = 146000 := by
+      dsimp only [testCubic]; norm_num
+    have hw : ((testCubic.w_est : U64).val : ℝ) = 102200 := by
+      dsimp only [testCubic]; norm_num
+    have hr : ((testCubic.est_rem : U64).val : ℝ) = 0 := by
+      dsimp only [testCubic]; norm_num
+    have h4 : ((1460#u64 : U64).val : ℝ) = 1460 := by norm_num
+    simp only [h1, h2, h3, hw, hr, h4] at hle
+    norm_num at hle)
+  (pin := 16351546431429377369)
 
 #rfc_acceptance TcpLayerCubic.cubic_new_ack_rfc
   (witness := ⟨testCubicCong, { testCubicCong with duplicate_acks := 0#u64, recovery := .None },
@@ -1637,10 +1693,13 @@ theorem cubic_duplicate_ack_wit :
       (by decide) (by decide) (by decide) (by decide)).2.2.2.1
       (fun hc => by cases hc) (by decide) rfl
     have happ := h.1
-    unfold TcpProtoSpec.Cubic.AppLimitedOk at happ
-    revert happ
-    decide)
-  (pin := 11323316474381026925)
+    unfold TcpProtoSpec.Cubic.AppLimitedCwndOk at happ
+    dsimp only [testCubicCong] at happ
+    have h1 : ((147460#u64 : U64).val : ℝ) = 147460 := by norm_num
+    have h2 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
+    rw [h1, h2] at happ
+    norm_num at happ)
+  (pin := 304711987021606747)
 
 #rfc_acceptance TcpLayerCubic.cubic_duplicate_ack_rfc
   (witness := ⟨testCubicCong, { testCubicCong with duplicate_acks := 1#u64 },
@@ -1655,7 +1714,7 @@ theorem cubic_duplicate_ack_wit :
           rw [sat_add_u64_eq 2#u64 1#u64 3#u64 (by decide)])).1
       (fun hc => by cases hc) (by decide)
     exact absurd h.1 (by simp))
-  (pin := 11388645892711354621)
+  (pin := 11754143090462036514)
 
 /-! ## SACK (RFC 2018 / RFC 6675) and ECN (RFC 3168 / RFC 9438) (`TcpLayerSackEcn`) -/
 
@@ -1810,7 +1869,7 @@ theorem witness_arrive_open_with :
       rfl).1 (by decide)
     have hcw := congrArg (fun c => c.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 15686463894790069460)
+  (pin := 15084047994501904239)
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc
   (witness := by
@@ -1921,7 +1980,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 10152350998672616596)
+  (pin := 18258837073857023727)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut row (some 0#u8) = ok (false, row) := by
@@ -1952,7 +2011,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
     have h := (claim (Message := Unit) asRef asMut row { row with hop_limit := some 0#u8 } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 17020348121861847319)
+  (pin := 5259576323423617332)
 
 theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     ∃ c_wr, user.Conn.send_written_urgent asRef asMut
@@ -2658,6 +2717,7 @@ theorem plan_row_reopen_wit :
   unfold plan_row
   rw [syn_unsent_reopen_wit, bind_ok]
   simp only [↓reduceIte]
+  unfold seat_syn_iss
   obtain ⟨iss, hiss⟩ := isn_v4_ok (Array.repeat 32#usize 0#u8)
   have hiss' : isn (Array.repeat 32#usize 0#u8) reopenRow.ends 0#u64 = ok iss := hiss
   rw [hiss', bind_ok]
@@ -2703,8 +2763,10 @@ theorem plan_row_reopen_wit :
     rw [hw, bind_ok]
     simp only [lift, bind_ok]
     unfold output.Conn.needs_full_header
-    simp only [hfl, arrive.SYN, lift, bind_ok, show (2#u8 &&& 2#u8 != 0#u8) = true from by decide, ↓reduceIte]
-    unfold output.Conn.outgoing output.Conn.options fictionet_proto_tcp.segment.Summary.absent
+    simp only [hfl, arrive.SYN, lift, bind_ok, show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
+      Bool.true_or, ↓reduceIte]
+    unfold output.Conn.full_header_len output.Conn.outgoing output.Conn.options
+      fictionet_proto_tcp.segment.Summary.absent
     simp only [hrc, hag, he, hecn, hfl, htxt, row, defEcn, defSendCold, arrive.SYN, arrive.ACK,
       seq.wire, lift, bind_ok, uncurry_apply_pair,
       show (2#u8 &&& 16#u8 != 0#u8) = false from by decide,
@@ -2834,8 +2896,6 @@ def topHost : Tcp Unit (Slice U8) Unit (Slice Owed) :=
     turn := 0#usize,
     prepared := .Nothing,
     built := emptyBuilt,
-    chosen_tos := 0#u8,
-    chosen_hop_limit := none,
     reports_owed := false }
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
@@ -3619,6 +3679,6 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
             simp [hxev, hxp, TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostCalls.CallsEv.below,
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostForm.Tagged.below,
               TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds, hrec_empty] at hfe hevok)
-  (pin := 16090596984554020084)
+  (pin := 6560743868042588007)
 
 end TcpLayerAcceptance
