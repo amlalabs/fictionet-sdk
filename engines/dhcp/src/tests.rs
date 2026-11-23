@@ -145,21 +145,33 @@ fn server_message(kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> R
 
 /// The octets of a message with 'op' `op`, then options as (code, value).
 fn message_bytes(op: u8, kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> Vec<u8> {
-    let mut bytes = std::vec![0u8; dhcp::MIN_MESSAGE];
-    bytes[0] = op;
-    bytes[1] = 1;
-    bytes[2] = 6;
-    bytes[4..8].copy_from_slice(&xid.to_be_bytes());
-    bytes[16..20].copy_from_slice(&yiaddr.to_be_bytes());
-    bytes[28..34].copy_from_slice(&HW);
-    bytes[dhcp::OPTIONS_AT..dhcp::MIN_MESSAGE].copy_from_slice(&[99, 130, 83, 99]);
-    bytes.extend_from_slice(&[53, 1, kind]);
+    let mut chaddr = [0u8; 16];
+    chaddr[..6].copy_from_slice(&HW);
+    let fixed = dhcp::Fixed {
+        header: dhcp::Header {
+            op,
+            htype: 1,
+            hlen: 6,
+            hops: 0,
+            xid,
+            secs: 0,
+            flags: 0,
+            ciaddr: 0,
+            yiaddr,
+            siaddr: 0,
+            giaddr: 0,
+        },
+        chaddr,
+        overload: dhcp::Overload::None,
+    };
+    let mut bytes = std::vec![0u8; 1500];
+    let mut w = dhcp::Writer::start(&fixed, &[], &[], &mut bytes).expect("message start");
+    w.option(53, &[kind], &mut bytes).expect("msg type");
     for (code, value) in options {
-        bytes.push(*code);
-        bytes.push(value.len() as u8);
-        bytes.extend_from_slice(value);
+        w.option(*code, value, &mut bytes).expect("option");
     }
-    bytes.push(255);
+    let len = w.finish(0, &mut bytes).expect("message finish");
+    bytes.truncate(len);
     bytes
 }
 

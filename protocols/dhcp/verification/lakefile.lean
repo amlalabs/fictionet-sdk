@@ -28,6 +28,12 @@ package protoDhcp where
 
 @[default_target] lean_lib DhcpIndex
 
+@[default_target] lean_lib DhcpOptionKind
+
+@[default_target] lean_lib DhcpEncode
+
+@[default_target] lean_lib DhcpOrder
+
 @[default_target] lean_lib DhcpRfc
 
 @[default_target] lean_lib DhcpRfcCheck
