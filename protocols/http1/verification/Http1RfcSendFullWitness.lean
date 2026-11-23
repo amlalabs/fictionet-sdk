@@ -249,9 +249,12 @@ theorem written_section_zero (rows : Slice http1.lines.Row) :
 running to the close: taken, with the empty line written after the line. -/
 theorem head_empty (e : http1.encoder.Encoder http1.send.Known 4#usize) (o : Slice U8)
     (hst : e.state = .Head) (hc : e.count = 0#usize) (hreq : e.request = false)
-    (hs : e.status = 200#u16) (hv : e.version = v11) (hf : e.filled.val + 2 ≤ o.val.length) :
+    (hs : e.status = 200#u16) (hv : e.version = v11) (hf : e.filled.val + 2 ≤ o.val.length)
+    (hsec : (core.num.Usize.wrapping_sub e.filled e.start_end).val ≤ e.limits.max_header.val) :
     ∃ w eb ob, http1.encoder.Encoder.head KnownInst e o (.Response ctxGET) .UntilClose =
       ok (.Ok w, eb, ob) ∧ eb.state = .UntilClose := by
+  have hsec' := hsec
+  simp at hsec'
   obtain ⟨s3, hp, -⟩ := Http1Bridge.part_spec o 0#usize e.filled
   obtain ⟨n, hn⟩ := build_empty e.head_names s3
     (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
@@ -274,7 +277,7 @@ theorem head_empty (e : http1.encoder.Encoder http1.send.Known 4#usize) (o : Sli
   unfold http1.encoder.Encoder.head
   simp [hst, lift, Std.Array.to_slice_mut, hc, written_section_zero, hp, headers_new_empty, hn,
     http1.encoder.Encoder.head_facts, http1.encoder.Encoder.response_facts, hasked, hro, hs, hv,
-    hreq, hrh, hw, hcm, h0_section, hhc]
+    hreq, hrh, hw, hcm, h0_section, hhc, not_lt.mpr hsec']
 
 
 /-- A fresh encoder writes `HTTP/1.1 200 OK` in 64 octets of room: a response
@@ -286,7 +289,7 @@ theorem status_200 :
         ok (.Ok (), e1, o1) ∧
       e1.state = .Head ∧ e1.count = 0#usize ∧ e1.request = false ∧ e1.status = 200#u16 ∧
       e1.version = v11 ∧ e1.filled.val = 17 ∧ o1.val.length = 64 ∧ e1.limits = limits64 ∧
-      e1.need_content = false := by
+      e1.need_content = false ∧ e1.start_end.val = 15 := by
   obtain ⟨e, -, -, hl, hst, -, -, -, -, hn, -⟩ :=
     Http1Bridge.Encoder.new_spec (LINES := 4#usize) KnownInst () limits64
   have hv : (Http1Bridge.Encoder.versionOf v11 == http11 ||
@@ -309,8 +312,12 @@ theorem status_200 :
   obtain ⟨w, hr1, hw, ho, he⟩ := hok (by omega) hp
   refine ⟨e, e1, o1, hl, hn, by rw [hr, hr1], ?_⟩
   subst he
-  refine ⟨rfl, rfl, rfl, rfl, rfl, by simp only; omega, ?_, hl, hn⟩
-  rw [ho, Http1Bridge.Encoder.overwrite_length, hroom]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, by simp only; omega, ?_, hl, hn, ?_⟩
+  · rw [ho, Http1Bridge.Encoder.overwrite_length, hroom]
+  · show (core.num.Usize.wrapping_sub w 2#usize).val = 15
+    have h2 : (2#usize : Usize).val = 2 := rfl
+    rw [Http1Bridge.wsub_val _ _ (by omega), h2]
+    omega
 
 /-- `head_empty` after `status_200`. -/
 theorem head_200 :
@@ -320,8 +327,9 @@ theorem head_200 :
         ok (.Ok (), e1, o1) ∧ e1.need_content = false ∧
       ∃ w eb ob, http1.encoder.Encoder.head KnownInst e1 o1 (.Response ctxGET) .UntilClose =
         ok (.Ok w, eb, ob) := by
-  obtain ⟨e0, e1, o1, hl, -, hs, hst, hc, hreq, hst2, hv, hf, ho, -, hn⟩ := status_200
+  obtain ⟨e0, e1, o1, hl, -, hs, hst, hc, hreq, hst2, hv, hf, ho, hlim, hn, hse⟩ := status_200
   obtain ⟨w, eb, ob, hh, -⟩ := head_empty e1 o1 hst hc hreq hst2 hv (by omega)
+    (by rw [Http1Bridge.wsub_val _ _ (by omega), hf, hse, hlim]; simp [limits64])
   exact ⟨e0, e1, o1, hl, hs, hn, w, eb, ob, hh⟩
 
 /-- `finish` between chunks of a message that owes no content writes the last

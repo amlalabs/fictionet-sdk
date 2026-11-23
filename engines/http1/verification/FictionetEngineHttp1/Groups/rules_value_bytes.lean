@@ -5,7 +5,7 @@ public import FictionetCore.Groups.byte_stream_octets_SHORT
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.table_Table
-public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_line_within
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
