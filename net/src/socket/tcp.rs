@@ -42,15 +42,17 @@
 //!   reset in SYN-RECEIVED.
 //! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
-//!   timestamps on every SYN.
+//!   timestamps when enabled via `set_tsval_generator` (off by default,
+//!   matching smoltcp).
 //! - The delayed ACK (10 ms unless set) waits for its time or a second
 //!   segment of text, whichever comes first.
-//! - The hop limit is kept but segments go with the interface's.
+//! - Per-connection hop limit, Diffserv/TOS and congestion control
+//!   (Reno or RFC 9438 CUBIC) are wired directly into the TCP layer.
 
 #[cfg(feature = "async")]
 use core::task::Waker;
 
-use fictionet_layer_tcp::{Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
+use fictionet_layer_tcp::{Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
@@ -193,12 +195,6 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
-/// Default timestamp generator marker; the TCP layer keeps RFC 7323
-/// timestamps enabled by default using the interface millisecond clock.
-const fn default_tsval() -> u32 {
-    0
-}
-
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
     /// The row.
@@ -279,7 +275,7 @@ impl<'a> Socket<'a> {
             keep_alive: None,
             ack_delay: None,
             hop_limit: None,
-            tsval_generator: Some(default_tsval),
+            tsval_generator: None,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
             #[cfg(feature = "async")]
@@ -293,15 +289,15 @@ impl<'a> Socket<'a> {
 
     /// Sets the TCP timestamp generator (RFC 7323).
     ///
-    /// Unlike smoltcp, Fictionet enables RFC 7323 timestamps by default for
-    /// PAWS and RTT estimation. Passing `None` records that timestamps were
-    /// requested off; the underlying TCP layer currently continues to emit
-    /// millisecond timestamps from the interface clock.
+    /// Matching smoltcp, RFC 7323 timestamps are disabled by default. Passing
+    /// `Some(_)` enables offering and negotiating timestamps (with PAWS and
+    /// timestamp RTT estimation); passing `None` disables them.
     pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
+        self.conn.set_timestamps(generator.is_some());
     }
 
-    /// Whether TCP timestamps are enabled on this socket (on by default).
+    /// Whether TCP timestamps are enabled on this socket (off by default).
     #[must_use]
     pub const fn timestamp_enabled(&self) -> bool {
         self.tsval_generator.is_some()
@@ -545,8 +541,7 @@ impl<'a> Socket<'a> {
         self.hop_limit
     }
 
-    /// Sets the hop limit; it is kept, and segments go with the
-    /// interface's.
+    /// Sets the per-connection hop limit / TTL (RFC 9293 MUST-49).
     ///
     /// # Panics
     ///
@@ -557,6 +552,29 @@ impl<'a> Socket<'a> {
             panic!("the time-to-live value of a packet must not be zero");
         }
         self.hop_limit = hop_limit;
+        let _ = self.conn.set_hop_limit(hop_limit);
+    }
+
+    /// Sets the per-connection Diffserv / TOS field (RFC 9293 MUST-48).
+    pub const fn set_tos(&mut self, tos: u8) {
+        self.conn.set_tos(tos);
+    }
+
+    /// The per-connection Diffserv / TOS field.
+    #[must_use]
+    pub const fn tos(&self) -> u8 {
+        self.conn.tos
+    }
+
+    /// Selects the congestion control algorithm (Reno or RFC 9438 CUBIC).
+    pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+        self.conn.set_congestion_control(algorithm);
+    }
+
+    /// The selected congestion control algorithm.
+    #[must_use]
+    pub const fn congestion_control(&self) -> Algorithm {
+        self.conn.cc.algorithm
     }
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the

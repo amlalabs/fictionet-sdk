@@ -3853,15 +3853,30 @@ def IsnClockIndependent {Secret : Type} (cfgOf : Secret → LocalConfig) : Prop 
      numbers in use by the target connection.
 -/
 
+/- RFC 6528 §3, verbatim:
+
+   where M is the 4 microsecond timer, and F() is a pseudorandom
+   function (PRF) of the connection-id.  F() MUST NOT be computable from
+   the outside, or an attacker could still guess at sequence numbers
+   from the ISN used for some other connection.
+-/
+
 /-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: `cfgOf secret`
     is this side's configuration for the secret `secret`, and F() is its
-    `isnOffset`. "F() MUST NOT be computable from the outside": F() is not
-    the same for every secret, so it is not fixed in advance; and the timer
-    M is the same for every secret (`IsnClockIndependent`), so it cannot
-    cancel F(). Which pseudorandom function F() is, and which secret, are
-    this side's choice (RFC 6528 section 3). -/
+    `isnOffset`. "F() MUST NOT be computable from the outside, or an attacker
+    could still guess at sequence numbers from the ISN used for some other
+    connection": the timer M is independent of the secret
+    (`IsnClockIndependent`), and knowing F() on one connection-id `(net₁, lp₁, rp₁)`
+    does not determine F() on any other connection-id `(net₂, lp₂, rp₂)` — for
+    every secret `s` and distinct connection-ids, there exists another secret
+    `s'` agreeing on the first and differing on the second. Which PRF and which
+    secret are this side's choice (RFC 6528 section 3). -/
 def IsnKeyedOk {Secret : Type} (cfgOf : Secret → LocalConfig) : Prop :=
-  IsnClockIndependent cfgOf ∧ ∃ secret₁ secret₂, (cfgOf secret₁).isnOffset ≠ (cfgOf secret₂).isnOffset
+  IsnClockIndependent cfgOf ∧
+  ∀ s (net₁ net₂ : Network) (lp₁ rp₁ lp₂ rp₂ : UInt16),
+    (net₁, lp₁, rp₁) ≠ (net₂, lp₂, rp₂) →
+    ∃ s', (cfgOf s').isnOffset net₁ lp₁ rp₁ = (cfgOf s).isnOffset net₁ lp₁ rp₁ ∧
+          (cfgOf s').isnOffset net₂ lp₂ rp₂ ≠ (cfgOf s).isnOffset net₂ lp₂ rp₂
 
 /-! ## Values computed from the log -/
 
@@ -5616,6 +5631,33 @@ def ackAction (mitigation synReceived : Bool) (una nxt : UInt32) (maxWindow : Na
      exchange.  This concern is discussed in Section 10.
 -/
 
+/- RFC 7323 §2.4, verbatim:
+
+   1)  The receiver MUST honor, as in window, any segment that would
+       have been in window for any <ACK> sent by the receiver.
+-/
+
+/- RFC 9293 §3.10.7.4 (Second, check the RST bit), verbatim:
+
+   3)  If the RST bit is set and the sequence number does not
+       exactly match the next expected sequence value, yet is
+       within the current receive window, TCP endpoints MUST send
+       an acknowledgment (challenge ACK):
+
+       <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+-/
+
+/-- The effective receive window at an arrival `x` after log `p`: at least
+`x.d.rcvWnd` and at least the remaining width at `x.d.rcvNxt` of every
+previously announced `<ACK>` window in `sentAcks a p` (RFC 7323 §2.4 rule 1;
+RFC 5961 §3.2). Prevents declaring a narrower `x.d.rcvWnd` at arrival to
+evade RFC 5961's in-window challenge ACK requirement. -/
+def effectiveRcvWnd (a : Agreed) (p : List Event) (x : Rx) : Nat :=
+  (sentAcks a p).foldl (fun w sa =>
+    match remainingWindow x.d.rcvNxt sa with
+    | some r => if r.1 == x.d.rcvNxt then max w r.2 else w
+    | none => w) x.d.rcvWnd
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through: one that begins at RCV.NXT, `ActionOk`),
@@ -5626,11 +5668,11 @@ from the second check on.
   (RCV.NXT), then TCP endpoints MUST reset the connection" (RFC 9293 §3.10.7.4
   second check); otherwise "MUST
   send an acknowledgment (challenge ACK) ... MUST drop the unacceptable
-  segment" when within the current receive window. A nonexact RST outside
-  that window is silently dropped, even when `InWindowOk` honors an earlier
-  advertisement (RFC 5961 section 3.2; RFC 9293 section 3.10.7.4, second
-  check). Without mitigation, the connection is reset. In SYN-RECEIVED after a
-  passive OPEN the reset returns it to LISTEN.
+  segment" when within the effective receive window (`effectiveRcvWnd`,
+  at least `x.d.rcvWnd` and any retained announced window in `sentAcks`). A
+  nonexact RST outside that window is silently dropped (RFC 5961 section 3.2;
+  RFC 9293 section 3.10.7.4, second check). Without mitigation, the connection
+  is reset. In SYN-RECEIVED after a passive OPEN the reset returns it to LISTEN.
 * Fourth check, SYN. SYN-RECEIVED after a passive OPEN: "return this
   connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
   ACK and a drop, "irrespective of the sequence number"; without: "If the
@@ -5657,7 +5699,7 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
   let passiveRcvd : Bool := phase a p == .synReceived && passiveOpen p
   if f.rst = true then
     if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
-      if rstInCurrentWindow 0 x.d.rcvWnd ((s.header.seq - x.d.rcvNxt).toNat : Int)
+      if rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
       then ChallengeOk cfg act else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
   else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg act
@@ -6187,18 +6229,32 @@ def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
             return.
 -/
 
+/- RFC 9293 §3.10.7.4 (Second, check the RST bit), verbatim:
+
+   o  If the RST bit is set, then any outstanding RECEIVEs and
+      SEND should receive "reset" responses.  All segment queues
+      should be flushed.  Users should also receive an unsolicited
+      general "connection reset" signal.  Enter the CLOSED state,
+      delete the TCB, and return.
+-/
+
 /-- One entry's effect on the owed replies. A sent segment discharges the
 first one; an ACK also discharges every other owed ACK, since one ACK
 answers them all (MUST-58, MUST-59: "it MUST process them all before sending
 any ACK segments"). The reset of `rstClose` flushes the replies owed before
 it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
-enter the CLOSED state", so that reset is the one reply still owed. -/
+enter the CLOSED state", so that reset is the one reply still owed. Likewise,
+a received segment that ends the incarnation (`.reset`, `.toListen`, `.reopen`)
+flushes all queued replies (§3.10.7.4: "All segment queues should be flushed",
+"Enter the CLOSED state, delete the TCB, and return"), just as `.closed` does. -/
 def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Reply :=
   match pe.2 with
   | .received x =>
-    match demandedReply a pe.1 x with
-    | some r => if x.d.action == .rstClose then [r] else o ++ [r]
-    | none => o
+    if x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen then []
+    else
+      match demandedReply a pe.1 x with
+      | some r => if x.d.action == .rstClose then [r] else o ++ [r]
+      | none => o
   | .sent _ =>
     match o with
     | [] => []
@@ -6792,8 +6848,24 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
        abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∧
   (f.syn = true → ∀ i, st.iss = some i → s.header.seq = i) ∧
   (f.syn = true → f.ack = false → phase a p = .start ∨ phase a p = .synSent) ∧
+/- RFC 9293 §3.10.4 (SYN-RECEIVED STATE), verbatim:
+
+   *  If no SENDs have been issued and there is no pending data to send,
+      then form a FIN segment and send it, and enter FIN-WAIT-1 state;
+      otherwise, queue for processing after entering ESTABLISHED state.
+-/
+
+/- RFC 9293 §3.10.8 (RETRANSMISSION TIMEOUT), verbatim:
+
+   *  For any state if the retransmission timeout expires on a segment
+      in the retransmission queue, send the segment at the front of the
+      retransmission queue again, reinitialize the retransmission timer,
+      and return.
+-/
+
   (f.syn = true → f.ack = true →
-      phase a p = .synReceived ∧ ∀ ps, peerSyn p = some ps → s.header.ack = ps.seg.header.seq + 1) ∧
+      (peerSyn p).isSome = true ∧ (sndState a p).synAcked = false ∧
+      ∀ ps, peerSyn p = some ps → s.header.ack = ps.seg.header.seq + 1) ∧
   (f.syn = false → f.rst = false →
       synced a p = true ∧ f.ack = true ∧ le32 s.header.seq st.nxt = true ∧
       (s.segLen = 0 → keepAliveForm st s = false → s.header.seq = st.nxt) ∧
@@ -6925,19 +6997,17 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
 -/
 
 /-- A sent segment is correct after the log `p`: correctly encoded, within the
-sending rules, its data within the effective send MSS (MUST-16), and the
-first SYN carrying the ISN the ISN clock gives at that time plus the
-connection's offset (MUST-8, §3.4.1 "ISN = M + F(localip, localport,
-remoteip, remoteport, secretkey)"). -/
+sending rules, and its data within the effective send MSS (MUST-16). The exact
+`ISN = M + F(...)` expression of RFC 9293 §3.4.1 is SHLD-1 (`IsnFormulaOk` in
+`RecommendedTrace`), so TIME-WAIT reopen on fast connections (MAY-2 (1),
+`ReopenIsnOk`) is not blocked by a SHOULD rule in the MUST layer while
+MUST-8 (`IsnClockOk`) and MUST-9 (`IsnKeyedOk`) remain in `ValidTrace`. -/
 def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   Encodes net x.seg x.bytes ∧ SendRules cfg a p x ∧ PathMtuSendOk cfg a p x ∧
   x.bytes.length + x.loc.ipOptionSize ≤ maxSegmentLen net ∧
   x.bytes.length + x.loc.ipOptionSize ≤ x.loc.mmsS ∧
   fixedHeaderLen ≤ x.loc.mmsS ∧ x.loc.mmsS ≤ maxSegmentLen net ∧
-  SegmentSizeOk (sendMssNow net.version a p) x.loc.mmsS x.loc.ipOptionSize x.seg ∧
-  (x.seg.header.flags.syn = true → (sndState a p).iss = none →
-    x.seg.header.seq =
-      UInt32.ofNat (cfg.isnClock x.t + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort))
+  SegmentSizeOk (sendMssNow net.version a p) x.loc.mmsS x.loc.ipOptionSize x.seg
 
 /- RFC 9293 §3.10.5, verbatim:
 
@@ -7667,6 +7737,82 @@ def CwrRetransmitOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   ectEver p = true → x.seg.header.flags.syn = false → newData a p x.seg = false →
     x.seg.header.flags.cwr = false
 
+/- RFC 9293 §3.4.1, verbatim:
+
+  A TCP implementation MUST use the above type of "clock" for clock-
+  driven selection of initial sequence numbers (MUST-8), and SHOULD
+  generate its initial sequence numbers with the expression:
+
+     ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+  where M is the 4 microsecond timer, and F() is a pseudorandom
+  function (PRF) of the connection's identifying parameters ("localip,
+  localport, remoteip, remoteport") and a secret key ("secretkey")
+  (SHLD-1).
+-/
+
+/-- SHLD-1 (RFC 9293 §3.4.1): the first SYN selects its ISS using
+`ISN = M + F(localip, localport, remoteip, remoteport, secretkey)`. Kept in
+`RecommendedTrace` (SHLD-1) so MAY-2 TIME-WAIT reopen on fast connections
+(`ReopenIsnOk`) is allowed in `ValidTrace`. -/
+def IsnFormulaOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
+  x.seg.header.flags.syn = true → (sndState a p).iss = none →
+    x.seg.header.seq =
+      UInt32.ofNat (cfg.isnClock x.t + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
+
+/- RFC 9293 §3.8.6, verbatim:
+
+  A TCP receiver SHOULD NOT shrink the window, i.e., move the right
+  window edge to the left (SHLD-14).
+-/
+
+/-- SHLD-14 (RFC 9293 §3.8.6) at segment arrival: `x.d.rcvNxt + x.d.rcvWnd`
+does not shrink left of any previously announced window edge in `sentAcks a p`,
+mirroring `WindowKeptOk` on sent ACKs. -/
+def RecvWindowKeptOk (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  synced a p = true →
+  ∀ w ∈ sentAcks a p, ∀ r, remainingWindow x.d.rcvNxt w = some r →
+    r.1 = x.d.rcvNxt → r.2 ≤ x.d.rcvWnd
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  if the segment then begins at RCV.NXT.  Segments with higher
+  beginning sequence numbers SHOULD be held for later
+  processing (SHLD-31).
+-/
+
+/- RFC 2018 §8, verbatim:
+
+  Note that the data receiver is permitted to discard data in its queue
+  that has not been acknowledged to the data sender, even if the data
+  has already been reported in a SACK option.  Such discarding of
+  SACKed packets is discouraged, but may be used if the receiver runs
+  out of buffer space.
+-/
+
+/-- SHLD-31 (RFC 9293 §3.10.7.4) and RFC 2018 §8 on segment arrival:
+in-window out-of-order positions arriving on a taken segment SHOULD be held
+in `x.d.queued` for later processing, unless the receive buffer has no space
+for them (`x.d.rcvWnd < q.queued.eraseDups.length`). -/
+def RetainOutOfOrderOk (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  x.taken = true →
+  match receiveArrival a p (receiveState a p) x with
+  | none => True
+  | some q =>
+    q.queued.eraseDups.length ≤ x.d.rcvWnd →
+    ∀ y ∈ q.queued, y ∈ x.d.queued
+
+/-- SHLD-31 (RFC 9293 §3.10.7.4) and RFC 2018 §8 across outgoing segments:
+a sent segment's SACK/queue observation `x.loc.held` SHOULD retain previously
+queued out-of-order positions unless the receive buffer has no space for them
+(`x.loc.rcvWnd < q.queued.eraseDups.length`). -/
+def RetainOutOfOrderSendOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
+  match receiveState a p with
+  | none => True
+  | some q =>
+    q.queued.eraseDups.length ≤ x.loc.rcvWnd →
+    ∀ y ∈ q.queued, q.fin ≠ some y → x.loc.held y = true
+
 /-- A log that follows the MUST rules (`ValidTrace`) and the SHOULD rules
 above. -/
 def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
@@ -7678,7 +7824,11 @@ def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     match pe.2 with
     | .sent x =>
       WindowKeptOk a pe.1 x ∧ EctKeptOffOk pe.1 x ∧ CwrRetransmitOk a pe.1 x ∧
-      SackFullOk a ((txs tr).any fun t => !t.seg.sackValues.isEmpty) pe.1 x
+      SackFullOk a ((txs tr).any fun t => !t.seg.sackValues.isEmpty) pe.1 x ∧
+      IsnFormulaOk net (cfgOf secret) a pe.1 x ∧
+      RetainOutOfOrderSendOk a pe.1 x
+    | .received x =>
+      RecvWindowKeptOk a pe.1 x ∧ RetainOutOfOrderOk a pe.1 x
     | _ => True
 
 
@@ -7775,22 +7925,27 @@ example :
     true_iff, remainingWindow]
   decide +kernel
 
-/-- RFC 9293 section 3.10.7.4 fourth check and RFC 5961 section 3.2:
-    an earlier window admits the passive SYN, which returns to LISTEN.
-    Reset mitigation separately checks the current window, so the nonexact
-    RST in that gap is silently dropped. Neither segment's text is processed. -/
+/-- RFC 9293 section 3.10.7.4 fourth check, RFC 7323 section 2.4 rule 1, and
+    RFC 5961 section 3.2: an earlier window admits the passive SYN, which
+    returns to LISTEN. Reset mitigation uses `effectiveRcvWnd` (at least the
+    retained announced window `(100, 20)`), so a nonexact RST at 115 gets a
+    challenge ACK even if `d.rcvWnd` is declared 10, while a nonexact RST at
+    125 (outside `[100, 120)`) is silently dropped. -/
 example (cfg : LocalConfig) :
     let synAck := exSegment 1000 100 18
     let prior := [.received (exRx (exSegment 99 0 2) 0),
       .sent (exTx { synAck with header := { synAck.header with window := 20 } })]
     let syn := { (exRx (exSegment 115 1001 2 [7]) 100) with
       d := { (exRx (exSegment 115 1001 2 [7]) 100).d with action := .toListen } }
-    let rst := { (exRx (exSegment 115 0 4) 100) with
-      d := { (exRx (exSegment 115 0 4) 100).d with action := .dropSilent } }
+    let rstIn := { (exRx (exSegment 115 0 4) 100) with
+      d := { (exRx (exSegment 115 0 4) 100).d with action := .replyAck } }
+    let rstOut := { (exRx (exSegment 125 0 4) 100) with
+      d := { (exRx (exSegment 125 0 4) 100).d with action := .dropSilent } }
     ActionOk cfg exAgreed prior syn ∧
-      ActionOk { cfg with rfc5961Rst := true } exAgreed prior rst ∧
-      ¬ActionOk { cfg with rfc5961Rst := true } exAgreed prior
-        { rst with d := { rst.d with action := .replyAck } } ∧
+      ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstIn ∧
+      ¬ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior
+        { rstIn with d := { rstIn.d with action := .dropSilent } } ∧
+      ActionOk { cfg with rfc5961Rst := true, ackThrottle := false } exAgreed prior rstOut ∧
       ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
   cbv
   decide
@@ -7911,11 +8066,93 @@ private def exCrossWindowReply : Tx :=
 
 -- A concrete wire SYN satisfies the complete trace contract.
 
-/-- F() for the checks below: the secret is a number, and F() is that number
-    below 2^32. It is not a pseudorandom function; the checks need only that
-    F() changes with the secret. -/
-@[irreducible] def exWireOffset (secret : Nat) (_net : Network) (_lp _rp : UInt16) : Nat :=
-  secret % 2 ^ 32
+/-- Injective encoding of a connection 4-tuple `(net, lp, rp)` into `Nat` for
+the example keyed offset `exWireOffset` (RFC 6528 §3). -/
+def connIdNat (net : Network) (lp rp : UInt16) : Nat :=
+  let ports := lp.toNat + 2 ^ 16 * rp.toNat
+  match net with
+  | .ipv4 s d => 2 * (ports + 2 ^ 32 * (s.toNat + 2 ^ 32 * d.toNat))
+  | .ipv6 s d => 1 + 2 * (ports + 2 ^ 32 * (s.toNat + 2 ^ 128 * d.toNat))
+
+theorem connIdNat_injective {n₁ n₂ : Network} {lp₁ rp₁ lp₂ rp₂ : UInt16}
+    (h : connIdNat n₁ lp₁ rp₁ = connIdNat n₂ lp₂ rp₂) :
+    (n₁, lp₁, rp₁) = (n₂, lp₂, rp₂) := by
+  have hlp₁ : lp₁.toNat < 2 ^ 16 := lp₁.toNat_lt
+  have hrp₁ : rp₁.toNat < 2 ^ 16 := rp₁.toNat_lt
+  have hlp₂ : lp₂.toNat < 2 ^ 16 := lp₂.toNat_lt
+  have hrp₂ : rp₂.toNat < 2 ^ 16 := rp₂.toNat_lt
+  cases n₁ with
+  | ipv4 s₁ d₁ =>
+    cases n₂ with
+    | ipv4 s₂ d₂ =>
+      simp only [connIdNat] at h
+      have hs₁ : s₁.toNat < 2 ^ 32 := s₁.isLt
+      have hs₂ : s₂.toNat < 2 ^ 32 := s₂.isLt
+      have hlp : lp₁.toNat = lp₂.toNat := by omega
+      have hrp : rp₁.toNat = rp₂.toNat := by omega
+      have hs : s₁.toNat = s₂.toNat := by omega
+      have hd : d₁.toNat = d₂.toNat := by omega
+      have hlp' : lp₁ = lp₂ := UInt16.toNat_inj.mp hlp
+      have hrp' : rp₁ = rp₂ := UInt16.toNat_inj.mp hrp
+      have hs' : s₁ = s₂ := BitVec.eq_of_toNat_eq hs
+      have hd' : d₁ = d₂ := BitVec.eq_of_toNat_eq hd
+      subst hlp' hrp' hs' hd'
+      rfl
+    | ipv6 s₂ d₂ =>
+      simp only [connIdNat] at h
+      omega
+  | ipv6 s₁ d₁ =>
+    cases n₂ with
+    | ipv4 s₂ d₂ =>
+      simp only [connIdNat] at h
+      omega
+    | ipv6 s₂ d₂ =>
+      simp only [connIdNat] at h
+      have hs₁ : s₁.toNat < 2 ^ 128 := s₁.isLt
+      have hs₂ : s₂.toNat < 2 ^ 128 := s₂.isLt
+      have hlp : lp₁.toNat = lp₂.toNat := by omega
+      have hrp : rp₁.toNat = rp₂.toNat := by omega
+      have hs : s₁.toNat = s₂.toNat := by omega
+      have hd : d₁.toNat = d₂.toNat := by omega
+      have hlp' : lp₁ = lp₂ := UInt16.toNat_inj.mp hlp
+      have hrp' : rp₁ = rp₂ := UInt16.toNat_inj.mp hrp
+      have hs' : s₁ = s₂ := BitVec.eq_of_toNat_eq hs
+      have hd' : d₁ = d₂ := BitVec.eq_of_toNat_eq hd
+      subst hlp' hrp' hs' hd'
+      rfl
+
+/-- F() for the checks below: depends on both the secret and the connection
+    4-tuple `(net, lp, rp)` by xoring bit 0 of the secret with bit
+    `connIdNat net lp rp + 1`. Reduces definitionally to `0` at `secret = 0`. -/
+@[irreducible] def exWireOffset (secret : Nat) (net : Network) (lp rp : UInt16) : Nat :=
+  if secret == 0 then 0
+  else if (secret.testBit 0) != (secret.testBit (connIdNat net lp rp + 1)) then 1 else 0
+
+theorem exWireOffset_eq (secret : Nat) (net : Network) (lp rp : UInt16) :
+    exWireOffset secret net lp rp =
+      if (secret.testBit 0) != (secret.testBit (connIdNat net lp rp + 1)) then 1 else 0 := by
+  unfold exWireOffset
+  cases secret with
+  | zero => simp
+  | succ n => simp
+
+theorem exWireOffset_zero (net : Network) (lp rp : UInt16) :
+    exWireOffset 0 net lp rp = 0 := by
+  unfold exWireOffset
+  rfl
+
+theorem exWireOffset_one (net : Network) (lp rp : UInt16) :
+    exWireOffset 1 net lp rp = 1 := by
+  rw [exWireOffset_eq]
+  have h0 : (1 : Nat).testBit 0 = true := by decide
+  have hk : (1 : Nat).testBit (connIdNat net lp rp + 1) = false := by
+    apply Nat.testBit_lt_two_pow
+    have : 2 ≤ 2 ^ (connIdNat net lp rp + 1) := by
+      have h1 : 1 ≤ 2 ^ connIdNat net lp rp := Nat.one_le_two_pow
+      rw [Nat.pow_succ]
+      omega
+    omega
+  simp [h0, hk]
 
 /-- Pick the timer's origin so this example retains wire ISN 1000 for the
     secret 0. The timer still advances by 250 counts per millisecond. -/
@@ -7934,21 +8171,53 @@ def exWireCfgOf (secret : Nat) : LocalConfig :=
 theorem exWireCfgOf_zero : exWireCfgOf 0 = exWireConfig := rfl
 
 theorem exWireOffset_differ : exWireOffset 0 exNet 12345 80 ≠ exWireOffset 1 exNet 12345 80 := by
-  unfold exWireOffset
+  rw [exWireOffset_zero, exWireOffset_one]
   decide
 
+theorem isnKeyedOk_exWireOffset (base : LocalConfig) :
+    IsnKeyedOk (fun secret => { base with isnOffset := exWireOffset secret }) := by
+  refine ⟨fun _ _ => rfl, fun s net₁ net₂ lp₁ rp₁ lp₂ rp₂ hne => ?_⟩
+  let k₁ := connIdNat net₁ lp₁ rp₁ + 1
+  let k₂ := connIdNat net₂ lp₂ rp₂ + 1
+  have hk : k₁ ≠ k₂ := fun h => hne (connIdNat_injective (by omega))
+  refine ⟨s ^^^ 2 ^ k₂, ?_, ?_⟩
+  · dsimp only
+    rw [exWireOffset_eq, exWireOffset_eq]
+    have h0 : (s ^^^ 2 ^ k₂).testBit 0 = s.testBit 0 := by
+      rw [Nat.testBit_xor, Nat.testBit_two_pow]
+      simp [k₂]
+    have h1 : (s ^^^ 2 ^ k₂).testBit k₁ = s.testBit k₁ := by
+      rw [Nat.testBit_xor, Nat.testBit_two_pow]
+      simp [Ne.symm hk]
+    change (if (s ^^^ 2 ^ k₂).testBit 0 != (s ^^^ 2 ^ k₂).testBit k₁ then 1 else 0) =
+      (if s.testBit 0 != s.testBit k₁ then 1 else 0)
+    rw [h0, h1]
+  · dsimp only
+    rw [exWireOffset_eq, exWireOffset_eq]
+    have h0 : (s ^^^ 2 ^ k₂).testBit 0 = s.testBit 0 := by
+      rw [Nat.testBit_xor, Nat.testBit_two_pow]
+      simp [k₂]
+    have h2 : (s ^^^ 2 ^ k₂).testBit k₂ = !s.testBit k₂ := by
+      rw [Nat.testBit_xor, Nat.testBit_two_pow]
+      simp
+    change (if (s ^^^ 2 ^ k₂).testBit 0 != (s ^^^ 2 ^ k₂).testBit k₂ then 1 else 0) ≠
+      (if s.testBit 0 != s.testBit k₂ then 1 else 0)
+    rw [h0, h2]
+    cases s.testBit 0 <;> cases s.testBit k₂ <;> decide
+
 theorem exWireKeyed : IsnKeyedOk exWireCfgOf :=
-  ⟨fun _ _ => rfl, 0, 1, fun h => exWireOffset_differ (congrFun (congrFun (congrFun h exNet) 12345) 80)⟩
+  isnKeyedOk_exWireOffset exWireConfig
 
 /-- RFC 9293 §3.4.1 (MUST-9): `IsnKeyedOk` rejects an F() fixed in advance:
     every secret gets the secret 0's F(). -/
 example : ¬IsnKeyedOk (fun (_ : Nat) => exWireConfig) := by
-  rintro ⟨_, _, _, h⟩
-  exact h rfl
+  rintro ⟨_, h⟩
+  obtain ⟨_, _, hne⟩ := h 0 exNet exNet 12345 80 12346 80 (by decide)
+  exact hne rfl
 
 theorem exWireOffset_lt (secret : Nat) : exWireOffset secret exNet 12345 80 < 2 ^ 32 := by
-  unfold exWireOffset
-  exact Nat.mod_lt _ (by decide)
+  rw [exWireOffset_eq]
+  split <;> decide
 
 /-- The former configuration: the timer subtracts each secret's own F(). -/
 def exCancelCfgOf (secret : Nat) : LocalConfig :=
@@ -8074,7 +8343,6 @@ theorem wireSynTrace :
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,
       TsClock.value, maxShift, Flags.ofNat, Nat.testBit, parseHeader, byteAt, be16At, be32At,
       exSyn, inRange32]
-    simpa [exWireConfig, UInt32.ofNat_add, exNet] using exWireIsn.symm
   unfold ValidTrace
   rw [exWireCfgOf_zero]
   refine ⟨?_, by decide, by decide, ?_, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_⟩

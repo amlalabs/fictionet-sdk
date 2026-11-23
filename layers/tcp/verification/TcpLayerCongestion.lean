@@ -135,6 +135,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       tr.getLast? = some (.received x m) →
       TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = false →
       TcpProtoSpec.isDuplicateAck a (TcpProtoSpec.proj tr.dropLast) x = true →
+      (TcpProtoSpec.lossEpisode a tr.dropLast).1 = none →
       TcpProtoSpec.inRecovery a tr.dropLast =
         (match c.recovery with | .Fast => true | _ => false) →
       TcpProtoSpec.dupAcks a tr = c.duplicate_acks.val + 1 →
@@ -146,6 +147,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     (∀ (flight : U64) (c' : congestion.Congestion)
         (tr : List (TcpProtoSpec.Entry Message)) (t : Nat),
       tr.getLast? = some (.timerExpired t) →
+      TcpProtoSpec.earliestOutstanding a (TcpProtoSpec.proj tr.dropLast) ≠ none →
       TcpProtoSpec.resentByTimer a tr.dropLast =
         (match c.recovery with | .Timeout => true | _ => false) →
       flight.val ≤ TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) →
@@ -213,7 +215,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             show i2.val ≤ c.cwnd.val + c.mss.val
             omega
   · -- duplicate_ack
-    intro flight c' res tr x m hlast hacks hdup hrec hcnt hfl h
+    intro flight c' res tr x m hlast hacks hdup hloss hrec hcnt hfl h
     unfold congestion.duplicate_ack at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
@@ -225,12 +227,13 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hacks hdup hrec hfl
+    simp only [List.dropLast_concat] at hacks hdup hloss hrec hfl
     have htake : (pre ++ [TcpProtoSpec.Entry.received x m]).take (pre.length + 1) =
         pre ++ [TcpProtoSpec.Entry.received x m] :=
       List.take_of_length_le (by simp)
     simp only [hlt, hdrop, List.any_nil, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte, List.take_left', htake, hacks, hdup, hrec, hcnt]
+      Bool.false_eq_true, ↓reduceIte, List.take_left', htake, hacks, hdup, hloss,
+      Option.isSome_none, hrec, hcnt]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr, bind_ok, ↓reduceIte] at h
@@ -239,7 +242,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       subst e1
       have hadd := add_ok_val hi1
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-      simp only [Bool.true_eq_false, and_false, ↓reduceIte]
+      simp only [Bool.true_eq_false, and_false, false_and, true_or, ↓reduceIte]
       exact ⟨by show i1.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
     | None | Timeout =>
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
@@ -255,7 +258,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         have hadd := add_ok_val hi2
         have h3 : c.duplicate_acks.val + 1 = 3 := by rw [← hiv, hi3]; rfl
         refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
-        simp only [h3, Nat.reduceLeDiff, false_and, ↓reduceIte, and_self]
+        simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
         constructor
         · show th.val ≤ TcpProtoSpec.lossThreshold
               (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
@@ -280,10 +283,11 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
         by_cases hle2 : c.duplicate_acks.val + 1 ≤ 2
         · simp only [hle2, and_self, ↓reduceIte]
-        · simp only [hle2, hne3, false_and, Bool.false_eq_true, ↓reduceIte]
+          exact Nat.le_refl _
+        · simp only [hle2, hne3, false_and, Bool.false_eq_true, or_self, ↓reduceIte]
           exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   · -- timeout
-    intro flight c' tr t hlast hres hfl h
+    intro flight c' tr t hlast hout hres hfl h
     unfold congestion.timeout at h
     unfold TcpProtoSpec.CongestionStepOk
     obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -293,22 +297,22 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.timerExpired t)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.timerExpired t]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hres hfl
+    simp only [List.dropLast_concat] at hout hres hfl
     simp only [hlt, hdrop, List.any_nil, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte, List.take_left', hres]
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hout, hres]
     cases hr : c.recovery with
     | Timeout =>
       simp only [hr, bind_ok, ↓reduceIte] at h
       have e := ok_inj h
       subst e
-      exact ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, rfl⟩
+      exact ⟨Or.inr ⟨rfl, hout⟩, Nat.le_refl _, rfl⟩
     | None | Fast =>
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨th, hth, h⟩ := bind_ok_inv h
       have e := ok_inj h
       subst e
       have hthv := loss_threshold_rfc flight c.mss th hth
-      refine ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, ?_⟩
+      refine ⟨Or.inr ⟨rfl, hout⟩, Nat.le_refl _, ?_⟩
       show th.val ≤ TcpProtoSpec.lossThreshold
           (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre)) c.mss.val
       rw [hthv]

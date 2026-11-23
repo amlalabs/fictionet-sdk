@@ -1945,6 +1945,7 @@ impl<'a> SocketSet<'a> {
                 turn: 0,
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
+                reports_owed: false,
             },
             udp: UdpState::new(),
             tcp_count: 0,
@@ -2654,7 +2655,7 @@ impl SocketSet<'_> {
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Arrival<
-        Either<fictionet_layer_tcp::ToUser<'x>, fictionet_layer_udp::ToUser<'x>>,
+        Either<fictionet_layer_tcp::ToUser, fictionet_layer_udp::ToUser<'x>>,
         fictionet_layer_ip::Refusal<'x>,
     > {
         let number = below.protocol();
@@ -2724,7 +2725,7 @@ impl SocketSet<'_> {
 
 impl<'x> Takes<'x> for DirectSockets<'_, '_> {
     type Below = fictionet_layer_ip::Above<'x>;
-    type Above = Either<fictionet_layer_tcp::ToUser<'x>, fictionet_layer_udp::ToUser<'x>>;
+    type Above = Either<fictionet_layer_tcp::ToUser, fictionet_layer_udp::ToUser<'x>>;
     type Refusal = fictionet_layer_ip::Refusal<'x>;
     type UpperRefusal = Either<TcpCallError, UdpRecvError>;
 
@@ -2751,7 +2752,7 @@ impl<'x> Takes<'x> for DirectSockets<'_, '_> {
 
 impl<'x> Takes<'x> for SocketSet<'_> {
     type Below = fictionet_layer_ip::Above<'x>;
-    type Above = Either<fictionet_layer_tcp::ToUser<'x>, fictionet_layer_udp::ToUser<'x>>;
+    type Above = Either<fictionet_layer_tcp::ToUser, fictionet_layer_udp::ToUser<'x>>;
     type Refusal = fictionet_layer_ip::Refusal<'x>;
     type UpperRefusal = Either<TcpCallError, UdpRecvError>;
 

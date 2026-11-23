@@ -3,8 +3,8 @@ import Charsets.Punycode
 /-!
 # Punycode: decoding the encoder's output (RFC 3492)
 
-RFC 3492 1: Punycode "uniquely and reversibly transforms a Unicode string
-into an ASCII string". This file proves that property of the procedures of
+RFC 3492, in its abstract: Punycode "uniquely and reversibly transforms a
+Unicode string into an ASCII string". This file proves that property of the procedures of
 `Charsets.Punycode` (6.2 decoding, 6.3 encoding), as they stand:
 
 * `decode_encode`: when the encoder of 6.3 succeeds on `x`, the decoder of
@@ -16,7 +16,7 @@ into an ASCII string". This file proves that property of the procedures of
   decoder can fail on the encoder's output. 6.2 fails when
   `w * (base - t)` overflows, and 6.3 checks only `delta`, so the next
   weight can overflow although the delta does not. The pair is RFC 3492
-  as written; 6.4 lets a decoder "check the final output string by
+  as written. RFC 3492 6.4 lets a decoder "check the final output string by
   re-encoding it", and IDNA does that (RFC 5891 4.4, `Idna.Ucd.ULabel`).
 * `decode_not_injective`: decoding is not one-to-one, since 5 makes a
   decoder read both letter cases. 6.2 ends: "encode the output and verify
@@ -537,7 +537,7 @@ theorem lastDelimiter_append {p r : List Nat} (h : ∀ c ∈ r, c ≠ delimiter)
 
 /-! ## The round trip -/
 
-/-- RFC 3492 1, "uniquely and reversibly": decoding (6.2) what the encoder
+/-- RFC 3492 (abstract), "uniquely and reversibly": decoding (6.2) what the encoder
 (6.3) wrote gives back the input, or fails on overflow; and it does not fail
 when the decoder's `maxint` is at least thirty-five times the encoder's plus
 the input's length, and at least every code point of the input. -/
