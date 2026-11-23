@@ -2315,7 +2315,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
     (Usize.sub_spec (x := dhcp.MAX_MESSAGE) (y := acc.total_cost) (by rw [hmax65]; exact hinv.cost_le))
   have hremcv' : remc.val = 65507 - acc.total_cost.val := by
     have h1 := hremcv.1; change remc.val = dhcp.MAX_MESSAGE.val - acc.total_cost.val at h1; omega
-  have hnotgt : ¬ (cost > remc) := by change ¬ (remc.val < cost.val); omega
+  have hnotgt : ¬ (remc.val < cost.val) := by omega
   obtain ⟨tot, htot, -⟩ := Library.ok_of_spec
     (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
   by_cases hc52 : e.code = 52#u8
@@ -2339,9 +2339,8 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       simp only [Option.map_some, List.getElem?_cons_zero, Option.some.injEq] at h1
       apply UScalar.eq_of_val_eq
       have h2 := congrArg UInt8.toNat h1
-      cases hov : fixed.overload <;> rw [hov] at h2 ⊢ <;> exact h2
-    simp only [hb0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcost, bind_ok,
-      hremc, hnotgt, htot]
+      cases hov : fixed.overload <;> rw [hov] at h2 <;> exact h2
+    simp only [hb0, ↓reduceIte, hcost, bind_ok, hremc, hnotgt, htot]
     exact ⟨_, _, rfl⟩
   · simp only [hc52, ↓reduceIte]
     by_cases hc53 : e.code = 53#u8
