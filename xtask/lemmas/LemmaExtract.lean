@@ -207,7 +207,7 @@ def readIn (env : Environment) (items : Array Item) (jobs : Nat) : IO Unit := do
 /-- Imports `items` together and reads them. If they cannot be imported
 together (two declare the same name), each half on its own, down to the
 modules that clash. -/
-unsafe partial def importRead (items : Array Item) (jobs : Nat) : IO Unit := do
+unsafe def importRead (items : Array Item) (jobs : Nat) : IO Unit := do
   -- A failed or finished import clears the flag; set it before each.
   enableInitializersExecution
   let imports := items.map fun item => { module := item.module, importAll := true : Import }
