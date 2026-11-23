@@ -503,10 +503,22 @@ impl<M: Memory> Link<M> {
         if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
-        if self.nd.place(address) < self.nd.cache_len() {
-            return;
+        if now >= self.due {
+            self.timers(now);
         }
-        if self.nd.assigned_source() == 0 {
+        let place = self.nd.place(address);
+        if place < self.nd.cache_len() {
+            let entry = self.nd.cache.as_ref()[place];
+            let stale_idle = matches!(entry.entry.reach, Reach::Stale)
+                & (self.due == u64::MAX)
+                & (self.owed_up_len == 0)
+                & (self.nd.active_count() + 1 < self.nd.cache_len());
+            if !stale_idle {
+                return;
+            }
+            self.note_ns_evicted(entry.last_ns);
+            self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
+        } else if self.nd.assigned_source() == 0 {
             return;
         }
         if self.nd.active_count() + 1 >= self.nd.cache_len() {

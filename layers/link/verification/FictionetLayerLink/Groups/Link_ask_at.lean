@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
+public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_place_of_loop
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_first_empty_loop
@@ -91,7 +92,8 @@ def Link.resolve4
       if at1 = count
       then
         let freed ← Link.freed_at memoryMemoryInst self
-        Link.ask_at memoryMemoryInst self freed
+        let i ← Link.next_arp memoryMemoryInst self
+        Link.ask_at memoryMemoryInst { self with arp_due := i } freed
       else
         let (s, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
