@@ -254,7 +254,7 @@ theorem r3_c5_positive_mtu6_below_pmtu_too_large :
     unfold HostPaths.sendLimit HostPaths.estimate cached1500Paths discovers testCfg
     decide +kernel
   refine ⟨hlim, fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
-    Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, ?_, ?_, ?_⟩))⟩⟩
+    Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, Or.inl ⟨?_, ?_⟩, ?_⟩))⟩⟩
   · -- Built packet witness (`oversizeFrame6`)
     let pre40 : List UInt8 := [0x60, 0, 0, 0, 0x05, 0x50, 17, 64] ++ hostIp6 ++ peerIp6
     have hpre40 : pre40.length = 40 := by decide
@@ -334,9 +334,6 @@ theorem r3_c5_positive_mtu6_below_pmtu_too_large :
     · unfold Ipv6NodeMaySend
       dsimp only [pk, hdr]
       unfold nodeAddresses testCfg addr6 hostIp6 peerIp6; decide +kernel
-  · -- FirstHop witness (on-link peerIp6)
-    refine ⟨peerIp6, FirstHop.onLink ?_⟩
-    unfold direct sendKey dfOversizeReq6 testCfg peerIp6 hostIp6; decide
   · -- Every built packet exceeds `min cfg.mtu6 (sendLimit) = 1280`
     intro f hf
     rw [hlim]
@@ -360,6 +357,9 @@ theorem r3_c5_positive_mtu6_below_pmtu_too_large :
       rw [hbody_eq, slice]; exact List.length_take_le _ _
     have hmtu : testCfg.mtu6 = 1280 := rfl
     omega
+  · -- FirstHop witness (on-link peerIp6)
+    refine ⟨peerIp6, FirstHop.onLink ?_⟩
+    unfold direct sendKey dfOversizeReq6 testCfg peerIp6 hostIp6; decide
 
 /-- Fragmented IPv6 frame (Next Header = 44). -/
 def fragmentedFrame6 : StackBoundary.Frame :=

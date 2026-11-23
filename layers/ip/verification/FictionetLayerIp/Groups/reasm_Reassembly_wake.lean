@@ -52,7 +52,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   Clause0_MessageBytes) :
   Result Std.U64
   := do
-  if self.host.icmp.len > 0#usize
+  if (self.host.icmp.len > 0#usize) || self.host.want_wake
   then ok 0#u64
   else reasm.Reassembly.wake memoryMemoryInst self.reasm
 

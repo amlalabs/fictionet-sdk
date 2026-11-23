@@ -670,10 +670,10 @@ theorem r3_c3_negative_oversized_rejected_and_drops :
     have hz : z = zero4of cfgHuge frag4a .unicast := by cases hfin.2.2; rfl
     subst hn; subst hz
     omega
-  · refine ⟨rOversize4, 65520, zero4of cfgHuge frag4a .unicast, by simp [qOversize4],
+  · refine ⟨rOversize4, by simp [qOversize4],
       ⟨source4 frag4a, destination4 frag4a, v4Protocol frag4a, v4Identification frag4a, rfl⟩,
-      ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩,
-      Or.inr (by omega), by simp [qOversize4]; rfl⟩
+      Or.inl ⟨65520, zero4of cfgHuge frag4a .unicast, ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩⟩,
+      by simp [qOversize4]; rfl⟩
     by_cases h : pos < 65504
     · exact ⟨bigFrag0, List.mem_cons_self, by omega, by omega⟩
     · exact ⟨bigFrag1, List.mem_cons_of_mem _ List.mem_cons_self, by omega, by omega⟩
@@ -917,12 +917,16 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
         unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
           initPaths testCfg
         simp
+      have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
+        rw [hReqProps.2.2.2]
+        intro e; cases e <;> (unfold Icmp4HasError ChecksumVerifies icmp4EchoReqMsg; decide +kernel)
       have hAns : Answer4 testCfg testCh 10 initPaths fullIcmp4Echo .unicast
           (.reply dRep) [icmp4ReplyFrame] initPaths := by
         refine ⟨fun _ => ?_, fun h => absurd hiacc h⟩
-        refine ⟨dReq, .echo 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8], some hostIp4,
-          hmReq, hReqIcmp, by rw [hdst]; exact specDest_hostIp4,
-          false, none, none, 0, 0, ?_, ?_, (fun h => nomatch h), rfl⟩
+        refine ⟨dReq, hmReq, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErr4 e)⟩⟩
+        refine ⟨.echo 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8], some hostIp4,
+          hReqIcmp, by rw [hdst]; exact specDest_hostIp4,
+          false, none, none, 0, 0, ?_, Or.inl ⟨?_, (fun h => nomatch h)⟩, rfl⟩
         · refine ⟨?_, ?_, hReqIcmp, Or.inl ⟨dRep, rfl, ?_, ?_, ?_⟩⟩
           · intro _; unfold hostAddresses testCfg hostIp4; decide +kernel
           · intro _; exact hReqProps.2.1.symm
@@ -1069,7 +1073,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
       decide +kernel
     have hnobad : ¬ (rIcmp6a.abandoned = true ∨ ∃ h ∈ rIcmp6a.fragments,
         Overlap (piece6 icmp6Frag1 (limit6 icmp6Frag1) 40) h ∧
-        ¬ SameFragment (piece6 icmp6Frag1 (limit6 icmp6Frag1) 40) h) := by
+        (testCh.dropDuplicates6 = true ∨ ¬ SameFragment (piece6 icmp6Frag1 (limit6 icmp6Frag1) 40) h)) := by
       rintro (hc | ⟨h, hh, hov, _⟩)
       · cases hc
       · simp only [rIcmp6a, List.mem_singleton] at hh; subst hh
@@ -1128,8 +1132,8 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
         withIcmp6Checksum peerIp6 hostIp6
       decide +kernel
     refine ⟨.echoRequest 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8], false, hm6,
-      (fun h => nomatch h), ?_, none, Or.inl ⟨rfl, icmp6ReplyFrame, rfl, rfl, ?_, ?_⟩,
-      rfl, (fun h => nomatch h), rfl⟩
+      (fun h => nomatch h), ?_, Or.inl ⟨none, Or.inl ⟨rfl, icmp6ReplyFrame, rfl, rfl, ?_, ?_⟩,
+      rfl, (fun h => nomatch h)⟩, rfl⟩
     · unfold Icmp6AllowedAction Icmp6MessageAction
       have hnd : icmp6NdNoFragmentType
           (icmpType (slice fullIcmp6Echo 40 (limit6 fullIcmp6Echo - 40))) = false := by
@@ -1321,9 +1325,9 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       (by unfold piece4 Fragment.finish ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel)
       (by unfold piece4 ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel)
       (by unfold piece4 Fragment.finish ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel)
-  refine ⟨hstep1, hstep2, rEcn01, 16, zero4of testCfg ecnFrag0 .unicast, by simp [qEcn01],
+  refine ⟨hstep1, hstep2, rEcn01, by simp [qEcn01],
     ⟨source4 ecnFrag0, destination4 ecnFrag0, v4Protocol ecnFrag0, v4Identification ecnFrag0, rfl⟩,
-    hfin, Or.inl no_ecn_notect_ce, by simp [qEcn01]; rfl⟩
+    Or.inr (Or.inl no_ecn_notect_ce), by simp [qEcn01]; rfl⟩
 
 /-- Negative witness 1 (R3-C4): the fragmented IPv4 Echo Request CANNOT be silently
 swallowed via `Step.completeReasm4` with `out = .none`. -/
@@ -1529,7 +1533,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
       testCfg
     simp
   refine ⟨hlim, rfl, (fun h => nomatch h),
-    Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, ?_, ?_, ?_⟩))⟩,
+    Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, Or.inl ⟨?_, ?_⟩, ?_⟩))⟩,
     (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
     (fun _ _ _ hm => nomatch hm),
     cached1500Paths, [], Or.inl ⟨rfl, rfl, rfl⟩, by simp [cached1500State, initState]⟩
@@ -1603,8 +1607,6 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
       unfold nodeAddresses testCfg addr6 hostIp6 peerIp6 v6Unspecified v6Loopback v6IsMulticast
         v6MulticastScope
       decide +kernel
-  · refine ⟨peerIp6, FirstHop.onLink ?_⟩
-    unfold direct sendKey dfOversizeReq6 testCfg hostIp6 peerIp6; decide +kernel
   · intro f hf
     change min testCfg.mtu6 (cached1500Paths.sendLimit testCfg (sendKey dfOversizeReq6)) <
       f.bytes.length
@@ -1632,6 +1634,8 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
       rw [hbody_eq, slice]; exact List.length_take_le _ _
     have hmtu : testCfg.mtu6 = 1280 := rfl
     omega
+  · refine ⟨peerIp6, FirstHop.onLink ?_⟩
+    unfold direct sendKey dfOversizeReq6 testCfg hostIp6 peerIp6; decide +kernel
 
 def fragmentedFrame6 : StackBoundary.Frame :=
   ⟨peerIp6, [0x60, 0, 0, 0, 0, 16, 44, 64] ++ hostIp6 ++ peerIp6 ++
@@ -2006,11 +2010,38 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       dsimp only
       rw [hreqPayload, hreqBodyLen]
       exact ⟨hreqCk, by decide, Or.inr (Or.inr (Or.inl ht8))⟩
+    have hnoErrReq : ∀ e, ¬ Icmp4HasError dReq.payload e := by
+      have hlen : (echoReqIcmpHdr ++ List.replicate 572 0).length = 580 := by
+        rw [List.length_append, show echoReqIcmpHdr.length = 8 by decide, List.length_replicate]
+      have h0 : icmpType (echoReqIcmpHdr ++ List.replicate 572 0) = 8 := by
+        unfold icmpType byteAt; rw [List.getElem?_append_left (by decide)]; decide
+      have h1 : icmpCode (echoReqIcmpHdr ++ List.replicate 572 0) = 0 := by
+        unfold icmpCode byteAt; rw [List.getElem?_append_left (by decide)]; decide
+      have hck : ChecksumVerifies (echoReqIcmpHdr ++ List.replicate 572 0) := by
+        unfold ChecksumVerifies
+        have h := onesSum_append_zeros echoReqIcmpHdr 286
+          (by unfold echoReqIcmpHdr; decide +kernel)
+        change Wire.onesSum (toWire (echoReqIcmpHdr ++ List.replicate (2 * 286) 0)) = 65535
+        rw [h]; unfold echoReqIcmpHdr; decide +kernel
+      intro e; cases e with
+      | truncated =>
+        intro h
+        have hm8 : icmp4MinLength 8 = 8 := by decide
+        simp only [Icmp4HasError, dReq, hlen, h0, hm8] at h; omega
+      | badChecksum =>
+        intro h; exact h.2 hck
+      | trailingOctets =>
+        intro h; simp only [Icmp4HasError, dReq, h0, icmp4FixedLength] at h; exact Bool.noConfusion h.1
+      | undefinedCode =>
+        intro h; simp only [Icmp4HasError, dReq, h1] at h; exact h.2.2 rfl
+      | shortQuote =>
+        intro h; simp only [Icmp4HasError, dReq, h0] at h; omega
     refine ⟨hreqProto, hreqAcc, hrecvIcmp, pmtu576Paths, ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
       by simp only [pmtu576State, initState, List.nil_append]⟩
-    refine ⟨dReq, .echo 0#8 1#16 1#16 (List.replicate 572 0), some hostIp4,
-      hreqMean, hreqIcmpMean, by rw [hdstReq]; exact specDest_hostIp4,
-      false, none, none, 0, 0, ?_, ?_, (fun h => nomatch h), rfl⟩
+    refine ⟨dReq, hreqMean, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErrReq e)⟩⟩
+    refine ⟨.echo 0#8 1#16 1#16 (List.replicate 572 0), some hostIp4,
+      hreqIcmpMean, by rw [hdstReq]; exact specDest_hostIp4,
+      false, none, none, 0, 0, ?_, Or.inl ⟨?_, (fun h => nomatch h)⟩, rfl⟩
     · refine ⟨?_, ?_, hreqIcmpMean, Or.inl ⟨dRep, rfl, ?_, ?_, ?_⟩⟩
       · intro _; unfold hostAddresses testCfg hostIp4; decide +kernel
       · intro _; rfl
@@ -2543,11 +2574,45 @@ theorem r3_c6_negative_unfrag600_rejected :
       dsimp only
       rw [hreqPayload, hreqBodyLen]
       exact ⟨hreqCk, by decide, Or.inr (Or.inr (Or.inl ht8))⟩
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcar, _, _⟩ := hans.1 hiacc
-    simp only [hk, hlimOut] at hcar
-    have hmin : min testCfg.mtu4 576 = 576 := by unfold testCfg; decide
-    rw [hmin] at hcar
-    exact hnoCarries d600 hcar
+    obtain ⟨dReq', hmReq', hans_ok, hans_err⟩ := hans.1 hiacc
+    have hpay_eq : dReq'.payload = echoReqIcmpHdr ++ List.replicate 572 0 := by
+      have hpay4 : dReq'.payload = payload4 echoReq600 := by
+        unfold ipv4Meaning at hmReq'
+        dsimp only at hmReq'
+        split at hmReq'
+        · split at hmReq'
+          · cases hmReq'; rfl
+          · cases hmReq'
+        · cases hmReq'
+      rw [hpay4, hreqPayload]
+    have hnoErr600 : ∀ e, ¬ Icmp4HasError dReq'.payload e := by
+      rw [hpay_eq]
+      have h0 : icmpType (echoReqIcmpHdr ++ List.replicate 572 0) = 8 := by
+        unfold icmpType byteAt; rw [List.getElem?_append_left (by decide)]; decide
+      have h1 : icmpCode (echoReqIcmpHdr ++ List.replicate 572 0) = 0 := by
+        unfold icmpCode byteAt; rw [List.getElem?_append_left (by decide)]; decide
+      have hck : ChecksumVerifies (echoReqIcmpHdr ++ List.replicate 572 0) := by
+        unfold ChecksumVerifies
+        have h := onesSum_append_zeros echoReqIcmpHdr 286
+          (by unfold echoReqIcmpHdr; decide +kernel)
+        change Wire.onesSum (toWire (echoReqIcmpHdr ++ List.replicate (2 * 286) 0)) = 65535
+        rw [h]; unfold echoReqIcmpHdr; decide +kernel
+      intro e; cases e with
+      | truncated =>
+        intro h
+        have hm8 : icmp4MinLength 8 = 8 := by decide
+        simp only [Icmp4HasError, hreqBodyLen, h0, hm8] at h; omega
+      | badChecksum => intro h; exact h.2 hck
+      | trailingOctets => intro h; simp only [Icmp4HasError, h0, icmp4FixedLength] at h; exact Bool.noConfusion h.1
+      | undefinedCode => intro h; simp only [Icmp4HasError, h1] at h; exact h.2.2 rfl
+      | shortQuote => intro h; simp only [Icmp4HasError, h0] at h; omega
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hcar_or, _⟩ := hans_ok hnoErr600
+    rcases hcar_or with ⟨hcar, _⟩ | ⟨hne, _⟩
+    · simp only [hk, hlimOut] at hcar
+      have hmin : min testCfg.mtu4 576 = 576 := by unfold testCfg; decide
+      rw [hmin] at hcar
+      exact hnoCarries d600 hcar
+    · cases hne
   · rintro ⟨q', rest, paths, _, _, hle, _⟩
     have hrepEq : echoRep600 = echoRepHdr600 ++ (echoRepIcmpHdr ++ List.replicate 572 0) := by
       simp only [echoRep600, List.append_assoc]

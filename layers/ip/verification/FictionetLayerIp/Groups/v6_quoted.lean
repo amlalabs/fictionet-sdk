@@ -9,6 +9,7 @@ public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.v6_ICMP6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,38 +52,41 @@ def v6.quoted
       | none => ok none
       | some p =>
         let (protocol, upper) := p
-        let i1 := Slice.len q
-        if upper > i1
+        if ((protocol = v6.ICMP6) || (protocol = 50#u8)) || (protocol = 51#u8)
         then ok none
         else
-          let o2 ← fictionet_proto_ip.ipv6.fixed d
-          match o2 with
-          | none => ok none
-          | some fixed =>
-            let i2 ← lift (UScalar.cast .Usize core.num.U32.MAX)
-            if h.end > i2
-            then ok none
-            else
-              let s ←
-                core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                  { «end» := h.end }
-              let i3 ← lift (UScalar.cast .U32 «at»)
-              let i4 ← i + upper
-              let i5 ← lift (UScalar.cast .U32 i4)
-              let i6 ← lift (UScalar.cast .U32 h.end)
-              ok (some (fictionet_interface_datagrams.Up.Upward
-                (fictionet_interface_datagrams.Upward.Error protocol
-                {
-                  packet := s,
-                  start := i3,
-                  upper := i5,
-                  «end» := i6,
-                  protocol,
-                  hop_limit := fixed.hop_limit,
-                  fragment_header := fragments,
-                  specific :=
-                    fictionet_interface_datagrams.Specific.Destination
-                })))
+          let i1 := Slice.len q
+          if upper > i1
+          then ok none
+          else
+            let o2 ← fictionet_proto_ip.ipv6.fixed d
+            match o2 with
+            | none => ok none
+            | some fixed =>
+              let i2 ← lift (UScalar.cast .Usize core.num.U32.MAX)
+              if h.end > i2
+              then ok none
+              else
+                let s ←
+                  core.slice.index.Slice.index
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                    { «end» := h.end }
+                let i3 ← lift (UScalar.cast .U32 «at»)
+                let i4 ← i + upper
+                let i5 ← lift (UScalar.cast .U32 i4)
+                let i6 ← lift (UScalar.cast .U32 h.end)
+                ok (some (fictionet_interface_datagrams.Up.Upward
+                  (fictionet_interface_datagrams.Upward.Error protocol
+                  {
+                    packet := s,
+                    start := i3,
+                    upper := i5,
+                    «end» := i6,
+                    protocol,
+                    hop_limit := fixed.hop_limit,
+                    fragment_header := fragments,
+                    specific :=
+                      fictionet_interface_datagrams.Specific.Destination
+                  })))
 
 end fictionet_layer_ip

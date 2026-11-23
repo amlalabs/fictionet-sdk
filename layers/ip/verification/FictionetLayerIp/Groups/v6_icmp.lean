@@ -11,10 +11,11 @@ public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_quoted
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
@@ -276,7 +277,9 @@ def v6.deliver
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
       if protocol = v6.ICMP6
-      then v6.icmp memoryMemoryInst host now fragments d
+      then
+        let (now1, host1) ← Host.tick memoryMemoryInst host now
+        v6.icmp memoryMemoryInst host1 now1 fragments d
       else
         let u ← v6.transport h protocol «at» link d
         ok (fictionet_core.layer.Arrival.Up u, host)

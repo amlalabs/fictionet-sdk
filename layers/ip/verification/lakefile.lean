@@ -33,4 +33,5 @@ package layerIp where
 @[default_target] lean_lib IpLayerV6
 @[default_target] lean_lib IpLayerRoutes
 @[default_target] lean_lib IpLayerTxFrag
+@[default_target] lean_lib IpLayerMulticast
 @[default_target] lean_lib IpLayerTop

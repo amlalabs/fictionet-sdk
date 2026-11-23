@@ -18,7 +18,7 @@ pub const HEADER: usize = ipv6::HEADER;
 const ICMP6: u8 = ipv6::ICMPV6;
 /// The minimum IPv6 MTU (RFC 8200 section 5), which no `ICMPv6` error
 /// exceeds (RFC 4443 section 2.4 (c)).
-const MTU_MIN: usize = 1280;
+pub const MTU_MIN: usize = 1280;
 /// The reassembly timeout, in milliseconds (RFC 8200 section 4.5:
 /// "within 60 seconds of the reception of the first-arriving fragment").
 const REASSEMBLY_MS: u64 = 60_000;
@@ -121,6 +121,9 @@ impl<M: Memory> Host<M> {
             }
             at += 1;
         }
+        if (destination >> 120 == 0xff) && self.has_group6(destination) {
+            return true;
+        }
         if self.config.any_ip {
             return self.any_ip_ours6(destination);
         }
@@ -193,6 +196,7 @@ pub fn arrive<'a, M: Memory>(
         Ok(h) => h,
         Err(refusal) => {
             if let Some(problem) = problem_of(refusal) {
+                let now = ip.host.tick(now);
                 parameter(&mut ip.host, now, link, p, problem);
             }
             return Arrival::Done;
@@ -229,6 +233,7 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
+        let now = host.tick(now);
         return icmp(host, now, fragments, d);
     }
     Arrival::Up(transport(h, protocol, at, link, d))
@@ -348,6 +353,9 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     let Some((protocol, upper)) = ipv6::upper(q, original.next_header, HEADER) else {
         return None;
     };
+    if (protocol == ICMP6) | (protocol == 50) | (protocol == 51) {
+        return None;
+    }
     if upper > q.len() {
         return None;
     }
@@ -385,6 +393,9 @@ fn send<M: Memory>(
 ) {
     let (to, from) = ends;
     let length = HEADER + 8 + data[0].len() + data[1].len() + data[2].len();
+    if length > MTU_MIN {
+        return;
+    }
     let Some(hop) = host.next_hop6(to) else {
         return;
     };
@@ -457,10 +468,11 @@ fn gather<'a, M: Memory>(
     let start = (f.offset as usize) * 8;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
-    let end = start + data.len();
-    if (at_f > HEAD) | (end > ip.reasm.data_max) {
+    if (at_f > HEAD) | (data.len() > ip.reasm.data_max) | (start > ip.reasm.data_max - data.len()) {
         return Arrival::Done;
     }
+    let eff = if now > ip.host.now { now } else { ip.host.now };
+    let end = start + data.len();
     let key = Key {
         version: Version::V6,
         source: h.source,
@@ -468,10 +480,12 @@ fn gather<'a, M: Memory>(
         protocol: 0,
         id: f.identification,
     };
-    let at = slot_for(&mut ip.reasm, &key, now, REASSEMBLY_MS);
+    let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;
     }
+    ip.host.now = eff;
+    let now = eff;
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
     // section 5.3: no CE with Not-ECT; RFC 5722: no overlap. Overlapping
     // fragments abandon the packet, and no message is sent.
@@ -582,6 +596,11 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
     if !error_kind(message) {
         return None;
     }
+    if let icmp::Message::V6PacketTooBig { mtu } = message
+        && (mtu as usize) < MTU_MIN
+    {
+        return None;
+    }
     quoted(&h, at, true, unit)
 }
 
@@ -641,6 +660,46 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
     report(host, now, cast, [&p[..h.end], &[], &[]], report6);
 }
 
+/// Extracts an RFC 2675 Jumbo Payload length when `payload_length == 0` and
+/// the first extension header is Hop-by-Hop Options carrying option 194.
+const fn packet_payload_len(p: &[u8], fixed_next: u8, fixed_pl: u16) -> usize {
+    if (fixed_pl != 0) | (fixed_next != 0) | (p.len() < HEADER + 8) {
+        return fixed_pl as usize;
+    }
+    let hbh_len = ((p[HEADER + 1] as usize) + 1) * 8;
+    if p.len() < HEADER + hbh_len {
+        return 0;
+    }
+    let mut at = HEADER + 2;
+    let end = HEADER + hbh_len;
+    let mut result = 0usize;
+    let mut done = false;
+    while (at < end) & !done {
+        let kind = p[at];
+        if kind == 0 {
+            at += 1;
+        } else if at + 1 >= end {
+            done = true;
+        } else {
+            let len = p[at + 1] as usize;
+            if at + 2 + len > end {
+                done = true;
+            } else if kind == 194 {
+                if len == 4 {
+                    let n = u32::from_be_bytes([p[at + 2], p[at + 3], p[at + 4], p[at + 5]]);
+                    if n > 65_535 {
+                        result = n as usize;
+                    }
+                }
+                done = true;
+            } else {
+                at += 2 + len;
+            }
+        }
+    }
+    result
+}
+
 /// A Parameter Problem `problem` about the packet `p`, which came as
 /// `cast`, quoting it through its Payload Length, unless the packet carries
 /// an `ICMPv6` error or Redirect (RFC 4443 section 2.4 (e.1), (e.2)).
@@ -648,7 +707,8 @@ fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], 
     let Some(fixed) = ipv6::fixed(p) else {
         return;
     };
-    let end = HEADER + fixed.payload_length as usize;
+    let pl = packet_payload_len(p, fixed.next_header, fixed.payload_length);
+    let end = HEADER.saturating_add(pl);
     let invoking = if end < p.len() { &p[..end] } else { p };
     if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
         && upper < invoking.len()
@@ -712,6 +772,9 @@ fn report<M: Memory>(
     } else {
         return;
     };
+    if host.next_hop6(source).is_none() || (host.icmp.len >= host.icmp.count) {
+        return;
+    }
     if !host.limit.take(now) {
         return;
     }

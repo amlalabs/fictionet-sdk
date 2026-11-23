@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_BURST
-public import FictionetLayerIp.Groups.icmp_PER_SECOND
-public import FictionetLayerIp.Groups.icmp_COST
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -92,33 +90,30 @@ def icmp.Limit.Insts.CoreCmpEq : core.cmp.Eq icmp.Limit := {
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.new : Result icmp.Limit := do
-  let i ← icmp.BURST * icmp.COST
-  ok { tokens := i, last := 0#u64 }
+  ok { tokens := icmp.BURST, last := 0#u64 }
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::take]:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.take
   (self : icmp.Limit) (now : Std.U64) : Result (Bool × icmp.Limit) := do
+  let now_tick ← now / 100#u64
+  let last_tick ← self.last / 100#u64
   let (i, i1) ←
-    if now > self.last
+    if now_tick > last_tick
     then
       do
-      let elapsed ← now - self.last
-      let full ← icmp.BURST * icmp.COST
-      let room ← full - self.tokens
-      if elapsed >= room
-      then ok (full, now)
-      else
-        let gained ← elapsed * icmp.PER_SECOND
-        let i2 ← if gained >= room
-                   then ok full
-                   else self.tokens + gained
-        ok (i2, now)
+      let elapsed ← now_tick - last_tick
+      let room ← icmp.BURST - self.tokens
+      let i2 ←
+        if elapsed >= room
+        then ok icmp.BURST
+        else self.tokens + elapsed
+      ok (i2, now)
     else ok (self.tokens, self.last)
-  if i < icmp.COST
+  if i = 0#u64
   then ok (false, { tokens := i, last := i1 })
-  else let i2 ← i - icmp.COST
+  else let i2 ← i - 1#u64
        ok (true, { tokens := i2, last := i1 })
 
 /-- [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Limit}::default]:

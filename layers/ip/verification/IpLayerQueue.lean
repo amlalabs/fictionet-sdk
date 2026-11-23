@@ -508,160 +508,245 @@ theorem slot_push {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## `icmp::Limit` vs `Icmp6RateLimited 10 10` (RFC 4443 2.4 (f)) -/
 
-/-- Token-bucket invariant linking `lim : icmp.Limit` to the history `past` of
-ICMPv6 error origination timestamps (in milliseconds), proving the true
-second-scale `Icmp6RateLimited 10 10 (past.map (· / 1000))` (RFC 4443 2.4 (f)):
-* `lim.tokens ≤ 10000` (`BURST * COST`),
-* every recorded time `x ∈ past` is `≤ lim.last.val`,
-* `Icmp6RateLimited 10 10 (past.map (· / 1000))` holds,
-* potential bound: for every millisecond start `t`, the number of recorded
-  errors at or after `t` times `1000` (`COST`) plus `lim.tokens` is at most
-  `10000 + 10 * (lim.last - t)`. -/
+/-- Token-bucket invariant linking `lim : icmp.Limit` (100 ms ticks, `BURST = 10`,
+refill +1 per 100 ms tick) to the history `past` of ICMPv6 error origination
+timestamps (in milliseconds), giving an exact mathematical bijection with
+`Icmp6RateLimited 9 1 (past.map (· / 100))` (RFC 4443 2.4 (f)):
+* `lim.tokens ≤ 10` (`BURST`),
+* every recorded time `x ∈ past` has `x / 100 ≤ lim.last.val / 100`,
+* `Icmp6RateLimited 9 1 (past.map (· / 100))` holds,
+* upper potential: for every tick `t`, `count(past, ≥ t) + lim.tokens ≤ 10 + (last/100 - t)`,
+* tightness: whenever `lim.tokens < 10`, some tick `t ≤ last/100` achieves equality,
+  so `Limit.take` returns `false` if and only if appending `now` violates `Icmp6RateLimited 9 1`. -/
 def LimitInv (lim : icmp.Limit) (past : List Nat) : Prop :=
-  lim.tokens.val ≤ 10000 ∧
-  (∀ x ∈ past, x ≤ lim.last.val) ∧
-  Icmp6RateLimited 10 10 (past.map (· / 1000)) ∧
-  (∀ t, (past.filter (fun x => decide (t ≤ x))).length * 1000 + lim.tokens.val ≤
-    10000 + 10 * (lim.last.val - t))
+  lim.tokens.val ≤ 10 ∧
+  (∀ x ∈ past, x / 100 ≤ lim.last.val / 100) ∧
+  Icmp6RateLimited 9 1 (past.map (· / 100)) ∧
+  (∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val ≤
+    10 + (lim.last.val / 100 - t)) ∧
+  (lim.tokens.val < 10 →
+    ∃ t, t ≤ lim.last.val / 100 ∧
+      (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val =
+        10 + (lim.last.val / 100 - t))
 
 theorem limitInv_new :
-    icmp.Limit.new = ok { tokens := 10000#u64, last := 0#u64 } ∧
-      LimitInv { tokens := 10000#u64, last := 0#u64 } [] := by
-  have hmul : icmp.BURST * icmp.COST = ok 10000#u64 := by
-    have h : icmp.BURST * icmp.COST ⦃ x => x = 10000#u64 ⦄ := by
-      unfold icmp.BURST icmp.COST
-      step as ⟨x, hx⟩
-      exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
-    obtain ⟨x, hx, rfl⟩ := ok_of_spec h
-    exact hx
-  refine ⟨by unfold icmp.Limit.new; rw [hmul]; simp,
-    by refine ⟨by decide, by simp, fun _ _ => by simp, fun _ => by simp⟩⟩
+    icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
+      LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
+  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  refine ⟨by unfold icmp.Limit.new; rw [hB],
+    by refine ⟨by decide, by simp, fun _ _ => by simp, fun _ => by simp, fun h => by omega⟩⟩
 
 theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
-    (h : LimitInv lim past) : Icmp6RateLimited 10 10 (past.map (· / 1000)) := h.2.2.1
+    (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.2.2.1
 
-/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
-to `max lim.last now`, preserves `LimitInv` without recording (e.g. IPv4 errors
-or dropped errors), and when `allowed = true` with `lim.last.val ≤ now.val`
-also preserves `LimitInv lim' (past ++ [now.val])`, yielding the true
-second-scale `Icmp6RateLimited 10 10 ((past ++ [now.val]).map (· / 1000))`
-(RFC 4443 section 2.4 (f)). -/
-theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
-    (hinv : LimitInv lim past) :
-    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧
-      lim'.last.val = max lim.last.val now.val ∧
-      LimitInv lim' past ∧
-      (allowed = true → lim.last.val ≤ now.val →
-        LimitInv lim' (past ++ [now.val]) ∧
-          Icmp6RateLimited 10 10 ((past ++ [now.val]).map (· / 1000))) := by
-  obtain ⟨htok, hle, hrl, hpot⟩ := hinv
+/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
+`≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
+theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
+    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
   have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
-  have hP : icmp.PER_SECOND = 10#u64 := by unfold icmp.PER_SECOND; rfl
-  have hC : icmp.COST = 1000#u64 := by unfold icmp.COST; rfl
-  -- Step 1: refill computation
-  have hrefill :
-      (if now > lim.last then do
-        let elapsed ← now - lim.last
-        let full ← icmp.BURST * icmp.COST
-        let room ← full - lim.tokens
-        if elapsed >= room then ok (full, now)
-        else
-          let gained ← elapsed * icmp.PER_SECOND
-          let i2 ← if gained >= room then ok full else lim.tokens + gained
-          ok (i2, now)
-       else ok (lim.tokens, lim.last)) ⦃ pair =>
-        pair.2.val = max lim.last.val now.val ∧
-        pair.1.val ≤ 10000 ∧
-        pair.1.val ≤ lim.tokens.val + 10 * (pair.2.val - lim.last.val) ⦄ := by
-    by_cases hgt : now > lim.last
-    · simp only [hgt, ↓reduceIte, hB, hP, hC]
-      have hgtv : lim.last.val < now.val := by scalar_tac
+  have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
+    unfold icmp.Limit.take
+    step as ⟨nt, hnt⟩
+    step as ⟨lt, hlt⟩
+    by_cases hgt : nt > lt
+    · simp only [hgt, ↓reduceIte, hB]
+      have hgtv : lt.val < nt.val := by scalar_tac
       step as ⟨el, hel⟩
-      step as ⟨full, hfull⟩
-      have hfv : full.val = 10000 := by rw [hfull]
       step as ⟨rm, hrm⟩
       by_cases hge : el >= rm
-      · simp only [hge, ↓reduceIte, WP.spec_ok]
-        have hgev : rm.val ≤ el.val := by scalar_tac
-        exact ⟨by omega, by omega, by omega⟩
+      · simp only [hge, ↓reduceIte, bind_ok]
+        have hne0 : ¬ (10#u64 = 0#u64) := by decide
+        simp only [hne0, ↓reduceIte]
+        step as ⟨r, hr⟩
+        show r.val ≤ 10; omega
       · simp only [hge, ↓reduceIte]
         have hlt_el : el.val < rm.val := by scalar_tac
-        step as ⟨gn, hgn⟩
-        by_cases hgn_ge : gn >= rm
-        · simp only [hgn_ge, ↓reduceIte, bind_ok, WP.spec_ok]
-          have : rm.val ≤ gn.val := by scalar_tac
-          exact ⟨by omega, by omega, by omega⟩
-        · simp only [hgn_ge, ↓reduceIte]
-          have hgn_lt : gn.val < rm.val := by scalar_tac
-          step as ⟨sum, hsum⟩
-          exact ⟨by omega, by omega, by omega⟩
+        step as ⟨sum, hsum⟩
+        by_cases hz : sum = 0#u64
+        · simp only [hz, ↓reduceIte, WP.spec_ok]; show sum.val ≤ 10; omega
+        · simp only [hz, ↓reduceIte]
+          have hpos : 0 < sum.val := by
+            have : sum.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
+            omega
+          step as ⟨r, hr⟩
+          show r.val ≤ 10; omega
+    · simp only [hgt, ↓reduceIte]
+      by_cases hz : lim.tokens = 0#u64
+      · simp only [hz, ↓reduceIte, WP.spec_ok]; exact htok
+      · simp only [hz, ↓reduceIte]
+        have hpos : 0 < lim.tokens.val := by
+          have : lim.tokens.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
+          omega
+        step as ⟨r, hr⟩
+        show r.val ≤ 10; omega
+  obtain ⟨⟨b, l'⟩, hok, hle⟩ := ok_of_spec htake
+  exact ⟨b, l', hok, hle⟩
+
+/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
+monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
+* if `allowed = true`: `LimitInv lim' (past ++ [now.val])` and
+  `Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))` hold;
+* if `allowed = false`: `LimitInv lim' past` holds AND
+  `¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))` (exact iff!). -/
+theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
+    (hinv : LimitInv lim past) (hmono : lim.last.val / 100 ≤ now.val / 100) :
+    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧
+      lim'.last.val / 100 = now.val / 100 ∧
+      (allowed = true →
+        LimitInv lim' (past ++ [now.val]) ∧
+          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ∧
+      (allowed = false →
+        LimitInv lim' past ∧
+          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) := by
+  obtain ⟨htok, hle, hrl, hpot, htight⟩ := hinv
+  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  have hnt_ok : now / 100#u64 = ok (UScalar.ofNat (now.val / 100) (by scalar_tac)) := by
+    have h : now / 100#u64 ⦃ r => r = UScalar.ofNat (now.val / 100) (by scalar_tac) ⦄ := by
+      step as ⟨r, hr⟩; exact UScalar.eq_of_val_eq (by rw [hr]; rfl)
+    obtain ⟨r, hr, rfl⟩ := ok_of_spec h; exact hr
+  have hlt_ok : lim.last / 100#u64 = ok (UScalar.ofNat (lim.last.val / 100) (by scalar_tac)) := by
+    have h : lim.last / 100#u64 ⦃ r => r = UScalar.ofNat (lim.last.val / 100) (by scalar_tac) ⦄ := by
+      step as ⟨r, hr⟩; exact UScalar.eq_of_val_eq (by rw [hr]; rfl)
+    obtain ⟨r, hr, rfl⟩ := ok_of_spec h; exact hr
+  -- Refill step
+  set nt : U64 := UScalar.ofNat (now.val / 100) (by scalar_tac)
+  set lt : U64 := UScalar.ofNat (lim.last.val / 100) (by scalar_tac)
+  have hntv : nt.val = now.val / 100 := rfl
+  have hltv : lt.val = lim.last.val / 100 := rfl
+  have hrefill :
+      (if nt > lt then do
+        let elapsed ← nt - lt
+        let room ← icmp.BURST - lim.tokens
+        let i2 ← if elapsed >= room then ok icmp.BURST else lim.tokens + elapsed
+        ok (i2, now)
+       else ok (lim.tokens, lim.last)) ⦃ pair =>
+        pair.2.val / 100 = now.val / 100 ∧
+        pair.1.val = min 10 (lim.tokens.val + (now.val / 100 - lim.last.val / 100)) ⦄ := by
+    by_cases hgt : nt > lt
+    · simp only [hgt, ↓reduceIte, hB]
+      have hgtv : lim.last.val / 100 < now.val / 100 := by scalar_tac
+      step as ⟨el, hel⟩
+      step as ⟨rm, hrm⟩
+      by_cases hge : el >= rm
+      · simp only [hge, ↓reduceIte, bind_ok, WP.spec_ok]
+        have hgev : rm.val ≤ el.val := by scalar_tac
+        exact ⟨rfl, by omega⟩
+      · simp only [hge, ↓reduceIte]
+        have hlt_el : el.val < rm.val := by scalar_tac
+        step as ⟨sum, hsum⟩
+        exact ⟨rfl, by omega⟩
     · simp only [hgt, ↓reduceIte, WP.spec_ok]
-      have hlev : now.val ≤ lim.last.val := by scalar_tac
-      exact ⟨by omega, htok, by omega⟩
-  obtain ⟨⟨mid, last'⟩, hm_ok, hlast', hmid10, hmid_inc⟩ := ok_of_spec hrefill
-  dsimp only at hlast' hmid10 hmid_inc
-  have hpot_mid : ∀ t, (past.filter (fun x => decide (t ≤ x))).length * 1000 + mid.val ≤
-      10000 + 10 * (last'.val - t) := by
+      have heq_tick : now.val / 100 = lim.last.val / 100 := by scalar_tac
+      exact ⟨heq_tick.symm, by omega⟩
+  obtain ⟨⟨mid, last'⟩, hm_ok, hlast', hmid_eq⟩ := ok_of_spec hrefill
+  dsimp only at hlast' hmid_eq
+  have hmid10 : mid.val ≤ 10 := by omega
+  have hle' : ∀ x ∈ past, x / 100 ≤ last'.val / 100 := fun x hx => by have := hle x hx; omega
+  have hpot_mid : ∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + mid.val ≤
+      10 + (last'.val / 100 - t) := by
     intro t
-    by_cases htl : t ≤ lim.last.val
-    · have := hpot t
-      omega
-    · have hempty : past.filter (fun x => decide (t ≤ x)) = [] := by
+    by_cases htl : t ≤ lim.last.val / 100
+    · have := hpot t; omega
+    · have hempty : past.filter (fun x => decide (t ≤ x / 100)) = [] := by
         rw [List.filter_eq_nil_iff]
-        intro x hx
-        have := hle x hx
-        simp; omega
+        intro x hx; have := hle x hx; simp; omega
       rw [hempty]; simp; omega
-  have hle' : ∀ x ∈ past, x ≤ last'.val := fun x hx => by have := hle x hx; omega
+  have htight_mid : mid.val < 10 →
+      ∃ t, t ≤ last'.val / 100 ∧
+        (past.filter (fun x => decide (t ≤ x / 100))).length + mid.val =
+          10 + (last'.val / 100 - t) := by
+    intro hlt10
+    have hlt_old : lim.tokens.val < 10 := by omega
+    obtain ⟨t0, ht0_le, ht0_eq⟩ := htight hlt_old
+    refine ⟨t0, by omega, by omega⟩
   have htake : icmp.Limit.take lim now ⦃ res =>
-      res.2.last.val = max lim.last.val now.val ∧
-      LimitInv res.2 past ∧
-      (res.1 = true → lim.last.val ≤ now.val →
+      res.2.last.val / 100 = now.val / 100 ∧
+      (res.1 = true →
         LimitInv res.2 (past ++ [now.val]) ∧
-          Icmp6RateLimited 10 10 ((past ++ [now.val]).map (· / 1000))) ⦄ := by
+          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ∧
+      (res.1 = false →
+        LimitInv res.2 past ∧
+          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ⦄ := by
     unfold icmp.Limit.take
-    rw [hm_ok]; simp only [bind_ok]
-    change (if mid < icmp.COST then ok (false, ({ tokens := mid, last := last' } : icmp.Limit))
-      else do let i2 ← mid - icmp.COST; ok (true, ({ tokens := i2, last := last' } : icmp.Limit))) ⦃ _ ⦄
-    have hcv : icmp.COST.val = 1000 := by rw [hC]; rfl
-    by_cases hlt : mid < icmp.COST
-    · simp only [hlt, ↓reduceIte, WP.spec_ok]
-      exact ⟨hlast', ⟨hmid10, hle', hrl, hpot_mid⟩, fun h => Bool.noConfusion h⟩
-    · simp only [hlt, ↓reduceIte]
-      have hge1000 : 1000 ≤ mid.val := by scalar_tac
+    rw [hnt_ok, bind_ok, hlt_ok, bind_ok]
+    change (do let (i, i1) ← (if nt > lt then _ else _); _) ⦃ _ ⦄
+    rw [hm_ok, bind_ok]
+    by_cases hz : mid = 0#u64
+    · simp only [hz, ↓reduceIte, WP.spec_ok]
+      have hmid0 : mid.val = 0 := by rw [hz]; rfl
+      refine ⟨hlast', fun h => Bool.noConfusion h, fun _ => ⟨⟨hmid10, hle', hrl, hpot_mid, htight_mid⟩, ?_⟩⟩
+      intro hrl_bad
+      obtain ⟨t0, ht0_le, ht0_eq⟩ := htight_mid (by omega)
+      have hspec := hrl_bad t0 (now.val / 100 - t0 + 1)
+      have hsub : ((past ++ [now.val]).map (· / 100)).filter
+          (fun x => decide (t0 ≤ x ∧ x < t0 + (now.val / 100 - t0 + 1))) =
+          ((past ++ [now.val]).filter (fun x => decide (t0 ≤ x / 100))).map (· / 100) := by
+        rw [List.filter_map]
+        congr 1
+        apply List.filter_congr
+        intro x hx
+        simp only [List.mem_append, List.mem_singleton] at hx
+        have hxl : x / 100 ≤ now.val / 100 := by
+          rcases hx with hx | rfl
+          · have := hle x hx; omega
+          · exact le_refl _
+        simp only [Function.comp_apply, decide_eq_decide]
+        omega
+      rw [hsub, List.length_map, List.filter_append, List.length_append] at hspec
+      have h1 : ([now.val].filter (fun x => decide (t0 ≤ x / 100))).length = 1 := by
+        simp [show t0 ≤ now.val / 100 by omega]
+      rw [h1] at hspec
+      omega
+    · simp only [hz, ↓reduceIte]
+      have hpos : 0 < mid.val := by
+        have : mid.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
+        omega
       step as ⟨rem, hrem⟩
-      have hremv : rem.val = mid.val - 1000 := by rw [hrem, hcv]
-      refine ⟨hlast', ⟨by show rem.val ≤ 10000; omega, hle', hrl,
-        fun t => by have := hpot_mid t; show _ + rem.val ≤ 10000 + 10 * (last'.val - t); omega⟩, ?_⟩
-      intro _ hmono
-      clear hm_ok hB hP hC hcv hrem hlt hmid_inc
-      have hlast_eq : last'.val = now.val := by omega
-      have hle_app : ∀ x ∈ past ++ [now.val], x ≤ last'.val := by
+      have hremv : rem.val = mid.val - 1 := by omega
+      refine ⟨hlast', ?_, fun h => Bool.noConfusion h⟩
+      intro _
+      have hle_app : ∀ x ∈ past ++ [now.val], x / 100 ≤ last'.val / 100 := by
         intro x hx
         simp only [List.mem_append, List.mem_singleton] at hx
         rcases hx with hx | rfl
         · exact hle' x hx
         · omega
-      have hpot_app : ∀ t, ((past ++ [now.val]).filter (fun x => decide (t ≤ x))).length * 1000 + rem.val ≤
-          10000 + 10 * (last'.val - t) := by
+      have hpot_app : ∀ t, ((past ++ [now.val]).filter (fun x => decide (t ≤ x / 100))).length + rem.val ≤
+          10 + (last'.val / 100 - t) := by
         intro t
         rw [List.filter_append, List.length_append]
-        by_cases htn : t ≤ now.val
-        · have h1 : ([now.val].filter (fun x => decide (t ≤ x))).length = 1 := by simp [htn]
-          rw [h1, Nat.add_mul, Nat.one_mul, Nat.add_assoc, hremv, Nat.add_sub_of_le hge1000]
-          exact hpot_mid t
-        · have h0 : ([now.val].filter (fun x => decide (t ≤ x))).length = 0 := by simp [htn]
-          have hempty : past.filter (fun x => decide (t ≤ x)) = [] := by
+        by_cases htn : t ≤ now.val / 100
+        · have h1 : ([now.val].filter (fun x => decide (t ≤ x / 100))).length = 1 := by simp [htn]
+          rw [h1]; have := hpot_mid t; omega
+        · have h0 : ([now.val].filter (fun x => decide (t ≤ x / 100))).length = 0 := by simp [htn]
+          have hempty : past.filter (fun x => decide (t ≤ x / 100)) = [] := by
             rw [List.filter_eq_nil_iff]
-            intro x hx
-            have := hle' x hx
-            simp; omega
+            intro x hx; have := hle' x hx; simp; omega
           rw [h0, hempty]; simp; omega
-      have hrl_app : Icmp6RateLimited 10 10 ((past ++ [now.val]).map (· / 1000)) := by
+      have htight_app : rem.val < 10 →
+          ∃ t, t ≤ last'.val / 100 ∧
+            ((past ++ [now.val]).filter (fun x => decide (t ≤ x / 100))).length + rem.val =
+              10 + (last'.val / 100 - t) := by
+        intro _
+        by_cases hm10 : mid.val = 10
+        · refine ⟨now.val / 100, by omega, ?_⟩
+          rw [List.filter_append, List.length_append]
+          have h1 : ([now.val].filter (fun x => decide (now.val / 100 ≤ x / 100))).length = 1 := by simp
+          have h0 : (past.filter (fun x => decide (now.val / 100 ≤ x / 100))).length = 0 := by
+            have := hpot_mid (now.val / 100)
+            omega
+          rw [h0, h1]; omega
+        · obtain ⟨t0, ht0_le, ht0_eq⟩ := htight_mid (by omega)
+          refine ⟨t0, ht0_le, ?_⟩
+          rw [List.filter_append, List.length_append]
+          have h1 : ([now.val].filter (fun x => decide (t0 ≤ x / 100))).length = 1 := by
+            simp [show t0 ≤ now.val / 100 by omega]
+          rw [h1]; omega
+      have hrl_app : Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100)) := by
         intro t w
         have hsub : ∀ (l : List Nat),
-            ((l.map (· / 1000)).filter (fun x => decide (t ≤ x ∧ x < t + w))).length ≤
-              (l.filter (fun x => decide (t * 1000 ≤ x))).length := by
+            ((l.map (· / 100)).filter (fun x => decide (t ≤ x ∧ x < t + w))).length ≤
+              (l.filter (fun x => decide (t ≤ x / 100))).length := by
           intro l
           induction l with
           | nil => simp
@@ -669,27 +754,51 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
             simp only [List.map_cons, List.filter_cons]
             split_ifs with h1 h2
             · simp only [List.length_cons]; omega
-            · exfalso
-              simp only [decide_eq_true_eq] at h1 h2
-              omega
+            · exfalso; simp only [decide_eq_true_eq] at h1 h2; omega
             · simp only [List.length_cons]; omega
             · exact ih
-        by_cases hin : t ≤ now.val / 1000 ∧ now.val / 1000 < t + w
+        by_cases hin : t ≤ now.val / 100 ∧ now.val / 100 < t + w
         · have hbound := hsub (past ++ [now.val])
-          have hp := hpot_app (t * 1000)
-          rw [hlast_eq] at hp
-          have hmul_w : (t + w) * 1000 = t * 1000 + w * 1000 := Nat.add_mul t w 1000
-          have hlt_ms : now.val < t * 1000 + w * 1000 := by omega
-          generalize ((past ++ [now.val]).filter (fun x => decide (t * 1000 ≤ x))).length = k at hbound hp
-          generalize (((past ++ [now.val]).map (· / 1000)).filter (fun x => decide (t ≤ x ∧ x < t + w))).length = m at hbound ⊢
+          have hp := hpot_app t
           omega
         · rw [List.map_append, List.filter_append, List.length_append]
-          have h0 : (([now.val].map (· / 1000)).filter (fun x => decide (t ≤ x ∧ x < t + w))).length = 0 := by
+          have h0 : (([now.val].map (· / 100)).filter (fun x => decide (t ≤ x ∧ x < t + w))).length = 0 := by
             simp [hin]
           rw [h0, Nat.add_zero]
           exact hrl t w
-      exact ⟨⟨by show rem.val ≤ 10000; omega, hle_app, hrl_app, hpot_app⟩, hrl_app⟩
+      exact ⟨⟨by show rem.val ≤ 10; omega, hle_app, hrl_app, hpot_app, htight_app⟩, hrl_app⟩
   obtain ⟨⟨allowed, lim'⟩, hok, hrest⟩ := ok_of_spec htake
   exact ⟨allowed, lim', hok, hrest⟩
+
+/-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
+validated `memory.Layout` bounds. -/
+theorem icmp_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hlaws : MemLaws mem)
+    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
+    (hcnt_pos : 0 < layout.messages.val)
+    (hsize_u32 : layout.message_bytes.val ≤ U32.max)
+    (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
+    (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
+      layout.messages.val ≤ ms.length)
+    (hbs_fit : ∀ bs, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs →
+      layout.messages.val * layout.message_bytes.val ≤ bs.length) :
+    ∃ q, icmp.Icmp.new mem queue bytes layout = ok q ∧
+      Owes mem q [] ∧ q.count = layout.messages ∧ q.size = layout.message_bytes := by
+  obtain ⟨ms0, hms0⟩ := hlaws.refM queue
+  obtain ⟨bs0, hbs0⟩ := hlaws.refB bytes
+  obtain ⟨back, hmut, hback⟩ := hlaws.mutM queue ms0 hms0
+  have hclone : icmp.Message.Insts.CoreCloneClone.clone icmp.NO_MESSAGE ⦃ v => v = icmp.NO_MESSAGE ⦄ := by
+    unfold icmp.Message.Insts.CoreCloneClone.clone; exact WP.spec_ok _
+  obtain ⟨ms1, hfill, hms1_len, _⟩ :=
+    ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
+  have href1 := hback ms1 hms1_len
+  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages,
+            size := layout.message_bytes, start := 0#usize, len := 0#usize }, ?_, ?_, rfl, rfl⟩
+  · unfold icmp.Icmp.new
+    rw [hmut, bind_ok, hfill, bind_ok]
+  · refine ⟨hcnt_pos, by simpa using hcnt_pos, by scalar_tac, hmul, hsize_u32, rfl,
+      ms1, bs0, href1, hbs0, by rw [hms1_len]; exact hms_fit ms0 hms0, hbs_fit bs0 hbs0,
+      fun i hi => by simp at hi⟩
 
 end IpLayerQueue
