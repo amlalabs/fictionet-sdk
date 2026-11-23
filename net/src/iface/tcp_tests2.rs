@@ -9,6 +9,9 @@
     clippy::cloned_ref_to_slice_refs
 )]
 
+use std::vec;
+use std::vec::Vec;
+
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_END, LOCAL_SEQ, RECV_TEMPL, REMOTE_END, REMOTE_SEQ, Repr,
     SEND_TEMPL, TestSocket, recv, recv_nothing, socket_with_buffer_sizes,
