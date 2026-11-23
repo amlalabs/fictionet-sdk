@@ -1258,9 +1258,155 @@ theorem answers_fit {d : Decoder HEAD LINES} {segs : List (List U8)}
   · simp only [List.length_nil] at h; omega
   · have := hsegs g hg; omega
 
+/-! ## A run exists -/
+
+section Exists
+
+open Http1Rfc.Lines Http1BridgeLinesFacts
+open Http1Bridge (sb)
+
+/-- A run exists from a request head for every cut of the rest of the stream,
+when every call in a head returns (`hstep`) and the chunked trailer section
+has an account (`hTP`). -/
+theorem head_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    {bd : http1.lines.Bounds}
+    (S : Http1Rfc.ScanSpec LINES (srvLB lim) bd)
+    (hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val)
+    (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
+    (hHu : HEAD.val < Usize.max) (dB : Decoder HEAD LINES)
+    (hmcB : dB.config.max_content.val = ch.maxContent)
+    (hstep : ∀ (d : Decoder HEAD LINES) q, Http1Rfc.HeadAt S d q → d.server = true →
+      d.config = dB.config → ∀ x : Slice U8, x.val ≠ [] →
+      ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1))
+    (hTP : ∀ d1 : Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = true →
+      d1.config = dB.config → d1.after = .Next → d1.budget = dB.config.max_content →
+      d1.trailer_bounds = dB.trailer_bounds →
+      Nonempty (Http1DecoderChunked.TrailerPart (serverBody lim ch) d1)) :
+    ∀ (n : Nat) (d : Decoder HEAD LINES) q (held : List U8) (segs : List (List U8)),
+      2 * (held.length + (segs.map List.length).sum) + segs.length ≤ n →
+      Http1Rfc.HeadAt S d q → d.server = true → d.config = dB.config →
+      d.trailer_bounds = dB.trailer_bounds →
+      held.length < Usize.max → (∀ x ∈ segs, x.length < Usize.max) →
+      dB.config.limits.max_target.val = lim.maxTarget →
+      dB.config.limits.max_method.val = lim.maxMethod →
+      ∃ outs d', Runs d false held segs outs d'
+  | 0, d, q, held, segs, hn, _, _, _, _, _, _, _, _ => by
+    have h1 : held = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have h2 : segs = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst h1 h2
+    exact ⟨[], d, Feed.Feeds.idle d⟩
+  | n + 1, d, q, held, segs, hn, hd, hsrv, hcfg, htb, hl0, hls, hT, hM => by
+    by_cases hh : held = []
+    · subst hh
+      cases segs with
+      | nil => exact ⟨[], d, Feed.Feeds.idle d⟩
+      | cons seg segs =>
+        obtain ⟨outs, d', hf⟩ := head_exists lim ch hS hinv hka S hHEAD hfit32 hHu dB hmcB hstep
+          hTP n d q seg segs (by simp only [List.length_nil, List.map_cons, List.sum_cons,
+            List.length_cons] at hn; omega) hd hsrv hcfg htb (hls seg (List.mem_cons_self ..))
+          (fun x hx => hls x (List.mem_cons_of_mem _ hx)) hT hM
+        exact ⟨outs, d', Feed.Feeds.arrive hf⟩
+    · have hle : held.length ≤ Usize.max := by omega
+      have hv : (Slice.from held hle).val = held := Slice.from_val held hle
+      obtain ⟨o, d1, hc⟩ := hstep d q hd hsrv hcfg (Slice.from held hle) (by rw [hv]; exact hh)
+      obtain ⟨hmo, hset⟩ := Http1Rfc.step_head lim ch hS hinv hka S hHEAD hfit32 d q hd hsrv
+        (by rw [hcfg]; exact hT) (by rw [hcfg]; exact hM) (by rw [hcfg]; exact hmcB) _
+        (by rw [hv]; exact hh) (by rw [hv]; exact hl0) hHu hc
+      cases hso : Http1DecoderRun.stopped o with
+      | true => exact ⟨_, _, Feed.Feeds.stop (Or.inl hh) hv hc hso⟩
+      | false =>
+        have hst : o.stop = none := by simpa [Http1DecoderRun.stopped] using hso
+        by_cases hq : o.event = none
+        · have hm : (ref (srvLB lim) (q ++ sb (Slice.from held hle))).out = .more := by
+            apply Classical.byContradiction
+            intro hnm
+            exact (hset hnm).1 hq hst
+          obtain ⟨-, -, htk, hd', hsrv', hcfg'⟩ := hmo hm
+          obtain ⟨-, -, htb'⟩ := step_head_keeps d _ hd.state hc
+          have hdrop : held.drop (took o) = [] := by
+            rw [List.drop_eq_nil_iff, took, htk, hv]
+          have hag : Http1DecoderRun.again o = false := by simp [Http1DecoderRun.again, hq]
+          have hpos : 0 < held.length := List.length_pos_iff.mpr hh
+          obtain ⟨outs, d', hf⟩ := head_exists lim ch hS hinv hka S hHEAD hfit32 hHu dB hmcB hstep
+            hTP n d1 _ [] segs (by simp only [List.length_nil] at hn ⊢; omega) hd'
+            (by rw [hsrv']; exact hsrv) (by rw [hcfg']; exact hcfg) (htb'.trans htb)
+            (by simp; omega) hls hT hM
+          rw [← hag, ← hdrop] at hf
+          exact ⟨_, _, Feed.Feeds.step (Or.inl hh) hv hc hso hf⟩
+        · rcases step_head_answer d _ hd.state hsrv hc with h | hev | h
+          · exact absurd h.1 hq
+          · obtain ⟨e1, e2, e3, e4, e5, e6⟩ := step_request_enter d _ hd.state hsrv hc hev
+            have hhl : (held.drop (took o)).length ≤ Usize.max := by simp; omega
+            have hsg : ∀ g ∈ segs, g.length ≤ Usize.max := fun g hg => by
+              have := hls g hg; omega
+            have hbody : ∃ outs d', Runs d1 (Http1DecoderRun.again o) (held.drop (took o)) segs
+                outs d' := by
+              generalize hrk : d1.request.kind = rk at e6
+              cases rk <;> simp only [Entered] at e6
+              · rw [hst] at e6; cases e6
+              · rw [hst] at e6; cases e6
+              · rw [hst] at e6; cases e6
+              · obtain ⟨hcs, hline, -⟩ := e6
+                obtain ⟨TP⟩ := hTP d1 hcs e2 (e1.trans hcfg) e4 (by rw [e5, hcfg]) (e3.trans htb)
+                exact (Http1DecoderChunked.chunked_runs _ d1 TP hcs hline
+                  (by simp [serverBody, e5, hcfg, hmcB]) _ _ _ hhl hsg).1
+              · exact (Http1DecoderRun.until_close_runs d1 e6.1 _ _ _ hhl hsg).1
+              · rename_i len
+                rcases e6 with ⟨-, h0⟩ | ⟨h0, hls', -⟩
+                · rw [hst] at h0; cases h0
+                · exact (Http1DecoderRun.length_runs d1 len (by omega) hls' _ _ _ hhl hsg).1
+            obtain ⟨outs, d', hf⟩ := hbody
+            exact ⟨_, _, Feed.Feeds.step (Or.inl hh) hv hc hso hf⟩
+          · exact absurd hst h
+
+/-- A run exists from a request decoder after `request()` for every cut of the
+stream, when every call in a head returns and the chunked trailer section has
+an account. -/
+theorem request_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    (d0 d : Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
+    (hsrv : d0.server = true)
+    (hbnd : http1.decoder.bounds d0.config.limits true true = ok d0.head_bounds)
+    (hfits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val)
+    (hHu : HEAD.val < Usize.max)
+    (hT : d0.config.limits.max_target.val = lim.maxTarget)
+    (hM : d0.config.limits.max_method.val = lim.maxMethod)
+    (hH : d0.config.limits.max_header.val = lim.maxHeader)
+    (hF : d0.config.limits.max_field_line.val = lim.maxFieldLine)
+    (hmc : d0.config.max_content.val = ch.maxContent)
+    (hstep : ∀ {bd : http1.lines.Bounds} (S : Http1Rfc.ScanSpec LINES (srvLB lim) bd)
+      (d : Decoder HEAD LINES) q, Http1Rfc.HeadAt S d q → d.server = true →
+      d.config = d0.config → ∀ x : Slice U8, x.val ≠ [] →
+      ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1))
+    (hTP : ∀ d1 : Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = true →
+      d1.config = d0.config → d1.after = .Next → d1.budget = d0.config.max_content →
+      d1.trailer_bounds = d0.trailer_bounds →
+      Nonempty (Http1DecoderChunked.TrailerPart (serverBody lim ch) d1))
+    (segs : List (List U8)) (hsegs : ∀ x ∈ segs, x.length < Usize.max) :
+    ∃ outs d', Runs d false [] segs outs d' := by
+  have hB := Http1BridgeLines.bounds_shape d0.config.limits true true d0.head_bounds hbnd
+  have hL := Http1BridgeLines.bounds_capacity d0.config.limits true true d0.head_bounds HEAD.val
+    LINES.val hfits hbnd
+  have heq := Http1Rfc.lbOf_server d0.config.limits d0.head_bounds lim hbnd hT hM hH hF
+  have S := Http1Rfc.scanSpec_tracks d0.head_bounds hB hL
+  rw [heq] at S
+  obtain ⟨h1, -, h3, -, -, -⟩ := hfits
+  obtain ⟨hd, hs, hc⟩ := Http1Rfc.request_headAt S d0 d rfl hreq
+  have htb := request_keeps d0 d hreq
+  have hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val := by
+    intro w n hn hnd
+    have := unsettled_le lim w n hn hnd
+    omega
+  exact head_exists lim ch hS hinv hka S hHEAD (by omega) hHu d0 hmc (hstep S) hTP _ d [] [] segs
+    (le_refl _) hd (by rw [hs]; exact hsrv) hc htb (by simp; omega) hsegs hT hM
+
+end Exists
+
+open Http1Rfc.Lines in
 /-- The server's decoder made by `Decoder::server config`, after `request()`,
 for the limits `lim` and the strict choices `ch` its configuration implements,
-given a run for every cut of the stream (`hexists`) and an account of the
+given that every call in a head returns (`hstep`) and an account of the
 chunked trailer section (`hTP`): every run delivers a whole request exactly
 when `RecvRequest` receives it and none of the optional errors the server
 raises applies. -/
@@ -1279,8 +1425,10 @@ theorem server_request_of (config : http1.head.Config) (d0 d : Decoder HEAD LINE
       d1.trailer_bounds = d0.trailer_bounds →
       ∃ TP : Http1DecoderChunked.TrailerPart (serverBody lim ch) d1,
         ∀ P C x o d2, TP.Done P C x o d2 → ChunkDone (serverBody lim ch) P C x o d2)
-    (hexists : ∀ segs : List (List U8), (∀ x ∈ segs, x.length < Usize.max) →
-      ∃ outs d', Runs d false [] segs outs d')
+    (hstep : ∀ {bd : http1.lines.Bounds} (S : Http1Rfc.ScanSpec LINES (srvLB lim) bd)
+      (d1 : Decoder HEAD LINES) q, Http1Rfc.HeadAt S d1 q → d1.server = true →
+      d1.config = d0.config → ∀ x : Slice U8, x.val ≠ [] →
+      ∃ o d2, http1.decoder.Decoder.step d1 x = ok (o, d2))
     (segs : List (List U8)) (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     (tctx : TargetContext) (conn : ConnEnd) :
     (∃ outs d', Runs d false [] segs outs d') ∧
@@ -1291,7 +1439,10 @@ theorem server_request_of (config : http1.head.Config) (d0 d : Decoder HEAD LINE
         ∀ e ∈ serverOptional, ¬ RequestErrorAt lim ch isChunked tctx (specBytes segs.flatten) conn e := by
   obtain ⟨hsrv, hcfg, hbnd, -, hfits⟩ := server_made config d0 hd0
   subst hcfg
-  refine ⟨hexists segs hsegs, fun outs d' hrun req rest => ?_⟩
+  refine ⟨request_exists lim ch hS hinv hka d0 d hreq hsrv hbnd hfits hHu hT hM hH hF hmc
+    (fun S d1 q h1 h2 h3 => hstep S d1 q h1 h2 h3)
+    (fun d1 h1 h2 h3 h4 h5 h6 => (hTP d1 h1 h2 h3 h4 h5 h6).elim fun TP _ => ⟨TP⟩) segs hsegs,
+    fun outs d' hrun req rest => ?_⟩
   have hR := request_reads lim ch hS hinv hka d0 d hreq hsrv hbnd hfits hHu hT hM hH hF hmc hTP
     hsegs hrun
   rw [delivered_iff hR (answers_fit hrun hsegs) req rest]

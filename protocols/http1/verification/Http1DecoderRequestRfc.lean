@@ -30,8 +30,11 @@ theorem server_request_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
       d1.trailer_bounds = d0.trailer_bounds →
       ∃ TP : Http1DecoderChunked.TrailerPart (serverBody lim ch) d1,
         ∀ P C x o d2, TP.Done P C x o d2 → ChunkDone (serverBody lim ch) P C x o d2)
-    (hexists : ∀ segs : List (List U8), (∀ x ∈ segs, x.length < Usize.max) →
-      ∃ outs d', Http1DecoderRun.Runs d false [] segs outs d')
+    (hstep : ∀ {bd : http1.lines.Bounds}
+      (S : Http1Rfc.ScanSpec LINES (Http1Rfc.Lines.srvLB lim) bd)
+      (d1 : http1.decoder.Decoder HEAD LINES) q, Http1Rfc.HeadAt S d1 q → d1.server = true →
+      d1.config = d0.config → ∀ x : Slice U8, x.val ≠ [] →
+      ∃ o d2, http1.decoder.Decoder.step d1 x = ok (o, d2))
     (segs : List (List U8)) (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     (tctx : TargetContext) (conn : ConnEnd) :
     (∃ outs d', Feed.Feeds http1.decoder.Decoder.step (fun o => o.consumed.val)
@@ -84,7 +87,7 @@ theorem server_request_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
           req rest (closeRequired ch req.version req.headers) ∧
         ∀ e ∈ serverOptional, ¬ RequestErrorAt lim ch isChunked tctx
           (segs.flatten.map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte))) conn e :=
-  server_request_of config d0 d hd0 hreq hHu lim ch hS hinv hka hT hM hH hF hmc hTP hexists segs
+  server_request_of config d0 d hd0 hreq hHu lim ch hS hinv hka hT hM hH hF hmc hTP hstep segs
     hsegs tctx conn
 
 end Http1DecoderRequest
