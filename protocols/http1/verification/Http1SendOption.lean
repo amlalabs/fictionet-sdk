@@ -92,30 +92,35 @@ theorem find_reads (sec : Slice U8) (rows : Slice http1.lines.Row) :
         exact ⟨rfl, hr⟩
   shrink := elemScan_shrink scanTokenElem_ok
 
+/-- The reference's reading of a Connection value `ov` (absent: `none`): it
+is a recipient's list of tokens one of which is `n`, without regard to case. -/
+def optReading (ov : Option Bytes) (n : Bytes) : Bool :=
+  match ov with
+  | none => false
+  | some v => match parseConnection v with
+    | none => false
+    | some opts => opts.any (fun o => ciEq o n)
+
 /-- `Headers::option` over a section whose Connection lines, joined, are `ov`
 (absent: `none`): whether `ov` is a recipient's list of tokens one of which is
 `nm`, without regard to case. -/
 theorem option_spec (h : http1.send.Headers) (nm : Slice U8) (fi : Usize)
     (hfi : http1.head.first_of h.section http1.field.CONNECTION = ok fi)
     (ov : Option Bytes) (hj : JoinedOpt h.bytes h.rows fi.val ov) :
-    http1.send.Headers.option h nm =
-      ok (match ov with
-        | none => false
-        | some v => match parseConnection v with
-          | none => false
-          | some opts => opts.any (fun o => ciEq o (sb nm))) := by
+    http1.send.Headers.option h nm = ok (optReading ov (sb nm)) := by
   unfold http1.send.Headers.option
   rw [hfi, bind_ok]
   cases ov with
   | none =>
     rw [if_t (Http1Bridge.Field.usize_eq_zero hj)]
+    rfl
   | some v =>
     rw [if_f (Http1Bridge.Field.usize_ne_zero (Http1Bridge.Field.Joined.ne_zero hj))]
     obtain ⟨m', hl, hes⟩ := list_spec _ h.bytes h.rows scanTokenElem findAbsorb
       (find_reads h.bytes h.rows) (elemScan_first scanTokenElem_ok)
       (elemScan_empty scanTokenElem_ok) fi v hj ⟨nm, false⟩ false
     rw [hl, bind_ok]
-    unfold parseConnection
+    unfold optReading parseConnection
     have hlo : listOf false scanTokenElem v = recipientList scanTokenElem v := rfl
     rw [hlo] at hes ⊢
     cases hrl : recipientList scanTokenElem v with
@@ -127,12 +132,9 @@ theorem option_spec (h : http1.send.Headers) (nm : Slice U8) (fi : Usize)
 /-- Over the fields `fs`, the reading `option_spec` gives is the spec's
 `hasConnectionOption` (RFC 9110 7.6.1). -/
 theorem option_reading (fs : List Field) (n : Bytes) :
-    (match combinedValue fs (str "Connection") with
-      | none => false
-      | some v => match parseConnection v with
-        | none => false
-        | some opts => opts.any (fun o => ciEq o n)) = hasConnOptB fs n := by
-  unfold hasConnOptB
-  rfl
+    optReading (combinedValue fs (str "Connection")) n = hasConnOptB fs n := rfl
+
+#print axioms find_reads
+#print axioms option_spec
 
 end Http1Rfc.SendOption

@@ -202,4 +202,9 @@ theorem response_head_bytes (inst : http1.send.Knowledge K)
   · rw [ht, specBytes_append, hfb]
     rfl
 
+#print axioms fields_bytes
+#print axioms fields_lines
+#print axioms head_ok_bytes
+#print axioms response_head_bytes
+
 end Http1Rfc.SendHeadBytes
