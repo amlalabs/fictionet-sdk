@@ -249,7 +249,7 @@ theorem chunkedRun_server_done_iff (b : BodyLimits)
       ∃ cb tlen, RecvChunked ch false s cb rest tlen ∧ cb.content = c ∧ cb.trailers = ts ∧
         c.length ≤ b.maxContent ∧ tlen ≤ b.maxTrailer ∧
         ∀ tlines, ChunkedTrailerLines ch s tlines → ∀ l ∈ tlines, l.length ≤ b.maxFieldLine := by
-  rw [chunkedRun_frame, limOf_true]
+  rw [chunkedRun_frame]
   constructor
   · intro hr
     cases hF : fr (some b) [] s with
@@ -301,23 +301,24 @@ by one SP (RFC 9112 5.2, 7.1, 7.1.2). -/
 theorem chunkedRun_client_done {b : BodyLimits} {s c rest : Bytes} {ts : List Field}
     (hr : chunkedRun false b s = .done c ts rest) :
     ∃ cb tlen, RecvChunked ch true s cb rest tlen ∧ cb.content = c ∧ cb.trailers = ts := by
-  rw [chunkedRun_frame, limOf_false] at hr
-  cases hF : fr none [] s with
+  rw [chunkedRun_frame] at hr
+  cases hF : fr (some b) [] s with
   | more d => rw [hF] at hr; cases hr
   | broken d e => rw [hF] at hr; cases hr
   | trailer d t =>
     rw [hF] at hr
     obtain ⟨rfl, sect, ls, rfl, hl, _, hp⟩ := trailerRun_done h hr
-    obtain ⟨d', hd, hfr, _⟩ := fr_trailer h none _ s [] _ _ (Nat.le_refl _) hF
+    obtain ⟨d', hd, hfr, _⟩ := fr_trailer h (some b) _ s [] _ _ (Nat.le_refl _) hF
     simp only [List.nil_append] at hd
     obtain ⟨cb, hrc, hc, htc⟩ := framed_recv hfr hl (parseFieldsFold_sound ch h false ls ts hp)
     exact ⟨cb, _, hrc, hc.trans hd.symm, htc⟩
 
 /-- Where the spec's `RecvChunked` reads a chunked body with obs-fold replaced,
-and its trailer section is within the client's limits, the client's reader
-ends the body there, with the same content (RFC 9112 7.1, 7.1.2). -/
+its content within what the client can count and its trailer section within
+the client's limits, the client's reader ends the body there, with the same
+content (RFC 9112 7.1, 7.1.2). -/
 theorem chunkedRun_client_of_recv {b : BodyLimits} {s rest : Bytes} {cb : ChunkedBody}
-    {tlen : Nat} (hrc : RecvChunked ch true s cb rest tlen)
+    {tlen : Nat} (hrc : RecvChunked ch true s cb rest tlen) (hcl : cb.content.length ≤ b.maxContent)
     (hno : ¬ ∃ part, ChunkedTrailerPart ch s part ∧
       (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) :
     ∃ ts, chunkedRun false b s = .done cb.content ts rest := by
@@ -330,8 +331,8 @@ theorem chunkedRun_client_of_recv {b : BodyLimits} {s rest : Bytes} {cb : Chunke
       exact absurd ⟨sect, ctp_framed.mpr ⟨_, _, hfr, (partOf_complete h hl rest sect).mpr rfl⟩,
         (tooLarge_iff h b sect).mp hb⟩ hno
   refine ⟨fs0, ?_⟩
-  rw [chunkedRun_frame, limOf_false, framed_fr h hfr []]
-  show trailerRun false b ([] ++ cb.content) (sect ++ bCR :: bLF :: rest) = _
+  rw [chunkedRun_frame, framed_fr_lim h hfr b hcl]
+  show trailerRun false b cb.content (sect ++ bCR :: bLF :: rest) = _
   rw [tr_complete_client h hl, h0, hbig]
   simp
 
@@ -1036,14 +1037,16 @@ theorem bodyRun_shape (server : Bool) (b : BodyLimits) {k k' : BodyKind}
     bodyRun server b k s = bodyRun server b k' s := by
   cases k <;> cases k' <;> simp [ClientFacts.kindShape] at h <;> first | rfl | (subst h; rfl)
 
-/-- Where the spec receives a response, and its trailer section is within the
-client's limits, a strict client reads a response there: a decoding of the
+/-- Where the spec receives a response, its content within what the client can
+count and its trailer section within the client's limits, a strict client
+reads a response there: a decoding of the
 same head (fields equal up to the SP each obs-fold became), with the same
 content, read to its end, or read until the close once the connection
 closed. -/
 theorem readResponse_of_recv {ch : Choices} (hC : StrictClient ch) (b : BodyLimits)
     {conn : ConnEnd} {method w : Bytes} {resp : Response} {after : After}
     (hR : RecvResponse ch method w conn resp after)
+    (hcount : resp.content.length ≤ b.maxContent)
     (hno : ∀ start fls ah, HeadSplit ch false w start fls ah → ¬ ∃ part,
       ChunkedTrailerPart ch ah part ∧
         (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) :
@@ -1088,7 +1091,7 @@ theorem readResponse_of_recv {ch : Choices} (hC : StrictClient ch) (b : BodyLimi
       | chunked o =>
         obtain ⟨cb, rest, hrc, e1, -, -⟩ := readBody_chunked_inv hrb
         obtain ⟨ts, hts⟩ := chunkedRun_client_of_recv hC.toStrictLines hrc
-          (hno start fls ah hsplit)
+          (by rw [← e1]; exact hcount) (hno start fls ah hsplit)
         exact Or.inl ⟨ts, rest, by rw [e1]; exact hts⟩
       | none =>
         have hrb2 := hrb

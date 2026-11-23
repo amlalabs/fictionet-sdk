@@ -180,14 +180,8 @@ def frameGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → Frame
           | x :: y :: rest' =>
             if x == bCR && y == bLF then frameGo lim fuel c' rest' else .broken c' .badChunked
 
-/-- The content limit a reader applies: a server's, or none for a client. -/
-def limOf (server : Bool) (b : BodyLimits) : Option BodyLimits := if server then some b else none
-
-@[simp] theorem limOf_true (b : BodyLimits) : limOf true b = some b := rfl
-@[simp] theorem limOf_false (b : BodyLimits) : limOf false b = none := rfl
-
 theorem chunksGo_frame (server : Bool) (b : BodyLimits) : ∀ (f : Nat) (c s : Bytes),
-    chunksGo server b f c s = (frameGo (limOf server b) f c s).fin server b
+    chunksGo server b f c s = (frameGo (some b) f c s).fin server b
   | 0, _, _ => rfl
   | f + 1, c, s => by
     rw [chunksGo, frameGo]
@@ -206,21 +200,13 @@ theorem chunksGo_frame (server : Bool) (b : BodyLimits) : ∀ (f : Nat) (c s : B
         cases size == 0 with
         | true => rfl
         | false =>
-          have hlim : (server && decide (c.length + size > b.maxContent)) =
-              (match limOf server b with
-                | some b => decide (c.length + size > b.maxContent)
-                | none => false) := by
-            cases server <;> rfl
           have hov : ∀ (A : ChunkRun) (B : Frame), A = B.fin server b →
-              (if (server && decide (c.length + size > b.maxContent)) = true then
+              (if decide (c.length + size > b.maxContent) = true then
                 ChunkRun.broken c .contentTooLarge else A) =
-              Frame.fin server b (if (match limOf server b with
-                | some b => decide (c.length + size > b.maxContent)
-                | none => false) = true then
+              Frame.fin server b (if decide (c.length + size > b.maxContent) = true then
                 Frame.broken c .contentTooLarge else B) := by
             intro A B hAB
-            rw [← hlim]
-            by_cases hd : (server && decide (c.length + size > b.maxContent)) = true <;>
+            by_cases hd : decide (c.length + size > b.maxContent) = true <;>
               simp only [hd, ↓reduceIte] <;> first | rfl | exact hAB
           simp only [Bool.false_eq_true, ↓reduceIte]
           apply hov
@@ -356,7 +342,7 @@ theorem frameGo_fuel2 (lim : Option BodyLimits) : ∀ (f f' : Nat) (c s : Bytes)
 def fr (lim : Option BodyLimits) (c s : Bytes) : Frame := frameGo lim (s.length + 1) c s
 
 theorem chunkedRun_frame (server : Bool) (b : BodyLimits) (s : Bytes) :
-    chunkedRun server b s = (fr (limOf server b) [] s).fin server b :=
+    chunkedRun server b s = (fr (some b) [] s).fin server b :=
   chunksGo_frame server b _ _ _
 
 section
