@@ -163,7 +163,7 @@ theorem response_head_tunnel (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     · ok_simp h
       obtain ⟨b, hb, h⟩ := h
       split at h
-      · exact (cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ s' h).2.mono
+      · exact (cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ _ s' h).2.mono
           fun e he => noreq_of_nohead he
       · ok_simp h
         obtain ⟨bk, b1, hbk, h⟩ := h
