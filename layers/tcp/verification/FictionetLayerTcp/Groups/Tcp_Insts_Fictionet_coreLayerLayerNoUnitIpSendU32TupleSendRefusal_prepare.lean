@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
+public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,7 +51,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
           self1.owed
       let o1 ← Slice.index_usize s self1.owed_start
-      let requested ← send_of o1.ends.network len
+      let requested ← send_of_owed o1 len
       ok (some { len, requested, least := 0#usize }, self1)
     | Prepared.Row «at» =>
       let o1 ←

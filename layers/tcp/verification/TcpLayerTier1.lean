@@ -378,7 +378,7 @@ theorem r1_r2_thresholds_rfc {B : Type}
   split at h
   · rename_i hcond
     have hcond_p := hcond_iff.mp hcond
-    simp only [ring.Ring.clear, assemble.Early.clear, arrive.Conn.close_row, bind_ok] at h
+    simp only [ring.Ring.clear, assemble.Early.clear, arrive.Conn.close_row, lift, bind_ok] at h
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
@@ -706,14 +706,14 @@ theorem close_report_rfc {B : Type}
     unfold arrive.Conn.after_ack at h_ack
     rw [hfin] at h_ack
     have hgt : c.send.una > finAt := hlt
-    simp only [bind_ok, uncurry_apply_pair, hgt, hst, arrive.Conn.close_row] at h_ack
+    simp only [bind_ok, uncurry_apply_pair, hgt, hst, arrive.Conn.close_row, lift] at h_ack
     have e := Prod.mk.inj (ok_inj h_ack)
     exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
   · intro hst hfin hpos
     unfold user.Conn.close user.Conn.close_refusal at h_close
     rw [hfin, hst] at h_close
     have hgt : c.send.buffer.len > 0#usize := hpos
-    simp only [bind_ok, hgt, ↓reduceIte, ring.Ring.clear, arrive.Conn.close_row] at h_close
+    simp only [bind_ok, hgt, ↓reduceIte, ring.Ring.clear, arrive.Conn.close_row, lift] at h_close
     have e := Prod.mk.inj (ok_inj h_close)
     exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
 

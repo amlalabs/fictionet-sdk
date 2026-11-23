@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_owe
+public import FictionetLayerTcp.Groups.Tcp_owe_with
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
@@ -50,11 +50,11 @@ def Tcp.offer_reset
     | conn.Reset.None =>
       let t := row_mut_back o
       ok (none, { self with rows := t })
-    | conn.Reset.Owed ends seq =>
+    | conn.Reset.Owed ends seq tos hop_limit =>
       let t := row_mut_back (some { row with reset := conn.Reset.None })
       let self1 ←
-        Tcp.owe memoryMemoryInst { self with rows := t } ends
-          (arrive.Reply.Reset seq)
+        Tcp.owe_with memoryMemoryInst { self with rows := t } ends
+          (arrive.Reply.Reset seq) tos hop_limit
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
         { self1 with prepared := Prepared.Reset })
 
@@ -94,7 +94,7 @@ def Tcp.offer
       let (r, b2) ←
         match row1.reset with
         | conn.Reset.None => ok (conn.Reset.None, true)
-        | conn.Reset.Owed _ _ => ok (row1.reset, false)
+        | conn.Reset.Owed _ _ _ _ => ok (row1.reset, false)
       if b2
       then
         let (b3, c, b4) ←

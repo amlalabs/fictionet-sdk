@@ -23,6 +23,7 @@ mod memory;
 mod output;
 mod ring;
 mod seq;
+mod stream;
 mod user;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
@@ -40,10 +41,11 @@ pub use conn::{
     Stamps, State, TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
-pub use memory::{Arenas, Config, Layout, Memory, layout};
+pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
+pub use stream::Status;
 pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
@@ -56,6 +58,9 @@ use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
+};
+use fictionet_interface_streams::tcp::{
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
 
@@ -173,7 +178,7 @@ pub struct Name {
 }
 
 /// A reset the host owes for a segment no connection took.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
     pub ends: Ends,
@@ -183,7 +188,24 @@ pub struct Owed {
     pub ack: u32,
     /// Its control bits: RST, or RST and ACK.
     pub flags: u8,
+    /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
+    pub tos: u8,
+    /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
+    pub hop_limit: Option<u8>,
 }
+
+impl PartialEq for Owed {
+    fn eq(&self, other: &Self) -> bool {
+        (self.ends == other.ends)
+            & (self.seq == other.seq)
+            & (self.ack == other.ack)
+            & (self.flags == other.flags)
+            & (self.tos == other.tos)
+            & conn::opt_u8_eq(self.hop_limit, other.hop_limit)
+    }
+}
+
+impl Eq for Owed {}
 
 /// The resets a host holds for sending at once by default
 /// ([`Config::resets`]).
@@ -447,6 +469,8 @@ pub const NO_RESET: Owed = Owed {
     seq: 0,
     ack: 0,
     flags: 0,
+    tos: 0,
+    hop_limit: None,
 };
 
 /// TCP's protocol number.
@@ -469,18 +493,22 @@ impl<M: Memory> Tcp<M> {
     /// or the owed arena has no place (a host that can hold no reset could
     /// take no segment).
     #[must_use]
-    pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+    pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+        if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
+            return None;
+        }
         let need = layout(config);
         if arenas.rows.count() < need.rows {
             return None;
         }
         let owed = arenas.owed.as_ref().len();
-        if owed < need.owed || owed == 0 {
+        if (owed < need.owed) | (owed == 0) | (owed > MAX_HALF) {
             return None;
         }
         if !memory::buffers_fit(&arenas.rows, &need) {
             return None;
         }
+        memory::reset_rows(&mut arenas.rows);
         Some(Self {
             rows: arenas.rows,
             owed: arenas.owed,
@@ -634,10 +662,18 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Queues a reset for `ends`, unless the queue is full.
+    /// Queues a reset for `ends` with default IP fields, unless the queue is full.
     #[cold]
     #[inline(never)]
     fn owe(&mut self, ends: Ends, reply: Reply) {
+        self.owe_with(ends, reply, 0, None);
+    }
+
+    /// Queues a reset for `ends` with per-connection `tos` and `hop_limit`,
+    /// unless the queue is full.
+    #[cold]
+    #[inline(never)]
+    fn owe_with(&mut self, ends: Ends, reply: Reply, tos: u8, hop_limit: Option<u8>) {
         let places = self.owed.as_mut();
         let size = places.len();
         if self.owed_len >= size {
@@ -650,12 +686,16 @@ impl<M: Memory> Tcp<M> {
                 seq,
                 ack: 0,
                 flags: RST,
+                tos,
+                hop_limit,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
                 seq: 0,
                 ack,
                 flags: RST | ACK,
+                tos,
+                hop_limit,
             },
         };
         let mut at = self.owed_start + self.owed_len;
@@ -866,10 +906,10 @@ impl<M: Memory> Tcp<M> {
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
-        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg, now) {
             return Arrived::Untaken;
         }
-        let (reply, reported) = match self.rows.row_mut(at) {
+        let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
                     row,
@@ -882,33 +922,45 @@ impl<M: Memory> Tcp<M> {
                     ce,
                     now,
                 );
-                (r, row.reports.pending)
+                let st = row.state;
+                let (tos, hop) = if matches!(st, State::Closed | State::Listen) {
+                    (0, None)
+                } else {
+                    (row.tx_tos(0, 0, RST), row.hop_limit)
+                };
+                (r, row.reports.pending, tos, hop)
             }
-            None => (Reply::None, false),
+            None => (Reply::None, false, 0, None),
         };
         if reported {
             self.reports_owed = true;
         }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
-            self.owe(ends, reply);
+            self.owe_with(ends, reply, rst_tos, rst_hop);
         }
         Arrived::Row(at)
     }
 
-    /// Whether processing `seg` on row `at` would push a reset onto `self.owed`
-    /// (RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK, §3.10.7.4
-    /// SYN-RECEIVED bad ACK, or CLOSED non-RST). Checked only when `self.owed`
+    /// Whether processing `seg` on row `at` at `now` could push a reset onto
+    /// `self.owed`.
+    ///
+    /// Covers RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK,
+    /// §3.10.7.4 SYN-RECEIVED bad ACK, CLOSED non-RST, or an expired timer
+    /// that closes the row before processing. Checked only when `self.owed`
     /// is full so no owed reset is silently dropped while open connections
     /// continue taking segments.
     #[cold]
     #[inline(never)]
-    fn row_would_owe_reset(&self, at: usize, seg: &Seg) -> bool {
+    fn row_would_owe_reset(&self, at: usize, seg: &Seg, now: u64) -> bool {
         let Some(row) = self.rows.row(at) else {
             return false;
         };
         if has(seg.flags, RST) {
             return false;
+        }
+        if reached(row.timers.wake, now) {
+            return true;
         }
         match row.state {
             State::Closed => true,
@@ -1065,11 +1117,17 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        let Reset::Owed { ends, seq } = row.reset else {
+        let Reset::Owed {
+            ends,
+            seq,
+            tos,
+            hop_limit,
+        } = row.reset
+        else {
             return None;
         };
         row.reset = Reset::None;
-        self.owe(ends, Reply::Reset(seq));
+        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
         self.prepared = Prepared::Reset;
         Some(segment::FIXED_LEN)
     }
@@ -1345,6 +1403,75 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
+    /// Whether `self.owed` currently holds a pending reset for `ends`.
+    #[cold]
+    #[inline(never)]
+    fn owed_matches_ends(&self, ends: &Ends) -> bool {
+        let places = self.owed.as_ref();
+        let size = places.len();
+        if size == 0 {
+            return false;
+        }
+        let mut at = if self.owed_start < size {
+            self.owed_start
+        } else {
+            0
+        };
+        let mut seen = 0;
+        let limit = if self.owed_len < size {
+            self.owed_len
+        } else {
+            size
+        };
+        while seen < limit {
+            if same_ends(&places[at].ends, ends) {
+                return true;
+            }
+            at = after(at, size);
+            seen += 1;
+        }
+        false
+    }
+
+    /// Checks whether row `at` can be reused for a new OPEN (no generation
+    /// wrap, no unread upward report, and any pending abort reset can be
+    /// flushed into `self.owed`).
+    #[cold]
+    #[inline(never)]
+    fn row_reusable(&self, at: usize) -> bool {
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if (row.generation == u64::MAX) | row.reports.pending {
+            return false;
+        }
+        let reset = row.reset;
+        if !matches!(reset, Reset::None) & (self.owed_len >= self.owed.as_ref().len()) {
+            return false;
+        }
+        true
+    }
+
+    /// Flushes any pending abort reset on row `at` into `self.owed`.
+    #[cold]
+    #[inline(never)]
+    fn flush_row_reset(&mut self, at: usize) {
+        let Some(row) = self.rows.row_mut(at) else {
+            return;
+        };
+        let Reset::Owed {
+            ends,
+            seq,
+            tos,
+            hop_limit,
+        } = row.reset
+        else {
+            return;
+        };
+        row.reset = Reset::None;
+        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
+    }
+
     /// Opens the row at `at` actively to `ends` at `now`.
     ///
     /// # Errors
@@ -1396,6 +1523,257 @@ impl<M: Memory> Tcp<M> {
             }),
             Err(e) => Err(e),
         }
+    }
+
+    /// Unified host-level application call entry point (RFC 9293 sections
+    /// 3.9.1.1 to 3.9.1.6 and per-connection settings). Out of line so
+    /// steady-state packet paths pay zero instructions.
+    #[cold]
+    #[inline(never)]
+    pub fn host_call(
+        &mut self,
+        now: u64,
+        call: TcpHostCall,
+        data: &[u8],
+        out: &mut [u8],
+    ) -> TcpHostAnswer {
+        match call {
+            TcpHostCall::OpenActive {
+                row,
+                local_address,
+                local_port,
+                remote_address,
+                remote_port,
+            } => self.host_open_active(
+                now,
+                row,
+                local_address,
+                local_port,
+                remote_address,
+                remote_port,
+            ),
+            TcpHostCall::OpenPassive {
+                row,
+                local_port,
+                bound,
+            } => self.host_open_passive(row, local_port, bound),
+            TcpHostCall::Send { name, urgent } => self.host_send(now, name, data, urgent),
+            TcpHostCall::Receive { name } => self.host_receive(now, name, out),
+            TcpHostCall::Close { name } => self.host_close(now, name),
+            TcpHostCall::Abort { name } => self.host_abort(now, name),
+            TcpHostCall::Status { name } => self.host_status(name),
+            TcpHostCall::Set { name, setting } => self.host_set(now, name, setting),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_open_active(
+        &mut self,
+        now: u64,
+        row: usize,
+        local_address: Address,
+        local_port: u16,
+        remote_address: Address,
+        remote_port: u16,
+    ) -> TcpHostAnswer {
+        let Some(network) = network_of(local_address, remote_address) else {
+            return TcpHostAnswer::Refused(TcpError::InvalidRemote);
+        };
+        let ends = Ends {
+            network,
+            local_port,
+            remote_port,
+        };
+        if self.rows.row(row).is_none() {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        if self.connect_conflicts(row, &ends) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists);
+        }
+        if let Some(conn) = self.rows.row(row)
+            && let Some(e) = conn.open_active_refusal(&ends)
+        {
+            return TcpHostAnswer::Refused(tcp_error_of(e));
+        }
+        if !self.row_reusable(row) || self.owed_matches_ends(&ends) {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        self.flush_row_reset(row);
+        let Some(conn) = self.rows.row_mut(row) else {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        };
+        match conn.open_active(ends, now) {
+            Ok(()) => TcpHostAnswer::Named(TcpName {
+                row,
+                generation: conn.generation,
+            }),
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_open_passive(&mut self, row: usize, local_port: u16, bound: TcpBound) -> TcpHostAnswer {
+        let b = bound_of(bound);
+        if self.rows.row(row).is_none() {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        if self.listen_conflicts(row, local_port, b) {
+            return TcpHostAnswer::Refused(TcpError::PortInUse);
+        }
+        if let Some(conn) = self.rows.row(row)
+            && let Some(e) = conn.open_passive_refusal()
+        {
+            return TcpHostAnswer::Refused(tcp_error_of(e));
+        }
+        if !self.row_reusable(row) {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        self.flush_row_reset(row);
+        let Some(conn) = self.rows.row_mut(row) else {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        };
+        match conn.open_passive(local_port, b) {
+            Ok(()) => TcpHostAnswer::Named(TcpName {
+                row,
+                generation: conn.generation,
+            }),
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_send(&mut self, now: u64, name: TcpName, data: &[u8], urgent: bool) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        match row.send_data(data, urgent) {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_receive(&mut self, now: u64, name: TcpName, out: &mut [u8]) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let st = row.state;
+        if matches!(st, State::Closed) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        // RFC 9293 §3.10.3: in CLOSING, LAST-ACK, TIME-WAIT (or CLOSE-WAIT
+        // after local CLOSE), RECEIVE returns "error: connection closing".
+        // Enforced only here so Conn::receive() keeps smoltcp/StreamOver
+        // half-close semantics intact.
+        let send_fin = row.send.fin;
+        if row.recv.fin & !matches!(send_fin, Fin::None) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionClosing);
+        }
+        match row.receive() {
+            Receive::Ready => {
+                let avail = row.recv.buffer.len;
+                let n = if out.len() < avail { out.len() } else { avail };
+                row.recv.buffer.read_at(0, &mut out[..n]);
+                row.consume(n);
+                TcpHostAnswer::Received(n)
+            }
+            Receive::Closing => TcpHostAnswer::Refused(TcpError::ConnectionClosing),
+            Receive::DoesNotExist => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_close(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let res = row.close();
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
+        match res {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_abort(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let res = row.abort();
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
+        match res {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_status(&self, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        match tcp_state_of(row.state) {
+            Some(st) => TcpHostAnswer::Status(st),
+            None => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_set(&mut self, now: u64, name: TcpName, setting: TcpSetting) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        let st = row.state;
+        if matches!(st, State::Closed) | (row.generation != name.generation) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        row.apply_setting(setting);
+        TcpHostAnswer::Taken
     }
 
     /// A call of the application on the connection `name` at `now` (RFC
@@ -1482,6 +1860,46 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
+    }
+}
+
+/// Converts an internal [`CallError`] into the shared boundary [`TcpError`].
+const fn tcp_error_of(e: CallError) -> TcpError {
+    match e {
+        CallError::ConnectionDoesNotExist => TcpError::ConnectionDoesNotExist,
+        CallError::ConnectionClosing => TcpError::ConnectionClosing,
+        CallError::ConnectionAlreadyExists => TcpError::ConnectionAlreadyExists,
+        CallError::RemoteSocketUnspecified => TcpError::RemoteSocketUnspecified,
+        CallError::InvalidRemote => TcpError::InvalidRemote,
+        CallError::InsufficientResources => TcpError::InsufficientResources,
+        CallError::PortInUse => TcpError::PortInUse,
+    }
+}
+
+/// Converts a live internal [`State`] into the shared boundary [`TcpState`],
+/// or `None` for `State::Closed`.
+const fn tcp_state_of(state: State) -> Option<TcpState> {
+    match state {
+        State::Closed => None,
+        State::Listen => Some(TcpState::Listen),
+        State::SynSent => Some(TcpState::SynSent),
+        State::SynReceived => Some(TcpState::SynReceived),
+        State::Established => Some(TcpState::Established),
+        State::FinWait1 => Some(TcpState::FinWait1),
+        State::FinWait2 => Some(TcpState::FinWait2),
+        State::CloseWait => Some(TcpState::CloseWait),
+        State::Closing => Some(TcpState::Closing),
+        State::LastAck => Some(TcpState::LastAck),
+        State::TimeWait => Some(TcpState::TimeWait),
+    }
+}
+
+/// Converts a shared boundary [`TcpBound`] into the internal [`Bound`].
+const fn bound_of(bound: TcpBound) -> Bound {
+    match bound {
+        TcpBound::Any => Bound::Any,
+        TcpBound::V4(addr) => Bound::V4(addr),
+        TcpBound::V6(addr) => Bound::V6(addr),
     }
 }
 
@@ -1786,6 +2204,14 @@ const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
     (tos & 3) == 3
 }
 
+/// Builds the `ToIp` request for an owed reset. Marked `#[cold]` (without
+/// `#[inline(never)]`) so LLVM places the reset arm out of line without
+/// introducing a call boundary or `sret` spill in `Layer::prepare`.
+#[cold]
+const fn send_of_owed(item: &Owed, len: usize) -> ToIp {
+    send_of_with(&item.ends.network, len, item.tos, item.hop_limit)
+}
+
 /// Computes per-connection IP TOS and Hop Limit for a row with `COLD_TX` set,
 /// outlined off the steady-state TX path and returning scalars in registers.
 #[cold]
@@ -1897,7 +2323,7 @@ impl<M: Memory> Layer for Tcp<M> {
                 }
                 None => return None,
             },
-            Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network, len),
+            Prepared::Reset => send_of_owed(&self.owed.as_ref()[self.owed_start], len),
             Prepared::Nothing => return None,
         };
         Some(Header {

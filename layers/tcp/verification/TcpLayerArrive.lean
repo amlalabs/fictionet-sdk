@@ -486,11 +486,21 @@ theorem handle_ece_frame (x d : conn.Conn B) (h : arrive.Conn.handle_ece iR iM x
       obtain ⟨a1, a2, a3⟩ := refresh_cold_mask_frame iR iM _ _ h
       exact ⟨a1, a2, a3⟩
 
-theorem idle_acked_frame (x d : conn.Conn B) (h : alive.Conn.idle_acked iR iM x = ok d) :
+theorem arm_idle_frame (x d : conn.Conn B) (h : alive.Conn.arm_idle iR iM x = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
-  unfold alive.Conn.idle_acked alive.Conn.arm_idle at h
+  unfold alive.Conn.arm_idle at h
+  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
+  have hseq : s = x.state := by
+    cases hx : x.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
+  subst hseq
+  simp only [uncurry_apply_pair] at h
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+
+theorem idle_acked_frame (x d : conn.Conn B) (h : alive.Conn.idle_acked iR iM x = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
+  unfold alive.Conn.idle_acked at h
+  exact arm_idle_frame iR iM { x with probe_answered := .Yes } d h
 
 theorem duplicate_frame (x d : conn.Conn B) (window : U16)
     (h : arrive.Conn.duplicate iR iM x window = ok d) :
@@ -689,9 +699,19 @@ theorem after_ack_go (x d : conn.Conn B) (st : arrive.Step)
   obtain ⟨⟨f, fa⟩, hf, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   split at h
-  · rcases hst with hs | hs | hs <;> simp only [hs] at h <;>
-      (have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2;
-       simp [hs])
+  · rcases hst with hs | hs | hs <;> simp only [hs] at h
+    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
+      simp [hs]
+    · obtain ⟨b, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+        obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM _ s1 hs1
+        have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
+        exact ⟨rfl, r1, Or.inr (Or.inr r2)⟩
+      · have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
+        exact ⟨rfl, rfl, Or.inr (Or.inr rfl)⟩
+    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
+      simp [hs]
   · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
     simp only [true_and]
     exact hst
@@ -1133,12 +1153,21 @@ theorem arrive_fin_next (y d : conn.Conn B) (h : arrive.Conn.arrive_fin iR iM y 
       | (rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun hn => by simp [hst] at hn ⊢⟩)
       | (obtain ⟨r1, r2⟩ := enter_time_wait_recv iR iM _ _ _ h
          exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩)
+      | (obtain ⟨b, _, h⟩ := bind_ok_inv h
+         split at h
+         · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM _ d h
+           exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+         · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
       | (obtain ⟨⟨f, a⟩, _, h⟩ := bind_ok_inv h
          simp only [uncurry_apply_pair] at h
          split at h
          · obtain ⟨r1, r2⟩ := enter_time_wait_recv iR iM _ _ _ h
            exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
-         · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
+         · obtain ⟨b, _, h⟩ := bind_ok_inv h
+           split at h
+           · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM _ d h
+             exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+           · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
 
 theorem reset_next (y d : conn.Conn B) (hns : y.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM y = ok d) :
@@ -1167,6 +1196,7 @@ theorem reset_next (y d : conn.Conn B) (hns : y.state ≠ .SynReceived)
   iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
   rw [← ok_inj hd1]
   unfold arrive.Conn.close_row at hd0
+  simp only [lift, bind_ok] at hd0
   rw [← ok_inj hd0]
 
 /-- The seventh and eighth checks for a segment whose text reaches past
@@ -1260,6 +1290,7 @@ theorem listen_again_state (y d : conn.Conn B) (h : arrive.Conn.listen_again iR 
     d.state = .Listen := by
   unfold arrive.Conn.listen_again at h
   iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  simp only [lift, bind_ok] at h
   rw [← ok_inj h]
 
 theorem restore_time_wait_state (y d : conn.Conn B)
@@ -1302,7 +1333,8 @@ theorem reset_state (y d : conn.Conn B) (h : arrive.Conn.reset iR iM y = ok d) :
         rw [← ok_inj h]; simp only [hsr, hop, hre, Bool.false_eq_true, ↓reduceIte]; rw [r2]
       · obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
         iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-        rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0; rw [← ok_inj hd0]
+        rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
+        simp only [lift, bind_ok] at hd0; rw [← ok_inj hd0]
       · exact listen_again_state iR iM _ _ hd1
   · have hsb : s = y.state ∧ b = false := by
       cases hst : y.state <;> simp only [hst] at hs hsr
@@ -1322,7 +1354,8 @@ theorem reset_state (y d : conn.Conn B) (h : arrive.Conn.reset iR iM y = ok d) :
     have hcl : d1.state = .Closed := by
       obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
       iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-      rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0; rw [← ok_inj hd0]
+      rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
+      simp only [lift, bind_ok] at hd0; rw [← ok_inj hd0]
     rw [← ok_inj h]
     have hds : d2.state = .Closed := by rw [r2, hcl]
     cases hst : y.state <;> simp only [hst] at hsr <;>

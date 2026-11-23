@@ -113,10 +113,21 @@ pub enum Bound {
     V6(u128),
 }
 
+/// Equality on `Option<u8>` without `Option::eq`, so Aeneas translates with
+/// zero axioms.
+#[must_use]
+pub const fn opt_u8_eq(a: Option<u8>, b: Option<u8>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
 /// The reset an ABORT owes (RFC 9293 section 3.10.5,
 /// `<SEQ=SND.NXT><CTL=RST>`), held by the row until the host sends it, so
 /// a row opened again before then still sends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Reset {
     /// None owed.
     None,
@@ -126,8 +137,37 @@ pub enum Reset {
         ends: Ends,
         /// Its SND.NXT.
         seq: u32,
+        /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
+        tos: u8,
+        /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
+        hop_limit: Option<u8>,
     },
 }
+
+impl PartialEq for Reset {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, Self::None) => true,
+            (
+                Self::Owed {
+                    ends: e1,
+                    seq: s1,
+                    tos: t1,
+                    hop_limit: h1,
+                },
+                Self::Owed {
+                    ends: e2,
+                    seq: s2,
+                    tos: t2,
+                    hop_limit: h2,
+                },
+            ) => (*e1 == *e2) & (*s1 == *s2) & (*t1 == *t2) & opt_u8_eq(*h1, *h2),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Reset {}
 
 /// Whether a keep-alive is owed now (section 3.8.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -830,6 +870,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sending<B> {
             fin: Fin::None,
         }
     }
+
+    const fn reset_empty(&mut self) {
+        self.iss = CYCLE;
+        self.una = CYCLE;
+        self.next = CYCLE;
+        self.max = CYCLE;
+        self.window = 0;
+        self.wl1 = CYCLE;
+        self.wl2 = CYCLE;
+        self.max_window = 0;
+        self.buffer.clear();
+        self.fin = Fin::None;
+    }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
@@ -844,6 +897,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
             early: Early::EMPTY,
             unacknowledged: 0,
         }
+    }
+
+    const fn reset_empty(&mut self) {
+        self.irs = CYCLE;
+        self.next = CYCLE;
+        self.edge = CYCLE;
+        self.urgent = CYCLE;
+        self.fin = false;
+        self.buffer.clear();
+        self.early = Early::EMPTY;
+        self.unacknowledged = 0;
     }
 }
 
@@ -913,6 +977,112 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
             offer_timestamps: false,
+        }
+    }
+
+    /// Resets every non-buffer field of `self` to clean `Conn::closed`
+    /// defaults in place while keeping `recv.buffer.storage` and
+    /// `send.buffer.storage` intact.
+    #[cold]
+    #[inline(never)]
+    pub fn reset_closed_in_place(&mut self) {
+        let rtt_config = TcpConfig::default();
+        self.state = State::Closed;
+        self.opened = Opened::Active;
+        self.isn = Isn::Seated;
+        self.ends = NO_ENDS;
+        self.tx_base_sum = 0;
+        self.tx_max_len = 0;
+        self.bound = Bound::Any;
+        self.reset = Reset::None;
+        self.send.reset_empty();
+        self.recv.reset_empty();
+        self.agreed = Agreed {
+            send_mss: DEFAULT_MSS_V4,
+            receive_mss: MSS_V4,
+            send_shift: 0,
+            receive_shift: 0,
+            stamps: Stamps::Off,
+            scaling: Scaling::Off,
+            sack: Sack::Off,
+            ecn: Ecn::Off,
+        };
+        self.ts_recent = 0;
+        self.cold_mask = 0;
+        self.last_ack_sent = CYCLE;
+        self.timers = Timers::NONE;
+        self.rtt = Estimator::new(&rtt_config);
+        self.rtt_config = rtt_config;
+        self.congestion = Congestion::new(DEFAULT_MSS_V4);
+        self.ack_owed = false;
+        self.ack_delay_ms = 0;
+        self.nagle = Nagle::On;
+        self.last_send = 0;
+        self.now = 0;
+        self.changed = false;
+        self.owes = false;
+        self.keep_alive_ms = FAR;
+        self.user_timeout_ms = FAR;
+        self.last_heard = 0;
+        self.keep_alive_from = 0;
+        self.probes_unanswered = 0;
+        self.keep_alive_owed = KeepAlive::No;
+        self.outstanding_since = 0;
+        self.probe_answered = Answered::No;
+        self.idle = Idle::Off;
+        self.resend = Resend::No;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
+        self.soft_error = None;
+        self.generation = 0;
+        self.retrans = RetransLimits::DEFAULT;
+        self.karn = KarnRtt::OFF;
+        self.tos = 0;
+        self.hop_limit = None;
+        self.reports = Reports::EMPTY;
+        self.challenge = ChallengeLimit::DEFAULT;
+        self.reopen = ReopenState::NONE;
+        self.ecn = EcnState::OFF;
+        self.send_cold = SendCold::EMPTY;
+        self.recv_cold = RecvCold::EMPTY;
+        self.cc = Cc::DEFAULT;
+        self.offer_timestamps = false;
+    }
+
+    /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
+    #[cold]
+    #[inline(never)]
+    pub const fn apply_setting(&mut self, setting: fictionet_interface_streams::tcp::TcpSetting) {
+        use fictionet_interface_streams::tcp::{TcpHopLimit, TcpSetting};
+        match setting {
+            TcpSetting::Nagle(on) => self.set_nagle(on),
+            TcpSetting::R2Ms(ms) => self.set_r2(ms),
+            TcpSetting::R1Ms(ms) => self.set_r1(ms),
+            TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
+            TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
+            TcpSetting::Reports(on) => self.set_reports(on),
+            TcpSetting::Tos(tos) => self.set_tos(tos),
+            TcpSetting::HopLimit(hl) => match hl {
+                TcpHopLimit::Default => {
+                    let _ = self.set_hop_limit(None);
+                }
+                TcpHopLimit::Set(v) => {
+                    let _ = self.set_hop_limit(Some(v));
+                }
+            },
+            TcpSetting::Timestamps(on) => self.set_timestamps(on),
+            TcpSetting::Ecn(on) => self.set_ecn(on),
+            TcpSetting::AckDelayMs(ms) => {
+                self.ack_delay_ms = if ms > 200 { 200 } else { ms };
+            }
+            TcpSetting::Cubic(on) => {
+                self.set_congestion_control(if on {
+                    Algorithm::Cubic
+                } else {
+                    Algorithm::Reno
+                });
+            }
+            TcpSetting::ChallengeAckLimit(limit) => self.set_challenge_ack_limit(limit),
         }
     }
 

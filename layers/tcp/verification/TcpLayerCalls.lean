@@ -425,7 +425,7 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
           subst ee
           cases opt with
           | none =>
-            iterate 10 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
+            iterate 11 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
             have he' := (Prod.mk.inj (ok_inj hoa)).1
             rw [hr1] at he'
             cases he'
@@ -2108,9 +2108,9 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
-    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
     have hproto : ip.protocol = 6#u8 := by
-      unfold send_of send_of_with at hip
+      unfold send_of_owed send_of_with at hip
       obtain ⟨p, hp⟩ := TcpLayerHost.length_ok fictionet_proto_tcp.segment.FIXED_LEN
       cases hn : o.ends.network with
       | V4 _ _ =>

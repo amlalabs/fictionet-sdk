@@ -784,6 +784,8 @@ def owedRst : Owed where
   seq := 0#u32
   ack := 0#u32
   flags := arrive.RST
+  tos := 0#u8
+  hop_limit := none
 
 def zeroSack : fictionet_proto_tcp.segment.SackBlock := { left := 0#u32, right := 0#u32 }
 
@@ -3145,7 +3147,7 @@ private theorem prefix_record_empty {Msg Secret : Type}
     cases hxev : x.ev with
     | entry ent =>
       cases ent with
-      | user _ uc => cases uc <;> simp [hxev, TcpProtoSpec.Ev.above, TcpProtoSpec.Ev.isOpen] at ha ⊢
+      | user _ uc => cases uc <;> simp [hxev, TcpProtoSpec.Ev.above] at ha ⊢
       | _ => simp [TcpProtoSpec.Ev.isOpen]
     | _ => simp [TcpProtoSpec.Ev.isOpen]
   have hno_sr_pre : ∀ x ∈ TcpProtoSpec.HostForm.subLog nm pre,
@@ -3611,7 +3613,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
           cases hxev : x.ev with
           | entry ent =>
             cases ent with
-            | user _ uc => cases uc <;> simp [hxev, TcpProtoSpec.Ev.above, TcpProtoSpec.Ev.isOpen] at ha ⊢
+            | user _ uc => cases uc <;> simp [hxev, TcpProtoSpec.Ev.above] at ha ⊢
             | _ => simp [TcpProtoSpec.Ev.isOpen]
           | _ => simp [TcpProtoSpec.Ev.isOpen]
         have hlis0 := stateOf_none_listening (cs nm)
@@ -3674,6 +3676,6 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
             simp [hxev, hxp, TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostCalls.CallsEv.below,
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostForm.Tagged.below,
               TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds, hrec_empty] at hfe hevok)
-  (pin := 11810332809937024810)
+  (pin := 7759438508568196096)
 
 end TcpLayerAcceptance

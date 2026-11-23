@@ -233,6 +233,15 @@ theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
   | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
   | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
 
+theorem send_of_owed_ok (o : Owed) (len : Usize) :
+    ∃ r, send_of_owed o len = ok r := by
+  obtain ⟨p, hp⟩ := length_ok len
+  cases h : o.ends.network with
+  | V4 s d =>
+    exact ⟨_, by unfold send_of_owed send_of_with; simp only [h, addresses_of_v4, hp, bind_ok]; rfl⟩
+  | V6 s d =>
+    exact ⟨_, by unfold send_of_owed send_of_with; simp only [h, addresses_of_v6, hp, bind_ok]; rfl⟩
+
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
@@ -244,7 +253,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rw Ow) (now : U64)
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+  obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
   have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
   have hc : Tcp.choose_len mem s now =
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,

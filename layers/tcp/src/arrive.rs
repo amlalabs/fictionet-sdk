@@ -261,8 +261,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
             self.send.window = u64::from(seg.window);
             self.send.max_window = self.send.window;
-            self.syn_acked(&seg);
             self.state = State::Established;
+            self.syn_acked(&seg);
             if has(seg.flags, URG) {
                 self.note_urgent(&seg, self.recv.next);
             }
@@ -532,6 +532,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.fin = false;
         self.timers = crate::conn::Timers::NONE;
         self.ack_owed = false;
+        self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
@@ -542,6 +543,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.timers = crate::conn::Timers::NONE;
         self.ack_owed = false;
         self.send.fin = Fin::None;
+        self.cold_mask &= !crate::conn::COLD_DEFERRED;
         self.changed = true;
     }
 
@@ -882,6 +884,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         match self.state {
             State::FinWait1 => {
                 self.state = State::FinWait2;
+                if self.idle_on() {
+                    self.arm_idle();
+                }
                 self.changed = true;
                 Step::Go
             }
@@ -1277,7 +1282,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ack_owed = true;
         self.changed = true;
         match self.state {
-            State::SynReceived | State::Established => self.state = State::CloseWait,
+            State::SynReceived | State::Established => {
+                self.state = State::CloseWait;
+                if self.idle_on() {
+                    self.arm_idle();
+                }
+            }
             State::FinWait1 => {
                 let acked = match self.send.fin {
                     Fin::Sent(at) => self.send.una > at,
@@ -1288,6 +1298,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                     self.enter_time_wait(now);
                 } else {
                     self.state = State::Closing;
+                    if self.idle_on() {
+                        self.arm_idle();
+                    }
                 }
             }
             State::FinWait2 => {

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,22 +54,21 @@ def memory.buffers_fit_loop
         coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows
         layout count at1
     | some row =>
-      let i ←
+      let rx_cap ←
         ring.Ring.capacity coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst row.recv.buffer
-      if i < layout.receive_bytes
+      let tx_cap ←
+        ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst row.send.buffer
+      let i ← memory.MAX_HALF
+      if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
+        layout.send_bytes)) || (tx_cap > i)
       then ok false
       else
-        let i1 ←
-          ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row.send.buffer
-        if i1 < layout.send_bytes
-        then ok false
-        else
-          let at1 ← «at» + 1#usize
-          memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows
-            layout count at1
+        let at1 ← «at» + 1#usize
+        memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows
+          layout count at1
   else ok true
 partial_fixpoint
 
