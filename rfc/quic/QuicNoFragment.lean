@@ -40,9 +40,9 @@ asks the IP layer not to fragment it (`dontFragment`).
   possible". It is always possible, since the IP interface takes DF with
   every SEND (RFC 1122 3.4), and with DF set no router fragments the
   datagram either (RFC 791 3.2).
-* Over IPv6 only the source fragments (RFC 8200 4.5), so "MUST NOT be
-  fragmented at the IP layer" is a request to the sending IP layer itself,
-  and the same flag of the SEND request carries it. -/
+* Over IPv6 only the source fragments (RFC 8200 4.5), so the "MUST NOT be
+  fragmented at the IP layer" of RFC 9000 14 is a request to the sending IP
+  layer itself, and the same flag of the SEND request carries it. -/
 def IpSendOk (r : StackBoundary.IpSend) : Prop := r.dontFragment = true
 
 /-- A request to send an empty UDP datagram, with Don't Fragment `df`. -/
