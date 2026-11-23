@@ -349,6 +349,13 @@ checked as its body.
   form, not in core yet) that does not name `s₀`. Nothing on the start
   state, an input, a call, the configuration or any other parameter: the
   constructor refuses a configuration the theorem does not cover.
+  A data type of Aeneas's library (`UScalar`, `IScalar`, `Array`, `Slice`,
+  `Vec`) is a Rust type, not an assumption: its only proof is its own
+  representation invariant, and the proof in a value written in a type
+  (`6#usize` in `Std.Array U8 6#usize`) is that invariant. So a binder of
+  such a type, or of a translated structure or enum applied to them, is
+  data. A subtype, an array of a subtype, or a structure with a proof
+  field of its own is still refused.
 - **B2, a configuration the constructor accepts.** `(starts := …)` names
   theorems `∃ s, new c = ok (some s)` for the same `new` and a closed
   configuration `c`: the default configuration and the bench's. Each rests
