@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.table_Table
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_request_target
 public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
@@ -18,9 +19,8 @@ public import FictionetEngineHttp1.Groups.ResponseContext
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
+public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_value_bytes
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
 @[expose] public section
@@ -103,52 +103,62 @@ def rules.Http1.encode_response
         match o with
         | none => ok (none, { self with encoder := e2 })
         | some request =>
-          let date ← ClockInst.date self.clock self.now
-          let ctx ←
-            rules.response_context request.request octets response.context date
-              closes request.info.received
-          let (r1, e3, out4) ←
-            fictionet_proto_http1.http1.encoder.Encoder.head
-              fictionet_proto_http1http1sendKnowledgeInst e2 out3
-              (fictionet_proto_http1.http1.send.SendContext.Response ctx)
-              response.kind
-          match r1 with
-          | core.result.Result.Ok length =>
-            let room1 := as_mut_back out4
-            let bytes ←
-              fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst room1
-            let bytes1 ←
-              fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst
-                bytes length
-            ok (some (fictionet_core.byte_stream.octets.Octets.Range bytes1),
-              { self with encoder := e3 })
-          | core.result.Result.Err _ => ok (none, { self with encoder := e3 })
+          let o1 ← connection.Rules.oldest self.rules
+          match o1 with
+          | none => ok (none, { self with encoder := e2 })
+          | some exchange =>
+            let date ← ClockInst.date self.clock self.now
+            let ctx ←
+              rules.response_context request.request octets response.context
+                date closes exchange.received
+            let (r1, e3, out4) ←
+              fictionet_proto_http1.http1.encoder.Encoder.head
+                fictionet_proto_http1http1sendKnowledgeInst e2 out3
+                (fictionet_proto_http1.http1.send.SendContext.Response ctx)
+                response.kind
+            match r1 with
+            | core.result.Result.Ok length =>
+              let room1 := as_mut_back out4
+              let bytes ←
+                fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst
+                  room1
+              let bytes1 ←
+                fictionet_core.piece.Piece.truncate
+                  coreconvertAsRefBSliceU8Inst bytes length
+              ok (some (fictionet_core.byte_stream.octets.Octets.Range bytes1),
+                { self with encoder := e3 })
+            | core.result.Result.Err _ =>
+              ok (none, { self with encoder := e3 })
       | core.result.Result.Err _ => ok (none, { self with encoder := e2 })
     else
       let o ← fictionet_core.table.Table.get self.exchanges self.oldest
       match o with
       | none => ok (none, { self with encoder := e1 })
       | some request =>
-        let date ← ClockInst.date self.clock self.now
-        let ctx ←
-          rules.response_context request.request octets response.context date
-            closes request.info.received
-        let (r, e2, out3) ←
-          fictionet_proto_http1.http1.encoder.Encoder.head
-            fictionet_proto_http1http1sendKnowledgeInst e1 out2
-            (fictionet_proto_http1.http1.send.SendContext.Response ctx)
-            response.kind
-        match r with
-        | core.result.Result.Ok length =>
-          let room1 := as_mut_back out3
-          let bytes ←
-            fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst room1
-          let bytes1 ←
-            fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst
-              bytes length
-          ok (some (fictionet_core.byte_stream.octets.Octets.Range bytes1),
-            { self with encoder := e2 })
-        | core.result.Result.Err _ => ok (none, { self with encoder := e2 })
+        let o1 ← connection.Rules.oldest self.rules
+        match o1 with
+        | none => ok (none, { self with encoder := e1 })
+        | some exchange =>
+          let date ← ClockInst.date self.clock self.now
+          let ctx ←
+            rules.response_context request.request octets response.context date
+              closes exchange.received
+          let (r, e2, out3) ←
+            fictionet_proto_http1.http1.encoder.Encoder.head
+              fictionet_proto_http1http1sendKnowledgeInst e1 out2
+              (fictionet_proto_http1.http1.send.SendContext.Response ctx)
+              response.kind
+          match r with
+          | core.result.Result.Ok length =>
+            let room1 := as_mut_back out3
+            let bytes ←
+              fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst room1
+            let bytes1 ←
+              fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst
+                bytes length
+            ok (some (fictionet_core.byte_stream.octets.Octets.Range bytes1),
+              { self with encoder := e2 })
+          | core.result.Result.Err _ => ok (none, { self with encoder := e2 })
   else ok (none, { self with encoder := e1 })
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::server_tunnel]:
@@ -179,10 +189,7 @@ def rules.Http1.server_tunnel
       ok (fictionet_proto_http1.http1.head.BodyKind.UntilClose, false)
     | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
       ok (response.kind, false)
-  let b1 ←
-    rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  let b1 ← connection.Rules.tunnel_allowed self.rules
   if (¬ b) || (¬ b1)
   then ok (false, self)
   else
@@ -194,10 +201,13 @@ def rules.Http1.server_tunnel
     match o with
     | none => ok (false, self1)
     | some bytes =>
+      let number ← connection.Rules.impl.first self1.rules
+      let r ← connection.Rules.switched self1.rules
       let self2 ←
-        rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+        rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+          { self1 with rules := r }
       let self3 ←
         rules.Http1.send coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -207,7 +217,7 @@ def rules.Http1.server_tunnel
         rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-          { number := self1.first, tunnel := true }
+          { number, tunnel := true }
       ok (true, self4)
 
 end fictionet_engine_http1

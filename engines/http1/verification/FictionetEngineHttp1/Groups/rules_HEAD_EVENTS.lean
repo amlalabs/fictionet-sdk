@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
@@ -48,7 +49,8 @@ def rules.Http1.read_room
   if self.parked != 0#usize
   then ok false
   else
-    let ends ← self.pending + 2#usize
+    let i ← connection.Rules.impl.pending self.rules
+    let ends ← i + 2#usize
     let events ←
       if ends > rules.HEAD_EVENTS
       then ok ends

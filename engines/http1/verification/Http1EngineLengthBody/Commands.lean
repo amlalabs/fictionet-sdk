@@ -224,22 +224,22 @@ elab "walk_split" : tactic => walkMain false
 
 /-! ## Handlers that only update fields -/
 
-theorem insert_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (info : Info)
+theorem insert_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : U64)
     (head : Option H) :
-    Ok (rules.Http1.insert aR aM cB hH kK cC s info head) fun r => Still s r.2 := by
+    Ok (rules.Http1.insert aR aM cB hH kK cC s number head) fun r => Still s r.2 := by
   unfold rules.Http1.insert
   have hq := Quiet.refl s
   walk
 
-theorem remove_oldest_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.remove_oldest aR aM cB hH kK cC s) (Still s) := by
-  unfold rules.Http1.remove_oldest
+theorem drop_oldest_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.drop_oldest aR aM cB hH kK cC s) (Still s) := by
+  unfold rules.Http1.drop_oldest
   have hq := Quiet.refl s
   walk
 
-theorem start_request_body_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Usize)
+theorem start_request_body_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (number : U64) (kind : fictionet_proto_http1.http1.head.BodyKind) (wait expects : Bool) :
-    Ok (rules.Http1.start_request_body aR aM cB hH kK cC s row number kind wait expects)
+    Ok (rules.Http1.start_request_body aR aM cB hH kK cC s number kind wait expects)
       (Still s) := by
   unfold rules.Http1.start_request_body
   have hq := Quiet.refl s
@@ -295,9 +295,9 @@ theorem send_close_delimited_end_quiet (s : Http1 B H K C HEAD LINES PENDING USE
   have hq := Quiet.refl s
   walk
 
-theorem server_upgrade_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
+theorem server_upgrade_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (facts : fields.Facts) (head : H) (response : rules.ResponseMessage) (room : B) :
-    Ok (rules.Http1.server_upgrade aR aM cB hH kK cC s exchange facts head response room)
+    Ok (rules.Http1.server_upgrade aR aM cB hH kK cC s facts head response room)
       fun r => Quiet s r.2 := by
   unfold rules.Http1.server_upgrade
   have hq := Quiet.refl s
@@ -311,7 +311,14 @@ theorem server_tunnel_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (he
   have hq := Quiet.refl s
   walk
 
-theorem server_interim_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
+theorem continue_now_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : connection.Info) :
+    Ok (rules.Http1.continue_now aR aM cB hH kK cC s x) (Quiet s) := by
+  unfold rules.Http1.continue_now
+  have hq := Quiet.refl s
+  walk
+
+
+theorem server_interim_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : connection.Info)
     (facts : fields.Facts) (head : H) (response : rules.ResponseMessage) (room : B) :
     Ok (rules.Http1.server_interim aR aM cB hH kK cC s exchange facts head response room)
       fun r => Quiet s r.2 := by
@@ -320,7 +327,7 @@ theorem server_interim_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (e
   walk
 
 
-theorem server_final_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
+theorem server_final_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : connection.Info)
     (facts : fields.Facts) (head : H) (response : rules.ResponseMessage) (room : B) (drain : Bool) :
     Ok (rules.Http1.server_final aR aM cB hH kK cC s exchange facts head response room drain)
       fun r => Quiet s r.2 := by

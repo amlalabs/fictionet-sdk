@@ -28,5 +28,7 @@ inductive SendRefusal where
 | NoSourceAddress : SendRefusal
 | FamilyMismatch : SendRefusal
 | PortNotSenders : SendRefusal
+| BufferFull : SendRefusal
+| OptionsUnsupported : SendRefusal
 
 end fictionet_interface_datagrams_with_ports

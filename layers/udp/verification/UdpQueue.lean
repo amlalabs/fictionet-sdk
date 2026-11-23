@@ -301,8 +301,9 @@ theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
     (hover : pay.length + data.length ≤ Usize.max) :
     ∃ b q', Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q') ∧
-      (b = false → q' = q ∧ Queue.place refM mutM refP mutP q (Slice.len data) = ok none) ∧
+      (b = false → q' = q ∧ (es ≠ [] ∨ pay.length < data.length)) ∧
       (b = true → ∃ (at' : Usize) (met' : Slice Meta) (pay' : Slice U8),
+        pay'.length = pay.length ∧
         View refM refP q' (es ++ [⟨loc, rem, port, at', Slice.len data, entry⟩]) met' pay' ∧
         (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
         octetsOf pay'.val ⟨loc, rem, port, at', Slice.len data, entry⟩ = data.val) := by
@@ -323,9 +324,14 @@ theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   obtain ⟨o, hplace, hpo⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay
     v.hmeta v.hpay v.room hs (layout_tail v.layout) (by rw [hdl]; exact hover)
   rcases o with _ | at'
-  · refine ⟨false, q, ?_, fun _ => ⟨rfl, hplace⟩, fun h => by cases h⟩
-    unfold Queue.push Queue.reserve
-    simp [hplace]
+  · refine ⟨false, q, ?_, fun _ => ⟨rfl, ?_⟩, fun h => by cases h⟩
+    · unfold Queue.push Queue.reserve
+      simp [hplace]
+    · rcases hpo with hne | h0 | hlt
+      · left; intro he; subst he; have hv := v.len
+        exact hne (by simpa using hv.symm)
+      · exact absurd h0 (Nat.ne_of_gt v.entries)
+      · right; rw [hdl] at hlt; exact hlt
   · obtain ⟨hat, hqlt, hpl0, hpl1⟩ := hpo
     have hlen : (Slice.len data).val = data.length := hdl
     obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM v.hmeta
@@ -377,7 +383,7 @@ theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
         rw [Nat.add_zero, Nat.mod_eq_of_lt hst] at h0
         exact hpl1 e (by have := v.len; simp at this; omega) h0
     obtain ⟨hdis, hlay⟩ := UdpRing.place_layout v.layout hplaced
-    refine ⟨true, _, hpush, (fun h => by cases h), fun _ => ⟨at', met', pay',
+    refine ⟨true, _, hpush, (fun h => by cases h), fun _ => ⟨at', met', pay', hcap,
       ⟨hbM met' hml, hbP pay' hcap, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩⟩
     · rw [hml]; exact v.entries
     · rw [hlen1v, v.len]; simp

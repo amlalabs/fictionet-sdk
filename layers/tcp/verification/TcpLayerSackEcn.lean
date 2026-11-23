@@ -280,6 +280,8 @@ private theorem refresh_cold_mask_eq
   obtain ⟨i1, -, h⟩ := bind_ok_inv h
   obtain ⟨i2, -, h⟩ := bind_ok_inv h
   obtain ⟨i3, -, h⟩ := bind_ok_inv h
+  obtain ⟨i4, -, h⟩ := bind_ok_inv h
+  obtain ⟨i5, -, h⟩ := bind_ok_inv h
   have hc' := ok_inj h
   have ho_eq : o = c.hop_limit := by
     cases hh : c.hop_limit <;> rw [hh] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
@@ -289,7 +291,7 @@ private theorem refresh_cold_mask_eq
     cases hh : c.agreed.ecn <;> rw [hh] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
   have ha_eq : a = c.cc.algorithm := by
     cases hh : c.cc.algorithm <;> rw [hh] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
-  refine ⟨i3, ?_⟩
+  refine ⟨i5, ?_⟩
   rw [← hc', ho_eq, he_eq, he1_eq, ha_eq]
 
 private theorem set_retransmit_spec

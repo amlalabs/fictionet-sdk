@@ -347,12 +347,14 @@ def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret
   | _ => True
 
 /-- A connection log is correct for its pair: the events it adds meet
-`Ev.Ok` and it is a correct endpoint log (`EndpointTrace`), both over the IP
-layer of its pair, with `reopened := (c.start == .reopened)`. -/
+`Ev.Ok` and it meets the untimed endpoint rules (`EndpointTraceUntimed`), both
+over the IP layer of its pair, with `reopened := (c.start == .reopened)`.
+The 500 ms ACK deadline (`AckDeadlinesOk`, MUST-40) is enforced in
+`Inc.Finished` / `form.Finished`. -/
 def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message) : Prop :=
   ∃ net, network c.pair = some net ∧ (∀ e ∈ c.own, e.Ok net) ∧
-    EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
 
 /-- A connection log is finished for its pair (`EndpointFinished`), with
 `reopened := (c.start == .reopened)`. -/
@@ -625,6 +627,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     (tolPpm : Nat) (cfg : EndpointConfig) : Rfc (HostEv Message) (Below Message) Up Above Down where
   Allowed log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs
   Finished log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs ∧
+    (∀ nm ∈ names log, ∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
     ∀ nm ∈ names log, IncLive (Inc.Finished cfgOf secret tolPpm cfg) (cs nm)
   below := HostEv.below
   above := HostEv.above
@@ -691,7 +694,7 @@ theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
 /-- The empty log is finished. -/
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
   obtain ⟨cs, h⟩ := (form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [])
-  exact ⟨cs, h, fun _ hn => by simp [names] at hn⟩
+  exact ⟨cs, h, fun _ hn => by simp [names] at hn, fun _ hn => by simp [names] at hn⟩
 
 theorem ended_nil : ended ([] : List Event) = false := rfl
 
@@ -956,17 +959,24 @@ theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some 
 theorem record_finished_iff {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
     (hnet : network p = some net) (hne : tl ≠ []) (hp : ∀ x ∈ tl, x.pair = some p) :
     (∃ cs, RecReads cfgOf secret tolPpm cfg tl cs ∧
+        (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
         IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs) ↔
       (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Finished (tl.map Tagged.ev) ∧
         ∀ x ∈ tl, Fits p x := by
   constructor
-  · rintro ⟨cs, h, live⟩
+  · rintro ⟨cs, h, hack, live⟩
     obtain ⟨hall, r, f⟩ := reads_of_recReads hnet hne hp h
-    exact ⟨⟨_, r, (incLive_iff hnet cs hall).mp live⟩, f⟩
-  · rintro ⟨⟨cs, r, live⟩, f⟩
-    refine ⟨incsOf p cs, recReads_of_reads hnet hp (incsOf_pair p cs) ?_ f, ?_⟩
+    refine ⟨⟨_, r, ?_, (incLive_iff hnet cs hall).mp live⟩, f⟩
+    intro c hc
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
+    exact hack d hd
+  · rintro ⟨⟨cs, r, hack, live⟩, f⟩
+    refine ⟨incsOf p cs, recReads_of_reads hnet hp (incsOf_pair p cs) ?_ f, ?_, ?_⟩
     · rw [incsOf_toConn]
       exact r
+    · intro c hc
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
+      exact hack d hd
     · rw [incLive_iff hnet _ (incsOf_pair p cs), incsOf_toConn]
       exact live
 
@@ -1022,21 +1032,25 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
     (form Message cfgOf secret tolPpm cfg).Finished (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
+        (∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
           (c.start == .reopened))
           ((cs nm).map Inc.toConn) ∧
         (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
   constructor
-  · rintro ⟨cs, ⟨recs, rules⟩, live⟩
+  · rintro ⟨cs, ⟨recs, rules⟩, hack, live⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)
     rw [subLog_conn] at h
     obtain ⟨hall, r, f⟩ := reads_of_recReads hnet hne hp h
-    exact ⟨cs, hall, r, (incLive_iff hnet _ hall).mp (live nm ((mem_names_conn hne).mpr rfl)),
+    exact ⟨cs, hall, r, hack nm ((mem_names_conn hne).mpr rfl),
+      (incLive_iff hnet _ hall).mp (live nm ((mem_names_conn hne).mpr rfl)),
       f, rules⟩
-  · rintro ⟨cs, hall, r, live, f, rules⟩
-    refine ⟨cs, ⟨fun n hn => ?_, rules⟩, fun n hn => ?_⟩
+  · rintro ⟨cs, hall, r, hack, live, f, rules⟩
+    refine ⟨cs, ⟨fun n hn => ?_, rules⟩, fun n hn => ?_, fun n hn => ?_⟩
     · rw [(mem_names_conn hne).mp hn, subLog_conn]
       exact recReads_of_reads hnet hp hall r f
+    · rw [(mem_names_conn hne).mp hn]
+      exact hack
     · rw [(mem_names_conn hne).mp hn]
       exact (incLive_iff hnet _ hall).mpr live
 
