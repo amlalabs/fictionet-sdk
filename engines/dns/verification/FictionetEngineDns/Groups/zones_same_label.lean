@@ -2,10 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.fold_case
-public import FictionetEngineDns.Groups.message_octet
-public import FictionetEngineDns.Groups.message_be16
-public import FictionetEngineDns.Groups.zones_valid_name_loop
-public import FictionetEngineDns.Groups.zones_name_end_loop
 public import FictionetEngineDns.Groups.zones_skip_loop
 public import FictionetEngineDns.Groups.zones_labels_loop
 @[expose] public section
@@ -127,40 +123,17 @@ def zones.below
     let i1 ← zones.skip x a i
     zones.same_name x i1 y b
 
-/-- [fictionet_engine_dns::zones::record_fields_ok]:
-    Source: 'engines/dns/src/zones.rs' -/
-def zones.record_fields_ok
-  (x : Slice Std.U8) («at» : Std.Usize) (origin : Std.Usize)
-  («class» : Std.U16) :
+/-- [fictionet_engine_dns::responder::names::strictly_below]:
+    Source: 'engines/dns/src/responder/names.rs'
+    Visibility: public -/
+def responder.names.strictly_below
+  (x : Slice Std.U8) (a : Std.Usize) (y : Slice Std.U8) (b : Std.Usize) :
   Result Bool
   := do
-  let «end» ← zones.name_end x «at»
-  let kind ← message.be16 x «end»
-  let b ← zones.valid_name x «at»
-  if b
-  then
-    let b1 ← zones.below x «at» x origin
-    if b1
-    then
-      let i ← «end» + 2#usize
-      let i1 ← message.be16 x i
-      if i1 = «class»
-      then
-        let i2 ← «end» + 4#usize
-        let i3 ← message.octet x i2
-        if i3 < 128#u8
-        then
-          if kind != 41#u16
-          then
-            let b2 ←
-              if 251#u16 <= kind
-              then ok (kind <= 255#u16)
-              else ok false
-            ok (¬ b2)
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
+  let i ← zones.labels x a
+  let i1 ← zones.labels y b
+  if i <= i1
+  then ok false
+  else zones.below x a y b
 
 end fictionet_engine_dns
