@@ -30,3 +30,11 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineRfc
 
 @[default_target] lean_lib DhcpEngineCheck
+
+@[default_target] lean_lib DhcpEngineServerDraft
+
+@[default_target] lean_lib DhcpEngineServerEncode
+
+@[default_target] lean_lib DhcpEngineServerReplyMsg
+
+@[default_target] lean_lib DhcpEngineServerNak
