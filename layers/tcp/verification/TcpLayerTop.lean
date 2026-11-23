@@ -896,10 +896,10 @@ private theorem quoted_ends_ok (orig : Slice U8) :
 
 /-! ### All-closed rows invariants -/
 
-private def RowsLaw {Rw Bf : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf Rn)) : Prop :=
+private def RowsLaw {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf Rn)) : Prop :=
   rowsOkN r
 
-private def ClosedRows {Rw Bf : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf Rn))
+private def ClosedRows {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf Rn))
     (n : Usize) (t : Rw) : Prop :=
   r.count t = ok n ∧
   ∀ i row, i.val < n.val → r.row t i = ok (some row) →
