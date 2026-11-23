@@ -162,13 +162,13 @@ Sources (text checked against https://www.rfc-editor.org/rfc/rfcNNNN.txt):
 * The RFCs that update RFC 791, RFC 792 and RFC 1122 in the parts stated here:
   RFC 6633 (Updates: 792, 1122, 1812; Source Quench: "A host MUST NOT send ICMP
   Source Quench messages", and a received one "the IP layer MAY silently
-  discard"), RFC 6864 (Updates: 791, 1122, 2003; the Identification field of
+  discard" (RFC 6633 3)), RFC 6864 (Updates: 791, 1122, 2003; the Identification field of
   atomic datagrams), RFC 6918 (Updates: 792, 950; "formally deprecates"
   Information Request/Reply and other types, with no RFC 2119 requirement, so
   no rule here changes: RFC 1122 3.2.2.7 already lets a host ignore them), and
   RFC 6814 (deprecates the Stream ID option, with no Updates line and no RFC 2119
   requirement, so no rule here changes: RFC 1122 3.2.1.8(b) already says it
-  "SHOULD NOT be sent" and "MUST be silently ignored" on receipt).
+  "SHOULD NOT be sent" and "MUST be silently ignored" on receipt, RFC 1122 3.2.1.8(b)).
 * RFC 1191 section 4: the Next-Hop MTU field of Destination Unreachable code 4.
 * RFC 8200 IPv6: header, extension headers, options, fragmentation, reassembly,
   packet size rules, the upper-layer pseudo-header (section 8.1).
@@ -205,7 +205,7 @@ Every receive rule is one of three kinds, and the kind is part of the spec:
   interpreted at all). A receiver must reject it. These are the errors with
   `mandatory = true`.
 * A *may-reject* rule: the RFC puts a duty on the sender ("must be zero",
-  "padding is zero", "SHOULD discard ... MAY accept") and RFC 791 section 3.2
+  "padding is zero", SHOULD discard ... MAY accept) and RFC 791 section 3.2
   tells the receiver to "accept any datagram that it can interpret". A receiver
   may reject it with that error, or accept it with the meaning the spec gives.
   These are the errors with `mandatory = false`.
@@ -247,7 +247,7 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
   routing type is therefore unrecognized here, which RFC 8200 section 4.4 fully
   specifies (and RFC 5095 requires for type 0). For the same reason the RFC
   4291 rules that multicast and unspecified addresses must not "appear in any
-  Routing header" (2.7, 2.5.2) have no field to apply to: RFC 8200 4.4 gives
+  Routing header" (RFC 4291 2.7, 2.5.2) have no field to apply to: RFC 8200 4.4 gives
   the Routing header only "type-specific data", and where addresses sit in it is
   defined by each routing type's own RFC.
 * Options beyond padding, Router Alert and Jumbo Payload need their defining
@@ -260,7 +260,7 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
   Types 17 and 18 decode as unknown types.
 * The contents of RFC 4884 extension objects: RFC 4884 "does not define any
   ICMP extension objects", only the structure, which is covered below
-  ("Multi-part ICMP messages").
+  (multi-part ICMP messages).
 * RFC 6936, the requirements on a node that enables UDP zero-checksum mode
   (RFC 8200 8.1 cites it): not in this list. The mode's place in the IPv6
   rules is covered (`Ipv6UdpZeroChecksum`); a node that turns it on for a
@@ -307,7 +307,7 @@ length check). -/
 def byteAt (b : Bytes) (i : Nat) : Nat := ((b[i]?).map UInt8.toNat).getD 0
 
 /- RFC text (verbatim):
-RFC 791 3.3:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -322,7 +322,7 @@ def beNat (b : Bytes) (i n : Nat) : Nat :=
   (List.range n).foldl (fun acc k => acc * 256 + byteAt b (i + k)) 0
 
 /- RFC text (verbatim):
-RFC 791 3.3:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -333,7 +333,7 @@ RFC 791 3.3:
 -/
 def be16 (b : Bytes) (i : Nat) : Nat := beNat b i 2
 /- RFC text (verbatim):
-RFC 791 3.3:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -351,7 +351,7 @@ def be32 (b : Bytes) (i : Nat) : Nat := beNat b i 4
 def slice (b : Bytes) (off len : Nat) : Bytes := (b.drop off).take len
 
 /- RFC text (verbatim):
-RFC 791 3.3:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -376,7 +376,7 @@ def overwrite (b : Bytes) (off : Nat) (v : Bytes) : Bytes :=
 RFC 791 section 3.1 (Header Checksum), RFC 792 (every message: "the 16-bit ones's
 complement of the one's complement sum of the ICMP message starting with the ICMP
 Type ... If the total length is odd, the received data is padded with one octet of
-zeros"), RFC 4443 section 2.3, RFC 8200 section 8.1. The words, the one's
+zeros", RFC 792), RFC 4443 section 2.3, RFC 8200 section 8.1. The words, the one's
 complement sum and the checksum a sender writes (computed with the checksum
 field set to zero) are the wire prelude's `Wire.words16`, `Wire.onesSum` and
 `Wire.internetChecksum`. -/
@@ -1766,8 +1766,8 @@ of this section": limited broadcast (c), directed broadcast (d)-(f), loopback fr
 outside the host (g: "MUST NOT appear outside a host"), multicast ("not a
 broadcast or multicast address"), and Class E. A source "MUST be one of its
 own IP addresses" (3.2.1.3) and Class E addresses are "reserved", so no host
-has one; 3.2.2 names "a Class E address" among the sources that do "not define
-a single host"; and RFC 1812 5.3.7 states the rule outright: "An IP source
+has one; RFC 1122 3.2.2 names "a Class E address" among the sources that do "not define
+a single host" (RFC 1122 3.2.2); and RFC 1812 5.3.7 states the rule outright: "An IP source
 address is invalid if it is a special IP address ... or is not a unicast
 address." -/
 def Ipv4SourceInvalid (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (src : BitVec 32) : Prop :=
@@ -2320,10 +2320,10 @@ RFC 1122 3.2.2.8:
   "standard value":
 -/
 /-- RFC 1122 3.2.2.8, the rules for a "standard value" (milliseconds since
-midnight UT), which 3.2.1.8(e) applies to the Timestamp option: "(a) A
-'standard value' MUST be updated at least 15 times per second (i.e., at most
+midnight UT), which 3.2.1.8(e) applies to the Timestamp option: “(a) A
+"standard value" MUST be updated at least 15 times per second (i.e., at most
 the six low-order bits of the value may be undefined). (b) The accuracy of a
-'standard value' MUST approximate that of operator-set CPU clocks". `clockMs`
+"standard value" MUST approximate that of operator-set CPU clocks”. `clockMs`
 is the host's operator-set clock, read as milliseconds since midnight UT when
 the value is taken; the value agrees with it in every bit above the six
 low-order bits. -/
@@ -2553,9 +2553,9 @@ RFC 1122 3.3.5:
   message, unless the datagram was itself an ICMP error message.
 -/
 /-- The return route rule for a reply `out` to request `req` (RFC 1122 3.2.2.6 for
-Echo, 3.2.2.8 for Timestamp: "If a Source Route option is received in an ICMP
-[Echo / Timestamp] Request, the return route MUST be reversed and used as a Source
-Route option for the [Echo / Timestamp] Reply message"). A return route is built
+Echo, 3.2.2.8 for Timestamp: if a Source Route option is received in an ICMP
+Echo or Timestamp Request, the return route MUST be reversed and used as a Source
+Route option for the Echo or Timestamp Reply message). A return route is built
 only from a "completed source route (i.e., the pointer points beyond the last
 field)" (3.2.1.8(c)): the reply goes to the first hop of the return route, which
 the reply carries with pointer 4. A request whose source route is not completed
@@ -3190,7 +3190,7 @@ TL-(IHL*4)+(FO*8)"); every octet below it has arrived ("all RCVBT bits from 0 to
 THEN put header in header buffer") with MF and offset zero and "TL <-
 TDL+(IHL*4)" (its checksum is recomputed, so it is not compared). Each data octet
 comes from a fragment covering it: where overlapping fragments disagree, RFC
-791's example takes "the more recently arrived copy" and RFC 1122 3.3.2 notes that
+791 3.2's example takes "the more recently arrived copy" (RFC 791 3.2) and RFC 1122 3.3.2 notes that
 "fragments may overlap", so any covering fragment's octet is allowed. The
 procedure is an example, so a reassembler may also refuse inconsistent sets
 (those that are not `Ipv4FragmentsComplete`). RFC 3168 section 5.3 determines
@@ -3255,8 +3255,9 @@ The reassembly timeout value SHOULD be a fixed value, not set from the remaining
 TTL. It is recommended that the value lie between 60 seconds and 120 seconds. If
 this timeout expires, the partially-reassembled datagram MUST be discarded". The
 timer starts when the first fragment of the datagram to arrive allocates the
-buffer (RFC 791 3.2 procedure: "TIMER <- TLB"), and RFC 1122 replaces the
-procedure's extension from the TTL ("TIMER <- MAX(TIMER,TTL)") with a recommended
+buffer (RFC 791 3.2 procedure: "TIMER <- TLB", RFC 791 3.2), and RFC 1122 replaces the
+RFC 791 3.2 procedure's extension from the TTL ("TIMER <- MAX(TIMER,TTL)",
+RFC 791 3.2) with a recommended
 fixed value. The following predicate describes that fixed-timeout profile;
 `Ipv4TimedReassemblyContract` also permits dynamic finite deadlines. A datagram can be reassembled
 only from fragments that all arrived before the timeout, counted from the
@@ -3443,13 +3444,13 @@ originated them, before any fragmentation (fragments of one datagram share its
 Identification).
 
 RFC 6864 (which updates RFC 791 and RFC 1122) narrows and tightens this.
-"Atomic datagrams: (DF==1)&&(MF==0)&&(frag_offset==0)" (section 4), and
+"Atomic datagrams: (DF==1)&&(MF==0)&&(frag_offset==0)" (RFC 6864 4), and
 "Originating sources MAY set the IPv4 ID field of atomic datagrams to any value"
-(4.1), so the rule covers only non-atomic datagrams: "Sources emitting non-atomic
+(RFC 6864 4.1), so the rule covers only non-atomic datagrams: "Sources emitting non-atomic
 datagrams MUST NOT repeat IPv4 ID values within one MDL ... for a given source
-address/destination address/protocol tuple" (4.3). "The IPv4 ID of non-atomic
+address/destination address/protocol tuple" (RFC 6864 4.3). "The IPv4 ID of non-atomic
 datagrams MUST NOT be reused when sending a copy of an earlier non-atomic
-datagram" (4.2) replaces the RFC 1122 3.2.1.5 permission to keep the
+datagram" (RFC 6864 4.2) replaces the RFC 1122 3.2.1.5 permission to keep the
 Identification in an identical copy, so two distinct sends (positions `i ≠ j`)
 never share it, even with equal contents. On the receive side, "All devices that
 examine IPv4 headers MUST ignore the IPv4 ID field of atomic datagrams" (4.1): no
@@ -3595,7 +3596,7 @@ inductive Icmp4Message where
   /-- Type 3. Codes 0-5 (RFC 792), 6-12 (RFC 1122 3.2.2.1), 13-15 (RFC 1812
   5.2.7.1) and any other code, carried as received. For code 4 the low 16 bits of
   the second word are the Next-Hop MTU (RFC 1191 4; 0 from routers that predate
-  it). `original` is the "Internet Header + 64 bits of Original Data Datagram". -/
+  it). `original` is the "Internet Header + 64 bits of Original Datagram Data". -/
   | destinationUnreachable (code : BitVec 8) (nextHopMtu : Option (BitVec 16)) (original : Bytes)
   /-- Type 4. -/
   | sourceQuench (code : BitVec 8) (original : Bytes)
@@ -3924,12 +3925,12 @@ RFC 1812 4.2.3.1:
        discarded, they MUST be treated as IP broadcasts (see Section
        [5.3.5]).
 -/
-/-- "An ICMP error message MUST NOT be sent as the result of receiving: an ICMP
+/-- "An ICMP error message MUST NOT be sent as the result of receiving:" an ICMP
 error message, or a datagram destined to an IP broadcast or IP multicast address,
 or a datagram sent as a link-layer broadcast, or a non-initial fragment, or a
 datagram whose source address does not define a single host -- e.g., a zero
 address, a loopback address, a broadcast address, a multicast address, or a Class
-E address" (RFC 1122 3.2.2; RFC 792: "ICMP messages are only sent about errors in
+E address (RFC 1122 3.2.2; RFC 792: "ICMP messages are only sent about errors in
 handling fragment zero"; RFC 1122 3.3.6 / RFC 1812 4.2.3.1: 0.0.0.0 is an IP
 broadcast). "THESE RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE".
 The fields are read from the received octets: the Protocol field (offset 9), the
@@ -4226,8 +4227,7 @@ inductive Icmp4Cause where
   | hostUnreachable
   /-- Code 2, "protocol unreachable": "in the destination host, the IP module
   cannot deliver the datagram because the indicated protocol module ... is not
-  active" (RFC 792); "when the designated transport protocol is not supported"
-  (RFC 1122 3.2.2.1). -/
+  active" (RFC 792); "when the designated transport protocol is not supported" (RFC 1122 3.2.2.1). -/
   | protocolUnreachable
   /-- Code 3, "port unreachable": in the destination host, the "process port is
   not active" (RFC 792); "when the designated transport protocol (e.g., UDP) is
@@ -4238,7 +4238,7 @@ inductive Icmp4Cause where
   to be forwarded by a gateway yet the Don't Fragment flag is on" (RFC 792);
   `nextHopMtu` is "the MTU of that next-hop network" (RFC 1191 4). -/
   | fragNeeded (nextHopMtu : Nat)
-  /-- Code 5, "source route failed": a datagram with an incomplete source route
+  /-- Code 5, "source route failed" (RFC 792): a datagram with an incomplete source route
   that is not forwarded (RFC 1122 3.3.5; `Ipv4IncompleteRouteAllowed`). -/
   | sourceRouteFailed
   /-- Codes 6-12 (RFC 1122 3.2.2.1): "destination network unknown", "destination
@@ -4778,8 +4778,8 @@ standard value of the operator-set clock when it is taken (`receivedClock`,
 `transmittedClock`; `StandardTime`, RFC 1122 3.2.2.8(a), (b)). RFC 1122
 3.2.2.8: "The IP source address in an ICMP Timestamp Reply MUST be the same as
 the specific-destination address of the corresponding Timestamp Request
-message"; "If a Source-route option is received in an ICMP Timestamp Request,
-the return route MUST be reversed and used as a Source Route option for the
+message"; if a Source-route option is received in an ICMP Timestamp Request,
+"the return route MUST be reversed and used as a Source Route option for the
 Timestamp Reply message" (`ReturnRouteRule`). -/
 def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option Nat)
     (receivedClock transmittedClock : Nat) (req : Ipv4Datagram)
@@ -4894,15 +4894,15 @@ whose specific-destination address for `d` is `specific`.
   discarded".
 * Echo Reply: "MUST be passed to the ICMP user interface".
 * Destination Unreachable, Time Exceeded, Parameter Problem: "MUST be reported
-  to the transport layer" (3.2.2.1, 3.2.2.4, 3.2.2.5), when the quoted header
+  to the transport layer" (RFC 1122 3.2.2.1, 3.2.2.4, 3.2.2.5), when the quoted header
   names the protocol.
 * Source Quench: RFC 6633 3 replaces the RFC 1122 3.2.2.3 report rule: "If a
-  Source Quench message is received, the IP layer MAY silently discard it." So
+  Source Quench message is received, the IP layer MAY silently discard it." (RFC 6633 3) So
   discard, or pass it to the transport named in the quote. A transport that gets
   it "MUST silently discard" it (TCP, RFC 6633 3; UDP, DCCP, SCTP, section 5; any
-  other transport "MUST be silently ignored", section 6): it changes no
+  other transport "MUST be silently ignored", RFC 6633 section 6): it changes no
   transport state.
-* Redirect: "MUST update its routing information"; it "SHOULD be silently
+* Redirect (RFC 1122 3.2.2.2): "MUST update its routing information"; it "SHOULD be silently
   discarded if the new gateway address it specifies is not on the same connected
   (sub-) net through which the Redirect arrived ... or if the source of the
   Redirect is not the current first-hop gateway" (the arrival network and
@@ -5411,8 +5411,8 @@ RFC 2675 3:
   error: Jumbo Payload option present and
          Fragment header present
 -/
-/-- The Jumbo Payload field when it is a valid length. RFC 2675 3: "the Jumbo
-Payload Length is less than or equal to 65,535" is an error, so such a field
+/-- The Jumbo Payload field when it is a valid length. RFC 2675 3 (and 2): the Jumbo
+Payload Length is less than or equal to 65,535 is an error, so such a field
 declares no length for the packet. -/
 def v6ValidJumboField (b : Bytes) : Option (Nat × Nat) :=
   (v6JumboField b).filter (fun j => 65535 < j.2)
@@ -6104,7 +6104,7 @@ RFC 4302 3.3.3.1.2.2:
 /-- An options area as AH authenticates it (RFC 8200 4.2: "for any option whose
 data may change en route, its entire Option Data field must be treated as
 zero-valued octets when computing or verifying the packet's authenticating
-value"; RFC 4302 3.3.3.1.2.2: "The Option Type and Opt Data Len are included
+value" (RFC 8200 4.2; RFC 4302 3.3.3.1.2.2: "The Option Type and Opt Data Len are included
 in the ICV calculation"). Pad1 is one octet; every other option keeps its type
 and length, and its data becomes zeros when `optionMayChange` holds. The
 length is unchanged, including for a truncated last option. -/
@@ -6210,7 +6210,7 @@ def ahZeroMutable6 (p : Bytes) : Bytes :=
   ahZeroIpv6Base (p.take 40) ++ zeroMutableExtOptions (p.getD 6 0).toNat (p.drop 40)
 
 /- RFC text (verbatim):
-RFC 4302 9.2:
+RFC 4302 A1:
              Opt.
   Copy Class  #   Name                       Reference
   ---- ----- ---  -------------------------  --------
@@ -6282,7 +6282,7 @@ RFC 4302 3.3.3.1:
 -/
 /-- An IPv4 options area as AH computes and verifies its ICV (RFC 4302
 3.3.3.1.1.2: "if an option is classified as mutable, the entire option is
-zeroed for ICV computation purposes"; 3.3.3.1: "using the second byte of the
+zeroed for ICV computation purposes"; RFC 4302 3.3.3.1: "using the second byte of the
 option as the length"). No Operation is one octet. End of Options List ends
 the options: the octets after it are header padding, kept as they are. A
 length below two still covers the type and length octets. The length of the
@@ -6384,7 +6384,7 @@ def ahZeroMutable (ipv6 : Bool) (p : Bytes) : Bytes :=
   if ipv6 then ahZeroMutable6 p else ahZeroMutable4 p
 
 /- RFC text (verbatim):
-RFC 4302 9.2:
+RFC 4302 A2:
   Note that on the receive side, the IP implementation could leave a
   Fragmentation Extension Header in place when it does re-assembly.  If
   this happens, then when AH receives the packet, before doing ICV
@@ -6393,13 +6393,13 @@ RFC 4302 9.2:
   field in the Fragmentation Extension Header.
 -/
 /-- The extension headers from Next Header `nh` at the start of `l`, with the
-first atomic Fragment header removed (RFC 4302 A2, send side: "the IP
+first atomic Fragment header removed (RFC 4302 A2, send side: “the IP
 implementation could give the IPsec code a packet with a Fragmentation
 Extension Header with Offset of 0 (first fragment) and a More Fragments Flag of
 0 (last fragment). If this happens, then before doing ICV processing, AH MUST
-first 'remove' (or skip over) this header and change the previous header's
-'Next Header' field to be the 'Next Header' field in the Fragmentation
-Extension Header"). The walk passes Hop-by-Hop, Destination Options and Routing
+first "remove" (or skip over) this header and change the previous header's
+"Next Header" field to be the "Next Header" field in the Fragmentation
+Extension Header.” RFC 4302 A2). The walk passes Hop-by-Hop, Destination Options and Routing
 headers and stops at any other header. The result is the Next Header value for
 the header before `l` and the chain. A Fragment header with a non-zero offset
 or the M flag set is kept. -/
@@ -6489,8 +6489,8 @@ RFC 4302 3.3.3.1:
 /-- An IPv4 header with its mutable but predictable field set to its value at
 the receiver (RFC 4302 3.3.3.1: "If a field is mutable, but its value at the
 (IPsec) receiver is predictable, then that value is inserted into the field for
-purposes of the ICV calculation"; 3.3.3.1.1.1: "Mutable but predictable:
-Destination Address (with loose or strict source routing)"). With a source
+purposes of the ICV calculation" (RFC 4302 3.3.3.1); RFC 4302 3.3.3.1.1.1: "Mutable but predictable"
+"Destination Address (with loose or strict source routing)"). With a source
 route the Destination Address becomes the route's final destination
 (`sourceRouteFinal`). The source route option itself is mutable and zeroed
 (`ipv4OptionImmutable`). -/
@@ -6500,13 +6500,13 @@ def ahPredict4 (p : Bytes) : Bytes :=
   | none => p
 
 /- RFC text (verbatim):
-RFC 4302 9.2:
+RFC 4302 A2:
   Option/Extension Name                  Reference
   -----------------------------------    ---------
   MUTABLE BUT PREDICTABLE -- included in ICV calculation
     Routing (Type 0)                    [DH98]
 
-RFC 4302 9.2:
+RFC 4302 A2:
       Routing (Type 0) -- The IPv6 Routing Header "Type 0" will
   rearrange the address fields within the packet during transit from
   source to destination.  However, the contents of the packet as it
@@ -6571,8 +6571,8 @@ RFC 4302 3.3.3.1.2.1:
           Destination Address (without Routing Extension Header)
 -/
 /-- An IPv6 header chain with its mutable but predictable fields set to their
-values at the receiver (RFC 4302 3.3.3.1.2.1: "Mutable but predictable:
-Destination Address (with Routing Extension Header)"; A2, Routing (Type 0)):
+values at the receiver (RFC 4302 3.3.3.1.2.1: "Mutable but predictable"
+"Destination Address (with Routing Extension Header)"; A2, Routing (Type 0)):
 `ahPredictExt` from the base header's Destination Address. -/
 def ahPredict6 (p : Bytes) : Bytes :=
   let r := ahPredictExt ((p.take 40).drop 24) (byteAt p 6) (p.drop 40)
@@ -6672,9 +6672,9 @@ through the upper-layer header (RFC 7112 section 5; RFC 8200 4.5): starting from
 Next Header `nh` at the start of `l`, extension headers are skipped by their
 lengths (Hop-by-Hop, Routing, Destination, Fragment: 8 + 8 * Hdr Ext Len, the
 Fragment header 8; Authentication Header: (Payload Len + 2) * 4, RFC 4302 2.2);
-ESP and every other value is the upper-layer header ("if an Encapsulating
+ESP and every other value is the upper-layer header (if an Encapsulating
 Security Payload (ESP) header appears in the header chain, it is considered to be
-an Upper-Layer Header"), which must have `upperHeaderSize` octets present; No
+an Upper-Layer Header, RFC 8200 4.5), which must have `upperHeaderSize` octets present; No
 Next Header ends the chain. -/
 def chainHeaderSize (cfg : Ipv6Config) (nh : Nat) (l : Bytes) : Option Nat :=
   if nh = nhNoNext then some 0
@@ -6904,7 +6904,7 @@ RFC 4443 3.4:
 RFC 8200 4.2:
   The sequence of options within a header must be processed strictly in
   the order they appear in the header; a receiver must not, for
-  example, scan through a header looking for a particular kind of
+  example, scan through the header looking for a particular kind of
   option and process that option prior to processing all preceding
   ones.
 -/
@@ -7072,9 +7072,9 @@ structure Ipv6ReceiverContract (cfg : Ipv6Config) (dec : Bytes → Except Ipv6Er
 /-! ## IPv6 addresses at a node (RFC 4291 2.5.2, 2.5.3, 2.5.6, 2.7, 2.7.1, 2.8)
 
 RFC 8200 section 3 defines the address fields by reference: "Source Address
-128-bit address of the originator of the packet. See [RFC4291]", "Destination
+128-bit address of the originator of the packet" (RFC 8200 3; see RFC 4291), "Destination
 Address 128-bit address of the intended recipient of the packet (possibly not the
-ultimate recipient, if a Routing header is present). See [RFC4291]". The rules
+ultimate recipient, if a Routing header is present)" (RFC 8200 3; See RFC 4291). The rules
 RFC 4291 puts on those fields are stated here, as RFC 1122 3.2.1.3 is for IPv4. -/
 
 /- RFC text (verbatim):
@@ -7277,9 +7277,9 @@ RFC 8200 3:
 /-- The node's delivery decision for a decoded packet (`deliver = true`: the
 packet is processed as addressed to this node, its extension headers and upper
 layer; `false`: discarded). Only a packet for this node is delivered (RFC 8200 4:
-extension headers "are not processed by any node along a packet's delivery path,
+extension headers "are not processed, inserted, or deleted by any node along a packet's delivery path,
 until the packet reaches the node (or each of the set of nodes, in the case of
-multicast) identified in the Destination Address field"; RFC 4291 2.5.3 and 2.7
+multicast) identified in the Destination Address field" (RFC 8200 4; RFC 4291 2.5.3 and 2.7
 for the dropped destinations). A packet for this node may be discarded only when
 its source breaks a sender rule (`Ipv6SourceInvalid`). Hop Limit plays no part
 (RFC 8200 3: the destination "should process the packet normally"). -/
@@ -7339,17 +7339,17 @@ RFC 4291 2.5.3:
 
 * The source is "the originator of the packet" (RFC 8200 3): one of this node's
   addresses; or the unspecified address, used by "an initializing host before it
-  has learned its own address" (2.5.2); or, inside the node, the loopback address
-  ("It may be used by a node to send an IPv6 packet to itself", 2.5.3).
-* "Multicast addresses must not be used as source addresses" (2.7).
-* "The unspecified address must not be used as the destination address" (2.5.2).
+  has learned its own address" (RFC 4291 2.5.2); or, inside the node, the loopback address
+  ("It may be used by a node to send an IPv6 packet to itself", RFC 4291 2.5.3).
+* "Multicast addresses must not be used as source addresses" (RFC 4291 2.7).
+* "The unspecified address must not be used as the destination address" (RFC 4291 2.5.2).
 * "Nodes must not originate a packet to a multicast address whose scop field
-  contains the reserved value 0" (2.7).
+  contains the reserved value 0" (RFC 4291 2.7).
 * "The loopback address must not be used as the source address in IPv6 packets
   that are sent outside of a single node. An IPv6 packet with a destination
-  address of loopback must never be sent outside of a single node" (2.5.3).
+  address of loopback must never be sent outside of a single node" (RFC 4291 2.5.3).
 * "Nodes should not originate a packet to a multicast address whose scop field
-  contains the reserved value F" is a "should", so not part of this predicate. -/
+  contains the reserved value F" (RFC 4291 2.7) is a "should", so not part of this predicate. -/
 def Ipv6NodeMaySend (n : Ipv6NodeAddresses) (toNetwork : Bool) (h : Ipv6Header) : Prop :=
   let s := h.src.toNat
   let d := h.dst.toNat
@@ -8394,8 +8394,8 @@ discarded if Hop Limit was zero when received or is decremented to zero" (RFC 82
 3) and the router "MUST discard the packet and originate an ICMPv6 Time Exceeded
 message with Code 0" (RFC 4443 3.3); "A Packet Too Big MUST be sent by a router in
 response to a packet that it cannot forward because the packet is larger than the
-MTU of the outgoing link", with "MTU: The Maximum Transmission Unit of the next-hop
-link" (3.2). Routers never fragment (RFC 8200 4.5: "fragmentation in IPv6 is
+MTU of the outgoing link" (RFC 4443 3.2), with MTU "The Maximum Transmission Unit of the next-hop
+link" (RFC 4443 3.2). Routers never fragment (RFC 8200 4.5: "fragmentation in IPv6 is
 performed only by source nodes"). Otherwise the Hop Limit is "Decremented by 1".
 A packet that an address rule forbids forwarding (`Ipv6MustNotForward`) is
 discarded. Whether an ICMPv6 error is then allowed is decided by
@@ -8646,7 +8646,7 @@ UDP as a tunnel encapsulation may enable zero-checksum mode for a specific
 port (or set of ports) for sending and/or receiving." The two sets are the
 UDP destination ports the mode is enabled for, one for each direction. "Any
 node implementing zero-checksum mode must follow the requirements specified
-in" RFC 6936, which is outside this file's list. -/
+in" (RFC 8200 8.1) RFC 6936, which is outside this file's list. -/
 structure Ipv6UdpZeroChecksum where
   receive : Nat → Bool
   send : Nat → Bool
@@ -8962,9 +8962,9 @@ RFC 4443 2.3:
   in the ICMPv6 checksum is a change from IPv4; see [IPv6] for the
   rationale for this change.)
 -/
-/-- The checksum covers "the entire ICMPv6 message, starting with the ICMPv6
+/-- The checksum covers “the entire ICMPv6 message, starting with the ICMPv6
 message type field, and prepended with a "pseudo-header" ... The Next Header
-value used in the pseudo-header is 58" (RFC 4443 2.3). At a receiver the
+value used in the pseudo-header is 58” (RFC 4443 2.3). At a receiver the
 destination is the IPv6 header's Destination Address (RFC 8200 8.1). -/
 def Icmp6ChecksumVerifies (src dst : BitVec 128) (m : Bytes) : Prop :=
   ChecksumVerifies (pseudoHeader6 src dst m.length nhIcmpv6 ++ m)
@@ -9139,7 +9139,7 @@ RFC 4443 2.4:
 -/
 /-- RFC 4443 2.4 (e): "An ICMPv6 error message MUST NOT be originated as a result
 of receiving the following: (e.1) An ICMPv6 error message. (e.2) An ICMPv6
-redirect message. (e.3) A packet destined to an IPv6 multicast address. (There
+redirect message [IPv6-DISC]. (e.3) A packet destined to an IPv6 multicast address. (There
 are two exceptions to this rule: (1) the Packet Too Big Message ... and (2) the
 Parameter Problem Message, Code 2 ... reporting an unrecognized IPv6 option ...
 that has the Option Type highest-order two bits set to 10). (e.4) A packet sent as
@@ -9381,7 +9381,7 @@ RFC 8200 4.5:
 -/
 /-- The message an error for `cause` about invoking packet `inv` must be (RFC 4443
 3.1-3.4): Destination Unreachable with the code of the cause; Packet Too Big
-carrying "The Maximum Transmission Unit of the next-hop link", for a packet larger
+carrying "The Maximum Transmission Unit of the next-hop link" (RFC 4443 3.2), for a packet larger
 than it; Time Exceeded code 0 for a packet whose Hop Limit is 0 or 1 (it reaches
 zero when decremented), code 1 for a reassembly timeout, about the first fragment
 (a fragment with offset 0 and M = 1; RFC 8200 4.5: sent "If the first fragment
@@ -9815,7 +9815,7 @@ def Icmp6MessageAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : I
   | .otherError t _ b =>
     -- `b` starts at octet 4; every ICMPv6 error format (RFC 4443 3.1-3.4) has a
     -- 32-bit type-specific field at octets 4-7 and the invoking packet from octet
-    -- 8, so the protocol is "extracted from the original packet" at `b.drop 4`
+    -- 8, so the protocol is "extracted from the original packet" (RFC 4443 2.4) at `b.drop 4`
     if recognizesType t.toNat then act = .toTypeHandler x
     else match invokingProtocol (b.drop 4) with
       | some p => act = .toUpperLayer p x
@@ -10117,7 +10117,7 @@ RFC 4884 7:
 field. RFC 4884 9: "Upon receipt of an ICMP message, application software
 must check it for syntactic correctness. The extension checksum must be
 verified." So: an Extension Header and at least one object header are there
-(5.2 counts "4 octets for the ICMP Extension Header, and 4 octets for a single
+(RFC 4884 5.2 counts "4 octets for the ICMP Extension Header, and 4 octets for a single
 ICMP Object header"), the version is 2, a transmitted (nonzero) checksum
 verifies, and the objects parse. The Reserved bits bind the sender ("Must be
 set to 0") and are not read. "The presence of an unrecognized object does not
@@ -10228,9 +10228,9 @@ RFC 4884 3:
   64-bit boundary.
 -/
 /-- The "original datagram" field as it is sent with an extension structure
-(RFC 4884 4): "the 'original datagram' field MUST contain at least 128 octets.
-If the original datagram did not contain 128 octets, the 'original datagram'
-field MUST be zero padded to 128 octets", and it "MUST be zero padded to the
+(RFC 4884 4): “the "original datagram" field MUST contain at least 128 octets.
+If the original datagram did not contain 128 octets, the "original datagram"
+field MUST be zero padded to 128 octets”, and it "MUST be zero padded to the
 nearest 32-bit boundary" (ICMPv4) or "64-bit boundary" (ICMPv6). `q` is the
 field without an extension. -/
 def icmpPaddedOriginal (ipv6 : Bool) (q : Bytes) : Bytes :=
@@ -10259,7 +10259,7 @@ structure IcmpParts where
   deriving DecidableEq, Repr
 
 /- RFC text (verbatim):
-RFC 4884 5.4:
+RFC 4884 5.5:
   When a compliant application receives an ICMP message, it examines
   the length attribute that is associated with the "original datagram"
   field.  If the length attribute is zero, the compliant application
@@ -10275,9 +10275,9 @@ RFC 4884 5.4:
   MUST determine that the message contains no extensions.
 -/
 /-- How a compliant receiver divides the ICMP or ICMPv6 message `m` (RFC 4884
-5.4, 5.5): it "examines the length attribute that is associated with the
-'original datagram' field. If the length attribute is zero, the compliant
-application MUST determine that the message contains no extensions." A type
+5.4, 5.5): it “examines the length attribute that is associated with the
+"original datagram" field. If the length attribute is zero, the compliant
+application MUST determine that the message contains no extensions.” A type
 outside 4.6 has no length attribute and no extensions. Otherwise the field is
 the attribute's count of words after the 8-octet header and the structure is
 what follows; nothing following means no structure was appended. `none` when
@@ -10325,9 +10325,9 @@ without it (`Icmp4Encodes`), of a type that takes extensions. `m` is `base`'s
 8-octet header with the length attribute written in its sixth octet, the padded
 "original datagram" field, and the structure; "The syntax and semantics of all
 fields are unchanged from RFC 792", so nothing else differs and the ICMP
-checksum covers the whole message. "The total length of the ICMP message,
-including extensions, MUST NOT exceed the minimum reassembly buffer size", 576
-octets for the whole IPv4 datagram (RFC 1812 4.3.2.3, RFC 4884 4, 7). -/
+checksum covers the whole message. "the total length of the ICMP message,
+including extensions, MUST NOT exceed the minimum reassembly buffer size"
+(RFC 4884 7), 576 octets for the whole IPv4 datagram (RFC 1812 4.3.2.3, RFC 4884 4, 7). -/
 def Icmp4ExtendedEncodes (x : Icmp4Message) (ext : IcmpExtension) (m : Bytes)
     (ipHeaderLen : Nat := 20) : Prop :=
   20 ≤ ipHeaderLen ∧
@@ -10883,7 +10883,7 @@ example : ahSendForm false
   decide +kernel
 
 /- RFC text (verbatim):
-RFC 4302 9.2:
+RFC 4302 A2:
   Note that on the receive side, the IP implementation could leave a
   Fragmentation Extension Header in place when it does re-assembly.  If
   this happens, then when AH receives the packet, before doing ICV
