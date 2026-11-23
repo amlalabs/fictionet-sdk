@@ -167,10 +167,7 @@ impl<
         if !self.config.usable_port(port) {
             return None;
         }
-        let taken = PortTaken {
-            handle: self.lookups.rows[slot].request.handle,
-            port,
-        };
+        let taken = PortTaken { port };
         if self.lookups.any(&taken) {
             return None;
         }

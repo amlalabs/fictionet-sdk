@@ -60,7 +60,8 @@ use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
 };
 use fictionet_interface_streams::tcp::{
-    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState,
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
+    TcpState,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
 
@@ -74,13 +75,7 @@ pub type ToIp = IpSend<u32, ()>;
 
 /// A report handed up asynchronously by `Tcp::pull`, tagged with the
 /// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RowReport {
-    /// The connection's local name.
-    pub name: Name,
-    /// The asynchronous report.
-    pub report: Report,
-}
+pub type RowReport = TcpRowReport;
 
 /// Additional parameters for `Call::Send` (RFC 9293 section 3.9.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +91,7 @@ impl SendParams {
 
 /// What TCP tells the layer above of a stream (`interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
-pub type ToUser = Notice<RowReport, CallError>;
+pub type ToUser = Notice<TcpRowReport, TcpError>;
 
 /// A call on a stream from the layer above (`interfaces/streams`).
 ///
@@ -1827,12 +1822,12 @@ impl<M: Memory> Tcp<M> {
             {
                 let generation = row.generation;
                 if let Some(report) = row.take_report() {
-                    return Pulled::Up(Notice::Report(RowReport {
-                        name: Name {
+                    return Pulled::Up(Notice::Report(TcpRowReport {
+                        name: TcpName {
                             row: at,
                             generation,
                         },
-                        report,
+                        report: tcp_report_of(report),
                     }));
                 }
             }
@@ -1860,6 +1855,18 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
+    }
+}
+
+/// Converts an internal [`Report`] into the shared boundary [`TcpReport`].
+const fn tcp_report_of(r: Report) -> TcpReport {
+    match r {
+        Report::ClosedNormally => TcpReport::ClosedNormally,
+        Report::Aborted => TcpReport::Aborted,
+        Report::Closing => TcpReport::Closing,
+        Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
+        Report::ExcessiveRetransmission => TcpReport::ExcessiveRetransmission,
+        Report::Urgent { remaining } => TcpReport::Urgent { remaining },
     }
 }
 
@@ -2238,7 +2245,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
-    type UpperRefusal = CallError;
+    type UpperRefusal = TcpError;
 
     /// A datagram from IP: the segment it carries, read where it lies in
     /// the packet, over the addresses of its header; or an ICMP error, for
@@ -2271,13 +2278,13 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         Arrival::Done
     }
 
-    fn refused(&mut self, _now: u64, _why: CallError) {}
+    fn refused(&mut self, _now: u64, _why: TcpError) {}
 
     fn held(&'a self) -> Option<ToUser> {
         None
     }
 
-    fn held_refused(&self, _why: CallError) {}
+    fn held_refused(&self, _why: TcpError) {}
 
     /// Asynchronous upward reports (MUST-12 close cause, MUST-32 urgent,
     /// MUST-47 soft ICMP and R1 excessive retransmission). Fast-path check
