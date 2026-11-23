@@ -392,7 +392,9 @@ theorem udp_meets_rfc {X M P R : Type}
         header := fun rq _ => nomatch rq
         want := fun _ rq _ => nomatch rq
         prepare := ?_
-        unblocked := fun hr => ⟨_, rfl, hr⟩
+        unblocked := fun ⟨q, hrun, hk, hsim⟩ => by
+          obtain ⟨s', hunb, hsim'⟩ := unblocked_sim refM mutM refP mutP rowsI hRows' hsim
+          exact ⟨s', hunb, ⟨q, hrun, hk, hsim'⟩⟩
         wake := ?_
         progress := ?_ }
     · -- arrive
@@ -637,7 +639,7 @@ theorem udp_meets_rfc {X M P R : Type}
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- prepare
       intro s l h now ⟨q, hrun, hk, hsim⟩
-      obtain ⟨o, s1, hprep, hsim1, hnone, hsome⟩ :=
+      obtain ⟨o, s1, hprep, hsim1, -, hnone, hsome⟩ :=
         prepare_sim refM mutM refP mutP rowsI hRows' hsim now
       have hrun1 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
           (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
@@ -648,7 +650,7 @@ theorem udp_meets_rfc {X M P R : Type}
         (fun _ _ _ ht => nomatch ht),
         fun hdh ho => ?_,
         fun ho => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
-          fun hpullN => ⟨fun _ _ _ hdue => hdue, fun _ _ _ _ => ?_⟩⟩⟩
+          fun hpullN => ⟨fun _ _ _ hdue => hdue, fun w hwake hwmax _ => ?_⟩⟩⟩
       · obtain ⟨hle, hready⟩ := hsome hdh ho
         refine ⟨hle, trivial, (fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _),
           ?_, ?_, ?_⟩
@@ -698,19 +700,32 @@ theorem udp_meets_rfc {X M P R : Type}
             ⟨q2, hrun2, hk2, hsim2'⟩,
             (fun _ _ _ ht => nomatch ht),
             (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
-        · -- deferred: UDP keeps `Layer::deferred`'s default, which changes nothing
+        · -- deferred: marks the chosen row deferred at `now`, preserving `Sim`
+          obtain ⟨s2, hdef, hsim2⟩ :=
+            deferred_sim refM mutM refP mutP rowsI hRows' hsim1 now
           have hrun2 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
               (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
               (l ++ [] ++ []) q := by
             simp only [List.append_nil]; exact hrun
           have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ []) h := by
             simp only [List.append_nil]; exact hk
-          exact ⟨s1, [], rfl, ⟨q, hrun2, hk2, hsim1⟩,
+          exact ⟨s2, [], hdef, ⟨q, hrun2, hk2, hsim2⟩,
             (fun _ _ _ ht => nomatch ht),
-            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim1 _)⟩
-      · -- o = none, pull = Nothing ⇒ Finished
+            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2 _)⟩
+      · -- o = none, pull = Nothing, wake = U64.max ⇒ Finished
         obtain ⟨s'', hpullN⟩ := hpullN
-        exact ⟨q, hrun1, hnone ho _ s'' hpullN⟩
+        obtain ⟨-, herrs, -⟩ := hnone ho s'' hpullN
+        obtain ⟨w', hw', hiff, -⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim1
+        have hw0 :
+            Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+                coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
+                fictionet_corelayerRowsSelf_RowsSocketInst := rowsI } s1 = ok w := hwake
+        rw [hw0, Result.ok.injEq] at hw'
+        subst hw'
+        have hw_eq : w = core.num.U64.MAX :=
+          UScalar.eq_of_val_eq (by rw [hwmax]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax])
+        exact ⟨q, hrun1, hiff.2 hw_eq, herrs⟩
     · -- wake
       intro s l h ⟨q, hrun, _, hsim⟩
       obtain ⟨w, hw⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim
@@ -778,9 +793,9 @@ theorem udp_meets_rfc {X M P R : Type}
         exact absurd hpull'.1.symm hne
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
-      · -- prepare = none ∧ pull = Nothing ⇒ wake = U64.max
-        intro s l h now s' s'' w ⟨q, _, _, hsim⟩ hprep hpull hwake hne _
-        obtain ⟨o, s1, hprep', hsim1, hnone, -⟩ :=
+      · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ deferred rows unblock at w = U64.max - 1
+        intro s l h now s' s'' w ⟨q, _, _, hsim⟩ hprep hpull hwake hne hclk
+        obtain ⟨o, s1, hprep', hsim1, -, hnone, -⟩ :=
           prepare_sim refM mutM refP mutP rowsI hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -790,8 +805,8 @@ theorem udp_meets_rfc {X M P R : Type}
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
-        have hqnil := (hnone rfl now s'' hpull).1
-        obtain ⟨w', hwake', hmax⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim1
+        obtain ⟨hse', -, hall⟩ := hnone rfl s'' hpull
+        obtain ⟨w', hwake', hiff, hdefw⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim1
         have hwake0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
@@ -800,12 +815,77 @@ theorem udp_meets_rfc {X M P R : Type}
         rw [hwake0] at hwake'
         simp only [Result.ok.injEq] at hwake'
         subst hwake'
-        have hwmax : w = core.num.U64.MAX := hmax hqnil
-        subst hwmax
-        exact absurd (by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]) hne
+        have hwne : w ≠ core.num.U64.MAX := fun e => by
+          apply hne; rw [e]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+        obtain ⟨hwval, hsdef_ne, i0, sock0, hi0, hsi0, htx0⟩ :=
+          hdefw (fun i sock hi hsi => (hall i sock hi hsi).imp id (fun h => ⟨h.2.1, h.2.2⟩)) hwne
+        have hdef_eq_now : s'.deferred_at = now := by
+          rcases hall i0 sock0 hi0 hsi0 with h0 | ⟨heq, -, -⟩
+          · exact absurd h0 htx0
+          · exact heq
+        have hlatest0 : ∀ xs : List (Udp.Host.Ev Msg), (Udp.Host.form Msg facts).latest xs = 0 := by
+          intro xs
+          induction xs with
+          | nil => rfl
+          | cons _ _ ih => exact ih
+        have hclk_eq : (Udp.Host.form Msg facts).clock l now = now.val := by
+          unfold Machines.Rfc.clock
+          rw [hlatest0 l]
+          omega
+        have hnow_lt : now.val < w.val := by
+          rw [hclk_eq] at hclk
+          have hm : 2 ≤ U64.max := by simp [U64.max_eq, U64.rMax]
+          omega
+        have hw_ne_def : w ≠ s'.deferred_at := by
+          rw [hdef_eq_now]
+          intro e; rw [e] at hnow_lt; omega
+        refine ⟨by rw [hclk_eq]; exact hnow_lt, ?_⟩
+        obtain ⟨o'', s3, hprep3, hsim3, hclr3, hnone3, -⟩ :=
+          prepare_sim refM mutM refP mutP rowsI hRows' hsim1 w
+        have hs3_def : s3.deferred_at = core.num.U64.MAX := hclr3 hse' hsdef_ne hw_ne_def
+        refine ⟨o'', s3, hprep3, ?_⟩
+        cases o'' with
+        | some hd'' => exact Or.inl rfl
+        | none =>
+          obtain ⟨p3, s4, -, -, hpull3, -, -, -, -, -, -, -, hpne3⟩ :=
+            pull_sim refM mutM refP mutP rowsI hRows' hsim3 w facts hf_send
+          cases p3 with
+          | Up x => exact Or.inr (Or.inl ⟨x, s4, hpull3⟩)
+          | Taken => exact absurd rfl hpne3
+          | Nothing =>
+            exfalso
+            obtain ⟨-, -, hall3⟩ := hnone3 rfl s4 hpull3
+            have hall3_0 : ∀ i sock, i.val < n.val → rowsI.row s3.rows i = ok (some sock) →
+                sock.tx.len = 0#usize := fun i sock hi hsi => by
+              rcases hall3 i sock hi hsi with h0 | ⟨-, hne_max, -⟩
+              · exact h0
+              · exact absurd hs3_def hne_max
+            obtain ⟨w3, -, hiff3, -⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim3
+            have hqnil : q.sending = [] := by
+              obtain ⟨g, hg, hgn, hperm⟩ := hsim3.rows
+              have hflat : (List.range n.val).flatMap g = [] := by
+                rw [List.flatMap_eq_nil_iff]
+                intro j hj
+                rw [List.mem_range] at hj
+                have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
+                let ji : Usize := UScalar.ofNatCore j hjb
+                have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
+                obtain ⟨o, -, ho, -⟩ := hRows'.1.1 s3.rows ji
+                rcases o with _ | sock
+                · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
+                · have htx0' := hall3_0 ji sock (by omega) ho
+                  obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
+                  have hes0 : es = [] := List.eq_nil_of_length_eq_zero
+                    (by have := hv.len; rw [htx0'] at this; simpa using this.symm)
+                  subst hes0
+                  rw [List.forall₂_nil_left_iff] at hfa
+                  rwa [hjv] at hfa
+              rw [hflat] at hperm
+              exact List.perm_nil.1 hperm.symm
+            exact hwne (hiff.1 hqnil)
       · -- emit strictly decreases burst
         intro s l h now hd s' out s'' out' ⟨q, _, _, hsim⟩ hprep hout hemit
-        obtain ⟨o, s1, hprep', hsim1, -, hsome⟩ :=
+        obtain ⟨o, s1, hprep', hsim1, -, -, hsome⟩ :=
           prepare_sim refM mutM refP mutP rowsI hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -830,7 +910,7 @@ theorem udp_meets_rfc {X M P R : Type}
         exact hlt
       · -- unsent strictly decreases burst
         intro s l h now hd s' f s'' ⟨q, _, _, hsim⟩ hprep hunsent
-        obtain ⟨o, s1, hprep', hsim1, -, hsome⟩ :=
+        obtain ⟨o, s1, hprep', hsim1, -, -, hsome⟩ :=
           prepare_sim refM mutM refP mutP rowsI hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

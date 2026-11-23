@@ -35,5 +35,6 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   send_error_at : Std.Usize
   ephemeral_seed : Std.U32
   ephemeral_binds : Std.U32
+  deferred_at : Std.U64
 
 end fictionet_layer_udp

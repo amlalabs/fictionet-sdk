@@ -119,7 +119,7 @@ theorem run_request_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Choi
     (d0 d : http1.decoder.Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true)
     (hbnd : http1.decoder.bounds d0.config.limits true true = ok d0.head_bounds)
-    (hfits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val)
+    (hfits : Http1BridgeDecoder.Fits d0.config.limits true HEAD.val LINES.val)
     (hHu : HEAD.val < Usize.max)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)

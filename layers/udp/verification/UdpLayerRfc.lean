@@ -2418,6 +2418,7 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hlaw : RowsLaw rowsI) (n : Usize)
     (self : Udp X M P R) (now : U64)
     (hn : rowsI.count self.rows = ok n) (hse : self.send_error = none)
+    (hdef : self.deferred_at = core.num.U64.MAX)
     (hinv : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → TxInv refM refP s.tx) :
     ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
       self1.rows = self.rows ∧ self1.turn = self.turn ∧ self1.source4 = self.source4 ∧
@@ -2460,7 +2461,7 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       Or.inl ?_⟩
     · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      simp [hse, hns]
+      simp [hse, hdef, hns]
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm s hs
@@ -2482,7 +2483,7 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], hb⟩⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      simp [hse, hns, hfirst, hb]
+      simp [hse, hdef, hns, hfirst, hb]
     · have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
         obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
         have := (hbv.1 rfl).2
@@ -2504,7 +2505,7 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         at', s, met, m, i, addrR, initializing, rq, rfl, hatn, hs, hne, hmet,
         by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hinit, hrq, rfl⟩
       · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        simp only [hse, hns, hfirst, hb, ↓reduceIte, haddrR, bind_ok]
+        simp [hse, hdef, hns, hfirst, hb, haddrR]
         rw [hinitdef] at hrq; unfold initializingOf at hrq
         by_cases h4 : self.source4 = 0#u32
         · simp only [ite_eq_left_of_eq_true _ _ (eq_true h4)] at hrq ⊢
@@ -2848,6 +2849,7 @@ theorem send_rfc {X M P R : Type}
     (self : Udp X M P R) (now : U64) (n : Usize)
     (hM : lawful refM mutM) (hP : lawful refP mutP) (hRows : rowsLaw rowsI)
     (hn : rowsI.count self.rows = ok n) (hse : self.send_error = none)
+    (hdef : self.deferred_at = core.num.U64.MAX)
     (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → txInv refM refP s.tx) :
     ∃ o self1,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
@@ -2907,7 +2909,7 @@ theorem send_rfc {X M P R : Type}
                   octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val) := by
   have hlaw : RowsLaw rowsI := hRows
   obtain ⟨o, self1, hprep, hrows1, ht1, hs4, hs6, hz4, hz6, hse1, hsea1, hm⟩ :=
-    prepare_spec refM mutM refP mutP rowsI hM hP hlaw n self now hn hse
+    prepare_spec refM mutM refP mutP rowsI hM hP hlaw n self now hn hse hdef
       (fun i s hi hs => hq i s hi hs)
   refine ⟨o, self1, hprep, hrows1, ?_⟩
   rcases o with _ | h

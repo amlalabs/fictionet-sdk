@@ -546,8 +546,8 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
       obtain ⟨row', hr', hs', -⟩ := row_at htakeB hBL hsmall hrows (k + 1) (by omega)
       obtain ⟨-, -, hoff⟩ := Http1Rfc.Lines.line_at ls CRLF k (by omega)
       exact ⟨row, row', by simpa using hr, by simpa using hr', by omega⟩
-  obtain ⟨kept, bytes', rows', hres, ⟨hbl, hkept, hdone⟩, ⟨hrl, hbelow⟩⟩ :=
-    Http1Bridge.Unfold.unfold_spec_below _ _ _ ls hL
+  obtain ⟨kept, bytes', rows', hres, hbl, hkept, hdone, htop, -, hrl⟩ :=
+    Http1Bridge.Unfold.unfold_spec _ _ _ ls hL
   have hbl' : bytes'.val.length = HEAD.val := by rw [hbl]; simp [hBl]
   have hrl' : rows'.val.length = LINES.val := by rw [hrl]; simp
   have hfB : (Array.from_slice B bytes').val = bytes'.val :=
@@ -570,7 +570,7 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
     (by simp [hfR]; omega) (by omega) hkept.symm (by
       intro k hk
       obtain ⟨r, hr, h1, h2, -, hline, hclean⟩ := hdone k hk
-      obtain ⟨r', ri, hr', hri, hle⟩ := hbelow k hk
+      obtain ⟨r', hr', hle⟩ := htop k hk
       rw [hr] at hr'
       cases hr'
       obtain ⟨ri', hri', -, he', hle', -⟩ := row_at htakeB hBL hsmall hrows (ls.length - 1)
@@ -578,8 +578,8 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
       have hri2 : (Array.to_slice d2.rows).val[d2.scanner.count.val - 1]? = some ri' := by
         rw [hcount]
         simpa using hri'
-      rw [hri2] at hri
-      cases hri
+      unfold Http1Bridge.Unfold.lastEnd at hle
+      rw [hri2, Option.getD_some] at hle
       have hend : r.end.val ≤ length.val := by omega
       refine ⟨r, by simpa [hfR] using hr, h1, by rw [hsv']; simp; omega, ?_, ?_⟩
       · rw [hsv', seg_prefix _ h1 hend (by omega)]

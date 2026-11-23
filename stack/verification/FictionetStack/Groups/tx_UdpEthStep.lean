@@ -29,4 +29,25 @@ inductive tx.UdpEthStep where
 | DrainLink : tx.UdpEthStep
 | Emit : tx.EthPlan → tx.UdpEthStep
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::UdpEthStep}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.UdpEthStep.Insts.CoreCloneClone.clone
+  (self : tx.UdpEthStep) : Result tx.UdpEthStep := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::UdpEthStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.UdpEthStep.Insts.CoreCloneClone : core.clone.Clone tx.UdpEthStep := {
+  clone := tx.UdpEthStep.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::UdpEthStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.UdpEthStep.Insts.CoreMarkerCopy : core.marker.Copy tx.UdpEthStep := {
+  cloneInst := tx.UdpEthStep.Insts.CoreCloneClone
+}
+
 end fictionet_stack

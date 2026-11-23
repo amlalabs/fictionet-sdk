@@ -32,4 +32,56 @@ structure tx.RawUdpPlan where
   to_ip : fictionet_interface_datagrams.IpSend Std.U32 Unit
   link_request : fictionet_interface_packets.Frame Std.U32
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::RawUdpPlan}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.RawUdpPlan.Insts.CoreCloneClone.clone
+  (self : tx.RawUdpPlan) : Result tx.RawUdpPlan := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::RawUdpPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.RawUdpPlan.Insts.CoreCloneClone : core.clone.Clone tx.RawUdpPlan := {
+  clone := tx.RawUdpPlan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::RawUdpPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.RawUdpPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.RawUdpPlan := {
+  cloneInst := tx.RawUdpPlan.Insts.CoreCloneClone
+}
+
+/-- [fictionet_stack::tx::RawUdpStep]
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive tx.RawUdpStep where
+| Emit : tx.RawUdpPlan → tx.RawUdpStep
+| Drop : tx.RawUdpStep
+| Wait : tx.RawUdpStep
+| DrainLink : tx.RawUdpStep
+
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::RawUdpStep}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.RawUdpStep.Insts.CoreCloneClone.clone
+  (self : tx.RawUdpStep) : Result tx.RawUdpStep := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::RawUdpStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.RawUdpStep.Insts.CoreCloneClone : core.clone.Clone tx.RawUdpStep := {
+  clone := tx.RawUdpStep.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::RawUdpStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.RawUdpStep.Insts.CoreMarkerCopy : core.marker.Copy tx.RawUdpStep := {
+  cloneInst := tx.RawUdpStep.Insts.CoreCloneClone
+}
+
 end fictionet_stack

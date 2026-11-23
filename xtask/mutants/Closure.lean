@@ -1,10 +1,11 @@
 /-! The proof closure of a theorem, for `cargo xtask mutants`.
 
 `cargo xtask mutants` writes a copy of this file into a Lean package a
-mutant names, once per theorem, as the module `MutantsClosure<package><n>`,
-with the package's libraries imported above it and one
-`#eval MutantsClosure.report ...` line below it, and builds it in the
-unmutated tree (see README.md). The report prints:
+mutant names, once, as the module `MutantsClosure<package>`, with the
+package's libraries imported above it; for each theorem, a module
+`MutantsClosure<package><n>` imports it and holds one
+`#eval MutantsClosure.report ...` line. It builds them in the unmutated tree
+(see README.md). The report prints:
 
 * `MUTANTS-THEOREM`, the theorem, its module and the axioms it rests on;
 * `MUTANTS-RANGES`, one line per module of this repository holding
