@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_reached

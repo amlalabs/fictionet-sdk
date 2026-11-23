@@ -2,6 +2,15 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Early
+public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.congestion_recovery_ack
+public import FictionetLayerTcp.Groups.congestion_flight
+public import FictionetLayerTcp.Groups.congestion_sack_window
+public import FictionetLayerTcp.Groups.assemble_hole_pipe
+public import FictionetLayerTcp.Groups.assemble_Early_lost_edge_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,5 +67,105 @@ def assemble.Early.first_hole
   if «from» >= max
   then ok («from», «from»)
   else assemble.Early.first_hole_loop self max «from» 0#usize
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sack_recovery]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.sack_recovery
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result (conn.Conn B)
+  := do
+  let edge ←
+    assemble.Early.lost_edge self.send_cold.sacked self.congestion.mss
+  let pipe ←
+    assemble.Early.pipe self.send_cold.sacked self.send.una self.send.max edge
+      self.send_cold.rxt
+  let flight ← congestion.flight self.send.una self.send.max
+  let c ← congestion.sack_window self.congestion flight pipe
+  let (r, b) ←
+    match self.resend with
+    | conn.Resend.No => ok (conn.Resend.No, false)
+    | conn.Resend.First => ok (conn.Resend.First, true)
+    | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+  if b
+  then ok { self with resend := r, congestion := c }
+  else
+    let i ← pipe + self.congestion.mss
+    if self.congestion.ssthresh < i
+    then ok { self with resend := conn.Resend.No, congestion := c }
+    else
+      let i1 ← seq.max64 self.send.una self.send_cold.rxt
+      let (i2, i3) ← assemble.Early.first_hole self.send_cold.sacked i1 edge
+      if i2 >= i3
+      then ok { self with resend := conn.Resend.No, congestion := c }
+      else
+        let i4 ← self.congestion.ssthresh - pipe
+        ok
+          {
+            self
+              with
+              resend := conn.Resend.Lost,
+              congestion := c,
+              send_cold := { self.send_cold with room := i4 }
+          }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::recovery_acked]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.recovery_acked
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result (conn.Conn B)
+  := do
+  let (r, b) ←
+    match self.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  if b
+  then
+    let (r1, b1) ←
+      match self.congestion.repair with
+      | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
+      | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+    if b1
+    then
+      arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        {
+          self
+            with
+            congestion := { self.congestion with recovery := r, repair := r1 }
+        }
+    else
+      ok
+        {
+          self
+            with
+            resend := conn.Resend.First,
+            congestion := { self.congestion with recovery := r, repair := r1 },
+            karn := { self.karn with active := false }
+        }
+  else
+    ok
+      {
+        self
+          with
+          resend := conn.Resend.No,
+          congestion := { self.congestion with recovery := r }
+      }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::recovery_ack]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.recovery_ack
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (acked : Std.U64) (ack : Std.U64) :
+  Result (conn.Conn B)
+  := do
+  let c ← congestion.recovery_ack self.congestion acked ack
+  arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst { self with congestion := c }
 
 end fictionet_layer_tcp

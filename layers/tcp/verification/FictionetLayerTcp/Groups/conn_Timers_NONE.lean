@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_FAR
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

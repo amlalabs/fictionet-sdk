@@ -29,6 +29,19 @@ pub struct Congestion {
     /// retransmit was last entered or the retransmission timer last expired
     /// (RFC 6582 section 3.2 steps 1, 2 and 4).
     pub recover: u64,
+    /// How fast recovery repairs loss.
+    pub repair: Repair,
+}
+
+/// How fast recovery repairs the losses of one window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repair {
+    /// By partial acknowledgments (RFC 6582), on "TCP connections that are
+    /// unable to use the TCP Selective Acknowledgment (SACK) option"
+    /// (RFC 6582 section 1).
+    Partial,
+    /// By the SACK scoreboard (RFC 6675), when SACK was agreed.
+    Sack,
 }
 
 /// Whether a connection is in fast recovery, or recovering from a
@@ -67,16 +80,19 @@ impl Congestion {
             recovery: Recovery::None,
             round_end: 0,
             recover: 0,
+            repair: Repair::Partial,
         }
     }
 
     /// The state when the connection is synchronized, with ISS `iss`:
     /// "When the TCP protocol control block is initialized, recover is set
     /// to the initial send sequence number" (RFC 6582 section 3.2 step 1).
+    /// Fast recovery repairs loss as `repair` says.
     #[must_use]
-    pub const fn opened(mss: u64, iss: u64) -> Self {
+    pub const fn opened(mss: u64, iss: u64, repair: Repair) -> Self {
         let mut out = Self::new(mss);
         out.recover = iss;
+        out.repair = repair;
         out
     }
 }
@@ -128,11 +144,14 @@ pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congest
 }
 
 /// An ACK of new data in fast recovery, up to `ack`, acknowledging `bytes`
-/// octets (RFC 6582 section 3.2 step 3). A full acknowledgment, of all the
-/// data up to and including `recover`, deflates cwnd to ssthresh and ends
-/// fast recovery. A partial one deflates cwnd by `bytes`, adds back SMSS
-/// when `bytes` is at least SMSS, and stays in fast recovery; the caller
-/// retransmits the first unacknowledged segment.
+/// octets (RFC 6582 section 3.2 step 3; RFC 6675 section 5, steps A and
+/// B). A full acknowledgment, of all the data up to and including
+/// `recover`, deflates cwnd to ssthresh and ends fast recovery. A partial
+/// one stays in fast recovery. Without SACK it deflates cwnd by `bytes` and
+/// adds back SMSS when `bytes` is at least SMSS, and the caller retransmits
+/// the first unacknowledged segment. With SACK cwnd rises by no more than
+/// SMSS (RFC 5681 section 3.1), and the caller holds it to what the
+/// scoreboard shows ([`sack_window`]).
 #[cold]
 #[inline(never)]
 #[must_use]
@@ -144,8 +163,26 @@ pub const fn recovery_ack(c: Congestion, bytes: u64, ack: u64) -> Congestion {
         out.recovery = Recovery::None;
         return out;
     }
+    if matches!(c.repair, Repair::Sack) {
+        out.cwnd = c.cwnd + c.mss;
+        return out;
+    }
     let back = if bytes >= c.mss { c.mss } else { 0 };
     out.cwnd = sub0(c.cwnd, bytes) + back;
+    out
+}
+
+/// In fast recovery with SACK, cwnd held to what the scoreboard shows: no
+/// more than ssthresh plus the octets of the `flight` that are not in the
+/// `pipe` of RFC 6675 section 4, which have left the network. RFC 5681
+/// section 3.2 inflates cwnd for exactly those ("the additional segment
+/// that has left the network", step 4), so with cwnd under this bound new
+/// data goes only when RFC 6675 section 5 step C allows it, "cwnd - pipe >=
+/// 1 SMSS" with the cwnd of its step 4.2, which is ssthresh.
+#[must_use]
+pub const fn sack_window(c: Congestion, flight: u64, pipe: u64) -> Congestion {
+    let mut out = c;
+    out.cwnd = min64(c.cwnd, c.ssthresh + sub0(flight, pipe));
     out
 }
 

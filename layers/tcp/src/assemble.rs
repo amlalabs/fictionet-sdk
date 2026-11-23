@@ -12,6 +12,8 @@
 /// is dropped, as one lost on the way.
 pub const RUNS: usize = 4;
 
+use crate::seq::{max64, min64, sub0};
+
 /// The runs of early text, first `len`, in order and apart: run `i` covers
 /// the lifted positions `starts[i]..ends[i]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,4 +202,56 @@ impl Early {
         }
         (cur, max)
     }
+
+    /// The loss edge of a scoreboard of `SACKed` runs (RFC 6675 section 4,
+    /// `IsLost`, with `DupThresh` 3): every position below the edge that is
+    /// not `SACKed` is lost, "`DupThresh` discontiguous `SACKed` sequences
+    /// have arrived above" it "or more than (`DupThresh` - 1) * SMSS bytes
+    /// with sequence numbers greater than" it "have been `SACKed`". It is
+    /// the start of the highest run from which the runs on number three or
+    /// hold more than two segments of `mss` octets, or 0 with no such run.
+    #[must_use]
+    pub const fn lost_edge(&self, mss: u64) -> u64 {
+        let mut above_bytes: u64 = 0;
+        let mut above_runs: u64 = 0;
+        let mut i = self.len;
+        while i > 0 {
+            i -= 1;
+            above_bytes += self.ends[i] - self.starts[i];
+            above_runs += 1;
+            if above_runs >= 3 {
+                return self.starts[i];
+            }
+            if above_bytes > 2 * mss {
+                return self.starts[i];
+            }
+        }
+        0
+    }
+
+    /// RFC 6675 section 4, `SetPipe`: the octets taken to be in transit,
+    /// of those from `una` up to `max` not `SACKed`. An octet at or past
+    /// the loss `edge` counts once ("(a) If `IsLost` (S1) returns false");
+    /// one below `rxt`, one past the highest position sent again in this
+    /// loss recovery, counts once more ("(b) If S1 <= `HighRxt`").
+    #[must_use]
+    pub const fn pipe(&self, una: u64, max: u64, edge: u64, rxt: u64) -> u64 {
+        let mut pipe: u64 = 0;
+        let mut from = una;
+        let mut i = 0;
+        while i < self.len {
+            pipe += hole_pipe(from, self.starts[i], edge, rxt);
+            from = self.ends[i];
+            i += 1;
+        }
+        pipe + hole_pipe(from, max, edge, rxt)
+    }
+}
+
+/// What the positions `from..to`, none `SACKed`, add to the pipe of RFC
+/// 6675 section 4: those at or past `edge`, and those below `rxt`.
+const fn hole_pipe(from: u64, to: u64, edge: u64, rxt: u64) -> u64 {
+    let live = sub0(to, max64(from, edge));
+    let again = sub0(min64(to, rxt), from);
+    live + again
 }

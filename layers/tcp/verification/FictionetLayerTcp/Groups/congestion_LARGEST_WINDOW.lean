@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -54,16 +55,19 @@ def congestion.Congestion.new
       duplicate_acks := 0#u64,
       recovery := congestion.Recovery.None,
       round_end := 0#u64,
-      recover := 0#u64
+      recover := 0#u64,
+      repair := congestion.Repair.Partial
     }
 
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.Congestion.opened
-  (mss : Std.U64) (iss : Std.U64) : Result congestion.Congestion := do
+  (mss : Std.U64) (iss : Std.U64) (repair : congestion.Repair) :
+  Result congestion.Congestion
+  := do
   let out ← congestion.Congestion.new mss
-  ok { out with recover := iss }
+  ok { out with recover := iss, repair }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::agree]:
     Source: 'layers/tcp/src/arrive.rs'
@@ -119,7 +123,15 @@ def arrive.Conn.agree
              else ok conn.Sack.Off
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
-  let c ← congestion.Congestion.opened i4 self.send.iss
+  let b1 ←
+    match sack_permitted with
+    | fictionet_proto_tcp.segment.Permitted.No => ok false
+    | fictionet_proto_tcp.segment.Permitted.Yes => ok true
+  let repair ←
+    if b1
+    then ok congestion.Repair.Sack
+    else ok congestion.Repair.Partial
+  let c ← congestion.Congestion.opened i4 self.send.iss repair
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst
     {

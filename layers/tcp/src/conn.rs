@@ -148,14 +148,19 @@ pub enum Answered {
     Yes,
 }
 
-/// Whether to send the first unacknowledged segment again now (RFC 5681
-/// section 3.2).
+/// Whether a segment sent before is owed again now, ahead of new text
+/// (RFC 5681 section 3.2, RFC 6582 section 3.2, RFC 6675 section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resend {
     /// No.
     No,
-    /// Yes: fast retransmit (RFC 5681 section 3.2, step 2).
+    /// The first unacknowledged segment: fast retransmit (RFC 5681 section
+    /// 3.2, step 3), or a partial acknowledgment without SACK (RFC 6582
+    /// section 3.2, step 3).
     First,
+    /// The segments the SACK scoreboard shows lost, while the pipe has
+    /// room (RFC 6675 section 5, step C).
+    Lost,
 }
 
 /// Whether a row keeps its idle timer: keep-alives or the user timeout are
@@ -371,6 +376,14 @@ pub struct SendCold {
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
     pub sacked: Early,
+    /// One past `HighRxt`, "the highest sequence number which has been
+    /// retransmitted during the current loss recovery phase" (RFC 6675
+    /// section 2).
+    pub rxt: u64,
+    /// The octets the pipe leaves for lost segments to go again: ssthresh
+    /// less the pipe at the last ACK, less what went again since (RFC 6675
+    /// section 5, steps C and C.4).
+    pub room: u64,
 }
 
 impl SendCold {
@@ -379,6 +392,8 @@ impl SendCold {
         urgent: CYCLE,
         urgent_active: false,
         sacked: Early::EMPTY,
+        rxt: 0,
+        room: 0,
     };
 }
 

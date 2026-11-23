@@ -28,7 +28,15 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
   if self.urgent = other.urgent
   then
     if self.urgent_active = other.urgent_active
-    then assemble.Early.Insts.CoreCmpPartialEqEarly.eq self.sacked other.sacked
+    then
+      if self.rxt = other.rxt
+      then
+        if self.room = other.room
+        then
+          assemble.Early.Insts.CoreCmpPartialEqEarly.eq self.sacked
+            other.sacked
+        else ok false
+      else ok false
     else ok false
   else ok false
 

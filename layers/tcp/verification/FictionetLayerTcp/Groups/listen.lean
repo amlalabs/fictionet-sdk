@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -37,7 +37,7 @@ public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
-public import FictionetLayerTcp.Groups.congestion_flight
+public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.assemble_Early_add
 public import FictionetLayerTcp.Groups.Syns
@@ -512,6 +512,7 @@ def Tcp.take
                         match row4.resend with
                         | conn.Resend.No => ok (conn.Resend.No, true)
                         | conn.Resend.First => ok (conn.Resend.First, false)
+                        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
                       let (ka, b5) ←
                         match row4.keep_alive_owed with
                         | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
@@ -622,6 +623,7 @@ def Tcp.take
                         match row4.resend with
                         | conn.Resend.No => ok (conn.Resend.No, true)
                         | conn.Resend.First => ok (conn.Resend.First, false)
+                        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
                       let (ka, b5) ←
                         match row4.keep_alive_owed with
                         | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)

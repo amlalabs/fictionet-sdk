@@ -5,11 +5,13 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.congestion_flight
+public import FictionetLayerTcp.Groups.assemble_Early_first_hole_loop
 public import FictionetLayerTcp.Groups.congestion_covers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -123,29 +125,60 @@ def arrive.Conn.duplicate
       match resend with
       | conn.Resend.No => ok false
       | conn.Resend.First => ok true
-    if b
+      | conn.Resend.Lost => ok false
+    let self1 ←
+      if b
+      then
+        do
+        let (e, b1) ←
+          match self.agreed.ecn with
+          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+          | conn.Ecn.On => ok (conn.Ecn.On, true)
+        let es ←
+          if b1
+          then
+            ok
+              { self.ecn with cwr_owed := true, reduced_until := self.send.max
+              }
+          else ok self.ecn
+        conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          {
+            self
+              with
+              resend := conn.Resend.First,
+              agreed := { self.agreed with ecn := e },
+              congestion := c,
+              karn := { self.karn with active := false },
+              ecn := es,
+              send_cold := { self.send_cold with rxt := self.send.una },
+              cc := { self.cc with cubic := c1 }
+          }
+      else ok { self with congestion := c, cc := { self.cc with cubic := c1 } }
+    let (r, b1) ←
+      match self1.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    let (r1, b2) ←
+      match self1.congestion.repair with
+      | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
+      | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+    if b1 && b2
     then
-      let (e, b1) ←
-        match self.agreed.ecn with
-        | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-        | conn.Ecn.On => ok (conn.Ecn.On, true)
-      let es ←
-        if b1
-        then
-          ok { self.ecn with cwr_owed := true, reduced_until := self.send.max }
-        else ok self.ecn
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
         {
-          self
+          self1
             with
-            resend := conn.Resend.First,
-            agreed := { self.agreed with ecn := e },
-            congestion := c,
-            karn := { self.karn with active := false },
-            ecn := es,
-            cc := { self.cc with cubic := c1 }
+            congestion := { self1.congestion with recovery := r, repair := r1 }
         }
-    else ok { self with congestion := c, cc := { self.cc with cubic := c1 } }
+    else
+      ok
+        {
+          self1
+            with
+            congestion := { self1.congestion with recovery := r, repair := r1 }
+        }
 
 end fictionet_layer_tcp
