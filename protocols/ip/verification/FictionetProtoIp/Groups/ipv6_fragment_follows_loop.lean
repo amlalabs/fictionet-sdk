@@ -6,7 +6,6 @@ public import FictionetProtoIp.Groups.ipv6_ROUTING
 public import FictionetProtoIp.Groups.ipv6_FRAGMENT
 public import FictionetProtoIp.Groups.ipv6_AH
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
-public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -64,19 +63,5 @@ def ipv6.fragment_follows
   Result Bool
   := do
   ipv6.fragment_follows_loop p «end» next «at»
-
-/-- [fictionet_proto_ip::ipv6::fragment_after_ah]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
-def ipv6.fragment_after_ah
-  (p : Slice Std.U8) (tail : ipv6.Tail) : Result Bool := do
-  match tail with
-  | ipv6.Tail.Upper _ _ => ok false
-  | ipv6.Tail.Ipsec protocol «at» =>
-    if protocol = ipv6.AH
-    then let i := Slice.len p
-         ipv6.fragment_follows p ipv6.AH «at» i
-    else ok false
-  | ipv6.Tail.NoNext _ => ok false
-  | ipv6.Tail.Fragment _ => ok false
 
 end fictionet_proto_ip

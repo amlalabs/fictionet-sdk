@@ -25,6 +25,7 @@ structure ipv6.Seen where
   rsvp : Bool
   jumbo : Bool
   fragment : Bool
+  fragment_data : Bool
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Seen}::clone]:
     Source: 'protocols/ip/src/ipv6.rs'
@@ -64,7 +65,10 @@ def ipv6.Seen.Insts.CoreCmpPartialEqSeen.eq
     if self.rsvp = other.rsvp
     then
       if self.jumbo = other.jumbo
-      then ok (self.fragment = other.fragment)
+      then
+        if self.fragment = other.fragment
+        then ok (self.fragment_data = other.fragment_data)
+        else ok false
       else ok false
     else ok false
   else ok false
