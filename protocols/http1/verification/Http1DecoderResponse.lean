@@ -19,6 +19,12 @@ whole stream: the response head the client reads within its limits
   is read; once one is, the head as the spec reads it, then the body as
   `bodyRun` reads it; a body that runs to the close leaves the decoder where
   `Decoder::end` closes the connection.
+* `delivered_recv`, `recv_delivered`, `client_response_of`: with
+  `readResponse_recv`, `readResponse_recv_closed` and `readResponse_of_recv`,
+  the decoder delivers a whole response (`Delivered`) exactly when
+  `RecvResponse` receives one within the client's limits (`Within`); what it
+  delivers is a response `RecvResponse` receives, with what follows it as the
+  decoder's stop and the octets after those taken.
 
 The run-splitting lemmas (`Feed.Feeds.split`, `first_same`,
 `gathered_quiet`, `taken_full`, `trailers_unique`) are the server's, from
@@ -226,7 +232,7 @@ theorem resp_chunked_body (b : BodyLimits) (d : Decoder HEAD LINES)
     (hs : d.state = .ChunkSize) (hsrv : d.server = false)
     (hline : http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
     (hb : b.maxContent = d.budget.val) (owed : Bool) (held : List U8) (segs : List (List U8))
-    (hh : held.length ≤ Usize.max) (hsg : ∀ seg ∈ segs, seg.length ≤ Usize.max)
+    (hh : held.length < Usize.max) (hsg : ∀ seg ∈ segs, seg.length < Usize.max)
     {post : List (List U8 × Step × Decoder HEAD LINES)} {d' : Decoder HEAD LINES}
     (hrun : Runs d owed held segs post d') :
     RBodyOk d.after (chunkedRun false b (specBytes (held ++ segs.flatten))) post
@@ -344,7 +350,7 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
   have hB := bounds_shape d0.config.limits false true d0.head_bounds hbnd
   have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hT hM hH
-  have S := scanSpec_tracks d0.head_bounds hB hL
+  have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨hd, hs, hc, hak⟩ := response_headAt S d0 d asked rfl hresp
   have htb : d.trailer_bounds = d0.trailer_bounds := by
@@ -448,6 +454,13 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
       rcases hxb with h | ⟨g, hg, h⟩
       · simp only [List.length_nil] at h; omega
       · have := hsegs g hg; omega
+    have hxl' : x.length < Usize.max := by
+      rcases hxb with h | ⟨g, hg, h⟩
+      · simp only [List.length_nil] at h
+        have : 4294967295 ≤ Usize.max := by
+          rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq]
+        omega
+      · have := hsegs g hg; omega
     obtain ⟨bytes, -, hR, -⟩ := hreads (Slice.from x hxl) (Slice.from_val x hxl)
     obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hent hev'
     refine ⟨pre, x, o, s1, post, he, hpq, hev', hreads, e5, by rw [hhead, ← hw], ?_⟩
@@ -455,7 +468,7 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
     -- the body after the head's answer
     have hnext : o.stop = none → ∃ segs1, Runs s1 (Http1DecoderRun.again o) (x.drop (took o))
         segs1 post d' ∧ specBytes (x.drop (took o) ++ segs1.flatten) = ah ∧
-        (x.drop (took o)).length ≤ Usize.max ∧ ∀ g ∈ segs1, g.length ≤ Usize.max := by
+        (x.drop (took o)).length < Usize.max ∧ ∀ g ∈ segs1, g.length < Usize.max := by
       intro hst
       obtain ⟨segs1, hf', heq', hsub⟩ := hcont (by simp [Http1DecoderRun.stopped, hst])
       refine ⟨segs1, hf', (hrest _ ?_).2, by simp; omega, fun g hg => by
@@ -485,7 +498,8 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
       obtain ⟨hcs, hst⟩ := e6
       obtain ⟨segs1, hf', hah, hhl, hsg⟩ := hnext hst
       rename_i tcs
-      have hb := resp_until_close_body b s1.after s1 hcs _ _ _ hhl hsg hf' tcs
+      have hb := resp_until_close_body b s1.after s1 hcs _ _ _ (Nat.le_of_lt hhl)
+        (fun g hg => Nat.le_of_lt (hsg g hg)) hf' tcs
       refine Or.inr ⟨hst, _, hah, ?_, fun _ => hb.2⟩
       rw [← hah]
       exact hb.1
@@ -498,7 +512,8 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
       · obtain ⟨segs1, hf', hah, hhl, hsg⟩ := hnext hst
         refine Or.inr ⟨hst, _, hah, ?_, by simp [toClose]⟩
         rw [← hah]
-        exact resp_length_body b s1 n (by omega) hls _ _ _ hhl hsg hf'
+        exact resp_length_body b s1 n (by omega) hls _ _ _ (Nat.le_of_lt hhl)
+          (fun g hg => Nat.le_of_lt (hsg g hg)) hf'
 
 /-! ## A whole response delivered -/
 

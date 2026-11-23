@@ -440,6 +440,22 @@ theorem sectionOver_le (B : LB) (s : MS) (e : Nat) (h : sectionOver B s e = true
   simp only [decide_eq_true_eq] at h
   split at h <;> omega
 
+/-- `sectionOver` at the end `e` of the window, with the scanner past it:
+the section is past its limit there, and not by a CR alone on its line. -/
+theorem sectionOver_halt (B : LB) (s : MS) (e : Nat) (h : sectionOver B s e = true)
+    (hge : e ≤ s.pos) :
+    s.sect + B.maxSection + 1 ≤ s.pos ∧
+      ¬ (B.countsEnd = false ∧ s.phase = .cr ∧ s.line + 1 = s.pos ∧ s.bare = false ∧
+        s.sect + B.maxSection + 1 = s.pos) := by
+  rw [sectionOver_eq] at h
+  simp only [decide_eq_true_eq] at h
+  refine ⟨by split at h <;> omega, fun ⟨h1, h2, h3, h4, h5⟩ => ?_⟩
+  by_cases he : e = s.pos
+  · subst he
+    rw [ite_t ⟨h1, h2, h3, h4⟩] at h
+    omega
+  · split at h <;> omega
+
 /-! ## The window used up -/
 
 /-- What the loop's last turn gives when the window is used up. -/
@@ -467,7 +483,9 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
   rw [ite_f hc]
   -- the three outcomes of `judge` on these octets
   have hres : ∀ r : Out × MS, r.2 = s →
-      (r.1 = .tooLarge → s.sect + B.maxSection + 1 ≤ s.pos ∨
+      (r.1 = .tooLarge → (s.sect + B.maxSection + 1 ≤ s.pos ∧
+          ¬ (B.countsEnd = false ∧ s.phase = .cr ∧ s.line + 1 = s.pos ∧ s.bare = false ∧
+            s.sect + B.maxSection + 1 = s.pos)) ∨
         Http1BridgeLinesModel.lineOver B s (length s) (octet w s.line) = true) →
       ((r.1 = .tooLarge ∧ (first B (w.take s.pos) = some (s.pos, .tooLarge) ∨
           (s.pos < w.length ∧ first B (w.take (s.pos + 1)) = some (s.pos + 1, .tooLarge) ∧
@@ -534,10 +552,10 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
     ⟨hpw, hf, hso, ls', hs', x, hx, hxlf⟩
   · by_cases hs : s.started = true
     · rw [ite_f (hncr.mpr hs), ite_t hso]
-      exact hres _ rfl (fun _ => Or.inl (le_trans (sectionOver_le B s _ hso) hge))
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
         (Or.inl ⟨rfl, Or.inl hA⟩)
     · rw [ite_t (by simpa using hs), ite_t hso]
-      exact hres _ rfl (fun _ => Or.inl (le_trans (sectionOver_le B s _ hso) hge))
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
         (Or.inl ⟨rfl, Or.inl hA⟩)
   · by_cases hs : s.started = true
     · have hlo := lineOver_open B w s ls t hsplit hle hl hph hlso.2.2.2.1 (by omega)
@@ -563,10 +581,10 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
       Or.inr ⟨hpw, hf, ls', _, hsp, by simp, hlso⟩
     by_cases hs : s.started = true
     · rw [ite_f (hncr.mpr hs), ite_t hso]
-      exact hres _ rfl (fun _ => Or.inl (le_trans (sectionOver_le B s _ hso) hge))
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
         (Or.inl ⟨rfl, hC⟩)
     · rw [ite_t (by simpa using hs), ite_t hso]
-      exact hres _ rfl (fun _ => Or.inl (le_trans (sectionOver_le B s _ hso) hge))
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
         (Or.inl ⟨rfl, hC⟩)
 
 theorem crOk_first (y : Bytes) (line : Nat) : CrOk y line (some (line + (beforeCr y).length)) := by

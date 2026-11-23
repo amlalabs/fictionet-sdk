@@ -243,7 +243,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     · obtain ⟨rfl, -⟩ := hmore hm
       simp only [Std.bind_ok, ↓reduceIte]
       exact ⟨_, rfl⟩
-    · obtain ⟨hout, hhs, hb1, htk⟩ := hset hm
+    · obtain ⟨hout, hhs, hb1, htk, -⟩ := hset hm
       cases found
       · exact absurd (by rw [← hout]; rfl) hm
       all_goals
@@ -263,7 +263,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     · obtain ⟨rfl, -⟩ := hmore hm
       simp only [Std.bind_ok, ↓reduceIte]
       exact ⟨_, rfl⟩
-    · obtain ⟨hout, -, hend⟩ := hset hm
+    · obtain ⟨hout, -, hend, -⟩ := hset hm
       cases found
       · exact absurd (by rw [← hout]; rfl) hm
       all_goals
@@ -498,9 +498,8 @@ theorem response_head_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         · rcases step_client_answer d _ hd.state hsrv hc with h | hev | h
           · exact absurd h.1 hq
           · obtain ⟨e1, e2, e3, e4, -, e6⟩ := step_response_enter d _ hd.state hsrv hc hev
-            have hhl : (held.drop (took o)).length ≤ Usize.max := by simp; omega
-            have hsg : ∀ g ∈ segs, g.length ≤ Usize.max := fun g hg => by
-              have := hls g hg; omega
+            have hhl : (held.drop (took o)).length < Usize.max := by simp; omega
+            have hsg : ∀ g ∈ segs, g.length < Usize.max := hls
             have hbody : ∃ outs d', Runs d1 (again o) (held.drop (took o)) segs outs d' := by
               generalize hrk : d1.response.kind = rk at e6
               cases rk <;> simp only [Entered] at e6
@@ -510,11 +509,13 @@ theorem response_head_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
               · obtain ⟨hcs, hline, -⟩ := e6
                 obtain ⟨b, hbm, ⟨TP⟩⟩ := hTP d1 hcs e2 (e1.trans hcfg) e4 (e3.trans htb)
                 exact (Http1DecoderChunked.chunked_runs b d1 TP hcs hline hbm _ _ _ hhl hsg).1
-              · exact (until_close_runs d1 e6.1 _ _ _ hhl hsg).1
+              · exact (until_close_runs d1 e6.1 _ _ _ (Nat.le_of_lt hhl)
+                  (fun g hg => Nat.le_of_lt (hsg g hg))).1
               · rename_i len
                 rcases e6 with ⟨-, h0'⟩ | ⟨h0', hls', -⟩
                 · rw [hst] at h0'; cases h0'
-                · exact (length_runs d1 len (by omega) hls' _ _ _ hhl hsg).1
+                · exact (length_runs d1 len (by omega) hls' _ _ _ (Nat.le_of_lt hhl)
+                    (fun g hg => Nat.le_of_lt (hsg g hg))).1
             obtain ⟨outs, d', hf⟩ := hbody
             exact ⟨_, _, Feed.Feeds.step (Or.inl hh) hv hc hso hf⟩
           · exact absurd hst h
@@ -550,7 +551,7 @@ theorem response_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
   have hB := bounds_shape d0.config.limits false true d0.head_bounds hbnd
   have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hT hM hH
-  have S := scanSpec_tracks d0.head_bounds hB hL
+  have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨hd, hs, hc, hak⟩ := response_headAt S d0 d asked rfl hresp
   have htb : d.trailer_bounds = d0.trailer_bounds := by
