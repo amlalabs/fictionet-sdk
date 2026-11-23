@@ -29,6 +29,11 @@ package layerIp where
 @[default_target] lean_lib IpLayerQueue
 @[default_target] lean_lib IpLayerSend
 
+@[default_target] lean_lib IpLayerV4Base
+@[default_target] lean_lib IpLayerV4Route
+@[default_target] lean_lib IpLayerV4Echo
+@[default_target] lean_lib IpLayerV4Deliver
+@[default_target] lean_lib IpLayerV4Refused
 @[default_target] lean_lib IpLayerV4
 @[default_target] lean_lib IpLayerV6
 @[default_target] lean_lib IpLayerRoutes
