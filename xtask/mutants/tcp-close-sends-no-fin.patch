@@ -1,0 +1,19 @@
+rule: RFC 9293 section 3.10.4, CLOSE in ESTABLISHED: queue a FIN after the pending SENDs; the mutant never sends one
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerCalls.call_rfc
+theorem: TcpLayerUser.calls_rfc
+
+diff --git a/layers/tcp/src/user.rs b/layers/tcp/src/user.rs
+index aad0eda8f2..d19c642606 100644
+--- a/layers/tcp/src/user.rs
++++ b/layers/tcp/src/user.rs
+@@ -425,7 +425,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+                 }
+             }
+             State::Established => {
+-                self.send.fin = Fin::Queued;
++                self.send.fin = Fin::None;
+                 self.state = State::FinWait1;
+             }
+             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.

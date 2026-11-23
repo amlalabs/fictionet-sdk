@@ -16,8 +16,8 @@ fails the spec:
   1123 6.1.3.3: "MUST give up and return a soft error");
 * a resolver that, given a reply with TC set, does not ask again on a larger
   channel (RFC 2181 9);
-* a caching resolver that does not cache an authoritative name error (RFC
-  2308 8: "if a resolver caches anything it must also cache negative
+* a caching resolver that does not cache an authoritative name error
+  (RFC 2308 8: "if a resolver caches anything it must also cache negative
   answers");
 * a middlebox that passes nothing (RFC 6891 6.2.6: "MUST NOT limit DNS
   messages over UDP to 512 bytes").
