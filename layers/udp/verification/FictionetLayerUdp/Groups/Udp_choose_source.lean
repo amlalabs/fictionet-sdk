@@ -5,8 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.is_dhcp_init_broadcast
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.Udp_own
 @[expose] public section
@@ -33,7 +34,8 @@ def Udp.choose_source
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (source : Option fictionet_core.addresses.Address)
-  (destination : fictionet_core.addresses.Address) :
+  (destination : fictionet_core.addresses.Address) (src_port : Std.U16)
+  (dst_port : Std.U16) :
   Result (core.result.Result fictionet_core.addresses.Address
     fictionet_interface_datagrams_with_ports.SendRefusal)
   := do
@@ -69,7 +71,12 @@ def Udp.choose_source
         ok (core.result.Result.Err
           fictionet_interface_datagrams_with_ports.SendRefusal.FamilyMismatch)
     else
-      ok (core.result.Result.Err
-        fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)
+      let b1 ←
+        is_dhcp_init_broadcast a destination src_port dst_port self.source4
+      if b1
+      then ok (core.result.Result.Ok a)
+      else
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)
 
 end fictionet_layer_udp

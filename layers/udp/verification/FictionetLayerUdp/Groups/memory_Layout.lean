@@ -40,7 +40,7 @@ def memory.queues_fit_loop
   core.convert.AsRef E (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
   fictionet_core.layer.Rows R (Socket E P)) (rows : R) (layout : memory.Layout)
-  (count : Std.Usize) («at» : Std.Usize) :
+  (half : Std.Usize) (count : Std.Usize) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < count
@@ -51,32 +51,32 @@ def memory.queues_fit_loop
       let at1 ← «at» + 1#usize
       memory.queues_fit_loop coreconvertAsRefESliceMetaInst
         coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst rows
-        layout count at1
+        layout half count at1
     | some row =>
       let s ← coreconvertAsRefESliceMetaInst.as_ref row.rx.meta
-      let i := Slice.len s
-      if i < layout.entries
+      let rx_m := Slice.len s
+      let s1 ← coreconvertAsRefESliceMetaInst.as_ref row.tx.meta
+      let tx_m := Slice.len s1
+      let s2 ← coreconvertAsRefPSliceU8Inst.as_ref row.rx.payload
+      let rx_p := Slice.len s2
+      let s3 ← coreconvertAsRefPSliceU8Inst.as_ref row.tx.payload
+      let tx_p := Slice.len s3
+      if (rx_m < layout.entries) || (rx_m > half)
       then ok false
       else
-        let s1 ← coreconvertAsRefESliceMetaInst.as_ref row.tx.meta
-        let i1 := Slice.len s1
-        if i1 < layout.entries
+        if (tx_m < layout.entries) || (tx_m > half)
         then ok false
         else
-          let s2 ← coreconvertAsRefPSliceU8Inst.as_ref row.rx.payload
-          let i2 := Slice.len s2
-          if i2 < layout.payload_bytes
+          if (rx_p < layout.payload_bytes) || (rx_p > half)
           then ok false
           else
-            let s3 ← coreconvertAsRefPSliceU8Inst.as_ref row.tx.payload
-            let i3 := Slice.len s3
-            if i3 < layout.payload_bytes
+            if (tx_p < layout.payload_bytes) || (tx_p > half)
             then ok false
             else
               let at1 ← «at» + 1#usize
               memory.queues_fit_loop coreconvertAsRefESliceMetaInst
                 coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst
-                rows layout count at1
+                rows layout half count at1
   else ok true
 partial_fixpoint
 
@@ -93,9 +93,10 @@ def memory.queues_fit
   :
   Result Bool
   := do
+  let half ← core.num.Usize.MAX / 2#usize
   let count ← fictionet_corelayerRowsRSocketInst.count rows
   memory.queues_fit_loop coreconvertAsRefESliceMetaInst
     coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst rows layout
-    count 0#usize
+    half count 0#usize
 
 end fictionet_layer_udp
