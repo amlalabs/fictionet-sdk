@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_subnet_mask_ok
 public import FictionetEngineDhcp.Groups.values_configuration_code
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_octets
 public import FictionetEngineDhcp.Groups.server_config_inside
 @[expose] public section

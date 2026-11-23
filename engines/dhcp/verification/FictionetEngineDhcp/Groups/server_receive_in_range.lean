@@ -2,6 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_config_on_pool
+public import FictionetEngineDhcp.Groups.server_receive_Server_row
+public import FictionetEngineDhcp.Groups.server_table_active
+public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,5 +31,36 @@ namespace fictionet_engine_dhcp
 def server.receive.in_range
   (p : server.config.Pool) (a : Std.U32) : Result Bool := do
   ok ((p.first <= a) && (a <= p.last))
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::grantable]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.grantable
+  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
+  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
+  Clause0_Offers Clause0_Declined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
+  (pool : Std.Usize) (key : server.Key) (row : Option Std.Usize) (a : Std.U32)
+  :
+  Result Bool
+  := do
+  let p ← Slice.index_usize self.config.pools pool
+  let b ← server.config.on_pool p a
+  if b
+  then
+    match row with
+    | none =>
+      let b1 ← server.receive.in_range p a
+      if b1 || false
+      then server.receive.Server.may_give MemoryInst self pool key a
+      else ok false
+    | some j =>
+      let b1 ← server.receive.Server.row MemoryInst self j
+      let i ← server.receive.Server.now_s MemoryInst self
+      let b2 ← server.table.active b1 i
+      let b3 ← server.receive.in_range p a
+      if b3 || (b2 && (b1.address = a))
+      then server.receive.Server.may_give MemoryInst self pool key a
+      else ok false
+  else ok false
 
 end fictionet_engine_dhcp

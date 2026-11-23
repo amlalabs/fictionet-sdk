@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_select_Pick

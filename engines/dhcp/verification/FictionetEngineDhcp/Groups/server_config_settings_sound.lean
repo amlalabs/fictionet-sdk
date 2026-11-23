@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_budget_nth_subnet_span_loop
 public import FictionetEngineDhcp.Groups.server_config_overlap
 public import FictionetEngineDhcp.Groups.server_config_lease_sound

@@ -30,33 +30,4 @@ def server.table.active
     | some t => ok (now_s < t)
   | server.LeaseState.Released => ok false
 
-/-- [fictionet_engine_dhcp::server::table::inactive_row]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-@[rust_loop]
-def server.table.inactive_row_loop
-  (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64)
-  (i : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  if i < len
-  then
-    let b ← Slice.index_usize rows i
-    let b1 ← server.table.active b now_s
-    if b1
-    then
-      let i1 ← i + 1#usize
-      server.table.inactive_row_loop rows len now_s i1
-    else ok (some i)
-  else ok none
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::server::table::inactive_row]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
-@[reducible]
-def server.table.inactive_row
-  (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64) :
-  Result (Option Std.Usize)
-  := do
-  server.table.inactive_row_loop rows len now_s 0#usize
-
 end fictionet_engine_dhcp

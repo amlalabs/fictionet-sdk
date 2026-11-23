@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Request_broadcast
 public import FictionetEngineDhcp.Groups.server_reply_Answer

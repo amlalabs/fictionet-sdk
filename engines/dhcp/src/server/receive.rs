@@ -242,7 +242,7 @@ fn key_word(key: &Key) -> u32 {
 }
 
 /// Whether `a` is one of the addresses pool `p` leases.
-const fn in_range(p: &Pool, a: u32) -> bool {
+pub(super) const fn in_range(p: &Pool, a: u32) -> bool {
     (p.first <= a) & (a <= p.last)
 }
 
@@ -507,6 +507,28 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
+    /// What the server needs of an address it offers or acknowledges
+    /// (`ServerStep`'s offer test and `AckCommits`): on the client's subnet
+    /// (pool `pool`), in the pool or the client's live lease (binding row
+    /// `row`), and one the server may give (`mayGive`).
+    pub(super) fn grantable(&self, pool: usize, key: &Key, row: Option<usize>, a: u32) -> bool {
+        let p = self.config.pools[pool];
+        if !on_pool(&p, a) {
+            return false;
+        }
+        let held = match row {
+            Some(j) => {
+                let b = self.row(j);
+                active(&b, self.now_s()) & (b.address == a)
+            }
+            None => false,
+        };
+        if !(in_range(&p, a) | held) {
+            return false;
+        }
+        self.may_give(pool, key, a)
+    }
+
     /// The parameters of binding row `row`, none without one.
     pub(super) fn params_of(&self, row: Option<usize>) -> Params {
         match row {
@@ -584,6 +606,9 @@ impl<M: Memory> Server<'_, M> {
             Some(a) => a,
             None => return Outcome::Silent,
         };
+        if !self.grantable(pool, &key, row, address) {
+            return Outcome::Silent;
+        }
         let lease = self.offer_duration(request, row);
         let params = self.params_of(row);
         let ctx = Context {

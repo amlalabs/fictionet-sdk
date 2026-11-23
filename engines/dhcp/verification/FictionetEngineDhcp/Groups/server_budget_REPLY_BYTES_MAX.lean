@@ -5,7 +5,7 @@ public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetProtoDhcp.Groups.dhcp_emit_direct_loop
 public import FictionetProtoDhcp.Groups.dhcp_order_reply_options_loop0
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer

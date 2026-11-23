@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_budget_count_subnets_loop
 public import FictionetEngineDhcp.Groups.server_budget_count_classes_loop
 public import FictionetEngineDhcp.Groups.server_budget_count_clients_loop

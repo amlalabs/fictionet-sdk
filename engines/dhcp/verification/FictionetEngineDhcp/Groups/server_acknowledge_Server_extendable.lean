@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
@@ -14,9 +13,10 @@ public import FictionetEngineDhcp.Groups.server_config_own_address_loop
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_reply_type_octet
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
-public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
+public import FictionetEngineDhcp.Groups.server_receive_in_range
+public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
 public import FictionetEngineDhcp.Groups.server_receive_authority
 public import FictionetEngineDhcp.Groups.server_table_drop_key_offers_loop
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_should_nak
@@ -50,7 +50,7 @@ def server.acknowledge.Server.extendable
   := do
   let p ← Slice.index_usize self.config.pools pool
   let b ← server.receive.authority self.config a
-  let b1 ← server.acknowledge.in_range p a
+  let b1 ← server.receive.in_range p a
   if b && b1
   then ok true
   else
@@ -76,7 +76,7 @@ def server.acknowledge.Server.may_acknowledge
   let p ← Slice.index_usize self.config.pools pool
   match kind with
   | server.receive.RequestKind.Selecting _ a =>
-    let b ← server.acknowledge.in_range p a
+    let b ← server.receive.in_range p a
     let b1 ← server.receive.Server.available MemoryInst self pool key a
     ok (b && b1)
   | server.receive.RequestKind.Rebooting a =>
