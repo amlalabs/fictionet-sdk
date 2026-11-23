@@ -362,6 +362,7 @@ def RecReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) 
   Linked none (cs.map Inc.toConn) ∧ PairsLinked cs ∧ IncReopens cfgOf secret tolPpm cs ∧
   (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c.toConn = .fresh) ∧
   log.map Tagged.ev = (cs.map fun c => c.own).flatten ∧
+  List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) (log.map Tagged.ev) ∧
   (∀ k x, log[k]? = some x → ∃ c, incAt cs k = some c ∧ TagOk c.pair x) ∧
   ∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg
 
@@ -472,16 +473,18 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
     | .dropped .., some p | .reset .., some p => Holds cs pre nm (.tcb p)
     | _, _ => True
   | .closed _ a reply =>
-    a.Accepted ∧ ReplyOk a reply ∧
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       Dispatch (held cs pre) a.pair a.arrival (.closed (reply.map Prod.fst))
   | .listen _ nm a reply =>
-    a.Accepted ∧ ReplyOk a reply ∧
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
         ListenOk a.arrival (outcome reply)
-  | .ignored _ a => a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
+  | .ignored _ a =>
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
   | .discarded _ src dst s e =>
-    ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
-      some net ∧ Received net s.bytes (.drop e)
+    s.ip.localAddress = dst ∧
+      ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
+        some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
 
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
@@ -508,11 +511,39 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
           ∃ aw, awaitsAt nm pre = some aw ∧ aw.port = l.port) ∨
        (phase c.agreed (proj (entries evs)) ≠ .start ∧ c.pair.localSocket.port = l.port)))
 
+/- RFC 793 §2.7, verbatim:
+
+    A pair of sockets uniquely identifies each connection.
+    That is, a socket may be simultaneously used in multiple
+    connections.
+-/
+
+/- RFC 9293 §3.10.1, verbatim:
+
+   CLOSING STATE
+
+   LAST-ACK STATE
+
+   TIME-WAIT STATE
+
+   *  Return "error: connection already exists".
+-/
+
 /-- The host rules of the log: every event's after the events before it,
-and per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`). -/
+per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`), 4-tuple
+uniqueness across distinct live connection records (RFC 793 §2.7; RFC 9293
+§3.3.1, §3.10.1), and host-wide non-decreasing timestamps. -/
 def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
-  IncHostOpenOk log cs
+  IncHostOpenOk log cs ∧
+  (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
+    p ∈ (recordAt cs (log.take i) nm₁).tcbs →
+    p ∉ (recordAt cs (log.take i) nm₂).tcbs) ∧
+  (∀ i nm x t l b r p, log[i]? = some (.conn nm x) →
+    x.ev = .entry (.user t (.openActive l b r)) →
+    x.pair = some p →
+    ∀ nm', nm' ≠ nm → p ∉ (recordAt cs (log.take i) nm').tcbs) ∧
+  List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log
 
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`. -/
@@ -584,7 +615,10 @@ theorem form_finished_allowed {log : List (HostEv Message)}
 /-- The empty log is allowed: a host that has done nothing holds no record. -/
 theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
   ⟨fun _ => [], ⟨fun _ h => by simp [names] at h, ⟨fun _ _ h => by simp at h,
-    ⟨fun _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩⟩⟩⟩
+    ⟨fun _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩,
+    fun _ _ _ _ _ h => by simp [recordAt, stateOf, current] at h,
+    fun _ _ _ _ _ _ _ _ h => by simp at h,
+    List.Pairwise.nil⟩⟩⟩
 
 /-- The empty log is finished. -/
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
@@ -696,7 +730,7 @@ theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     (∀ c ∈ cs, c.pair = p) ∧
       Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn) ∧
       ∀ x ∈ tl, Fits p x := by
-  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, pl, reopens, hlast, hlog, tags, oks⟩ := h
+  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, pl, reopens, hlast, hlog, htime, tags, oks⟩ := h
   have hlen : tl.length = (((c :: rest).map fun c => c.own).flatten).length := by
     rw [← hlog, List.length_map]
   have hown : ∀ d ∈ c :: rest, d.own ≠ [] → d.pair = p := by
@@ -728,7 +762,7 @@ theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     rw [hall d hd, hnet] at hn
     exact (Option.some.inj hn).symm
   refine ⟨hall, ⟨⟨c.toConn, rest.map Inc.toConn, rfl, fresh, carried⟩, linked,
-    reopens_of_inc hnet _ hall reopens, ?_, ?_, ?_, ?_⟩, ?_⟩
+    reopens_of_inc hnet _ hall reopens, ?_, ?_, htime, ?_, ?_⟩, ?_⟩
   · intro d hd hend
     rw [List.getLast?_map] at hd
     cases hl : (c :: rest).getLast? with
@@ -764,7 +798,7 @@ theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     (hp : ∀ x ∈ tl, x.pair = some p) (hall : ∀ c ∈ cs, c.pair = p)
     (h : Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn))
     (fits : ∀ x ∈ tl, Fits p x) : RecReads cfgOf secret tolPpm cfg tl cs := by
-  obtain ⟨⟨c, rest, hcs, fresh, carried⟩, linked, reopens, hlast, hlog, okLog, traces⟩ := h
+  obtain ⟨⟨c, rest, hcs, fresh, carried⟩, linked, reopens, hlast, hlog, htime, okLog, traces⟩ := h
   rw [own_flatten] at hlog
   have first : ∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = [] := by
     cases cs with
@@ -774,7 +808,7 @@ theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
       obtain ⟨rfl, -⟩ := hcs
       exact ⟨c', rest', rfl, fresh, carried⟩
   refine ⟨first, linked, pairsLinked_of_eq p cs hall, incReopens_of hnet cs hall reopens, ?_, hlog,
-    ?_, ?_⟩
+    htime, ?_, ?_⟩
   · intro d hd hend
     exact hlast d.toConn (by rw [List.getLast?_map, hd]; rfl) hend
   · intro k x hx

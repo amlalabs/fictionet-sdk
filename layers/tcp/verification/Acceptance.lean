@@ -93,18 +93,18 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
   (pin := 632710891318009993)
 
 #rfc_acceptance TcpLayerUser.calls_rfc
-  (witness := ⟨Unit, Unit, closedRow, .ipv4 0 0, testAgreed, [], 0, no_refusals _ _, by simp,
+  (witness := ⟨Unit, Unit, closedRow, .ipv4 0 0, testAgreed, [], 0, no_refusals _ _, fun _ => by decide,
     by simp [closedRow], by simp [closedRow], by simp [closedRow], by simp [closedRow],
     by simp [closedRow], [], none, trivial⟩)
   (mutant user.Conn.send_refusal := fun _ => ok (some .ConnectionClosing))
   (refutes := fun claim => by
     have h := (claim closedRow (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0
-      (no_refusals _ _) (by simp) (by simp [closedRow]) (by simp [closedRow]) (by simp [closedRow])
+      (no_refusals _ _) (fun _ => by decide) (by simp [closedRow]) (by simp [closedRow]) (by simp [closedRow])
       (by simp [closedRow]) (by simp [closedRow]) [] none).1 .ConnectionClosing rfl
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 14366083875569519555)
+  (pin := 10265142418981041495)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -115,7 +115,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 420574106083897189)
+  (pin := 11001854494199628850)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, heldRow, [], 0, [], by
@@ -960,7 +960,7 @@ theorem syn_sent_bad_ack :
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
     exact absurd (hrst hact).1 (by simp))
-  (pin := 13686339188579528164)
+  (pin := 4852120950741200090)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1020,7 +1020,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 12144743276971558586)
+  (pin := 10427507941278645107)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -1067,7 +1067,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
       missing_row_mut rfl).1 rfl
     exact absurd h (by simp))
-  (pin := 6101000526014126574)
+  (pin := 2229269281471610138)
 
 #rfc_acceptance TcpLayerCalls.connect_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
@@ -1081,7 +1081,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 6252034031523283235)
+  (pin := 11750148629070305163)
 
 #rfc_acceptance TcpLayerCalls.listen_call_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
@@ -1095,7 +1095,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 9970968070632237024)
+  (pin := 15821181041994291486)
 
 theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧

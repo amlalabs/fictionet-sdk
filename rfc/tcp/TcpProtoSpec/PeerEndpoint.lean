@@ -141,7 +141,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
   intro k t r h
   peer_at k h
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨helloTaken, peerRecvMore, by decide, rfl, by decide +kernel, 2, synAckSent, peerSendMore,
+    refine ⟨3, helloTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 2, synAckSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5000, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj3 : j < 3 := hj
@@ -150,7 +150,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       exact hz
     peer_at j hz'
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨worldAckTaken, peerRecvMore, by decide, rfl, by decide +kernel, 8, worldSent, peerSendMore,
+    refine ⟨9, worldAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 8, worldSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5001, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj9 : j < 9 := hj
@@ -162,7 +162,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       obtain ⟨rfl, rfl⟩ := hz'
       exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨lastAckTaken, peerRecvMore, by decide, rfl, by decide +kernel, 15, peerFinSent, peerSendMore,
+    refine ⟨16, lastAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 15, peerFinSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5007, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj16 : j < 16 := hj
@@ -251,11 +251,15 @@ theorem peerWit_ecnResponse : EcnResponseOk peerAgreed peerWit := by
   all_goals exact absurd hece (by decide +kernel)
 
 theorem peerWit_cwndReduced : CwndReducedOk peerAgreed peerWit := by
-  refine ⟨?_, fun i t h => by peer_at i h⟩
-  intro i t c pc h hpc
-  peer_at i h
-  obtain ⟨rfl, rfl⟩ := h
-  exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
+  refine ⟨?_, fun i t h => by peer_at i h, ?_, fun i t h => by peer_at i h⟩
+  · intro i t c pc h hpc
+    peer_at i h
+    obtain ⟨rfl, rfl⟩ := h
+    exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
+  · intro i x m pc h _ hece
+    peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
 
 theorem peerWit_urgentReport : UrgentReportOk peerAgreed peerWit := by
   intro i x m h _ _ _ _ _ _ uOff hu
@@ -375,7 +379,7 @@ theorem peerWit_refused : RefusedOk peerNet peerAgreed peerWit := by
 
 theorem peerWit_closeCall : CloseCallOk peerAgreed peerWit := by
   refine ⟨fun i t h => by peer_at i h, ?_⟩
-  intro i t h _ _ hph
+  intro i t h _ hph
   peer_at i h
   all_goals exact absurd hph (by decide +kernel)
 
@@ -410,16 +414,22 @@ theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
-  · intro i t h _ _ hph
+  · intro i t h _ hph
     peer_at i h
     all_goals exact absurd hph (by decide +kernel)
   · intro i x m h hrep
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m _ _ hx _ _ _ _
-    peer_at j hx
-    all_goals decide
+  · intro i j s n x m hij hs hx _ _ _
+    peer_at i hs <;> peer_at j hx
+    all_goals obtain ⟨rfl, rfl⟩ := hs
+    all_goals obtain ⟨rfl, rfl⟩ := hx
+    all_goals
+      first
+      | exact ⟨4, by decide, by decide, _, _, rfl⟩
+      | exact ⟨10, by decide, by decide, _, _, rfl⟩
+      | exact ⟨17, by decide, by decide, _, _, rfl⟩
 
 /-- **Satisfiable, passive side, finished.** The connection is complete with
 nothing left to do: its protocol log is finished (the deletion in LAST-ACK
