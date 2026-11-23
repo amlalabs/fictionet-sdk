@@ -17,6 +17,7 @@ import TcpLayerScoreboard
 import TcpLayerSackRecovery
 import TcpLayerTier1
 import TcpLayerTop
+import TcpLayerTopAssembly
 
 /-! # RFC acceptance: the TCP layer
 
@@ -2698,7 +2699,7 @@ theorem soft_icmp_error_wit :
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 672356009532592047)
+  (pin := 8458211323742854297)
 
 #rfc_acceptance TcpLayerTier1.host_open_collision_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -3477,9 +3478,9 @@ theorem topHost_wake_far :
   simp [topHost, topMem, emptyRows, lift, bind_ok]
 
 theorem topHost_pull_nothing :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       topMem topHost 0#u64 = ok (.Nothing, topHost) := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   simp [topHost]
 
 private theorem flatMap_nil_elem {α β : Type} {f : α → List β} {l : List α}
@@ -3588,7 +3589,8 @@ private theorem owedFrom_ge_len {Msg : Type} (q : List TcpProtoSpec.HostCalls.Qu
     (hq : TcpProtoSpec.HostCalls.owedFrom q l = some q') :
     q.length ≤ q'.length ∧
       (∀ e ∈ l, match e with
-        | .closedOwe _ _ _ _ | .listenOwe _ _ _ _ _ => q.length < q'.length
+        | .closedOwe _ _ _ _ | .listenOwe _ _ _ _ _
+        | .connRstOwe _ _ _ _ _ _ _ | .abortOwe _ _ _ _ _ => q.length < q'.length
         | _ => True) := by
   induction l generalizing q with
   | nil =>
@@ -3617,14 +3619,30 @@ private theorem owedFrom_ge_len {Msg : Type} (q : List TcpProtoSpec.HostCalls.Qu
         | listenOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]; simp
+        | connRstOwe _ _ _ _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]; simp
+        | abortOwe _ _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]; simp
         | sendReply _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | unsentReply _ _ _ _ _ =>
+          simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
+        | sendConnReply _ _ _ _ _ =>
+          simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
+        | unsentConnReply _ _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | unmatchedIcmp _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
         | unmatchedPath _ _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]
+        | hostRefused _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]
+        | localSetting _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
       refine ⟨Nat.le_trans hq1_ge hle1, fun x hx => ?_⟩
@@ -3636,11 +3654,19 @@ private theorem owedFrom_ge_len {Msg : Type} (q : List TcpProtoSpec.HostCalls.Qu
         | listenOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
+        | connRstOwe _ _ _ _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs] at hle1; simp at hle1; omega
+        | abortOwe _ _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs] at hle1; simp at hle1; omega
         | _ => trivial
       · have hm := hmem1 x hrest
         cases x with
         | closedOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | listenOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
+        | connRstOwe _ _ _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
+        | abortOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | _ => trivial
 
 private theorem no_sent_recv_phase_start (a : TcpProtoSpec.Agreed) (tr : List TcpProtoSpec.Event)
@@ -3872,8 +3898,11 @@ private theorem toHostLog_above_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
     | host he =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, List.append_eq_nil_iff]
       exact ⟨h.1, ih h.2⟩
+    | abortOwe _ _ _ _ _ =>
+      simp [TcpProtoSpec.HostCalls.CallsEv.above] at h
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
+        TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above,
         List.flatMap_cons, List.nil_append]
       exact ih h.2
 
@@ -3892,13 +3921,21 @@ private theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
       exact ⟨h1, ih h.2⟩
     | closedOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | listenOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
+    | connRstOwe _ _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
+    | abortOwe _ _ _ _ _ =>
+      simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.below,
+        TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below,
+        List.flatMap_cons, List.flatMap_nil, List.nil_append]
+      exact ih h.2
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog]
       exact ih h.2
 
 private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.CallsEv Msg))
     (h : l.flatMap TcpProtoSpec.HostCalls.CallsEv.down = [])
-    (hno : ∀ z ∈ l, (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs)) :
+    (hno : ∀ z ∈ l, (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) ∧
+      (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
+      (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr)) :
     (TcpProtoSpec.HostCalls.toHostLog l).flatMap TcpProtoSpec.HostForm.HostEv.down = [] := by
   induction l with
   | nil => rfl
@@ -3908,7 +3945,9 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
     have hzs := fun w hw => hno w (List.mem_cons_of_mem _ hw)
     cases z with
     | closedOwe t a r bs => exact absurd rfl (hz.1 t a r bs)
-    | listenOwe t nm a r bs => exact absurd rfl (hz.2 t nm a r bs)
+    | listenOwe t nm a r bs => exact absurd rfl (hz.2.1 t nm a r bs)
+    | connRstOwe t nm p x m tx mr => exact absurd rfl (hz.2.2.1 t nm p x m tx mr)
+    | abortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2 t nm p tx mr)
     | host he =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, List.append_eq_nil_iff]
       exact ⟨h.1, ih h.2 hzs⟩
@@ -3946,9 +3985,9 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     rfl, rfl, rfl,
     fun i _ hi => by simp at hi,
     trivial⟩)
-  (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple :=
+  (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
     fun {M Bf Rn Rw Ow} mem =>
-      { Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple mem with
+      { Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by
     obtain ⟨Rel, hRel0, hMeets⟩ := claim topMem topCfgOf () 0 topEndpointCfg topHost 0#usize
@@ -4054,10 +4093,16 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     cases e with
     | closedOwe _ _ _ _ => simp at he_not_owe
     | listenOwe _ _ _ _ _ => simp at he_not_owe
+    | connRstOwe _ _ _ _ _ _ _ => simp at he_not_owe
+    | abortOwe _ _ _ _ _ => simp at he_not_owe
     | sendReply _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unsentReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | sendConnReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | unsentConnReply _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedIcmp _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedPath _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | hostRefused _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | localSetting _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | host hev =>
       have htl : TcpProtoSpec.HostCalls.toHostLog (es1 ++ es2) =
           TcpProtoSpec.HostCalls.toHostLog pre ++ hev :: TcpProtoSpec.HostCalls.toHostLog post := by
@@ -4165,12 +4210,17 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
           rw [hsplit, List.flatMap_append, List.append_eq_nil_iff] at hab_nil; exact hab_nil.1
         have hpre_dn : pre.flatMap TcpProtoSpec.HostCalls.CallsEv.down = [] := by
           rw [hsplit, List.flatMap_append, List.append_eq_nil_iff] at hdown_nil; exact hdown_nil.1
-        have hpre_no_owe : ∀ z ∈ pre, (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) := by
+        have hpre_no_owe : ∀ z ∈ pre,
+            (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) ∧
+            (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
+            (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) := by
           intro z hz
           have hm := hno_owe z (by rw [hsplit]; exact List.mem_append_left _ hz)
-          constructor
+          refine ⟨?_, ?_, ?_, ?_⟩
           · intro t a r bs h; subst h; simp at hm
           · intro t nm a r bs h; subst h; simp at hm
+          · intro t nm p x m tx mr h; subst h; simp at hm
+          · intro t nm p tx mr h; subst h; simp at hm
         have hab_pre := toHostLog_above_nil pre hpre_ab
         have hbel_pre := toHostLog_below_nil pre hpre_bel
         have hdown_pre := toHostLog_down_nil pre hpre_dn hpre_no_owe
@@ -4215,6 +4265,23 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
             simp [hxev, hxp, TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostCalls.CallsEv.below,
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostForm.Tagged.below,
               TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds, hrec_empty] at hfe hevok)
-  (pin := 12989204705327941077)
+  (pin := 3286713634314888964)
+
+/-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
+with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
+B2, B3, C1, C2, C3, C4 and all storage/constructor B1 checks already pass;
+the ONLY remaining items are the 4 phase hypotheses `p1..p4` to be discharged by
+Phases 1–4. -/
+
+/--
+error: #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases refused:
+B1 (hypotheses): p1 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase1Handshake mem ⋯ config key
+B1 (hypotheses): p2 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key
+B1 (hypotheses): p3 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key
+B1 (hypotheses): p4 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key
+-/
+#guard_msgs in
+#stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases
+  (starts := TcpLayerTopStart.tcp_starts_net_default)
 
 end TcpLayerAcceptance
