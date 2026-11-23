@@ -158,8 +158,12 @@ private theorem v4_dest_least
         rcases pair with ⟨self2, hop⟩
         cases hop with
         | none =>
-          rcases self2.payload_max with ⟨m4, m6⟩
-          cases h
+          have h' : (ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.NoRoute) :
+              Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+                fictionet_interface_datagrams.SendRefusal)) =
+              ok (fictionet_core.layer.Sending.Now hd) := h
+          simp at h'
         | some nh => exact now_branch_least v4.HEADER self2.payload_max.1 rq nh hd h
       | vis _ _ => rw [hstep] at h; simp at h
       | div => rw [hstep] at h; simp at h
