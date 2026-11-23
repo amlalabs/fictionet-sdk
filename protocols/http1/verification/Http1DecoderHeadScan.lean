@@ -58,7 +58,7 @@ def scanSpec_tracks {L : Usize} (bd : http1.lines.Bounds) (hB : Shape (lbOf true
     subst hst'
     exact ht
   scan := fun q st rows bytes ht hq hw => by
-    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, -, hat, hmore⟩ :=
+    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, -, hat, hmore, -⟩ :=
       scan_step bd true hB hL q st rows ht bytes hq hw
     have hout : outOf f = (ref (lbOf true bd) (sb bytes)).out := by
       have := congrArg Prod.fst hfound
@@ -102,7 +102,7 @@ theorem run_request_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Choi
     (d0 d : http1.decoder.Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true)
     (hbnd : http1.decoder.bounds d0.config.limits true true = ok d0.head_bounds)
-    (hfits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val)
+    (hfits : Http1BridgeDecoder.Fits d0.config.limits true HEAD.val LINES.val)
     (hHu : HEAD.val < Usize.max)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)

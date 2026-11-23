@@ -37,19 +37,25 @@ response head, a trailer section) has the decoder's shape, with the start-line
 flag `Decoder` creates its scanner with (`Scanner::new(head)`). -/
 theorem bounds_shape (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
     (h : http1.decoder.bounds limits server head = ok bd) : Shape (lbOf head bd) := by
+  obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec limits
   unfold http1.decoder.bounds at h
-  cases head <;> cases server <;> simp at h <;> subst h <;>
+  cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
     simp [Shape, LB.Profile, lbOf]
 
 /-- The row table of a decoder whose sizes `fn fits` accepts holds the field
-lines of every section within its limit. -/
+lines of every section of its side within its limit. -/
 theorem bounds_capacity (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
-    (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits HEAD LINES)
+    (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits server HEAD LINES)
     (h : http1.decoder.bounds limits server head = ok bd) :
     (lbOf head bd).maxSection < 3 * LINES := by
-  obtain ⟨_, _, _, h1, h2, _⟩ := hfits
+  obtain ⟨h0, _, h3, h1, h2, _⟩ := hfits
+  obtain ⟨r, hr, hrv⟩ := Http1BridgeDecoder.max_response_spec limits
+  have hU : 4294967295 ≤ Usize.max := by
+    rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
+  have hrv' := hrv (by unfold Http1BridgeDecoder.respLimit; omega)
   unfold http1.decoder.bounds at h
-  cases head <;> cases server <;> simp at h <;> subst h <;> simp [lbOf] <;> omega
+  cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
+    simp [lbOf, Http1BridgeDecoder.headLimit] at h1 ⊢ <;> omega
 
 /-! ## Octets that grow -/
 
@@ -111,7 +117,8 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
       q.length ≤ st'.at.val ∧ st'.at.val ≤ (sb bytes).length ∧
       (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → st'.at.val = m) ∧
       (f = .More → first (lbOf startLine bd) (sb bytes) = none ∧
-        Tracks (lbOf startLine bd) (sb bytes) st' rows') := by
+        Tracks (lbOf startLine bd) (sb bytes) st' rows') ∧
+      (f ≠ .More → Halt (lbOf startLine bd) (sb bytes) (outOf f, s')) := by
   obtain ⟨s, hrel, hwf, hr⟩ := ht
   have hwf' := wf_extend q (sb bytes) L.val s hwf hq hw
   obtain ⟨f, st', rows', hscan, hout, hrel', hwf''⟩ :=
@@ -122,10 +129,11 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   obtain ⟨o, s'⟩ := r
   simp only at hout hrel' hwf''
   subst hout
-  obtain ⟨k1, k2, k3, k4, k5⟩ := hok
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hok
   have hat : st'.at.val = s'.pos := hrel'.1
   refine ⟨f, st', rows', s', hscan, hrel', k1, by rw [hat]; exact k2, by rw [hat]; exact k3,
-    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_⟩
+    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_,
+    fun hm => k6 (fun h => hm ((outOf_more f).mp h))⟩
   have hm' : outOf f = .more := (outOf_more f).mpr hm
   obtain ⟨j1, j2, _⟩ := k5 hm'
   exact ⟨j1, s', hrel', hwf'' hm', j2⟩
@@ -191,7 +199,7 @@ theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   | cons b bs ih =>
     intro q st rows ht hg hlen
     obtain ⟨hqb, hg'⟩ := hg
-    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore⟩ :=
+    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore, -⟩ :=
       scan_step bd startLine hB hL q st rows ht b hqb (hlen b (by simp))
     have hout : outOf f = (ref (lbOf startLine bd) (sb b)).out := by
       rw [← refRows_out, ← hfound]; rfl
