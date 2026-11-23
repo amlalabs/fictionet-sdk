@@ -218,7 +218,7 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 12069596749212414670)
+  (pin := 2965144058828526233)
 
 /-! ## Send -/
 
@@ -350,7 +350,7 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 11755400686649736231)
+  (pin := 8185153577309651074)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -449,7 +449,7 @@ theorem init_bind53 :
       ok (.Bound ⟨none, 53#u16, none⟩, sock53) := by
     unfold Socket.bind Socket.receive_port
     simp only [sock0, sock53, h53ne0, ↓reduceIte, bind_ok]
-  have hloop1 : Udp.bind_loop0 memOne (some sock0) 53#u16 none 1#usize 0#usize 1#usize =
+  have hloop1 : Udp.bind_loop0 memOne (some sock0) 53#u16 1#usize 0#usize 1#usize =
       ok (some (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize)), some sock53) := by
     rw [Udp.bind_loop0]
     simp only [hnlt11, ↓reduceIte]
@@ -460,7 +460,7 @@ theorem init_bind53 :
       fun (outcome, s1) => ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome (some 0#usize)), some s1)) = _
     rw [hsb]
     simp only [Bind.bind, bind_ok]
-  have hloop0 : Udp.bind_loop0 memOne (some sock0) 53#u16 none 1#usize core.num.Usize.MAX 0#usize =
+  have hloop0 : Udp.bind_loop0 memOne (some sock0) 53#u16 1#usize core.num.Usize.MAX 0#usize =
       ok (some (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize)), some sock53) := by
     rw [Udp.bind_loop0]
     simp only [hlt01, ↓reduceIte]
@@ -593,8 +593,9 @@ theorem ev_side_nonempty {M : Type} (e : Udp.Host.Ev M) :
   cases e with
   | step ev r =>
     cases ev <;> simp [Udp.Host.Ev.below, Udp.Host.Ev.above, Udp.Host.Ev.up, Udp.Host.Ev.down]
-  | take _ _ => simp [Udp.Host.Ev.above]
+  | take _ _ _ => simp [Udp.Host.Ev.above]
   | send _ _ _ _ => simp [Udp.Host.Ev.down]
+  | failSend _ _ _ _ => simp [Udp.Host.Ev.up]
   | takeError _ => simp [Udp.Host.Ev.below]
   | deliverError _ => simp [Udp.Host.Ev.up]
 
@@ -861,7 +862,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
       cases ev1 <;> simp [Udp.Host.Ev.above] at hae1
       cases r1 <;> simp [Udp.Host.Ev.up] at hue1
       subst hue1
-      obtain ⟨-, ⟨-, hq1host⟩, -, -⟩ := hst1
+      obtain ⟨-, -, -, ⟨-, hq1host⟩, -, -⟩ := hst1
       -- Step 2: arrival must deliver to port53, putting an entry in q2.host.held.
       cases e2 with
       | step ev2 r2 =>
@@ -870,7 +871,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
           simp only [Udp.Host.Ev.below, List.cons.injEq, Udp.Host.FromIp.arrival.injEq,
             and_true] at hbe2
           subst hbe2
-          obtain ⟨hset2, hstep2, -, -⟩ := hst2
+          obtain ⟨hset2, -, -, hstep2, -, -⟩ := hst2
           have hset2' : set2 = {} := hset2
           subst hset2'
           cases r2 with
@@ -899,7 +900,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
                 subst hae3
                 cases r3 <;> simp [Udp.Host.Ev.up] at hue3
                 subst hue3
-                obtain ⟨-, ⟨held', ⟨hnone, -⟩, -⟩, -, -⟩ := hst3
+                obtain ⟨-, -, -, ⟨held', ⟨hnone, -⟩, -⟩, -, -⟩ := hst3
                 exact hnone ⟨port53, d, opts, tos⟩ (by
                   rw [hq2host, hq1host]
                   simp [Udp.Host.State.afterArrival]) rfl
@@ -908,6 +909,6 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 15648801426244419650)
+  (pin := 9443636669568566865)
 
 end UdpLayerAcceptance

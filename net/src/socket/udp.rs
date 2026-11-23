@@ -300,6 +300,7 @@ impl<'a> Socket<'a> {
             source_port: self.row.port,
             tos: 0,
             hop_limit: self.hop_limit,
+            dont_fragment: false,
         }
     }
 

@@ -1018,6 +1018,9 @@ impl<M: Memory> Udp<M> {
         &self,
         e: TransportError<&'a [u8], IcmpMessage>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+        if e.protocol != PROTOCOL {
+            return Arrival::Done;
+        }
         let quoted = e.quoted;
         let v4 = matches!(e.control.source, Address::V4(_));
         if v4 & (octet(e.control.bytes, 0) == 4) {
@@ -1175,6 +1178,12 @@ impl<M: Memory> Udp<M> {
     /// `None` when every socket is a receive port.
     fn bind(&mut self, req: &BindRequest) -> Option<ToUserCopied> {
         if req.port == 0 {
+            return Some(FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::PortZero),
+                handle: None,
+            });
+        }
+        if let Some((_, 0)) = req.remote {
             return Some(FromUdp::Bound {
                 outcome: BindOutcome::Refused(BindRefusal::PortZero),
                 handle: None,
