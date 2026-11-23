@@ -436,8 +436,29 @@ inductive Ev where
   -/
   /-- Dropping an unresolved unicast solicited Neighbor Advertisement awaiting
   Neighbor Discovery resolution when another unresolved advertisement remains
-  queued (RFC 4861 sections 7.2.2 and 7.2.4). -/
-  | dropUnresolvedNa (s : Solicited)
+  queued, at `t` (RFC 4861 sections 7.2.2 and 7.2.4). -/
+  | dropUnresolvedNa (t : Nat) (s : Solicited)
+  /-
+  RFC 4861, verbatim:
+
+  7.2.4.  Sending Solicited Neighbor Advertisements
+
+     If the Target Address is an anycast address, the sender SHOULD delay
+     sending a response for a random time between 0 and
+     MAX_ANYCAST_DELAY_TIME seconds.
+
+     Because unicast Neighbor Solicitations are not required to include a
+     Source Link-Layer Address, it is possible that a node sending a
+     solicited Neighbor Advertisement does not have a corresponding link-
+     layer address for its neighbor in its Neighbor Cache.  In such
+     situations, a node will first have to use Neighbor Discovery to
+     determine the link-layer address of its neighbor (i.e., send out a
+     multicast Neighbor Solicitation).
+  -/
+  /-- Dropping an unresolved unicast solicited Neighbor Advertisement for an
+  anycast target whose `MAX_ANYCAST_DELAY_TIME` window expired before address
+  resolution completed, at `t` (RFC 4861 section 7.2.4). -/
+  | expireUnresolvedAnycastNa (t : Nat) (s : Solicited)
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -457,9 +478,9 @@ inductive Ev where
   | resolve (t : Nat) (a : Ip6)
   /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`, at `t`. -/
   | send6 (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
-  /-- Garbage collection of the Neighbor Cache entry of `a` (RFC 4861
+  /-- Garbage collection of the Neighbor Cache entry of `a` at `t` (RFC 4861
   section 5.3). -/
-  | collect (a : Ip6)
+  | collect (t : Nat) (a : Ip6)
   /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
   section 5.3). -/
   | collectDest (d : Ip6)
@@ -528,7 +549,6 @@ def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled). -/
 def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
   n.ipv6Disabled = false ∧ (
-    (∃ a d, n.routers a = some d ∧ d + c.timerSlack < t) ∨
     (∃ a d, n.test a = some d ∧
       ((d.sent < c.transmits ∧
         max (match (n.dadTimes a).getLast? with
@@ -542,10 +562,10 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
         (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a act, (a, act) ∈ n.owedNs ∧
-      (((∃ x, n.assigned x = true) ∧
-        max (max n.lastAnyNs (n.since a) + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
-       ((¬ ∃ x, n.assigned x = true) ∧
-        max (n.since a) n.retransChangedAt + c.timerSlack < t))))
+      max (max n.lastAnyNs (n.since a) + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
+    (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
+      (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
+      s.received + maxAnycastDelayTime < t))
 
 /-- `m` records whether a deadline has been missed by time `t`: either one was
 already missed, or some active Neighbor Discovery timer is overdue at `t`. -/
@@ -619,12 +639,18 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
       hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
-  | .dropUnresolvedNa s, q' =>
-      ∃ pre post, q.nd.owedNa = pre ++ s :: post ∧
+  | .dropUnresolvedNa t s, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
       (∃ s' ∈ pre ++ post, isUnspecified s'.ip.src = false ∧
         (q.nd.cache s'.ip.src).all (·.reach == .incomplete)) ∧
-      q' = { q with nd := { q.nd with owedNa := pre ++ post } }
+      q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
+  | .expireUnresolvedAnycastNa t s, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+      (q.nd.own.any fun o => o.address == s.target && o.anycast) = true ∧
+      s.received + maxAnycastDelayTime < t ∧
+      isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
+      q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
@@ -702,8 +728,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         r.dst = m' ∧
         let s := nudStep (some en) (.send en.isRouter)
         q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
-  | .collect a, q' => ∃ en, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
-      q' = { q with nd := q.nd.setEntry q.arp.clock a none false }
+  | .collect t a, q' => q.arp.clock ≤ t ∧
+      ∃ en m, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
+      missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
   | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
@@ -841,9 +869,10 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | _ => [])
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
-      | .tick t | .nd _ _ t _ _ _ | .na t .. | .ns t .. | .nsUnsendable t .. | .dadNs t ..
+      | .tick t | .nd _ _ t _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
+      | .ns t .. | .nsUnsendable t .. | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
-      | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
+      | .collect t _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
         some t
       | _ => none)
 
@@ -1036,8 +1065,7 @@ def answered : State :=
 theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
     (.na 1 reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
-    rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩⟩
-    · simp [n1, n0, NdState.setEntry, State.initial] at h
+    rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩⟩
     · simp [n1, n0, NdState.setEntry, NdState.test, xOwn] at h
     · simp only [n1, NdState.setEntry] at h
       split at h
@@ -1046,6 +1074,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
         rw [hv] at h; cases h; rcases hor with ⟨hc, -⟩ | ⟨hc | hc, -⟩ <;> cases hc
       · simp [n0, State.initial] at h
     · simp [n1, n0, NdState.setEntry, State.initial] at h
+    · simp [n1, n0, NdState.setEntry, xOwn] at hany
   refine ⟨by decide, rfl, [], ⟨0, nsIp, nsWire, xLl⟩, [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setEntry, State.initial]

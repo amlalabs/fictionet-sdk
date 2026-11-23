@@ -664,11 +664,11 @@ def NdNaRel (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : 
        if _root_.Link.Nd.isMulticast rep.destination then
          macOf out.to = _root_.Link.Nd.multicastMac rep.destination
        else
-         ∃ en, q.nd.cache rep.destination = some en ∧
-           en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)
+         ∀ en, q.nd.cache rep.destination = some en → en.reach ≠ .incomplete →
+           en.linkAddr = some (macOf out.to)
    | .Resolve =>
        _root_.Link.Nd.isMulticast rep.destination = false ∧
-       (q.nd.cache rep.destination).isSome = true) ∧
+       (q.nd.cache rep.destination).all (·.reach == .incomplete) = true) ∧
   (if anyc then ∃ t : U64, out.anycast_at = .At t ∧ t.val = sol.received
    else out.anycast_at = .Never) ∧
   q.nd.assigned sol.target = true ∧
@@ -793,8 +793,11 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
     q.nd.owedNa = dropped ++ live ∧
-    (∀ x ∈ dropped, (q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
-      x.received + 1000 < s.now.val) ∧
+    (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
+      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+        (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
+          (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
+        x.received + 1000 < s.now.val)) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring
@@ -820,7 +823,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   own_dad_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     o.dad.sent.val ≤ 1 ∧
     q.nd.started (ip6Of o.address) ≤ s.now.val ∧
-    (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧ o.deadline.val < U64.max) ∧
+    (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
+      o.deadline.val = activeAt (q.nd.started (ip6Of o.address))) ∧
     (o.dad.sent.val = 1 →
       q.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
       o.last.val ≤ s.now.val ∧
@@ -841,6 +845,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     n.sent.val = q.nd.sent (ip6Of n.address) ∧
     n.sent.val ≤ 3 ∧
     (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
+    (n.want_ns ≠ .Nothing → n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧
     n.deadline.val = cacheDeadline s.nd n ∧
     (∀ t : U64, n.last_ns = .At t → t.val ≤ s.now.val)
   owedNs_perm : q.nd.owedNs.Perm
@@ -1308,7 +1313,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       owed_nd_rel := by
         obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
         refine ⟨dropped, live, heq, fun x hx => ?_, hlive.imp fun {out sol} h => ?_⟩
-        · exact ⟨(hdrop x hx).1, Nat.lt_of_lt_of_le (hdrop x hx).2 hle⟩
+        · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
+          · exact Or.inl hmd
+          · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3 hle⟩
         · refine ⟨Nat.le_trans h.1 ?_, h.2⟩
           change q.arp.clock ≤ now'.val
           rw [inv.clock_eq]; exact hle
@@ -1331,8 +1338,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       cache_nonmcast := inv.cache_nonmcast
       cache_eq := inv.cache_eq
       cache_fields := fun n hn hnz => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := inv.cache_fields n hn hnz
-        exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
+        obtain ⟨h1, h2, h3, h4, h5, h5b, h6, h7⟩ := inv.cache_fields n hn hnz
+        exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5b, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
       owedNs_perm := inv.owedNs_perm
       nsTimes_bound := inv.nsTimes_bound
       ns_unheld_le := fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
@@ -1364,15 +1371,19 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       rs_solicit_at := inv.rs_solicit_at
       due_bound := inv.due_bound }
 
-/-- Updating `q.nd.missedDeadline` preserves `StateInv`. -/
+/-- Updating `q.nd.missedDeadline` monotonically preserves `StateInv`. -/
 theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (m : Bool) :
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (m : Bool)
+    (hmono : q.nd.missedDeadline = true → m = true) :
     StateInv c s { q with nd := { q.nd with missedDeadline := m } } :=
   { inv with
     owed_nd_rel := by
       obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
-      exact ⟨dropped, live, heq, hdrop,
-        hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩ }
+      refine ⟨dropped, live, heq, fun x hx => ?_,
+        hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
+      rcases hdrop x hx with hmd | hrest
+      · exact Or.inl (hmono hmd)
+      · exact Or.inr hrest }
 
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
 theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -1402,7 +1413,7 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
     intro ea hlt
     exact List.mem_erase_of_ne (hne_ea ea hlt)
-  refine (StateInv.with_missedDeadline (q := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }) ?_ m)
+  refine (StateInv.with_missedDeadline (q := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }) ?_ m (fun h => hm.mpr (Or.inl h)))
   exact
     { inv with
       nb_resolved_in_table := fun n hn hr hlt => by
