@@ -706,9 +706,9 @@ private theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Con
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
       now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; rfl
-  obtain ⟨d', hd', -, -⟩ := next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
+  obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
     (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.2.2.1)
-  have htim' : (do let i ← discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := sol3 } };
+  have htim' : (discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := sol3 } } >>= fun i =>
       ok { s2 with nd := { n3 with solicit_at := sol3 }, due := i }) = ok s' := by
     simpa [hs2_repack] using htim
   rw [hd', Std.bind_ok, ok.injEq] at htim'
@@ -802,17 +802,17 @@ private theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Cal
       · push Not at hskip; obtain ⟨h0, h1, hm⟩ := hskip
         have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
           simp [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]
-        unfold discovery.Link.resolve6_now at hrn'; rw [hmcast, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f)] at hrn'
+        unfold discovery.Link.resolve6_now at hrn'; simp only [hmcast, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hrn'
         obtain ⟨pl, hpl, -, -, -, -⟩ := place_spec s.nd addr
         rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok] at hrn'
         have happ_inc : ∀ (s0 : ArrayLink) (q0 : _root_.Link.Calls.State) (inv0 : StateInv c s0 q0) (rtr : nd.IsRouter),
             s0.now = s.now →
-            discovery.Link.apply6 Mem s0 s.now addr (some { reach := .Incomplete, link := ZERO_MAC, router := rtr })
+            discovery.Link.apply6 Mem s0 s.now addr (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
               { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No = ok s_r →
             0 < activeCount s_r.nd.cache.val := by
           intro s0 q0 inv0 rtr hs0_now happ0
           obtain ⟨sa, -, qa, -, happa, _, inva⟩ := LinkLayerNdCore.apply6_spec inv0 addr
-            (some { reach := .Incomplete, link := ZERO_MAC, router := rtr })
+            (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
             { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No
             (fun _ => ⟨h0, hm⟩) (fun _ _ _ => h1) (fun h => by simp [nd.NO_ACTIONS] at h)
             ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
@@ -828,7 +828,7 @@ private theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Cal
           -- Just run `hact_pres` on `apply6_spec`'s `es_a`! Every event in `apply6_spec` is `.collect` or `.nsUnsendable`!
           -- Let's re-obtain `es_a` from `apply6_spec`!
           obtain ⟨sa', es_a, qa', _, happa', _, hruns_a, hkind_a, inva'⟩ := LinkLayerNdCore.apply6_spec inv0 addr
-            (some { reach := .Incomplete, link := ZERO_MAC, router := rtr })
+            (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
             { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No
             (fun _ => ⟨h0, hm⟩) (fun _ _ _ => h1) (fun h => by simp [nd.NO_ACTIONS] at h)
             ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
@@ -837,10 +837,10 @@ private theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Cal
           have hq_inc : ∃ en0, (qa'.nd.cache (ip6Of addr)) = some en0 ∧
               (en0.reach = .incomplete ∨ en0.reach = .delay ∨ en0.reach = .probe) := by
             have hstart : ∃ en0, (((q0.nd.setEntry s0.now.val (ip6Of addr)
-                (some (readEntry { reach := .Incomplete, link := ZERO_MAC, router := rtr })) false).act
+                (some (readEntry { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })) false).act
                 (ip6Of addr) (readActions { nd.NO_ACTIONS with solicit := .Multicast })).cache (ip6Of addr)) = some en0 ∧
                 (en0.reach = .incomplete ∨ en0.reach = .delay ∨ en0.reach = .probe) :=
-              ⟨readEntry { reach := .Incomplete, link := ZERO_MAC, router := rtr },
+              ⟨readEntry { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr },
                by simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry],
                Or.inl rfl⟩
             have hpres : ∀ (qx qy : _root_.Link.Calls.State) (xs : List _root_.Link.Calls.Ev),
@@ -937,7 +937,7 @@ private theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Cal
                 have hrtr_eq : (if b1 then ok nd.IsRouter.Yes else ok nd.IsRouter.No) = ok rtr := by cases b1 <;> rfl
                 rw [hrtr_eq, Std.bind_ok] at hrn'
                 have hnud : nd.nud_step none (nd.Event.Send rtr) =
-                    ok (some { reach := .Incomplete, link := ZERO_MAC, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
+                    ok (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                   unfold nd.nud_step; simp [nd.NO_ACTIONS, ZERO_MAC]
                 rw [hnud, Std.bind_ok] at hrn'
                 exact happ_inc s q inv rtr rfl hrn'
@@ -1079,7 +1079,7 @@ private theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Lin
     · exact ⟨s2, q2, by rw [ite_eq_right hpos], hs2_now, inv2, hhat2⟩
   obtain ⟨s3, q3, hs3_exec, hs3_now, inv3, hhat3⟩ := hphase2
   rw [hs3_exec, Std.bind_ok] at hprep
-  obtain ⟨ready, hready, -⟩ := ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  obtain ⟨ready, hready, -⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
   rw [hready, Std.bind_ok] at hprep
   by_cases hreq_eq : ready = s3.owed_len
   · rw [ite_eq_left hreq_eq] at hprep
@@ -1150,7 +1150,7 @@ private theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Lin
       by_cases hpos : len > 0#usize
       · rw [ite_eq_left hpos, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
       · rw [ite_eq_right hpos] at hprep
-        obtain ⟨d4, hd4, hd4_bound, -⟩ := next_due_spec s3 inv3.own_len_le
+        obtain ⟨d4, hd4, hd4_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         rw [hd4, Std.bind_ok] at hprep
         let s4 : ArrayLink := { s3 with due := d4 }
         have inv4 : StateInv c s4 q3 :=
@@ -1261,7 +1261,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
             simp [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]
           unfold discovery.Link.resolve6 at hres
-          rw [hmcast, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f)] at hres
+          simp only [hmcast, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
           by_cases hdue : s.due ≤ s.now
           · obtain ⟨s1, -, q1, htim, -, -, hs1_now, _, _, inv1⟩ := LinkLayerNdCore.timers_spec inv hdue
             rw [ite_eq_left hdue, htim, Std.bind_ok] at hres
@@ -1280,7 +1280,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               simp [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]
             have hres_u := hres
             unfold discovery.Link.resolve6 at hres_u
-            rw [(is_multicast_spec addr).1, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f)] at hres_u
+            simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             -- Obtain `s1` after `if s.now ≥ s.due then timers else ok s`
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
@@ -1606,9 +1606,9 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
                     now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
                     { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; rfl
-                obtain ⟨d', hd', -, -⟩ := next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
+                obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
                   (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl]; exact inv.own_len_le)
-                have htim_u' : (do let i ← discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := sol3 } };
+                have htim_u' : (discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := sol3 } } >>= fun i =>
                     ok { s2 with nd := { n3 with solicit_at := sol3 }, due := i }) = ok s1 := by
                   simpa [hs2_repack] using htim_u
                 rw [hd', Std.bind_ok, ok.injEq] at htim_u'; subst htim_u'
@@ -1625,7 +1625,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               right; left
               have hres_u' : discovery.Link.resolve6_now Mem s1 s1.now addr = ok s' := hs1_now ▸ hres_u
               unfold discovery.Link.resolve6_now at hres_u'
-              rw [(is_multicast_spec addr).1, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f)] at hres_u'
+              simp only [(is_multicast_spec addr).1, Std.bind_ok, bind_tc_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u'
               obtain ⟨pl, hpl, hpl_le, _, hpl_lt, _⟩ := place_spec s1.nd addr
               have hpl8 : ¬ (pl < 8#usize) := by
                 intro hlt
@@ -1662,11 +1662,11 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               have hrtr_eq : (if b1 then ok nd.IsRouter.Yes else ok nd.IsRouter.No) = ok rtr := by cases b1 <;> rfl
               rw [hrtr_eq, Std.bind_ok] at hres_u'
               have hnud : nd.nud_step none (nd.Event.Send rtr) =
-                  ok (some { reach := .Incomplete, link := ZERO_MAC, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
+                  ok (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                 unfold nd.nud_step; simp [nd.NO_ACTIONS, ZERO_MAC]
               rw [hnud, Std.bind_ok] at hres_u'
               obtain ⟨sa, es_a, qa, _, happa, _, hruns_a, hkind_a, inva⟩ := LinkLayerNdCore.apply6_spec inv1 addr
-                (some { reach := .Incomplete, link := ZERO_MAC, router := rtr })
+                (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                 { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No
                 (fun _ => ⟨h0, hm⟩) (fun _ _ _ => h1) (fun h => by simp [nd.NO_ACTIONS] at h)
                 ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
@@ -1676,10 +1676,10 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               have hq_inc : ∃ en1, qa.nd.cache (ip6Of addr) = some en1 ∧
                   (en1.reach = .incomplete ∨ en1.reach = .delay ∨ en1.reach = .probe) := by
                 have hstart : ∃ en0, (((q1.nd.setEntry s1.now.val (ip6Of addr)
-                    (some (readEntry { reach := .Incomplete, link := ZERO_MAC, router := rtr })) false).act
+                    (some (readEntry { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })) false).act
                     (ip6Of addr) (readActions { nd.NO_ACTIONS with solicit := .Multicast })).cache (ip6Of addr)) = some en0 ∧
                     (en0.reach = .incomplete ∨ en0.reach = .delay ∨ en0.reach = .probe) :=
-                  ⟨readEntry { reach := .Incomplete, link := ZERO_MAC, router := rtr },
+                  ⟨readEntry { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr },
                    by simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry], Or.inl rfl⟩
                 have hpres : ∀ (qx qy : _root_.Link.Calls.State) (xs : List _root_.Link.Calls.Ev),
                     Machines.Rfc.Runs (fun x => x = qx) (_root_.Link.Calls.Step c) xs qy →
