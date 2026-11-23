@@ -1810,8 +1810,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
         have hroom_v : val.val.length + 35 ≤ Usize.max := by
           have := usize_max_ge_2_32; omega
         rw [option_valid_spec e.code val hroom_v, hval_wire, Result.ok.injEq] at hov
-        refine ⟨by omega, by omega, fun kd hkd => ?_⟩
-        rw [hkd] at hov; exact hov.symm
+        refine ⟨by omega, by have := hinv.cost_le; omega, fun kd hkd => ?_⟩
+        simpa [hkd] using hov.symm
       obtain ⟨remc, hremc, hremcv⟩ := Library.ok_of_spec
         (Usize.sub_spec (x := dhcp.MAX_MESSAGE) (y := acc.total_cost) (by rw [hmax65]; exact hinv.cost_le))
       have hremcv' : remc.val = 65507 - acc.total_cost.val := by
@@ -1821,17 +1821,16 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
         obtain ⟨b0, hv0, hok⟩ := bind_eq_ok hok
         rw [overload_octet_spec, bind_ok] at hok
         set ovb : U8 := match fixed.overload with | .None => 0#u8 | .File => 1#u8 | .Sname => 2#u8 | .Both => 3#u8
-        by_cases hne : b0 != ovb
+        by_cases hne : b0.val = ovb.val
+        swap
         · simp only [hne, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
-        have hbeq : b0 = ovb := by
-          by_contra h; exact hne (bne_iff_ne.mpr h)
-        simp only [hne, Bool.false_eq_true, ↓reduceIte] at hok
+        have hbeq : b0 = ovb := UScalar.eq_of_val_eq hne
+        simp only [hne, ↓reduceIte] at hok
         obtain ⟨cost, hmc, hok⟩ := bind_eq_ok hok
         rw [hremc, bind_ok] at hok
-        by_cases hgt : cost > remc
+        by_cases hgt : remc.val < cost.val
         · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
-        have hle : cost.val ≤ 65507 - acc.total_cost.val := by
-          have : ¬ remc.val < cost.val := hgt; omega
+        have hle : cost.val ≤ 65507 - acc.total_cost.val := by omega
         simp only [hgt, ↓reduceIte] at hok
         obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
           (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
@@ -1911,10 +1910,9 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             simp only [hdir, Bool.false_eq_true, ↓reduceIte] at hok
             obtain ⟨cost, hmc, hok⟩ := bind_eq_ok hok
             rw [hremc, bind_ok] at hok
-            by_cases hgt : cost > remc
+            by_cases hgt : remc.val < cost.val
             · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
-            have hle : cost.val ≤ 65507 - acc.total_cost.val := by
-              have : ¬ remc.val < cost.val := hgt; omega
+            have hle : cost.val ≤ 65507 - acc.total_cost.val := by omega
             simp only [hgt, ↓reduceIte] at hok
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
@@ -2006,10 +2004,9 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             rw [htceq] at hrest
             obtain ⟨cost, hmc, hrest⟩ := bind_eq_ok hrest
             rw [hremc, bind_ok] at hrest
-            by_cases hgt : cost > remc
+            by_cases hgt : remc.val < cost.val
             · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hrest
-            have hle : cost.val ≤ 65507 - acc.total_cost.val := by
-              have : ¬ remc.val < cost.val := hgt; omega
+            have hle : cost.val ≤ 65507 - acc.total_cost.val := by omega
             simp only [hgt, ↓reduceIte] at hrest
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
@@ -2279,14 +2276,15 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
   have hremv' : rem.val = values.val.length - e.start.val := by
     have h1 := hremv.1; change rem.val = values.val.length - e.start.val at h1; exact h1
   rw [hrem, bind_ok]
-  have hln : ¬ (e.len > rem) := by change ¬ (rem.val < e.len.val); omega
-  trace_state
+  have hln : ¬ (rem.val < e.len.val) := by omega
   simp only [hln, ↓reduceIte]
   obtain ⟨endp, hendp, hendpv⟩ := Library.ok_of_spec (Usize.add_spec (x := e.start) (y := e.len) (by scalar_tac))
   have hendpv' : endp.val = e.start.val + e.len.val := by simpa using hendpv
   rw [hendp, bind_ok]
   obtain ⟨val, hval, hvalv⟩ := DhcpValues.range_index values e.start endp (by omega) (by omega)
-  rw [hval, bind_ok]
+  have hval' : core.slice.index.SliceIndexRangeUsizeSlice.index
+      { start := e.start, «end» := endp } values = ok val := hval
+  rw [hval', bind_ok]
   have hval_len : val.val.length = e.len.val := by
     rw [hvalv, DhcpValues.slice_length _ _ _ (by omega)]; omega
   have hval_wire : wire val = entryBytes e values := by simp [wire, entryBytes, hvalv, hendpv']
@@ -2993,7 +2991,6 @@ private theorem emit_direct_loop_spec (options : Slice dhcp.OptionEntry) (values
           rw [← getElem!_pos out2.val j (by omega), ← getElem!_pos out1.val j (by omega)]
           exact hrec_pres j (by omega) (Or.inl hj2)
         rw [hsame, hwc_bytes, hval_wire]; rfl
-      · simpa using hrec_bytes
     · intro j hj hout
       rw [hrec_pres j (by omega) (by omega), hwc_pres j hj (by omega)]
 
