@@ -21,8 +21,8 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Arenas]
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
-structure memory.Arenas (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows :
-  Type _) (Clause0_Owed : Type _) where
+structure memory.Arenas (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs :
+  Type _) (Clause0_Rows : Type _) (Clause0_Owed : Type _) where
   rows : Clause0_Rows
   owed : Clause0_Owed
 

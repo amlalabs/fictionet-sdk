@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -28,26 +29,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_syn]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_syn]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.plan_syn
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) :
   Result (Option output.Plan)
   := do
   if self.send.next = self.send.iss
   then ok (some { seq := self.send.iss, text := 0#u64, flags })
   else
     output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_open]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_open]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.plan_open
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
   Result output.Planned
   := do
   if self.send.next = self.send.iss
@@ -55,7 +61,8 @@ def output.Conn.plan_open
     let i ← lift (arrive.SYN ||| arrive.ACK)
     let o ←
       output.Conn.plan_syn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self i
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self i
     output.segment_or_nothing o
   else
     let (r, b) ←
@@ -66,64 +73,79 @@ def output.Conn.plan_open
     if b
     then
       output.Conn.plan_new coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with resend := r }
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst { self with resend := r }
     else
       output.Conn.plan_owed coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with resend := r }
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst { self with resend := r }
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Conn.plan
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
   Result output.Planned
   := do
   match self.state with
   | conn.State.Closed =>
     let o ←
       output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     output.segment_or_nothing o
   | conn.State.Listen =>
     let o ←
       output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     output.segment_or_nothing o
   | conn.State.SynSent =>
     let o ←
       output.Conn.plan_syn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self arrive.SYN
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self arrive.SYN
     output.segment_or_nothing o
   | conn.State.SynReceived =>
     let i ← lift (arrive.SYN ||| arrive.ACK)
     let o ←
       output.Conn.plan_syn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self i
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self i
     output.segment_or_nothing o
   | conn.State.Established =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.FinWait1 =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.FinWait2 =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.CloseWait =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.Closing =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.LastAck =>
     output.Conn.plan_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   | conn.State.TimeWait =>
     let o ←
       output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     output.segment_or_nothing o
 
 end fictionet_layer_tcp

@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -69,17 +70,19 @@ def congestion.Congestion.opened
   let out ← congestion.Congestion.new mss
   ok { out with recover := iss, repair }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::agree]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::agree]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.agree
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
-  (stamps : Option (Std.U32 × Std.U32))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
+  (window_scale : Option Std.U8) (stamps : Option (Std.U32 × Std.U32))
   (sack_permitted : fictionet_proto_tcp.segment.Permitted)
   (offered_shift : Std.U8) :
-  Result (conn.Conn B)
+  Result (conn.Conn B E)
   := do
   let (n, v6) ←
     match self.ends.network with
@@ -133,7 +136,8 @@ def arrive.Conn.agree
     else ok congestion.Repair.Partial
   let c ← congestion.Congestion.opened i4 self.send.iss repair
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
     {
       self
         with

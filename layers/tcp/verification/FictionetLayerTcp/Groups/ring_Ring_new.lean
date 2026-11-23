@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.assemble_Early
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
@@ -21,6 +21,7 @@ public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_CYCLE
@@ -29,7 +30,8 @@ public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
-public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
+public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
+public import FictionetLayerTcp.Groups.assemble_Runs_new
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
@@ -89,16 +91,21 @@ def conn.Sending.empty
       fin := conn.Fin.None
     }
 
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Receiving<B>}::empty]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Receiving<B, E>}::empty]:
     Source: 'layers/tcp/src/conn.rs' -/
 def conn.Receiving.empty
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (rx : B) :
-  Result (conn.Receiving B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (rx : B) (early : E) :
+  Result (conn.Receiving B E)
   := do
   let r ←
     ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst rx
+  let r1 ←
+    assemble.Runs.new coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst early
   ok
     {
       next := seq.CYCLE,
@@ -108,17 +115,19 @@ def conn.Receiving.empty
       urgent := seq.CYCLE,
       unacknowledged := 0#u8,
       fin := false,
-      early := assemble.Early.EMPTY
+      early := r1
     }
 
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::closed]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::closed]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.closed
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (rx : B) (tx : B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E) :
+  Result (conn.Conn B E)
   := do
   let rtt_config ←
     fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
@@ -127,9 +136,13 @@ def conn.Conn.closed
       coreconvertAsMutBSliceU8Inst tx
   let r ←
     conn.Receiving.empty coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst rx
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst rx early
   let t ← fictionet_core.rtt.Tcp.new rtt_config
   let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4
+  let r1 ←
+    assemble.Runs.new coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst sacked
   ok
     {
       state := conn.State.Closed,
@@ -190,6 +203,7 @@ def conn.Conn.closed
       reopen := conn.ReopenState.NONE,
       ecn := conn.EcnState.OFF,
       send_cold := conn.SendCold.EMPTY,
+      sacked := r1,
       recv_cold := conn.RecvCold.EMPTY,
       cc := conn.Cc.DEFAULT,
       offer_timestamps := false

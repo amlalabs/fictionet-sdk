@@ -22,11 +22,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::send_refusal]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::send_refusal]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.send_refusal
-  {B : Type _} (self : conn.Conn B) : Result (Option user.CallError) := do
+  {B : Type _} {E : Type _} (self : conn.Conn B E) :
+  Result (Option user.CallError)
+  := do
   let b ←
     match self.send.fin with
     | conn.Fin.None => ok true

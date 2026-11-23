@@ -12,6 +12,7 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
 use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
+use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
@@ -93,7 +94,7 @@ pub struct Plan {
     pub flags: u8,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The text a segment may carry now from SND.NXT, by the sender's SWS
     /// avoidance (RFC 9293 section 3.8.6.2.1) with Nagle's bracket
     /// (section 3.7.4): with U the usable window SND.UNA + SND.WND -
@@ -154,7 +155,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub const fn plan(&self) -> Planned {
+    pub fn plan(&self) -> Planned {
         match self.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
             State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
@@ -195,7 +196,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
     /// timeout).
     #[inline]
-    const fn plan_open(&self) -> Planned {
+    fn plan_open(&self) -> Planned {
         if self.send.next == self.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
@@ -209,7 +210,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// none to give now, what a pull sends otherwise.
     #[cold]
     #[inline(never)]
-    const fn plan_owed(&self) -> Planned {
+    fn plan_owed(&self) -> Planned {
         match self.plan_resend() {
             Some(p) => Planned::Segment(p),
             None => self.plan_new(),
@@ -330,7 +331,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The segment owed again, if the scoreboard has one to give now.
     #[cold]
     #[inline(never)]
-    const fn plan_resend(&self) -> Option<Plan> {
+    fn plan_resend(&self) -> Option<Plan> {
         if matches!(self.resend, Resend::Lost) {
             self.plan_lost()
         } else {
@@ -342,11 +343,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// 3.2, step 3; RFC 6582 section 3.2, step 3): the first unacknowledged
     /// segment, at most one SMSS; with a scoreboard, from the first
     /// position past `HighRxt` that is not `SACKed`.
-    const fn plan_first(&self) -> Plan {
+    fn plan_first(&self) -> Plan {
         let s = &self.send;
         let from = max64(s.una, min64(self.send_cold.rxt, s.max));
-        let (h_start, h_end) = self.send_cold.sacked.first_hole(from, s.max);
-        let (start, avail) = if (self.send_cold.sacked.len > 0) & (h_start < h_end) {
+        let (h_start, h_end) = self.sacked.first_hole(from, s.max);
+        let (start, avail) = if (self.sacked.len > 0) & (h_start < h_end) {
             let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
             (h_start, min64(h_end - h_start, held))
         } else {
@@ -360,11 +361,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// most one SMSS, when it lies in cwnd (RFC 5681 section 2: no data
     /// "with a sequence number higher than the sum of the highest
     /// acknowledged sequence number and the minimum of cwnd and rwnd").
-    const fn plan_lost(&self) -> Option<Plan> {
+    fn plan_lost(&self) -> Option<Plan> {
         let s = &self.send;
         let from = max64(s.una, self.send_cold.rxt);
-        let edge = self.send_cold.sacked.lost_edge(self.congestion.mss);
-        let (h_start, h_end) = self.send_cold.sacked.first_hole(from, edge);
+        let edge = self.sacked.lost_edge(self.congestion.mss);
+        let (h_start, h_end) = self.sacked.first_hole(from, edge);
         if h_start >= h_end {
             return None;
         }
@@ -430,8 +431,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Populates up to 3 (with Timestamps) or 4 (without Timestamps) SACK
     /// blocks from `recv.early`, placing the block containing the triggering
     /// segment (`early_last`) first (RFC 2018 section 4).
-    const fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
+    fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
         let max_blocks = if stamps_on { 3usize } else { 4usize };
+        let rows = self.recv.early.rows.as_ref();
         let len = self.recv.early.len;
         let first = if self.recv_cold.early_last < len {
             self.recv_cold.early_last
@@ -440,8 +442,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         };
         let mut out = if first < len {
             options.sack[0] = SackBlock {
-                left: wire(self.recv.early.starts[first]),
-                right: wire(self.recv.early.ends[first]),
+                left: wire(rows[first].start),
+                right: wire(rows[first].end),
             };
             1usize
         } else {
@@ -451,8 +453,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         while (i < len) & (out < max_blocks) {
             if i != first {
                 options.sack[out] = SackBlock {
-                    left: wire(self.recv.early.starts[i]),
-                    right: wire(self.recv.early.ends[i]),
+                    left: wire(rows[i].start),
+                    right: wire(rows[i].end),
                 };
                 out += 1;
             }
@@ -466,7 +468,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// (on a SYN,ACK only those the peer's SYN offered); else timestamps
     /// when agreed and SACK blocks when agreed and early runs are held.
     #[inline]
-    const fn options(&self, flags: u8) -> Summary {
+    fn options(&self, flags: u8) -> Summary {
         let mut options = Summary::absent();
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
         let syn = flags & SYN != 0;
@@ -523,7 +525,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// including ECN flags (RFC 3168) and the URG pointer (RFC 9293
     /// sections 3.8.5 and 3.10.2).
     #[inline]
-    const fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
+    fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
         let ack = if plan.flags & ACK != 0 {
             wire(self.recv.next)
         } else {
@@ -607,7 +609,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Sizes a full-option header (SYN, SACK, ECN, or URG), out of line.
     #[cold]
     #[inline(never)]
-    const fn full_header_len(&self, plan: &Plan, window: u16, text: usize) -> Option<usize> {
+    fn full_header_len(&self, plan: &Plan, window: u16, text: usize) -> Option<usize> {
         let outgoing = self.outgoing(plan, window);
         segment::header_len(&self.ends.network, &outgoing, 0, text)
     }
@@ -938,7 +940,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.buffer.clear();
             self.recv.buffer.clear();
             self.recv.early.clear();
-            self.send_cold.sacked.clear();
+            self.sacked.clear();
             self.close_row();
             return;
         }
@@ -951,7 +953,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 self.reports.pending = true;
             }
         }
-        self.send_cold.sacked.clear();
+        self.sacked.clear();
         self.karn.active = false;
         self.ecn.timer_hold = false;
         if matches!(self.agreed.ecn, Ecn::On) {

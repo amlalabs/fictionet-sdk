@@ -5,6 +5,7 @@
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use fictionet_proto_tcp::segment::{Decoded, Permitted};
 
+use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
@@ -139,7 +140,7 @@ pub const fn reset_for(seg: Seg) -> Reply {
     Reply::ResetAck(wire(seg.seq as u64 + segment_length(&seg)))
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293
     /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
     /// peer's MSS option or the default, window scaling when both sides
@@ -383,7 +384,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.buffer.clear();
             self.recv.buffer.clear();
             self.recv.early.clear();
-            self.send_cold.sacked.clear();
+            self.sacked.clear();
         }
         self.refresh_cold_mask();
         self.changed = true;
@@ -507,10 +508,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         reply
     }
 
-    /// Records incoming SACK blocks in `send_cold.sacked` (RFC 2018 / RFC 6675).
+    /// Records incoming SACK blocks in `sacked` (RFC 2018 / RFC 6675).
     #[cold]
     #[inline(never)]
-    const fn ingest_sack(&mut self, decoded: &Decoded) {
+    fn ingest_sack(&mut self, decoded: &Decoded) {
         let count = decoded.options.sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
         let mut i = 0;
@@ -519,7 +520,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             let left = lift_seq(self.send.una, block.left);
             let right = lift_seq(self.send.una, block.right);
             if (left > self.send.una) & (left < right) & (right <= self.send.max) {
-                let _ = self.send_cold.sacked.add(left, right);
+                let _ = self.sacked.add(left, right);
             }
             i += 1;
         }
@@ -536,14 +537,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// still owed stays owed.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn sack_recovery(&mut self) {
+    pub(crate) fn sack_recovery(&mut self) {
         let una = self.send.una;
         let max = self.send.max;
         let rxt = self.send_cold.rxt;
         let mss = self.congestion.mss;
         let ssthresh = self.congestion.ssthresh;
-        let edge = self.send_cold.sacked.lost_edge(mss);
-        let pipe = self.send_cold.sacked.pipe(una, max, edge, rxt);
+        let edge = self.sacked.lost_edge(mss);
+        let pipe = self.sacked.pipe(una, max, edge, rxt);
         let flight = congestion::flight(una, max);
         self.congestion = congestion::sack_window(self.congestion, flight, pipe);
         if matches!(self.resend, Resend::First) {
@@ -553,7 +554,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if ssthresh < pipe + mss {
             return;
         }
-        let hole = self.send_cold.sacked.first_hole(max64(una, rxt), edge);
+        let hole = self.sacked.first_hole(max64(una, rxt), edge);
         if hole.0 >= hole.1 {
             return;
         }
@@ -840,7 +841,7 @@ pub enum Step {
     Reset(Reply),
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The fifth check, the ACK field (section 3.10.7.4, RFC 5961 section
     /// 5.2), by state.
     #[allow(
@@ -993,8 +994,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send_cold.urgent_active & (ack >= self.send_cold.urgent) {
             self.send_cold.urgent_active = false;
         }
-        if self.send_cold.sacked.len > 0 {
-            self.send_cold.sacked.prune_below(ack);
+        if self.sacked.len > 0 {
+            self.sacked.prune_below(ack);
         }
         if self.reopen.from_tw {
             self.reopen.from_tw = false;
@@ -1108,7 +1109,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// default Reno fast path.
     #[cold]
     #[inline(never)]
-    const fn recovery_ack(&mut self, acked: u64, ack: u64) {
+    fn recovery_ack(&mut self, acked: u64, ack: u64) {
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
     }
@@ -1120,7 +1121,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// ([`sack_recovery`](Self::sack_recovery)).
     #[cold]
     #[inline(never)]
-    const fn recovery_acked(&mut self) {
+    fn recovery_acked(&mut self) {
         if !matches!(self.congestion.recovery, Recovery::Fast) {
             self.resend = Resend::No;
             return;
@@ -1137,8 +1138,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// third triggers fast retransmit and fast recovery.
     #[cold]
     #[inline(never)]
-    const fn duplicate(&mut self, window: u16) {
-        let advertised = (window as u64) << self.agreed.send_shift;
+    fn duplicate(&mut self, window: u16) {
+        let advertised = u64::from(window) << self.agreed.send_shift;
         if advertised != self.send.window {
             return;
         }

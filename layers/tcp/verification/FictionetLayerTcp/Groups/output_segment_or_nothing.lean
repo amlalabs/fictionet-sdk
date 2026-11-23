@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
@@ -41,17 +42,19 @@ def output.segment_or_nothing
   | none => ok output.Planned.Nothing
   | some p => ok (output.Planned.Segment p)
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_new]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.plan_new
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
   Result output.Planned
   := do
   let unsent ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
   if unsent = 0#u64
   then
     let (f, b) ←
@@ -67,7 +70,8 @@ def output.Conn.plan_new
     then
       let o ←
         output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -81,7 +85,8 @@ def output.Conn.plan_new
         if self.ecn.timer_hold
         then
           output.Conn.plan_ecn_hold coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -92,7 +97,8 @@ def output.Conn.plan_new
             if unsent > 0#u64
             then
               output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 {
                   self
                     with
@@ -102,7 +108,8 @@ def output.Conn.plan_new
             else ok 0#u64
           let fin ←
             output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -128,7 +135,8 @@ def output.Conn.plan_new
             then
               let fits ←
                 output.Conn.fits coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
                   {
                     self
                       with
@@ -156,7 +164,8 @@ def output.Conn.plan_new
               else
                 let o ←
                   output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
                     {
                       self
                         with
@@ -174,7 +183,8 @@ def output.Conn.plan_new
           if unsent > 0#u64
           then
             output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -183,7 +193,8 @@ def output.Conn.plan_new
           else ok 0#u64
         let fin ←
           output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -208,7 +219,8 @@ def output.Conn.plan_new
           then
             let fits ←
               output.Conn.fits coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 {
                   self
                     with
@@ -236,7 +248,8 @@ def output.Conn.plan_new
             else
               let o ←
                 output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
                   {
                     self
                       with
@@ -256,17 +269,20 @@ def output.Conn.plan_new
       if self.ecn.timer_hold
       then
         output.Conn.plan_ecn_hold coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self unsent
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent
       else
         let text ←
           if unsent > 0#u64
           then
             output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self unsent
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self unsent
           else ok 0#u64
         let fin ←
           output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self text unsent
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self text unsent
         if (text > 0#u64) || fin
         then
           let flags ←
@@ -286,7 +302,8 @@ def output.Conn.plan_new
           then
             let fits ←
               output.Conn.fits coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self unsent
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self unsent
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64
             then
@@ -308,7 +325,8 @@ def output.Conn.plan_new
             else
               let o ←
                 output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst self
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self
               match o with
               | none =>
                 if unsent > 0#u64
@@ -320,11 +338,13 @@ def output.Conn.plan_new
         if unsent > 0#u64
         then
           output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self unsent
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self unsent
         else ok 0#u64
       let fin ←
         output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self text unsent
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self text unsent
       if (text > 0#u64) || fin
       then
         let flags ←
@@ -343,7 +363,8 @@ def output.Conn.plan_new
         then
           let fits ←
             output.Conn.fits coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self unsent
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self unsent
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
           if fits > 0#u64
           then
@@ -365,7 +386,8 @@ def output.Conn.plan_new
           else
             let o ←
               output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
             match o with
             | none =>
               if unsent > 0#u64
