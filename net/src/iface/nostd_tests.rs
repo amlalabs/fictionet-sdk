@@ -7,11 +7,11 @@ use crate::iface::{
     Config, Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
 };
 use crate::phy::{FixedLoopback, Medium};
-use crate::socket::{tcp, udp};
+use crate::socket::{Socket, dhcpv4, dns, tcp, udp};
 use crate::time::{Duration, Instant};
 use crate::wire::{
-    EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr, IpProtocol, IpVersion,
-    Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
+    DnsQueryType, EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr,
+    IpProtocol, IpVersion, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
 };
 
 #[test]
@@ -271,6 +271,157 @@ fn facade_helpers_and_wire_exports() {
     assert_eq!(iface.routes().get_default_ipv6_route(), Some(gw6));
     assert_eq!(iface.routes_mut().remove_default_ipv6_route(), Some(gw6));
     assert_eq!(iface.routes().get_default_ipv6_route(), None);
+}
+
+#[test]
+fn socket_enum_size_stays_bounded_by_tcp() {
+    let tcp_sz = size_of::<tcp::Socket<'_>>();
+    let udp_sz = size_of::<udp::Socket<'_>>();
+    let dhcp_sz = size_of::<dhcpv4::Socket<'_>>();
+    let dns_sz = size_of::<dns::Socket<'_>>();
+    let enum_sz = size_of::<Socket<'_>>();
+    let storage_sz = size_of::<SocketStorage<'_>>();
+    assert!(
+        dhcp_sz <= tcp_sz,
+        "dhcpv4::Socket ({dhcp_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
+    );
+    assert!(
+        dns_sz <= tcp_sz,
+        "dns::Socket ({dns_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
+    );
+    assert!(udp_sz <= tcp_sz);
+    assert!(enum_sz <= tcp_sz + 16);
+    assert!(storage_sz <= tcp_sz + 16);
+}
+
+#[test]
+fn nostd_dns_fixed_slice_query_and_reply() {
+    let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
+    let mut cfg = Config::new(HardwareAddress::Ip);
+    cfg.random_seed = 0x1234_5678;
+    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
+    let client_ip = Ipv4Address::new(10, 0, 0, 1);
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::Ipv4(client_ip), 24))
+            .unwrap();
+    });
+
+    // Put a UDP responder on port 53 and a DNS client socket in the SAME
+    // fixed-slice SocketSet (zero heap allocation, pure `#![no_std]`)!
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+
+    let mut srv_rm = [udp::PacketMetadata::EMPTY; 2];
+    let mut srv_rp = [0u8; 512];
+    let mut srv_tm = [udp::PacketMetadata::EMPTY; 2];
+    let mut srv_tp = [0u8; 512];
+    let mut udp_srv = udp::Socket::new(
+        udp::PacketBuffer::new(&mut srv_rm[..], &mut srv_rp[..]),
+        udp::PacketBuffer::new(&mut srv_tm[..], &mut srv_tp[..]),
+    );
+    udp_srv.bind(53).unwrap();
+    let srv_h = sockets.add(udp_srv);
+
+    let mut query_slots: [Option<dns::DnsQuery>; 2] = [const { None }; 2];
+    let dns_h = sockets.add(dns::Socket::new(
+        &[IpAddress::Ipv4(client_ip)],
+        &mut query_slots[..],
+    ));
+
+    let qh = sockets
+        .get_mut::<dns::Socket<'_>>(dns_h)
+        .start_query(iface.context(), "nostd.example", DnsQueryType::A)
+        .unwrap();
+    #[cfg(feature = "async")]
+    sockets
+        .get_mut::<dns::Socket<'_>>(dns_h)
+        .register_query_waker(qh, core::task::Waker::noop());
+
+    // Poll transmits DNS query on loopback -> delivered to UDP server on port 53.
+    let _ = iface.poll(Instant::from_millis(10), &mut device, &mut sockets);
+    let _ = iface.poll(Instant::from_millis(11), &mut device, &mut sockets);
+    let mut qbuf = [0u8; 512];
+    let (qlen, qmeta) = sockets
+        .get_mut::<udp::Socket<'_>>(srv_h)
+        .recv_slice(&mut qbuf)
+        .unwrap();
+    assert!(qlen >= 12);
+    assert!(qmeta.endpoint.port >= 1024);
+
+    // Build a valid A reply on the stack (zero heap!) and send it back.
+    let qname = b"\x05nostd\x07example\x00";
+    let mut reply = [0u8; 128];
+    let mut pos = 0usize;
+    reply[pos..pos + 2].copy_from_slice(&qbuf[0..2]); // TXID
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&0x8180u16.to_be_bytes()); // QR=1, RD=1, RA=1
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // ANCOUNT=1
+    pos += 6; // NSCOUNT=0, ARCOUNT=0
+    reply[pos..pos + qname.len()].copy_from_slice(qname);
+    pos += qname.len();
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QTYPE=A
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QCLASS=IN
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&[0xc0, 0x0c]); // pointer to qname
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // TYPE=A
+    pos += 2;
+    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // CLASS=IN
+    pos += 2;
+    reply[pos..pos + 4].copy_from_slice(&60u32.to_be_bytes()); // TTL=60
+    pos += 4;
+    reply[pos..pos + 2].copy_from_slice(&4u16.to_be_bytes()); // RDLENGTH=4
+    pos += 2;
+    reply[pos..pos + 4].copy_from_slice(&[203, 0, 113, 7]);
+    pos += 4;
+
+    sockets
+        .get_mut::<udp::Socket<'_>>(srv_h)
+        .send_slice(&reply[..pos], qmeta.endpoint)
+        .unwrap();
+
+    // Poll transmits reply -> DNS socket receives it and completes!
+    let _ = iface.poll(Instant::from_millis(20), &mut device, &mut sockets);
+    let _ = iface.poll(Instant::from_millis(21), &mut device, &mut sockets);
+
+    let result = sockets
+        .get_mut::<dns::Socket<'_>>(dns_h)
+        .get_query_result(qh)
+        .unwrap();
+    assert_eq!(result.as_slice(), &[IpAddress::v4(203, 0, 113, 7)]);
+}
+
+#[test]
+fn nostd_dhcpv4_fixed_slice_poll_boots_and_schedules() {
+    let mut device = FixedLoopback::<4, 1514>::new(Medium::Ethernet);
+    let mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x09]);
+    let mut iface = Interface::new(
+        Config::new(HardwareAddress::Ethernet(mac)),
+        &mut device,
+        Instant::ZERO,
+    );
+    let mut storage = [SocketStorage::EMPTY; 1];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let h = sockets.add(dhcpv4::Socket::new());
+    #[cfg(feature = "async")]
+    sockets
+        .get_mut::<dhcpv4::Socket<'_>>(h)
+        .register_waker(core::task::Waker::noop());
+    assert_eq!(
+        sockets.get_mut::<dhcpv4::Socket<'_>>(h).poll(),
+        Some(dhcpv4::Event::Deconfigured)
+    );
+    let _ = iface.poll(Instant::ZERO, &mut device, &mut sockets);
+    let t_disc = iface
+        .poll_at(Instant::ZERO, &sockets)
+        .expect("DHCP startup delay scheduled");
+    let _ = iface.poll(t_disc, &mut device, &mut sockets);
+    assert!(sockets.get::<dhcpv4::Socket<'_>>(h).phase().is_some());
 }
 
 #[cfg(feature = "async")]

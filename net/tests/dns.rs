@@ -1,0 +1,939 @@
+//! Integration and unit tests for `fictionet_net::socket::dns`, driving the
+//! formally verified `fictionet_engine_dns` and `fictionet_proto_dns` stack
+//! through `Interface::poll` over IPv4 and IPv6.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Wake, Waker};
+
+use fictionet_net::iface::{Config, Interface, PollResult, SocketHandle, SocketSet};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::dns::{
+    DnsQuery, GetQueryResultError, Socket as DnsSocket, StartQueryError,
+};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{
+    DnsQueryType, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address,
+};
+
+const CLIENT_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 10);
+const SERVER1_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 53);
+const SERVER2_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 54);
+const SPOOF_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 99);
+
+const CLIENT_V6: Ipv6Address = Ipv6Address::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 0x10);
+const SERVER_V6: Ipv6Address = Ipv6Address::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 0x53);
+
+type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+struct LoopWire {
+    rx: Shared,
+    tx: Shared,
+}
+
+struct Rx(Vec<u8>);
+struct Tx(Shared);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.borrow_mut().push_back(packet);
+        r
+    }
+}
+
+impl Device for LoopWire {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        let p = self.rx.borrow_mut().pop_front()?;
+        Some((Rx(p), Tx(self.tx.clone())))
+    }
+
+    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        Some(Tx(self.tx.clone()))
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 1500;
+        caps
+    }
+}
+
+struct CountWaker(AtomicUsize);
+
+impl CountWaker {
+    fn new() -> (Arc<Self>, Waker) {
+        let counter = Arc::new(Self(AtomicUsize::new(0)));
+        let waker = Waker::from(counter.clone());
+        (counter, waker)
+    }
+
+    fn count(&self) -> usize {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl Wake for CountWaker {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+struct Host {
+    iface: Interface,
+    wire: LoopWire,
+    set: SocketSet<'static>,
+    inbound: Shared,
+    outbound: Shared,
+}
+
+impl Host {
+    fn new_v4(addr: Ipv4Address, seed: u64) -> Self {
+        let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut wire = LoopWire {
+            rx: inbound.clone(),
+            tx: outbound.clone(),
+        };
+        let mut cfg = Config::new(HardwareAddress::Ip);
+        cfg.random_seed = seed;
+        let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
+        iface.update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::Ipv4(addr), 24)).unwrap();
+        });
+        Self {
+            iface,
+            wire,
+            set: SocketSet::new(vec![]),
+            inbound,
+            outbound,
+        }
+    }
+
+    fn new_v6(addr: Ipv6Address, seed: u64) -> Self {
+        let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut wire = LoopWire {
+            rx: inbound.clone(),
+            tx: outbound.clone(),
+        };
+        let mut cfg = Config::new(HardwareAddress::Ip);
+        cfg.random_seed = seed;
+        let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
+        iface.update_ip_addrs(|a| {
+            a.push(IpCidr::new(IpAddress::Ipv6(addr), 64)).unwrap();
+        });
+        Self {
+            iface,
+            wire,
+            set: SocketSet::new(vec![]),
+            inbound,
+            outbound,
+        }
+    }
+
+    fn poll_at_ms(&mut self, ms: i64) -> PollResult {
+        self.iface
+            .poll(Instant::from_millis(ms), &mut self.wire, &mut self.set)
+    }
+
+    fn deliver_v4(
+        &mut self,
+        ms: i64,
+        src: Ipv4Address,
+        dst: Ipv4Address,
+        src_port: u16,
+        dst_port: u16,
+        payload: &[u8],
+    ) {
+        let pkt = ipv4_udp(src, dst, src_port, dst_port, payload);
+        self.inbound.borrow_mut().push_back(pkt);
+        let _ = self.poll_at_ms(ms);
+    }
+
+    fn deliver_v6(
+        &mut self,
+        ms: i64,
+        src: Ipv6Address,
+        dst: Ipv6Address,
+        src_port: u16,
+        dst_port: u16,
+        payload: &[u8],
+    ) {
+        let pkt = ipv6_udp(src, dst, src_port, dst_port, payload);
+        self.inbound.borrow_mut().push_back(pkt);
+        let _ = self.poll_at_ms(ms);
+    }
+
+    fn take_sent(&self) -> Vec<Vec<u8>> {
+        self.outbound.borrow_mut().drain(..).collect()
+    }
+
+    fn dns_mut(&mut self, handle: SocketHandle) -> &mut DnsSocket<'static> {
+        self.set.get_mut(handle)
+    }
+}
+
+fn internet_sum(octets: &[u8], mut acc: u32) -> u32 {
+    let mut i = 0;
+    while i + 1 < octets.len() {
+        acc += u32::from(u16::from_be_bytes([octets[i], octets[i + 1]]));
+        i += 2;
+    }
+    if i < octets.len() {
+        acc += u32::from(octets[i]) << 8;
+    }
+    acc
+}
+
+fn fold(mut acc: u32) -> u16 {
+    while acc >> 16 != 0 {
+        acc = (acc & 0xffff) + (acc >> 16);
+    }
+    !(acc as u16)
+}
+
+fn ipv4_udp(
+    src: Ipv4Address,
+    dst: Ipv4Address,
+    src_port: u16,
+    dst_port: u16,
+    payload: &[u8],
+) -> Vec<u8> {
+    let udp_len = (8 + payload.len()) as u16;
+    let total = (20 + udp_len as usize) as u16;
+    let mut p = Vec::with_capacity(total as usize);
+    p.extend_from_slice(&[0x45, 0]);
+    p.extend_from_slice(&total.to_be_bytes());
+    p.extend_from_slice(&[0, 1, 0x40, 0, 64, 17, 0, 0]);
+    p.extend_from_slice(&src.octets());
+    p.extend_from_slice(&dst.octets());
+    let ip_sum = fold(internet_sum(&p[..20], 0));
+    p[10..12].copy_from_slice(&ip_sum.to_be_bytes());
+    p.extend_from_slice(&src_port.to_be_bytes());
+    p.extend_from_slice(&dst_port.to_be_bytes());
+    p.extend_from_slice(&udp_len.to_be_bytes());
+    p.extend_from_slice(&[0, 0]);
+    p.extend_from_slice(payload);
+    let mut acc = internet_sum(&src.octets(), 0);
+    acc = internet_sum(&dst.octets(), acc);
+    acc += 17 + u32::from(udp_len);
+    acc = internet_sum(&p[20..], acc);
+    let udp_sum = match fold(acc) {
+        0 => 0xffff,
+        s => s,
+    };
+    p[26..28].copy_from_slice(&udp_sum.to_be_bytes());
+    p
+}
+
+fn ipv6_udp(
+    src: Ipv6Address,
+    dst: Ipv6Address,
+    src_port: u16,
+    dst_port: u16,
+    payload: &[u8],
+) -> Vec<u8> {
+    let udp_len = (8 + payload.len()) as u16;
+    let mut p = Vec::with_capacity(40 + udp_len as usize);
+    p.extend_from_slice(&[0x60, 0, 0, 0]);
+    p.extend_from_slice(&udp_len.to_be_bytes());
+    p.extend_from_slice(&[17, 64]);
+    p.extend_from_slice(&src.octets());
+    p.extend_from_slice(&dst.octets());
+    p.extend_from_slice(&src_port.to_be_bytes());
+    p.extend_from_slice(&dst_port.to_be_bytes());
+    p.extend_from_slice(&udp_len.to_be_bytes());
+    p.extend_from_slice(&[0, 0]);
+    p.extend_from_slice(payload);
+    let mut acc = internet_sum(&src.octets(), 0);
+    acc = internet_sum(&dst.octets(), acc);
+    acc += u32::from(udp_len) + 17;
+    acc = internet_sum(&p[40..], acc);
+    let udp_sum = match fold(acc) {
+        0 => 0xffff,
+        s => s,
+    };
+    p[46..48].copy_from_slice(&udp_sum.to_be_bytes());
+    p
+}
+
+/// Extracts `(src_ip, dst_ip, src_port, dst_port, dns_payload)` from an IPv4/UDP packet.
+fn parse_v4_udp(pkt: &[u8]) -> (Ipv4Address, Ipv4Address, u16, u16, &[u8]) {
+    assert!(pkt.len() >= 28);
+    assert_eq!(pkt[0] >> 4, 4);
+    let ihl = usize::from(pkt[0] & 0x0f) * 4;
+    assert_eq!(pkt[9], 17);
+    let src = Ipv4Address::new(pkt[12], pkt[13], pkt[14], pkt[15]);
+    let dst = Ipv4Address::new(pkt[16], pkt[17], pkt[18], pkt[19]);
+    let src_port = u16::from_be_bytes([pkt[ihl], pkt[ihl + 1]]);
+    let dst_port = u16::from_be_bytes([pkt[ihl + 2], pkt[ihl + 3]]);
+    let udp_len = usize::from(u16::from_be_bytes([pkt[ihl + 4], pkt[ihl + 5]]));
+    (src, dst, src_port, dst_port, &pkt[ihl + 8..ihl + udp_len])
+}
+
+/// Extracts `(src_ip, dst_ip, src_port, dst_port, dns_payload)` from an IPv6/UDP packet.
+fn parse_v6_udp(pkt: &[u8]) -> (Ipv6Address, Ipv6Address, u16, u16, &[u8]) {
+    assert!(pkt.len() >= 48);
+    assert_eq!(pkt[0] >> 4, 6);
+    assert_eq!(pkt[6], 17);
+    let mut s = [0u8; 16];
+    let mut d = [0u8; 16];
+    s.copy_from_slice(&pkt[8..24]);
+    d.copy_from_slice(&pkt[24..40]);
+    let src_port = u16::from_be_bytes([pkt[40], pkt[41]]);
+    let dst_port = u16::from_be_bytes([pkt[42], pkt[43]]);
+    let udp_len = usize::from(u16::from_be_bytes([pkt[44], pkt[45]]));
+    (
+        Ipv6Address::from(s),
+        Ipv6Address::from(d),
+        src_port,
+        dst_port,
+        &pkt[48..40 + udp_len],
+    )
+}
+
+fn wire_name(name: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let trimmed = name.trim_end_matches('.');
+    for label in trimmed.split('.') {
+        out.push(label.len() as u8);
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.push(0);
+    out
+}
+
+fn build_dns_reply(
+    txid: u16,
+    flags: u16,
+    qname: &[u8],
+    qtype: u16,
+    answers: &[(&[u8], u16, u32, &[u8])],
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&txid.to_be_bytes());
+    out.extend_from_slice(&flags.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    out.extend_from_slice(&(answers.len() as u16).to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(qname);
+    out.extend_from_slice(&qtype.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes()); // IN
+    for &(owner, kind, ttl, rdata) in answers {
+        out.extend_from_slice(owner);
+        out.extend_from_slice(&kind.to_be_bytes());
+        out.extend_from_slice(&1u16.to_be_bytes()); // IN
+        out.extend_from_slice(&ttl.to_be_bytes());
+        out.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        out.extend_from_slice(rdata);
+    }
+    out
+}
+
+fn make_slots(n: usize) -> Vec<Option<DnsQuery>> {
+    let mut v = Vec::with_capacity(n);
+    for _ in 0..n {
+        v.push(None);
+    }
+    v
+}
+
+#[test]
+fn resolve_a_record_and_wake_waker() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(4));
+    let sock_h = host.set.add(dns);
+
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "example.com", DnsQueryType::A)
+        .unwrap();
+
+    let (wakes, waker) = CountWaker::new();
+    host.dns_mut(sock_h).register_query_waker(qh, &waker);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+    assert_eq!(wakes.count(), 0);
+
+    // First poll emits the UDP DNS query to SERVER1_V4:53 from an RFC 5452 port >= 1024.
+    assert_eq!(host.poll_at_ms(100), PollResult::SocketStateChanged);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (src, dst, src_port, dst_port, payload) = parse_v4_udp(&sent[0]);
+    assert_eq!(src, CLIENT_V4);
+    assert_eq!(dst, SERVER1_V4);
+    assert!(src_port >= 1024, "RFC 5452 ephemeral port expected");
+    assert_eq!(dst_port, 53);
+
+    // Header: QR=0, RD=1, QDCOUNT=1, ARCOUNT=1 (EDNS0 OPT offered).
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+    let flags = u16::from_be_bytes([payload[2], payload[3]]);
+    assert_eq!(flags & 0x8000, 0);
+    assert_eq!(flags & 0x0100, 0x0100);
+    assert_eq!(u16::from_be_bytes([payload[4], payload[5]]), 1);
+    assert_eq!(u16::from_be_bytes([payload[10], payload[11]]), 1);
+
+    // Deliver a response with two A records using a compression pointer (0xc0, 0x0c).
+    let qname = wire_name("example.com");
+    let reply = build_dns_reply(
+        txid,
+        0x8180, // QR=1, RD=1, RA=1, NOERROR
+        &qname,
+        1,
+        &[
+            (&[0xc0, 0x0c], 1, 300, &[93, 184, 216, 34]),
+            (&[0xc0, 0x0c], 1, 300, &[93, 184, 216, 35]),
+        ],
+    );
+    host.deliver_v4(120, SERVER1_V4, CLIENT_V4, 53, src_port, &reply);
+
+    assert_eq!(wakes.count(), 1);
+    let addrs = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(
+        addrs.as_slice(),
+        &[
+            IpAddress::v4(93, 184, 216, 34),
+            IpAddress::v4(93, 184, 216, 35),
+        ]
+    );
+    // No pending queries left -> poll_at is None.
+    assert_eq!(
+        host.iface.poll_at(Instant::from_millis(120), &host.set),
+        None
+    );
+}
+
+#[test]
+fn resolve_aaaa_with_trailing_dot_and_cname_chain() {
+    let mut host = Host::new_v4(CLIENT_V4, 0xdead_beef);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(2));
+    let sock_h = host.set.add(dns);
+
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "www.Example.COM.", DnsQueryType::Aaaa)
+        .unwrap();
+
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+
+    let qname = wire_name("www.example.com");
+    let target = wire_name("dual.example.net");
+    let v6_bytes =
+        Ipv6Address::new(0x2606, 0x2800, 0x0220, 1, 0x0248, 0x1893, 0x25c8, 0x1946).octets();
+
+    // CNAME owner matches case-insensitively; AAAA record follows the CNAME target.
+    let upper_owner = wire_name("WWW.EXAMPLE.COM");
+    let upper_target = wire_name("DUAL.EXAMPLE.NET");
+    let reply = build_dns_reply(
+        txid,
+        0x8180,
+        &qname,
+        28,
+        &[
+            (&upper_owner, 5, 60, &target),
+            (&upper_target, 28, 60, &v6_bytes),
+        ],
+    );
+    host.deliver_v4(25, SERVER1_V4, CLIENT_V4, 53, src_port, &reply);
+
+    let res = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(
+        res.as_slice(),
+        &[IpAddress::Ipv6(Ipv6Address::from(v6_bytes))]
+    );
+}
+
+#[test]
+fn rejects_spoofed_qr0_wrong_txid_and_malformed_replies() {
+    let mut host = Host::new_v4(CLIENT_V4, 0xfeed_face);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(2));
+    let sock_h = host.set.add(dns);
+
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "safe.test", DnsQueryType::A)
+        .unwrap();
+    let (wakes, waker) = CountWaker::new();
+    host.dns_mut(sock_h).register_query_waker(qh, &waker);
+
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+    let qname = wire_name("safe.test");
+
+    // 1. Wrong source IP (spoofed).
+    let good_reply = build_dns_reply(
+        txid,
+        0x8180,
+        &qname,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(10, SPOOF_V4, CLIENT_V4, 53, src_port, &good_reply);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+
+    // 2. Wrong TXID.
+    let bad_txid = build_dns_reply(
+        txid.wrapping_add(1),
+        0x8180,
+        &qname,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(20, SERVER1_V4, CLIENT_V4, 53, src_port, &bad_txid);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+
+    // 3. Reflected query (QR=0) — RFC 5452 / CRIT-04!
+    let reflected = build_dns_reply(
+        txid,
+        0x0100, // QR=0!
+        &qname,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(30, SERVER1_V4, CLIENT_V4, 53, src_port, &reflected);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+
+    // 4. Wrong question name.
+    let wrong_name = build_dns_reply(
+        txid,
+        0x8180,
+        &wire_name("evil.test"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[6, 6, 6, 6])],
+    );
+    host.deliver_v4(40, SERVER1_V4, CLIENT_V4, 53, src_port, &wrong_name);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+
+    // 5. Malformed truncated header (< 12 bytes).
+    host.deliver_v4(50, SERVER1_V4, CLIENT_V4, 53, src_port, &[0, 1, 2, 3]);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+    assert_eq!(wakes.count(), 0);
+
+    // 6. Genuine reply finally arrives and completes the lookup.
+    host.deliver_v4(60, SERVER1_V4, CLIENT_V4, 53, src_port, &good_reply);
+    assert_eq!(wakes.count(), 1);
+    let addrs = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
+}
+
+#[test]
+fn nxdomain_nodata_and_tc_fail_cleanly() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1111_2222);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(2));
+    let sock_h = host.set.add(dns);
+
+    // Case 1: NXDOMAIN (RCODE 3).
+    let q1 = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "nope.example", DnsQueryType::A)
+        .unwrap();
+    let (w1, waker1) = CountWaker::new();
+    host.dns_mut(sock_h).register_query_waker(q1, &waker1);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, p1, _, pay1) = parse_v4_udp(&sent[0]);
+    let nx = build_dns_reply(
+        u16::from_be_bytes([pay1[0], pay1[1]]),
+        0x8183,
+        &wire_name("nope.example"),
+        1,
+        &[],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, p1, &nx);
+    assert_eq!(w1.count(), 1);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(q1),
+        Err(GetQueryResultError::Failed)
+    );
+
+    // Case 2: NODATA (NOERROR with empty answer section).
+    let q2 = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "empty.example", DnsQueryType::A)
+        .unwrap();
+    let _ = host.poll_at_ms(20);
+    let sent = host.take_sent();
+    let (_, _, p2, _, pay2) = parse_v4_udp(&sent[0]);
+    let nodata = build_dns_reply(
+        u16::from_be_bytes([pay2[0], pay2[1]]),
+        0x8180,
+        &wire_name("empty.example"),
+        1,
+        &[],
+    );
+    host.deliver_v4(30, SERVER1_V4, CLIENT_V4, 53, p2, &nodata);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(q2),
+        Err(GetQueryResultError::Failed)
+    );
+
+    // Case 3: Truncated reply (TC=1) is never treated as a valid complete answer.
+    let q3 = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "big.example", DnsQueryType::A)
+        .unwrap();
+    let _ = host.poll_at_ms(40);
+    let sent = host.take_sent();
+    let (_, _, p3, _, pay3) = parse_v4_udp(&sent[0]);
+    let tc = build_dns_reply(
+        u16::from_be_bytes([pay3[0], pay3[1]]),
+        0x8380, // TC=1
+        &wire_name("big.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 1])],
+    );
+    host.deliver_v4(50, SERVER1_V4, CLIENT_V4, 53, p3, &tc);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(q3),
+        Err(GetQueryResultError::Failed)
+    );
+}
+
+#[test]
+fn retry_failover_to_second_server_and_timeout() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x9999_0001);
+    let dns = DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4), IpAddress::Ipv4(SERVER2_V4)],
+        make_slots(2),
+    );
+    let sock_h = host.set.add(dns);
+
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "failover.example", DnsQueryType::A)
+        .unwrap();
+    let (wakes, waker) = CountWaker::new();
+    host.dns_mut(sock_h).register_query_waker(qh, &waker);
+
+    // t = 0: first transmission goes to SERVER1_V4.
+    let _ = host.poll_at_ms(0);
+    let sent1 = host.take_sent();
+    assert_eq!(sent1.len(), 1);
+    let (_, dst1, p1, _, pay1) = parse_v4_udp(&sent1[0]);
+    assert_eq!(dst1, SERVER1_V4);
+
+    // SERVER1 answers with SERVFAIL (RCODE 2): lookup must stay pending to fail over.
+    let servfail = build_dns_reply(
+        u16::from_be_bytes([pay1[0], pay1[1]]),
+        0x8182,
+        &wire_name("failover.example"),
+        1,
+        &[],
+    );
+    host.deliver_v4(50, SERVER1_V4, CLIENT_V4, 53, p1, &servfail);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+    assert_eq!(wakes.count(), 0);
+
+    // Engine schedules retry at udp_delay(5000) = 7500 ms.
+    let next_poll = host
+        .iface
+        .poll_at(Instant::from_millis(50), &host.set)
+        .expect("retry wake scheduled");
+    assert_eq!(next_poll, Instant::from_millis(7500));
+
+    // At t = 7500 ms, second transmission fails over to SERVER2_V4!
+    let _ = host.poll_at_ms(7500);
+    let sent2 = host.take_sent();
+    assert_eq!(sent2.len(), 1);
+    let (_, dst2, p2, _, pay2) = parse_v4_udp(&sent2[0]);
+    assert_eq!(dst2, SERVER2_V4);
+
+    let reply = build_dns_reply(
+        u16::from_be_bytes([pay2[0], pay2[1]]),
+        0x8180,
+        &wire_name("failover.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[198, 51, 100, 7])],
+    );
+    host.deliver_v4(7520, SERVER2_V4, CLIENT_V4, 53, p2, &reply);
+    assert_eq!(wakes.count(), 1);
+    assert_eq!(
+        host.dns_mut(sock_h)
+            .get_query_result(qh)
+            .unwrap()
+            .as_slice(),
+        &[IpAddress::v4(198, 51, 100, 7)]
+    );
+
+    // Now test full timeout with a silent server.
+    host.dns_mut(sock_h)
+        .update_servers(&[IpAddress::Ipv4(SERVER1_V4)]);
+    let q_to = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "silent.example", DnsQueryType::A)
+        .unwrap();
+    let (to_wakes, to_waker) = CountWaker::new();
+    host.dns_mut(sock_h).register_query_waker(q_to, &to_waker);
+
+    let _ = host.poll_at_ms(8000);
+    let _ = host.take_sent();
+    // Advance past 10 s deadline -> engine expires the lookup and wakes the waker.
+    let _ = host.poll_at_ms(18_000);
+    assert_eq!(to_wakes.count(), 1);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(q_to),
+        Err(GetQueryResultError::Failed)
+    );
+}
+
+#[test]
+fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
+    let mut slots: [Option<DnsQuery>; 3] = [const { None }; 3];
+    let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut wire = LoopWire {
+        rx: inbound.clone(),
+        tx: outbound.clone(),
+    };
+    let mut cfg = Config::new(HardwareAddress::Ip);
+    cfg.random_seed = 0x5555_aaaa;
+    let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
+    iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
+    });
+    let mut set = SocketSet::new(vec![]);
+    let sock_h = set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        &mut slots[..],
+    ));
+
+    let q1 = set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(iface.context(), "one.example", DnsQueryType::A)
+        .unwrap();
+    let q2 = set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(iface.context(), "two.example", DnsQueryType::A)
+        .unwrap();
+    let q3 = set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(iface.context(), "three.example", DnsQueryType::A)
+        .unwrap();
+    // 4th slot refuses with NoFreeSlot (alloc-free borrowed array).
+    assert_eq!(
+        set.get_mut::<DnsSocket<'_>>(sock_h).start_query(
+            iface.context(),
+            "four.example",
+            DnsQueryType::A
+        ),
+        Err(StartQueryError::NoFreeSlot)
+    );
+
+    let _ = iface.poll(Instant::from_millis(0), &mut wire, &mut set);
+    let sent: Vec<Vec<u8>> = outbound.borrow_mut().drain(..).collect();
+    assert_eq!(sent.len(), 3);
+
+    let (_, _, port1, _, pay1) = parse_v4_udp(&sent[0]);
+    let (_, _, port2, _, pay2) = parse_v4_udp(&sent[1]);
+    let (_, _, port3, _, pay3) = parse_v4_udp(&sent[2]);
+    // RFC 5452 §9.2: concurrent lookups must use distinct ephemeral ports >= 1024.
+    assert!(port1 >= 1024 && port2 >= 1024 && port3 >= 1024);
+    assert_ne!(port1, port2);
+    assert_ne!(port1, port3);
+    assert_ne!(port2, port3);
+
+    // Reply out of order: 3, 1, 2.
+    let r3 = build_dns_reply(
+        u16::from_be_bytes([pay3[0], pay3[1]]),
+        0x8180,
+        &wire_name("three.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 3])],
+    );
+    let r1 = build_dns_reply(
+        u16::from_be_bytes([pay1[0], pay1[1]]),
+        0x8180,
+        &wire_name("one.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 1])],
+    );
+    let r2 = build_dns_reply(
+        u16::from_be_bytes([pay2[0], pay2[1]]),
+        0x8180,
+        &wire_name("two.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 2])],
+    );
+    inbound
+        .borrow_mut()
+        .push_back(ipv4_udp(SERVER1_V4, CLIENT_V4, 53, port3, &r3));
+    inbound
+        .borrow_mut()
+        .push_back(ipv4_udp(SERVER1_V4, CLIENT_V4, 53, port1, &r1));
+    inbound
+        .borrow_mut()
+        .push_back(ipv4_udp(SERVER1_V4, CLIENT_V4, 53, port2, &r2));
+    let _ = iface.poll(Instant::from_millis(15), &mut wire, &mut set);
+
+    let sock = set.get_mut::<DnsSocket<'_>>(sock_h);
+    assert_eq!(
+        sock.get_query_result(q1).unwrap().as_slice(),
+        &[IpAddress::v4(10, 0, 0, 1)]
+    );
+    assert_eq!(
+        sock.get_query_result(q2).unwrap().as_slice(),
+        &[IpAddress::v4(10, 0, 0, 2)]
+    );
+    assert_eq!(
+        sock.get_query_result(q3).unwrap().as_slice(),
+        &[IpAddress::v4(10, 0, 0, 3)]
+    );
+}
+
+#[test]
+fn name_validation_cancel_and_hop_limit() {
+    let mut host = Host::new_v4(CLIENT_V4, 42);
+    let mut dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(1));
+    assert_eq!(dns.hop_limit(), None);
+    dns.set_hop_limit(Some(32));
+    assert_eq!(dns.hop_limit(), Some(32));
+
+    let sock_h = host.set.add(dns);
+    let cx = host.iface.context();
+    let sock = host.set.get_mut::<DnsSocket<'_>>(sock_h);
+
+    assert_eq!(
+        sock.start_query(cx, "", DnsQueryType::A),
+        Err(StartQueryError::InvalidName)
+    );
+    assert_eq!(
+        sock.start_query(cx, ".", DnsQueryType::A),
+        Err(StartQueryError::InvalidName)
+    );
+    assert_eq!(
+        sock.start_query(cx, "a..b", DnsQueryType::A),
+        Err(StartQueryError::InvalidName)
+    );
+    assert_eq!(
+        sock.start_query(cx, ".leading.com", DnsQueryType::A),
+        Err(StartQueryError::InvalidName)
+    );
+    let long_label = "a".repeat(64) + ".com";
+    assert_eq!(
+        sock.start_query(cx, &long_label, DnsQueryType::A),
+        Err(StartQueryError::InvalidName)
+    );
+    let too_long = format!(
+        "{}.{}.{}.{}.com",
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63),
+        "d".repeat(63)
+    );
+    assert_eq!(
+        sock.start_query(cx, &too_long, DnsQueryType::A),
+        Err(StartQueryError::NameTooLong)
+    );
+
+    // Start, cancel, then reuse the freed slot.
+    let q1 = sock
+        .start_query(cx, "first.example", DnsQueryType::A)
+        .unwrap();
+    assert_eq!(
+        sock.start_query(cx, "second.example", DnsQueryType::A),
+        Err(StartQueryError::NoFreeSlot)
+    );
+    sock.cancel_query(q1);
+    let _q2 = sock
+        .start_query(cx, "second.example", DnsQueryType::A)
+        .unwrap();
+}
+
+#[test]
+#[should_panic(expected = "must not be zero")]
+fn zero_hop_limit_panics() {
+    let mut dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(1));
+    dns.set_hop_limit(Some(0));
+}
+
+#[test]
+fn resolve_over_ipv6_transport() {
+    let mut host = Host::new_v6(CLIENT_V6, 0xabcd_ef01);
+    let dns = DnsSocket::new(&[IpAddress::Ipv6(SERVER_V6)], make_slots(2));
+    let sock_h = host.set.add(dns);
+
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), "v6.example", DnsQueryType::Aaaa)
+        .unwrap();
+
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (src, dst, src_port, dst_port, payload) = parse_v6_udp(&sent[0]);
+    assert_eq!(src, CLIENT_V6);
+    assert_eq!(dst, SERVER_V6);
+    assert!(src_port >= 1024);
+    assert_eq!(dst_port, 53);
+
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+    let answer_v6 = Ipv6Address::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 0x42);
+    let reply = build_dns_reply(
+        txid,
+        0x8180,
+        &wire_name("v6.example"),
+        28,
+        &[(&[0xc0, 0x0c], 28, 120, &answer_v6.octets())],
+    );
+    host.deliver_v6(30, SERVER_V6, CLIENT_V6, 53, src_port, &reply);
+
+    let res = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(res.as_slice(), &[IpAddress::Ipv6(answer_v6)]);
+}
