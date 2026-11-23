@@ -36,3 +36,6 @@ package protoDns where
 
 -- Character-string RDATA through the reader's loop, ReadMessage::run.
 @[default_target] lean_lib DnsData
+
+-- Complete RDATA and EDNS OPT decoding through ReadMessage::run.
+@[default_target] lean_lib DnsRData
