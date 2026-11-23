@@ -2,6 +2,7 @@ import RfcAcceptance
 import Http1EngineLengthBodyRfc
 import Http1BridgeDecoder
 import Http1BridgeEncoderState
+import Http1EngineOverPipe
 
 /-! # HTTP/1.1 engine: the RFC acceptance test
 
@@ -186,6 +187,129 @@ open Http1EngineAcceptance
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
   (pin := 6309858215661672121)
+
+/-! ## HTTP/1 over the in-memory pipe
+
+`Http1EngineOverPipe.http1_over_pipe` checked the same way. The witness is a
+joint run from `Pipe::new`, two `Over::new` and two engines from
+`Http1::new` (a client at end `A`, a server at end `B`, the configuration of
+the engine's own tests), with a world whose `Make` makes no buffer. The
+mutant is the `advance` above, refuted on the server engine of that run. -/
+
+namespace Http1OverPipeAcceptance
+
+open Http1EngineAcceptance fictionet_interface_streams
+
+/-- A world that makes no buffer: its `Make` law holds with nothing to read. -/
+def mkU : over.Make Unit Unit := { make := fun m _ _ => ok (none, m) }
+
+theorem mkU_law : ∀ (m : Unit) (first second : Slice U8) (buf : Unit) (m' : Unit),
+    mkU.make m first second = ok (some buf, m') →
+    ∃ s, aRU.as_ref buf = ok s ∧ s.val = first.val ++ second.val := by
+  intro m first second buf m' h
+  simp [mkU] at h
+
+/-- An application with no commands. -/
+def appU : fictionet_codec.machine.Source Unit (fictionet_codec.machine.Down (Command Unit Unit)) :=
+  { next := fun u => ok (none, u), ready := fun _ => ok (Slice.new _), skip := fun u _ => ok u,
+    front := fun _ => ok none, discard := fun u => ok u,
+    octets := fun _ => ok (Slice.new _, Slice.new _) }
+
+theorem pipe_new_ok : ∃ p : pipe.Pipe 4#usize, pipe.Pipe.new 4#usize = ok p := by
+  simp [pipe.Pipe.new, pipe.Ring.new]
+
+theorem client_ok :
+    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.client 1024#usize 180#usize cfg.decoder
+      = ok (some d) := by
+  unfold fictionet_proto_http1.http1.decoder.Decoder.client
+    fictionet_proto_http1.http1.decoder.Decoder.new
+  rw [Http1BridgeDecoder.fits_spec]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits 1024 180 := by
+    simp [Http1BridgeDecoder.Fits, cfg]
+    scalar_tac
+  simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
+    fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
+    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds]
+
+/-- `Http1::new` of the test configuration makes a client engine. -/
+theorem client_new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize,
+    Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+      NoClock.Insts.Fictionet_engine_http1Clock cfg false () () = ok (some s0) := by
+  obtain ⟨d, hd⟩ := client_ok
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
+  obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
+  obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
+  unfold Http1.new
+  rw [fits_ok]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu]
+  exact ⟨_, rfl⟩
+
+/-- The engine at each end: a client at `A`, a server at `B`. -/
+def isServer : pipe.End → Bool
+  | .A => false
+  | .B => true
+
+def overAt (e : pipe.End) : over.Over pipe.End Unit :=
+  { slot := e, out := none, control := none, done := 0#usize, segment := 64#usize,
+    sending := .Open, told := .Nothing, finish := .Untold }
+
+theorem over_new (e : pipe.End) : over.Over.new aRU cBU e 64#usize = ok (overAt e) := rfl
+
+end Http1OverPipeAcceptance
+
+open Http1OverPipeAcceptance
+
+#rfc_acceptance Http1EngineOverPipe.http1_over_pipe
+  (witness :=
+    let ⟨sA, hA⟩ := client_new_ok
+    let ⟨sB, hB, _⟩ := new_ok
+    let ⟨p₀, hp⟩ := pipe_new_ok
+    ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 180#usize, 1#usize, 6#usize, 6#usize, 4#usize,
+      aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
+      fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
+      Unit, appU, 0, fun _ => p₀, fun _ e => overAt e,
+      fun _ e => match e with | .A => sA | .B => sB,
+      fun _ => (), fun _ => .A, fun _ => 0, fun _ => 0#u64, fun _ => 0#u64, fun _ => (), fun _ => (),
+      fun _ => none, fun _ => none, hp, fun e => over_new e,
+      fun e => match e with | .A => hA | .B => hB,
+      fun i hi => absurd hi (Nat.not_lt_zero i), trivial⟩)
+  (mutant rules.Http1.advance := @mutAdvance)
+  (refutes := fun claim => by
+    obtain ⟨sA, hA⟩ := client_new_ok
+    obtain ⟨s0, hnew, hread, hhead, hlen⟩ := new_ok
+    obtain ⟨p₀, hp⟩ := pipe_new_ok
+    have e0 : mutStep s0 = (true, (mutStep s0).2) := by
+      unfold mutStep; rw [hread]
+    have e1 : mutStep (mutStep s0).2 = (true, (mutStep (mutStep s0).2).2) := by
+      unfold mutStep; rw [hread]
+    -- The server engine of a joint run from `Http1::new`: two `advance` steps of the
+    -- mutant, the head of message 0 declaring 3 octets, then the end of message 0
+    -- with none of them.
+    have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
+      (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law appU 0
+      (fun _ => p₀) (fun _ e => overAt e) (fun _ e => match e with | .A => sA | .B => s0)
+      (fun _ => ()) (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => 0#u64) (fun _ => ())
+      (fun _ => ()) (fun _ => none) (fun _ => none) hp (fun e => over_new e)
+      (fun e => match e with | .A => hA | .B => hnew)
+      (fun i hi => absurd hi (Nat.not_lt_zero i))).1 .B 2
+      (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
+      (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
+      (fun _ => none) (fun _ => none) rfl
+      (by
+        intro i hi
+        match i, hi with
+        | 0, _ => show ok (mutStep s0) = ok (true, (mutStep s0).2); exact congrArg ok e0
+        | 1, _ =>
+          show ok (mutStep (mutStep s0).2) = ok (true, (mutStep (mutStep s0).2).2)
+          exact congrArg ok e1)
+      0 0#u64 3#u64 (by decide) (by decide)
+      (Or.inl ⟨by simp [mutStep, hread, hhead, hlen], ⟨_, rfl, by simp [mutStep, hread]⟩⟩)
+    simp [mutStep, hread, hhead, hlen, List.range_succ] at hrun
+    exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
+      (by simp [Http1Spec.LengthBodyEvent.received])
+  )
+  (pin := 557836364422085394)
 
 #rfc_coverage (spec := Http1Connection)
   Http1Spec.LengthBodyTraceOk => Http1EngineLengthBody.length_body_rfc
