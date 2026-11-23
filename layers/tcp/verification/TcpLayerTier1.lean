@@ -185,7 +185,9 @@ theorem refresh_cold_mask_eq {B : Type}
             c.recv_cold.urgent_signaled))
           let i2 ← i1 <<< 1#i32
           let i3 ← lift (i ||| i2)
-          ok { c with cold_mask := i3, agreed := { c.agreed with ecn := e1 },
+          let i4 ← lift (c.cold_mask &&& conn.COLD_DEFERRED)
+          let i5 ← lift (i3 ||| i4)
+          ok { c with cold_mask := i5, agreed := { c.agreed with ecn := e1 },
                       hop_limit := o, ecn := { c.ecn with enabled := e },
                       cc := { c.cc with algorithm := a } }) =
           ok { c with cold_mask := mask, hop_limit := o } := by

@@ -1515,6 +1515,8 @@ impl<'a> SocketSet<'a> {
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
                 reports_owed: false,
+                deferred_mask: 0,
+                deferred_at: u64::MAX,
             },
             udp: UdpState::new(),
             tcp_count: 0,
@@ -2072,6 +2074,7 @@ impl<'a> SocketSet<'a> {
         }
         any
     }
+
     #[inline]
     fn wake(&self) -> u64 {
         let a = if self.tcp_count > 0 {
@@ -2172,6 +2175,10 @@ impl Upper for DirectSockets<'_, '_> {
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
         self.0.arrive_upper::<false>(now, above)
     }
+
+    fn link_resolved(&mut self) {
+        self.0.tcp.unblocked();
+    }
 }
 
 impl Upper for SocketSet<'_> {
@@ -2183,6 +2190,10 @@ impl Upper for SocketSet<'_> {
         above: fictionet_layer_ip::Above<'a>,
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
         self.arrive_upper::<true>(now, above)
+    }
+
+    fn link_resolved(&mut self) {
+        self.tcp.unblocked();
     }
 }
 

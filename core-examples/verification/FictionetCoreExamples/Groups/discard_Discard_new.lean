@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCoreExamples.Groups.discard_Discard
+public import FictionetCoreExamples.Groups.discard_Ports
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,8 +24,11 @@ namespace fictionet_core_examples
     Source: 'core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.new
-  (port : Std.U16) : Result (Option discard.Discard) := do
-  if port = 0#u16
+  {P : Type _} (PortsInst : discard.Ports P) (port : Std.U16) :
+  Result (Option discard.Discard)
+  := do
+  let b ← PortsInst.reserved port
+  if b
   then ok none
   else ok (some { discarded := 0#u64 })
 
