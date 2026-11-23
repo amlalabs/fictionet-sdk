@@ -10,7 +10,7 @@ mod common;
 
 use std::collections::VecDeque;
 
-use common::{Buf, Cmd, Engine, Heap, Seen, SEGMENT, command, engine, get, ok, pull};
+use common::{Buf, Cmd, Engine, Heap, SEGMENT, Seen, command, engine, get, ok, pull};
 use fictionet_codec::{SM, Source, Up, Wake};
 use fictionet_core::Time;
 use fictionet_engine_http1::StreamEvent;
