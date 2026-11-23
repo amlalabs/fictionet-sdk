@@ -1,0 +1,247 @@
+import RfcAcceptance
+import DiscardExample
+import StorageLaws
+
+/-! # `#stack_shape` on the Discard example
+
+`DiscardExample.discard_meets_rfc` has the shape a top theorem takes: the
+start state is what the translated constructor built, on any port it
+accepts, and the conclusion is `Machines.Calls.MeetsRfc` with an API that
+admits every call. It passes. Each variant below breaks one rule of checks
+B and C and is refused with its reason: a hypothesis on the start state in a
+local definition, in a scoped notation or in a statement written as a
+definition; one on an input; a start state assumed, not built; a proof in a
+binder's type; a storage law on storage the code does not take; a fixed
+configuration; an antecedent inside the conclusion; an API that admits only
+some calls; a refusal from above ruled out; a reading written by hand.
+`#guard_msgs` fails this file if any message changes.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_core_examples
+open Machines Machines.Calls
+open DiscardExample
+
+namespace DiscardAcceptance
+
+/--
+info: #stack_shape DiscardExample.discard_meets_rfc: accepted
+constructor: start, fictionet_core_examples.discard.Discard.new on [port] builds s₀
+form: Machines.Calls.MeetsRfc
+starts: DiscardExample.discard_starts_port9
+-/
+#guard_msgs in
+#stack_shape DiscardExample.discard_meets_rfc (starts := DiscardExample.discard_starts_port9)
+
+/-- The conclusion, through a local abbreviation: unfolded before the
+checks, so the statement passes as written out. -/
+abbrev Meets (s₀ : discard.Discard) : Prop :=
+  ∃ Rel, Rel s₀ [] [] ∧
+    MeetsRfc layerOf discardApi discardRfc (Reading.id B U W D) 0
+      (fun _ _ => True) (fun _ _ => True) Rel
+
+theorem via_abbrev (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) : Meets s₀ :=
+  discard_meets_rfc port s₀ start
+
+/--
+info: #stack_shape DiscardAcceptance.via_abbrev: accepted
+constructor: start, fictionet_core_examples.discard.Discard.new on [port] builds s₀
+form: Machines.Calls.MeetsRfc
+starts: DiscardExample.discard_starts_port9
+-/
+#guard_msgs in
+#stack_shape via_abbrev (starts := DiscardExample.discard_starts_port9)
+
+/-- B1: a hypothesis on the start state, in a local definition. -/
+def Fresh (s : discard.Discard) : Prop := s.discarded = 0#u64
+
+set_option linter.unusedVariables false in
+theorem hidden_in_def (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) (fresh : Fresh s₀) : Meets s₀ :=
+  discard_meets_rfc port s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.hidden_in_def refused:
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+-/
+#guard_msgs in
+#stack_shape hidden_in_def (starts := DiscardExample.discard_starts_port9)
+
+set_option quotPrecheck false in
+/-- B1: the same hypothesis, in a scoped notation, which leaves no constant. -/
+scoped notation:max "freshN " s:max => (s : discard.Discard).discarded = 0#u64
+
+set_option linter.unusedVariables false in
+theorem hidden_in_notation (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) (fresh : freshN s₀) : Meets s₀ :=
+  discard_meets_rfc port s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.hidden_in_notation refused:
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+-/
+#guard_msgs in
+#stack_shape hidden_in_notation (starts := DiscardExample.discard_starts_port9)
+
+/-- B1: the whole statement as a definition, the hypothesis inside it. -/
+def Hidden : Prop :=
+  ∀ (port : U16) (s₀ : discard.Discard), discard.Discard.new port = ok (some s₀) →
+    s₀.discarded = 0#u64 → Meets s₀
+
+theorem statement_in_def : Hidden := fun port s₀ start _ => discard_meets_rfc port s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.statement_in_def refused:
+B1 (hypotheses): a names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+-/
+#guard_msgs in
+#stack_shape statement_in_def (starts := DiscardExample.discard_starts_port9)
+
+set_option linter.unusedVariables false in
+/-- B1: a hypothesis on an input, a record from below. -/
+theorem on_input (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) (b : Slice U8) (short : b.length ≤ 1500) :
+    Meets s₀ :=
+  discard_meets_rfc port s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.on_input refused:
+B1 (hypotheses): short names [b] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: b.length ≤ 1500
+-/
+#guard_msgs in
+#stack_shape on_input (starts := DiscardExample.discard_starts_port9)
+
+/-- B1: the start state assumed, not built by the constructor. -/
+theorem assumed_start (s₀ : discard.Discard) (fresh : s₀.discarded = 0#u64) : Meets s₀ := by
+  obtain ⟨d⟩ := s₀
+  cases fresh
+  exact discard_meets_rfc 9#u16 _ rfl
+
+/--
+error: #stack_shape DiscardAcceptance.assumed_start refused:
+B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
+-/
+#guard_msgs in
+#stack_shape assumed_start (starts := DiscardExample.discard_starts_port9)
+
+/-- B1: a hypothesis carried in a binder's type. -/
+theorem proof_in_type (port : U16) (s₀ : { s : discard.Discard // s.discarded = 0#u64 })
+    (start : discard.Discard.new port = ok (some s₀.1)) : Meets s₀.1 :=
+  discard_meets_rfc port s₀.1 start
+
+/--
+error: #stack_shape DiscardAcceptance.proof_in_type refused:
+B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
+B1 (hypotheses): s₀ is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: { s // s.discarded = 0#u64 }
+B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new port = ok (some ↑s₀)
+B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
+C1 (form): the first conjunct is not `Rel s₀ [] []` for the start state: Rel ↑s₀ [] []
+-/
+#guard_msgs in
+#stack_shape proof_in_type (starts := DiscardExample.discard_starts_port9)
+
+set_option linter.unusedVariables false in
+/-- B1: a storage law on storage neither the constructor nor the layer
+takes, which could carry any assumption into the theorem. -/
+theorem storage_not_taken (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀))
+    (r : core.convert.AsRef (Slice U8) (Slice U8)) (m : core.convert.AsMut (Slice U8) (Slice U8))
+    (lawful : Machines.Storage.SliceLawful r m) : Meets s₀ :=
+  discard_meets_rfc port s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.storage_not_taken refused:
+B1 (hypotheses): lawful is a storage form on [r, m], which is not storage the constructor or the layer takes: Storage.SliceLawful r m
+-/
+#guard_msgs in
+#stack_shape storage_not_taken (starts := DiscardExample.discard_starts_port9)
+
+/-- B3: the configuration fixed to one port. -/
+theorem fixed_config (s₀ : discard.Discard) (start : discard.Discard.new 9#u16 = ok (some s₀)) :
+    Meets s₀ :=
+  discard_meets_rfc 9#u16 s₀ start
+
+/--
+error: #stack_shape DiscardAcceptance.fixed_config refused:
+B3 (every configuration): the constructor's argument 9#u16 is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts
+-/
+#guard_msgs in
+#stack_shape fixed_config (starts := DiscardExample.discard_starts_port9)
+
+/-- C1: an antecedent inside the conclusion. -/
+theorem antecedent_in_conclusion (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧ (s₀.discarded = 0#u64 →
+      MeetsRfc layerOf discardApi discardRfc (Reading.id B U W D) 0
+        (fun _ _ => True) (fun _ _ => True) Rel) := by
+  obtain ⟨Rel, h0, hm⟩ := discard_meets_rfc port s₀ start
+  exact ⟨Rel, h0, fun _ => hm⟩
+
+/--
+error: #stack_shape DiscardAcceptance.antecedent_in_conclusion refused:
+C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc]: it is written by hand, with 1 antecedent of its own
+   antecedent: s₀.discarded = 0#u64
+-/
+#guard_msgs in
+#stack_shape antecedent_in_conclusion (starts := DiscardExample.discard_starts_port9)
+
+/-- The service meets the spec with an API that admits fewer calls. -/
+theorem meets_admits (P : discard.Discard → discard.Call → Prop)
+    (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit → layer.NoUnit → Prop) :
+    MeetsRfc layerOf { discardApi with admits := P } discardRfc (Reading.id B U W D) 0 back backUp
+      Related :=
+  let h := meets back backUp
+  { kept := h.kept, arrive := h.arrive, call := fun now q _ rel => h.call now q trivial rel,
+    pull := h.pull, header := h.header, want := h.want, prepare := h.prepare, wake := h.wake }
+
+/-- C2: an API that admits only the calls made before the count is full. -/
+theorem some_calls (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      MeetsRfc layerOf { discardApi with admits := fun s _ => s.discarded.val < U64.max }
+        discardRfc (Reading.id B U W D) 0 (fun _ _ => True) (fun _ _ => True) Rel :=
+  ⟨Related, rel_start start, meets_admits _ _ _⟩
+
+/--
+error: #stack_shape DiscardAcceptance.some_calls refused:
+C2 (API): the API admits only some calls: fun s x => ↑s.discarded < U64.max
+-/
+#guard_msgs in
+#stack_shape some_calls (starts := DiscardExample.discard_starts_port9)
+
+/-- C4: a refusal from above ruled out. -/
+theorem backup_ruled_out (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      MeetsRfc layerOf discardApi discardRfc (Reading.id B U W D) 0
+        (fun _ _ => True) (fun _ _ => False) Rel :=
+  ⟨Related, rel_start start, meets _ _⟩
+
+/--
+error: #stack_shape DiscardAcceptance.backup_ruled_out refused:
+C4 (nothing ruled out): the form's relation backUp holds of nothing: fun x x_1 => False
+-/
+#guard_msgs in
+#stack_shape backup_ruled_out (starts := DiscardExample.discard_starts_port9)
+
+/-- C3: a reading written by hand at the theorem. -/
+theorem reading_by_hand (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      MeetsRfc layerOf discardApi discardRfc
+        ({ below := fun _ x => x, above := fun _ w => w, up := fun x o => x = o,
+           down := fun x o => x = o } : Reading B U W D B U W D) 0
+        (fun _ _ => True) (fun _ _ => True) Rel :=
+  ⟨Related, rel_start start, meets _ _⟩
+
+/--
+error: #stack_shape DiscardAcceptance.reading_by_hand refused:
+C3 (reading): the reading rd is not a constant of an RFC spec or of core/verification applied to binders: it is written at the theorem: { below := fun x x_1 => x_1, above := fun x w => w, up := fun x o => x = o, down := fun x o => x = o }
+-/
+#guard_msgs in
+#stack_shape reading_by_hand (starts := DiscardExample.discard_starts_port9)
+
+end DiscardAcceptance

@@ -246,8 +246,8 @@ def UnmatchedHandshakeRecommended (pt : PacketType) (matched ignored : Bool) : P
 /-- RFC 9000 5.2.3: "A server in a deployment that does not implement a
 solution to maintain connection continuity when the client address changes
 SHOULD indicate that migration is not supported by using the
-disable_active_migration transport parameter." "Server deployments that use
-this simple form of load balancing MUST avoid the creation of a stateless
+disable_active_migration transport parameter." RFC 9000 5.2.3: "Server
+deployments that use this simple form of load balancing MUST avoid the creation of a stateless
 reset oracle". `noOracle`: the deployment's property of RFC 9000 21.11. -/
 def LoadBalancingOk (continuity sentDisableMigration : Bool) (simpleLoadBalancing : Bool)
     (noOracle : Prop) : Prop :=
@@ -325,9 +325,10 @@ def TokenKindIdentifiable (classify : Bytes → Option TokenKind) (issued : List
 -/
 /-- RFC 9000 8.1.2: "This token MUST be repeated by the client in all Initial
 packets it sends for that connection after it receives the Retry packet."
-8.1.3: "The client MUST include the token in all Initial packets it sends,
+
+RFC 9000 8.1.3: "The client MUST include the token in all Initial packets it sends,
 unless a Retry replaces the token with a newer one. The client MUST NOT use
-the token provided in a Retry for future connections." 8.1.3: "a token
+the token provided in a Retry for future connections." RFC 9000 8.1.3: "a token
 obtained in a Retry packet MUST be used immediately during the connection
 attempt and cannot be used in subsequent connection attempts."
 `initialTokens`: the Token field of each Initial packet the client sent on
@@ -466,7 +467,9 @@ def TokenExpiryRecommended (expiry : IssuedToken → Option Rat) (issued : List 
 validation token, it MUST attempt to validate the token, unless it has
 already completed address validation. If the token is invalid, then the
 server SHOULD proceed as if the client did not have a validated address,
-including potentially sending a Retry packet." 8.1.2: "If a server receives a
+including potentially sending a Retry packet."
+
+RFC 9000 8.1.2: "If a server receives a
 client Initial that contains an invalid Retry token but is otherwise valid,
 ... the server SHOULD immediately close (Section 10.2) the connection with an
 INVALID_TOKEN error." -/
