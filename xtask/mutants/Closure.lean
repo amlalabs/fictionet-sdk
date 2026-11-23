@@ -1,19 +1,25 @@
 /-! The proof closure of a theorem, for `cargo xtask mutants`.
 
-`cargo xtask mutants` writes a copy of this file into each Lean package a
-mutant names, as the module `MutantsClosure<package>`, with the package's
-libraries imported above it and one `#eval MutantsClosure.report #[...]`
-line below it, and builds it in the unmutated tree (see README.md). For
-each theorem the report prints:
+`cargo xtask mutants` writes a copy of this file into a Lean package a
+mutant names, once per theorem, as the module `MutantsClosure<package><n>`,
+with the package's libraries imported above it and one
+`#eval MutantsClosure.report ...` line below it, and builds it in the
+unmutated tree (see README.md). The report prints:
 
 * `MUTANTS-THEOREM`, the theorem, its module and the axioms it rests on;
-* `MUTANTS-CLOSURE`, one line per declaration of this repository that the
-  theorem's statement or proof uses, directly or through another one: its
-  module and the first and last line of its source;
-* `MUTANTS-END`, the theorem and the number of closure lines.
+* `MUTANTS-RANGES`, one line per module of this repository holding
+  declarations that the theorem's statement or proof uses, directly or
+  through another one: the module and the source lines of those
+  declarations, as `first-last` ranges;
+* `MUTANTS-END`, the theorem and the number of `MUTANTS-RANGES` lines.
+
+The report leaves out the generated translation modules (the walk does not
+enter them): an error there makes a mutant invalid, whatever the theorem.
+It is kept short and printed one theorem per module because a remote build
+log has come back cut short when one module printed much more.
 
 A mutant's Lean error refutes the theorem only when it falls inside one of
-these declarations. -/
+these ranges. -/
 open Lean
 
 namespace MutantsClosure
@@ -30,10 +36,11 @@ def moduleOf (env : Environment) (c : Name) : Name :=
   | some i => env.header.moduleNames[i.toNat]!
   | none => .anonymous
 
-/-- Whether a constant was declared in a module of this repository. -/
-def ours (env : Environment) (c : Name) : Bool :=
+/-- Whether the walk enters a constant: one declared in a module of this
+repository that is not under a root in `skip`. -/
+def ours (env : Environment) (skip : Array Name) (c : Name) : Bool :=
   let m := moduleOf env c
-  !m.isAnonymous && !foreign.any (·.isPrefixOf m)
+  !m.isAnonymous && !foreign.any (·.isPrefixOf m) && !skip.any (·.isPrefixOf m)
 
 /-- The constants a declaration's type and value use. -/
 def uses (info : ConstantInfo) : Array Name :=
@@ -42,9 +49,9 @@ def uses (info : ConstantInfo) : Array Name :=
   | some v => inType ++ v.getUsedConstants
   | none => inType
 
-/-- Every constant of this repository that `root` uses, directly or through
-another constant of this repository, `root` included. -/
-def closure (env : Environment) (root : Name) : Array Name := Id.run do
+/-- Every constant the walk enters that `root` uses, directly or through
+another such constant, `root` included. -/
+def closure (env : Environment) (skip : Array Name) (root : Name) : Array Name := Id.run do
   let mut seen : NameSet := {}
   let mut stack := #[root]
   let mut found := #[]
@@ -56,7 +63,7 @@ def closure (env : Environment) (root : Name) : Array Name := Id.run do
     found := found.push c
     if let some info := env.find? c then
       for d in uses info do
-        if !seen.contains d && ours env d then
+        if !seen.contains d && ours env skip d then
           stack := stack.push d
   return found
 
@@ -71,24 +78,27 @@ def lines (c : Name) : CoreM (Option (Nat × Nat)) := do
     n := n.getPrefix
   return none
 
-/-- Prints the report for each theorem this package can see, one info
-message per theorem, ending with `MUTANTS-END` and the number of closure
-lines, so a report cut short is seen. A mutant can name packages that hold
-different theorems; each package reports those it has, and
-`cargo xtask mutants` stops when a theorem is reported by none. -/
-def report (theorems : Array Name) : CoreM Unit := do
+/-- Prints the report for `t` as one info message; nothing when this
+package cannot see `t`. A mutant can name packages that hold different
+theorems; `cargo xtask mutants` stops when a theorem is reported by none.
+Modules under a root in `skip` (the generated translations) are left out. -/
+def report (t : Name) (skip : Array Name) : CoreM Unit := do
   let env ← getEnv
-  for t in theorems do
-    unless env.contains t do
-      continue
-    let axioms ← collectAxioms t
-    let names := ",".intercalate (axioms.toList.map toString)
-    let mut text := s!"MUTANTS-THEOREM\t{t}\t{moduleOf env t}\t{names}\n"
-    let mut count := 0
-    for c in closure env t do
-      if let some (first, last) ← lines c then
-        text := text ++ s!"MUTANTS-CLOSURE\t{t}\t{moduleOf env c}\t{first}\t{last}\t{c}\n"
-        count := count + 1
-    logInfo (text ++ s!"MUTANTS-END\t{t}\t{count}")
+  unless env.contains t do
+    return
+  let axioms ← collectAxioms t
+  let names := ",".intercalate (axioms.toList.map toString)
+  let mut byModule : Std.HashMap Name (Array (Nat × Nat)) := {}
+  for c in closure env skip t do
+    if let some range ← lines c then
+      let m := moduleOf env c
+      let had := byModule.getD m #[]
+      unless had.contains range do
+        byModule := byModule.insert m (had.push range)
+  let mut text := s!"MUTANTS-THEOREM\t{t}\t{moduleOf env t}\t{names}\n"
+  for (m, ranges) in byModule.toList do
+    let spans := ",".intercalate (ranges.toList.map fun (a, b) => s!"{a}-{b}")
+    text := text ++ s!"MUTANTS-RANGES\t{t}\t{m}\t{spans}\n"
+  logInfo (text ++ s!"MUTANTS-END\t{t}\t{byModule.size}")
 
 end MutantsClosure
