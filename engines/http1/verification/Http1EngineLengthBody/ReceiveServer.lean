@@ -66,9 +66,9 @@ theorem after_request_cases {c k : Bool} {r : Read} (h : rules.after_request c k
   · split at h <;> (ok_simp h; subst h; simp)
 
 /-- The fields `insert` keeps. -/
-theorem insert_keeps (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (info : Info)
+theorem insert_keeps (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : U64)
     (head : Option H) :
-    Ok (rules.Http1.insert aR aM cB hH kK cC s info head) fun p =>
+    Ok (rules.Http1.insert aR aM cB hH kK cC s number head) fun p =>
       Fr s p.2 ∧ p.2.read = s.read ∧ p.2.user = s.user ∧ p.2.connection = s.connection := by
   unfold rules.Http1.insert
   intro p h
@@ -76,9 +76,9 @@ theorem insert_keeps (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (info : In
   obtain ⟨rr, t, -, h⟩ := h
   split at h
   · ok_simp h
-    obtain ⟨i, i1, -, i2, -, i3, -, i4, -, h⟩ := h
+    obtain ⟨i, -, h⟩ := h
     split at h
-    · ok_simp h; obtain ⟨i5, -, h⟩ := h; subst h
+    · ok_simp h; subst h
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     · ok_simp h; subst h
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
@@ -109,12 +109,12 @@ theorem after_request_not_body {c k : Bool} {r : Read} (h : rules.after_request 
 /-- What `finish_receive` does up to its last step: the new `read` and
 the end it queued. -/
 theorem finish_receive_mid (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : Receiving)
-    (trailers : Usize) (r : Read) (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : _)
-    (rc : _) (rh : _)
+    (trailers : Usize) (r : Read) (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (r1 : _) (rh : _)
     (h1 : (if rd.discard = true then
-        ok { s with read := r, exchanges := t, requests := rc, history := rh }
+        ok { s with read := r, rules := r1, history := rh }
       else rules.Http1.emit aR aM cB hH kK cC
-        { s with read := r, exchanges := t, requests := rc, history := rh }
+        { s with read := r, rules := r1, history := rh }
         (Event.EndMessage rd.number trailers)) = ok s1) :
     Fr s s1 ∧ s1.read = r ∧ ∃ es0, Pushed s.user s1.user es0 ∧
       (es0 = [] ∨ (rd.discard = false ∧ es0 = [Event.EndMessage rd.number trailers])) ∧
@@ -146,11 +146,11 @@ theorem finish_receive_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd
   unfold rules.Http1.finish_receive
   intro s' h
   ok_simp h
-  obtain ⟨pending, -, r, t, rc, rh, rb, hif, s1, h1, h⟩ := h
+  obtain ⟨pending, -, r, r1, rh, rb, hif, s1, h1, h⟩ := h
   have hr : ∀ x, r ≠ Read.Body x := by
     split at hif
     · ok_simp hif
-      obtain ⟨t1, -, r1, rb1, h2, hif⟩ := hif
+      obtain ⟨r2, -, b, -, r3, rb1, h2, hif⟩ := hif
       simp only [Prod.mk.injEq] at hif
       obtain ⟨rfl, -⟩ := hif
       split at h2
@@ -168,7 +168,7 @@ theorem finish_receive_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd
       simp only [Prod.mk.injEq] at hif; obtain ⟨rfl, -⟩ := hif
       split at h2 <;> (ok_simp h2; subst h2; simp)
   obtain ⟨fr1, hr1, es0, p0, he0, hl0⟩ :=
-    finish_receive_mid aR aM cB hH kK cC s rd trailers r s1 t rc rh h1
+    finish_receive_mid aR aM cB hH kK cC s rd trailers r s1 r1 rh h1
   split at h
   · obtain ⟨⟨es1, c, hb⟩, hre, -⟩ := close_quiet aR aM cB hH kK cC s1 s' h
     exact ⟨fr1.trans (Calm.fr c), by rw [hre]; simp, es0, es1, p0.trans c.user, hb, he0, hl0⟩
@@ -206,7 +206,7 @@ theorem fail_body_full (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : Re
   intro s' h
   split at h
   · ok_simp h
-    obtain ⟨b, -, t, i, -, h⟩ := h
+    obtain ⟨r, -, h⟩ := h
     obtain ⟨hc, hrd, -⟩ := emit_spec aR aM cB hH kK cC _ _ s' h
     rcases hc with ⟨c, hl⟩ | ⟨c, hl⟩
     · have f := Calm.fr c
@@ -359,7 +359,7 @@ theorem server_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       Fr s s' ∧ s'.read = Read.Ended ∧ Pushed s.user s'.user [] := by
   unfold rules.Http1.server_eof
   intro s' h
-  ok_simp h; subst h
+  ok_simp h; obtain ⟨r1, -, h⟩ := h; subst h
   exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Pushed.refl _⟩
 
 theorem paused_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
@@ -367,7 +367,7 @@ theorem paused_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       Fr s s' ∧ s'.read = Read.Ended ∧ Pushed s.user s'.user [] := by
   unfold rules.Http1.paused_eof
   intro s' h
-  ok_simp h; subst h
+  ok_simp h; obtain ⟨r1, -, h⟩ := h; subst h
   exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Pushed.refl _⟩
 
 theorem discard_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
@@ -387,14 +387,21 @@ theorem server_rejected_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
   unfold rules.Http1.server_rejected
   intro s' h
   ok_simp h
-  obtain ⟨reason, -, st, -, rh, -, oc, -, s1, -, asked, x, y, -, request, -, o, self1, hins, h⟩ := h
-  obtain ⟨fr, -, hu, -⟩ := insert_keeps aR aM cB hH kK cC s _ _ _ hins
+  obtain ⟨reason, -, st, -, rh, -, oc, -, s1, -, asked, x, y, -, request, -, o, rr, -, h⟩ := h
+  split at h
+  · ok_simp h
+    obtain ⟨r1, -, h⟩ := h
+    subst h
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Pushed.refl _⟩
+  ok_simp h
+  obtain ⟨o1, self1, hins, h⟩ := h
+  obtain ⟨fr, -, hu, -⟩ := insert_keeps aR aM cB hH kK cC _ _ _ _ hins
   simp only at fr hu
   split at h
   · ok_simp h; subst h
     exact ⟨fr.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Pushed.of_eq hu⟩
   · ok_simp h
-    obtain ⟨o1, back, -, h⟩ := h
+    obtain ⟨o2, back, -, h⟩ := h
     split at h <;>
     · ok_simp h; subst h
       exact ⟨fr.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Pushed.of_eq hu⟩
@@ -410,35 +417,45 @@ theorem server_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
        (let k := s.decoder.request.kind
         let empty := k = .None ∨ k = .Length 0#u64
         ∃ es, Pushed s.user s'.user es ∧
-          (es <+: [Event.RequestHead s.next_number] ∨
-            (empty ∧ es <+: [Event.RequestHead s.next_number,
-              Event.EndMessage s.next_number 0#usize])) ∧
+          (es <+: [Event.RequestHead s.rules.next_number] ∨
+            (empty ∧ es <+: [Event.RequestHead s.rules.next_number,
+              Event.EndMessage s.rules.next_number 0#usize])) ∧
           (empty → s'.read = Read.Head ∨ s'.read = Read.Paused ∨ s'.read = Read.Discard) ∧
-          (¬ empty → ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.next_number ∧
+          (¬ empty → ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.rules.next_number ∧
             rd.to_close = false ∧ rd.discard = false))) := by
   unfold rules.Http1.server_head
   intro s' h
   ok_simp h
   obtain ⟨head, hhead, facts, -, oc, -, s1, -, asked, safe, idem, -, modern, -, empty, hempty,
-    connect, -, b, -, o, self1, hins, h⟩ := h
+    connect, -, b, -, o, rr, hrr, h⟩ := h
   have hk : head = s.decoder.request := by
     unfold fictionet_proto_http1.http1.decoder.Decoder.request_head at hhead
     ok_simp hhead; exact hhead.symm
   subst hk
-  obtain ⟨fr1, -, hu1, hc1⟩ := insert_keeps aR aM cB hH kK cC s _ _ _ hins
+  have hnum := receive_request_number _ _ _ hrr
+  simp only at hnum
+  split at h
+  · ok_simp h; subst h
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, Or.inl ⟨rfl, Pushed.refl _⟩⟩
+  rename_i number
+  have hn : number = s.rules.next_number := hnum number rfl
+  subst hn
+  ok_simp h
+  obtain ⟨o1, self1, hins, h⟩ := h
+  obtain ⟨fr1, -, hu1, hc1⟩ := insert_keeps aR aM cB hH kK cC _ _ _ _ hins
   simp only at fr1 hu1 hc1
   have he := empty_body_iff hempty
   split at h
   · ok_simp h; subst h
-    obtain ⟨-, hrd1, -, -⟩ := insert_keeps aR aM cB hH kK cC s _ _ _ hins
+    obtain ⟨-, hrd1, -, -⟩ := insert_keeps aR aM cB hH kK cC _ _ _ _ hins
     simp only at hrd1
     exact ⟨fr1, by rw [hc1], Or.inl ⟨hrd1, Pushed.of_eq hu1⟩⟩
   · ok_simp h
-    obtain ⟨request, -, o1, gmb, -, t, -, h⟩ := h
+    obtain ⟨request, -, o2, gmb, -, t, -, h⟩ := h
     split at h
     all_goals
       ok_simp h
-      obtain ⟨self2, hexp, r, hr, o2, rc, -, self3, hact, self4, he1, h⟩ := h
+      obtain ⟨self2, hexp, r, hr, self3, hact, self4, he1, h⟩ := h
       have k2 : Fr s self2 ∧ self2.user = s.user ∧ self2.connection = s.connection := by
         unfold rules.Http1.expose_request_fields at hexp
         split at hexp
@@ -458,7 +475,7 @@ theorem server_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       have live4 : self4.connection.live = s.connection.live := by
         rw [hcn4]; simp [k2.2.2]
       have p4 : ∃ e1, Pushed s.user self4.user e1 ∧
-          ((e1 = [Event.RequestHead s.next_number]) ∨
+          ((e1 = [Event.RequestHead s.rules.next_number]) ∨
             (e1 = [] ∧ USER.val ≤ self4.user.len.val)) := by
         rcases hc with ⟨c, -⟩ | ⟨c, hl⟩
         · exact ⟨_, by simpa using (Pushed.of_eq k2.2.1).trans c.user, Or.inl rfl⟩
@@ -518,7 +535,12 @@ theorem receive_data_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd :
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨rfl, Pushed.refl _⟩⟩
   rename_i span hsp
   ok_simp h
-  obtain ⟨b, -, t, -, h⟩ := h
+  obtain ⟨rr, rd1, hif, h⟩ := h
+  have hrd1 : rd = rd1 := by
+    split at hif
+    · ok_simp hif; obtain ⟨r1, -, hif⟩ := hif; simp only [Prod.mk.injEq] at hif; exact hif.2
+    · ok_simp hif; simp only [Prod.mk.injEq] at hif; exact hif.2
+  subst hrd1
   split at h
   · rename_i hd
     ok_simp h
