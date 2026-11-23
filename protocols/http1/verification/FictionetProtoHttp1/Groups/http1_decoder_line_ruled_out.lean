@@ -75,7 +75,11 @@ def http1.decoder.line_ruled_out
         let i3 ← http1.class.at line colon
         let i4 ← lift (UScalar.cast .U16 58#u8)
         if (i3 != i4) || (colon = start)
-        then ok (core.num.Usize.wrapping_add colon 1#usize)
+        then
+          let i5 ← lift (UScalar.cast .U16 13#u8)
+          if (colon = start) && (first = i5)
+          then ok (core.num.Usize.wrapping_add start 2#usize)
+          else ok (core.num.Usize.wrapping_add colon 1#usize)
         else
           let value ← lift (core.num.Usize.wrapping_add colon 1#usize)
           let i5 ←
