@@ -32,11 +32,14 @@ theorem serverRun_traceOk : ServerTraceOk strictChoices true (fun _ => false) se
   simp only [allSplits, serverRun, List.nil_append, List.cons_append]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
   all_goals simp [ServerEvent.switchesAt, ServerEvent.switchedBefore, ServerEvent.answered,
-    ServerEvent.processing, ServerEvent.methodOf, ServerEvent.reqCloses, ServerEvent.reqMustClose,
+    ServerEvent.processing, ServerEvent.methodOf, ServerEvent.reqCloses, ServerEvent.reqMustClose, ServerEvent.closesAfter,
     isInformational, isSuccessful, ServerEvent.continueDue, connect_ne_put, connect_ne_get]
-  all_goals (intros; subst_vars; simp_all [putFields_persist, http11_ne_http10,
-    no_connection_option _ putFields_noConnection])
-  rintro i x x1 x2 (⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩) <;> simp
+  all_goals and_intros
+  all_goals (try (intros; subst_vars; simp_all [putFields_persist, http11_ne_http10,
+    no_connection_option _ putFields_noConnection]; done))
+  all_goals (try (rintro i x x1 x2 (⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩) <;> simp; done))
+  all_goals (try (rintro x y (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;>
+    simp_all [putFields_persist, no_connection_option _ putFields_noConnection]; done))
 
 /-- The server's run meets every rule and owes nothing at its end. -/
 theorem serverRun_stopOk : ServerStopOk strictChoices true (fun _ => false) serverRun :=

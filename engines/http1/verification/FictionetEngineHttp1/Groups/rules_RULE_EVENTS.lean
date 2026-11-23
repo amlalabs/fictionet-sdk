@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Admission
@@ -59,8 +60,9 @@ def rules.Http1.command_room
       if i1 < self.config.piece
       then ok false
       else
+        let full ← connection.Rules.full self.rules
         let b1 ←
-          if self.pending >= PENDING
+          if full
           then
             if self.server
             then ok false

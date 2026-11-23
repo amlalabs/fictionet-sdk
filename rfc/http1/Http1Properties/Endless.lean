@@ -287,7 +287,8 @@ theorem endlessRun_traceOk : EndlessTraceOk strictChoices true (fun _ => false) 
     obtain ⟨j, hj, he'⟩ := mem_runPre.mp h
     have := run_finish he'
     omega
-  · intro i s c he hc
+  · rintro ⟨i, s, c, hm, hc⟩
+    obtain ⟨j, -, he⟩ := mem_runPre.mp hm
     obtain ⟨rfl, -⟩ := run_send he
     rcases hc with hc | ⟨-, hc | hc⟩
     · cases hc

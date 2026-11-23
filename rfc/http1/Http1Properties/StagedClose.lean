@@ -47,10 +47,7 @@ theorem serverStaged_stopOk : ServerStopOk strictChoices true (fun _ => false) s
     fun h => h.1 (by simp [serverStaged, serverRun])⟩
   refine ⟨fun _ => ⟨rfl, serverRun_no_peerClosed⟩, fun h => absurd h serverRun_no_switch,
     fun _ _ _ he => (by cases he), fun _ _ _ _ he => (by cases he), fun _ he => (by cases he),
-    fun _ he => (by cases he), ?_, fun _ _ => by simp⟩
-  rintro ⟨pre, i, s, c, hs, -⟩
-  have := congrArg List.getLast? hs
-  simp [serverRun] at this
+    fun _ he => (by cases he), fun _ => Or.inr rfl, fun _ _ => by simp⟩
 
 /-- Negative: the client's close may come once. -/
 theorem serverStaged_twice_refused :
@@ -148,5 +145,51 @@ theorem putChunked_silent_refused :
     ¬ ServerStopOk strictChoices true (fun _ => false)
       [.recvRequest 0 (str "PUT") http11 putChunkedFields, .process 0] :=
   fun h => h.2 ⟨by simp, Or.inr (Or.inl ⟨0, putChunked_continueDue⟩)⟩
+
+/-! ## The client may close before the server's close after a closing response
+
+RFC 9112 9.6: "A server that sends a "close" connection option MUST initiate
+closure of the connection (see below) after it sends the response containing
+the "close" connection option"; RFC 9112 9.5: "A client, server, or proxy MAY
+close the transport connection at any time." After a response that ends the
+connection the server's next action is its close, and the client may close
+first; the server still closes. -/
+
+/-- A GET with "close", its response with "close", the client's close, then
+the server's. -/
+def serverPeerFirst : List ServerEvent :=
+  [.recvRequest 0 (str "GET") http11 getCloseFields, .process 0, .finishProcessing 0,
+   .sendResponse 0 200 true, .peerClosed, .close]
+
+/-- Positive: the run meets the rules and may stop. -/
+theorem serverPeerFirst_stopOk :
+    ServerStopOk strictChoices true (fun _ => false) serverPeerFirst := by
+  refine ⟨?_, fun h => h.1 (by simp [serverPeerFirst])⟩
+  unfold ServerTraceOk
+  rw [splits_iff]
+  simp only [allSplits, serverPeerFirst, List.nil_append, List.cons_append]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
+  all_goals simp [ServerEvent.switchesAt, ServerEvent.switchedBefore, ServerEvent.answered,
+    ServerEvent.processing, ServerEvent.methodOf, ServerEvent.reqCloses, ServerEvent.continueDue,
+    ServerEvent.closesAfter, isInformational, isSuccessful, connect_ne_get]
+  all_goals and_intros
+  all_goals (try (intros; subst_vars; simp_all; done))
+
+/-- Negative: the server that stops after the client's close without closing
+still owes its close. -/
+theorem serverPeerFirst_silent_refused :
+    ¬ ServerStopOk strictChoices true (fun _ => false) (serverPeerFirst.take 5) :=
+  fun h => h.2 ⟨by simp [serverPeerFirst], Or.inl ⟨0, 200, true, by simp [serverPeerFirst],
+    Or.inl rfl⟩⟩
+
+/-- Negative: after a response that ends the connection, the server does not
+go on reading the request's content. -/
+theorem serverClosing_content_refused :
+    ¬ ServerTraceOk strictChoices true (fun _ => false)
+      (serverPeerFirst.take 4 ++ [.recvContent 0]) := by
+  intro h
+  have hs := ((serverTraceOk_snoc _ _ _ _ _).1 h).2
+  rcases hs.2.2.2.2.2.2.1 ⟨0, 200, true, by simp [serverPeerFirst], Or.inl rfl⟩ with h | h <;>
+    cases h
 
 end Http1Spec.Properties

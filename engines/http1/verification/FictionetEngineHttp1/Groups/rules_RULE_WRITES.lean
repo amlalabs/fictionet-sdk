@@ -5,6 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_bounds
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
@@ -112,6 +113,7 @@ def Http1.new
       let e ←
         fictionet_proto_http1.http1.encoder.Encoder.new LINES
           fictionet_proto_http1http1sendKnowledgeInst knowledge
+      let r ← connection.Rules.new PENDING config.failed_pipeline
       let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
       let q ← fictionet_core.queue.Queue.new (Wire B) WIRE
       let q1 ← fictionet_core.queue.Queue.new (Event B) USER
@@ -125,14 +127,9 @@ def Http1.new
           encoder := e,
           read := Read.Head,
           write := Write.Ready,
+          rules := r,
           exchanges := t,
-          pending := 0#usize,
           oldest := 0#usize,
-          first := 0#u64,
-          next_number := 0#u64,
-          errors := 0#usize,
-          unrepeatable := 0#usize,
-          process_limit := none,
           handed := false,
           pending_handoff := none,
           now := 0#u64,
@@ -153,12 +150,6 @@ def Http1.new
           overrun := false,
           connection := { live := true, peer_ended := false, peer11 := false },
           reading := { started := false, again := false, settled := false },
-          requests :=
-            {
-              stop_requests := false,
-              stop_processing := false,
-              recovery_gate := config.failed_pipeline
-            },
           history := { last_complete_closed := false, pipelined := false }
         })
   else ok none

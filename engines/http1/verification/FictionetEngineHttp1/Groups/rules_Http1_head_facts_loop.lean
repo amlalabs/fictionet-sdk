@@ -9,13 +9,13 @@ public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
-public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
 public import FictionetEngineHttp1.Groups.rules_Http1_client_invalid_upgrade
 public import FictionetEngineHttp1.Groups.rules_Http1_client_upgrade
@@ -101,10 +101,7 @@ def rules.Http1.response_head
   := do
   let head ←
     fictionet_proto_http1.http1.decoder.Decoder.response_head self.decoder
-  let o ←
-    rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  let o ← connection.Rules.oldest self.rules
   match o with
   | none => ok self
   | some exchange =>
