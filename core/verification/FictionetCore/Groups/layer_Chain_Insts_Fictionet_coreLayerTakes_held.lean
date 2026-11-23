@@ -20,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause1_Below, Clause2_Above, Clause1_Refusal, Clause2_UpperRefusal, Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause2_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Refusal, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause1_Clause1_Answer, Clause2_Above, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Request>}::held]:
     Source: 'core/src/layer.rs'

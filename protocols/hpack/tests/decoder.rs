@@ -2,6 +2,24 @@
 //! reject.
 
 use fictionet_proto_hpack::decoder::{Bound, DecodeError, Decoder, Fields, Limits};
+use fictionet_proto_hpack::table::{self, Row};
+
+/// A protocol decoder on rings of the length `table::layout` gives for
+/// `room` octets.
+fn proto_decoder(room: usize, limit: usize, limits: Limits) -> Option<Decoder<Vec<u8>, Vec<Row>>> {
+    let layout = table::layout(room);
+    let empty = Row {
+        start: 0,
+        name: 0,
+        value: 0,
+    };
+    Decoder::new(
+        vec![0; layout.octets],
+        vec![empty; layout.rows],
+        limit,
+        limits,
+    )
+}
 
 fn hex(text: &str) -> Vec<u8> {
     let digits: Vec<u8> = text
@@ -33,7 +51,7 @@ fn fields(out: &Fields) -> Vec<(String, String, bool)> {
         .collect()
 }
 
-fn table(decoder: &Decoder) -> Vec<(String, String)> {
+fn table(decoder: &Decoder<Vec<u8>, Vec<Row>>) -> Vec<(String, String)> {
     let table = decoder.table();
     (0..table.len())
         .map(|index| {
@@ -74,7 +92,7 @@ type Block<'a> = (
 /// Decodes `blocks` in order with a fresh decoder of maximum `limit`,
 /// checking each block's fields, the table after it and its size.
 fn run(limit: usize, blocks: &[Block<'_>]) {
-    let mut decoder = Decoder::new(limit, limit, Limits::wide()).expect("decoder");
+    let mut decoder = proto_decoder(limit, limit, Limits::wide()).expect("decoder");
     let mut out = Fields::with_budget(1 << 16);
     for (wire, expected, entries, size) in blocks {
         assert_eq!(decoder.decode(&hex(wire), &mut out), Ok(()));
@@ -104,7 +122,7 @@ fn appendix_c2_literals_and_indexed() {
             0,
         )],
     );
-    let mut decoder = Decoder::new(4096, 4096, Limits::wide()).expect("decoder");
+    let mut decoder = proto_decoder(4096, 4096, Limits::wide()).expect("decoder");
     let mut out = Fields::with_budget(1024);
     let wire = hex("1008 7061 7373 776f 7264 0673 6563 7265 74");
     assert_eq!(decoder.decode(&wire, &mut out), Ok(()));
@@ -288,7 +306,7 @@ fn appendix_c6_responses_with_huffman() {
 }
 
 fn rejects(limit: usize, limits: Limits, wire: &[u8]) -> Result<(), DecodeError> {
-    let mut decoder = Decoder::new(limit, limit, limits).expect("decoder");
+    let mut decoder = proto_decoder(limit, limit, limits).expect("decoder");
     let mut out = Fields::with_budget(1 << 12);
     decoder.decode(wire, &mut out)
 }
@@ -345,14 +363,14 @@ fn rejected_blocks() {
 
 #[test]
 fn pending_reduction_must_open_the_block() {
-    let mut decoder = Decoder::new(4096, 4096, Limits::wide()).expect("decoder");
+    let mut decoder = proto_decoder(4096, 4096, Limits::wide()).expect("decoder");
     let mut out = Fields::with_budget(1024);
     assert!(decoder.set_limit(100));
     assert_eq!(
         decoder.decode(&[0x82], &mut out),
         Err(DecodeError::Compression)
     );
-    let mut decoder = Decoder::new(4096, 4096, Limits::wide()).expect("decoder");
+    let mut decoder = proto_decoder(4096, 4096, Limits::wide()).expect("decoder");
     assert!(decoder.set_limit(100));
     assert_eq!(decoder.decode(&[0x3f, 0x45, 0x82], &mut out), Ok(()));
     assert_eq!(decoder.max_size(), 100);
@@ -361,7 +379,7 @@ fn pending_reduction_must_open_the_block() {
 
 #[test]
 fn the_budget_bounds_what_a_block_expands_to() {
-    let mut decoder = Decoder::new(4096, 4096, Limits::wide()).expect("decoder");
+    let mut decoder = proto_decoder(4096, 4096, Limits::wide()).expect("decoder");
     let mut out = Fields::with_budget(100);
     // :method GET is 7 + 3 + 32 = 42; two fit, a third does not.
     assert_eq!(decoder.decode(&[0x82, 0x82], &mut out), Ok(()));

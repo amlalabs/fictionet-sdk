@@ -114,7 +114,7 @@ theorem peerWit_closeReport : CloseReportOk peerWit := by
   · intro t c h hc
     peer_at i h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨52, rfl⟩
+    exact ⟨19, 52, by decide +kernel, rfl⟩
 
 theorem peerWit_rttClear : RttClearOk ecfg.rto peerAgreed peerWit := by
   unfold RttClearOk
@@ -183,9 +183,9 @@ theorem peerWit_rttPerRtt : RttPerRttOk peerAgreed peerWit := by
   all_goals obtain ⟨rfl, rfl⟩ := hx
   all_goals
     first
-    | exact ⟨4, by decide, by decide, _, _, rfl⟩
-    | exact ⟨10, by decide, by decide, _, _, rfl⟩
-    | exact ⟨17, by decide, by decide, _, _, rfl⟩
+    | (refine ⟨4, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨10, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨17, by decide, ?_, _, _, rfl⟩; decide +kernel)
 
 /-- No two segments `peerWit` sends occupy a common position. -/
 theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by

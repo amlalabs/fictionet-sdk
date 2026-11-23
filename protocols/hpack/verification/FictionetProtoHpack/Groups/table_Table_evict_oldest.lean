@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_ENTRY_OVERHEAD
+public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoHpack.Groups.table_Row
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,48 +21,71 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::evict_oldest]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::evict_oldest]:
     Source: 'protocols/hpack/src/table.rs' -/
-def table.Table.evict_oldest (self : table.Table) : Result table.Table := do
+def table.Table.evict_oldest
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) :
+  Result (table.Table O R)
+  := do
   if self.count = 0#usize
   then ok self
   else
-    let entry ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice table.Row)
-        self.rows self.oldest
+    let s ← coreconvertAsRefRSliceRowInst.as_ref self.rows
+    let entry ← Slice.index_usize s self.oldest
     let i ← entry.name + entry.value
     let i1 ← i + hpack.ENTRY_OVERHEAD
     let i2 ← self.size - i1
     let i3 ← self.oldest + 1#usize
-    let i4 := alloc.vec.Vec.len self.rows
+    let i4 := Slice.len s
     let i5 ← if i3 = i4
                then ok 0#usize
                else ok i3
     let i6 ← self.count - 1#usize
     ok { self with oldest := i5, count := i6, size := i2 }
 
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::evict_to]: loop 0:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::evict_to]: loop 0:
     Source: 'protocols/hpack/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.Table.evict_to_loop
-  (self : table.Table) (max : Std.Usize) :
-  Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec table.Row) × Std.Usize ×
-    Std.Usize × Std.Usize)
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) (max : Std.Usize) :
+  Result (O × R × Std.Usize × Std.Usize × Std.Usize)
   := do
   if self.size > max
   then
-    let self1 ← table.Table.evict_oldest self
-    table.Table.evict_to_loop self1 max
+    let self1 ←
+      table.Table.evict_oldest coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst self
+    table.Table.evict_to_loop coreconvertAsRefOSliceU8Inst
+      coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+      coreconvertAsMutRSliceRowInst self1 max
   else ok (self.octets, self.rows, self.oldest, self.count, self.size)
 partial_fixpoint
 
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::evict_to]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::evict_to]:
     Source: 'protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.evict_to
-  (self : table.Table) (max : Std.Usize) : Result table.Table := do
-  let (v, v1, i, i1, i2) ← table.Table.evict_to_loop self max
-  ok { octets := v, rows := v1, oldest := i, count := i1, size := i2 }
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) (max : Std.Usize) :
+  Result (table.Table O R)
+  := do
+  let (t, t1, i, i1, i2) ←
+    table.Table.evict_to_loop coreconvertAsRefOSliceU8Inst
+      coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+      coreconvertAsMutRSliceRowInst self max
+  ok { octets := t, rows := t1, oldest := i, count := i1, size := i2 }
 
 end fictionet_proto_hpack

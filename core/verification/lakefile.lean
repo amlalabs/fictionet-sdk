@@ -28,6 +28,10 @@ package coreProofs where
 
 @[default_target] lean_lib Machine
 
+@[default_target] lean_lib Wakes
+
+@[default_target] lean_lib Kept
+
 @[default_target] lean_lib Liveness
 
 @[default_target] lean_lib Entropy
@@ -63,3 +67,5 @@ package coreProofs where
 @[default_target] lean_lib LayerRfc
 
 @[default_target] lean_lib LayerJoin
+
+@[default_target] lean_lib StreamOver

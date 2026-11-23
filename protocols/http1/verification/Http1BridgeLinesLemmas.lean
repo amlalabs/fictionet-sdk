@@ -376,6 +376,9 @@ theorem flaw_append (B : LB) (w u : Bytes) (f : Flaw) (h : flaw B w = some f) :
   by_cases hM : (w.takeWhile (· != bSP)).length > B.maxMethod
   · rw [ite_t hM] at h
     rw [ite_t (by omega)]
+    have hw : B.maxMethod + 1 ≤ w.length :=
+      Nat.lt_of_lt_of_le hM (takeWhile_length_le _ w)
+    rw [List.take_append_of_le_length hw]
     exact h
   · rw [ite_f hM] at h
     cases hd : w.dropWhile (· != bSP) with
@@ -419,7 +422,7 @@ theorem flaw_long (B : LB) (w : Bytes) (h : B.maxMethod + B.maxTarget + 11 ≤ w
   unfold flaw
   simp only
   by_cases hM : (w.takeWhile (· != bSP)).length > B.maxMethod
-  · rw [ite_t hM]; simp
+  · rw [ite_t hM]; split <;> simp
   · rw [ite_f hM]
     cases hd : w.dropWhile (· != bSP) with
     | nil =>

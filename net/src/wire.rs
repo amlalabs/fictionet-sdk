@@ -596,3 +596,59 @@ impl fmt::Display for IpListenEndpoint {
         }
     }
 }
+
+/// DNS query record types (RFC 1035 section 3.2.2, RFC 3596, RFC 2782),
+/// matching smoltcp's `wire::DnsQueryType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum DnsQueryType {
+    /// IPv4 host address (RFC 1035 section 3.4.1).
+    A = 1,
+    /// Authoritative name server (RFC 1035 section 3.3.11).
+    Ns = 2,
+    /// Canonical name for an alias (RFC 1035 section 3.3.1).
+    Cname = 5,
+    /// Start of a zone of authority (RFC 1035 section 3.3.13).
+    Soa = 6,
+    /// Domain name pointer (RFC 1035 section 3.3.12).
+    Ptr = 12,
+    /// Mail exchange (RFC 1035 section 3.3.9).
+    Mx = 15,
+    /// Text strings (RFC 1035 section 3.3.14).
+    Txt = 16,
+    /// IPv6 host address (RFC 3596 section 2.2).
+    Aaaa = 28,
+    /// Service locator (RFC 2782).
+    Srv = 33,
+}
+
+impl DnsQueryType {
+    /// Wire numeric code for this record type.
+    #[must_use]
+    pub const fn to_u16(self) -> u16 {
+        self as u16
+    }
+
+    /// Converts a wire numeric code to a known query type.
+    #[must_use]
+    pub const fn from_u16(value: u16) -> Option<Self> {
+        match value {
+            1 => Some(Self::A),
+            2 => Some(Self::Ns),
+            5 => Some(Self::Cname),
+            6 => Some(Self::Soa),
+            12 => Some(Self::Ptr),
+            15 => Some(Self::Mx),
+            16 => Some(Self::Txt),
+            28 => Some(Self::Aaaa),
+            33 => Some(Self::Srv),
+            _ => None,
+        }
+    }
+}
+
+impl From<DnsQueryType> for u16 {
+    fn from(value: DnsQueryType) -> Self {
+        value.to_u16()
+    }
+}

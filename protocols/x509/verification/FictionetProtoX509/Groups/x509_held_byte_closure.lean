@@ -3,10 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoX509.Groups.core_option_OptionShared0T_copied
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Put_new_closure
+public import FictionetProtoX509.Groups.x509_byte_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,9 +20,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::held_byte::{closure}]
@@ -86,12 +81,7 @@ def x509.held_byte_loop
             let o2 ←
               match o1 with
               | none => ok none
-              | some at2 =>
-                do
-                let o3 ←
-                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                    Std.U8) source at2
-                core.option.OptionShared0T.copied core.marker.CopyU8 o3
+              | some at2 => x509.byte_at source at2
             ok («at», count, o2)
           else
             do
@@ -118,13 +108,9 @@ def x509.held_byte
   | none =>
     let i := Slice.len head
     let o1 ← lift (Usize.checked_sub «at» i)
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      x509.held_byte_loop source parts count val 0#usize none
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        Std.U8 residual
+    match o1 with
+    | none => ok none
+    | some rest => x509.held_byte_loop source parts count rest 0#usize none
   | some _ => ok o
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call]:

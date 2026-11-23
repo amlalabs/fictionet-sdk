@@ -21,9 +21,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::read_post_base_indexed]:
     Source: 'protocols/qpack/src/decoder.rs' -/

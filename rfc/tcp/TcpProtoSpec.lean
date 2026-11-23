@@ -7250,7 +7250,8 @@ def AckCountOk (a : Agreed) (tr : List Event) : Prop :=
 -/
 
 /-- The port pair is fixed for one connection, reversing direction for
-received segments (RFC 9293 §3.1, §3.3.1). The network addresses are the
+received segments (RFC 9293 §3.1; §3.4.1: "A connection is defined by a
+pair of sockets"). The network addresses are the
 fixed `Network` argument; their order does not alter the checksum sum. -/
 def ConnectionPortsOk (tr : List Event) : Prop :=
   let pairs := tr.filterMap fun e =>
