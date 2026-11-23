@@ -164,16 +164,16 @@ pub struct Config<'c> {
 }
 
 /// The octets of `span`, which [`sound`] checked lie in `values`.
-pub(super) fn octets(values: &[u8], span: Span) -> &[u8] {
-    &values[span.start..span.start + span.length]
+pub(super) fn octets(arena: &[u8], span: Span) -> &[u8] {
+    &arena[span.start..span.start + span.length]
 }
 
 /// Whether `span` lies in `values`.
-fn inside(values: &[u8], span: Span) -> bool {
-    if span.start > values.len() {
+fn inside(arena: &[u8], span: Span) -> bool {
+    if span.start > arena.len() {
         return false;
     }
-    span.length <= values.len() - span.start
+    span.length <= arena.len() - span.start
 }
 
 /// `onSubnet`'s pool test: `address` is on the subnet of `pool`.
@@ -299,20 +299,20 @@ const fn timer_sound(d: Option<Duration>) -> bool {
 /// A configured parameter: a configuration code other than T1 and T2
 /// (the server computes those), and a value that lies in `values`, has at
 /// most 255 octets and meets RFC 2132.
-fn param_sound(values: &[u8], code: u8, value: Span) -> bool {
+fn param_sound(arena: &[u8], code: u8, value: Span) -> bool {
     if !crate::configuration_code(code) {
         return false;
     }
     if (code == 58) | (code == 59) {
         return false;
     }
-    if !inside(values, value) {
+    if !inside(arena, value) {
         return false;
     }
     if value.length > 255 {
         return false;
     }
-    dhcp::option_valid(code, octets(values, value))
+    dhcp::option_valid(code, octets(arena, value))
 }
 
 /// Every explicit default sound.

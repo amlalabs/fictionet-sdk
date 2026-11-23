@@ -22,12 +22,12 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::inside]:
     Source: 'engines/dhcp/src/server/config.rs' -/
 def server.config.inside
-  (values : Slice Std.U8) (span : server.config.Span) : Result Bool := do
-  let i := Slice.len values
+  (arena : Slice Std.U8) (span : server.config.Span) : Result Bool := do
+  let i := Slice.len arena
   if span.start > i
   then ok false
   else
-    let i1 := Slice.len values
+    let i1 := Slice.len arena
     let i2 ← i1 - span.start
     ok (span.length <= i2)
 

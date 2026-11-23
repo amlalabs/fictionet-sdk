@@ -34,7 +34,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::span_is_key]:
     Source: 'engines/dhcp/src/server/table.rs' -/
 def server.table.span_is_key
-  (values : Slice Std.U8) (span : server.config.KeySpan) (key : server.Key) :
+  (arena : Slice Std.U8) (span : server.config.KeySpan) (key : server.Key) :
   Result Bool
   := do
   let b ← server.table.same_kind span.kind key.kind
@@ -47,7 +47,7 @@ def server.table.span_is_key
     if b1 && (span.htype != key.htype)
     then ok false
     else
-      let s ← server.config.octets values span.octets
+      let s ← server.config.octets arena span.octets
       let s1 ←
         core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) key.octets
