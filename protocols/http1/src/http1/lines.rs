@@ -249,6 +249,15 @@ impl Scanner {
             .saturating_add(1);
         if section <= self.at {
             first = section;
+            // A section that does not count its closing CRLF does not count
+            // a CR that starts a line while it can still begin that CRLF:
+            // the octet after it, no LF, passes the limit.
+            if !bounds.counts_end
+                & (self.line.wrapping_add(1) == section)
+                & (at(bytes, self.line) == b'\r' as u16)
+            {
+                first = section.saturating_add(1);
+            }
         }
         if self.line_over(bounds, self.length(), at(bytes, self.line)) {
             let line = self.line.saturating_add(bounds.max_line).saturating_add(1);
