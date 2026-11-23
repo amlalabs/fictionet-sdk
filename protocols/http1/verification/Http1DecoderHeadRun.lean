@@ -130,11 +130,13 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
     (S : ScanSpec LINES (srvLB lim) bd)
     (hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
+    (hHu : HEAD.val < Usize.max)
     {d : http1.decoder.Decoder HEAD LINES} {owed : Bool} {h0 : List U8} {segs : List (List U8)}
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
     {d' : http1.decoder.Decoder HEAD LINES}
     (hrun : Http1DecoderRun.Runs d owed h0 segs outs d') :
     ∀ q, owed = false → HeadAt S d q → d.server = true →
+      h0.length < Usize.max → (∀ x ∈ segs, x.length < Usize.max) →
       d.config.limits.max_target.val = lim.maxTarget →
       d.config.limits.max_method.val = lim.maxMethod →
       d.config.max_content.val = ch.maxContent →
@@ -154,23 +156,24 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
         ∀ st fls ah, headOf ch true w ≠ .complete st fls ah) := by
   induction hrun with
   | idle s =>
-    intro q _ hd _ _ _ _
+    intro q _ hd _ _ _ _ _ _
     simp only [Http1ChunkLine.specBytes, List.map_nil, List.flatten_nil, List.append_nil]
     refine ⟨fun i x o s' hx => ?_, fun hacc => absurd hacc (not_accepts_of_more hS hd.more),
       fun _ => not_complete_of_more hS hd.more⟩
     simp at hx
   | arrive _ ih =>
-    intro q hown hd hsrv hT hM hmc
-    have := ih q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
+    have := ih q hown hd hsrv (hls _ (List.mem_cons_self ..))
+      (fun x hx => hls x (List.mem_cons_of_mem _ hx)) hT hM hmc
     simpa [Http1ChunkLine.specBytes, List.flatten_cons, List.append_assoc] using this
   | @stop s s1 owed held segs x o hn hx hc hst =>
-    intro q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
     have hheld : held ≠ [] := by
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) hc
+      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     have hnm : (ref (srvLB lim) (q ++ sb x)).out ≠ .more := fun hm => by
       have := (hmo hm).2.1; simp [Http1DecoderRun.stopped, this] at hst
@@ -197,13 +200,13 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
     · have := (hq 0 _ _ _ rfl).2
       simp [Http1DecoderRun.stopped, this] at hst
   | @step s s1 s' owed held segs x o outs hn hx hc hst _ ih =>
-    intro q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
     have hheld : held ≠ [] := by
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) hc
+      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     simp only
     rw [← hsb]
@@ -217,7 +220,8 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
       have hdrop : held.drop (Http1DecoderRun.took o) = [] := by
         rw [List.drop_eq_nil_iff, Http1DecoderRun.took, htk, hx]
       have hag : Http1DecoderRun.again o = false := by simp [Http1DecoderRun.again, hq.1]
-      have := ih (q ++ sb x) hag hd' (by rw [hsrv']; exact hsrv) (by rw [hcfg]; exact hT)
+      have := ih (q ++ sb x) hag hd' (by rw [hsrv']; exact hsrv) (by rw [hdrop]; simp; omega) hls
+        (by rw [hcfg]; exact hT)
         (by rw [hcfg]; exact hM) (by rw [hcfg]; exact hmc)
       rw [hdrop] at this
       simp only [Http1ChunkLine.specBytes, List.map_nil, List.append_nil] at this
@@ -300,13 +304,13 @@ theorem run_request_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS 
     {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (srvLB lim) bd)
     (hfits : lim.maxMethod + lim.maxTarget + lim.maxHeader + 19 ≤ HEAD.val)
-    (hu32 : HEAD.val ≤ 4294967295)
+    (hu32 : HEAD.val ≤ 4294967295) (hHu : HEAD.val < Usize.max)
     (d0 d : http1.decoder.Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true) (hbd : d0.head_bounds = bd)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)
     (hmc : d0.config.max_content.val = ch.maxContent)
-    {segs : List (List U8)}
+    {segs : List (List U8)} (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
     {d' : http1.decoder.Decoder HEAD LINES}
     (hrun : Http1DecoderRun.Runs d false [] segs outs d') :
@@ -328,7 +332,8 @@ theorem run_request_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS 
     intro w n hn hd
     have := unsettled_le lim w n hn hd
     omega
-  have := run_head lim ch hS hinv hka S hHEAD (by omega) hrun [] rfl hd (by rw [hs]; exact hsrv)
+  have := run_head lim ch hS hinv hka S hHEAD (by omega) hHu hrun [] rfl hd (by rw [hs]; exact hsrv)
+    (by simp; omega) hsegs
     (by rw [hc]; exact hT) (by rw [hc]; exact hM) (by rw [hc]; exact hmc)
   simpa [Http1ChunkLine.specBytes] using this
 

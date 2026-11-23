@@ -117,13 +117,13 @@ theorem run_request_head_decode {HEAD LINES : Usize} (lim : Limits) (ch : Choice
     (hka : ch.honorKeepAlive = true) {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (srvLB lim) bd)
     (hfits : lim.maxMethod + lim.maxTarget + lim.maxHeader + 19 ≤ HEAD.val)
-    (hu32 : HEAD.val ≤ 4294967295)
+    (hu32 : HEAD.val ≤ 4294967295) (hHu : HEAD.val < Usize.max)
     (d0 d : http1.decoder.Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true) (hbd : d0.head_bounds = bd)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)
     (hmc : d0.config.max_content.val = ch.maxContent)
-    {segs : List (List U8)}
+    {segs : List (List U8)} (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
     {d' : http1.decoder.Decoder HEAD LINES}
     (hrun : Http1DecoderRun.Runs d false [] segs outs d') :
@@ -133,8 +133,8 @@ theorem run_request_head_decode {HEAD LINES : Usize} (lim : Limits) (ch : Choice
       o.event = some .RequestHead) ↔
     ∃ rl fs kind ah, acceptedHead lim ch (Http1ChunkLine.specBytes segs.flatten) =
       some (rl, fs, kind, ah) := by
-  obtain ⟨hA, hB, -⟩ := run_request_head lim ch hS hinv hka S hfits hu32 d0 d hreq hsrv hbd hT hM
-    hmc hrun
+  obtain ⟨hA, hB, -⟩ := run_request_head lim ch hS hinv hka S hfits hu32 hHu d0 d hreq hsrv hbd hT
+    hM hmc hsegs hrun
   constructor
   · rintro ⟨i, x, o, s, hx, hpre, hev⟩
     obtain ⟨start, fls, ah, rl, fs, kind, ha, -⟩ := hA i x o s hx hpre hev
