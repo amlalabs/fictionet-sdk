@@ -83,3 +83,6 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodePut
 
 @[default_target] lean_lib Ipv6EncodeRun
+@[default_target] lean_lib Ipv6EncodeOptionsWalk
+
+@[default_target] lean_lib Ipv6EncodeOptions
