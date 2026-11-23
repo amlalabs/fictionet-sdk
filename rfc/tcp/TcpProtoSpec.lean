@@ -214,8 +214,8 @@ listening socket without opening one, are judged by `ClosedOk` and
   a requirement on the secret this side is given.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
-  endpoint has no security compartments (RFC 9293 Appendix A.1.2: they "can
-  be ignored for non-MLS implementations").
+  endpoint has no security compartments (they "can
+  be ignored for non-MLS implementations", RFC 9293 §A.1.2).
 * RFC 9293 §3.6's optional TIME-WAIT reuse and RFC 6191 §2 relate two
   incarnations. `ReopenOk` states both conditions of MAY-2 over the two
   incarnations' logs; the RFC 6191 §2 cases (SHLD-4) are
@@ -1249,8 +1249,8 @@ def Received (net : Network) (bs : Bytes) : RxOutcome → Prop
 
 /-- Octets `bs` are a correctly generated segment `seg` over `net`: they
 decode strictly to `seg` (so the length fits the IP layer and the padding
-after EOL is zero, MUST-69), the reserved bits are zero (§3.1 "Must be zero
-in generated segments"), and the checksum field holds the computed checksum
+after EOL is zero, MUST-69), the reserved bits are zero ("Must be zero
+in generated segments", RFC 9293 §3.1), and the checksum field holds the computed checksum
 as a 16-bit ones' complement number (§3.1, RFC 1071, RFC 1624, MUST-2: both
 0x0000 and 0xFFFF represent ones' complement zero). Option order and NOP
 placement are free: they do not change the decoded list. -/
@@ -1584,9 +1584,9 @@ abbrev Arrival := StackBoundary.Arrival Segment
 -/
 
 /-- RFC 9293 §3.9.2.3: "An incoming SYN with an invalid source address MUST
-be ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
-implementation MUST silently discard an incoming SYN segment that is
-addressed to a broadcast or multicast address (MUST-57)". Such a SYN that
+be ignored" either by TCP or by the IP layer (MUST-63); "A TCP
+implementation MUST silently discard an incoming SYN segment" that is
+addressed to a broadcast or multicast address (MUST-57). Such a SYN that
 reaches TCP gets no reply and changes nothing. IP's verdicts come with the
 segment (`Arrival`). -/
 def discardsSyn (e : Arrival) : Bool :=
@@ -2905,7 +2905,7 @@ def ListenOk (e : Arrival) : ListenOutcome → Prop
 
 /-- A reply a received segment owes, sent as the next segment. -/
 inductive Reply where
-  /-- `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>` with no data (§3.5.2 group 3 "an
+  /-- `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>` with no data (RFC 9293 §3.5.2 group 3 "an
   empty acknowledgment segment (without any user data)"; §3.10.7.4 first,
   second, fourth and fifth checks; RFC 7323 §5.3 R1). `rcvNxt` is RCV.NXT
   when the segment that owes it arrived. -/
@@ -2939,7 +2939,7 @@ inductive RxAction where
   /-- Dropped; the reset of `RstFormOk` owed; the connection stays. -/
   | replyRst
   /-- The reset of `RstFormOk` owed, then the connection is closed (a SYN in
-  window without the RFC 5961 mitigation, §3.10.7.4 fourth check: "send a
+  window without the RFC 5961 mitigation, RFC 9293 §3.10.7.4 fourth check: "send a
   reset ... enter the CLOSED state"). -/
   | rstClose
   /-- The connection is reset by this <RST> and closed (§3.10.7.3 second
@@ -3383,7 +3383,7 @@ deriving DecidableEq, Repr
   options in their <SYN> segments to enable window scaling"; then
   Snd.Wind.Shift is the peer's S, used as at most 14, and Rcv.Wind.Shift is
   R, the shift.cnt this side sent; "otherwise, it MUST set both
-  Snd.Wind.Shift and Rcv.Wind.Shift to zero".
+  Snd.Wind.Shift and Rcv.Wind.Shift to zero" (RFC 7323 §2.3).
 * Snd.TS.OK (RFC 7323 §3.2): set exactly when TSopt was negotiated, "that is
   both <SYN> and <SYN,ACK> contain TSopt".
 
@@ -4003,13 +4003,14 @@ def keepAliveForm (st : SndState) (s : Segment) : Bool :=
 * A processed segment with ACK (§3.10.7.3 fourth check, §3.10.7.4 fifth
   check): "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK";
   the window is taken when SND.UNA =< SEG.ACK =< SND.NXT and, once a window
-  is set, "SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)",
+  is set, "SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)"
+  (RFC 9293 §3.10.7.4 fifth check),
   scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
 * Simultaneous open (§3.10.7.3 fourth check): a processed initial <SYN>
   without ACK in SYN-SENT sets SND.WND <- SEG.WND (unscaled, RFC 7323 §2.2),
   SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
 * MAX.SND.WND is "the largest window that the local sender has ever received
-  from its peer (subject to window scaling)". -/
+  from its peer (subject to window scaling)" (RFC 9293 §3.10.7.4 fifth check). -/
 def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :=
   match pe.2 with
   | .sent t =>
@@ -4727,9 +4728,10 @@ def lastRxTsVals (tr : List Event) : List UInt32 :=
 -/
 
 /-- TS.Recent at the end of the handshake (RFC 7323 §5.2: "TSval timestamps
-sent on <SYN> and <SYN,ACK> segments are used to initialize PAWS"; Appendix
-D: on the peer's <SYN> or <SYN,ACK> "save SEG.TSval in the variable
-TS.Recent", and "Last.ACK.sent is set to RCV.NXT", which is SEG.SEQ+1). -/
+sent on <SYN> and <SYN,ACK> segments are used to initialize PAWS"; RFC 7323
+section D: on the peer's <SYN> or <SYN,ACK> save SEG.TSval in "the variable
+TS.Recent" (RFC 7323 section D), and "Last.ACK.sent is set to RCV.NXT"
+(RFC 7323 section D), which is SEG.SEQ+1). -/
 def tsInitFrom (x : Rx) : Option TsConn :=
   x.d.tsVal.map fun v =>
     { st := { tsRecent := v, tsRecentValid := true, lastAckSent := x.seg.header.seq + 1 },
@@ -5203,11 +5205,10 @@ def synInWindow (a : Agreed) (p : List Event) (x : Rx) : Bool :=
      faster than a potential legitimate flood of RSTs.
 -/
 
-/-- RFC 5961 §7 and RFC 9293 §3.10.7.4, second and fourth checks ("Note
-that RFC 5961 and Errata ID 4772 contain additional considerations for ACK
-throttling in an implementation"): a challenge ACK is sent, or, on a stack
+/-- RFC 5961 §7 and RFC 9293 §3.10.7.4, second and fourth checks ("contain
+additional considerations for ACK throttling in an implementation"): a challenge ACK is sent, or, on a stack
 with the ACK throttling mechanism ("An implementation SHOULD include an ACK
-throttling mechanism"), withheld, and the segment is dropped either way.
+throttling mechanism", RFC 5961 §7), withheld, and the segment is dropped either way.
 How many challenge ACKs go out in an interval the RFC leaves to the
 implementation; here a throttled challenge is the silent drop. -/
 def ChallengeOk (cfg : LocalConfig) (act : RxAction) : Prop :=
@@ -5622,7 +5623,8 @@ from the second check on.
 
 * Second check, RST. With the RFC 5961 mitigation: "If the RST bit is set
   and the sequence number exactly matches the next expected sequence number
-  (RCV.NXT), then TCP endpoints MUST reset the connection"; otherwise "MUST
+  (RCV.NXT), then TCP endpoints MUST reset the connection" (RFC 9293 §3.10.7.4
+  second check); otherwise "MUST
   send an acknowledgment (challenge ACK) ... MUST drop the unacceptable
   segment" when within the current receive window. A nonexact RST outside
   that window is silently dropped, even when `InWindowOk` honors an earlier
@@ -5633,15 +5635,15 @@ from the second check on.
   connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
   ACK and a drop, "irrespective of the sequence number"; without: "If the
   SYN is in the window it is an error: send a reset, ... enter the CLOSED
-  state". The first check trims "any portions that lie outside the window
-  (including SYN and FIN)", and "if the SYN is not in the window, this step
-  would not be reached": a SYN whose own position lies before the window
+  state" (RFC 9293 §3.10.7.4 fourth check). The first check trims "any portions that lie outside the window
+  (including SYN and FIN)", and "If the SYN is not in the window, this step
+  would not be reached" (RFC 9293 §3.10.7.4 fourth check): a SYN whose own position lies before the window
   (`synInWindow`), on a segment whose text or FIN reaches into it, is
   trimmed off and the rest goes on to the fifth check.
-* Fifth check, ACK. "if the ACK bit is off, drop the segment and return".
-  With the RFC 5961 ACK check: "All incoming segments whose ACK value doesn't
-  satisfy the above condition [(SND.UNA - MAX.SND.WND) =< SEG.ACK =<
-  SND.NXT] MUST be discarded and an ACK sent back". SYN-RECEIVED: "If SND.UNA
+* Fifth check, ACK (RFC 9293 §3.10.7.4 fifth check). "if the ACK bit is off, drop the segment and return".
+  With the RFC 5961 ACK check: `((SND.UNA - MAX.SND.WND) =< SEG.ACK =< SND.NXT)`,
+  "All incoming segments whose ACK value doesn't satisfy the above condition
+  MUST be discarded and an ACK sent back" (RFC 9293 §3.10.7.4 fifth check). SYN-RECEIVED: "If SND.UNA
   < SEG.ACK =< SND.NXT, then enter ESTABLISHED state", else "form a reset
   segment <SEQ=SEG.ACK><CTL=RST> and send it". Synchronized: "If the ACK acks
   something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the
@@ -5929,13 +5931,13 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   RST received in response to an initial SYN), the RST is acceptable if the
   ACK field acknowledges the SYN", and RFC 5961 §3.2 changes the check only
   "In all states except SYN-SENT". A SYN is processed; "if neither of the
-  SYN or RST bits is set, then drop the segment".
-* SYN-RECEIVED and the synchronized states (§3.10.7.4): PAWS R1 rejects with
+  SYN or RST bits is set, then drop the segment" (RFC 9293 §3.10.7.3).
+* SYN-RECEIVED and the synchronized states (RFC 9293 §3.10.7.4): PAWS R1 rejects with
   an ACK (RFC 7323 §5.3); a segment missing its TSopt may be dropped
   silently (RFC 7323 §3.2); "If an incoming segment is not acceptable, an
   acknowledgment should be sent in reply (unless the RST bit is set, if so
-  drop the segment and return)"; with RCV.WND = 0 the "special allowance
-  ... to accept valid ACKs, URGs, and RSTs" lets a non-SYN segment that
+  drop the segment and return)" (RFC 9293 §3.10.7.4 first check); with RCV.WND = 0 the "special allowance
+  ... to accept valid ACKs, URGs, and RSTs" (RFC 9293 §3.10.7.4 first check) lets a non-SYN segment that
   begins at RCV.NXT through to the later checks with its data dropped (a
   valid one: Table 6 accepts SEG.SEQ = RCV.NXT alone at a zero window, and
   only the segment's length fails it); a segment that passed goes
@@ -5949,13 +5951,13 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   In TIME-WAIT a new <SYN> may reopen the
   connection (MAY-2). A <SYN> with a Timestamps option in TIME-WAIT may
   instead be handled by RFC 6191's algorithm, whatever PAWS and the
-  acceptability test say of it: RFC 9293 §3.10.7.4 "When the improved
+  acceptability test say of it: "When the improved
   algorithm is implemented, the logic above is not applicable for incoming
   SYN segments with Timestamp Options, received on a connection in the
-  TIME-WAIT state", and RFC 6191 §2 either honors it ("creating a
+  TIME-WAIT state" (RFC 9293 §3.10.7.4 first check), and RFC 6191 §2 either honors it ("creating a
   connection in the SYN-RECEIVED state") or says "Otherwise, silently drop
   the incoming SYN segment, thus leaving the previous incarnation of the
-  connection in the TIME-WAIT state"; its §3 names the PAWS case: when the
+  connection in the TIME-WAIT state" (RFC 6191 §2); RFC 6191 §3 names the PAWS case: when the
   SYN's timestamp "is smaller than the last timestamp seen on the previous
   incarnation of the connection, the heuristics fail, and the result is no
   worse than the current state of affairs.  That is, the SYN segment is
@@ -6436,7 +6438,7 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   processed (`action = .process`) data segment it MUST be honored when
   `ecnRequired`; rejected/dropped segments stop processing and do not force CE
   honoring; out-of-window segments may be ignored ("SHOULD ignore the CE
-  codepoint on out-of-window packets"). -/
+  codepoint on out-of-window packets", RFC 3168 §6.1.5). -/
 def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let sy := synced a p
   Received net x.bytes (.accept x.seg) ∧
@@ -6718,7 +6720,7 @@ encoding.
 
 * Replies (RFC 9293 §3.5.2, §3.10.7): while a reply is owed, the segment is
   that reply (`ReplyOk`), or this side's own reset: the application may
-  ABORT at any time, and §3.10.5 sends "<SEQ=SND.NXT><CTL=RST>" and has
+  ABORT at any time, and RFC 9293 §3.10.5 sends "<SEQ=SND.NXT><CTL=RST>" and has
   "all segments queued for transmission (except for the RST formed above)
   or retransmission ... flushed", the owed reply among them. Otherwise an
   <RST> is only this side's own reset, `<SEQ=SND.NXT><CTL=RST>`, where ABORT
@@ -7250,7 +7252,7 @@ def AckCountOk (a : Agreed) (tr : List Event) : Prop :=
 -/
 
 /-- The port pair is fixed for one connection, reversing direction for
-received segments (RFC 9293 §3.1; §3.4.1: "A connection is defined by a
+received segments (RFC 9293 §3.1; RFC 9293 §3.4.1: "A connection is defined by a
 pair of sockets"). The network addresses are the
 fixed `Network` argument; their order does not alter the checksum sum. -/
 def ConnectionPortsOk (tr : List Event) : Prop :=
@@ -7406,9 +7408,9 @@ def ReopenIsnOk (a : Agreed) (old : List Event) (newIss : UInt32) : Prop :=
   benefits for busy Internet servers (SHLD-4).
 -/
 
-/-- MAY-2 over the two incarnations (RFC 9293 §3.6): a connection "MAY
+/-- MAY-2 over the two incarnations (RFC 9293 §3.6.1): a connection "MAY
 accept a new SYN from the remote TCP endpoint to reopen the connection
-directly from TIME-WAIT state, if it: (1) assigns its initial sequence
+directly from TIME-WAIT state (MAY-2), if it: (1) assigns its initial sequence
 number for the new connection to be larger than the largest sequence number
 it used on the previous connection incarnation, and (2) returns to
 TIME-WAIT state if the SYN turns out to be an old duplicate."
@@ -7463,7 +7465,7 @@ weighed. `RecommendedTrace` is a log that follows them all. -/
 -/
 
 /-- SHLD-14 (RFC 9293 §3.8.6): "A TCP receiver SHOULD NOT shrink the window,
-i.e., move the right window edge to the left"; §3.10.7.4 seventh check: "The
+i.e., move the right window edge to the left" (RFC 9293 §3.8.6); RFC 9293 §3.10.7.4 seventh check: "The
 total of RCV.NXT and RCV.WND should not be reduced." The right edge a sent
 <ACK> announces is not left of any edge an earlier <ACK> announced: what is
 left of each earlier window at this ACK field fits in the new one. -/
@@ -7605,7 +7607,7 @@ def rmss (v : IpVersion) (tr : List Event) : Nat :=
   SHOULD send an immediate ACK when it receives a data segment that fills in
   all or part of a gap in the sequence space". A gap is there when octets
   are held above RCV.NXT, before the arrival or after it.
-* SHLD-19 (RFC 9293 §3.8.6.3): "an ACK SHOULD be generated for at least
+* SHLD-19 (RFC 9293 §3.8.6.3): "An ACK SHOULD be generated for at least
   every second full-sized segment or 2*RMSS bytes of new data": the arrival
   brings the octets taken and not yet acknowledged to 2*RMSS. -/
 def ackNow (v : IpVersion) (a : Agreed) (p : List Event) (x : Rx) : Bool :=

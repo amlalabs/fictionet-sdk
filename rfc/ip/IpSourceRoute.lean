@@ -3,9 +3,9 @@ import IpReassemble4
 /-!
 # A host forwards a source-routed datagram (RFC 791 3.1, RFC 1122 3.3.5)
 
-"A host MAY be able to act as an intermediate hop in a source route,
-forwarding a source-routed datagram to the next specified hop" (RFC 1122
-3.3.5). `Ipv4IncompleteRouteAllowed` says how. A datagram from 192.0.2.1 to
+"a host MAY be able to act as an intermediate hop in a source route,
+forwarding a source-routed datagram to the next specified hop"
+(RFC 1122 3.3.5). `Ipv4IncompleteRouteAllowed` says how. A datagram from 192.0.2.1 to
 this host, 192.0.2.2, carries a Loose Source and Record Route whose next
 address is 198.51.100.7. The host forwards it there (`lsrr_forward`): the next
 address replaces the destination, its own address replaces that entry of the
