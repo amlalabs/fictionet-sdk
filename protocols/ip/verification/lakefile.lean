@@ -81,3 +81,6 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodeWrite
 
 @[default_target] lean_lib Ipv6EncodePut
+
+@[default_target] lean_lib Ipv6DecodeStep
+@[default_target] lean_lib Ipv6DecodeField
