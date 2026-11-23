@@ -16,13 +16,14 @@
 //! since RFC 9204 section 4.1.2 lets an encoder choose Huffman coding or
 //! not, and section 4.5 lets it choose the representation.
 
+mod memory;
 mod support;
 
 use fictionet_codec::parse::Span;
 use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_qpack::decoder::{
-    Decoder, EncoderStreamError, Excess, Fail, Feedback, Instruction, Limits, Lines, Name, Outcome,
-    Reference, Representation, read_feedback, read_instruction, read_representation,
+    EncoderStreamError, Excess, Fail, Feedback, Instruction, Limits, Name, Outcome, Reference,
+    Representation, read_feedback, read_instruction, read_representation,
 };
 use fictionet_proto_qpack::qpack::{
     Base, DecoderInstruction, ENTRY_OVERHEAD, EncoderInstruction, Prefix, Section, static_entry,
@@ -40,8 +41,8 @@ const TABLE_SIZE: usize = 4096;
 
 /// A decoder that advertised `max` and `blocked`, with its table set to
 /// `max` (h3's `build_table` starts at its maximum).
-fn decoder(max: usize, blocked: usize) -> Decoder {
-    let mut decoder = Decoder::new(max, blocked, 8, LIMITS, Excess::Reject).expect("decoder");
+fn decoder(max: usize, blocked: usize) -> memory::VecDecoder {
+    let mut decoder = memory::decoder(max, blocked, 8, LIMITS, Excess::Reject).expect("decoder");
     if max > 0 {
         assert_eq!(apply(&mut decoder, &set_capacity(max as u64)), Ok(()));
     }
@@ -49,7 +50,7 @@ fn decoder(max: usize, blocked: usize) -> Decoder {
 }
 
 /// Applies encoder stream octets that end on an instruction.
-fn apply(decoder: &mut Decoder, bytes: &[u8]) -> Result<(), EncoderStreamError> {
+fn apply(decoder: &mut memory::VecDecoder, bytes: &[u8]) -> Result<(), EncoderStreamError> {
     let used = decoder.encoder_stream(bytes)?;
     assert_eq!(used, bytes.len(), "octets left inside an instruction");
     Ok(())
@@ -111,7 +112,7 @@ fn duplicate(index: u64) -> Vec<u8> {
 }
 
 /// The dynamic table, newest entry first.
-fn table(decoder: &Decoder) -> Vec<(String, String)> {
+fn table(decoder: &memory::VecDecoder) -> Vec<(String, String)> {
     let table = decoder.table();
     (0..table.len())
         .map(|index| {
@@ -144,8 +145,12 @@ fn section(at: Base, max: usize, parts: &[Section], arena: &[u8]) -> Vec<u8> {
     out
 }
 
-fn decode(decoder: &mut Decoder, stream: u64, section: &[u8]) -> (Outcome, Vec<(String, String)>) {
-    let mut out = Lines::with_budget(1 << 16);
+fn decode(
+    decoder: &mut memory::VecDecoder,
+    stream: u64,
+    section: &[u8],
+) -> (Outcome, Vec<(String, String)>) {
+    let mut out = memory::lines(1 << 16);
     let outcome = decoder.decode_section(stream, section, &mut out);
     let lines = (0..out.len())
         .map(|index| {
@@ -416,7 +421,7 @@ fn a_blocked_section_is_held_until_its_inserts_arrive() {
         panic!("not held");
     };
     assert_eq!(required, 3);
-    let mut out = Lines::with_budget(1 << 16);
+    let mut out = memory::lines(1 << 16);
     apply(&mut decoder, &insert("foo2", "quxx", false)).unwrap();
     assert_eq!(decoder.resume(42, &wire[at..], &mut out), None);
     apply(&mut decoder, &insert("foo3", "quxx", false)).unwrap();
@@ -714,7 +719,7 @@ fn single_fields_as_h3_encodes_them() {
         );
     }
     // Capacity 0: a literal with a literal name.
-    let mut empty = Decoder::new(0, 0, 8, LIMITS, Excess::Reject).unwrap();
+    let mut empty = memory::decoder(0, 0, 8, LIMITS, Excess::Reject).unwrap();
     let mut arena = Vec::new();
     let name = text(&mut arena, b"foo");
     let value = text(&mut arena, b"bar");
@@ -967,7 +972,7 @@ fn plain_strings_and_cut_strings() {
 
 /// A table holding foo1: bar .. fooN: bar, as h3's
 /// `build_table_with_size(n)`, under capacity TABLE_SIZE.
-fn foo_table(entries: usize, blocked: usize) -> Decoder {
+fn foo_table(entries: usize, blocked: usize) -> memory::VecDecoder {
     let mut decoder = decoder(TABLE_SIZE, blocked);
     for index in 1..=entries {
         apply(&mut decoder, &insert(&format!("foo{index}"), "bar", false)).unwrap();
@@ -1000,7 +1005,7 @@ fn h3_decoder_header_too_long() {
         }],
         &arena,
     );
-    let mut small = Lines::with_budget(2);
+    let mut small = memory::lines(2);
     assert_eq!(
         decoder.decode_section(4, &wire, &mut small),
         Outcome::TooLarge
@@ -1172,7 +1177,7 @@ fn h3_decoder_post_base_indexed() {
 #[test]
 fn h3_decoder_name_references() {
     let mut decoder = foo_table(4, 0);
-    let mut accepting = Decoder::new(TABLE_SIZE, 0, 8, LIMITS, Excess::Accept).expect("decoder");
+    let mut accepting = memory::decoder(TABLE_SIZE, 0, 8, LIMITS, Excess::Accept).expect("decoder");
     apply(&mut accepting, &set_capacity(TABLE_SIZE as u64)).unwrap();
     for index in 1..=4 {
         apply(

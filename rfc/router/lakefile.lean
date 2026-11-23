@@ -20,3 +20,6 @@ RFC text, and rejection checks. -/
 /-- A router that takes a packet and does nothing with it breaks the rules
 where they require an answer. -/
 @[default_target] lean_lib RouterDoNothing
+
+/-- Round-3 audit positive and negative witnesses for R3-C7 and R3-M1. -/
+@[default_target] lean_lib RouterAuditR3Witnesses

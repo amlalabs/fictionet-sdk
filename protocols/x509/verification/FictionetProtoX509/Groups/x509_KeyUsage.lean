@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
 public import FictionetProtoX509.Groups.x509_check_ids_loop
@@ -27,9 +26,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::KeyUsage]
@@ -131,17 +127,8 @@ def x509.KeyUsage.found
     | x509.Kind.Extensions => ok none
     | x509.Kind.BasicConstraints => ok none
     | x509.Kind.KeyUsage =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        ok (some { bits := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          x509.KeyUsage residual
+      let s ← Array.index_usize fields 0#usize
+      ok (some { bits := s })
     | x509.Kind.ReasonFlags => ok none
     | x509.Kind.ExtendedKeyUsage => ok none
     | x509.Kind.GeneralName => ok none

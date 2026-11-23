@@ -50,20 +50,33 @@ open Machines
 
 namespace Udp.Host
 
-/-- The facts the events come with, fixed for a run. -/
+/-- The facts the events come with, fixed for a run.
+* `sendFacts` depends on the currently bound receive ports (`List ReceivePort`)
+  so `ownsSourcePort` reflects ports bound during the run without contradicting
+  a static configuration (RFC 768 Fields & User Interface).
+* `localFragmentation` is a host-level capability flag (RFC 1122 3.3.3), not a
+  per-request toggle.
+* `pathScope` is the host's local path representation for PMTU estimates
+  (RFC 1191 6.2; RFC 8201 5.2).
+* `ephemeralDraw` supplies the environment draw for ephemeral port selection
+  (RFC 6056 3.3.1, 3.3.3). -/
 structure Facts where
   settings : ReceiveSettings
   hostAddresses : List Address
   sendTunnelPorts : TunnelPorts := noTunnelPorts
-  sendFacts : SendRequest → SendFacts
+  localFragmentation : Bool := false
+  pathScope : PathScope := .perPath
+  sendFacts : List ReceivePort → SendRequest → SendFacts
   host : HostView
   ephemeral : Ephemeral.Facts
-  ephemeralDraw : List ReceivePort → BindRequest → Ephemeral.Draw := fun _ _ => {}
+  ephemeralDraw : List ReceivePort → BindRequest → Ephemeral.Draw
 
 /-- The configuration facts are coherent across IP queries, host addresses,
-sending, ICMPv6 tunnel validation, and ephemeral port selection:
+sending, ICMPv6 tunnel validation, PMTU scope, and ephemeral port selection:
 * `host.addresses = hostAddresses` (one set of host addresses across ICMP,
   bind, send, and IP queries; RFC 1122 4.1.3.6, 4.1.4);
+* `host.services.pathScope = pathScope` (one PMTU path representation across
+  `GET_MAXSIZES` and `SEND`; RFC 1122 4.1.4; RFC 1191 6.2; RFC 8201 5.2);
 * every address in `hostAddresses` is a valid unicast, nonzero host address
   (RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
   MUST be one of its own IP addresses (but not a broadcast or multicast
@@ -72,22 +85,61 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
 * `host.SourceSound` (`GET_SRCADDR` returns one of the host's unicast nonzero
   addresses of the remote's family, so it always satisfies `SourceOk`;
   RFC 1122 3.3.4.3, 4.1.3.6);
-* `ephemeral.Permitted` (RFC 6056 5);
-* each `sendFacts req` uses `hostAddresses`, `sendTunnelPorts`, allows unused
-  source port 0 (`req.srcPort = 0 → f.ownsSourcePort = true`; RFC 768 Fields:
-  "If not used, a value of zero is inserted."), uses IP's `GET_SRCADDR` as
-  `chosenSource`, and uses `GET_MAXSIZES`'s `MMS_S` as `mmsS` for the resolved
-  source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
+* `ephemeral.Permitted` (RFC 6056 5) and every environment draw is valid for
+  `ephemeral` (`(ephemeralDraw ports req).Valid ephemeral`; RFC 6056 3.3.1:
+  "random() is a function that returns a 32-bit pseudo-random unsigned integer
+  number.  Note that the output needs to be unpredictable, and typical
+  implementations of POSIX random() function do not necessarily meet this
+  requirement."; RFC 6056 3.3.3: "The remote IP address is the primary
+  separator and must be included in the offset calculation.");
+* for every bound port list `ports` and send request `req`, `sendFacts ports req`:
+  - uses `hostAddresses`, `sendTunnelPorts`, the host-level `localFragmentation`
+    (RFC 1122 3.3.3: "A host that does not implement local fragmentation MUST
+    ensure that the transport layer (for TCP) or the application layer (for UDP)
+    obtains MMS_S from the IP layer and does not send a datagram exceeding MMS_S
+    in size."), and `pathScope`;
+  - sets `ownsSourcePort = true` whenever `req.srcPort = 0` or a bound receive
+    port in `ports` owns `req.srcPort` (RFC 768 Fields: "Source Port is an
+    optional field, when meaningful, it indicates the port of the sending
+    process, and may be assumed to be the port to which a reply should be
+    addressed in the absence of any other information.  If not used, a value of
+    zero is inserted.");
+  - sets `initialization = true` only when the host has no configured address of
+    `req.destination`'s family (RFC 1122 4.1.3.6: "When a host sends a UDP
+    datagram, the source address MUST be (one of) the IP address(es) of the
+    host."; RFC 1122 3.2.1.3 (a): "This host on this network.  MUST NOT be sent,
+    except as a source address as part of an initialization procedure by which
+    the host learns its own IP address."; RFC 1122 3.2.1.3 (b): "Specified host
+    on this network.  It MUST NOT be sent, except as a source address as part of
+    an initialization procedure by which the host learns its full IP address.";
+    RFC 4291 2.5.2: "One example of its use is in the Source Address field of
+    any IPv6 packets sent by an initializing host before it has learned its own
+    address.");
+  - when `req.options = []` (no IPv6 extension headers / Routing header on the
+    send), has no active Routing header in the checksum pseudo-header
+    (`f.route = [] ∨ f.routeSegmentsLeft = 0`; RFC 8200 8.1: "If the IPv6 packet
+    contains a Routing header, the Destination Address used in the pseudo-header
+    is that of the final destination.  At the originating node, that address
+    will be in the last element of the Routing header; at the recipient(s), that
+    address will be in the Destination Address field of the IPv6 header.");
+  - uses IP's `GET_SRCADDR` as `chosenSource` and `GET_MAXSIZES`'s `MMS_S` as
+    `mmsS` for the resolved source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
+  facts.host.services.pathScope = facts.pathScope ∧
   (∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false) ∧
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧
-  ∀ req : SendRequest,
-    let f := facts.sendFacts req
+  (∀ ports req, (facts.ephemeralDraw ports req).Valid facts.ephemeral) ∧
+  ∀ ports : List ReceivePort, ∀ req : SendRequest,
+    let f := facts.sendFacts ports req
     f.hostAddresses = facts.hostAddresses ∧
     f.tunnelPorts = facts.sendTunnelPorts ∧
-    (req.srcPort = 0 → f.ownsSourcePort = true) ∧
+    f.localFragmentation = facts.localFragmentation ∧
+    f.pathScope = facts.pathScope ∧
+    ((req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) → f.ownsSourcePort = true) ∧
+    (f.initialization = true → ∀ a ∈ facts.hostAddresses, a.sameFamily req.destination = false) ∧
+    (req.options = [] → f.route = [] ∨ f.routeSegmentsLeft = 0) ∧
     f.chosenSource = facts.host.services.getSrcAddr req.destination (req.tos.getD 0) ∧
     ∀ src, sendSource f req = some src →
       f.mmsS = (facts.host.services.getMaxSizes src req.destination (req.tos.getD 0)).2
@@ -122,47 +174,41 @@ structure Run where
   sending : List (SendRequest × Option Address) := []
   errors : List StackBoundary.SendRefusal := []
 
-/-- The event comes with the configuration's facts (including the
-environment-supplied ephemeral draw for `.bind`). -/
+/-- The event comes with the configuration's facts (including the bound-port
+dependent `sendFacts` and environment-supplied ephemeral draw for `.bind`). -/
 def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
   | .step (.arrival s _) _ => s = facts.settings
   | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
-  | .step (.send f req) _ => f = facts.sendFacts req
+  | .step (.send f req) _ => f = facts.sendFacts q.host.ports req
   | .step (.query host _) _ => host = facts.host
   | .step (.bind h f d req) _ =>
       h = facts.hostAddresses ∧ f = facts.ephemeral ∧ d = facts.ephemeralDraw q.host.ports req
-  | .take f req _ => f = facts.sendFacts req
-  | .send f req _ _ => f = facts.sendFacts req
-  | .failSend f req _ _ => f = facts.sendFacts req
+  | .take f req _ => f = facts.sendFacts q.host.ports req
+  | .send f req _ _ => f = facts.sendFacts q.host.ports req
+  | .failSend f req _ _ => f = facts.sendFacts q.host.ports req
   | _ => True
 
 /-- One event, over the reading's state, by the rules of `rfc/udp`.
 * Synchronous `.step (.sendError _)` requires `q.errors.length < q.host.sent`,
   preserving `q.errors.length ≤ q.host.sent` so synchronous and queued SEND
   error paths can never double-consume `q.host.sent` (RFC 1122 3.4; RFC 791 3.3).
-* Sends from a port currently bound in `q.host.ports` require
-  `f.ownsSourcePort = true` (RFC 768 Fields).
 * Queued `.take` validates that the send and `rep` are currently allowed by
-  `SendAllowed`; if a later postponed PMTU decrease makes a queued send no
-  longer fit, `.failSend` pops and refuses it rather than deadlocking `q.sending`
+  `SendAllowed`; if a later PMTU decrease makes a queued send no longer fit,
+  `.failSend` pops and refuses it rather than deadlocking `q.sending`
   (RFC 1191 6.2; RFC 8201 5.2). -/
 def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
   | .step e r, q' =>
       (∀ reason, e = .sendError reason → q.errors.length < q.host.sent) ∧
-      (∀ f req, e = .send f req → ∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       Step q.host e r q'.host ∧ q'.sending = q.sending ∧ q'.errors = q.errors
   | .take f req rep, q' =>
       (∃ o, SendAllowed (q.host.effectiveSendFacts f req) req (.sent o rep)) ∧
-      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       q'.host = q.host ∧ q'.sending = q.sending ++ [(req, rep)] ∧ q'.errors = q.errors
   | .send f req rep o, q' =>
       (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
-      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host ∧
       q'.errors = q.errors
   | .failSend f req rep r, q' =>
       (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
-      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host ∧
       q'.errors = q.errors
   | .takeError reason, q' =>
@@ -271,7 +317,7 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
     q'.errors.length ≤ q'.host.sent := by
   cases e with
   | step ev r =>
-    obtain ⟨hse, -, hstep, -, herr⟩ := h
+    obtain ⟨hse, hstep, -, herr⟩ := h
     rw [herr]
     cases ev with
     | arrival _ _ =>
@@ -331,13 +377,13 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
           omega
       | _ => cases hstep
   | take _ _ _ =>
-    obtain ⟨-, -, hh, -, he⟩ := h
+    obtain ⟨-, hh, -, he⟩ := h
     rw [hh, he]; exact hle
   | send _ _ _ _ =>
-    obtain ⟨-, -, ⟨-, hh⟩, he⟩ := h
+    obtain ⟨-, ⟨-, hh⟩, he⟩ := h
     rw [hh, he]; dsimp only; omega
   | failSend _ _ _ _ =>
-    obtain ⟨-, -, ⟨-, hh⟩, he⟩ := h
+    obtain ⟨-, ⟨-, hh⟩, he⟩ := h
     rw [hh, he]; exact hle
   | takeError _ =>
     obtain ⟨hlt, hh, -, he⟩ := h
@@ -358,7 +404,7 @@ theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
     {s : ReceiveSettings} {a : Arrival} {r : Result Message}
     (h : (Ev.Factual facts q (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
     s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
-  obtain ⟨fact, -, -, step, -, -⟩ := h
+  obtain ⟨fact, -, step, -, -⟩ := h
   refine ⟨fact, ?_⟩
   cases r with
   | arrival ar => exact ⟨ar, rfl, step.1⟩
@@ -370,9 +416,9 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
     {req : SendRequest} {rep : Option Address} {o : IpSend}
     (h : Ev.Factual (Message := Message) facts q (.send f req rep o) ∧
       RunStep (Message := Message) q (.send f req rep o) q') :
-    f = facts.sendFacts req ∧ (req, rep) ∈ q.sending ∧
+    f = facts.sendFacts q.host.ports req ∧ (req, rep) ∈ q.sending ∧
       SendAllowed (q.host.effectiveSendFacts f req) req (.sent o rep) := by
-  obtain ⟨fact, ⟨pre, post, held, -⟩, -, step, -⟩ := h
+  obtain ⟨fact, ⟨pre, post, held, -⟩, step, -⟩ := h
   exact ⟨fact, by rw [held]; simp, step.1⟩
 
 end Udp.Host

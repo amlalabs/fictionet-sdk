@@ -871,6 +871,34 @@ theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curv
   cases hb with
   | prim hc => exact point_core (Or.inl rfl) hr hc curve w hw
 
+/-- RFC 5480 Section 2.2: a compressed point (first octet 0x02 or 0x03,
+`EcPointCompressed`) of the curve's length is accepted. The RFC says an
+implementation MAY support the compressed form; this theorem states the
+translated checks take that option for every well-formed compressed point,
+for the BIT STRING contents `bc` holding `bits`, as `ec_point_rfc` reads them. -/
+theorem ec_point_compressed_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve)
+    (w : Usize) (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
+    (hb : Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ bc) bits)
+    (hcomp : Keys.EcPointCompressed bits) (hbl : bits.length % 8 = 0)
+    (hlk : Keys.EcPointLengthOk curve bits) :
+    ∃ f, (do
+        let f ← keys.Frame.new .Bits slot
+        (bc.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
+          (fun f b => do
+            let (r, f') ← keys.Frame.advance_byte f b
+            ok { f' with result := r }) f) = ok f ∧
+      keys.Frame.finish f = ok (.Ok ()) ∧ keys.point_length w f.second = ok (.Ok f.length) := by
+  obtain ⟨f, hf, hr⟩ := read .Bits slot (bc.map octet) (by simpa using hl)
+  refine ⟨f, hf, ?_⟩
+  have hp : Keys.EcPointPrefixOk bits := by
+    obtain ⟨x, rest, hx, hx23⟩ := hcomp
+    exact ⟨hbl, x, rest, hx, by rcases hx23 with h | h <;> simp [h]⟩
+  have hmust : ∀ e, ¬ Keys.EcPublicMust (some curve) bits e := by
+    intro e
+    cases e <;> simp [Keys.EcPublicMust, hp, hlk]
+  cases hb with
+  | prim hc => exact (point_core (Or.inl rfl) hr hc curve w hw).mpr hmust
+
 theorem public_key_check_ec (w len : Usize) (x : U8) (hw : w.val ≤ 1000) :
     keys.public_key_check 2#u8 w len x = ok (.Ok ()) ↔ keys.point_length w x = ok (.Ok len) := by
   obtain ⟨r, hp, -⟩ := point_length_spec w x hw

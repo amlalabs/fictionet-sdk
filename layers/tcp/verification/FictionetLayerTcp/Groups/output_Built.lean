@@ -42,7 +42,5 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
   prepared : Prepared
   built : output.Built
   reports_owed : Bool
-  chosen_tos : Std.U8
-  chosen_hop_limit : Option Std.U8
 
 end fictionet_layer_tcp

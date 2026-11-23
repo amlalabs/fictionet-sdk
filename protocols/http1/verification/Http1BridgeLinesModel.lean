@@ -139,7 +139,8 @@ termination_by upto - s.wordsAt
 /-- `Scanner::start_flaw`. -/
 def startFlaw (B : LB) (w : Bytes) (s : MS) (frm upto : Nat) (cr : Option Nat) : Option Flaw :=
   let methodEnd := if s.spaces = 0 then upto else s.firstSp
-  if methodEnd - frm > B.maxMethod then some .method
+  if methodEnd - frm > B.maxMethod then
+    if (range w frm (frm + B.maxMethod + 1)).all isTchar then some .method else some .bad
   else if s.spaces = 0 then none
   else
     let targetEnd := if s.spaces = 1 then upto else s.secondSp
@@ -189,8 +190,10 @@ def close (B : LB) (w : Bytes) (lines : Nat) (s : MS) (lf : Nat) : Out × MS :=
           (.more, { s1 with start := row, started := true,
                             sect := if B.whole then s1.sect else next })
     else if empty then
-      let size := if B.countsEnd then next else line
-      if size - s0.sect > B.maxSection then (.doneOver next, s0) else (.done next, s0)
+      if B.whole then (.done next, s0)
+      else
+        let size := if B.countsEnd then next else line
+        if size - s0.sect > B.maxSection then (.doneOver next, s0) else (.done next, s0)
     else
       let s1 := if !row.bareCr && first != 32 && first != 9 then { s0 with proper := true }
         else s0

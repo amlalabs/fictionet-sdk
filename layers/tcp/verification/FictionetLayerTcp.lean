@@ -332,6 +332,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
@@ -354,6 +355,7 @@ public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.Tcp_pull_report_loop
 public import FictionetLayerTcp.Groups.Tcp_tick_loop
 public import FictionetLayerTcp.Groups.ce_of
+public import FictionetLayerTcp.Groups.tx_ip_fields
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap

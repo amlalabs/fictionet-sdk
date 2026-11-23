@@ -27,9 +27,9 @@ def values.ascii_loop
   := do
   if i < n
   then
-    let i1 ← Slice.index_usize value i
-    let i2 ← i + 1#usize
-    values.ascii_loop value n (ok1 && (i1 < 128#u8)) i2
+    let b ← Slice.index_usize value i
+    let i1 ← i + 1#usize
+    values.ascii_loop value n (ok1 && ((b > 0#u8) && (b < 128#u8))) i1
   else ok ok1
 partial_fixpoint
 

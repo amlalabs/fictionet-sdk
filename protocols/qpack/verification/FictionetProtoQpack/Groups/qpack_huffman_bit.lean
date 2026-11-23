@@ -10,7 +10,6 @@ public import FictionetProtoHuffman.Groups.huffman_encoded_len
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,9 +25,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::huffman_bit]:

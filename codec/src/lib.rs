@@ -45,9 +45,10 @@ pub mod error;
 pub mod leb128;
 pub mod machine;
 pub mod parse;
+pub mod utf8;
 pub mod view;
 
 pub use emit::Emit;
 pub use error::{Cut, Flaw};
-pub use machine::{Down, FromIter, Holds, Room, SM, Source, Up, Wake};
+pub use machine::{Down, FromIter, Holds, One, Room, SM, Source, Up, Wake};
 pub use parse::{Fed, Parse};

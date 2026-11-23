@@ -73,7 +73,7 @@ def
       | none => ok (fictionet_core.layer.Arrival.Done, self)
       | some network =>
         let syns ← syns_of d
-        let ce ← ce_of d
+        let ce ← ce_of network d
         let s ←
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
         let (_, self1) ←

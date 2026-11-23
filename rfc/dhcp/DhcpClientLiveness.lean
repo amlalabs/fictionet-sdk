@@ -143,9 +143,7 @@ theorem sends_progress {s s' : ClientState} {e : ClientEvent} {out : List (Clien
 theorem ctx_snoc (l : List ClientRunStep) (r : ClientRunStep) :
     clientRetryContext (l ++ [r]) =
       if !r.s'.retryWaiting then none
-      else if r.out.isEmpty then
-        if r.s.phase == .selecting && r.s.offers.length < r.s'.offers.length then none
-        else clientRetryContext l
+      else if r.out.isEmpty then clientRetryContext l
       else if r.e.isRetransmit then
         match clientRetryContext l with
         | some (start, count, _) => some (start, count + 1, r.e.time)
@@ -337,11 +335,6 @@ theorem retransmits_by_deadline (h : ClientLiveRunOk htype hw known src pol xidO
       refine ⟨?_, by rw [← (live_link h k).1]; exact hwk'⟩
       rw [List.range_succ, List.map_append, List.map_singleton, ctx_snoc, hout]
       simp only [hwk', Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil]
-      have : ¬ ((run k).s.phase == .selecting && (run k).s.offers.length <
-          (run k).s'.offers.length) = true := by
-        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
-        exact hno
-      simp only [this]
       exact hk)
     (fun k _ hk => hdl k hk.1 hk.2)
   exact ⟨j, hij, hdl j hcj hwj, hpj⟩

@@ -81,12 +81,24 @@ def arrive.Conn.sample_from_ack
   if on
   then
     match stamps with
-    | none => ok { self with agreed := { self.agreed with stamps := s } }
+    | none =>
+      ok
+        {
+          self
+            with
+            agreed := { self.agreed with stamps := s },
+            karn := { self.karn with active := false }
+        }
     | some p =>
       let (_, echo) := p
       arrive.Conn.sample coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with agreed := { self.agreed with stamps := s } } echo
+        {
+          self
+            with
+            agreed := { self.agreed with stamps := s },
+            karn := { self.karn with active := false }
+        } echo
   else
     if self.karn.active && (ack >= self.karn.seq)
     then

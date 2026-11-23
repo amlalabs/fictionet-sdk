@@ -1,14 +1,14 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
-use crate::ucs::is_ucs;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::parse::{Borrowed, Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_codec::{SM, Source};
 use fictionet_core::{Piece, Time};
+use fictionet_proto_charsets::repertoire::{is_ia5, is_numeric, is_printable, is_ucs, is_visible};
 
 /// Maximum encoded size accepted for one element, in bytes.
 pub const MAX_INPUT: usize = 1_048_576;
@@ -312,7 +312,7 @@ fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
 }
 
 /// Incremental parser for one ASN.1 identifier and length.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct GetHeader {
     rules: Rules,
     phase: u8,
@@ -321,6 +321,22 @@ pub struct GetHeader {
     length: GetLength,
     octets: usize,
     out: Option<Result<Fed<Header>, Error>>,
+}
+// Written out rather than derived: the derive clones `out` through
+// `Option::clone` and `Result::clone`, which Aeneas leaves as axioms. Every
+// field is `Copy`, so each is copied.
+impl Clone for GetHeader {
+    fn clone(&self) -> Self {
+        Self {
+            rules: self.rules,
+            phase: self.phase,
+            tag: self.tag,
+            number: self.number,
+            length: self.length,
+            octets: self.octets,
+            out: self.out,
+        }
+    }
 }
 impl GetHeader {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
@@ -591,11 +607,11 @@ impl Check {
             5 => Err(Error::Null),
             6 => self.oid_byte(byte),
             12 => self.utf8(byte),
-            18 => text_byte(numeric(byte)),
-            19 => text_byte(printable(byte)),
+            18 => text_byte(is_numeric(u32::from(byte))),
+            19 => text_byte(is_printable(u32::from(byte))),
             22 => self.ia5_byte(byte),
             23 | 24 => self.time_byte(byte, rules),
-            26 => text_byte(visible(byte)),
+            26 => text_byte(is_visible(u32::from(byte))),
             28 | 30 => self.ucs_byte(byte),
             _ => Ok(()),
         }
@@ -625,7 +641,7 @@ impl Check {
     /// X.680 41 Table 8: `IA5String` holds 00 to 7F; X.690 Table 3: no
     /// escape sequences.
     fn ia5_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if byte >= 128 {
+        if !is_ia5(u32::from(byte)) {
             return Err(Error::Charset);
         }
         self.escape_char(u32::from(byte))
@@ -984,22 +1000,6 @@ const fn text_finish(complete: bool) -> Result<(), Error> {
     }
     Err(Error::Charset)
 }
-/// X.680 41.2 Table 9: digits and SPACE.
-const fn numeric(byte: u8) -> bool {
-    ((byte >= b'0') & (byte <= b'9')) | (byte == b' ')
-}
-/// X.680 41.4 Table 10: letters, digits, SPACE and `'()+,-./:=?`.
-const fn printable(byte: u8) -> bool {
-    let letter = ((byte >= b'A') & (byte <= b'Z')) | ((byte >= b'a') & (byte <= b'z'));
-    let digit = (byte >= b'0') & (byte <= b'9');
-    let marks = ((byte >= b'\'') & (byte <= b')')) | ((byte >= b'+') & (byte <= b'/'));
-    let others = (byte == b' ') | (byte == b':') | (byte == b'=') | (byte == b'?');
-    letter | digit | marks | others
-}
-/// X.680 41 Table 8: registration 6 and SPACE, 20 to 7E.
-const fn visible(byte: u8) -> bool {
-    (byte >= 0x20) & (byte <= 0x7E)
-}
 /// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
 /// or 60 for a positive leap second, which is 23:59:60 on the last day of
 /// a month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot hold.
@@ -1128,7 +1128,7 @@ impl Open {
 ///
 /// Use the universal tag number to constrain the outer element, or
 /// use the default to accept any tag. The ordering flag selects DER SET ordering.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = false> {
     rules: Rules,
     header: GetHeader,
@@ -1137,6 +1137,20 @@ pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = fals
     position: usize,
     given: bool,
     out: Option<Result<Fed<Event>, Error>>,
+}
+// Written out rather than derived, for the reason given at `GetHeader`'s.
+impl<const UNIVERSAL: u32, const ORDERED: bool> Clone for Value<UNIVERSAL, ORDERED> {
+    fn clone(&self) -> Self {
+        Self {
+            rules: self.rules,
+            header: self.header.clone(),
+            open: self.open,
+            depth: self.depth,
+            position: self.position,
+            given: self.given,
+            out: self.out,
+        }
+    }
 }
 /// Parser for a SET whose components are ordered by tag in DER.
 pub type Set = Value<17, true>;
@@ -1401,7 +1415,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         Ok(Some(Fed::More(event)))
     }
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
-        let mut piece = Piece::new(input);
+        let mut piece = Piece::new(Borrowed(input));
         let mut done = false;
         let mut result = Ok(());
         while !done && result.is_ok() {

@@ -276,7 +276,7 @@ theorem wit_closeReport : CloseReportOk wit := by
   · intro t c h hc
     wit_at i h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨twEnd, rfl⟩
+    exact ⟨20, twEnd, by decide +kernel, rfl⟩
 
 /-- Before each segment this side sends in `wit`, nothing is outstanding:
 ISS is not yet chosen, or SND.UNA = SND.NXT. So no send retransmits. -/
@@ -369,9 +369,9 @@ theorem wit_rttPerRtt : RttPerRttOk agreed wit := by
   all_goals obtain ⟨rfl, rfl⟩ := hx
   all_goals
     first
-    | exact ⟨4, by decide, by decide, _, _, rfl⟩
-    | exact ⟨9, by decide, by decide, _, _, rfl⟩
-    | exact ⟨16, by decide, by decide, _, _, rfl⟩
+    | (refine ⟨4, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨9, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨16, by decide, ?_, _, _, rfl⟩; decide +kernel)
 
 /-- No two segments `wit` sends occupy a common position. -/
 theorem wit_r1 : R1Ok ecfg agreed wit := by
@@ -750,6 +750,64 @@ theorem receive_wrong_rejected :
     ¬ReceiveDataOk agreed (wit.take 12 ++ [.user 22 (.receive [119, 111, 114, 108, 100, 63])]) := by
   intro h
   have := h (wit.take 12, .user 22 (.receive [119, 111, 114, 108, 100, 63])) (mem_prefixes_last _ _)
+  revert this
+  decide +kernel
+
+/-- The congestion state one SMSS above `cwnd0`. -/
+def cwnd1 : CongestionVars := { cwnd := 4380 + 1460, ssthresh := 65535, smss := 1460 }
+
+/-- **One ACK, an RTT sample and a larger window.** The ACK of "hello" gives
+an RTT sample (`wit` at 9); a congestion record after the sample is still
+in the ACK's reaction burst (`lastTrigger`), and in slow start may grow cwnd
+by SMSS (RFC
+5681 §3.1: "a TCP increments cwnd by at most SMSS bytes for each ACK
+received that cumulatively acknowledges new data"). -/
+theorem grow_after_sample : CongestionStepOk agreed (wit.take 10) (some cwnd0) cwnd1 := by
+  unfold CongestionStepOk
+  rw [show lastTrigger (wit.take 10) = some (8, .received helloAcked recvMore) from rfl]
+  dsimp only
+  decide +kernel
+
+/-- **At most SMSS per ACK.** A second record in the same ACK's reaction
+burst follows a congestion record already there, and may not grow cwnd
+again. -/
+theorem grow_twice_rejected :
+    ¬CongestionStepOk agreed (wit.take 10 ++ [.congestion 20 cwnd1]) (some cwnd1)
+      { cwnd1 with cwnd := cwnd1.cwnd + 1460 } := by
+  unfold CongestionStepOk
+  rw [show lastTrigger (wit.take 10 ++ [.congestion 20 cwnd1]) = some (8, .received helloAcked recvMore)
+    from rfl]
+  dsimp only
+  decide +kernel
+
+/-- After "world!" (5001 to 5006; RCV.NXT 5007), a segment "XYZabc" at 5004:
+its first three octets lie where "ld!" already arrived, its last three
+("abc") are new. -/
+def straddle : Rx := rx 23 (wire rp lp 5004 1006 24 65535 [] [88, 89, 90, 97, 98, 99]) [] 5007
+
+def straddled : List (Entry Unit) := wit.take 12 ++ [.received straddle recvMore]
+
+/-- **Only the new parts.** RFC 9293 §3.10.7.4: "If a segment's contents
+straddle the boundary between old and new, only the new parts are
+processed." After the straddling segment, a RECEIVE of "world!abc" is
+one `ReceiveDataOk` allows: each octet the one taken while new
+(`peerOctets`) and one accepted at its stream offset (`acceptedBytes`). -/
+theorem straddle_new_parts :
+    let d : Bytes := [119, 111, 114, 108, 100, 33, 97, 98, 99]
+    (receivedStream straddled).length + d.length ≤ rcvdData agreed (proj straddled) ∧
+    ∀ i < d.length,
+      (peerOctets agreed (proj straddled))[(receivedStream straddled).length + i]? = some (some (d.getD i 0)) ∧
+        ((receivedStream straddled).length + i, d.getD i 0) ∈ acceptedBytes agreed (proj straddled) := by
+  decide +kernel
+
+/-- **Not the old parts.** A RECEIVE that returns "worXYZabc", the octets the
+straddling segment carried where "ld!" had already been taken, breaks
+`ReceiveDataOk`, though a segment this side took carried each of them at its
+sequence number. -/
+theorem straddle_old_parts_rejected :
+    ¬ReceiveDataOk agreed (straddled ++ [.user 24 (.receive [119, 111, 114, 88, 89, 90, 97, 98, 99])]) := by
+  intro h
+  have := h (straddled, .user 24 (.receive [119, 111, 114, 88, 89, 90, 97, 98, 99])) (mem_prefixes_last _ _)
   revert this
   decide +kernel
 

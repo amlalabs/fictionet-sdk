@@ -6,6 +6,7 @@ use core::fmt;
 use fictionet_codec::emit::{PutBytes, PutUint};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
+use fictionet_codec::utf8::{self, BadUtf8, Utf8};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_codec::{SM, Source};
@@ -185,9 +186,7 @@ impl Ede {
             code: 0,
             have: 0,
             text: 0,
-            left: 0,
-            low: 0x80,
-            high: 0xbf,
+            utf8: Utf8::new(),
             done: false,
             out: None,
         }
@@ -204,7 +203,9 @@ impl Ede {
         if text.len() > usize::from(u16::MAX).saturating_sub(2) {
             return Err(Error::Length);
         }
-        core::str::from_utf8(text).map_err(|_| Error::Text)?;
+        if !utf8::valid(text) {
+            return Err(Error::Text);
+        }
         Ok(Seq::new(
             PutUint::<2, Be>::new(u64::from(value.code.0)),
             PutBytes::new(text),
@@ -212,14 +213,12 @@ impl Ede {
     }
 }
 
-/// Only the numeric code, text length and UTF eight continuation bounds wait.
+/// Only the numeric code, text length and UTF-8 check wait.
 pub struct ReadEde {
     code: u16,
     have: u8,
     text: usize,
-    left: u8,
-    low: u8,
-    high: u8,
+    utf8: Utf8,
     done: bool,
     out: Option<Result<Fed<Ede>, Error>>,
 }
@@ -235,37 +234,8 @@ impl ReadEde {
         if self.text > usize::from(u16::MAX).saturating_sub(2) {
             return Err(Error::Length);
         }
-        if self.left != 0 {
-            if byte < self.low || byte > self.high {
-                return Err(Error::Text);
-            }
-            self.left = self.left.saturating_sub(1);
-            self.low = 0x80;
-            self.high = 0xbf;
-        } else {
-            match byte {
-                0..=0x7f => {}
-                0xc2..=0xdf => self.left = 1,
-                0xe0 => {
-                    self.left = 2;
-                    self.low = 0xa0;
-                }
-                0xe1..=0xec | 0xee..=0xef => self.left = 2,
-                0xed => {
-                    self.left = 2;
-                    self.high = 0x9f;
-                }
-                0xf0 => {
-                    self.left = 3;
-                    self.low = 0x90;
-                }
-                0xf1..=0xf3 => self.left = 3,
-                0xf4 => {
-                    self.left = 3;
-                    self.high = 0x8f;
-                }
-                _ => return Err(Error::Text),
-            }
+        if let Err(BadUtf8) = self.utf8.step(byte) {
+            return Err(Error::Text);
         }
         Ok(())
     }
@@ -311,7 +281,7 @@ impl Parse for ReadEde {
         if self.have < 2 {
             return Err(Flaw::Cut.into());
         }
-        if self.left != 0 {
+        if !self.utf8.complete() {
             return Err(Error::Text);
         }
         let end = self.text.checked_add(2).ok_or(Error::Length)?;
@@ -343,7 +313,7 @@ impl Parse for ReadEde {
 }
 
 /// Assigned and private extended error codes share the same wire form.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EdeCode(pub u16);
 
 macro_rules! ede_codes {
@@ -505,6 +475,14 @@ mod tests {
                     bytes.extend(tail);
                     let valid = core::str::from_utf8(bytes.get(2..).ok_or(Flaw::Span)?).is_ok();
                     assert_eq!(run(Ede::parser(), &[&bytes]).is_ok(), valid);
+                    let value = Ede {
+                        code: EdeCode(0),
+                        text: Span {
+                            start: 2,
+                            end: bytes.len(),
+                        },
+                    };
+                    assert_eq!(Ede::emitter(&value, &bytes).is_ok(), valid);
                 }
             }
         }

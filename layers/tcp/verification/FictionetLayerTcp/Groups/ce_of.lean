@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetProtoTcp.Groups.segment_Network
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +23,7 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ce_of]:
     Source: 'layers/tcp/src/lib.rs' -/
 def ce_of
+  (network : fictionet_proto_tcp.segment.Network)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result Bool
   := do
@@ -29,20 +31,19 @@ def ce_of
   if i < 2#usize
   then ok false
   else
-    let i1 ← Slice.index_usize d.packet 0#usize
-    let i2 ← i1 >>> 4#i32
-    if i2 = 6#u8
-    then
-      let i3 ← lift (i1 &&& 15#u8)
-      let i4 ← i3 <<< 4#i32
-      let i5 ← Slice.index_usize d.packet 1#usize
-      let i6 ← i5 >>> 4#i32
-      let tos ← lift (i4 ||| i6)
-      let i7 ← lift (tos &&& 3#u8)
-      ok (i7 = 3#u8)
-    else
+    match network with
+    | fictionet_proto_tcp.segment.Network.V4 _ _ =>
       let tos ← Slice.index_usize d.packet 1#usize
-      let i3 ← lift (tos &&& 3#u8)
-      ok (i3 = 3#u8)
+      let i1 ← lift (tos &&& 3#u8)
+      ok (i1 = 3#u8)
+    | fictionet_proto_tcp.segment.Network.V6 _ _ =>
+      let i1 ← Slice.index_usize d.packet 0#usize
+      let i2 ← lift (i1 &&& 15#u8)
+      let i3 ← i2 <<< 4#i32
+      let i4 ← Slice.index_usize d.packet 1#usize
+      let i5 ← i4 >>> 4#i32
+      let tos ← lift (i3 ||| i5)
+      let i6 ← lift (tos &&& 3#u8)
+      ok (i6 = 3#u8)
 
 end fictionet_layer_tcp

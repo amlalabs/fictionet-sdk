@@ -5,9 +5,32 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require protoDomainNames from "../../../protocols/domain-names/verification"
+require dnsSpec from "../../../rfc/dns"
 
 package engineDns where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineDns
+
+-- Configuration, endpoints, port selection and retransmission timing against
+-- DnsProtoSpec and DnsResolver (RFC 1035 4.2.1, 7.1, 7.2; RFC 5452 9.2; RFC 6891 6.2.3).
+@[default_target] lean_lib DnsEngineConfig
+
+-- Domain name validity, case-insensitive equality and zone hierarchy against
+-- DnsProtoSpec (RFC 1034 3.1; RFC 1035 2.3.3, 2.3.4, 3.1; RFC 4343 3).
+@[default_target] lean_lib DnsEngineNames
+
+-- Reply matching, truncation and EDNS0 fallback against DnsProtoSpec
+-- (RFC 1035 4.1.1, 7.3; RFC 2181 9; RFC 5452 9.1; RFC 6891 6.1.3, 6.2.2, 6.2.3; RFC 7766 7).
+@[default_target] lean_lib DnsEngineReply
+
+-- Server selection, pruning, RTT sampling, port/ID freshness and work bounds
+-- against DnsProtoSpec and DnsResolver (RFC 1034 5.2.3; RFC 1035 7.1-7.3;
+-- RFC 1123 6.1.3.3; RFC 5452 9.2; RFC 6891 6.2.5; RFC 7766 6.2.1).
+@[default_target] lean_lib DnsEngineRetry
+
+-- Server-side query size limits, immediate errors, reply addressing and idle
+-- connection closing against DnsProtoSpec (RFC 1035 4.1.1, 4.2.1; RFC 2181 4.1, 4.2;
+-- RFC 6891 6.1.3, 6.2.4, 7; RFC 7766 6.2.1.1, 6.2.3, 8; RFC 9619 4).
+@[default_target] lean_lib DnsEngineServer

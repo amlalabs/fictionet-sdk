@@ -265,7 +265,7 @@ theorem decode4_contract : Ipv4ReceiverContract decode4 where
       | optionNoLength p | optionBadLength p | optionBadPointer p | optionBadFlag p
       | optionNoRoom p =>
         obtain ⟨-, opts⟩ := he
-        rcases opts with f | ⟨q, r, mem, err⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, eq⟩ |
+        rcases opts with f | ⟨q, r, mem, err⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ |
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, eq⟩ | ⟨_, _, _, eq⟩
         · simp only [frame4] at framed; rw [framed] at f; cases f
         · rw [clean q r mem] at err; cases err

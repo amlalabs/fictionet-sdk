@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_SackBlock
+public import FictionetProtoTcp.Groups.segment_header_len
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
@@ -264,5 +265,20 @@ def output.Conn.outgoing
       urgent,
       options := s1
     }
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::full_header_len]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.full_header_len
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (plan : output.Plan) (window : Std.U16)
+  (text : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let outgoing ←
+    output.Conn.outgoing coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self plan window
+  fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
+    text
 
 end fictionet_layer_tcp

@@ -184,6 +184,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let options = if let Some((value, _)) = stamps {
             self.agreed.stamps = Stamps::On;
             self.ts_recent = value;
+            self.karn.active = false;
             TIMESTAMPS_LEN
         } else {
             self.agreed.stamps = Stamps::Off;
@@ -300,6 +301,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
         let on = matches!(self.agreed.stamps, Stamps::On);
         if on {
+            self.karn.active = false;
             if let Some((_, echo)) = stamps {
                 self.sample(echo);
             }

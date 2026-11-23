@@ -6,10 +6,10 @@
 //! after each event to validate comparisons between encoded fields.
 
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Span, rest};
+use fictionet_codec::parse::{Borrowed, Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
+use fictionet_codec::{One, SM, Source};
 use fictionet_core::{Piece, Time as Now};
 use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
@@ -276,7 +276,7 @@ pub enum Event {
         /// Schema element this event describes.
         kind: Kind,
         /// Field name shown to callers inspecting the node.
-        name: &'static str,
+        name: Label,
         /// Decoded ASN.1 header.
         header: Header,
         /// Byte positions relative to the message start.
@@ -314,7 +314,7 @@ impl core::fmt::Debug for Event {
                     out.write_str("Open { kind: ")?;
                     core::fmt::Debug::fmt(&kind, out)?;
                     out.write_str(", name: ")?;
-                    <str as core::fmt::Debug>::fmt(name, out)?;
+                    core::fmt::Debug::fmt(&name, out)?;
                     out.write_str(", header: ")?;
                     core::fmt::Debug::fmt(&header, out)?;
                     out.write_str(", span: ")?;
@@ -366,7 +366,7 @@ impl PartialEq for Event {
                 },
             ) => {
                 kind == other_kind
-                    && <str as PartialEq>::eq(name, other_name)
+                    && name == other_name
                     && header == other_header
                     && span == other_span
             }
@@ -402,6 +402,129 @@ impl PartialEq for Event {
 }
 impl Eq for Event {}
 
+/// What a node is called where it sits.
+///
+/// That is the field of its parent it fills or, where the parent names no
+/// field (at the top, in a list), its kind. A field whose name is also a
+/// kind's name is given as that kind, so two labels are equal exactly when
+/// their texts are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Label {
+    /// A field of the parent schema element.
+    Field(Field),
+    /// A schema element, named by its kind.
+    Kind(Kind),
+}
+
+impl Label {
+    /// The name shown to callers inspecting the node.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Field(field) => field.text(),
+            Self::Kind(kind) => kind.name(),
+        }
+    }
+}
+
+impl core::fmt::Debug for Label {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        <str as core::fmt::Debug>::fmt(self.text(), out)
+    }
+}
+
+/// Named fields of the schema elements whose names are no kind's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// The signed body of a certificate or CRL.
+    ToBeSigned,
+    /// A signature algorithm identifier.
+    SignatureAlgorithm,
+    /// The signature of a certificate or CRL.
+    Signature,
+    /// A certificate serial number.
+    SerialNumber,
+    /// An issuer's name.
+    Issuer,
+    /// A certificate's subject name.
+    Subject,
+    /// A certificate's subject public key information, or the key in it.
+    PublicKey,
+    /// A certificate's issuer unique identifier.
+    IssuerUniqueIdentifier,
+    /// A certificate's subject unique identifier.
+    SubjectUniqueIdentifier,
+    /// A CRL's issue time.
+    ThisUpdate,
+    /// A CRL's next update time.
+    NextUpdate,
+    /// The time a certificate was revoked.
+    RevocationDate,
+    /// The algorithm of an algorithm identifier or a public key.
+    Algorithm,
+    /// An algorithm's parameters.
+    Parameters,
+    /// An attribute's type.
+    Type,
+    /// The start of validity.
+    NotBefore,
+    /// The end of validity.
+    NotAfter,
+    /// An extension's identifier.
+    Identifier,
+    /// An extension's critical flag.
+    Critical,
+    /// The certificate authority flag of basic constraints.
+    CertificateAuthority,
+    /// The path length limit of basic constraints.
+    PathLength,
+    /// An authority key identifier's key identifier.
+    KeyIdentifier,
+    /// A distribution point's revocation reasons.
+    Reasons,
+    /// A distribution point's CRL issuer.
+    CrlIssuer,
+    /// An access description's method.
+    AccessMethod,
+    /// An access description's location.
+    Location,
+}
+
+impl Field {
+    /// The name shown to callers inspecting the node.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::ToBeSigned => "to be signed",
+            Self::SignatureAlgorithm => "signature algorithm",
+            Self::Signature => "signature",
+            Self::SerialNumber => "serial number",
+            Self::Issuer => "issuer",
+            Self::Subject => "subject",
+            Self::PublicKey => "public key",
+            Self::IssuerUniqueIdentifier => "issuer unique identifier",
+            Self::SubjectUniqueIdentifier => "subject unique identifier",
+            Self::ThisUpdate => "this update",
+            Self::NextUpdate => "next update",
+            Self::RevocationDate => "revocation date",
+            Self::Algorithm => "algorithm",
+            Self::Parameters => "parameters",
+            Self::Type => "type",
+            Self::NotBefore => "not before",
+            Self::NotAfter => "not after",
+            Self::Identifier => "identifier",
+            Self::Critical => "critical",
+            Self::CertificateAuthority => "certificate authority",
+            Self::PathLength => "path length",
+            Self::KeyIdentifier => "key identifier",
+            Self::Reasons => "reasons",
+            Self::CrlIssuer => "CRL issuer",
+            Self::AccessMethod => "access method",
+            Self::Location => "location",
+        }
+    }
+}
+
 macro_rules! message {
     (#[$message:meta] $name:ident, $tag:expr, $(#[$description:meta] $field:ident : $slot:literal),+ $(,)?) => {
         #[$message]
@@ -413,9 +536,9 @@ macro_rules! message {
             pub const fn parser() -> Get { Get::new(Kind::$name) }
             /// Returns the encoded field spans if this event closes the expected node.
             #[must_use]
-            pub fn found(event: Event) -> Option<Self> {
+            pub const fn found(event: Event) -> Option<Self> {
                 match event { Event::Close { kind: Kind::$name, fields, .. } =>
-                    Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
+                    Some(Self { $($field: fields[$slot]),+ }), _ => None }
             }
             /// Validates and emits a DER value from the field spans in `source`.
             ///
@@ -762,7 +885,7 @@ macro_rules! choice {
             }
             /// Returns the tag and contents span if this event closes the expected node.
             #[must_use]
-            pub fn found(event: Event) -> Option<Self> {
+            pub const fn found(event: Event) -> Option<Self> {
                 match event {
                     Event::Close {
                         kind: Kind::$name,
@@ -771,7 +894,7 @@ macro_rules! choice {
                         ..
                     } => Some(Self {
                         tag,
-                        contents: *fields.first()?,
+                        contents: fields[0],
                     }),
                     _ => None,
                 }
@@ -784,10 +907,7 @@ macro_rules! choice {
             /// or data that violates the DER encoding or element schema.
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [Span::EMPTY; 10];
-                let Some(part) = parts.first_mut() else {
-                    return Err(Error::Shape);
-                };
-                *part = self.contents;
+                parts[0] = self.contents;
                 Put::new(Kind::$name, self.tag, source, parts, 1)
             }
         }
@@ -802,7 +922,9 @@ impl SM<Tag> for Frame {
         if self.out.is_some() {
             return None;
         }
-        let tag = inputs.next()?;
+        let Some(tag) = inputs.next() else {
+            return None;
+        };
         let result = self.field(tag);
         self.out = Some(result);
         Some(now)
@@ -1569,8 +1691,10 @@ impl Emit for PutPem<'_> {
                         self.column = 0;
                         used = used.saturating_add(1);
                     } else {
-                        let (n, done) = self.data.emit(core::slice::from_mut(slot));
+                        let mut character = [0u8; 1];
+                        let (n, done) = self.data.emit(&mut character);
                         if n != 0 {
+                            *slot = character[0];
                             self.column = self.column.saturating_add(1);
                             used = used.saturating_add(1);
                         }
@@ -1603,7 +1727,7 @@ impl Emit for PutPem<'_> {
 
 /// Streaming schema validation. Call `check` with the held encoding after
 /// each event; comparisons use the spans recorded so far.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Get {
     root: Kind,
     der: asn1::Value,
@@ -1626,6 +1750,36 @@ pub struct Get {
     ascii: bool,
     uri: u8,
     year: u32,
+}
+// Written out rather than derived: the derive clones `out`, `byte` and
+// `number` through `Option::clone` and `Result::clone`, which Aeneas leaves
+// as axioms. Every field but the DER parser is `Copy`, so each is copied.
+impl Clone for Get {
+    fn clone(&self) -> Self {
+        Self {
+            root: self.root,
+            der: self.der.clone(),
+            frames: self.frames,
+            depth: self.depth,
+            done: self.done,
+            out: self.out,
+            byte: self.byte,
+            algorithms: self.algorithms,
+            ids: self.ids,
+            id_count: self.id_count,
+            pending_checks: self.pending_checks,
+            length: self.length,
+            first: self.first,
+            second: self.second,
+            last: self.last,
+            number: self.number,
+            oid_continued: self.oid_continued,
+            bit_string: self.bit_string,
+            ascii: self.ascii,
+            uri: self.uri,
+            year: self.year,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug)]
 struct PendingChecks {
@@ -1666,7 +1820,7 @@ impl Get {
                     place.at.end
                 };
                 view.open(
-                    ViewName::Is(name),
+                    ViewName::Is(name.text()),
                     Span {
                         start: at.start,
                         end,
@@ -1716,7 +1870,7 @@ impl Get {
         let Some(part) = span.of(source) else {
             return Err(Error::Shape);
         };
-        let mut piece = Piece::new(part);
+        let mut piece = Piece::new(Borrowed(part));
         let mut stopped = false;
         let mut result = Ok(());
         while !stopped && result.is_ok() {
@@ -1769,9 +1923,8 @@ impl Get {
     ///
     /// Returns an error for invalid spans, repeated identifiers, or unequal
     /// signature algorithm fields.
-    pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
-        let bytes = bytes.as_ref();
-        self.check_with(&move |at| bytes.get(at).copied())
+    pub fn check(&self, bytes: &[u8]) -> Result<(), Error> {
+        self.check_with(&move |at| byte_at(bytes, at))
     }
     fn check_with(&self, held: &impl Fn(usize) -> Option<u8>) -> Result<(), Error> {
         let [inner, outer] = self.algorithms;
@@ -1795,14 +1948,16 @@ impl Get {
         let Some(parent) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        parent.step(
-            Now(0),
-            &mut fictionet_codec::FromIter(core::iter::once(tag)),
-        );
+        parent.step(Now(0), &mut One(Some(tag)));
         parent.next().ok_or(Error::Shape)?
     }
     fn kind_and_slot(&self, index: Option<usize>) -> Option<(Kind, usize)> {
-        let frame = self.frames.get(index?)?;
+        let Some(index) = index else {
+            return None;
+        };
+        let Some(frame) = self.frames.get(index) else {
+            return None;
+        };
         Some((frame.kind, frame.slot))
     }
     /// A distribution point's CRL issuer names may only be directory names.
@@ -1849,12 +2004,7 @@ impl Get {
         }
         result
     }
-    fn open(
-        &mut self,
-        header: Header,
-        span: Span,
-        depth: usize,
-    ) -> Result<(Kind, &'static str), Error> {
+    fn open(&mut self, header: Header, span: Span, depth: usize) -> Result<(Kind, Label), Error> {
         if depth != self.depth {
             return Err(Error::Shape);
         }
@@ -1905,7 +2055,7 @@ impl Get {
         }
         let name = match parent {
             Some((parent_kind, _)) => Frame::field_name(parent_kind, slot, kind),
-            None => kind.name(),
+            None => Label::Kind(kind),
         };
         Ok((kind, name))
     }
@@ -1917,12 +2067,7 @@ impl Get {
         let (kind, number) = (frame.kind, frame.tag.number);
         self.keep_byte(byte);
         match kind {
-            Kind::Oid => {
-                self.number = self
-                    .number
-                    .and_then(|n| n.checked_mul(256))
-                    .and_then(|n| n.checked_add(u128::from(byte)));
-            }
+            Kind::Oid => self.number = oid_number(self.number, byte),
             Kind::GeneralName => self.general_name_byte(number, byte)?,
             Kind::KeyUsage | Kind::ReasonFlags => self.bits_byte(byte),
             Kind::Time => self.year_byte(byte)?,
@@ -1979,30 +2124,33 @@ impl Get {
         if self.length >= 4 {
             return Ok(());
         }
-        if !byte.is_ascii_digit() {
+        if !is_digit(byte) {
             return Err(Error::Value);
         }
-        self.year = self
-            .year
-            .checked_mul(10)
-            .and_then(|n| n.checked_add(u32::from(byte.saturating_sub(b'0'))))
-            .ok_or(Error::Value)?;
+        let Some(tens) = self.year.checked_mul(10) else {
+            return Err(Error::Value);
+        };
+        let Some(year) = tens.checked_add(u32::from(byte.saturating_sub(b'0'))) else {
+            return Err(Error::Value);
+        };
+        self.year = year;
         Ok(())
     }
     fn is_oid<const N: usize>(length: usize, value: Option<u128>, bytes: [u8; N]) -> bool {
         let mut number = Some(0u128);
         let mut index = 0usize;
-        while let Some(byte) = bytes.get(index).copied() {
-            number = match number {
-                Some(number) => match number.checked_mul(256) {
-                    Some(number) => number.checked_add(u128::from(byte)),
-                    None => None,
-                },
-                None => None,
-            };
+        while index < N {
+            number = oid_number(number, bytes[index]);
             index = index.saturating_add(1);
         }
-        length == bytes.len() && value == number
+        if length != N {
+            return false;
+        }
+        match (value, number) {
+            (Some(value), Some(number)) => value == number,
+            (None, None) => true,
+            _ => false,
+        }
     }
     fn primitive_check(&mut self, frame: Frame) -> Result<(), Error> {
         use Kind::{
@@ -2085,7 +2233,7 @@ impl Get {
         let Some(parent) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        if p == Some(Kind::Extension) {
+        if matches!(p, Some(Kind::Extension)) {
             if alternative_names {
                 parent.flags |= 1;
             }
@@ -2136,7 +2284,11 @@ impl Get {
         let Some(parent) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        parent.flags |= if p == Some(Kind::Extension) { 2 } else { 1 };
+        parent.flags |= if matches!(p, Some(Kind::Extension)) {
+            2
+        } else {
+            1
+        };
         Ok(())
     }
     fn integer_check(&self, frame: Frame, p: Option<Kind>) -> Result<(), Error> {
@@ -2182,9 +2334,12 @@ impl Get {
         if matches!((self.length, self.first), (1, 1..)) {
             return Err(Error::Value);
         }
-        let mask = u8::MAX
-            .checked_shr(8u32.saturating_sub(u32::from(self.first)))
-            .unwrap_or(0);
+        // The unused bits, the low `first` bits of the last byte (`first` is at most 7).
+        let mask = if self.first == 0 {
+            0
+        } else {
+            u8::MAX >> (8 - self.first)
+        };
         if matches!((self.length, self.last & mask), (2.., 1..)) {
             return Err(Error::Value);
         }
@@ -2206,7 +2361,7 @@ impl Get {
         if self.last == 0 {
             return Err(Error::Value);
         }
-        if u32::from(self.first) != self.last.trailing_zeros() {
+        if u32::from(self.first) != trailing_zero_bits(self.last) {
             return Err(Error::Value);
         }
         Ok(())
@@ -2250,7 +2405,10 @@ impl Get {
         Ok(())
     }
     fn close(&mut self, depth: usize) -> Result<Frame, Error> {
-        if self.depth.checked_sub(1) != Some(depth) {
+        let Some(top) = self.depth.checked_sub(1) else {
+            return Err(Error::Shape);
+        };
+        if top != depth {
             return Err(Error::Shape);
         }
         let mut frame = *self.frames.get(depth).ok_or(Error::Shape)?;
@@ -2375,7 +2533,10 @@ fn held_byte(
     if let Some(&byte) = head.get(at) {
         return Some(byte);
     }
-    at = at.checked_sub(head.len())?;
+    let Some(rest) = at.checked_sub(head.len()) else {
+        return None;
+    };
+    at = rest;
     let mut index = 0usize;
     let mut found = None;
     while index < count && found.is_none() {
@@ -2384,7 +2545,7 @@ fn held_byte(
             Some((start, length)) => {
                 if at < length {
                     found = match start.checked_add(at) {
-                        Some(at) => source.get(at).copied(),
+                        Some(at) => byte_at(source, at),
                         None => None,
                     };
                     index = count;
@@ -2419,13 +2580,11 @@ fn check_ids(held: &impl Fn(usize) -> Option<u8>, ids: &[Span], count: usize) ->
             })
             .ok_or(Error::Shape);
         result = match right {
-            Ok(right) => equal(held, left, right).and_then(|same| {
-                if same {
-                    Err(Error::DuplicateExtension)
-                } else {
-                    Ok(())
-                }
-            }),
+            Ok(right) => match equal(held, left, right) {
+                Ok(true) => Err(Error::DuplicateExtension),
+                Ok(false) => Ok(()),
+                Err(error) => Err(error),
+            },
             Err(error) => Err(error),
         };
         index = index.saturating_add(1);
@@ -2443,7 +2602,7 @@ fn equal(held: &impl Fn(usize) -> Option<u8>, left: Span, right: Span) -> Result
     }
     let mut offset = 0usize;
     let mut result = Ok(true);
-    while offset < left.len() && result == Ok(true) {
+    while offset < left.len() && matches!(result, Ok(true)) {
         result = match (
             left.start.checked_add(offset),
             right.start.checked_add(offset),
@@ -2494,14 +2653,18 @@ impl Source<Result<Fed<Event>, Error>> for Get {
             if self.done {
                 return None;
             }
-            (self.der.next()?.map_err(Error::from), None)
+            let Some(event) = self.der.next() else {
+                return None;
+            };
+            (event.map_err(Error::from), None)
         };
         let out = match event {
             Ok(event) => self.event(event, byte),
             Err(error) => Err(error),
         };
-        if out.is_err() {
+        if let Err(error) = out {
             self.done = true;
+            return Some(Err(error));
         }
         Some(out)
     }
@@ -2747,7 +2910,7 @@ pub enum PemEvent {
     },
 }
 /// Boundary spans and numeric base64 state; no input text is retained.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PemBlocks {
     state: u8,
     position: usize,
@@ -2761,6 +2924,27 @@ pub struct PemBlocks {
     count: usize,
     frame_len: usize,
     out: Option<Result<Fed<PemEvent>, Error>>,
+}
+// Written out rather than derived: the derive clones `out` through
+// `Option::clone` and `Result::clone`, which Aeneas leaves as axioms. Every
+// field is `Copy`, so each is copied.
+impl Clone for PemBlocks {
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state,
+            position: self.position,
+            line_len: self.line_len,
+            boundary: self.boundary,
+            labels: self.labels,
+            bits: self.bits,
+            have: self.have,
+            pads: self.pads,
+            padded: self.padded,
+            count: self.count,
+            frame_len: self.frame_len,
+            out: self.out,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug)]
 struct BoundaryLine {
@@ -2814,15 +2998,12 @@ impl PemBlocks {
     /// # Errors
     ///
     /// Returns `Error::Pem` if the labels differ or a held label byte is missing.
-    pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
-        let bytes = bytes.as_ref();
-        if self.state == 3
-            && !equal(
-                &move |at| bytes.get(at).copied(),
-                self.labels.first().copied().ok_or(Error::Pem)?,
-                self.labels.get(1).copied().ok_or(Error::Pem)?,
-            )?
-        {
+    pub fn check(&self, bytes: &[u8]) -> Result<(), Error> {
+        if self.state != 3 {
+            return Ok(());
+        }
+        let [begin, end] = self.labels;
+        if !equal(&move |at| byte_at(bytes, at), begin, end)? {
             return Err(Error::Pem);
         }
         Ok(())
@@ -2963,10 +3144,7 @@ impl PemBlocks {
             self.clear_line();
             return Ok(None);
         }
-        let Some(slot) = self.labels.first_mut() else {
-            return Err(Error::Pem);
-        };
-        *slot = label;
+        self.labels[0] = label;
         self.frame_len = self.line_len;
         self.state = 1;
         self.clear_line();
@@ -3009,11 +3187,13 @@ impl PemBlocks {
             return Err(Error::Pem);
         }
         let digit = self.base64_digit(byte)?;
-        self.bits = self
-            .bits
-            .checked_mul(64)
-            .and_then(|n| n.checked_add(u32::from(digit)))
-            .ok_or(Error::Pem)?;
+        let Some(shifted) = self.bits.checked_mul(64) else {
+            return Err(Error::Pem);
+        };
+        let Some(bits) = shifted.checked_add(u32::from(digit)) else {
+            return Err(Error::Pem);
+        };
+        self.bits = bits;
         self.have = self.have.checked_add(1).ok_or(Error::Pem)?;
         if self.have != 4 {
             return Ok(None);
@@ -3100,7 +3280,7 @@ impl Parse for PemBlocks {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 struct Frame {
     out: Option<Result<(Kind, usize), Error>>,
     kind: Kind,
@@ -3112,6 +3292,15 @@ struct Frame {
     next: usize,
     count: usize,
     flags: u8,
+}
+
+// Written out: a derived clone names `Option::clone` and `Result::clone` for
+// `out`, which Aeneas leaves as axioms.
+#[allow(clippy::expl_impl_clone_on_copy)]
+impl Clone for Frame {
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
 impl Frame {
@@ -3386,49 +3575,69 @@ impl Frame {
         flags: 0,
     };
 
-    const fn field_name(parent: Kind, slot: usize, kind: Kind) -> &'static str {
+    const fn field_name(parent: Kind, slot: usize, kind: Kind) -> Label {
+        use Field::{
+            AccessMethod, Algorithm, CertificateAuthority, Critical, CrlIssuer, Identifier, Issuer,
+            IssuerUniqueIdentifier, KeyIdentifier, Location, NextUpdate, NotAfter, NotBefore,
+            Parameters, PathLength, PublicKey, Reasons, RevocationDate, SerialNumber, Signature,
+            SignatureAlgorithm, Subject, SubjectUniqueIdentifier, ThisUpdate, ToBeSigned, Type,
+        };
         use Kind::{
             AccessDescription, AlgorithmIdentifier, Attribute, AuthorityKeyIdentifier,
             BasicConstraints, Certificate, Crl, DistributionPoint, Extension, PublicKeyInfo,
             RevokedCertificate, TbsCertList, TbsCertificate, Validity,
         };
-        match (parent, slot) {
-            (Certificate | Crl, 0) => "to be signed",
-            (Certificate | Crl | TbsCertList, 1) | (TbsCertificate, 2) => "signature algorithm",
-            (Certificate | Crl, 2) => "signature",
-            (TbsCertificate | TbsCertList, 0) => "version",
+        let field = match (parent, slot) {
+            (Certificate | Crl, 0) => ToBeSigned,
+            (Certificate | Crl | TbsCertList, 1) | (TbsCertificate, 2) => SignatureAlgorithm,
+            (Certificate | Crl, 2) => Signature,
             (TbsCertificate, 1) | (RevokedCertificate, 0) | (AuthorityKeyIdentifier, 2) => {
-                "serial number"
+                SerialNumber
             }
-            (TbsCertificate, 3) | (TbsCertList, 2) | (AuthorityKeyIdentifier, 1) => "issuer",
-            (TbsCertificate, 4) => "validity",
-            (TbsCertificate, 5) => "subject",
-            (TbsCertificate, 6) | (PublicKeyInfo, 1) => "public key",
-            (TbsCertificate, 7) => "issuer unique identifier",
-            (TbsCertificate, 8) => "subject unique identifier",
-            (TbsCertificate, 9) | (TbsCertList, 6) | (RevokedCertificate, 2) => "extensions",
-            (TbsCertList, 3) => "this update",
-            (TbsCertList, 4) => "next update",
-            (TbsCertList, 5) => "revoked certificates",
-            (RevokedCertificate, 1) => "revocation date",
-            (AlgorithmIdentifier | PublicKeyInfo, 0) => "algorithm",
-            (AlgorithmIdentifier, 1) => "parameters",
-            (Attribute, 0) => "type",
-            (Attribute, 1) | (Extension, 2) => "value",
-            (Validity, 0) => "not before",
-            (Validity, 1) => "not after",
-            (Extension, 0) => "identifier",
-            (Extension, 1) => "critical",
-            (BasicConstraints, 0) => "certificate authority",
-            (BasicConstraints, 1) => "path length",
-            (AuthorityKeyIdentifier, 0) => "key identifier",
-            (DistributionPoint, 0) => "distribution point",
-            (DistributionPoint, 1) => "reasons",
-            (DistributionPoint, 2) => "CRL issuer",
-            (AccessDescription, 0) => "access method",
-            (AccessDescription, 1) => "location",
-            _ => kind.name(),
-        }
+            (TbsCertificate, 3) | (TbsCertList, 2) | (AuthorityKeyIdentifier, 1) => Issuer,
+            (TbsCertificate, 5) => Subject,
+            (TbsCertificate, 6) | (PublicKeyInfo, 1) => PublicKey,
+            (TbsCertificate, 7) => IssuerUniqueIdentifier,
+            (TbsCertificate, 8) => SubjectUniqueIdentifier,
+            (TbsCertList, 3) => ThisUpdate,
+            (TbsCertList, 4) => NextUpdate,
+            (RevokedCertificate, 1) => RevocationDate,
+            (AlgorithmIdentifier | PublicKeyInfo, 0) => Algorithm,
+            (AlgorithmIdentifier, 1) => Parameters,
+            (Attribute, 0) => Type,
+            (Validity, 0) => NotBefore,
+            (Validity, 1) => NotAfter,
+            (Extension, 0) => Identifier,
+            (Extension, 1) => Critical,
+            (BasicConstraints, 0) => CertificateAuthority,
+            (BasicConstraints, 1) => PathLength,
+            (AuthorityKeyIdentifier, 0) => KeyIdentifier,
+            (DistributionPoint, 1) => Reasons,
+            (DistributionPoint, 2) => CrlIssuer,
+            (AccessDescription, 0) => AccessMethod,
+            (AccessDescription, 1) => Location,
+            _ => return Self::kind_field_name(parent, slot, kind),
+        };
+        Label::Field(field)
+    }
+
+    /// The fields whose names are also kinds' names, given as those kinds,
+    /// and every other node, given as its own kind.
+    const fn kind_field_name(parent: Kind, slot: usize, kind: Kind) -> Label {
+        use Kind::{
+            Attribute, DistributionPoint, Extension, Extensions, Revoked, TbsCertList,
+            TbsCertificate, Validity, Value, Version,
+        };
+        let named = match (parent, slot) {
+            (TbsCertificate | TbsCertList, 0) => Version,
+            (TbsCertificate, 4) => Validity,
+            (TbsCertificate, 9) | (TbsCertList, 6) | (Kind::RevokedCertificate, 2) => Extensions,
+            (TbsCertList, 5) => Revoked,
+            (Attribute, 1) | (Extension, 2) => Value,
+            (DistributionPoint, 0) => DistributionPoint,
+            _ => kind,
+        };
+        Label::Kind(named)
     }
 
     fn item(
@@ -3444,7 +3653,7 @@ impl Frame {
         Self::select_field(tag, 0, kind, required)
     }
 
-    fn complete(&self) -> bool {
+    const fn complete(&self) -> bool {
         use Kind::{
             AccessDescription, AlgorithmIdentifier, Attribute, AuthorityInfoAccess,
             AuthorityKeyIdentifier, Certificate, CertificateExtensions, Crl, CrlDistributionPoints,
@@ -3479,29 +3688,13 @@ impl Frame {
             | GeneralNames
             | CrlDistributionPoints
             | AuthorityInfoAccess => self.count != 0,
-            DistributionPoint => {
-                self.fields
-                    .first()
-                    .is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
-                    || self
-                        .fields
-                        .get(2)
-                        .is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
-            }
-            AuthorityKeyIdentifier => {
-                self.fields
-                    .get(1)
-                    .is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
-                    == self
-                        .fields
-                        .get(2)
-                        .is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
-            }
+            DistributionPoint => present(self.fields[0]) | present(self.fields[2]),
+            AuthorityKeyIdentifier => present(self.fields[1]) == present(self.fields[2]),
             _ => true,
         }
     }
 
-    fn finish(&mut self) -> Result<(), Error> {
+    const fn finish(&mut self) -> Result<(), Error> {
         use Kind::{
             AuthorityInfoAccess, CrlDistributionPoints, CrlNumber, CrlReason, ExtendedKeyUsage,
             Extensions, GeneralName, GeneralNames, IssuerAltName, KeyUsage, Name, Raw, Rdn,
@@ -3532,13 +3725,15 @@ impl Frame {
                 | Value
                 | Raw
         ) {
-            let Some(slot) = self.fields.first_mut() else {
-                return Err(Error::Shape);
-            };
-            *slot = self.body;
+            self.fields[0] = self.body;
         }
         Ok(())
     }
+}
+
+/// Whether a field span was recorded: an absent optional field keeps the empty span.
+const fn present(span: Span) -> bool {
+    (span.start != Span::EMPTY.start) | (span.end != Span::EMPTY.end)
 }
 
 const fn is_time(tag: Tag) -> bool {
@@ -3556,6 +3751,28 @@ const fn is_letter(byte: u8) -> bool {
 /// An ASCII digit (RFC 5234 DIGIT).
 const fn is_digit(byte: u8) -> bool {
     (byte >= b'0') & (byte <= b'9')
+}
+/// An object identifier's contents read so far as one base-256 number, after
+/// one more byte; `None` once it no longer fits in a `u128`.
+fn oid_number(number: Option<u128>, byte: u8) -> Option<u128> {
+    let Some(number) = number else {
+        return None;
+    };
+    let Some(shifted) = number.checked_mul(256) else {
+        return None;
+    };
+    shifted.checked_add(u128::from(byte))
+}
+/// The number of zero bits below the lowest one bit of `byte`; 8 for 0.
+const fn trailing_zero_bits(byte: u8) -> u32 {
+    let mut count = 0u32;
+    while count < 8 {
+        if (byte >> count) & 1 != 0 {
+            return count;
+        }
+        count += 1;
+    }
+    8
 }
 /// Where a URI name is after this byte: 0 at the start, 1 in the scheme, 2
 /// at the colon, 3 past it, 4 when the scheme is malformed.

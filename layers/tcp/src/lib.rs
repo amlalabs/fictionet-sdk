@@ -29,9 +29,8 @@ pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable,
 pub use assemble::{Early, RUNS};
 pub use congestion::{
     Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, cubic_duplicate_ack,
-    cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece,
-    cubic_on_loss, cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update,
-    icbrt,
+    cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
+    cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport, Conn,
@@ -242,10 +241,6 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has a pending upward
     /// report for `pull` (0 extra work on steady-state hot path).
     pub reports_owed: bool,
-    /// The IP TOS octet for the segment `choose` prepared.
-    pub chosen_tos: u8,
-    /// The IP TTL / Hop Limit for the segment `choose` prepared.
-    pub chosen_hop_limit: Option<u8>,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -411,12 +406,7 @@ pub const fn send_of(network: &Network, len: usize) -> ToIp {
 /// The SEND of a segment over `network` with per-connection `tos` (Diffserv /
 /// ECN, RFC 9293 MUST-48, RFC 3168) and `hop_limit` (TTL, RFC 9293 MUST-49).
 #[must_use]
-pub const fn send_of_with(
-    network: &Network,
-    len: usize,
-    tos: u8,
-    hop_limit: Option<u8>,
-) -> ToIp {
+pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Option<u8>) -> ToIp {
     let (source, destination) = addresses_of(network);
     IpSend {
         source,
@@ -490,8 +480,6 @@ impl<M: Memory> Tcp<M> {
             prepared: Prepared::Nothing,
             built: Built::NONE,
             reports_owed: false,
-            chosen_tos: 0,
-            chosen_hop_limit: None,
         })
     }
 
@@ -925,8 +913,6 @@ impl<M: Memory> Tcp<M> {
     fn choose_len(&mut self, now: u64) -> Option<usize> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
-            self.chosen_tos = 0;
-            self.chosen_hop_limit = None;
             return Some(segment::FIXED_LEN);
         }
         let count = self.rows.count();
@@ -973,17 +959,6 @@ impl<M: Memory> Tcp<M> {
         if !plan_row(row, &self.key, &mut self.built, now) {
             return None;
         }
-        if (row.cold_mask & COLD_TX) != 0 {
-            self.chosen_tos = row.tx_tos(
-                self.built.plan.seq,
-                self.built.plan.text,
-                self.built.plan.flags,
-            );
-            self.chosen_hop_limit = row.hop_limit;
-        } else {
-            self.chosen_tos = 0;
-            self.chosen_hop_limit = None;
-        }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
     }
@@ -1003,8 +978,6 @@ impl<M: Memory> Tcp<M> {
         row.reset = Reset::None;
         self.owe(ends, Reply::Reset(seq));
         self.prepared = Prepared::Reset;
-        self.chosen_tos = 0;
-        self.chosen_hop_limit = None;
         Some(segment::FIXED_LEN)
     }
 
@@ -1443,6 +1416,21 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
+/// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
+/// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
+#[cold]
+#[inline(never)]
+fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32], now: u64) {
+    let mut iss = isn(key, &row.ends, now);
+    if row.reopen.from_tw {
+        let prev_last = wire(sub0(row.reopen.prev_max, 1));
+        if !lt32(prev_last, iss) {
+            iss = wire(row.reopen.prev_max).wrapping_add(1);
+        }
+    }
+    row.seat_iss(iss);
+}
+
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
 /// it into `built`: answers whether there is one. A row found to owe none
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
@@ -1456,14 +1444,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
 ) -> bool {
     if row.syn_unsent() {
-        let mut iss = isn(key, &row.ends, now);
-        if row.reopen.from_tw {
-            let prev_last = wire(sub0(row.reopen.prev_max, 1));
-            if !lt32(prev_last, iss) {
-                iss = wire(row.reopen.prev_max).wrapping_add(1);
-            }
-        }
-        row.seat_iss(iss);
+        seat_syn_iss(row, key, now);
     }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
@@ -1575,17 +1556,27 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// Whether the IP header of `d` carries the ECN Congestion Experienced
 /// codepoint (`0b11`, RFC 3168 section 5).
 #[inline]
-const fn ce_of(d: &Datagram<&[u8]>) -> bool {
+const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
     let p = d.packet;
     if p.len() < 2 {
         return false;
     }
-    let tos = if (p[0] >> 4) == 6 {
-        ((p[0] & 0x0f) << 4) | (p[1] >> 4)
-    } else {
-        p[1]
+    let tos = match network {
+        Network::V4 { .. } => p[1],
+        Network::V6 { .. } => ((p[0] & 0x0f) << 4) | (p[1] >> 4),
     };
     (tos & 3) == 3
+}
+
+/// Computes per-connection IP TOS and Hop Limit for a row with `COLD_TX` set,
+/// outlined off the steady-state TX path and returning scalars in registers.
+#[cold]
+#[inline(never)]
+const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &Conn<B>,
+    plan: &Plan,
+) -> (u8, Option<u8>) {
+    (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)
 }
 
 /// TCP as a layer over IP: it takes segments with their datagram's
@@ -1616,7 +1607,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination) {
                     let syns = syns_of(&d);
-                    let ce = ce_of(&d);
+                    let ce = ce_of(&network, &d);
                     let _ = self.take_with_ce(&network, d.datagram(), syns, ce, now);
                 }
             }
@@ -1676,7 +1667,12 @@ impl<M: Memory> Layer for Tcp<M> {
         let requested = match self.prepared {
             Prepared::Row(at) => match self.rows.row(at) {
                 Some(row) => {
-                    send_of_with(&row.ends.network, len, self.chosen_tos, self.chosen_hop_limit)
+                    let (tos, hop_limit) = if (row.cold_mask & COLD_TX) != 0 {
+                        tx_ip_fields(row, &self.built.plan)
+                    } else {
+                        (0, None)
+                    };
+                    send_of_with(&row.ends.network, len, tos, hop_limit)
                 }
                 None => return None,
             },

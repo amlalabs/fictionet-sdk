@@ -13,13 +13,12 @@ public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetCodec.Groups.utf8_Utf8
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Time
-public import FictionetProtoDns.Groups.U16_Insts_CoreHashHash_hash
-public import FictionetProtoDns.Groups.core_str_error_Utf8Error
 public import FictionetProtoDns.Groups.dns_options_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,9 +35,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::EdeCode]
@@ -136,9 +132,7 @@ structure dns_options.ReadEde where
   code : Std.U16
   «have» : Std.U8
   text : Std.Usize
-  left : Std.U8
-  low : Std.U8
-  high : Std.U8
+  utf8 : fictionet_codec.utf8.Utf8
   done : Bool
   out : Option (core.result.Result (fictionet_codec.parse.Fed dns_options.Ede)
     dns_options.Error)
@@ -147,43 +141,16 @@ structure dns_options.ReadEde where
     Source: 'protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Ede.parser : Result dns_options.ReadEde := do
+  let u ← fictionet_codec.utf8.Utf8.new
   ok
     {
       code := 0#u16,
       «have» := 0#u8,
       text := 0#usize,
-      left := 0#u8,
-      low := 128#u8,
-      high := 191#u8,
+      utf8 := u,
       done := false,
       out := none
     }
-
-/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter::{closure}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.Ede.emitter.closure := Unit
-
-/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter::{impl core::ops::function::FnOnce<(core::str::error::Utf8Error,), fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter::{closure}}::call_once]:
-    Source: 'protocols/dns/src/dns/options.rs' -/
-def
-  dns_options.Ede.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleUtf8ErrorError.call_once
-  (c : dns_options.Ede.emitter.closure)
-  (tupled_args : core.str.error.Utf8Error) :
-  Result dns_options.Error
-  := do
-  ok dns_options.Error.Text
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter::{impl core::ops::function::FnOnce<(core::str::error::Utf8Error,), fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter::{closure}}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def
-  dns_options.Ede.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleUtf8ErrorError
-  : core.ops.function.FnOnce dns_options.Ede.emitter.closure
-  core.str.error.Utf8Error dns_options.Error := {
-  call_once :=
-    dns_options.Ede.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleUtf8ErrorError.call_once
-}
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::emitter]:
     Source: 'protocols/dns/src/dns/options.rs'
@@ -205,14 +172,9 @@ def dns_options.Ede.emitter
     if i > i2
     then ok (core.result.Result.Err dns_options.Error.Length)
     else
-      let r1 ← core.str.converts.from_utf8 val
-      let r2 ←
-        core.result.Result.map_err
-          dns_options.Ede.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleUtf8ErrorError
-          r1 ()
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ← fictionet_codec.utf8.valid val
+      if b
+      then
         let i3 := value.code
         let i4 ← lift (core.convert.num.FromU64U16.from i3)
         let pu ←
@@ -220,11 +182,7 @@ def dns_options.Ede.emitter
         let pb ← fictionet_codec.emit.PutBytes.new val
         let s ← fictionet_codec.parse.Seq.new pu pb
         ok (core.result.Result.Ok s)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-          fictionet_codec.parse.Be 2#usize) fictionet_codec.emit.PutBytes)
-          (core.convert.FromSame dns_options.Error) residual
+      else ok (core.result.Result.Err dns_options.Error.Text)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
@@ -257,398 +215,13 @@ def dns_options.ReadEde.advance_byte
         ok (core.result.Result.Err dns_options.Error.Length,
           { self with text := val })
       else
-        if self.left != 0#u8
-        then
-          if byte < self.low
-          then
-            ok (core.result.Result.Err dns_options.Error.Text,
-              { self with text := val })
-          else
-            if byte > self.high
-            then
-              ok (core.result.Result.Err dns_options.Error.Text,
-                { self with text := val })
-            else
-              let i2 ← lift (core.num.U8.saturating_sub self.left 1#u8)
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    text := val, left := i2, low := 128#u8, high := 191#u8
-                })
-        else
-          if 0#u8 <= byte
-          then
-            if byte <= 127#u8
-            then ok (core.result.Result.Ok (), { self with text := val })
-            else
-              if 194#u8 <= byte
-              then
-                if byte <= 223#u8
-                then
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 1#u8 })
-                else
-                  match byte with
-                  | 224#uscalar =>
-                    ok (core.result.Result.Ok (),
-                      { self with text := val, left := 2#u8, low := 160#u8 })
-                  | 237#uscalar =>
-                    ok (core.result.Result.Ok (),
-                      { self with text := val, left := 2#u8, high := 159#u8 })
-                  | 240#uscalar =>
-                    ok (core.result.Result.Ok (),
-                      { self with text := val, left := 3#u8, low := 144#u8 })
-                  | 244#uscalar =>
-                    ok (core.result.Result.Ok (),
-                      { self with text := val, left := 3#u8, high := 143#u8 })
-                  | _ =>
-                    if 225#u8 <= byte
-                    then
-                      if byte <= 236#u8
-                      then
-                        ok (core.result.Result.Ok (),
-                          { self with text := val, left := 2#u8 })
-                      else
-                        if 238#u8 <= byte
-                        then
-                          if byte <= 239#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 2#u8 })
-                          else
-                            if 241#u8 <= byte
-                            then
-                              if byte <= 243#u8
-                              then
-                                ok (core.result.Result.Ok (),
-                                  { self with text := val, left := 3#u8 })
-                              else
-                                ok (core.result.Result.Err
-                                  dns_options.Error.Text,
-                                  { self with text := val })
-                            else
-                              ok (core.result.Result.Err
-                                dns_options.Error.Text,
-                                { self with text := val })
-                        else
-                          if 241#u8 <= byte
-                          then
-                            if byte <= 243#u8
-                            then
-                              ok (core.result.Result.Ok (),
-                                { self with text := val, left := 3#u8 })
-                            else
-                              ok (core.result.Result.Err
-                                dns_options.Error.Text,
-                                { self with text := val })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                    else
-                      if 238#u8 <= byte
-                      then
-                        if byte <= 239#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 2#u8 })
-                        else
-                          if 241#u8 <= byte
-                          then
-                            if byte <= 243#u8
-                            then
-                              ok (core.result.Result.Ok (),
-                                { self with text := val, left := 3#u8 })
-                            else
-                              ok (core.result.Result.Err
-                                dns_options.Error.Text,
-                                { self with text := val })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-              else
-                match byte with
-                | 224#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 2#u8, low := 160#u8 })
-                | 237#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 2#u8, high := 159#u8 })
-                | 240#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 3#u8, low := 144#u8 })
-                | 244#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 3#u8, high := 143#u8 })
-                | _ =>
-                  if 225#u8 <= byte
-                  then
-                    if byte <= 236#u8
-                    then
-                      ok (core.result.Result.Ok (),
-                        { self with text := val, left := 2#u8 })
-                    else
-                      if 238#u8 <= byte
-                      then
-                        if byte <= 239#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 2#u8 })
-                        else
-                          if 241#u8 <= byte
-                          then
-                            if byte <= 243#u8
-                            then
-                              ok (core.result.Result.Ok (),
-                                { self with text := val, left := 3#u8 })
-                            else
-                              ok (core.result.Result.Err
-                                dns_options.Error.Text,
-                                { self with text := val })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                  else
-                    if 238#u8 <= byte
-                    then
-                      if byte <= 239#u8
-                      then
-                        ok (core.result.Result.Ok (),
-                          { self with text := val, left := 2#u8 })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                    else
-                      if 241#u8 <= byte
-                      then
-                        if byte <= 243#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 3#u8 })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                      else
-                        ok (core.result.Result.Err dns_options.Error.Text,
-                          { self with text := val })
-          else
-            if 194#u8 <= byte
-            then
-              if byte <= 223#u8
-              then
-                ok (core.result.Result.Ok (),
-                  { self with text := val, left := 1#u8 })
-              else
-                match byte with
-                | 224#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 2#u8, low := 160#u8 })
-                | 237#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 2#u8, high := 159#u8 })
-                | 240#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 3#u8, low := 144#u8 })
-                | 244#uscalar =>
-                  ok (core.result.Result.Ok (),
-                    { self with text := val, left := 3#u8, high := 143#u8 })
-                | _ =>
-                  if 225#u8 <= byte
-                  then
-                    if byte <= 236#u8
-                    then
-                      ok (core.result.Result.Ok (),
-                        { self with text := val, left := 2#u8 })
-                    else
-                      if 238#u8 <= byte
-                      then
-                        if byte <= 239#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 2#u8 })
-                        else
-                          if 241#u8 <= byte
-                          then
-                            if byte <= 243#u8
-                            then
-                              ok (core.result.Result.Ok (),
-                                { self with text := val, left := 3#u8 })
-                            else
-                              ok (core.result.Result.Err
-                                dns_options.Error.Text,
-                                { self with text := val })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                  else
-                    if 238#u8 <= byte
-                    then
-                      if byte <= 239#u8
-                      then
-                        ok (core.result.Result.Ok (),
-                          { self with text := val, left := 2#u8 })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                    else
-                      if 241#u8 <= byte
-                      then
-                        if byte <= 243#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 3#u8 })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                      else
-                        ok (core.result.Result.Err dns_options.Error.Text,
-                          { self with text := val })
-            else
-              match byte with
-              | 224#uscalar =>
-                ok (core.result.Result.Ok (),
-                  { self with text := val, left := 2#u8, low := 160#u8 })
-              | 237#uscalar =>
-                ok (core.result.Result.Ok (),
-                  { self with text := val, left := 2#u8, high := 159#u8 })
-              | 240#uscalar =>
-                ok (core.result.Result.Ok (),
-                  { self with text := val, left := 3#u8, low := 144#u8 })
-              | 244#uscalar =>
-                ok (core.result.Result.Ok (),
-                  { self with text := val, left := 3#u8, high := 143#u8 })
-              | _ =>
-                if 225#u8 <= byte
-                then
-                  if byte <= 236#u8
-                  then
-                    ok (core.result.Result.Ok (),
-                      { self with text := val, left := 2#u8 })
-                  else
-                    if 238#u8 <= byte
-                    then
-                      if byte <= 239#u8
-                      then
-                        ok (core.result.Result.Ok (),
-                          { self with text := val, left := 2#u8 })
-                      else
-                        if 241#u8 <= byte
-                        then
-                          if byte <= 243#u8
-                          then
-                            ok (core.result.Result.Ok (),
-                              { self with text := val, left := 3#u8 })
-                          else
-                            ok (core.result.Result.Err dns_options.Error.Text,
-                              { self with text := val })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                    else
-                      if 241#u8 <= byte
-                      then
-                        if byte <= 243#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 3#u8 })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                      else
-                        ok (core.result.Result.Err dns_options.Error.Text,
-                          { self with text := val })
-                else
-                  if 238#u8 <= byte
-                  then
-                    if byte <= 239#u8
-                    then
-                      ok (core.result.Result.Ok (),
-                        { self with text := val, left := 2#u8 })
-                    else
-                      if 241#u8 <= byte
-                      then
-                        if byte <= 243#u8
-                        then
-                          ok (core.result.Result.Ok (),
-                            { self with text := val, left := 3#u8 })
-                        else
-                          ok (core.result.Result.Err dns_options.Error.Text,
-                            { self with text := val })
-                      else
-                        ok (core.result.Result.Err dns_options.Error.Text,
-                          { self with text := val })
-                  else
-                    if 241#u8 <= byte
-                    then
-                      if byte <= 243#u8
-                      then
-                        ok (core.result.Result.Ok (),
-                          { self with text := val, left := 3#u8 })
-                      else
-                        ok (core.result.Result.Err dns_options.Error.Text,
-                          { self with text := val })
-                    else
-                      ok (core.result.Result.Err dns_options.Error.Text,
-                        { self with text := val })
+        let (r1, u) ← fictionet_codec.utf8.Utf8.step self.utf8 byte
+        match r1 with
+        | core.result.Result.Ok _ =>
+          ok (core.result.Result.Ok (), { self with text := val, utf8 := u })
+        | core.result.Result.Err _ =>
+          ok (core.result.Result.Err dns_options.Error.Text,
+            { self with text := val, utf8 := u })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -799,11 +372,9 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end
           fictionet_codec.error.Flaw.Cut
       ok (core.result.Result.Err e, { self with done := true })
     else
-      if self.left != 0#u8
+      let b ← fictionet_codec.utf8.Utf8.complete self.utf8
+      if b
       then
-        ok (core.result.Result.Err dns_options.Error.Text,
-          { self with done := true })
-      else
         let o ← lift (Usize.checked_add self.text 2#usize)
         let r ← core.option.Option.ok_or o dns_options.Error.Length
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -828,6 +399,9 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame dns_options.Error) residual
           ok (r1, { self with done := true })
+      else
+        ok (core.result.Result.Err dns_options.Error.Text,
+          { self with done := true })
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}]
     Source: 'protocols/dns/src/dns/options.rs' -/
@@ -898,25 +472,6 @@ def dns_options.EdeCode.Insts.CoreCmpEq : core.cmp.Eq dns_options.EdeCode := {
   partialEqInst := dns_options.EdeCode.Insts.CoreCmpPartialEqEdeCode
   assert_fields_are_eq :=
     dns_options.EdeCode.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_dns::dns_options::{impl core::hash::Hash for fictionet_proto_dns::dns_options::EdeCode}::hash]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.EdeCode.Insts.CoreHashHash.hash
-  {__H : Type _} (corehashHasherInst : core.hash.Hasher __H)
-  (self : dns_options.EdeCode) (state : __H) :
-  Result __H
-  := do
-  U16.Insts.CoreHashHash.hash corehashHasherInst self state
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::hash::Hash for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.EdeCode.Insts.CoreHashHash : core.hash.Hash dns_options.EdeCode
-  := {
-  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
-    dns_options.EdeCode.Insts.CoreHashHash.hash corehashHasherInst
 }
 
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::Ord for fictionet_proto_dns::dns_options::EdeCode}::cmp]:

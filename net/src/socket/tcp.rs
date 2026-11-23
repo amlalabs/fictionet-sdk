@@ -51,9 +51,7 @@
 #[cfg(feature = "async")]
 use core::task::Waker;
 
-use fictionet_layer_tcp::{
-    Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row,
-};
+use fictionet_layer_tcp::{Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;

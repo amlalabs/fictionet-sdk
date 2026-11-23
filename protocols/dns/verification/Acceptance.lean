@@ -363,7 +363,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr txt_one
     simp [dns_message.DataRule.finish] at this)
-  (pin := 15988334329449425019)
+  (pin := 5840756370392559882)
 
 #rfc_acceptance DnsChars.hinfo_rfc
   (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
@@ -380,7 +380,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr hinfo_two
     simp [dns_message.DataRule.finish] at this)
-  (pin := 4594996233102738577)
+  (pin := 5223142528754833216)
 
 /-! ## Character-strings through the reader's loop, `ReadMessage::run` -/
 
@@ -436,7 +436,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     obtain ⟨-, rfl⟩ := hrun
     obtain ⟨f, hf⟩ := hiff.mp txt_one
     simp at hf)
-  (pin := 2272904519468559158)
+  (pin := 5382836717063799239)
 
 #rfc_acceptance DnsData.hinfo_read
   (witness := ⟨twoEmpty, List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty, 0, [], by simp,
@@ -456,7 +456,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     obtain ⟨-, rfl⟩ := hrun
     obtain ⟨f, hf⟩ := hiff.mp hinfo_two
     simp at hf)
-  (pin := 1471984841630036895)
+  (pin := 15791853428496678382)
 
 /-! ## Coverage -/
 
@@ -499,7 +499,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.extensionLayout => not covered
   Dns.decodeRDataNames => not covered
   Dns.typeBitmaps => not covered
-  Dns.svcParams => not covered
+  Dns.svcParams => DnsTail.svc_params_rfc
   Dns.decodeExtension => not covered
   Dns.decodeRData => not covered
   Dns.decodeRecord => not covered
@@ -670,6 +670,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.RR.Recased => not covered
   Dns.RR.TtlReadingAllowed => not covered
   Dns.Zone.Contains => not covered
+  Dns.Zone.DnameMatch => not covered
   Dns.Zone.NameExists => not covered
 
 end DnsAcceptance
