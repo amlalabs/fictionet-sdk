@@ -92,12 +92,15 @@ def arrive.Conn.agree
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
   let (i2, s1, kr, options) ←
-    match stamps with
-    | none => ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
-    | some p =>
-      let (value, _) := p
-      ok (value, conn.Stamps.On, { self.karn with active := false },
-        arrive.TIMESTAMPS_LEN)
+    if self.offer_timestamps
+    then
+      match stamps with
+      | none => ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
+      | some p =>
+        let (value, _) := p
+        ok (value, conn.Stamps.On, { self.karn with active := false },
+          arrive.TIMESTAMPS_LEN)
+    else ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
   let b ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false

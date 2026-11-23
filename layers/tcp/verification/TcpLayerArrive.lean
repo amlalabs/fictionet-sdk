@@ -361,8 +361,6 @@ theorem refresh_cold_mask_frame (x d : conn.Conn B)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
@@ -443,22 +441,15 @@ theorem advance_una_inner_frame (x d : conn.Conn B) (ack : U64)
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : x1.recv = x.recv ∧ x1.state = x.state ∧ x1.send.una = ack := by
     split at hx1
     · obtain ⟨r1, r2, r3⟩ := advance_una_cold_frame iR iM _ _ _ _ _ _ _ hx1
       exact ⟨r1, r2, by rw [r3]⟩
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have h2 : x2.recv = x.recv ∧ x2.state = x.state ∧ x2.send.una = ack := by
-        cases hs : stamps with
-        | none => rw [hs] at hx2; rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl⟩
-        | some p =>
-          rw [hs] at hx2
-          obtain ⟨r1, r2, r3⟩ := sample_frame iR iM _ _ _ hx2
-          exact ⟨r1, r2, by rw [r3]⟩
+      obtain ⟨r1, r2, r3⟩ := sample_from_ack_frame iR iM _ _ _ _ hx2
       obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-      rw [← ok_inj hx1]; exact h2
+      rw [← ok_inj hx1]; exact ⟨r1, r2, by rw [r3]⟩
   split at h
   · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
     obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM _ _ _ hx2
@@ -541,11 +532,10 @@ theorem update_window_frame (x d : conn.Conn B) (p a : U64) (w : U16)
     (h : arrive.Conn.update_window iR iM x p a w = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
   unfold arrive.Conn.update_window at h
-  split at h
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  unfold arrive.Conn.update_window_scaled at h
+  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem note_timestamp_frame (x d : conn.Conn B) (sg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM x sg = ok d) :

@@ -34,7 +34,7 @@ use crate::socket::tcp::{ConnectError, ListenError, State};
 use crate::wire::{IpAddress, Ipv4Address};
 
 /// The active SYN this end sends at `time` ms.
-pub fn our_syn(time: u32) -> Repr {
+pub fn our_syn(_time: u32) -> Repr {
     Repr {
         control: Control::Syn,
         seq_number: LOCAL_SEQ,
@@ -42,7 +42,7 @@ pub fn our_syn(time: u32) -> Repr {
         max_seg_size: Some(BASE_MSS),
         window_scale: Some(0),
         sack_permitted: true,
-        timestamp: Some((time, 0)),
+        timestamp: None,
         ..RECV_TEMPL
     }
 }

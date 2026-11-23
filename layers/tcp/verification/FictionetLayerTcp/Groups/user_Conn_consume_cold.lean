@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 @[expose] public section
@@ -61,54 +62,57 @@ def user.Conn.consume
   Result (conn.Conn B)
   := do
   let r ←
-    ring.Ring.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv.buffer count
-  let i ←
-    if (r.len = 0#usize) && (self.recv.early.len = 0#usize)
-    then ok 0#usize
-    else ok r.start
-  let i1 ← lift (self.cold_mask &&& conn.COLD_RX)
+    if (count >= self.recv.buffer.len) && (self.recv.early.len = 0#usize)
+    then
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self.recv.buffer
+    else
+      ring.Ring.consume coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self.recv.buffer count
+  let i ← lift (self.cold_mask &&& conn.COLD_RX)
   let self1 ←
-    if i1 != 0#u8
+    if i != 0#u8
     then
       user.Conn.consume_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with recv := { self.recv with buffer := { r with start := i } }
-        }
-    else
-      ok
-        { self with recv := { self.recv with buffer := { r with start := i } }
-        }
-  let room ←
-    conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self1
+        { self with recv := { self.recv with buffer := r } }
+    else ok { self with recv := { self.recv with buffer := r } }
   let offered ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1
-  let step ←
-    conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1
-  let i2 ← 2#u64 * offered
-  let i3 ←
+  let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1.recv.buffer
-  let i4 ← lift (UScalar.cast .U64 i3)
-  let (s, synchronized) ←
-    match self1.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, true)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let i5 ← offered + step
-  if (synchronized && (i2 <= i4)) && (room >= i5)
-  then ok { self1 with state := s, owes := true, ack_owed := true }
-  else ok { self1 with state := s }
+  let cap ← lift (UScalar.cast .U64 i1)
+  let i2 ← 2#u64 * offered
+  if i2 <= cap
+  then
+    let (s, synchronized) ←
+      match self1.state with
+      | conn.State.Closed => ok (conn.State.Closed, false)
+      | conn.State.Listen => ok (conn.State.Listen, false)
+      | conn.State.SynSent => ok (conn.State.SynSent, false)
+      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+      | conn.State.Established => ok (conn.State.Established, true)
+      | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+      | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+      | conn.State.Closing => ok (conn.State.Closing, false)
+      | conn.State.LastAck => ok (conn.State.LastAck, false)
+      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+    if synchronized
+    then
+      let i3 ←
+        conn.Conn.room coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self1 with state := s }
+      let i4 ←
+        conn.Conn.update_step coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self1 with state := s }
+      let i5 ← offered + i4
+      if i3 >= i5
+      then ok { self1 with state := s, owes := true, ack_owed := true }
+      else ok { self1 with state := s }
+    else ok { self1 with state := s }
+  else ok self1
 
 end fictionet_layer_tcp

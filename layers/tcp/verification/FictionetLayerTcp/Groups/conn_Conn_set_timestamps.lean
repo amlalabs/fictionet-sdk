@@ -19,25 +19,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::update_window]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.update_window
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::set_timestamps]:
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+def conn.Conn.set_timestamps
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (position : Std.U64) (ack : Std.U64) (field : Std.U16) :
+  (self : conn.Conn B) (enabled : Bool) :
   Result (conn.Conn B)
   := do
-  if (self.send.wl1 < position) || ((self.send.wl1 = position) &&
-    (self.send.wl2 <= ack))
-  then
-    let i ← lift (UScalar.cast .U64 field)
-    let window ← i <<< self.agreed.send_shift
-    ok
-      {
-        self
-          with
-          send := { self.send with window, wl1 := position, wl2 := ack }
-      }
-  else ok self
+  ok { self with offer_timestamps := enabled }
 
 end fictionet_layer_tcp

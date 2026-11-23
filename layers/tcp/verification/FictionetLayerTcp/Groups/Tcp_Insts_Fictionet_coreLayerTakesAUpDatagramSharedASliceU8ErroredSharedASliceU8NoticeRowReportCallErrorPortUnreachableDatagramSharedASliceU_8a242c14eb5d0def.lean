@@ -73,12 +73,19 @@ def
       | none => ok (fictionet_core.layer.Arrival.Done, self)
       | some network =>
         let syns ← syns_of d
-        let ce ← ce_of network d
-        let s ←
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
-        let (_, self1) ←
-          Tcp.take_with_ce memoryMemoryInst self network s syns ce now
-        ok (fictionet_core.layer.Arrival.Done, self1)
+        let b ← ce_of network d
+        if b
+        then
+          let s ←
+            fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
+          let (_, self1) ←
+            Tcp.take_with_ce memoryMemoryInst self network s syns true now
+          ok (fictionet_core.layer.Arrival.Done, self1)
+        else
+          let s ←
+            fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
+          let (_, self1) ← Tcp.take memoryMemoryInst self network s syns now
+          ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.Error _ e =>
       let self1 ← Tcp.report memoryMemoryInst self e
       ok (fictionet_core.layer.Arrival.Done, self1)

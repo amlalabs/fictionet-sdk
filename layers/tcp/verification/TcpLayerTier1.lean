@@ -167,32 +167,29 @@ private theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Fl
 private theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   has_bit f _ 4 (by simp [arrive.ACK])
 
-private theorem refresh_cold_mask_eq {B : Type}
+theorem refresh_cold_mask_eq {B : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (c : conn.Conn B) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask iR iM c = ok { c with cold_mask := mask } := by
   have h1 : ∀ (o : Option U8) (b : Bool) (e : conn.Ecn) (b1 : Bool) (e1 : conn.Ecn) (b2 : Bool)
-      (s : conn.Stamps) (b3 : Bool) (a : congestion.Algorithm) (b4 : Bool)
-      (b5 b6 b7 : Bool),
-      e = c.ecn.enabled → e1 = c.agreed.ecn →
-      s = c.agreed.stamps → a = c.cc.algorithm →
+      (a : congestion.Algorithm) (b3 b4 b5 : Bool),
+      e = c.ecn.enabled → e1 = c.agreed.ecn → a = c.cc.algorithm →
       ∃ mask : U8,
         (do
-          let i ← lift (UScalar.cast_fromBool .U8 ((((((((((((c.tos != 0#u8) || b) || b1)
+          let i ← lift (UScalar.cast_fromBool .U8 ((((((((((c.tos != 0#u8) || b) || b1)
             || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-            c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || b3) ||
-            c.karn.active) || (¬ b4)))
-          let i1 ← lift (UScalar.cast_fromBool .U8 ((((((((c.send_cold.urgent_active ||
+            c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || (¬ b3)))
+          let i1 ← lift (UScalar.cast_fromBool .U8 ((((((c.send_cold.urgent_active ||
             (c.send_cold.sacked.len > 0#usize)) || c.reopen.from_tw) ||
-            c.retrans.r1_advised) || b5) || c.karn.active) || b6) || (¬ b7)) ||
+            c.retrans.r1_advised) || b4) || (¬ b5)) ||
             c.recv_cold.urgent_signaled))
           let i2 ← i1 <<< 1#i32
           let i3 ← lift (i ||| i2)
-          ok { c with cold_mask := i3, agreed := { c.agreed with stamps := s, ecn := e1 },
+          ok { c with cold_mask := i3, agreed := { c.agreed with ecn := e1 },
                       hop_limit := o, ecn := { c.ecn with enabled := e },
                       cc := { c.cc with algorithm := a } }) =
           ok { c with cold_mask := mask, hop_limit := o } := by
-    rintro o b _ b1 _ b2 _ b3 _ b4 b5 b6 b7 rfl rfl rfl rfl
+    rintro o b _ b1 _ b2 _ b3 b4 b5 rfl rfl rfl
     simp only [lift, bind_ok]
     obtain ⟨y, hy, _⟩ := ok_of_spec
       (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
@@ -200,9 +197,9 @@ private theorem refresh_cold_mask_eq {B : Type}
     exact ⟨_, rfl⟩
   unfold conn.Conn.refresh_cold_mask
   cases hhl : c.hop_limit <;> cases hee : c.ecn.enabled <;> cases hea : c.agreed.ecn <;>
-    cases hst : c.agreed.stamps <;> cases hcc : c.cc.algorithm <;>
+    cases hcc : c.cc.algorithm <;>
     simp only [bind_ok, uncurry_apply_pair] <;>
-    exact h1 _ _ _ _ _ _ _ _ _ _ _ _ _ hee.symm hea.symm hst.symm hcc.symm
+    exact h1 _ _ _ _ _ _ _ _ _ _ hee.symm hea.symm hcc.symm
 
 private theorem refresh_has_report_eq {B : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -511,7 +508,7 @@ theorem karn_rtt_rfc {B : Type} {Message : Type}
     simp only [hge', decide_true, ↓reduceIte] at h_ack
     have hc_eq : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by
       cases c with
-      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
         cases agreed; simp only at hoff; subst hoff; rfl
     rw [hc_eq, h_karn] at h_ack
     have heq := ok_inj h_ack
@@ -536,7 +533,7 @@ theorem karn_rtt_rfc {B : Type} {Message : Type}
     rw [ite_eq_right hcond] at h_ack
     have hc_eq : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by
       cases c with
-      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
         cases agreed; simp only at hoff; subst hoff; rfl
     rw [hc_eq] at h_ack
     exact (ok_inj h_ack).symm
@@ -1881,5 +1878,137 @@ theorem challenge_ack_and_tw_reopen_rfc {B : Type}
   rw [heq]
   exact ⟨rfl, hr.1.1, hr.1.2.1, hr.1.2.2.2.2.1, hr.1.2.2.2.2.2.2.2.1,
     hr.1.2.2.2.2.2.2.2.2.1, hr.1.2.2.2.2.2.2.2.2.2.1⟩
+
+/-! ## Decision 4: TCP Timestamps toggle & negotiation (RFC 7323 §3.2)
+
+RFC 7323 §3.2:
+> A TCP may send the Timestamps option (TSopt) in an initial <SYN> segment (i.e., a
+> segment containing a SYN bit and no ACK bit). Once a TSopt has been sent or received in
+> a non-<RST> segment, it MUST be sent in all segments.
+
+RFC 7323 §3.2 (passive open):
+> If the receiving TCP does not wish to use Timestamps, it MUST NOT send a TSopt in its
+> <SYN,ACK>.
+
+All layer theorems quantify universally over `c : conn.Conn B` (covering both
+`c.offer_timestamps = false` and `c.offer_timestamps = true`). This theorem directly pins
+the toggle (`Conn::set_timestamps`), active `<SYN>` option emission (`Conn::options`), and
+option negotiation + MSS adjustment (`Conn::agree`) for BOTH `offer_timestamps = false`
+(default, matching `smoltcp` 0.14 with full 1,460 B IPv4 MSS) and `offer_timestamps = true`
+(full RFC 7323 Timestamps & PAWS with 12-octet option deduction). -/
+
+theorem timestamps_toggle_and_negotiation_rfc {B : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (c : conn.Conn B) (enabled : Bool)
+    (mss : Option U16) (window_scale : Option U8)
+    (stamps : Option (U32 × U32))
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted)
+    (offered_shift : U8) (c' : conn.Conn B)
+    (hagree : arrive.Conn.agree iR iM c mss window_scale stamps sack_permitted offered_shift = ok c') :
+    conn.Conn.set_timestamps iR iM c enabled = ok { c with offer_timestamps := enabled } ∧
+    (c.agreed.stamps = .Off →
+      ∃ opts, output.Conn.options iR iM c arrive.SYN = ok opts ∧
+        (c.offer_timestamps = false → opts.timestamps = none) ∧
+        (c.offer_timestamps = true →
+          ∃ w, seq.wire c.now = ok w ∧ opts.timestamps = some { value := w, echo := 0#u32 })) ∧
+    (c.offer_timestamps = false →
+      c'.agreed.stamps = .Off ∧ c'.ts_recent = c.ts_recent ∧
+      c'.agreed.send_mss.val = min
+        (match mss with
+          | none => match c.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
+          | some m => m.val)
+        (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val)) ∧
+    (c.offer_timestamps = true →
+      (stamps = none → c'.agreed.stamps = .Off) ∧
+      (∀ tv te, stamps = some (tv, te) →
+        c'.agreed.stamps = .On ∧ c'.ts_recent = tv ∧ c'.karn.active = false ∧
+        c'.agreed.send_mss.val = min
+          (match mss with
+            | none => match c.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
+            | some m => m.val)
+          (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val) - 12)) := by
+  refine ⟨rfl, ?_, ?_⟩
+  · intro hoff
+    cases hot : c.offer_timestamps <;> cases hsc : c.agreed.scaling <;> cases hsk : c.agreed.sack
+    all_goals
+      unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent
+      simp only [hoff, hot, hsc, hsk, arrive.SYN, arrive.ACK, seq.wire, lift, bind_ok,
+        uncurry_apply_pair,
+        show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
+        show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,
+        decide_true, Bool.false_or, Bool.true_and, Bool.true_or, Bool.and_false, Bool.and_true,
+        Bool.false_eq_true, ↓reduceIte]
+      first
+        | exact ⟨_, rfl, fun _ => rfl, fun h => False.elim h⟩
+        | exact ⟨_, rfl, fun h => Bool.noConfusion h, fun _ => ⟨_, rfl, rfl⟩⟩
+  · unfold arrive.Conn.agree at hagree
+    obtain ⟨⟨n, v6⟩, hnv, hagree⟩ := bind_ok_inv hagree
+    simp only [uncurry_apply_pair] at hagree
+    obtain ⟨⟨def_mss, ours⟩, hmo, hagree⟩ := bind_ok_inv hagree
+    simp only [uncurry_apply_pair] at hagree
+    obtain ⟨peer, hpeer, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
+    simp only [uncurry_apply_pair] at hagree
+    obtain ⟨⟨i2, s1, kr, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+    simp only [uncurry_apply_pair] at hagree
+    obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨i3, hi3, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨i4, hi4, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨cg, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+    rw [hmask] at hagree
+    obtain rfl := ok_inj hagree
+    have hnet_vals :
+        def_mss.val = (match c.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val) ∧
+        ours.val = (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val) := by
+      cases hne : c.ends.network <;> rw [hne] at hnv
+      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hnv)
+        simp only [Bool.false_eq_true, ↓reduceIte] at hmo
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmo)
+        exact ⟨rfl, rfl⟩
+      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hnv)
+        simp only [↓reduceIte] at hmo
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmo)
+        exact ⟨rfl, rfl⟩
+    have hpeer_val :
+        peer.val = match mss with | none => def_mss.val | some m => m.val := by
+      cases mss with
+      | none =>
+        obtain rfl := ok_inj hpeer; rfl
+      | some m =>
+        obtain rfl := ok_inj hpeer
+        rw [UScalar.cast_val_eq]
+        simp only [UScalarTy.numBits]
+        have hm := m.hBounds
+        simp only [UScalarTy.numBits] at hm
+        exact Nat.mod_eq_of_lt (by omega)
+    have hi3v : i3.val = min peer.val ours.val := by
+      unfold seq.min64 at hi3
+      split at hi3 <;> obtain rfl := ok_inj hi3 <;> scalar_tac
+    have hi4v : i4.val = i3.val - opts.val := by
+      obtain ⟨r, hr, hrv⟩ := sub0_eq i3 opts
+      rw [hi4] at hr; obtain rfl := ok_inj hr; omega
+    constructor
+    · intro hoff
+      rw [hoff] at hst_res
+      simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      refine ⟨rfl, rfl, ?_⟩
+      simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2]
+      cases mss <;> simp
+    · intro hon
+      rw [hon] at hst_res
+      simp only [↓reduceIte] at hst_res
+      refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
+      · rw [hst] at hst_res
+        obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+        rfl
+      · rw [hst] at hst_res
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+        have h12 : arrive.TIMESTAMPS_LEN.val = 12 := by simp [arrive.TIMESTAMPS_LEN]
+        refine ⟨rfl, rfl, rfl, ?_⟩
+        simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2, h12]
+        cases mss <;> simp
 
 end TcpLayerTier1

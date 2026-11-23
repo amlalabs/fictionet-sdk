@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
@@ -21,16 +22,15 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
-public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_cubic_idle_restart
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
-public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
+public import FictionetLayerTcp.Groups.output_Conn_sent_cold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -81,12 +81,8 @@ def output.Conn.sent
   let r1 ← if b
              then ok conn.Resend.No
              else ok r
-  let i ← lift (built.plan.flags &&& arrive.FIN)
-  let fin ← lift (core.convert.num.FromU64Bool.from (i != 0#u8))
-  let i1 ← lift (built.plan.flags &&& arrive.SYN)
-  let syn ← lift (core.convert.num.FromU64Bool.from (i1 != 0#u8))
-  let i2 ← built.plan.text + syn
-  let i3 ← i2 + fin
+  let i ← lift (arrive.SYN ||| arrive.FIN)
+  let syn_fin ← lift (built.plan.flags &&& i)
   let idle ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with resend := r1 }
@@ -96,45 +92,62 @@ def output.Conn.sent
       alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self with resend := r1 } built.plan now
     else ok { self with resend := r1 }
-  let i4 ← lift (built.plan.flags &&& arrive.FIN)
-  let self2 ←
-    if i4 != 0#u8
-    then
+  let (self2, «end») ←
+    if syn_fin = 0#u8
+    then do
+         let end1 ← built.plan.seq + built.plan.text
+         ok (self1, end1)
+    else
       do
-      let i5 ← built.plan.seq + built.plan.text
-      output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
-        { self1 with send := { self1.send with fin := (conn.Fin.Sent i5) } }
-    else ok self1
-  let i5 ← built.plan.seq + built.plan.text
-  let i6 ← i5 + syn
-  let «end» ← i6 + fin
-  let i7 ← lift (self2.cold_mask &&& conn.COLD_TX)
+      let i1 ← lift (syn_fin &&& arrive.FIN)
+      let fin ← lift (core.convert.num.FromU64Bool.from (i1 != 0#u8))
+      let i2 ← lift (syn_fin &&& arrive.SYN)
+      let syn ← lift (core.convert.num.FromU64Bool.from (i2 != 0#u8))
+      let self3 ←
+        if fin != 0#u64
+        then
+          do
+          let i3 ← built.plan.seq + built.plan.text
+          output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            { self1 with send := { self1.send with fin := (conn.Fin.Sent i3) }
+            }
+        else ok self1
+      let i3 ← built.plan.seq + built.plan.text
+      let i4 ← i3 + syn
+      let end1 ← i4 + fin
+      ok (self3, end1)
+  let (s, b1) ←
+    match self2.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+    | conn.Stamps.On => ok (conn.Stamps.On, false)
   let self3 ←
-    if i7 != 0#u8
+    if («end» != built.plan.seq) && b1
     then
-      output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self2 built.plan self.send.max «end» (i3
-        > 0#u64) now
-    else ok self2
-  let i8 ←
+      output.Conn.sent_karn coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        { self2 with agreed := { self2.agreed with stamps := s } }
+        built.plan.seq «end» self.send.max now
+    else ok { self2 with agreed := { self2.agreed with stamps := s } }
+  let i1 ←
     if «end» > self3.send.next
     then ok «end»
     else ok self3.send.next
-  let i9 ← if «end» > self3.send.max
+  let i2 ← if «end» > self3.send.max
              then ok «end»
              else ok self3.send.max
-  let i10 ← lift (built.plan.flags &&& arrive.ACK)
+  let i3 ← lift (built.plan.flags &&& arrive.ACK)
   let (self4, timer_changed) ←
-    if i10 != 0#u8
+    if i3 != 0#u8
     then
       do
-      let (i11, timer_changed1) ←
+      let (i4, timer_changed1) ←
         if self3.timers.ack != seq.FAR
         then ok (seq.FAR, true)
         else ok (self3.timers.ack, idle)
+      let i5 ← lift (syn_fin &&& arrive.SYN)
       let c ←
-        if syn > 0#u64
+        if i5 != 0#u8
         then
           arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst
@@ -143,8 +156,8 @@ def output.Conn.sent
                 with
                 ack_owed := false,
                 last_ack_sent := self3.recv.next,
-                timers := { self3.timers with ack := i11 },
-                send := { self3.send with next := i8, max := i9 },
+                timers := { self3.timers with ack := i4 },
+                send := { self3.send with next := i1, max := i2 },
                 recv := { self3.recv with unacknowledged := 0#u8 }
             }
         else
@@ -155,60 +168,68 @@ def output.Conn.sent
                 with
                 ack_owed := false,
                 last_ack_sent := self3.recv.next,
-                timers := { self3.timers with ack := i11 },
-                send := { self3.send with next := i8, max := i9 },
+                timers := { self3.timers with ack := i4 },
+                send := { self3.send with next := i1, max := i2 },
                 recv := { self3.recv with unacknowledged := 0#u8 }
             } built.window
       ok (c, timer_changed1)
     else
-      ok ({ self3 with send := { self3.send with next := i8, max := i9 } },
+      ok ({ self3 with send := { self3.send with next := i1, max := i2 } },
         idle)
-  let (s, b1, b2, b3, n, i11, r2, ka, i12, i13, i14, i15, i16, i17, e, i18,
-    i19, a, i20, persist_before, i21, i22, i23, i24, s1, r3, c, t, tc, o, i25,
-    i26, a1, b4, r4, i27, i28, i29, i30, i31, i32, i33, o1, i34, rl, kr, i35,
-    o2, r5, cl, rs, es, sc, rc, c1, timer_changed1) ←
-    if (built.plan.text > 0#u64) || ((i3 > 0#u64) && (self4.timers.retransmit =
-      seq.FAR))
+  let (s1, b2, b3, b4, n, i4, r2, ka, i5, i6, i7, i8, i9, i10, e, i11, i12, a,
+    i13, i14, i15, i16, i17, i18, s2, r3, c, t, tc, o, i19, i20, a1, b5, r4,
+    i21, i22, i23, i24, i25, i26, i27, o1, i28, rl, kr, i29, o2, r5, cl, rs,
+    es, sc, rc, c1, b6, timer_changed1) ←
+    if (built.plan.text > 0#u64) || ((«end» != built.plan.seq) &&
+      (self4.timers.retransmit = seq.FAR))
     then
       do
       let rto ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self4
-      let (s2, b5, b6, b7, n1, i36, r6, ka1, i37, i38, i39, i40, i41, i42, e1,
-        i43, i44, a2, i45, i46, i47, i48, i49, i50, s3, r7, c2, t1, tc1, o3,
-        i51, i52, a3, b8, r8, i53, i54, i55, i56, i57, i58, i59, o4, i60, rl1,
-        kr1, i61, o5, r9, cl1, rs1, es1, sc1, rc1, c3, timer_changed2) ←
+      let (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+        i37, i38, a2, i39, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b11, timer_changed2) ←
         if built.plan.text > 0#u64
         then
           do
-          let i62 ← seq.sub0 now self4.last_send
+          let i56 ← lift (self4.cold_mask &&& conn.COLD_TX)
           let self5 ←
-            if i62 > rto
+            if i56 != 0#u8
+            then
+              output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst self4 built.plan self.send.max
+            else ok self4
+          let i57 ← seq.sub0 now self5.last_send
+          let self6 ←
+            if i57 > rto
             then
               do
-              let i63 ← now - self4.last_send
+              let i58 ← now - self5.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self4 i63 rto
-            else ok self4
-          let (i63, b9) ←
-            if self5.timers.persist != seq.FAR
+                coreconvertAsMutBSliceU8Inst self5 i58 rto
+            else ok self5
+          let (i58, b12) ←
+            if self6.timers.persist != seq.FAR
             then ok (seq.FAR, true)
-            else ok (self5.timers.persist, timer_changed)
-          ok (self5.state, self5.owes, self5.ack_owed, self5.changed,
-            self5.nagle, self5.idle, self5.resend, self5.keep_alive_owed,
-            self5.ts_recent, self5.cold_mask, self5.now, self5.last_ack_sent,
-            now, self5.ack_delay_ms, self5.ends, self5.tx_base_sum,
-            self5.tx_max_len, self5.agreed, self5.timers.retransmit, i63,
-            self5.timers.time_wait, self5.timers.ack, self5.timers.idle,
-            self5.timers.wake, self5.send, self5.recv, self5.congestion,
-            self5.rtt, self5.rtt_config, self5.opened, self5.isn,
-            self5.probes_unanswered, self5.probe_answered, self5.bound,
-            self5.reset, self5.keep_alive_ms, self5.user_timeout_ms,
-            self5.last_heard, self5.keep_alive_from, self5.outstanding_since,
-            self5.keep_alive_at, self5.user_timeout_at, self5.soft_error,
-            self5.generation, self5.retrans, self5.karn, self5.tos,
-            self5.hop_limit, self5.reports, self5.challenge, self5.reopen,
-            self5.ecn, self5.send_cold, self5.recv_cold, self5.cc, b9)
+            else ok (self6.timers.persist, timer_changed)
+          ok (self6.state, self6.owes, self6.ack_owed, self6.changed,
+            self6.nagle, self6.idle, self6.resend, self6.keep_alive_owed,
+            self6.ts_recent, self6.cold_mask, self6.now, self6.last_ack_sent,
+            now, self6.ack_delay_ms, self6.ends, self6.tx_base_sum,
+            self6.tx_max_len, self6.agreed, self6.timers.retransmit, i58,
+            self6.timers.time_wait, self6.timers.ack, self6.timers.idle,
+            self6.timers.wake, self6.send, self6.recv, self6.congestion,
+            self6.rtt, self6.rtt_config, self6.opened, self6.isn,
+            self6.probes_unanswered, self6.probe_answered, self6.bound,
+            self6.reset, self6.keep_alive_ms, self6.user_timeout_ms,
+            self6.last_heard, self6.keep_alive_from, self6.outstanding_since,
+            self6.keep_alive_at, self6.user_timeout_at, self6.soft_error,
+            self6.generation, self6.retrans, self6.karn, self6.tos,
+            self6.hop_limit, self6.reports, self6.challenge, self6.reopen,
+            self6.ecn, self6.send_cold, self6.recv_cold, self6.cc,
+            self6.offer_timestamps, b12)
         else
           ok (self4.state, self4.owes, self4.ack_owed, self4.changed,
             self4.nagle, self4.idle, self4.resend, self4.keep_alive_owed,
@@ -225,22 +246,19 @@ def output.Conn.sent
             self4.user_timeout_at, self4.soft_error, self4.generation,
             self4.retrans, self4.karn, self4.tos, self4.hop_limit,
             self4.reports, self4.challenge, self4.reopen, self4.ecn,
-            self4.send_cold, self4.recv_cold, self4.cc, timer_changed)
-      let (i62, rl2, b9) ←
-        if (i3 > 0#u64) && (i45 = seq.FAR)
+            self4.send_cold, self4.recv_cold, self4.cc, self4.offer_timestamps,
+            timer_changed)
+      let (i56, rl2, b12) ←
+        if («end» != built.plan.seq) && (i39 = seq.FAR)
         then
           do
-          let i63 ← lift (i38 &&& conn.COLD_RX)
-          let b10 ← if i63 != 0#u8
-                      then ok false
-                      else ok rl1.r1_advised
-          let i64 ← lift (core.num.U64.saturating_add now rto)
-          ok (i64, { rl1 with una_since := now, r1_advised := b10 }, true)
-        else ok (i45, rl1, timer_changed2)
-      ok (s2, b5, b6, b7, n1, i36, r6, ka1, i37, i38, i39, i40, i41, i42, e1,
-        i43, i44, a2, i62, i46, i47, i48, i49, i50, s3, r7, c2, t1, tc1, o3,
-        i51, i52, a3, b8, r8, i53, i54, i55, i56, i57, i58, i59, o4, i60, rl2,
-        kr1, i61, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b9)
+          let i57 ← lift (core.num.U64.saturating_add now rto)
+          ok (i57, { rl1 with una_since := now, r1_advised := false }, true)
+        else ok (i39, rl1, timer_changed2)
+      ok (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+        i37, i38, a2, i56, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b11, b12)
     else
       ok (self4.state, self4.owes, self4.ack_owed, self4.changed, self4.nagle,
         self4.idle, self4.resend, self4.keep_alive_owed, self4.ts_recent,
@@ -256,61 +274,61 @@ def output.Conn.sent
         self4.keep_alive_at, self4.user_timeout_at, self4.soft_error,
         self4.generation, self4.retrans, self4.karn, self4.tos,
         self4.hop_limit, self4.reports, self4.challenge, self4.reopen,
-        self4.ecn, self4.send_cold, self4.recv_cold, self4.cc, timer_changed)
-  let self5 ←
-    output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+        self4.ecn, self4.send_cold, self4.recv_cold, self4.cc,
+        self4.offer_timestamps, timer_changed)
+  let unsent ←
+    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       {
-        state := s,
-        owes := b1,
-        ack_owed := b2,
-        changed := b3,
+        state := s1,
+        owes := b2,
+        ack_owed := b3,
+        changed := b4,
         nagle := n,
-        idle := i11,
+        idle := i4,
         resend := r2,
         keep_alive_owed := ka,
-        ts_recent := i12,
-        cold_mask := i13,
-        now := i14,
-        last_ack_sent := i15,
-        last_send := i16,
-        ack_delay_ms := i17,
+        ts_recent := i5,
+        cold_mask := i6,
+        now := i7,
+        last_ack_sent := i8,
+        last_send := i9,
+        ack_delay_ms := i10,
         ends := e,
-        tx_base_sum := i18,
-        tx_max_len := i19,
+        tx_base_sum := i11,
+        tx_max_len := i12,
         agreed := a,
         timers :=
           {
-            retransmit := i20,
-            persist := persist_before,
-            time_wait := i21,
-            ack := i22,
-            idle := i23,
-            wake := i24
+            retransmit := i13,
+            persist := i14,
+            time_wait := i15,
+            ack := i16,
+            idle := i17,
+            wake := i18
           },
-        send := s1,
+        send := s2,
         recv := r3,
         congestion := c,
         rtt := t,
         rtt_config := tc,
         opened := o,
-        isn := i25,
-        probes_unanswered := i26,
+        isn := i19,
+        probes_unanswered := i20,
         probe_answered := a1,
-        bound := b4,
+        bound := b5,
         reset := r4,
-        keep_alive_ms := i27,
-        user_timeout_ms := i28,
-        last_heard := i29,
-        keep_alive_from := i30,
-        outstanding_since := i31,
-        keep_alive_at := i32,
-        user_timeout_at := i33,
+        keep_alive_ms := i21,
+        user_timeout_ms := i22,
+        last_heard := i23,
+        keep_alive_from := i24,
+        outstanding_since := i25,
+        keep_alive_at := i26,
+        user_timeout_at := i27,
         soft_error := o1,
-        generation := i34,
+        generation := i28,
         retrans := rl,
         karn := kr,
-        tos := i35,
+        tos := i29,
         hop_limit := o2,
         reports := r5,
         challenge := cl,
@@ -318,33 +336,234 @@ def output.Conn.sent
         ecn := es,
         send_cold := sc,
         recv_cold := rc,
-        cc := c1
-      } now
-  let timer_changed2 ←
-    if self5.timers.persist != persist_before
-    then ok true
-    else ok timer_changed1
-  let self6 ←
+        cc := c1,
+        offer_timestamps := b6
+      }
+  let (i30, timer_changed2) ←
+    if (unsent = 0#u64) || (s2.next != s2.una)
+    then
+      if i14 != seq.FAR
+      then ok (seq.FAR, true)
+      else ok (i14, timer_changed1)
+    else
+      if i14 = seq.FAR
+      then
+        do
+        let i31 ←
+          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            {
+              state := s1,
+              owes := b2,
+              ack_owed := b3,
+              changed := b4,
+              nagle := n,
+              idle := i4,
+              resend := r2,
+              keep_alive_owed := ka,
+              ts_recent := i5,
+              cold_mask := i6,
+              now := i7,
+              last_ack_sent := i8,
+              last_send := i9,
+              ack_delay_ms := i10,
+              ends := e,
+              tx_base_sum := i11,
+              tx_max_len := i12,
+              agreed := a,
+              timers :=
+                {
+                  retransmit := i13,
+                  persist := i14,
+                  time_wait := i15,
+                  ack := i16,
+                  idle := i17,
+                  wake := i18
+                },
+              send := s2,
+              recv := r3,
+              congestion := c,
+              rtt := t,
+              rtt_config := tc,
+              opened := o,
+              isn := i19,
+              probes_unanswered := i20,
+              probe_answered := a1,
+              bound := b5,
+              reset := r4,
+              keep_alive_ms := i21,
+              user_timeout_ms := i22,
+              last_heard := i23,
+              keep_alive_from := i24,
+              outstanding_since := i25,
+              keep_alive_at := i26,
+              user_timeout_at := i27,
+              soft_error := o1,
+              generation := i28,
+              retrans := rl,
+              karn := kr,
+              tos := i29,
+              hop_limit := o2,
+              reports := r5,
+              challenge := cl,
+              reopen := rs,
+              ecn := es,
+              send_cold := sc,
+              recv_cold := rc,
+              cc := c1,
+              offer_timestamps := b6
+            }
+        let i32 ← lift (core.num.U64.saturating_add now i31)
+        ok (i32, true)
+      else ok (i14, timer_changed1)
+  let self5 ←
     if idle
     then
       alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self5
-    else ok self5
-  let self7 ←
+        coreconvertAsMutBSliceU8Inst
+        {
+          state := s1,
+          owes := b2,
+          ack_owed := b3,
+          changed := b4,
+          nagle := n,
+          idle := i4,
+          resend := r2,
+          keep_alive_owed := ka,
+          ts_recent := i5,
+          cold_mask := i6,
+          now := i7,
+          last_ack_sent := i8,
+          last_send := i9,
+          ack_delay_ms := i10,
+          ends := e,
+          tx_base_sum := i11,
+          tx_max_len := i12,
+          agreed := a,
+          timers :=
+            {
+              retransmit := i13,
+              persist := i30,
+              time_wait := i15,
+              ack := i16,
+              idle := i17,
+              wake := i18
+            },
+          send := s2,
+          recv := r3,
+          congestion := c,
+          rtt := t,
+          rtt_config := tc,
+          opened := o,
+          isn := i19,
+          probes_unanswered := i20,
+          probe_answered := a1,
+          bound := b5,
+          reset := r4,
+          keep_alive_ms := i21,
+          user_timeout_ms := i22,
+          last_heard := i23,
+          keep_alive_from := i24,
+          outstanding_since := i25,
+          keep_alive_at := i26,
+          user_timeout_at := i27,
+          soft_error := o1,
+          generation := i28,
+          retrans := rl,
+          karn := kr,
+          tos := i29,
+          hop_limit := o2,
+          reports := r5,
+          challenge := cl,
+          reopen := rs,
+          ecn := es,
+          send_cold := sc,
+          recv_cold := rc,
+          cc := c1,
+          offer_timestamps := b6
+        }
+    else
+      ok
+        ({
+           state := s1,
+           owes := b2,
+           ack_owed := b3,
+           changed := b4,
+           nagle := n,
+           idle := i4,
+           resend := r2,
+           keep_alive_owed := ka,
+           ts_recent := i5,
+           cold_mask := i6,
+           now := i7,
+           last_ack_sent := i8,
+           last_send := i9,
+           ack_delay_ms := i10,
+           ends := e,
+           tx_base_sum := i11,
+           tx_max_len := i12,
+           agreed := a,
+           timers :=
+             {
+               retransmit := i13,
+               persist := i30,
+               time_wait := i15,
+               ack := i16,
+               idle := i17,
+               wake := i18
+             },
+           send := s2,
+           recv := r3,
+           congestion := c,
+           rtt := t,
+           rtt_config := tc,
+           opened := o,
+           isn := i19,
+           probes_unanswered := i20,
+           probe_answered := a1,
+           bound := b5,
+           reset := r4,
+           keep_alive_ms := i21,
+           user_timeout_ms := i22,
+           last_heard := i23,
+           keep_alive_from := i24,
+           outstanding_since := i25,
+           keep_alive_at := i26,
+           user_timeout_at := i27,
+           soft_error := o1,
+           generation := i28,
+           retrans := rl,
+           karn := kr,
+           tos := i29,
+           hop_limit := o2,
+           reports := r5,
+           challenge := cl,
+           reopen := rs,
+           ecn := es,
+           send_cold := sc,
+           recv_cold := rc,
+           cc := c1,
+           offer_timestamps := b6
+         } : conn.Conn B)
+  let self6 ←
     if timer_changed2
     then
       do
-      let t1 ← conn.Timers.settle self6.timers
-      ok { self6 with timers := t1 }
-    else ok self6
-  let unsent ←
-    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self7
-  let (n1, b5) ←
-    match self7.nagle with
-    | conn.Nagle.On => ok (conn.Nagle.On, false)
-    | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-  let b6 ← seq.reached self7.timers.persist self7.now
+      let t1 ← conn.Timers.settle self5.timers
+      ok { self5 with timers := t1 }
+    else ok self5
+  let (self7, more_text) ←
+    if unsent > 0#u64
+    then
+      do
+      let (n1, b7) ←
+        match self6.nagle with
+        | conn.Nagle.On => ok (conn.Nagle.On, false)
+        | conn.Nagle.Off => ok (conn.Nagle.Off, true)
+      let b8 ← seq.reached self6.timers.persist self6.now
+      ok ({ self6 with nagle := n1 }, (((unsent >= self6.agreed.send_mss) ||
+        b7) || (self6.send.next = self6.send.una)) || b8)
+    else ok (self6, false)
   let (f, b7) ←
     match self7.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, true)
@@ -363,10 +582,8 @@ def output.Conn.sent
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ => ok (self7.reset, false)
   let b11 ←
-    if ((((((¬ self7.ack_owed) && (¬ ((unsent > 0#u64) && ((((unsent >=
-      self7.agreed.send_mss) || b5) || (self7.send.next = self7.send.una)) ||
-      b6)))) && b7) && b8) && (¬ b9)) && b10) && (self7.send.next !=
-      self7.send.iss)
+    if ((((((¬ self7.ack_owed) && (¬ more_text)) && b7) && b8) && (¬ b9)) &&
+      b10) && (self7.send.next != self7.send.iss)
     then ok false
     else ok self7.owes
   if self7.send.next >= seq.LIMIT
@@ -377,7 +594,6 @@ def output.Conn.sent
         self7
           with
           owes := b11,
-          nagle := n1,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self7.send with fin := f },
@@ -389,7 +605,6 @@ def output.Conn.sent
         self7
           with
           owes := b11,
-          nagle := n1,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self7.send with fin := f },

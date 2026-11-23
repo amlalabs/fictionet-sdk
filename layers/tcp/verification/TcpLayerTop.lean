@@ -1792,18 +1792,18 @@ private theorem kept_step {Secret : Type}
 
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
-private theorem take_with_ce_falls_to_general {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+private theorem take_falls_to_general {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
     (hlt : s.owed_len.val < (lw.view s.owed).length)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (now : U64) :
-    Tcp.take_with_ce mem s net bytes syns ce now =
-      Tcp.take_general mem s net bytes syns ce now := by
-  unfold Tcp.take_with_ce
+    Tcp.take mem s net bytes syns now =
+      Tcp.take_general mem s net bytes syns false now := by
+  unfold Tcp.take
   rw [lw.as_ref, bind_ok]
   have hne : ¬ (s.owed_len = Slice.len (lw.view s.owed)) := fun e => by
     have := congrArg UScalar.val e; rw [Slice.len_val] at this; omega
@@ -1844,6 +1844,27 @@ private theorem take_with_ce_falls_to_general {M Bf Rw Ow : Type} {mem : memory.
     apply hite
     rw [find_for_closed hRows s n hcl, bind_ok]
   · simp only [h20, ↓reduceIte]
+
+private theorem take_with_ce_falls_to_general {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M Bf Rw Ow) (n : Usize)
+    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hlt : s.owed_len.val < (lw.view s.owed).length)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (now : U64) :
+    Tcp.take_with_ce mem s net bytes syns ce now =
+      Tcp.take_general mem s net bytes syns ce now := by
+  unfold Tcp.take_with_ce
+  cases ce
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact take_falls_to_general lw hRows s n hcl hlt net bytes syns now
+  · simp only [↓reduceIte]
+    rw [lw.as_ref, bind_ok]
+    have hne : ¬ (s.owed_len = Slice.len (lw.view s.owed)) := fun e => by
+      have := congrArg UScalar.val e; rw [Slice.len_val] at this; omega
+    simp only [hne, ↓reduceIte]
 
 /-! ## The top theorem -/
 
@@ -2014,6 +2035,18 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
             then Syns.Ignored else Syns.Taken
           have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
           obtain ⟨ce, hce⟩ := ce_of_ok net dg
+          have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rw Ow),
+              Tcp.take_with_ce mem s net bytes syns ce now = ok (r, s') →
+              Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+                mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+            intro r s' ht
+            unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+            cases ce
+            · unfold Tcp.take_with_ce at ht
+              simp only [Bool.false_eq_true, ↓reduceIte] at ht
+              simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry,
+                Bool.false_eq_true, ↓reduceIte]
+            · simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry, ↓reduceIte]
           by_cases hfull : s.owed_len.val = cap
           · -- Queue is full: Untaken + Owes
             have hhost : TcpLayerQueue.HostOk lw s :=
@@ -2021,15 +2054,14 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
             have hfull' : s.owed_len.val = (lw.view s.owed).length := by rw [hqm.cap_eq]; exact hfull
             obtain ⟨-, howes⟩ := TcpLayerHost.untaken_while_owed mem lw s net bytes syns now hhost hfull'
             have htake : Tcp.take_with_ce mem s net bytes syns ce now = ok (.Untaken, s) := by
-              unfold Tcp.take_with_ce
-              rw [lw.as_ref, bind_ok]
               have heq : s.owed_len = Slice.len (lw.view s.owed) :=
                 UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull')
-              simp [heq]
-            have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                mem s now (.Upward (.Transport proto dg)) = ok (.Done, s) := by
-              unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-              simp only [haddr, hnet_of, hsyns, hce, hbytes, htake, bind_ok, uncurry]
+              cases ce
+              · unfold Tcp.take_with_ce Tcp.take
+                simp only [Bool.false_eq_true, ↓reduceIte, lw.as_ref, bind_ok, heq]
+              · unfold Tcp.take_with_ce
+                simp only [↓reduceIte, lw.as_ref, bind_ok, heq]
+            have harr := htake_arr .Untaken s htake
             have hk' : Kept rfc rd (l ++ []) (h ++ [.offered (.Upward (.Transport proto dg))]) :=
               kept_step cfgOf secret tolPpm cfg hk (by rw [List.append_nil]; exact hk.allowed)
                 (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
@@ -2107,10 +2139,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
             | Err decErr =>
               have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Dropped, s) := by
                 unfold Tcp.take_general; rw [hdec, bind_ok]
-              have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                  mem s now (.Upward (.Transport proto dg)) = ok (.Done, s) := by
-                unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                simp only [haddr, hnet_of, hsyns, hce, hbytes, htwc, htg, bind_ok, uncurry]
+              have harr := htake_arr .Dropped s (htwc.trans htg)
               let errSpec : TcpProtoSpec.DecodeError :=
                 match decErr with
                 | .TooShort => .tooShort
@@ -2208,10 +2237,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
                   unfold Tcp.take_general
                   rw [hdec, bind_ok]; dsimp only
                   rw [hsg, bind_ok, hign', bind_ok]; rfl
-                have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                    mem s now (.Upward (.Transport proto dg)) = ok (.Done, s) := by
-                  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                  simp only [haddr, hnet_of, hsyns, hce, hbytes, htwc, htg, bind_ok, uncurry]
+                have harr := htake_arr .Ignored s (htwc.trans htg)
                 let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .host (.ignored t arr)
                 have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
                   nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht_ge
@@ -2267,10 +2293,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
                     unfold Tcp.take_general
                     simp only [hdec, hsg, hign', hfind, hends, hrep_fn, howe, bind_ok,
                       Bool.false_eq_true, ↓reduceIte]
-                  have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                      mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-                    unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                    simp only [haddr, hnet_of, hsyns, hce, hbytes, htwc, htg, bind_ok, uncurry]
+                  have harr := htake_arr .Closed s' (htwc.trans htg)
                   have hrst_true : seg.header.flags.rst = true := by
                     cases hr : seg.header.flags.rst with
                     | true => rfl
@@ -2321,10 +2344,7 @@ theorem tcp_meets_rfc {M Bf Rw Ow Secret : Type}
                     unfold Tcp.take_general
                     simp only [hdec, hsg, hign', hfind, hends, hrep_fn, howe, bind_ok,
                       Bool.false_eq_true, ↓reduceIte]
-                  have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                      mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-                    unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                    simp only [haddr, hnet_of, hsyns, hce, hbytes, htwc, htg, bind_ok, uncurry]
+                  have harr := htake_arr .Closed s' (htwc.trans htg)
                   have hrep_ok : TcpProtoSpec.HostForm.ReplyOk arr (some (owedSentSeg o, owedBytes o)) :=
                     ⟨netOf o.ends.network, by rw [ho_ends, hends_net]; exact hnet_pair _ _, owed_encodes o⟩
                   have hrst_ok : TcpProtoSpec.RstFormOk seg (owedSentSeg o) :=

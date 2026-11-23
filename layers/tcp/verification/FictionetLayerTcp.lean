@@ -87,7 +87,7 @@ public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_update_window
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_new_ack
@@ -267,6 +267,7 @@ public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCmpEq_assert_fields_are
 public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
 public import FictionetLayerTcp.Groups.ring_Ring_new
+public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
 public import FictionetLayerTcp.Groups.conn_Conn_set_r2
 public import FictionetLayerTcp.Groups.conn_Conn_set_r1
 public import FictionetLayerTcp.Groups.conn_Conn_take_negative_advice
@@ -329,13 +330,17 @@ public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_Conn_plan_syn
+public import FictionetLayerTcp.Groups.output_Conn_fin_goes
+public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
+public import FictionetLayerTcp.Groups.output_Conn_sent_cold
 public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
