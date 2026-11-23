@@ -29,7 +29,7 @@ use fictionet_core::layer::{
     Arrival, Chain, Either, Header, Holds, Layer, NoUnit, PairRefusal, Pulled, Routed, Rows,
     Sending, Takes, Turn, arrive_through,
 };
-use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_datagrams::{Datagram, IpSend, SendRefusal};
 use fictionet_interface_datagrams_with_ports::{FromUdp, RecvError as UdpRecvError};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
@@ -46,13 +46,17 @@ use fictionet_layer_tcp::{
     Prepared, RESETS, Tcp, ToIp,
 };
 use fictionet_layer_udp::{Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
+use fictionet_proto_udp::datagram::{
+    self as udp_datagram, Addresses as UdpAddresses, Checksum as UdpChecksum,
+};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
+use crate::socket::dns::DnsRuntime;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{
-    HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
 };
 
 /// The most data octets of a datagram the interface reassembles.
@@ -421,7 +425,7 @@ impl Context {
 
     /// The next value of the interface's random stream, drawn from its
     /// seed (xorshift64*).
-    const fn rand_u32(&mut self) -> u32 {
+    pub(crate) const fn rand_u32(&mut self) -> u32 {
         let mut x = self.draw;
         x ^= x >> 12;
         x ^= x << 25;
@@ -903,10 +907,34 @@ impl Interface {
         sockets.clear_tcp_changed();
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
-        let lower = &mut self.lower;
-        rx.consume(|frame| {
-            Self::deliver_frame(lower, sockets, now, frame);
-        });
+        #[cfg(feature = "socket-dhcpv4")]
+        let has_dhcp = sockets.dhcp_count != 0;
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        let has_dhcp = false;
+        if has_dhcp {
+            #[cfg(feature = "socket-dhcpv4")]
+            {
+                let medium = match self.lower.lower.medium {
+                    LinkMedium::Ethernet => Medium::Ethernet,
+                    LinkMedium::Ip => Medium::Ip,
+                };
+                let hardware = self.hardware;
+                let seed = self.inner.draw;
+                let lower = &mut self.lower;
+                rx.consume(|frame| {
+                    if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
+                        sockets.arrived_changed = true;
+                    } else {
+                        Self::deliver_frame(lower, sockets, now, frame);
+                    }
+                });
+            }
+        } else {
+            let lower = &mut self.lower;
+            rx.consume(|frame| {
+                Self::deliver_frame(lower, sockets, now, frame);
+            });
+        }
         let _ = self.sync6();
         let changed = sockets.arrived_changed
             | sockets.finish_poll()
@@ -1243,12 +1271,221 @@ impl Interface {
                     changed = true;
                 }
             }
+            if sockets.has_aux() {
+                changed |= self.egress_aux(timestamp, now, device, sockets);
+            }
             // An address the link found unique, or a router it learned,
             // lets units wait no longer: IP takes them and the layers send
             // again.
             if !self.sync6() {
                 break;
             }
+        }
+        changed
+    }
+
+    /// Out-of-line auxiliary egress for `DHCPv4` and DNS sockets so TCP/UDP
+    /// hot loops stay untouched when neither is registered.
+    #[cold]
+    #[inline(never)]
+    fn egress_aux<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        let mut changed = false;
+        if sockets.dns_count > 0 {
+            changed |= self.drive_and_drain_dns(timestamp, now, device, sockets);
+        }
+        #[cfg(feature = "socket-dhcpv4")]
+        if sockets.dhcp_count > 0 {
+            changed |= self.dispatch_dhcpv4(timestamp, device, sockets);
+        }
+        changed
+    }
+
+    /// Receives all queued frames when at least one `DHCPv4` socket is present.
+    #[cfg(feature = "socket-dhcpv4")]
+    #[cold]
+    #[inline(never)]
+    fn receive_with_dhcp<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        let medium = device.capabilities().medium;
+        let hardware = self.hardware;
+        let seed = self.inner.draw;
+        let mut received = false;
+        while let Some((rx, _)) = device.receive(timestamp) {
+            let lower = &mut self.lower;
+            rx.consume(|frame| {
+                if !sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
+                    Self::deliver_frame(lower, sockets, now, frame);
+                }
+            });
+            received = true;
+        }
+        received
+    }
+
+    /// Emits any ready outgoing `DHCPv4` frames for sockets in `sockets`.
+    #[cfg(feature = "socket-dhcpv4")]
+    #[cold]
+    #[inline(never)]
+    fn dispatch_dhcpv4<D: Device + ?Sized>(
+        &self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        let medium = device.capabilities().medium;
+        let hardware = self.hardware;
+        let seed = self.inner.draw;
+        let mut emitted = false;
+        for slot in sockets.tcp.rows.storage.iter_mut() {
+            if let Some(Socket::Dhcpv4(s)) = &mut slot.socket {
+                while s.dispatch_frame(medium, timestamp, hardware, seed, |frame| {
+                    if let Some(tx) = device.transmit(timestamp) {
+                        tx.consume(frame.len(), |buf| {
+                            buf[..frame.len()].copy_from_slice(frame);
+                        });
+                    }
+                }) {
+                    emitted = true;
+                }
+            }
+        }
+        emitted
+    }
+
+    /// Drives all DNS sockets and transmits any queued outbound UDP DNS
+    /// queries through IP and link without heap allocation.
+    #[cold]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "alloc-free DNS UDP TX path mirrors drain_udp_tx over IP and link"
+    )]
+    fn drive_and_drain_dns<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        let mut changed = sockets.drive_dns(&mut self.inner, now);
+        let Some(runtime) = sockets.dns_runtime_mut() else {
+            return changed;
+        };
+        let link = &mut self.lower.lower;
+        let ip = &mut self.lower.upper;
+        while let Some(&item) = runtime.tx_queue.front() {
+            let udp_len = fictionet_layer_udp::HEADER + item.len;
+            let local = core_address_of(item.local_ip);
+            let remote = core_address_of(item.remote_ip);
+            let to_ip = IpSend {
+                source: local,
+                destination: remote,
+                protocol: fictionet_layer_udp::PROTOCOL,
+                tos: 0,
+                hop_limit: item.hop_limit,
+                dont_fragment: false,
+                options: (),
+                payload: fictionet_interface_datagrams::length(udp_len),
+                receiver_limit: None,
+                initializing: false,
+            };
+            let ip_hdr = match ip.header(&to_ip) {
+                Sending::Now(hdr) => hdr,
+                Sending::Later => {
+                    ip.want(now, &to_ip);
+                    break;
+                }
+                Sending::Never(_) => {
+                    runtime.tx_queue.pop();
+                    changed = true;
+                    continue;
+                }
+            };
+            let (link_len, dst_mac, min_frame) = if matches!(link.medium, LinkMedium::Ip) {
+                (0, [0u8; 6], 0)
+            } else {
+                if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+                    runtime.tx_queue.pop();
+                    changed = true;
+                    continue;
+                }
+                let Some(mac) = link.destination(&ip_hdr.requested.next_hop) else {
+                    if matches!(ip_hdr.requested.next_hop, Address::V4(_))
+                        & (link.addresses_len == 0)
+                    {
+                        runtime.tx_queue.pop();
+                        changed = true;
+                        continue;
+                    }
+                    link.want(now, &ip_hdr.requested);
+                    if link.owed_len > 0 {
+                        if Self::drain_link(link, timestamp, now, device) {
+                            changed = true;
+                        }
+                        if link.owed_len > 0 {
+                            break;
+                        }
+                        continue;
+                    }
+                    break;
+                };
+                (
+                    fictionet_layer_link::HEADER,
+                    mac,
+                    fictionet_layer_link::MIN_FRAME,
+                )
+            };
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let udp_addrs = match (local, remote) {
+                (Address::V4(source), Address::V4(destination)) => UdpAddresses::V4 {
+                    source,
+                    destination,
+                },
+                (Address::V6(source), Address::V6(destination)) => UdpAddresses::V6 {
+                    source,
+                    destination,
+                },
+                _ => {
+                    runtime.tx_queue.pop();
+                    continue;
+                }
+            };
+            let hdr_len = link_len + ip_hdr.len;
+            let total = hdr_len + udp_len;
+            let frame_len = if total < min_frame { min_frame } else { total };
+            let payload = &item.payload[..item.len];
+            tx.consume(frame_len, |buf| {
+                buf[hdr_len + fictionet_layer_udp::HEADER..total].copy_from_slice(payload);
+                let _ = udp_datagram::write(
+                    &udp_addrs,
+                    item.local_port,
+                    item.remote_port,
+                    UdpChecksum::Computed,
+                    &mut buf[hdr_len..total],
+                );
+                ip.wrap(now, &to_ip, &mut buf[link_len..total]);
+                if link_len > 0 {
+                    link.wrap_resolved(now, &ip_hdr.requested, dst_mac, &mut buf[..total]);
+                    if total < frame_len {
+                        buf[total..].fill(0);
+                    }
+                }
+            });
+            runtime.tx_queue.pop();
+            changed = true;
         }
         changed
     }
@@ -1292,12 +1529,23 @@ impl Interface {
         let now = self.inner.now_ms();
         self.prepare_sockets(sockets);
         let mut received = false;
-        while let Some((rx, _)) = device.receive(timestamp) {
-            let lower = &mut self.lower;
-            rx.consume(|frame| {
-                Self::deliver_frame(lower, sockets, now, frame);
-            });
-            received = true;
+        #[cfg(feature = "socket-dhcpv4")]
+        let has_dhcp = sockets.dhcp_count != 0;
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        let has_dhcp = false;
+        if has_dhcp {
+            #[cfg(feature = "socket-dhcpv4")]
+            {
+                received |= self.receive_with_dhcp(timestamp, now, device, sockets);
+            }
+        } else {
+            while let Some((rx, _)) = device.receive(timestamp) {
+                let lower = &mut self.lower;
+                rx.consume(|frame| {
+                    Self::deliver_frame(lower, sockets, now, frame);
+                });
+                received = true;
+            }
         }
         let changed =
             self.egress_loop(timestamp, now, device, sockets, received) | sockets.finish_poll();
@@ -1313,11 +1561,16 @@ impl Interface {
         let a = self.lower.wake();
         let b = sockets.wake();
         let at = if a < b { a } else { b };
-        if at == u64::MAX {
-            return None;
+        let mut wake = if at == u64::MAX {
+            None
+        } else {
+            let w = Instant::from_millis(i64::try_from(at).unwrap_or(i64::MAX));
+            Some(if w < timestamp { timestamp } else { w })
+        };
+        if sockets.has_aux() {
+            wake = sockets.aux_poll_at(timestamp, wake);
         }
-        let wake = Instant::from_millis(i64::try_from(at).unwrap_or(i64::MAX));
-        Some(if wake < timestamp { timestamp } else { wake })
+        wake
     }
 
     /// How long until the interface next needs a poll, `None` for never.
@@ -1497,6 +1750,30 @@ impl UdpState {
     }
 }
 
+const fn core_address_of(a: IpAddress) -> Address {
+    match a {
+        IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
+        IpAddress::Ipv6(v6) => Address::V6(v6.octets()),
+    }
+}
+
+const fn ip_address_of(a: Address) -> IpAddress {
+    match a {
+        Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
+        Address::V6(o) => IpAddress::Ipv6(Ipv6Address::from_octets(o)),
+    }
+}
+
+/// Kind of socket added to a [`SocketSet`].
+#[derive(Clone, Copy)]
+enum AddedKind {
+    Tcp,
+    Udp,
+    #[cfg(feature = "socket-dhcpv4")]
+    Dhcpv4,
+    Dns,
+}
+
 /// A set of sockets backed by caller-provided [`SocketStorage`] (borrowed
 /// slice in `no_std`, or growable `Vec` with the `alloc` feature).
 pub struct SocketSet<'a> {
@@ -1504,12 +1781,19 @@ pub struct SocketSet<'a> {
     udp: UdpState,
     tcp_count: usize,
     udp_count: usize,
+    #[cfg(feature = "socket-dhcpv4")]
+    dhcp_count: usize,
+    dns_count: usize,
     udp_start: usize,
     udp_end: usize,
     turn: Turn,
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
+    #[cfg(feature = "alloc")]
+    dns_runtime: Option<alloc::boxed::Box<DnsRuntime>>,
+    #[cfg(not(feature = "alloc"))]
+    dns_runtime: Option<DnsRuntime>,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
@@ -1552,40 +1836,82 @@ impl<'a> SocketSet<'a> {
             udp: UdpState::new(),
             tcp_count: 0,
             udp_count: 0,
+            #[cfg(feature = "socket-dhcpv4")]
+            dhcp_count: 0,
+            dns_count: 0,
             udp_start: 0,
             udp_end: 0,
             turn: Turn::First,
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
+            dns_runtime: None,
         }
     }
 
-    /// Updates cached TCP/UDP index bounds after inserting at `index`.
-    const fn note_added(&mut self, index: usize, is_tcp: bool) {
-        if is_tcp {
-            self.tcp_count += 1;
-            if index + 1 > self.tcp.rows.tcp_end {
-                self.tcp.rows.tcp_end = index + 1;
+    /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
+    #[inline]
+    const fn has_aux(&self) -> bool {
+        #[cfg(feature = "socket-dhcpv4")]
+        {
+            (self.dhcp_count | self.dns_count) != 0
+        }
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        {
+            self.dns_count != 0
+        }
+    }
+
+    /// Updates cached socket counts and TCP/UDP index bounds after inserting
+    /// at `index`.
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "allocates Box<DnsRuntime> when the alloc feature is enabled"
+    )]
+    fn note_added(&mut self, index: usize, kind: AddedKind) {
+        match kind {
+            AddedKind::Tcp => {
+                self.tcp_count += 1;
+                if index + 1 > self.tcp.rows.tcp_end {
+                    self.tcp.rows.tcp_end = index + 1;
+                }
             }
-        } else {
-            if self.udp_count == 0 {
-                if self.udp.send_error.is_none() {
-                    self.udp_start = index;
-                }
-                self.udp_end = index + 1;
-                self.udp.turn = 0;
-            } else {
-                if index < self.udp_start && self.udp.send_error.is_none() {
-                    let shift = self.udp_start - index;
-                    self.udp_start = index;
-                    self.udp.turn = self.udp.turn.saturating_add(shift);
-                }
-                if index + 1 > self.udp_end {
+            AddedKind::Udp => {
+                if self.udp_count == 0 {
+                    if self.udp.send_error.is_none() {
+                        self.udp_start = index;
+                    }
                     self.udp_end = index + 1;
+                    self.udp.turn = 0;
+                } else {
+                    if index < self.udp_start && self.udp.send_error.is_none() {
+                        let shift = self.udp_start - index;
+                        self.udp_start = index;
+                        self.udp.turn = self.udp.turn.saturating_add(shift);
+                    }
+                    if index + 1 > self.udp_end {
+                        self.udp_end = index + 1;
+                    }
+                }
+                self.udp_count += 1;
+            }
+            #[cfg(feature = "socket-dhcpv4")]
+            AddedKind::Dhcpv4 => {
+                self.dhcp_count += 1;
+            }
+            AddedKind::Dns => {
+                self.dns_count += 1;
+                if self.dns_runtime.is_none() {
+                    #[cfg(feature = "alloc")]
+                    {
+                        self.dns_runtime = Some(alloc::boxed::Box::new(DnsRuntime::new()));
+                    }
+                    #[cfg(not(feature = "alloc"))]
+                    {
+                        self.dns_runtime = Some(DnsRuntime::new());
+                    }
                 }
             }
-            self.udp_count += 1;
         }
     }
 
@@ -1603,7 +1929,9 @@ impl<'a> SocketSet<'a> {
                     }
                     udp_end = i + 1;
                 }
-                None => {}
+                #[cfg(feature = "socket-dhcpv4")]
+                Some(Socket::Dhcpv4(_)) => {}
+                Some(Socket::Dns(_)) | None => {}
             }
         }
         self.tcp.rows.tcp_end = tcp_end;
@@ -1632,11 +1960,17 @@ impl<'a> SocketSet<'a> {
     /// empty slot left.
     pub fn add<T: AnySocket<'a>>(&mut self, socket: T) -> SocketHandle {
         let socket = socket.upcast();
-        let is_tcp = matches!(socket, Socket::Tcp(_));
+        let kind = match &socket {
+            Socket::Tcp(_) => AddedKind::Tcp,
+            Socket::Udp(_) => AddedKind::Udp,
+            #[cfg(feature = "socket-dhcpv4")]
+            Socket::Dhcpv4(_) => AddedKind::Dhcpv4,
+            Socket::Dns(_) => AddedKind::Dns,
+        };
         for (index, slot) in self.tcp.rows.storage.iter_mut().enumerate() {
             if slot.socket.is_none() {
                 slot.socket = Some(socket);
-                self.note_added(index, is_tcp);
+                self.note_added(index, kind);
                 return SocketHandle(index);
             }
         }
@@ -1648,7 +1982,7 @@ impl<'a> SocketSet<'a> {
                     socket: Some(socket),
                 });
                 let index = vec.len() - 1;
-                self.note_added(index, is_tcp);
+                self.note_added(index, kind);
                 SocketHandle(index)
             }
         }
@@ -1704,9 +2038,137 @@ impl<'a> SocketSet<'a> {
         match removed {
             Socket::Tcp(_) => self.tcp_count -= 1,
             Socket::Udp(_) => self.udp_count -= 1,
+            #[cfg(feature = "socket-dhcpv4")]
+            Socket::Dhcpv4(_) => self.dhcp_count -= 1,
+            Socket::Dns(_) => self.dns_count -= 1,
         }
         self.recompute_bounds();
         removed
+    }
+
+    /// Mutable access to the lazily initialized DNS runtime.
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "dereferences Box<DnsRuntime> when the alloc feature is enabled"
+    )]
+    fn dns_runtime_mut(&mut self) -> Option<&mut DnsRuntime> {
+        #[cfg(feature = "alloc")]
+        {
+            self.dns_runtime.as_deref_mut()
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            self.dns_runtime.as_mut()
+        }
+    }
+
+    /// Feeds one raw frame to any registered `DHCPv4` sockets; returns `true`
+    /// if a `DHCPv4` socket consumed the frame.
+    #[cfg(feature = "socket-dhcpv4")]
+    #[cold]
+    #[inline(never)]
+    fn try_process_dhcp_frame(
+        &mut self,
+        medium: Medium,
+        frame: &[u8],
+        timestamp: Instant,
+        hardware: HardwareAddress,
+        seed: u64,
+    ) -> bool {
+        let mut consumed = false;
+        for slot in self.tcp.rows.storage.iter_mut() {
+            if let Some(Socket::Dhcpv4(s)) = &mut slot.socket
+                && s.process_frame(medium, frame, timestamp, hardware, seed)
+            {
+                consumed = true;
+            }
+        }
+        consumed
+    }
+
+    /// Drives all DNS sockets in the set, queueing any outbound UDP queries
+    /// into `self.dns_runtime.tx_queue`.
+    #[cold]
+    #[inline(never)]
+    fn drive_dns(&mut self, cx: &mut Context, now_ms: u64) -> bool {
+        #[cfg(feature = "alloc")]
+        let Some(runtime) = self.dns_runtime.as_deref_mut() else {
+            return false;
+        };
+        #[cfg(not(feature = "alloc"))]
+        let Some(runtime) = self.dns_runtime.as_mut() else {
+            return false;
+        };
+        let mut changed = false;
+        for slot in self.tcp.rows.storage.iter_mut() {
+            if let Some(Socket::Dns(sock)) = &mut slot.socket {
+                changed |= sock.drive(runtime, cx, now_ms);
+            }
+        }
+        changed
+    }
+
+    /// Delivers a validated UDP datagram whose destination port was unclaimed
+    /// by user UDP sockets to any active DNS socket listening on that port.
+    ///
+    /// Returns `true` if a DNS socket owns the destination port (suppressing
+    /// ICMP Port Unreachable).
+    #[cold]
+    #[inline(never)]
+    fn try_arrive_dns(&mut self, now_ms: u64, d: Datagram<&[u8]>) -> bool {
+        let Ok(u) = udp_datagram::read(d.datagram()) else {
+            return false;
+        };
+        let local_port = u.header.destination.get();
+        let remote_port = u.header.source.get();
+        let (source, destination) = d.addresses();
+        let local = IpEndpoint::new(ip_address_of(destination), local_port);
+        let remote = IpEndpoint::new(ip_address_of(source), remote_port);
+        #[cfg(feature = "alloc")]
+        let Some(runtime) = self.dns_runtime.as_deref_mut() else {
+            return false;
+        };
+        #[cfg(not(feature = "alloc"))]
+        let Some(runtime) = self.dns_runtime.as_mut() else {
+            return false;
+        };
+        let mut claimed = false;
+        for slot in self.tcp.rows.storage.iter_mut() {
+            if let Some(Socket::Dns(sock)) = &mut slot.socket
+                && sock.uses_port(local_port)
+            {
+                claimed = true;
+                if sock.process_reply(runtime, now_ms, local, remote, u.data) {
+                    self.arrived_changed = true;
+                    break;
+                }
+            }
+        }
+        claimed
+    }
+
+    /// Incorporates earliest `DHCPv4` and DNS poll deadlines into `wake`.
+    #[cold]
+    #[inline(never)]
+    fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
+        for slot in self.tcp.rows.storage.iter() {
+            let candidate = match &slot.socket {
+                #[cfg(feature = "socket-dhcpv4")]
+                Some(Socket::Dhcpv4(s)) => s.poll_at(),
+                Some(Socket::Dns(s)) => s
+                    .poll_at_ms()
+                    .map(|ms| Instant::from_millis(i64::try_from(ms).unwrap_or(i64::MAX))),
+                _ => None,
+            };
+            if let Some(dw) = candidate {
+                let clamped = if dw < timestamp { timestamp } else { dw };
+                wake = Some(match wake {
+                    Some(cur) if cur < clamped => cur,
+                    _ => clamped,
+                });
+            }
+        }
+        wake
     }
 
     /// The sockets with their handles, in handle order.
@@ -1897,7 +2359,9 @@ impl<'a> SocketSet<'a> {
                     s.wake_wakers();
                     let _ = s;
                 }
-                None => {}
+                #[cfg(feature = "socket-dhcpv4")]
+                Some(Socket::Dhcpv4(_)) => {}
+                Some(Socket::Dns(_)) | None => {}
             }
         }
         any
@@ -2066,7 +2530,12 @@ impl<'x> Takes<'x> for SocketSet<'_> {
                     Arrival::Up(Either::Second(above))
                 }
                 Arrival::Held => Arrival::Held,
-                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Refused(why) => {
+                    if self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
+                        return Arrival::Done;
+                    }
+                    Arrival::Refused(PairRefusal::Refused(why))
+                }
                 Arrival::Done => Arrival::Done,
             };
         }
