@@ -31,7 +31,14 @@ def Table.change (t : Table α n) (p : α → Bool) (row : α) : Table α n :=
 
 /- RFC text (verbatim):
 draft-hardt-oauth-aauth-protocol-11 11.12.1:
-
+     The issuer is not a request parameter.  The recipient takes it from
+     the identity it verified on the signature: a caller revokes only its
+     own tokens.  Recipients maintaining revocation state MUST key it by
+     (iss, jti), where iss is the verified identity of the caller.  A
+     recipient MAY discard an entry once the current time is past exp plus
+     its clock skew tolerance, and MAY reject a revocation whose exp is
+     further in the future than the longest lifetime it accepts for any
+     token.
 
 draft-hardt-oauth-aauth-protocol-11 11.12.2:
   11.12.2.  Who Revokes What
@@ -978,7 +985,14 @@ def Job.retainedAt (now : Time) (job : Job f) : Bool :=
 
 /- RFC text (verbatim):
 draft-hardt-oauth-aauth-protocol-11 11.12.1:
-
+     The issuer is not a request parameter.  The recipient takes it from
+     the identity it verified on the signature: a caller revokes only its
+     own tokens.  Recipients maintaining revocation state MUST key it by
+     (iss, jti), where iss is the verified identity of the caller.  A
+     recipient MAY discard an entry once the current time is past exp plus
+     its clock skew tolerance, and MAY reject a revocation whose exp is
+     further in the future than the longest lifetime it accepts for any
+     token.
 -/
 def Revoked.retainedAt (now : Time) (row : Revoked) : Bool := decide (now.toNat ≤ row.untilTime)
 
@@ -1062,7 +1076,14 @@ draft-hardt-oauth-aauth-protocol-11 6.5.1:
      resource that can hold the invocation.  Agents MUST support both.
 
 draft-hardt-oauth-aauth-protocol-11 11.12.1:
-
+     The issuer is not a request parameter.  The recipient takes it from
+     the identity it verified on the signature: a caller revokes only its
+     own tokens.  Recipients maintaining revocation state MUST key it by
+     (iss, jti), where iss is the verified identity of the caller.  A
+     recipient MAY discard an entry once the current time is past exp plus
+     its clock skew tolerance, and MAY reject a revocation whose exp is
+     further in the future than the longest lifetime it accepts for any
+     token.
 -/
 def PersonServer.tick (ps : PersonServer f p) (now : Time) : PersonServer f p :=
   { approvals := ps.approvals.keep fun approval => isLive now approval.deadline

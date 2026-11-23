@@ -436,8 +436,8 @@ server's host keys for the algorithms it offers (`TrustsHostKeys`, RFC 4253
 §8 step 3) and both ends use the same primitives: after a finite time each
 side has sent NEWKEYS and processed the other side's NEWKEYS; or a party has
 closed the connection (RFC 4253 §11.1); or the first exchange negotiated no
-Diffie-Hellman group method of RFC 4253 §8. "The same primitives" leaves
-each end its own choice of the RFC 8032 group equation. The client's refusal of the
+Diffie-Hellman group method of RFC 4253 §8. Using the same primitives still
+leaves each end its own choice of the RFC 8032 group equation. The client's refusal of the
 KEXDH_REPLY, an outcome of `dh_kex_completes`, does not occur. -/
 theorem dh_kex_completes_trusted {C S : Party} {PC PS : Prims} {AC AS : AuthPolicy} {EC ES : Env}
     (x : Exec C S) (hf : x.Fair) (hC : PartyLive .client PC AC C) (hS : PartyLive .server PS AS S)
