@@ -557,7 +557,7 @@ impl End {
         assert!(engine.wire.len() <= WIRE);
         assert!(engine.user_octets <= engine.config.user_octets);
         assert!(engine.wire_octets <= engine.config.transport_octets);
-        assert!(engine.pending <= PENDING);
+        assert!(engine.rules.pending() <= PENDING);
         for row in 0..PENDING {
             if let Some(exchange) = engine.exchanges.get(row) {
                 let request = &exchange.request;
@@ -2103,7 +2103,8 @@ fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<
         while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
             see(&client.engine, event, &mut client.seen);
         }
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
+        while let Some(Down(command)) =
+            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
         {
             downs.push(match command {
                 StreamCommand::Write { .. } => "write",
@@ -2153,7 +2154,10 @@ fn a_client_at_an_interim_response() {
     let final10 = client_after(b"HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n");
     // The corrected rule: no close after an HTTP/1.0 interim response
     // without keep-alive.
-    assert!(plain10.0.contains(&Seen::Interim { number: 0, status: 100 }));
+    assert!(plain10.0.contains(&Seen::Interim {
+        number: 0,
+        status: 100
+    }));
     assert!(!plain10.0.contains(&Seen::Closed));
     assert_eq!(plain10.1, Vec::<&str>::new());
     // An HTTP/1.1 interim response changes nothing about persistence.

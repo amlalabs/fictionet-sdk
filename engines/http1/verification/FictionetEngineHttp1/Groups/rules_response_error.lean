@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.Error
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
@@ -62,15 +63,17 @@ def rules.Http1.client_rejected
   (framing : Option fictionet_proto_http1.http1.head.FramingError) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let i ← connection.Rules.impl.pending self.rules
   let self1 ←
-    if self.pending != 0#usize
+    if i != 0#usize
     then
       do
+      let i1 ← connection.Rules.impl.first self.rules
       let e ← rules.response_error framing
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self (Event.Error
-        self.first e)
+        i1 e)
     else ok self
   rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst

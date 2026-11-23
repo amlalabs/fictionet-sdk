@@ -275,16 +275,17 @@ def responseEnds (ch : Choices) (version : Version) (fields : List Field) (toClo
 /-- The client closes the connection after reading this response message
 (status `status`, with this version and these fields):
 * its body runs to the close of the connection (`toClose`; RFC 9112 6.3);
-* it carries the "close" connection option, whatever its status: "close the
-  connection after reading the response message containing the "close"
-  connection option" (RFC 9112 9.6);
-* it is an HTTP/1.0 message with Transfer-Encoding, whatever its status: "close
-  the connection after processing the message" (RFC 9112 6.1);
+* it carries the "close" connection option, whatever its status (RFC 9112 9.6:
+  "close the connection after reading the response message containing the
+  "close" connection option");
+* it is an HTTP/1.0 message with Transfer-Encoding, whatever its status (RFC
+  9112 6.1: "close the connection after processing the message");
 * it is a final response after which the connection does not persist
-  (`persists`): "The connection will close after the current response" (RFC
-  9112 9.3). An interim (1xx) response comes "prior to completing the requested
-  action and sending a final response", and a client "MUST be able to parse one
-  or more 1xx responses received prior to a final response" (RFC 9110 15.2):
+  (`persists`; RFC 9112 9.3: "The connection will close after the current
+  response"). An interim (1xx) response comes (RFC 9110 15.2) "prior to
+  completing the requested action and sending a final response", and a client
+  "MUST be able to parse one or more 1xx responses received prior to a final
+  response":
   the current response is not over at an interim response, so an HTTP/1.0
   interim response without "keep-alive" does not close the connection; the
   final response that follows decides. A server that does not persist does
@@ -1228,6 +1229,17 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
   (∀ c, ServerEvent.sendResponse i 100 c ∉ pre) ∧ ¬ ServerEvent.answered pre i ∧
   ∀ j, j < i → ServerEvent.answered pre j
 
+/-- The response `sendResponse i s c` ends the connection: it carried "close"
+(RFC 9112 9.6: "A server that sends a "close" connection option MUST initiate
+closure of the connection (see below) after it sends the response containing the
+"close" connection option"), or it is the final response to a request that
+carried "close" or after which the connection does not persist (RFC 9112 6.1,
+9.3, 9.6: `ServerEvent.reqCloses`, `ServerEvent.reqMustClose`). -/
+def ServerEvent.closesAfter (ch : Choices) (pre : List ServerEvent) (i s : Nat) (c : Bool) :
+    Prop :=
+  c = true ∨ (isInformational s = false ∧
+    (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))
+
 /-- Server connection rules:
 * RFC 9112 9.3.2: "A server MAY process a sequence of pipelined requests in
   parallel if they all have safe methods (Section 9.2.1 of [HTTP])": the server
@@ -1242,7 +1254,11 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
 * RFC 9112 6.1, 9.3: the server closes after its final response to a request
   with both Content-Length and Transfer-Encoding, to an HTTP/1.0 request with
   Transfer-Encoding, and to a request after which the connection does not
-  persist (`ServerEvent.reqMustClose`).
+  persist (`ServerEvent.reqMustClose`). After such a response (and after one
+  that carried "close") the server's next action is its close; the client may
+  close the connection first ("A client, server, or proxy MAY close the
+  transport connection at any time", RFC 9112 9.5), and the server still
+  closes (`ServerEvent.closesAfter`).
 * RFC 9110 15.2: no 1xx response to an HTTP/1.0 request, and none to a request
   after its final response.
 * RFC 9112 9.3: a server that does not support persistent connections sends
@@ -1306,10 +1322,10 @@ def ServerTraceOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
           safeMethodKnown safe m = true)) ∧
     (∀ i, e = .finishProcessing i → ServerEvent.process i ∈ pre ∧
       ServerEvent.finishProcessing i ∉ pre) ∧
-    (∀ i s c, e = .sendResponse i s c →
-      (c = true ∨ (isInformational s = false ∧
-        (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))) →
-      post.head? = some .close ∨ post = []) ∧
+    -- RFC 9112 9.6, 6.1, 9.3: after a response that ends the connection, the
+    -- server closes; only the client's close may come first (RFC 9112 9.5)
+    ((∃ i s c, ServerEvent.sendResponse i s c ∈ pre ∧ ServerEvent.closesAfter ch pre i s c) →
+      e = .close ∨ e = .peerClosed) ∧
     (∀ i, ServerEvent.continueDue ch pre i →
       (∃ s c, e = .sendResponse i s c ∧ (s = 100 ∨ isInformational s = false)) ∨
       e = .process i ∨ e = .finishProcessing i ∨ e = .recvContent i ∨
@@ -1417,8 +1433,9 @@ after events at which it owes nothing.
 -/
 
 /-- What a server that has not closed still owes after the events `es`:
-* the close after its last event, a response after which `ServerTraceOk`
-  makes closing the next event (RFC 9112 9.6, 6.1, 9.3);
+* the close after a response that ends the connection
+  (`ServerEvent.closesAfter`; RFC 9112 9.6, 6.1, 9.3), whether or not the
+  client closed the connection meanwhile;
 * an immediate 100 (Continue) or final response to a request owed one
   (`ServerEvent.continueDue`, RFC 9110 10.1.1);
 * a final response to a request it sent 100 (Continue) and has processed,
@@ -1426,9 +1443,7 @@ after events at which it owes nothing.
   prematurely", RFC 9110 10.1.1). -/
 def ServerEvent.owes (ch : Choices) (es : List ServerEvent) : Prop :=
   ServerEvent.close ∉ es ∧
-  ((∃ pre i s c, es = pre ++ [.sendResponse i s c] ∧
-      (c = true ∨ (isInformational s = false ∧
-        (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i)))) ∨
+  ((∃ i s c, ServerEvent.sendResponse i s c ∈ es ∧ ServerEvent.closesAfter ch es i s c) ∨
    (∃ i, ServerEvent.continueDue ch es i) ∨
    (∃ i c, ServerEvent.sendResponse i 100 c ∈ es ∧ ServerEvent.finishProcessing i ∈ es ∧
       ¬ ServerEvent.answered es i ∧ ServerEvent.peerClosed ∉ es))
