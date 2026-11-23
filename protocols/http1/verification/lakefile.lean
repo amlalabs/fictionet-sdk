@@ -264,3 +264,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcLinesClient
 
 @[default_target] lean_lib Http1RfcHeadDecode
+
+@[default_target] lean_lib Http1DecoderHeadScan
