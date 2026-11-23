@@ -2804,8 +2804,10 @@ def PacketSendOk (c : PacketSendCtx) (p : Packet) (fullPn gen : Nat) (frames : L
       -- RFC 9001 5.4.2: enough bytes for the sample.
       pnLen + payload.length ≥ 4 + hpSampleLen
   | .zeroRtt v r dcid scid pnLen pn payload =>
-      -- 17.2.3: only clients send 0-RTT; "A client MUST NOT send 0-RTT
-      -- packets once it starts processing 1-RTT packets from the server."
+      -- RFC 9000 17.2.3: only clients send 0-RTT, and "A client MUST NOT
+      -- send 0-RTT packets once it starts processing 1-RTT packets from the
+      -- server."
+      --
       -- RFC 9001 5.6: "Once a client has installed 1-RTT keys, it MUST NOT
       -- send any more 0-RTT packets."
       c.role = .client ∧ ¬ c.processedOneRtt ∧ ¬ c.oneRttKeysInstalled ∧ r = 0 ∧
@@ -5135,9 +5137,10 @@ outside the discard cases of `VnMustDiscard`: such a client supports no
 version the packet lists (the packet would list the selected version, which
 `VnMustDiscard` discards), so the rule below leaves it only `.abandon`
 (`vn_single_version_abandons`). A client supporting more versions follows
-RFC 9368 2.1 (RFC 9369 4: "Any QUIC endpoint that supports QUIC version 2 MUST send,
-process, and validate the version_information transport parameter specified
-in [QUIC-VN]"): "the client SHALL search for a version it supports in the list
+RFC 9368 2.1, which RFC 9369 4 makes every version 2 endpoint support ("Any
+QUIC endpoint that supports QUIC version 2 MUST send, process, and validate
+the version_information transport parameter specified in [QUIC-VN]"). RFC
+9368 2.1: "the client SHALL search for a version it supports in the list
 provided by the server. If it doesn't find one, it SHALL abort the connection
 attempt. Otherwise, it SHALL select a mutually supported version and send a
 new first flight with that version". `supported`: the versions the client
@@ -6107,7 +6110,9 @@ def OpeningFails (rc : RecvConn) (gcm : AesGcm128) (P : HpPrims) (suite : Aead)
 /-- RFC 9001 9.5: "For authentication to be free from side channels, the
 entire process of header protection removal, packet number recovery, and
 packet protection removal MUST be applied together without timing and other
-side channels." RFC 9001 6.3: "Endpoints responding to an apparent key
+side channels."
+
+RFC 9001 6.3: "Endpoints responding to an apparent key
 update MUST NOT generate a timing side-channel signal that might indicate
 that the Key Phase bit was invalid". Two packets of one length and one type
 (`WirePacketType`, read from unprotected bits) that both fail to open cost
@@ -6327,7 +6332,7 @@ def OnePathChallenge (frames : List Frame) : Prop :=
    packet.  This ensures that connection migration is no more load on a
    new path than establishing a new connection.
 -/
-/-- 8.2.1: "An endpoint SHOULD NOT probe a new path with packets containing
+/-- RFC 9000 8.2.1: "An endpoint SHOULD NOT probe a new path with packets containing
 a PATH_CHALLENGE frame more frequently than it would send an Initial packet.
 This ensures that connection migration is no more load on a new path than
 establishing a new connection." `times` are the times this endpoint sent a
