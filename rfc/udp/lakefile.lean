@@ -32,3 +32,6 @@ in the range, what a selection gives, and a selection for every algorithm. -/
 
 /-- Round-3 RFC audit positive and negative witnesses for `rfc/udp`. -/
 @[default_target] lean_lib UdpAuditR3Witnesses
+
+/-- Cross-model RFC audit positive and negative witnesses (`audit-claude-udp-ip`). -/
+@[default_target] lean_lib UdpAuditClaudeWitnesses

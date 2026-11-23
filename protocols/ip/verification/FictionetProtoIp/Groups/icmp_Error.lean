@@ -27,6 +27,7 @@ inductive icmp.Error where
 | «Type» : icmp.Error
 | Code : icmp.Error
 | Length : icmp.Error
+| Checksum : icmp.Error
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Error}::clone]:
     Source: 'protocols/ip/src/icmp.rs'

@@ -315,7 +315,7 @@ scoped notation:max "ipBackUp " why:max x:max =>
 set_option quotPrecheck false in
 /-- Arena slice lens laws for `memory.Memory`. -/
 scoped notation:max "ipMemOk " mem:max =>
-  (let mm : memory.Memory _ _ _ _ _ _ _ := mem
+  (let mm : memory.Memory _ _ _ _ _ _ _ _ _ := mem
    (∀ a, ∃ s, mm.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s) ∧
    (∀ a, ∃ s, mm.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s) ∧
    (∀ a, ∃ s, mm.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref a = ok s) ∧
@@ -351,8 +351,8 @@ scoped notation:max "ipConfigOk " c:max e4:max e6:max =>
 set_option quotPrecheck false in
 /-- Configured initial `Ip` state with empty reassembly and empty ICMP queue. -/
 scoped notation:max "ipInitOk " mem:max c:max e4:max e6:max s:max =>
-  (let mm : memory.Memory _ _ _ _ _ _ _ := mem
-   let ss : Ip _ _ _ _ _ _ _ := s
+  (let mm : memory.Memory _ _ _ _ _ _ _ _ _ := mem
+   let ss : Ip _ _ _ _ _ _ _ _ _ := s
    ss.host.config = (c : Config) ∧
    ss.host.payload_max = (1260#u32, 1240#u32) ∧
    (∃ s4, mm.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ss.host.v4 = ok s4 ∧
@@ -361,6 +361,9 @@ scoped notation:max "ipInitOk " mem:max c:max e4:max e6:max s:max =>
      ss.host.v6_len.val ≤ s6.length ∧ s6.val.take ss.host.v6_len.val = (e6 : List Cidr6)) ∧
    ss.host.last4 = (0#u32, none) ∧
    ss.host.last6 = (0#u128, 0#u128, none) ∧
+   ss.host.config.any_ip = false ∧
+   ss.host.routes4_len = 0#usize ∧
+   ss.host.routes6_len = 0#usize ∧
    ss.reasm.count = 0#usize ∧ ss.reasm.earliest = core.num.U64.MAX ∧ ss.reasm.holding = 0#usize ∧
    0 < ss.host.icmp.count.val ∧ ss.host.icmp.size.val = 1280 ∧
    ss.host.icmp.start = 0#usize ∧ ss.host.icmp.len = 0#usize ∧
@@ -495,7 +498,7 @@ scoped notation:max "ipArrive4Ok " c:max e4:max e6:max w:max link:max =>
 set_option quotPrecheck false in
 /-- Honest IPv6 arrival domain condition (matching `IpLayerV6.Arrive6Ok`). -/
 scoped notation:max "ipArrive6Ok " c:max e4:max e6:max s:max l:max now:max mc:max p:max =>
-  (let ss : Ip _ _ _ _ _ _ _ := s
+  (let ss : Ip _ _ _ _ _ _ _ _ _ := s
    let nn : Std.U64 := now
    let pp : Slice Std.U8 := p
    (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).latest l ≤ nn.val ∧
@@ -580,7 +583,7 @@ scoped notation:max "ipRefused4Ok " c:max e4:max e6:max w:max =>
 set_option quotPrecheck false in
 /-- Honest refusal domain condition on `PairRefusal`. -/
 scoped notation:max "ipRefusedOk " c:max e4:max e6:max s:max l:max now:max why:max =>
-  (let ss : Ip _ _ _ _ _ _ _ := s
+  (let ss : Ip _ _ _ _ _ _ _ _ _ := s
    let nn : Std.U64 := now
    match (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
@@ -617,9 +620,9 @@ private theorem bind_eq_ok_p {α β γ : Type} {m : Aeneas.Std.Result (α × β)
   obtain ⟨⟨a, b⟩, hm, hf⟩ := bind_eq_ok h
   exact ⟨a, b, hm, hf⟩
 
-private theorem icmp_pop_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (q q' : icmp.Icmp M A4 A6 Sl Re Ms Mb)
+private theorem icmp_pop_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : icmp.Icmp.pop mem q = ok q') : q'.size = q.size := by
   unfold icmp.Icmp.pop at h
   split at h
@@ -629,9 +632,9 @@ private theorem icmp_pop_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     simp only [ok.injEq] at h; rw [← h]
 
-private theorem icmp_pop_into_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (q q' : icmp.Icmp M A4 A6 Sl Re Ms Mb) (out out' : Slice U8)
+private theorem icmp_pop_into_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (out out' : Slice U8)
     (h : icmp.Icmp.pop_into mem q out = ok (q', out')) : q'.size = q.size := by
   unfold icmp.Icmp.pop_into at h
   split at h
@@ -645,10 +648,10 @@ private theorem icmp_pop_into_size {M A4 A6 Sl Re Ms Mb : Type}
     rw [← h.1]
     exact icmp_pop_size mem q q1 hpop
 
-private theorem icmp_slot_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 Sl Re Ms Mb) (o : Option (Slice U8))
-    (back : Option (Slice U8) → icmp.Icmp M A4 A6 Sl Re Ms Mb)
+private theorem icmp_slot_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (o : Option (Slice U8))
+    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : icmp.Icmp.slot mem q = ok (o, back)) : ∀ x, (back x).size = q.size := by
   unfold icmp.Icmp.slot at h
   obtain ⟨_, _, h⟩ := bind_eq_ok h
@@ -662,9 +665,9 @@ private theorem icmp_slot_size {M A4 A6 Sl Re Ms Mb : Type}
     simp only [ok.injEq, Prod.mk.injEq] at h
     intro x; rw [← h.2]
 
-private theorem icmp_push_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (q q' : icmp.Icmp M A4 A6 Sl Re Ms Mb) (len : Usize) (hop : fictionet_core.addresses.Address)
+private theorem icmp_push_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (len : Usize) (hop : fictionet_core.addresses.Address)
     (h : icmp.Icmp.push mem q len hop = ok q') : q'.size = q.size := by
   unfold icmp.Icmp.push at h
   obtain ⟨_, _, h⟩ := bind_eq_ok h
@@ -675,9 +678,9 @@ private theorem icmp_push_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     simp only [ok.injEq] at h; rw [← h]
 
-private theorem emit_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64) (out out' : Slice U8)
+private theorem emit_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (out out' : Slice U8)
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out')) :
     s'.host.icmp.size = s.host.icmp.size := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
@@ -686,9 +689,9 @@ private theorem emit_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
   rw [← h.1]
   exact icmp_pop_into_size mem s.host.icmp q' out o1 hpop
 
-private theorem unsent_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64) (why : fictionet_interface_datagrams.SendRefusal)
+private theorem unsent_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (why : fictionet_interface_datagrams.SendRefusal)
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s') :
     s'.host.icmp.size = s.host.icmp.size := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at h
@@ -697,28 +700,52 @@ private theorem unsent_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
   rw [← h]
   exact icmp_pop_size mem s.host.icmp q' hpop
 
-private theorem wrap_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem set_now_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
+    (h : Host.set_now mem host now = ok host') :
+    host'.icmp.size = host.icmp.size := by
+  unfold Host.set_now at h
+  obtain ⟨_, _, _, h⟩ := bind_eq_ok_p h
+  split at h <;> simp only [ok.injEq] at h <;> rw [← h]
+
+private theorem wrap_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out out' : Slice U8)
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out = ok (s', out')) :
     s'.host.icmp.size = s.host.icmp.size := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  obtain ⟨hst, hops, hh, h⟩ := bind_eq_ok_p h
-  have hh_eq : hst = s.host := by
-    cases hhl : rq.hop_limit <;> (rw [hhl] at hh; simp only [ok.injEq, Prod.mk.injEq] at hh; exact hh.1.symm)
-  subst hh_eq
+  obtain ⟨c1, hops, hh, h⟩ := bind_eq_ok_p h
+  have hc1_sz : c1.icmp.size = s.host.icmp.size := by
+    cases hhl : rq.hop_limit <;> rw [hhl] at hh <;> simp only [ok.injEq, Prod.mk.injEq] at hh <;> rw [← hh.1]
   cases hs : rq.source <;> cases hd : rq.destination
   · rw [hs, hd] at h; dsimp only at h
+    obtain ⟨dst32, _, h⟩ := bind_eq_ok h
+    obtain ⟨hst1, hhst1, h⟩ := bind_eq_ok h
+    have hhst1_sz : hst1.icmp.size = c1.icmp.size := by
+      split at hhst1
+      · unfold Host.cache_hop4 at hhst1
+        obtain ⟨_, _, hhst1⟩ := bind_eq_ok hhst1
+        split at hhst1
+        · obtain ⟨_, _, hhst1⟩ := bind_eq_ok hhst1
+          obtain ⟨_, _, hhst1⟩ := bind_eq_ok hhst1
+          simp only [ok.injEq] at hhst1; rw [← hhst1]
+        · simp only [ok.injEq] at hhst1; rw [← hhst1]
+      · simp only [ok.injEq] at hhst1; rw [← hhst1]
+    obtain ⟨_, _, h⟩ := bind_eq_ok h
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     obtain ⟨_, _, _, h⟩ := bind_eq_ok_p h
-    obtain ⟨_, _, h⟩ := bind_eq_ok h
-    obtain ⟨_, _, h⟩ := bind_eq_ok h
-    obtain ⟨_, _, _, h⟩ := bind_eq_ok_p h
-    simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]; exact hhst1_sz.trans hc1_sz
+  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hc1_sz
+  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hc1_sz
   · rw [hs, hd] at h; dsimp only at h
+    obtain ⟨hst0, hhst0, h⟩ := bind_eq_ok h
+    have hhst0_sz : hst0.icmp.size = c1.icmp.size := by
+      split at hhst0
+      · exact set_now_size mem c1 hst0 now hhst0
+      · simp only [ok.injEq] at hhst0; rw [← hhst0]
     obtain ⟨hst1, out1, hw6, h⟩ := bind_eq_ok_p h
     unfold wrap6 at hw6
     obtain ⟨_, _, hw6⟩ := bind_eq_ok hw6
@@ -726,11 +753,11 @@ private theorem wrap_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, hw6⟩ := bind_eq_ok hw6
     obtain ⟨_, _, _, hw6⟩ := bind_eq_ok_p hw6
     simp only [ok.injEq, Prod.mk.injEq] at hw6 h
-    rw [← h.1]; dsimp only; rw [← hw6.1]
+    rw [← h.1]; dsimp only; rw [← hw6.1]; exact hhst0_sz.trans hc1_sz
 
-private theorem v4_send_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (ends : U32 × U32)
+private theorem v4_send_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (ends : U32 × U32)
     (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (h : v4.send mem host ends msg data = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -767,9 +794,9 @@ private theorem v4_send_size {M A4 A6 Sl Re Ms Mb : Type}
           · simp only [ok.injEq] at h; rw [← h]; exact hb _
         · simp only [ok.injEq] at h; rw [← h]; exact hb _
 
-private theorem v4_report_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v4_report_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hd : fictionet_proto_ip.ipv4.Header) (d : Slice U8) (err : fictionet_proto_ip.icmp.Message)
     (h : v4.report mem host now cast hd d err = ok host') :
@@ -794,9 +821,9 @@ private theorem v4_report_size {M A4 A6 Sl Re Ms Mb : Type}
         · simp only [ok.injEq] at h; rw [← h]
   · simp only [ok.injEq] at h; rw [← h]
 
-private theorem v4_refused_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v4_refused_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (h : v4.refused mem host now cast p why = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -812,9 +839,9 @@ private theorem v4_refused_size {M A4 A6 Sl Re Ms Mb : Type}
       obtain ⟨_, _, h⟩ := bind_eq_ok h
       exact v4_report_size mem host host' now cast hd _ _ h
 
-private theorem v4_echo_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb)
+private theorem v4_echo_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (hd : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h : v4.echo mem host hd req p = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -831,9 +858,9 @@ private theorem v4_echo_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     exact v4_send_size mem host host' _ _ _ h
 
-private theorem v4_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64) (arr : v4.Arrived) (d : Slice U8)
+private theorem v4_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (arr : v4.Arrived) (d : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -846,9 +873,14 @@ private theorem v4_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
   cases o with
   | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
   | some hd =>
+    obtain ⟨host1, hh1, h⟩ := bind_eq_ok h
+    have hh1_sz : host1.icmp.size = host.icmp.size := by
+      split at hh1
+      · exact set_now_size mem host host1 now hh1
+      · simp only [ok.injEq] at hh1; rw [← hh1]
     obtain ⟨o1, _, h⟩ := bind_eq_ok h
     cases o1 with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+    | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
     | some msg =>
       cases msg with
       | V4EchoRequest req =>
@@ -856,18 +888,18 @@ private theorem v4_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
         split at h
         · obtain ⟨h1, he, h⟩ := bind_eq_ok h
           simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact v4_echo_size mem host h1 hd req d he
-        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+          exact (v4_echo_size mem host1 h1 hd req d he).trans hh1_sz
+        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
       | _ =>
         obtain ⟨_, _, h⟩ := bind_eq_ok h
         split at h
         · obtain ⟨o2, _, h⟩ := bind_eq_ok h
-          cases o2 <;> simp only [ok.injEq, Prod.mk.injEq] at h <;> rw [← h.2]
-        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+          cases o2 <;> simp only [ok.injEq, Prod.mk.injEq] at h <;> rw [← h.2] <;> exact hh1_sz
+        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
 
-private theorem v4_deliver_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v4_deliver_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (hd : fictionet_proto_ip.ipv4.Header) (arr : v4.Arrived) (d : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -883,9 +915,9 @@ private theorem v4_deliver_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
 
-private theorem v4_arrive_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v4_arrive_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (hwh : WellFormed4 (wire p.val) ∧ Clean4 (wire p.val) → Whole4 (wire p.val))
     (a : fictionet_core.layer.Arrival
@@ -920,9 +952,9 @@ private theorem v4_arrive_size {M A4 A6 Sl Re Ms Mb : Type}
       rw [← h.2]
       exact v4_deliver_size mem s.host h1 now hd _ p a1 hdel
 
-private theorem v6_send_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (ends : U128 × U128)
+private theorem v6_send_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (ends : U128 × U128)
     (msg : fictionet_proto_ip.icmp.Message) (data : Std.Array (Slice U8) 3#usize)
     (h : v6.send mem host ends msg data = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -974,9 +1006,9 @@ private theorem v6_send_size {M A4 A6 Sl Re Ms Mb : Type}
             · simp only [ok.injEq] at h; rw [← h]; exact hb _
           · simp only [ok.injEq] at h; rw [← h]; exact hb _
 
-private theorem v6_report_send_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (l : icmp.Limit)
+private theorem v6_report_send_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (l : icmp.Limit)
     (inv : Std.Array (Slice U8) 3#usize) (s : Slice U8)
     (pair : U128 × U128) (err : fictionet_proto_ip.icmp.Message)
     (h : (do
@@ -1009,9 +1041,9 @@ private theorem v6_report_send_size {M A4 A6 Sl Re Ms Mb : Type}
   exact v6_send_size mem { host with limit := l } host' pair err
     (Array.make 3#usize [first, second, third]) h
 
-private theorem v6_report_body_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_report_body_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (inv : Std.Array (Slice U8) 3#usize) (s : Slice U8)
     (fixed : fictionet_proto_ip.ipv6.Fixed) (rep : v6.Report6) (cond : Bool)
     (h : (if cond = true then ok host else do
@@ -1075,9 +1107,9 @@ private theorem v6_report_body_size {M A4 A6 Sl Re Ms Mb : Type}
         · simp only [ok.injEq] at h; rw [← h]
       · simp only [ok.injEq] at h; rw [← h]
 
-private theorem v6_report_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_report_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (inv : Std.Array (Slice U8) 3#usize) (rep : v6.Report6)
     (h : v6.report mem host now cast inv rep = ok host') :
@@ -1101,9 +1133,9 @@ private theorem match_u8_58_ne {α : Type} (x : U8) (a b : α) :
   · exact absurd rfl hne
   · rfl
 
-private theorem v6_parameter_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_parameter_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (prob : v6.Problem)
     (h : v6.parameter mem host now cast p prob = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -1161,9 +1193,9 @@ private theorem v6_parameter_size {M A4 A6 Sl Re Ms Mb : Type}
         obtain ⟨_, _, h'⟩ := bind_eq_ok h'
         exact v6_report_size mem host host' now cast _ _ h'
 
-private theorem v6_refused_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_refused_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (h : v6.refused mem host now cast p why = ok host') :
     host'.icmp.size = host.icmp.size := by
@@ -1185,9 +1217,9 @@ private theorem v6_refused_size {M A4 A6 Sl Re Ms Mb : Type}
         obtain ⟨_, _, h⟩ := bind_eq_ok h
         exact v6_report_size mem host host' now cast _ _ h
 
-private theorem v6_echo_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb)
+private theorem v6_echo_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (hd : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h : v6.echo mem host hd at_ req p = ok host') :
@@ -1201,9 +1233,9 @@ private theorem v6_echo_size {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     exact v6_send_size mem host host' _ _ _ h
 
-private theorem v6_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64) (frags : Bool) (d : Slice U8)
+private theorem v6_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (frags : Bool) (d : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -1249,9 +1281,9 @@ private theorem v6_icmp_size {M A4 A6 Sl Re Ms Mb : Type}
             cases o1 <;> simp only [ok.injEq, Prod.mk.injEq] at h <;> rw [← h.2]
           · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
 
-private theorem v6_deliver_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host host' : Host M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_deliver_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (hd : fictionet_proto_ip.ipv6.Packet) (link : fictionet_interface_packets.LinkCast)
     (frags : Bool) (d : Slice U8)
     (a : fictionet_core.layer.Arrival
@@ -1274,9 +1306,9 @@ private theorem v6_deliver_size {M A4 A6 Sl Re Ms Mb : Type}
       · obtain ⟨_, _, h⟩ := bind_eq_ok h
         simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
 
-private theorem v6_gather_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_gather_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (hd : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
     (hz : s.reasm.count = 0#usize)
@@ -1338,9 +1370,9 @@ private theorem v6_gather_size {M A4 A6 Sl Re Ms Mb : Type}
       simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h
       rw [← h.2]
 
-private theorem v6_arrive_size {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 Sl Re Ms Mb) (now : U64)
+private theorem v6_arrive_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (hz : s.reasm.count = 0#usize)
     (hsl : ∃ sl, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok sl)
@@ -1511,10 +1543,10 @@ private theorem refused4Ok_of_pure (c : Config) (e4 : List Cidr4) (e6 : List Cid
     by rw [hsbv_eq]; exact hall1⟩
 
 open scoped Classical in
-private theorem arrive6Ok_of_pure {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem arrive6Ok_of_pure {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (l : List Whole.Ev) (now : U64) (mc : Bool)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (l : List Whole.Ev) (now : U64) (mc : Bool)
     (p : Slice U8)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max)
     (hsl : ∃ sl, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok sl)
@@ -1539,9 +1571,9 @@ private theorem arrive6Ok_of_pure {M A4 A6 Sl Re Ms Mb : Type}
     obtain ⟨hhop, hsz⟩ := hecho id sq data hm hck hnm hs0 hs1
     exact ⟨fun src hs => (hop6Of_ne_none_iff c.gateway6 e6 src).mpr (hhop src hs), hsz⟩
 
-private theorem refused6Ok_of_pure {M A4 A6 Sl Re Ms Mb : Type}
+private theorem refused6Ok_of_pure {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (now : U64) (p : Slice U8)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (p : Slice U8)
     (hlast : s.host.limit.last.val ≤ now.val)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max)
     (hnoat : ∀ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6)) (wire p.val)).exts,
@@ -1703,10 +1735,10 @@ private abbrev IpEv :=
     fictionet_interface_datagrams.SendRefusal
 
 /-- Internal refinement relation hidden existentially in `ip_meets_rfc`. -/
-private def IpRel {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private def IpRel {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) : Prop :=
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) : Prop :=
   ∃ q : Whole.State,
     Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6) ipChoices) l q ∧
     IpInv mem c e4 e6 s q ∧
@@ -1732,9 +1764,9 @@ private theorem fresh_of_log {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   · rw [ht1] at hlt
     exact (hfresh _ hmem).2 t1 f p.2 rfl hmean hlt
 
-private theorem front_id_eq {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (q_icmp : icmp.Icmp M A4 A6 Sl Re Ms Mb)
+private theorem front_id_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q_icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (bs : Slice U8) (d : Ipv4Datagram)
     (how : Owes mem q_icmp (f :: rest))
@@ -1777,10 +1809,10 @@ private theorem front_id_eq {M A4 A6 Sl Re Ms Mb : Type}
     Nat.add_zero]
   rw [hba 4 (by omega), hba 5 (by omega), Nat.add_assoc]
 
-private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) (now : U64)
     (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -2014,12 +2046,12 @@ private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
     | PathMtu _ _ | ProbeDue _ _ =>
       exact hdo_none rfl rfl
 
-private theorem arrive4_step {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hne4 : e4 ≠ [])
     (hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (now : Std.U64) (p : Slice Std.U8) (link : fictionet_interface_packets.LinkCast)
     (hrel : IpRel mem c e4 e6 s l h)
     (hok_b : ipArriveOk c e4 e6 s l now (.Ipv4 p link)) :
@@ -2059,7 +2091,11 @@ private theorem arrive4_step {M A4 A6 Sl Re Ms Mb : Type}
     cases a with | Done | Up _ => trivial | Held | Refused _ => exact hno_hr.elim
   have hne_held : a ≠ .Held := by
     cases a with | Done | Up _ => intro hc; cases hc | Held | Refused _ => exact hno_hr.elim
-  refine ⟨a, s', hv4a, hhands, ?_⟩
+  have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      mem s now (.Ipv4 p link) = ok (a, s') := by
+    unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    exact hv4a
+  refine ⟨a, s', harr_eq, hhands, ?_⟩
   rcases hres with ⟨e, q', hstep, hbel, habv, hup, hdwn, htime, hinv', _, hs4', he6'⟩ |
       ⟨ha_done, hpos_len, hinv', _⟩
   · left
@@ -2172,11 +2208,11 @@ private theorem arrive4_step {M A4 A6 Sl Re Ms Mb : Type}
           exact recoverable_always mem c e4 e6 s' l q hrun hinv' clk
             (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)⟩
 
-private theorem arrive6_step {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hrefSl : ∀ sl : Sl, ∃ s, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref sl = ok s)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (now : Std.U64) (p : Slice Std.U8) (mc : Bool)
     (hrel : IpRel mem c e4 e6 s l h)
     (hok_b : ipArriveOk c e4 e6 s l now (.Ipv6 p mc)) :
@@ -2218,8 +2254,9 @@ private theorem arrive6_step {M A4 A6 Sl Re Ms Mb : Type}
     rw [v6_arrive_size mem s s' now lc p hinv.noReasm.1 (hrefSl s.reasm.slots) a hv6a]; exact hsz1280
   have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem s now (.Ipv6 p mc) = ok (a, s') := by
+    have hr6z : s.host.routes6_len = 0#usize := hinv.defaults.2.2
     unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    dsimp only
+    simp only [hr6z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hcast6 : cast6 mc = ok lc := by unfold cast6; cases mc <;> rfl
     rw [hcast6, bind_ok]; exact hv6a
   have hmc_eq : (open scoped Classical in (lc != .Unicast)) = mc := by cases mc <;> simp [lc, bne, BEq.beq]
@@ -2373,10 +2410,10 @@ private theorem arrive6_step {M A4 A6 Sl Re Ms Mb : Type}
           exact recoverable_always mem c e4 e6 s' l q hrun hinv' clk
             (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)⟩
 
-private theorem header_step {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem header_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (rq : fictionet_interface_datagrams.IpSend Std.U32 Unit)
     (hrel : IpRel mem c e4 e6 s l h)
     (hok_rq : ipSendOk c e4 e6 rq) :
@@ -2549,10 +2586,10 @@ private theorem header_step {M A4 A6 Sl Re Ms Mb : Type}
       fun _ => recoverable_always mem c e4 e6 s (l ++ [ev]) q hrun' hinv clk
         (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)⟩
 
-private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem prepare_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (now : Std.U64)
     (hrel : IpRel mem c e4 e6 s l h) :
     let r := Whole.whole (hostOf c e4 e6) ipChoices
@@ -2731,14 +2768,14 @@ link refusal, `want`, `prepare` + `emit` + `unsent` + `Finished`, `wake`, and
 Every constant in this theorem's elaborated type comes from Lean core, Aeneas,
 generated translations, `rfc/ip`, or `core/verification` (zero constants from
 `layers/ip/verification/`). -/
-theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s₀ : Ip M A4 A6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (hmem : ipMemOk mem)
     (hcfg : ipConfigOk c e4 e6)
     (hinit : ipInitOk mem c e4 e6 s₀) :
-    ∃ Rel : Ip M A4 A6 Sl Re Ms Mb →
+    ∃ Rel : Ip M A4 A6 R4 R6 Sl Re Ms Mb →
         List FictionetSpec.Ip.Host.Whole.Ev →
         List (Machines.Calls.Ev
           (fictionet_interface_packets.IpInput (Slice Std.U8))
@@ -2933,7 +2970,7 @@ theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
   let r := Whole.whole (hostOf c e4 e6) ipChoices
   refine ⟨IpRel mem c e4 e6, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- (0) Initial state `IpRel mem c e4 e6 s₀ [] []`
-  · obtain ⟨hcfg0, hpmax0, ha40, ha60, hlast40, hlast60, hrc0, hre0, hrh0, hcnt0, hsz0, hst0, hlen0, hmul0,
+  · obtain ⟨hcfg0, hpmax0, ha40, ha60, hlast40, hlast60, hany0, hr40, hr60, hrc0, hre0, hrh0, hcnt0, hsz0, hst0, hlen0, hmul0,
       ⟨ms0, bs0, hms0, hbs0, hmsl0, hbsl0⟩, htok0⟩ := hinit
     let q₀ : Whole.State := ⟨⟨[], [], [], []⟩, [], [], [], [], [], [], []⟩
     have hq₀_init : Whole.State.Initial q₀ := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -2962,7 +2999,8 @@ theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
         limit := hlim₀
         paths := pathsInv_initial c q₀.paths hq₀_init.1
         sent4Unique := ⟨by simp [hostOf], fun _ _ _ _ _ _ _ hi => by simp [q₀] at hi⟩
-        noIpsec := rfl }
+        noIpsec := rfl
+        defaults := ⟨by rw [← hcfg0]; exact hany0, hr40, hr60⟩ }
     exact ⟨q₀, hrun₀, hinv₀, hsz0, ⟨⟨q₀, hrun₀⟩, rfl, rfl, .nil, .nil⟩,
       (fun _ hm => by cases hm), (fun _ hm => by cases hm), rfl⟩
   -- (1) Kept
@@ -2997,7 +3035,9 @@ theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
            · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
            · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
          by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
-      refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[ev], hrel',
+      have harr_fail : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+          mem s now (.Failure f) = ok (.Done, s) := rfl
+      refine ⟨.Done, s, harr_fail, trivial, Or.inl ⟨[ev], hrel',
         (fun e0 he0 _ ht' => by
           simp only [List.mem_singleton] at he0; subst he0; cases ht'),
         (fun _ => recoverable_always mem c e4 e6 s (l ++ [ev]) q hrun' hinv clk
