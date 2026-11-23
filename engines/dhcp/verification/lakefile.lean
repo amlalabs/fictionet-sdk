@@ -58,3 +58,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerFit
 
 @[default_target] lean_lib DhcpEngineServerBcast
+
+@[default_target] lean_lib DhcpEngineServerEncodeOk
