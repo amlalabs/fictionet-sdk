@@ -101,10 +101,28 @@ RFC 2181 4.1:
   reply is processed as if it came from a different server than the
   query was sent to.
 
+RFC 9619 4:
+  A DNS message with OPCODE = 0 and QDCOUNT > 1 MUST be treated as an
+  incorrectly formatted message.  The value of the RCODE parameter in
+  the response message MUST be set to 1 (FORMERR).
+
+RFC 1035 4.2.1:
+  Messages carried by UDP are restricted to 512 bytes (not counting the IP
+  or UDP headers).  Longer messages are truncated and the TC bit is set in
+  the header.
+
+RFC 6891 6.2.3:
+  Values lower than 512 MUST be treated as equal to 512.
+
+RFC 4035 3.1.6:
+  The name server MUST NOT set the AD bit in a response unless the name
+  server considers all RRsets in the Answer and Authority sections of
+  the response to be authentic.
+
 RFC 7766 5:
-  It is also RECOMMENDED that the server
-  send responses using the same transport as the query arrived on, and
-  in the case of TCP using the same connection.
+  In addition, it is noted that all recursive and authoritative servers
+  MUST send responses using the same transport as the query arrived on.
+  In the case of TCP, this MUST also be the same connection.
 -/
 /-- The obligations on one served query, for a responder that implements
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
@@ -115,10 +133,15 @@ EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
   responder does not implement (anything but 0) gets a reply: "it MUST
   respond with RCODE=BADVERS". Which RCODE that reply carries is
   `ResponseTo` (BADVERS, or FORMERR first for RFC 9619 section 4).
+* RFC 9619 4: a decoded standard query with `QDCOUNT > 1` (`StandardQuestionOverflow`)
+  gets a reply ("The value of the RCODE parameter in the response message
+  MUST be set to 1 (FORMERR)").
 * Every reply sent is one the per-message rules allow: to octets that do
-  not decode, a `FormErrReply`; to a decoded query, a `Truncation` on the
-  channel the query came on (which includes `ResponseTo`, `Encodes` and the
-  size limit) and the AD rule (`AdResponseRule`, RFC 4035 3.1.6, 3.2.3).
+  not decode, a `FormErrReply` obeying `ResponseRRSetRules`, `AdResponseRule`,
+  and the channel size limit (UDP bounded by `recoveredOpt` payload size or
+  512; TCP bounded by `tcpMessageLimit`); to a decoded query, a `Truncation`
+  on the channel the query came on (which includes `ResponseTo`, `Encodes`
+  and the size limit) and the AD rule (`AdResponseRule`, RFC 4035 3.1.6, 3.2.3).
 * Addressing: a UDP reply follows `UdpReplyAddressing` (RFC 2181 4.1,
   4.2); a TCP reply goes back on the query's connection, between the same
   two endpoints (RFC 7766 5 and 6.2.4, `ResponseTransportOk`: a `Served`
@@ -127,11 +150,19 @@ def ServedOk (p : Responder) (s : Served) : Prop :=
   (MustReplyFormErr p.opq s.query → s.reply.isSome) ∧
   (∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
     (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
+  (∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
+    StandardQuestionOverflow q → s.reply.isSome) ∧
   ∀ rs rd rb, s.reply = some (rs, rd, rb) →
     (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
     (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
     (∀ err, decodeWith p.opq s.query = .error err →
-      ∃ r, Encodes r rb ∧ FormErrReply p.opq s.query r) ∧
+      ∃ r, Encodes r rb ∧ FormErrReply p.opq s.query r ∧
+        ResponseRRSetRules r ∧ AdResponseRule p.authentic r ∧
+        (match s.on with
+         | .udp => rb.length ≤ match recoveredOpt p.opq s.query with
+             | some o => max 512 o.udpPayloadSize.val
+             | none => 512
+         | .tcp _ => rb.length ≤ tcpMessageLimit)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q →
       ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧ AdResponseRule p.authentic r)
 
@@ -232,6 +263,10 @@ def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
     (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
     (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
     (1 ≤ (optScan p.opq s.query).count → ∃ r, Encodes r rb ∧
+      ResponseRRSetRules r ∧ AdResponseRule p.authentic r ∧
+      (match s.on with
+       | .udp => rb.length ≤ 512
+       | .tcp _ => rb.length ≤ tcpMessageLimit) ∧
       (∀ q, decodeWith p.opq s.query = .ok q → NonEdnsResponse q r) ∧
       ((∃ err, decodeWith p.opq s.query = .error err) →
         r.header.qr = true ∧ r.header.id.val = be16 s.query 0 ∧
@@ -376,11 +411,45 @@ RFC 1123 6.1.3.3:
        return a soft error to the application.
 
 RFC 1034 5.2.3:
-  In any case, the resolver should not
-  return a temporary failure to an application if the information is
-  available; it is essential that this
-  sort of condition should not be signalled as a name or data not present
-  error to applications.
+  In a less than perfect world, all resolvers will occasionally be unable
+  to resolve a particular request.  This condition can be caused by a
+  resolver which becomes separated from the rest of the network due to a
+  link failure or gateway problem, or less often by coincident failure or
+  unavailability of all servers for a particular domain.
+
+  It is essential that this sort of condition should not be signalled as a
+  name or data not present error to applications.  This sort of behavior
+  is annoying to humans, and can wreak havoc when mail systems use the
+  DNS.
+
+  While in some cases it is possible to deal with such a temporary problem
+  by blocking the request indefinitely, this is usually not a good choice,
+  particularly when the client is a server process that could move on to
+  other tasks.  The recommended solution is to always have temporary
+  failure as one of the possible results of a resolver function, even
+  though this may make emulation of existing HOSTS.TXT functions more
+  difficult.
+
+RFC 1034 5.2.1:
+  When the resolver performs the indicated function, it usually has one of
+  the following results to pass back to the client:
+
+     - One or more RRs giving the requested data.
+
+       In this case the resolver returns the answer in the
+       appropriate format.
+
+     - A name error (NE).
+
+       This happens when the referenced name does not exist.  For
+       example, a user may have mistyped a host name.
+
+     - A data not found error.
+
+       This happens when the referenced name exists, but data of the
+       appropriate type does not.  For example, a host address
+       function applied to a mailbox name would return this error
+       since the name exists, but no address RR is present.
 
 RFC 5452 9.1:
   A resolver implementation MUST match responses to all of the
@@ -454,7 +523,10 @@ def LookupOk (p : Requestor) (l : Lookup) : Prop :=
           l.result = some .temporaryFailure))) ∧
   l.transmissions ≤ p.limits.work ∧
   (∀ on dst b, l.sendsOf on dst b ≤ 1 + p.limits.retries) ∧
+  (0 < l.transmissions ∨ l.result.isSome) ∧
   (0 < l.transmissions → l.used = none → l.result = some .temporaryFailure) ∧
+  (∀ i j q r, l.used = some i → l.Answers p.opq i j q r →
+    ∃ res, l.result = some res ∧ GeneralLookupResultRecommended l.question r res) ∧
   (∀ res, l.result = some res → TemporaryFailureNotAbsence (l.usedReply p.opq) res) ∧
   (∀ i, l.used = some i → ∀ j q r, l.Answers p.opq i j q r →
     CacheUpdate p.configured l.now l.cache.1 r l.cache.2 ∧
