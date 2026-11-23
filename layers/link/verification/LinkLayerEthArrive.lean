@@ -767,20 +767,6 @@ theorem held_refused_spec (s : ArrayLink) (why : fictionet_interface_packets.Tak
 theorem release_spec (s : ArrayLink) (now : U64) (r : Option Unit) :
     linkTakes.HoldsInst.release s now r = ok s := rfl
 
-/-- `Link.unsent` is a no-op backed by the untimed `.deviceRefusedOwn` step. -/
-theorem unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (now : U64) (f : fictionet_interface_datagrams.SendRefusal) :
-    linkLayer.unsent s now f = ok s ∧
-    _root_.Link.Calls.Step c q (.deviceRefusedOwn (readSendRefusal f)) q ∧
-    (_root_.Link.Calls.rfc c).below (.deviceRefusedOwn (readSendRefusal f)) =
-      [.deviceRefused (readSendRefusal f)] ∧
-    (_root_.Link.Calls.rfc c).above (.deviceRefusedOwn (readSendRefusal f)) = [] ∧
-    (_root_.Link.Calls.rfc c).up (.deviceRefusedOwn (readSendRefusal f)) = [] ∧
-    (_root_.Link.Calls.rfc c).down (.deviceRefusedOwn (readSendRefusal f)) = [.deviceRequest] ∧
-    (_root_.Link.Calls.rfc c).time (.deviceRefusedOwn (readSendRefusal f)) = none ∧
-    StateInv c s q :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv⟩
-
 /-- Untimed `.deviceRefusedSend` step for `MeetsRfc.header` (`Now` branch when the layer below refuses). -/
 theorem header_now_device_refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)

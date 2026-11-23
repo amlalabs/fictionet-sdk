@@ -105,13 +105,14 @@ theorem settled_answer {lim : Limits} {ch : Choices} (hS : StrictServer ch) (P X
     (hcons : o.event = some .RequestHead →
       o.consumed.val + q.length = settledAt (srvLB lim) P) :
     (o.event = some .RequestHead →
-      ∃ start fls ah rl fs kind, ServerAccepts lim ch (P ++ X) start fls ah rl fs kind ∧
-        o.consumed.val + q.length = (P ++ X).length - ah.length) ∧
+      ∃ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind ∧
+        ServerAccepts lim ch (P ++ X) start fls (ah ++ X) rl fs kind ∧
+        o.consumed.val + q.length = (P ++ X).length - (ah ++ X).length) ∧
     ((∃ start fls ah rl fs kind, ServerAccepts lim ch (P ++ X) start fls ah rl fs kind) →
       o.event = some .RequestHead) := by
   refine ⟨fun hev => ?_, fun hacc => hiff.mpr ((accepts_settled_iff hS P X hnm).mpr hacc)⟩
   obtain ⟨start, fls, ah, rl, fs, kind, ha⟩ := hiff.mp hev
-  refine ⟨start, fls, ah ++ X, rl, fs, kind, serverAccepts_append hS X ha, ?_⟩
+  refine ⟨start, fls, ah, rl, fs, kind, ha, serverAccepts_append hS X ha, ?_⟩
   rw [hcons hev, accepts_settledAt hS ha]
   simp only [List.length_append]
   omega
@@ -124,77 +125,88 @@ accepts, and all the octets taken by then, with `q`, are that head; when `w`
 begins with such a head, a first answer reports `RequestHead`; with no answer
 reporting anything, the head is not complete. -/
 theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : StrictServer ch)
-    (hinv : ch.invalidTeUntilClose = false) {bd : http1.lines.Bounds}
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (srvLB lim) bd)
     (hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
+    (hHu : HEAD.val < Usize.max)
     {d : http1.decoder.Decoder HEAD LINES} {owed : Bool} {h0 : List U8} {segs : List (List U8)}
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
     {d' : http1.decoder.Decoder HEAD LINES}
     (hrun : Http1DecoderRun.Runs d owed h0 segs outs d') :
     ∀ q, owed = false → HeadAt S d q → d.server = true →
+      h0.length < Usize.max → (∀ x ∈ segs, x.length < Usize.max) →
       d.config.limits.max_target.val = lim.maxTarget →
       d.config.limits.max_method.val = lim.maxMethod →
       d.config.max_content.val = ch.maxContent →
       let w := q ++ Http1ChunkLine.specBytes h0 ++ Http1ChunkLine.specBytes segs.flatten
-      (∀ i o, FirstAnswer outs i o → o.event = some .RequestHead →
+      (∀ i x o s, outs[i]? = some (x, o, s) →
+        (∀ j y o' s', j < i → outs[j]? = some (y, o', s') → Quiet o') →
+        o.event = some .RequestHead →
         ∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind ∧
           ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum + q.length =
-            w.length - ah.length) ∧
+            w.length - ah.length ∧
+          ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
+            RequestHeadReads ch bytes s.request (Array.to_slice s.rows) rl fs kind ∧
+            s.fields.val = fs.length) ∧
       ((∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind) →
         ∃ i o, FirstAnswer outs i o ∧ o.event = some .RequestHead) ∧
       ((∀ (j : Nat) y o s, outs[j]? = some (y, o, s) → Quiet o) →
         ∀ st fls ah, headOf ch true w ≠ .complete st fls ah) := by
   induction hrun with
   | idle s =>
-    intro q _ hd _ _ _ _
+    intro q _ hd _ _ _ _ _ _
     simp only [Http1ChunkLine.specBytes, List.map_nil, List.flatten_nil, List.append_nil]
-    refine ⟨fun i o hf => ?_, fun hacc => absurd hacc (not_accepts_of_more hS hd.more),
+    refine ⟨fun i x o s' hx => ?_, fun hacc => absurd hacc (not_accepts_of_more hS hd.more),
       fun _ => not_complete_of_more hS hd.more⟩
-    obtain ⟨⟨x, s', hx⟩, -⟩ := hf
     simp at hx
   | arrive _ ih =>
-    intro q hown hd hsrv hT hM hmc
-    have := ih q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
+    have := ih q hown hd hsrv (hls _ (List.mem_cons_self ..))
+      (fun x hx => hls x (List.mem_cons_of_mem _ hx)) hT hM hmc
     simpa [Http1ChunkLine.specBytes, List.flatten_cons, List.append_assoc] using this
   | @stop s s1 owed held segs x o hn hx hc hst =>
-    intro q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
     have hheld : held ≠ [] := by
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) hc
+    obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
+      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     have hnm : (ref (srvLB lim) (q ++ sb x)).out ≠ .more := fun hm => by
       have := (hmo hm).2.1; simp [Http1DecoderRun.stopped, this] at hst
     obtain ⟨-, hiff, hcons⟩ := hset hnm
     obtain ⟨hA, hB⟩ := settled_answer hS _ (Http1ChunkLine.specBytes segs.flatten) hnm q o hiff
-      hcons
+      (fun he => (hcons he).1)
     simp only
     rw [← hsb]
-    refine ⟨fun i o' hf hev => ?_, fun hacc => ⟨0, o, ⟨⟨_, _, rfl⟩, fun j _ _ _ hj => absurd hj
-      (Nat.not_lt_zero _)⟩, hB hacc⟩, fun hq => ?_⟩
-    · obtain ⟨⟨y, s', hy⟩, -⟩ := hf
-      have hi : i = 0 := by
+    refine ⟨fun i y o' s' hy hpre hev => ?_, fun hacc => ⟨0, o, ⟨⟨_, _, rfl⟩, fun j _ _ _ hj =>
+      absurd hj (Nat.not_lt_zero _)⟩, hB hacc⟩, fun hq => ?_⟩
+    · have hi : i = 0 := by
         rcases i with _ | i
         · rfl
         · simp at hy
       subst hi
       simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hy
-      obtain ⟨-, rfl, -⟩ := hy
-      obtain ⟨start, fls, ah, rl, fs, kind, ha, hlen⟩ := hA hev
-      exact ⟨start, fls, ah, rl, fs, kind, ha, by simpa [Http1DecoderRun.took] using hlen⟩
+      obtain ⟨rfl, rfl, rfl⟩ := hy
+      obtain ⟨start, fls, ah, rl, fs, kind, haP, ha, hlen⟩ := hA hev
+      refine ⟨start, fls, _, rl, fs, kind, ha, by simpa [Http1DecoderRun.took] using hlen,
+        fun xs hxs => ?_⟩
+      have e : xs = x := slice_eq (by rw [hxs, hx])
+      subst e
+      exact (hcons hev).2 start fls ah rl fs kind haP
     · have := (hq 0 _ _ _ rfl).2
       simp [Http1DecoderRun.stopped, this] at hst
   | @step s s1 s' owed held segs x o outs hn hx hc hst _ ih =>
-    intro q hown hd hsrv hT hM hmc
+    intro q hown hd hsrv hl0 hls hT hM hmc
     have hheld : held ≠ [] := by
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) hc
+    obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
+      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     simp only
     rw [← hsb]
@@ -208,22 +220,22 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
       have hdrop : held.drop (Http1DecoderRun.took o) = [] := by
         rw [List.drop_eq_nil_iff, Http1DecoderRun.took, htk, hx]
       have hag : Http1DecoderRun.again o = false := by simp [Http1DecoderRun.again, hq.1]
-      have := ih (q ++ sb x) hag hd' (by rw [hsrv']; exact hsrv) (by rw [hcfg]; exact hT)
+      have := ih (q ++ sb x) hag hd' (by rw [hsrv']; exact hsrv) (by rw [hdrop]; simp; omega) hls
+        (by rw [hcfg]; exact hT)
         (by rw [hcfg]; exact hM) (by rw [hcfg]; exact hmc)
       rw [hdrop] at this
       simp only [Http1ChunkLine.specBytes, List.map_nil, List.append_nil] at this
       obtain ⟨iA, iB, iC⟩ := this
       have hlx : (sb x).length = Http1DecoderRun.took o := by rw [sb_length, Http1DecoderRun.took, htk]
-      refine ⟨fun i o' hf hev => ?_, fun hacc => ?_, fun hall => ?_⟩
-      · obtain ⟨⟨y, s'', hy⟩, hpre⟩ := hf
-        rcases i with _ | j
+      refine ⟨fun i y o' s'' hy hpre hev => ?_, fun hacc => ?_, fun hall => ?_⟩
+      · rcases i with _ | j
         · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hy
           obtain ⟨-, rfl, -⟩ := hy
           rw [hq.1] at hev; cases hev
-        · obtain ⟨start, fls, ah, rl, fs, kind, ha, hlen⟩ := iA j o'
-            ⟨⟨y, s'', by simpa using hy⟩, fun j' y' o'' s3 hj hj' =>
-              hpre (j' + 1) y' o'' s3 (by omega) (by simpa using hj')⟩ hev
-          refine ⟨start, fls, ah, rl, fs, kind, ha, ?_⟩
+        · obtain ⟨start, fls, ah, rl, fs, kind, ha, hlen, hrd⟩ := iA j y o' s''
+            (by simpa using hy) (fun j' y' o'' s3 hj hj' =>
+              hpre (j' + 1) y' o'' s3 (by omega) (by simpa using hj')) hev
+          refine ⟨start, fls, ah, rl, fs, kind, ha, ?_, hrd⟩
           simp only [List.take_succ_cons, List.map_cons, List.sum_cons, List.length_append] at hlen ⊢
           simp only [Http1Bridge.sb, Http1ChunkLine.specBytes, List.length_map, Http1DecoderRun.took] at hlen hlx ⊢
           omega
@@ -240,15 +252,18 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
         hq ⟨(hmo hm).1, (hmo hm).2.1⟩
       obtain ⟨-, hiff, hcons⟩ := hset hnm
       obtain ⟨hA, hB⟩ := settled_answer hS _ (Http1ChunkLine.specBytes segs.flatten) hnm q o hiff
-        hcons
-      refine ⟨fun i o' hf hev => ?_, fun hacc => ⟨0, o, ⟨⟨_, _, rfl⟩, fun j _ _ _ hj => absurd hj
-        (Nat.not_lt_zero _)⟩, hB hacc⟩, fun hall => absurd (hall 0 _ _ _ rfl) hq⟩
-      obtain ⟨⟨y, s'', hy⟩, hpre⟩ := hf
+        (fun he => (hcons he).1)
+      refine ⟨fun i y o' s'' hy hpre hev => ?_, fun hacc => ⟨0, o, ⟨⟨_, _, rfl⟩, fun j _ _ _ hj =>
+        absurd hj (Nat.not_lt_zero _)⟩, hB hacc⟩, fun hall => absurd (hall 0 _ _ _ rfl) hq⟩
       rcases i with _ | j
       · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hy
-        obtain ⟨-, rfl, -⟩ := hy
-        obtain ⟨start, fls, ah, rl, fs, kind, ha, hlen⟩ := hA hev
-        exact ⟨start, fls, ah, rl, fs, kind, ha, by simpa [Http1DecoderRun.took] using hlen⟩
+        obtain ⟨rfl, rfl, rfl⟩ := hy
+        obtain ⟨start, fls, ah, rl, fs, kind, haP, ha, hlen⟩ := hA hev
+        refine ⟨start, fls, _, rl, fs, kind, ha, by simpa [Http1DecoderRun.took] using hlen,
+          fun xs hxs => ?_⟩
+        have e : xs = x := slice_eq (by rw [hxs, hx])
+        subst e
+        exact (hcons hev).2 start fls ah rl fs kind haP
       · exact absurd (hpre 0 _ _ _ (by omega) rfl) hq
 
 theorem ref_nil_more (lim : Limits) : (ref (srvLB lim) []).out = .more := by
@@ -285,23 +300,29 @@ The decoder's buffer holds every head within the limits (`fits`: `HEAD` at
 least `max_method + max_target + max_header + 19`, and positions are `u32`).
 What it needs of the lines scanner is `ScanSpec`. -/
 theorem run_request_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : StrictServer ch)
-    (hinv : ch.invalidTeUntilClose = false) {bd : http1.lines.Bounds}
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (srvLB lim) bd)
     (hfits : lim.maxMethod + lim.maxTarget + lim.maxHeader + 19 ≤ HEAD.val)
-    (hu32 : HEAD.val ≤ 4294967295)
+    (hu32 : HEAD.val ≤ 4294967295) (hHu : HEAD.val < Usize.max)
     (d0 d : http1.decoder.Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true) (hbd : d0.head_bounds = bd)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)
     (hmc : d0.config.max_content.val = ch.maxContent)
-    {segs : List (List U8)}
+    {segs : List (List U8)} (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
     {d' : http1.decoder.Decoder HEAD LINES}
     (hrun : Http1DecoderRun.Runs d false [] segs outs d') :
     let w := Http1ChunkLine.specBytes segs.flatten
-    (∀ i o, FirstAnswer outs i o → o.event = some .RequestHead →
+    (∀ i x o s, outs[i]? = some (x, o, s) →
+      (∀ j y o' s', j < i → outs[j]? = some (y, o', s') → Quiet o') →
+      o.event = some .RequestHead →
       ∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind ∧
-        ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum = w.length - ah.length) ∧
+        ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum = w.length - ah.length ∧
+        ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
+          RequestHeadReads ch bytes s.request (Array.to_slice s.rows) rl fs kind ∧
+          s.fields.val = fs.length) ∧
     ((∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind) →
       ∃ i o, FirstAnswer outs i o ∧ o.event = some .RequestHead) ∧
     ((∀ (j : Nat) y o s, outs[j]? = some (y, o, s) → Quiet o) →
@@ -311,7 +332,8 @@ theorem run_request_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS 
     intro w n hn hd
     have := unsettled_le lim w n hn hd
     omega
-  have := run_head lim ch hS hinv S hHEAD (by omega) hrun [] rfl hd (by rw [hs]; exact hsrv)
+  have := run_head lim ch hS hinv hka S hHEAD (by omega) hHu hrun [] rfl hd (by rw [hs]; exact hsrv)
+    (by simp; omega) hsegs
     (by rw [hc]; exact hT) (by rw [hc]; exact hM) (by rw [hc]; exact hmc)
   simpa [Http1ChunkLine.specBytes] using this
 

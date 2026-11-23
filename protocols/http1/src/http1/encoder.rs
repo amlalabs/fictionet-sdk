@@ -24,7 +24,8 @@ use fictionet_codec::ascii::Token;
 /// Why the encoder wrote nothing.
 #[derive(Clone, Copy, Debug)]
 pub enum Refused {
-    /// The room is too small, or the table of field lines is full.
+    /// The room is too small, the table of field lines is full, or a
+    /// field line would end past the 4 GiB a row's positions record.
     Room,
     /// What was asked for is not a message the encoder may send, or not
     /// what the message so far allows next.
@@ -390,6 +391,10 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         };
         match write(out, end, b"\r\n") {
             Some(next) => {
+                // A row records a line's positions in 32 bits.
+                if (next as u64) > 0xFFFF_FFFF {
+                    return Err(self.refuse(Refused::Room));
+                }
                 if trailer & !self.within(start, end, next) {
                     return Err(self.refuse(Refused::Invalid));
                 }

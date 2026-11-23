@@ -97,15 +97,16 @@ theorem take_drop_append (l : Bytes) {n k : Nat} (h : n ≤ k) :
 /-- A head is accepted in octets `W = P.take k` that hold all of it exactly
 when it is accepted in `P`. -/
 theorem accepts_take_iff {lim : Limits} {ch : Choices} (hS : StrictServer ch) (P : Bytes) (k n : Nat)
-    (hn : n ≤ k) (hnl : n ≤ (P.take k).length) :
-    (∃ start fls rl fs kind, ServerAccepts lim ch (P.take k) start fls ((P.take k).drop n) rl fs kind) ↔
-      (∃ start fls rl fs kind, ServerAccepts lim ch P start fls (P.drop n) rl fs kind) := by
+    (hn : n ≤ k) (hnl : n ≤ (P.take k).length) (start : Bytes) (fls : List Bytes) (rl : RequestLine)
+    (fs : List Field) (kind : BodyKind) :
+    ServerAccepts lim ch (P.take k) start fls ((P.take k).drop n) rl fs kind ↔
+      ServerAccepts lim ch P start fls (P.drop n) rl fs kind := by
   constructor
-  · rintro ⟨start, fls, rl, fs, kind, h⟩
+  · intro h
     have := serverAccepts_append hS (P.drop k) h
     rw [List.take_append_drop, take_drop_append P hn] at this
-    exact ⟨start, fls, rl, fs, kind, this⟩
-  · rintro ⟨start, fls, rl, fs, kind, h⟩
+    exact this
+  · intro h
     obtain ⟨head, hP, hhead⟩ := headOf_complete_length ch true P start fls (P.drop n) h.1
     have hlen : head.length = n := by
       have := congrArg List.length hP
@@ -122,7 +123,7 @@ theorem accepts_take_iff {lim : Limits} {ch : Choices} (hS : StrictServer ch) (P
       have := headOf_complete_append ch true head ((P.take k).drop n) start fls [] hhead
       rw [← hW] at this
       simpa using this
-    refine ⟨start, fls, rl, fs, kind, serverAccepts_of_append hS (P.drop k) hc ?_⟩
+    refine serverAccepts_of_append hS (P.drop k) hc ?_
     rw [List.take_append_drop, take_drop_append P hn]
     exact h
 
@@ -132,7 +133,7 @@ outcome, and it is `RequestHead` exactly when `P` begins with a head the strict
 server accepts. -/
 theorem request_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
-    (d : http1.decoder.Decoder HEAD LINES) (rest bytes : Slice U8) (out : http1.decoder.Step)
+    (hka : ch.honorKeepAlive = true) (d : http1.decoder.Decoder HEAD LINES) (rest bytes : Slice U8) (out : http1.decoder.Step)
     (found : http1.lines.Found) (P : Bytes) (k : Nat)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
@@ -148,37 +149,56 @@ theorem request_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (h : http1.decoder.Decoder.request_done d rest found out = ok (d', o)) :
     (o.event = none → o.stop ≠ none) ∧
     (o.event = some .RequestHead ↔
-      ∃ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind) := by
+      ∃ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind) ∧
+    (o.event = some .RequestHead →
+      (∀ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind →
+        RequestHeadReads ch bytes d'.request (Array.to_slice d'.rows) rl fs kind ∧
+          d'.fields.val = fs.length) ∧
+      d'.buffer = d.buffer ∧ d'.filled = d.filled ∧ d'.buffered = d.buffered ∧
+      d'.origin = d.origin) := by
   refine ⟨(Http1DecoderBody.request_done_ok d rest found out hev hstop h).2.2, ?_⟩
   by_cases hE : ∃ nn, found = .End nn
   · obtain ⟨nn, rfl⟩ := hE
     have hout' : (ref (srvLB lim) (sb bytes)).out = if false then .doneOver nn.val else .done nn.val := by
       rw [hW, href, ← hout]; rfl
-    obtain ⟨-, -, -, -, d1, o1, hdone, hiff, -⟩ := request_done_accepts lim ch hS hinv d rest bytes out
+    obtain ⟨d1, o1, hdone, hiff, hkeep⟩ := request_done_accepts lim ch hS hinv hka d rest bytes out
       nn.val false nn hbytes hout' hscan hfit32 hT hM hmc
     simp only [Bool.false_eq_true, ↓reduceIte] at hdone
     rw [h] at hdone
     simp only [Result.ok.injEq, Prod.mk.injEq] at hdone
-    obtain ⟨-, rfl⟩ := hdone
-    rw [hiff, hW]
+    obtain ⟨rfl, rfl⟩ := hdone
     -- the head ends within the octets read
     have hdn : (ref (srvLB lim) (P.take k)).out = .done nn.val := by rw [href, ← hout]; rfl
     obtain ⟨hnl, -⟩ := srv_done lim ch hS (P.take k) nn.val (Or.inl hdn)
     have hnk : nn.val ≤ k := by simp at hnl; omega
-    rw [accepts_take_iff hS P k nn.val hnk hnl]
-    constructor
-    · rintro ⟨start, fls, rl, fs, kind, ha⟩
-      exact ⟨start, fls, _, rl, fs, kind, ha⟩
-    · rintro ⟨start, fls, ah, rl, fs, kind, ha⟩
+    -- a head accepted in `P` ends where the scanner found its end
+    have hrest : ∀ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind →
+        ServerAccepts lim ch P start fls (P.drop nn.val) rl fs kind := by
+      intro start fls ah rl fs kind ha
       have hd := accepts_done hS ha
       rw [← hout] at hd
       simp only [outOf, Out.done.injEq] at hd
       have har := accepts_rest ha
       rw [← hd] at har
       rw [har] at ha
-      exact ⟨start, fls, rl, fs, kind, ha⟩
+      exact ha
+    refine ⟨?_, fun he => ?_⟩
+    · rw [hiff, hW]
+      constructor
+      · rintro ⟨start, fls, rl, fs, kind, ha⟩
+        exact ⟨start, fls, _, rl, fs, kind,
+          (accepts_take_iff hS P k nn.val hnk hnl start fls rl fs kind).mp ha⟩
+      · rintro ⟨start, fls, ah, rl, fs, kind, ha⟩
+        exact ⟨start, fls, rl, fs, kind,
+          (accepts_take_iff hS P k nn.val hnk hnl start fls rl fs kind).mpr
+            (hrest _ _ _ _ _ _ ha)⟩
+    · obtain ⟨hr, hrest'⟩ := hkeep he
+      refine ⟨fun start fls ah rl fs kind ha => hr start fls rl fs kind ?_, hrest'⟩
+      rw [hW]
+      exact (accepts_take_iff hS P k nn.val hnk hnl start fls rl fs kind).mpr
+        (hrest _ _ _ _ _ _ ha)
   · have hnot := request_done_not_head d rest found out (fun n e => hE ⟨n, e⟩) hev h
-    refine ⟨fun e => absurd e hnot, ?_⟩
+    refine ⟨⟨fun e => absurd e hnot, ?_⟩, fun e => absurd e hnot⟩
     rintro ⟨start, fls, ah, rl, fs, kind, ha⟩
     have hd := accepts_done hS ha
     rw [← hout] at hd
@@ -193,7 +213,8 @@ the step takes the whole segment, reports nothing and stays in the head with
 begins with a head the strict server accepts, and then it took the segment up
 to where the head ends. -/
 theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : StrictServer ch)
-    (hinv : ch.invalidTeUntilClose = false) {bd : http1.lines.Bounds}
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (srvLB lim) bd)
     (hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
@@ -202,7 +223,8 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent)
-    (seg : Slice U8) (hseg : seg.val ≠ [])
+    (seg : Slice U8) (hseg : seg.val ≠ []) (hmaxlen : seg.val.length < Usize.max)
+    (hHu : HEAD.val < Usize.max)
     {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     ((ref (srvLB lim) (q ++ sb seg)).out = .more →
@@ -213,7 +235,11 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
       (o.event = some .RequestHead ↔
         ∃ start fls ah rl fs kind, ServerAccepts lim ch (q ++ sb seg) start fls ah rl fs kind) ∧
       (o.event = some .RequestHead →
-        o.consumed.val + q.length = settledAt (srvLB lim) (q ++ sb seg))) := by
+        o.consumed.val + q.length = settledAt (srvLB lim) (q ++ sb seg) ∧
+        ∀ start fls ah rl fs kind, ServerAccepts lim ch (q ++ sb seg) start fls ah rl fs kind →
+          ∃ bytes, http1.decoder.Decoder.octets d' seg = ok bytes ∧
+            RequestHeadReads ch bytes d'.request (Array.to_slice d'.rows) rl fs kind ∧
+            d'.fields.val = fs.length)) := by
   have hh := step_in_head d seg hd.state h
   unfold http1.decoder.Decoder.head at hh
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
@@ -230,7 +256,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
   · -- nothing kept: the scanner reads the segment where it is
     obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD
+      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -259,18 +285,29 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         obtain ⟨⟨d3, o3⟩, hdone, hh⟩ := hh
         simp only [uncurry_eq, Result.ok.injEq, Prod.mk.injEq, true_and] at hh
         obtain ⟨rfl, rfl⟩ := hh
-        have hstep := request_done_step lim ch hS hinv _ rest rest _ _ (sb rest)
+        have hstep := request_done_step lim ch hS hinv hka _ rest rest _ _ (sb rest)
           (sb rest).length (by simp only at hb1 ⊢; rw [hb1]; rfl)
           (by rw [List.take_of_length_le (Nat.le_refl _)])
           (by rw [List.take_of_length_le (Nat.le_refl _)]) hne hout (by exact hhs) hfit32 (by exact hT)
           (by exact hM) (by exact hmc) rfl rfl hdone
-        refine ⟨fun h => absurd h hm, fun _ => ⟨hstep.1, hstep.2, fun _ => ?_⟩⟩
-        rw [request_done_consumed _ _ _ _ hdone]
-        simp only [List.length_nil, Nat.add_zero]
-        exact htk
+        refine ⟨fun h => absurd h hm, fun _ => ⟨hstep.1, hstep.2.1, fun he => ⟨?_, ?_⟩⟩⟩
+        · rw [request_done_consumed _ _ _ _ hdone]
+          simp only [List.length_nil, Nat.add_zero]
+          first
+          | (rw [htk _ (Or.inl rfl)]
+             exact ((srv_done lim ch hS _ _ (Or.inl hout.symm)).2.1).symm)
+          | exact absurd he (request_done_not_head _ _ _ _ (fun n e => by cases e) rfl hdone)
+        · obtain ⟨hr, -, -, hbu, hor⟩ := hstep.2.2 he
+          intro start fls ah rl fs kind ha
+          refine ⟨rest, ?_, hr start fls ah rl fs kind ha⟩
+          simp only [http1.decoder.Decoder.octets, hbu, hor]
+          simp only at hb1
+          rw [hb1]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          exact hrest
   · -- the head's first octets are kept: the scanner goes on in the buffer
     obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -324,12 +361,17 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
           rw [← hks]
           exact hb1
         have href := (ref_take_ge _ _ k k v hfk (Nat.le_refl _)).1
-        have hstep := request_done_step lim ch hS hinv _ rest bytes _ (.End nn) (q ++ sb rest) k
-          (by simpa using hbytes) hW href hne hout (by rw [hW, ← hks]; exact hhs) hfit32
+        have hstep := request_done_step lim ch hS hinv hka _ rest bytes _ (.End nn) (q ++ sb rest)
+          k (by simpa using hbytes) hW href hne hout (by rw [hW, ← hks]; exact hhs) hfit32
           (by exact hT) (by exact hM) (by exact hmc) rfl rfl hdone
-        refine ⟨hstep.1, hstep.2, fun _ => ?_⟩
-        rw [request_done_consumed _ _ _ _ hdone]
-        exact htk
+        refine ⟨hstep.1, hstep.2.1, fun he => ⟨?_, ?_⟩⟩
+        · rw [request_done_consumed _ _ _ _ hdone]
+          exact htk
+        · obtain ⟨hr, hb, hfi, hbu, -⟩ := hstep.2.2 he
+          intro start fls ah rl fs kind ha
+          refine ⟨bytes, ?_, hr start fls ah rl fs kind ha⟩
+          simp only [http1.decoder.Decoder.octets, hbu, hb, hfi, ↓reduceIte, lift, Std.bind_ok]
+          exact hbytes
       all_goals
         refine ⟨(Http1DecoderBody.request_done_ok _ _ _ _ rfl rfl hdone).2.2, ?_, ?_⟩
         · have hnot := request_done_not_head _ _ _ _ (fun n e => by cases e) rfl hdone

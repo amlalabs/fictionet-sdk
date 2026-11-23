@@ -158,15 +158,24 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
     obtain ⟨-, rfl⟩ := hstep
     exact hm
-  | deviceRefusedSend _ _ _ | deviceRefusedOwn _ =>
+  | deviceRefusedSend _ _ _ =>
     subst hstep
     exact hm
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at hstep
+    rw [_root_.Link.Calls.stepOwn_iff_step] at hstep
+    cases dropped with
+    | keep => subst hstep; exact hm
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _
+    | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      exact step_missedDeadline_mono hstep hm
   | up _ =>
     obtain ⟨pre, post, -, rfl⟩ := hstep
     exact hm
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep
     exact hm
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
 theorem runs_missedDeadline_mono {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
@@ -232,7 +241,7 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   | up u =>
     obtain ⟨pre, post, -, rfl⟩ := hstep
     exact hod
-  | ipv6DisabledDrop _ _ | deviceRefusedOwn _ | bareIpIn _ _ =>
+  | ipv6DisabledDrop _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
   | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
     have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
@@ -400,8 +409,20 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     · exact hmiss.mpr (Or.inr hod)
   | ipv6DisabledDrop _ _ | collectDest _ | address4 _ | queryReport _ _
   | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _
-  | deviceRefusedOwn _ | up _ | bareIpIn _ _ | bareIpOut _ =>
+  | up _ | bareIpIn _ _ | bareIpOut _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at hstep
+    rw [_root_.Link.Calls.stepOwn_iff_step] at hstep
+    have htm : dropped.time = some t' := by
+      simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
+    rw [_root_.Link.Calls.ownRefused_time_eq c] at htm
+    cases dropped with
+    | keep => cases htm
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _
+    | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      exact timed_step_sets_missed hstep htm hod
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
 theorem runs_nil_eq {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q}
     (h : Machines.Rfc.Runs (fun x => x = q) step [] q') : q' = q := by
@@ -616,9 +637,9 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
       missedDeadline_eq := h.missedDeadline_eq }
 
 theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
-    (a : Ip6) (acts : List Action) :
-    StateAgree { q₁ with nd := q₁.nd.act a acts }
-               { q₂ with nd := q₂.nd.act a acts } :=
+    (a : Ip6) (acts : List Action) (cap : Option Nat := none) :
+    StateAgree { q₁ with nd := q₁.nd.act a acts cap }
+               { q₂ with nd := q₂.nd.act a acts cap } :=
   { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
     cache_eq := h.cache_eq, since_eq := h.since_eq, sent_eq := h.sent_eq
     own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq
@@ -643,7 +664,7 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
     enabled_eq := h.enabled_eq
     owedUp_perm := by
       simp only [_root_.Link.Calls.NdState.act]
-      exact h.owedUp_perm.append_right _
+      exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
     ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
     lastAnyNs_eq := h.lastAnyNs_eq, dadFinished_eq := h.dadFinished_eq
     missedDeadline_eq := h.missedDeadline_eq }
@@ -697,7 +718,7 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
         · exact h.owedNs_perm
       nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq, ras_eq := h.ras_eq
       enabled_eq := h.enabled_eq
-      owedUp_perm := by dsimp only; rw [hrep_eq]; exact h.owedUp_perm.append_right _
+      owedUp_perm := by dsimp only; rw [hrep_eq]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
       ipv6Disabled_eq := hdis_val
       retransChangedAt_eq := h.retransChangedAt_eq, lastAnyNs_eq := h.lastAnyNs_eq
       dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq }
@@ -811,7 +832,7 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
             nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
             ras_eq := by dsimp only; rw [h.ras_eq]
             enabled_eq := h.enabled_eq
-            owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact h.owedUp_perm.append_right _
+            owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
             ipv6Disabled_eq := h.ipv6Disabled_eq
             retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq]
             lastAnyNs_eq := h.lastAnyNs_eq, dadFinished_eq := h.dadFinished_eq
@@ -980,7 +1001,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
   | nud t a ev =>
     obtain ⟨-, -, -, m₁, hm1, rfl⟩ := h1
     obtain ⟨-, -, -, m₂, hm2, rfl⟩ := h2
-    have hact := (h.setEntry_agree t a (nudStep (q₂.nd.cache a) ev).1 false).act_agree a (nudStep (q₂.nd.cache a) ev).2
+    have hact := (h.setEntry_agree t a (nudStep (q₂.nd.cache a) ev).1 false).act_agree a (nudStep (q₂.nd.cache a) ev).2 c.maxOwedUp
     rw [h.cache_eq]
     cases ev with
     | retransTimeout _ =>
@@ -1033,7 +1054,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             own_eq := rfl
             owedNa_perm := by simp only [_root_.Link.Calls.filterAssignedNa]; exact h.owedNa_perm.filter _
-            owedUp_perm := h.owedUp_perm.append_right _
+            owedUp_perm := _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
   | address4 rq =>
     cases rq with
@@ -1056,13 +1077,15 @@ theorem step_agree {c : _root_.Link.Calls.Config}
                        missedDeadline_eq := hmeq }
       · exfalso
         cases rq with
-        | withdraw _ => exact hc1.elim (fun x => x) (fun x => x.elim (fun y => y) (fun y => y))
+        | withdraw _ => exact hc1.elim
         | install a _ pref val =>
           rcases hc1 with hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
           · exact hinv hc2.1
           · rcases hc2.2.1 with hst | ⟨hp, hv⟩
             · rw [hsf] at hst; cases hst
-            · rcases hpv with h1 | h2 <;> simp [hp, hv] at h1 h2
+            · rcases hpv with hp' | hv'
+              · cases pref <;> simp at hp hp'
+              · cases val <;> simp at hv hv'
           · rw [← h.own_eq, ← h.dups_eq] at hc2
             rcases hc2.2.2 with hf | ho | hd
             · rw [hcap] at hf; cases hf
@@ -1071,13 +1094,15 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     · rcases h2' with ⟨hc2, -, -, rfl⟩ | ⟨-, -, rfl⟩
       · exfalso
         cases rq with
-        | withdraw _ => exact hc2.elim (fun x => x) (fun x => x.elim (fun y => y) (fun y => y))
+        | withdraw _ => exact hc2.elim
         | install a _ pref val =>
           rcases hc2 with hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
           · exact hinv hc1.1
           · rcases hc1.2.1 with hst | ⟨hp, hv⟩
             · rw [hsf] at hst; cases hst
-            · rcases hpv with h1 | h2 <;> simp [hp, hv] at h1 h2
+            · rcases hpv with hp' | hv'
+              · cases pref <;> simp at hp hp'
+              · cases val <;> simp at hv hv'
           · rw [h.own_eq, h.dups_eq] at hc1
             rcases hc1.2.2 with hf | ho | hd
             · rw [hcap] at hf; cases hf
@@ -1095,6 +1120,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
                     exact (h.owedNa_perm.filter _).filter _
                   | withdraw _ => exact h.owedNa_perm.filter _
                 owedUp_perm := by
+                  dsimp only
                   rw [h.owedUp_perm.length_eq]
                   split
                   · exact h.owedUp_perm
@@ -1127,14 +1153,24 @@ theorem step_agree {c : _root_.Link.Calls.Config}
                        missedDeadline_eq := hm }
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
     obtain ⟨-, rfl⟩ := h1; obtain ⟨-, rfl⟩ := h2; exact h
-  | deviceRefusedSend _ _ _ | deviceRefusedOwn _ =>
+  | deviceRefusedSend _ _ _ =>
     subst h1; subst h2; exact h
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q₁ dropped q₁' at h1
+    change _root_.Link.Calls.StepOwn c q₂ dropped q₂' at h2
+    rw [_root_.Link.Calls.stepOwn_iff_step] at h1 h2
+    cases dropped with
+    | keep => subst h1; subst h2; exact h
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _
+    | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      exact step_agree h h1 h2
   | up u =>
     obtain ⟨pre₁, post₁, hu1, rfl⟩ := h1
     obtain ⟨pre₂, post₂, hu2, rfl⟩ := h2
     exact { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := h1; obtain ⟨-, rfl, -⟩ := h2; exact h
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
 theorem runs_agree {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
     {q₁ q₂ : _root_.Link.Calls.State}
@@ -1248,9 +1284,20 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     obtain ⟨-, _, -, hrest⟩ := h
     rcases hrest with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;> rfl
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ => obtain ⟨-, rfl⟩ := h; rfl
-  | deviceRefusedSend _ _ _ | deviceRefusedOwn _ => subst h; rfl
+  | deviceRefusedSend _ _ _ => subst h; rfl
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at h
+    rw [_root_.Link.Calls.stepOwn_iff_step] at h
+    change q'.arp.clock = match dropped.time with | none => q.arp.clock | some t => t
+    rw [_root_.Link.Calls.ownRefused_time_eq c]
+    cases dropped with
+    | keep => subst h; rfl
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _
+    | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      exact step_clock_eq h
   | up _ => obtain ⟨_, _, -, rfl⟩ := h; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := h; rfl
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
 theorem latest_append_singleton {E B U W D : Type} (r : Machines.Rfc E B U W D)
     (l : List E) (e : E) :
@@ -3501,7 +3548,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     if u.address = a then { u with status := .assigned false } else u
   let reports : List StackBoundary.AddressReport := [.assigned a.toList]
   let n' : _root_.Link.Calls.NdState :=
-    { q.nd with own := own', owedUp := q.nd.owedUp ++ reports.map _root_.Link.Calls.Up.report }
+    { q.nd with own := own', owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp (reports.map _root_.Link.Calls.Up.report) }
   have hends : q.nd.Ends c a .unique n' := by
     refine ⟨own', reports, ⟨false, (fun h => by cases h), rfl, rfl⟩, ?_⟩
     simp [n', reports, si.ipv6_enabled]
@@ -3602,7 +3649,9 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega,
     hsi', ?_⟩
   unfold simRank
-  have hup_len : q'.nd.owedUp.length = q.nd.owedUp.length + 1 := by simp [q', n', reports]
+  have hup_len : q'.nd.owedUp.length ≤ q.nd.owedUp.length + 1 := by
+    simpa [q', n', reports] using
+      _root_.Link.Calls.pushOwedUp_length_le_add c.maxOwedUp q.nd.owedUp (reports.map _root_.Link.Calls.Up.report)
   have hown_sub : (q'.nd.own.map simOwnWeight).sum + 20 ≤ (q.nd.own.map simOwnWeight).sum := by
     simp only [q', n', own', List.map_map]
     have hnd : q.nd.own.Nodup := List.Nodup.of_map _ si.own_nodup
@@ -3622,7 +3671,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       (by simp only [Function.comp_def, a, ↓reduceIte, hst, simOwnWeight, hs1]; omega)
   have hc_eq : (dom.map (simCacheWeight q')).sum = (dom.map (simCacheWeight q)).sum := rfl
   have hna_eq : (q'.nd.owedNa.map (simNaWeight q')).sum = (q.nd.owedNa.map (simNaWeight q)).sum := rfl
-  rw [hup_len, hc_eq, hna_eq]
+  rw [hc_eq, hna_eq]
   omega
 
 /-- Priority 5b-delay: fire `.nud next_t a .delayTimeout` for a `Delay` cache entry. -/
@@ -3642,7 +3691,7 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     rcases hcas with ⟨-, en', hc', hr'⟩ | ⟨-, en', hc', hr'⟩ <;>
       (rw [hc] at hc'; cases hc'; rw [hr] at hr'; cases hr')
   let r := nudStep (q.nd.cache a) .delayTimeout
-  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2
+  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.maxOwedUp
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n1 with missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q' :=
     ⟨Nat.le_trans si.clock_le hle, Or.inr (Or.inl rfl), hdue, false,
@@ -3812,7 +3861,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     · exact hnu hmem
   let ev : Event := .retransTimeout (q.nd.sent a)
   let r := nudStep (q.nd.cache a) ev
-  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2
+  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.maxOwedUp
   let n2 := { n1 with since := fun x => if x = a then next_t else n1.since x }
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n2 with missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev) q' :=
@@ -4068,8 +4117,8 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       hsi', ?_⟩
     unfold simRank
     have hup_le : q'.nd.owedUp.length ≤ q.nd.owedUp.length + 1 := by
-      simp only [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.length_append]
-      split <;> simp
+      simp only [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+      exact Nat.le_trans (_root_.Link.Calls.pushOwedUp_length_le_add _ _ _) (by split <;> simp)
     have hown_eq : (q'.nd.own.map simOwnWeight).sum = (q.nd.own.map simOwnWeight).sum := rfl
     have hc_sub : (dom.map (simCacheWeight q')).sum + 30 ≤ (dom.map (simCacheWeight q)).sum := by
       apply list_sum_map_sub dom (simCacheWeight q) (simCacheWeight q') a 30 si.dom_nodup ha_dom

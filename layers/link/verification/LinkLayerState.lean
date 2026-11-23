@@ -581,10 +581,6 @@ reading `_root_.Link.Calls.linkReading`. -/
 theorem linkReading_eq_core : linkReading = _root_.Link.Calls.linkReading := by
   unfold linkReading _root_.Link.Calls.linkReading
   congr 1
-  · funext _ t
-    cases t with
-    | record _ => rfl
-    | never f => cases f <;> rfl
   · funext _ a
     cases a with
     | unit rq _ => cases rq.next_hop <;> rfl
@@ -656,9 +652,13 @@ theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize) (seed : U64)
   simp only [hsam, Result.match, Bool.false_eq_true, ↓reduceIte, hkeep]
   congr 1
   congr 1
-  cases hrec : (_root_.Link.Calls.linkMacOrDefault address)
-  · simp only [Link.Eth.Recognition.mk.injEq, and_true, true_and]
-    rw [← hrec, hmac]
+  have hrec : ∀ (m : _root_.Link.Eth.Mac) (hm : _root_.Link.Eth.isGroup m = false),
+      macOf address = m →
+      ({ station := macOf address, station_individual := individual, active := _root_.Link.Eth.isGroup,
+         active_group := fun _ g => g, promiscuous := false } : _root_.Link.Eth.Recognition) =
+      { station := m, station_individual := hm, active := _root_.Link.Eth.isGroup,
+        active_group := fun _ g => g, promiscuous := false } := fun _ _ h => by subst h; rfl
+  exact hrec _ _ hmac.symm
 
 /-! ## Helper views on `nd` types -/
 
@@ -1092,8 +1092,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
     intro k hk
     have hlt : k < address.val.length := by rw [address.property]; exact hk
-    have hi : (UScalar.ofNatCore k (by scalar_tac) : Usize).val < address.val.length := hlt
-    rw [Array.index_usize_eq _ _ hi]
+    obtain ⟨b, hb, hbv⟩ := LinkStationSend.ok_of_spec
+      (Std.Array.index_usize_spec address (UScalar.ofNatCore k (by scalar_tac)) (by simp [address.property]; exact hk))
+    rw [hb, hbv]
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
   unfold fictionet_layer_link.Link.new at hnew
   cases hl : memory.layout config with
@@ -1130,7 +1131,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
           have hi1_zero : (address.val.getD 0 0#u8 &&& 1#u8) = 0#u8 := by
             by_contra hne
             apply hmac_ok
-            simp [hne]
+            simp only [Bool.true_and, Bool.or_eq_true, bne_iff_ne]
+            exact Or.inl hne
           have individual : _root_.Link.Eth.isGroup (macOf address) = false :=
             individual_of_and_one_zero address hi1_zero
           have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
@@ -1290,7 +1292,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 exact absurd hno_nb6_addr hnz
               owedNs_perm := by
-                change [].Perm (cacheOwedNs (arrayMutBack arenas.neighbours6 c1).val)
+                change [].Perm ((arrayMutBack arenas.neighbours6 c1).val.filterMap _)
                 simp [hcv, hno_nb6_addr]
               nsTimes_bound := by intro a t ht; simp [_root_.Link.Calls.State.initial] at ht
               ns_unheld_le := by intro u hu; cases hu
@@ -1304,8 +1306,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 exact absurd hno_nb6_addr hnz
               retransChangedAt_le := by simp [_root_.Link.Calls.State.initial]
               routers_nodup := by
-                intro i j hi _ _ r1 _ hr1 _ hne
-                change (arrayMutBack arenas.routers6 r1).val[i]? = some r1 at hr1
+                intro i j hi _ _ rt1 _ hr1 _ hne
+                change (arrayMutBack arenas.routers6 r1).val[i]? = some rt1 at hr1
                 rw [hrv] at hr1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hr1)
                 exact absurd (by rw [this.2, hno_r6_addr]) hne
@@ -1322,13 +1324,13 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               dests_nodup := by
                 intro i j hi _ _ d1 _ hd1 _ hne
                 change (Array.repeat 8#usize nd.NO_DEST6).val[i]? = some d1 at hd1
-                simp only [Array.val_repeat] at hd1
+                rw [Array.repeat_val] at hd1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hd1)
                 exact absurd (by rw [this.2, hno_d6_dest]) hne
               dests_nonmcast := by
                 intro d hd hnz
                 change d ∈ (Array.repeat 8#usize nd.NO_DEST6).val at hd
-                simp only [Array.val_repeat] at hd
+                rw [Array.repeat_val] at hd
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hd
                 exact absurd hno_d6_dest hnz
               dest_next_lt := by simp [nd₀]
@@ -1366,17 +1368,20 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
     s₀.medium = .Ip ∧ s₀.addresses_len = 0#usize ∧ s₀.owed_start = 0#usize ∧
     s₀.owed_len = 0#usize ∧ s₀.owed_up_start = 0#usize ∧ s₀.owed_up_len = 0#usize ∧
     s₀.now = 0#u64 ∧ s₀.due = core.num.U64.MAX ∧ s₀.arp_due = core.num.U64.MAX ∧
+    s₀.unheld_since = .Never ∧ s₀.keep_ms = KEEP_MS ∧
     s₀.nd.own_len = 0#usize ∧ s₀.nd.link_mtu = 1500#u32 ∧ s₀.nd.cur_hop_limit = 0#u8 ∧
-    s₀.nd.solicit_at = core.num.U64.MAX ∧
-    (∀ n ∈ s₀.neighbours.val, n.kept = .Empty) ∧
+    s₀.nd.retrans_ms = nd.RETRANS_TIMER_MS ∧ s₀.nd.enabled = .No ∧
+    s₀.nd.solicit_at = core.num.U64.MAX ∧ s₀.nd.solicitations = 0#u8 ∧
+    (∀ n ∈ s₀.neighbours.val, n = NO_NEIGHBOUR) ∧
     (∀ n ∈ s₀.nd.cache.val, n.address = 0#u128) ∧
     (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) := by
   have hidx : ∀ (k : Nat) (hk : k < 6),
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
     intro k hk
     have hlt : k < address.val.length := by rw [address.property]; exact hk
-    have hi : (UScalar.ofNatCore k (by scalar_tac) : Usize).val < address.val.length := hlt
-    rw [Array.index_usize_eq _ _ hi]
+    obtain ⟨b, hb, hbv⟩ := LinkStationSend.ok_of_spec
+      (Std.Array.index_usize_spec address (UScalar.ofNatCore k (by scalar_tac)) (by simp [address.property]; exact hk))
+    rw [hb, hbv]
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
   unfold fictionet_layer_link.Link.new at hnew
   cases hl : memory.layout config with
@@ -1436,13 +1441,13 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
         have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
           rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
-        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, ?_, ?_, ?_⟩
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
-          rw [hnbv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; rfl
+          rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
-          rw [hcv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; rfl
+          rw [hcv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; simp [nd.NO_NEIGHBOUR6]
         · intro r hr; change r ∈ (arrayMutBack arenas.routers6 r1).val at hr
-          rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; rfl
+          rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
 
 /-! ## Clock advancement (`tick`) and ARP table expiry flushing -/
 

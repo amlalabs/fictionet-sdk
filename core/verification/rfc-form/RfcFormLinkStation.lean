@@ -180,15 +180,17 @@ def Done (c : Config) (q : State) : Prop :=
 
 /-- The station rules of `rfc/link` for a layer of calls, as core reads an
 RFC spec: below the octets of frames, up what goes to IP, above what IP
-hands the link, down the octets of frames sent. -/
+hands the link, down the octets of frames sent. Only ARP control frames
+satisfy `controlOnly`; IPv4/IPv6 data frames are always taken. -/
 def rfc (c : Config) : Rfc Ev Bytes (StackBoundary.IpInput Bytes) FromIp Bytes :=
-  Rfc.ofSteps (fun q => q = ⟨[], [], [], 0⟩) (Step c) (Done c)
-    (fun | .bad b _ | .ip b _ _ | .arp b _ _ _ _ | .arpBad b _ _ | .arpIgnored b _ => [b]
-         | _ => [])
-    (fun | .send f _ => [.send f] | .taken => [.taken] | _ => [])
-    (fun | .ip _ _ out => out.toList | _ => [])
-    (fun | .reply _ w | .request _ _ _ _ w | .send _ w => [w] | _ => [])
-    (fun | .arp _ _ t _ _ | .request t _ _ _ _ | .flush t _ _ => some t | _ => none)
+  { Rfc.ofSteps (fun q => q = ⟨[], [], [], 0⟩) (Step c) (Done c)
+      (fun | .bad b _ | .ip b _ _ | .arp b _ _ _ _ | .arpBad b _ _ | .arpIgnored b _ => [b]
+           | _ => [])
+      (fun | .send f _ => [.send f] | .taken => [.taken] | _ => [])
+      (fun | .ip _ _ out => out.toList | _ => [])
+      (fun | .reply _ w | .request _ _ _ _ w | .send _ w => [w] | _ => [])
+      (fun | .arp _ _ t _ _ | .request t _ _ _ _ | .flush t _ _ => some t | _ => none) with
+    controlOnly := fun _ b => ∃ f, Eth.Receives b (.ok f) ∧ (Arp.ofFrame f).isSome }
 
 /-! ## Checks: the reading is not vacuous
 

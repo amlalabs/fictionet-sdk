@@ -12,6 +12,7 @@ public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -19,7 +20,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_TcpEthStep
-public import FictionetStack.Groups.tx_Stack_has_link_owed
+public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,10 +92,12 @@ def tx.Stack.prepare_tcp_eth
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
-            let b1 ← tx.Stack.has_link_owed { self with link := l }
+            let (b1, tcp2) ←
+              tx.Stack.defer_tcp_eth fictionet_layer_tcpmemoryMemoryInst
+                { self with link := l } tcp1 self.last_now
             if b1
-            then ok (tx.TcpEthStep.DrainLink, { self with link := l }, tcp1)
-            else ok (tx.TcpEthStep.None, { self with link := l }, tcp1)
+            then ok (tx.TcpEthStep.DrainLink, { self with link := l }, tcp2)
+            else ok (tx.TcpEthStep.None, { self with link := l }, tcp2)
         | some mac =>
           let hdr_len ← fictionet_layer_link.HEADER + hdr.len
           let total ← hdr_len + unit.len
@@ -124,7 +127,10 @@ def tx.Stack.prepare_tcp_eth
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           self.ip self.last_now unit.requested
-      ok (tx.TcpEthStep.None, { self with ip := i }, tcp1)
+      let tcp2 ←
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+          fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now
+      ok (tx.TcpEthStep.None, { self with ip := i }, tcp2)
     | fictionet_core.layer.Sending.Never why =>
       let tcp2 ←
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

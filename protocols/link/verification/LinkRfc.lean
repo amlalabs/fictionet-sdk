@@ -1028,66 +1028,6 @@ theorem eth_fcs_rfc (frame : Slice U8) (h : 4 ≤ frame.val.length) :
       a.val.map Link.ofWire = Link.Eth.fcsOctets (frame.val.map Link.ofWire) :=
   LinkEthFcs.fcs_spec frame h
 
-/-- The decoder of frames that end with their FCS, on every input: it gives
-what the spec's decoder with FCS at the envelope capacity gives
-(`Link.Eth.decodeWithFcs`): too short, too long, a bad FCS, in that order,
-and then the frame before the FCS as `Link.Eth.decode` reads it. A span is
-the octets of the input between its two ends. -/
-theorem eth_decode_with_fcs_rfc (sl : Slice U8) :
-    ∃ out, ethernet.decode_with_fcs sl = ok out ∧
-      (match out with
-        | .Ok f => .ok
-            { dst := Vector.ofFn fun i => Link.ofWire (f.destination.val.getD i.val 0#u8)
-              src := Vector.ofFn fun i => Link.ofWire (f.source.val.getD i.val 0#u8)
-              tag := f.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256)
-              payload := match f.payload with
-                | .Typed n s => .typed n.val
-                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire)
-                | .Llc s => .llc
-                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire) }
-        | .Err e => .error (match e with
-            | .Frame .TooShort => .tooShort
-            | .Frame .TooLong => .tooLong
-            | .Frame .UndefinedLengthType => .undefinedLengthType
-            | .Frame .LengthMismatch => .lengthMismatch
-            | .Frame .ReservedVid => .reservedVid
-            | .BadFcs => .badFcs) : Except Link.Eth.Error Link.Eth.Frame) =
-        Link.Eth.decodeWithFcs (sl.val.map Link.ofWire) := by
-  obtain ⟨out, h, hv⟩ := LinkEthFcs.decode_with_fcs_refines sl
-  refine ⟨out, h, ?_⟩
-  rw [← hv]
-  cases out with
-  | Ok f =>
-    rcases f with ⟨d, s, t, pl⟩
-    cases pl <;> rfl
-  | Err e => rcases e with (e | _) <;> try cases e
-             all_goals rfl
-
-/-- What the decoder of frames with FCS answers is a result IEEE 802.3
-permits a receiver (`Link.Eth.ReceivesWithFcs`). -/
-theorem eth_receives_with_fcs_rfc (sl : Slice U8) :
-    ∃ out, ethernet.decode_with_fcs sl = ok out ∧
-      Link.Eth.ReceivesWithFcs (sl.val.map Link.ofWire)
-        (match out with
-        | .Ok f => .ok
-            { dst := Vector.ofFn fun i => Link.ofWire (f.destination.val.getD i.val 0#u8)
-              src := Vector.ofFn fun i => Link.ofWire (f.source.val.getD i.val 0#u8)
-              tag := f.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256)
-              payload := match f.payload with
-                | .Typed n s => .typed n.val
-                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire)
-                | .Llc s => .llc
-                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire) }
-        | .Err e => .error (match e with
-            | .Frame .TooShort => .tooShort
-            | .Frame .TooLong => .tooLong
-            | .Frame .UndefinedLengthType => .undefinedLengthType
-            | .Frame .LengthMismatch => .lengthMismatch
-            | .Frame .ReservedVid => .reservedVid
-            | .BadFcs => .badFcs)) := by
-  obtain ⟨out, h, hv⟩ := eth_decode_with_fcs_rfc sl
-  exact ⟨out, h, .envelope, true, hv.symm⟩
-
 /-! ## The DEI at a port (IEEE 802.1Q-2014 clause 6.9.3) -/
 
 /-- The encoder at a port whose Use_DEI is `useDei`, for a service request

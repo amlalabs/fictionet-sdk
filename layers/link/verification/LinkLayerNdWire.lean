@@ -2959,6 +2959,11 @@ theorem emit_dad_spec
       · rfl
     refine
       { medium := inv.medium
+        bareIp_false := inv.bareIp_false
+        maxAddrs4_eq := inv.maxAddrs4_eq
+        maxAddrs6_eq := inv.maxAddrs6_eq
+        maxOwedUp_eq := inv.maxOwedUp_eq
+        supportsLifetimes_eq := inv.supportsLifetimes_eq
         station_hrd := inv.station_hrd
         station_hw := inv.station_hw
         station_mac := inv.station_mac
@@ -3393,6 +3398,11 @@ theorem emit_ns_spec
     obtain ⟨c1, c2, hcsplit, hc1_len, hc'split⟩ := hsplit_cache
     refine
       { medium := inv.medium
+        bareIp_false := inv.bareIp_false
+        maxAddrs4_eq := inv.maxAddrs4_eq
+        maxAddrs6_eq := inv.maxAddrs6_eq
+        maxOwedUp_eq := inv.maxOwedUp_eq
+        supportsLifetimes_eq := inv.supportsLifetimes_eq
         station_hrd := inv.station_hrd
         station_hw := inv.station_hw
         station_mac := inv.station_mac
@@ -4422,8 +4432,8 @@ theorem header_v6_spec
             then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
             else ok fictionet_core.layer.Sending.Later)) := by
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-    rw [hmed, hhop]
-    simp only [bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hbind3, hs_eth]
+    rw [hhop]
+    simp only [hbind3, hmed, bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hs_eth]
   by_cases hbig : rq.bytes > s.nd.link_mtu
   · refine ⟨.Never .TooLarge, ?_, (fun _ h => by cases h), (fun h => by cases h), fun f hf => ?_⟩
     · rw [hstart]; simp only [hbig, ↓reduceIte]
@@ -4780,12 +4790,8 @@ theorem wrap_v6_eth_spec
         ok (self2, fictionet_core.addresses.Address.V6 a)) = ok (s1, .V6 a) := by
       simp only [lift, Std.bind_ok, hwrap6]
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
-    rw [hmed, bind_pair_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, hdst, Std.bind_ok]
-    rw [hmed, bind_pair_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, hs_eth]
-    rw [hwrap_branch, bind_pair_ok]
-    simp only [ether_type, Std.bind_ok, hs1_addr, hwh]
+    rw [hmed]
+    simp [hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by
     have hto6 : toMac.val.length = 6 := toMac.property
     have hsa6 : s.address.val.length = 6 := s.address.property

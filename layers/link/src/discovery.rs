@@ -36,13 +36,13 @@ impl<M: Memory> Link<M> {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
-        // While the queue of frames owed or upward records is full, the
-        // message is not read: the link owes an output and has no room for
-        // an answer, and the message is lost as one lost on the wire.
+        // While the queue of frames owed is full, the message is not read:
+        // the link owes an output and has no room for an answer, and the
+        // message is lost as one lost on the wire.
         if self.owed_len == self.owed.as_ref().len() {
             self.prune_owed(now);
         }
-        if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
+        if self.owed_len == self.owed.as_ref().len() {
             return true;
         }
         // A test that ended by `now` has its verdict before the message is
@@ -52,7 +52,7 @@ impl<M: Memory> Link<M> {
             if self.owed_len == self.owed.as_ref().len() {
                 self.prune_owed(now);
             }
-            if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
+            if self.owed_len == self.owed.as_ref().len() {
                 return true;
             }
         }
@@ -943,7 +943,7 @@ impl<M: Memory> Link<M> {
         let own = self.nd.own.as_ref()[at];
         let transmits = u32::from(self.nd.dad_transmits);
         let verdict = nd::dad_done(transmits, self.nd.retrans_ms, own.last, now, own.dad);
-        if matches!(verdict, Verdict::Unique) & (self.owed_up_len < crate::OWED_UP) {
+        if matches!(verdict, Verdict::Unique) {
             self.nd.own.as_mut()[at].state = OwnState::Assigned;
             self.nd.own.as_mut()[at].deadline = u64::MAX;
             self.nd.generation = self.nd.generation.wrapping_add(1);
@@ -963,10 +963,6 @@ impl<M: Memory> Link<M> {
             return;
         }
         let (after, actions) = nd::nud_step(Some(n.entry), event);
-        if matches!(actions.queued, nd::Queued::Unreachable) & (self.owed_up_len == crate::OWED_UP)
-        {
-            return;
-        }
         self.apply6(now, n.address, after, actions, Confirmed::No);
     }
 

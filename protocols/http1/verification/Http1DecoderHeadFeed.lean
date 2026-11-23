@@ -1,4 +1,4 @@
-import Http1DecoderHeadRead
+import Http1DecoderHead
 import Http1DecoderBody
 
 /-! # The head of a message, fed in segments cut anywhere
@@ -30,11 +30,12 @@ structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
   Inv : Bytes → http1.lines.Scanner → Std.Array http1.lines.Row LINES → Prop
   fresh : ∀ st rows, http1.lines.Scanner.new true = ok st → Inv [] st rows
   scan : ∀ q st rows (bytes : Slice U8), Inv q st rows → q <+: sb bytes →
+    (sb bytes).length < Usize.max →
     ∃ found st' rows', http1.lines.Scanner.scan st bytes rows bd = ok (found, st', rows') ∧
       ((ref B (sb bytes)).out = .more → found = .More ∧ Inv (sb bytes) st' rows') ∧
       ((ref B (sb bytes)).out ≠ .more → outOf found = (ref B (sb bytes)).out ∧
         HeadScanned B (sb bytes) st' (Array.to_slice rows') ∧
-        st'.at.val = settledAt B (sb bytes))
+        ∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → st'.at.val = m)
 
 /-! ## The reference on prefixes -/
 
@@ -50,6 +51,25 @@ theorem verdictAt_ne_more (B : LB) (s : Bytes) : verdictAt B s ≠ some .more :=
     · unfold closeVerdict
       split_ifs <;> simp [Option.map_eq_some_iff] <;> split <;> simp
     · unfold openVerdict
+      split_ifs <;> simp [Option.map_eq_some_iff]
+
+theorem verdictAt_done_len (B : LB) (s : Bytes) (n : Nat)
+    (h : verdictAt B s = some (.done n) ∨ verdictAt B s = some (.doneOver n)) : n = s.length := by
+  unfold verdictAt at h
+  split at h
+  · split at h
+    · unfold bareVerdict at h
+      revert h
+      split_ifs <;> simp
+      split <;> simp
+    · simp at h
+  · split at h
+    · unfold closeVerdict at h
+      revert h
+      split_ifs <;> simp [Option.map_eq_some_iff] <;> split <;> simp
+      all_goals (intro h; omega)
+    · unfold openVerdict at h
+      revert h
       split_ifs <;> simp [Option.map_eq_some_iff]
 
 theorem ref_more_noDec (B : LB) (w : Bytes) (h : (ref B w).out = .more) :
@@ -88,7 +108,8 @@ the scanner goes on there; otherwise the scan's verdict and lines stand. -/
 theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     (S : ScanSpec LINES B bd) (d : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
     (hbuf : d.buffered = false) (hinv : S.Inv [] d.scanner d.rows)
-    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) :
+    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val)
+    (hmaxlen : rest.val.length < Usize.max) :
     ∃ found taken d', http1.decoder.Decoder.scan d rest bd = ok ((found, taken), d') ∧
       (∃ sc rows buffer filled buffered, d' =
         { d with scanner := sc, rows := rows, buffer := buffer, filled := filled,
@@ -98,9 +119,9 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         d'.buffer.val.take rest.val.length = rest.val ∧ S.Inv (sb rest) d'.scanner d'.rows) ∧
       ((ref B (sb rest)).out ≠ .more → outOf found = (ref B (sb rest)).out ∧
         HeadScanned B (sb rest) d'.scanner (Array.to_slice d'.rows) ∧ d'.buffered = false ∧
-        taken.val = settledAt B (sb rest)) := by
+        ∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
-    S.scan [] d.scanner d.rows rest hinv (List.nil_prefix)
+    S.scan [] d.scanner d.rows rest hinv (List.nil_prefix) (by rw [sb_length]; exact hmaxlen)
   unfold http1.decoder.Decoder.scan
   simp only [hbuf, Bool.false_eq_true, ↓reduceIte, hscan, Std.bind_ok, uncurry_eq]
   by_cases hm : (ref B (sb rest)).out = .more
@@ -137,7 +158,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       simp [Http1Bridge.range]
     have hsb : sb s5 = sb rest := sb_eq hs5v'
     obtain ⟨found1, s6, a2, hscan2, hmore2, -⟩ :=
-      S.scan (sb rest) st rows s5 hinv' (by rw [hsb])
+      S.scan (sb rest) st rows s5 hinv' (by rw [hsb]) (by rw [hsb, sb_length]; exact hmaxlen)
     rw [hsb] at hmore2
     obtain ⟨rfl, hinv2⟩ := hmore2 hm
     simp only [hr1, hs3, hs5, hscan2, Std.bind_ok, uncurry_eq, taken_eq]
@@ -212,7 +233,8 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     (q : Bytes) (hbuf : d.buffered = true) (hfill : d.filled.val = q.length)
     (hq : Http1ChunkLine.specBytes (d.buffer.val.take q.length) = q)
     (hinv : S.Inv q d.scanner d.rows) (hqd : NoDec B q q.length)
-    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) (hqH : q.length ≤ HEAD.val) :
+    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) (hqH : q.length ≤ HEAD.val)
+    (hHu : HEAD.val < Usize.max) :
     ∃ found taken d', http1.decoder.Decoder.scan d rest bd = ok ((found, taken), d') ∧
       (∃ sc rows buffer filled, d' =
         { d with scanner := sc, rows := rows, buffer := buffer, filled := filled }) ∧
@@ -290,6 +312,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     rw [hsb4, ← hP, List.take_append, List.take_of_length_le (Nat.le_add_right _ _)]
     exact List.prefix_append _ _
   obtain ⟨found, s5, a1, hscan, hmore, hset⟩ := S.scan q d.scanner d.rows s4 hinv hpre
+    (by rw [sb_length, hs4v']; simp; omega)
   rw [hsb4, hrefm] at hmore
   unfold http1.decoder.Decoder.scan
   simp only [hbuf, ↓reduceIte, lift, Std.bind_ok, hcount, Array.to_slice_mut, hr1, hs2, hs4,
@@ -310,9 +333,8 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       List.take_of_length_le (by omega : rest.val.length ≤ count.val), ← hP]
     simp only [Http1ChunkLine.specBytes, List.map_append] at hq ⊢
     rw [hq]
-  · obtain ⟨hout, hhs, hat⟩ := hset (by rw [hsb4, hrefm]; exact hmo)
+  · obtain ⟨hout, hhs, hat'⟩ := hset (by rw [hsb4, hrefm]; exact hmo)
     rw [hsb4, hrefm] at hout
-    rw [hsb4, hsetm] at hat
     have hne : found ≠ .More := fun h => by subst h; exact hmo (by rw [← hout]; rfl)
     have hdone : ∀ n, (found = .End n ∨ found = .EndOver n) →
         (core.num.Usize.wrapping_sub s5.at d.filled).val + q.length = settledAt B P ∧
@@ -328,6 +350,16 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
       have hk := settled_after B q P hqd (by rw [← hP]; exact List.prefix_append _ _) hf
       have hkset : settledAt B P = k := settledAt_some hf
+      have hnk : n.val = k := by
+        obtain ⟨h1, h2, h3, -⟩ := (first_some_iff B P k v).mp hf
+        rw [ref_some hf] at hr
+        simp only at hr
+        rcases hr with e | e <;> rw [e] at h3
+        · have := verdictAt_done_len B _ _ (Or.inl h3); simp at this; omega
+        · have := verdictAt_done_len B _ _ (Or.inr h3); simp at this; omega
+      have hat : s5.at.val = settledAt B P := by
+        rw [hkset, ← hnk]
+        exact hat' n.val (by rcases hn with rfl | rfl <;> simp [outOf])
       have hkm : k ≤ q.length + count.val := by
         obtain ⟨h1, h2, -, h4⟩ := (first_some_iff B P k v).mp hf
         have := hHEAD P (k - 1) (by omega) (fun i hi1 hi2 => h4 i hi1 (by omega))

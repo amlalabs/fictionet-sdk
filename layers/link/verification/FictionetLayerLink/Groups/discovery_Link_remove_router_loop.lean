@@ -9,7 +9,6 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_DESTS6
@@ -22,7 +21,7 @@ public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.Link_owe_up
+public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
@@ -343,16 +342,8 @@ def discovery.Link.neighbour_timer
     then
       let (after1, actions) ←
         nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
-      let (q, b1) ←
-        match actions.queued with
-        | nd.Queued.Keep => ok (nd.Queued.Keep, false)
-        | nd.Queued.Send => ok (nd.Queued.Send, false)
-        | nd.Queued.Unreachable => ok (nd.Queued.Unreachable, true)
-      if b1 && (self.owed_up_len = OWED_UP)
-      then ok self
-      else
-        discovery.Link.apply6 memoryMemoryInst self now n.address after1
-          { actions with queued := q } discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
+        discovery.Confirmed.No
     else ok self
   | nd.Reach.Reachable =>
     let b ← elapsed now n.since self.nd.reachable_ms
@@ -360,16 +351,8 @@ def discovery.Link.neighbour_timer
     then
       let (after1, actions) ←
         nd.nud_step (some n.entry) nd.Event.ReachableTimeout
-      let (q, b1) ←
-        match actions.queued with
-        | nd.Queued.Keep => ok (nd.Queued.Keep, false)
-        | nd.Queued.Send => ok (nd.Queued.Send, false)
-        | nd.Queued.Unreachable => ok (nd.Queued.Unreachable, true)
-      if b1 && (self.owed_up_len = OWED_UP)
-      then ok self
-      else
-        discovery.Link.apply6 memoryMemoryInst self now n.address after1
-          { actions with queued := q } discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
+        discovery.Confirmed.No
     else ok self
   | nd.Reach.Stale => ok self
   | nd.Reach.Delay =>
@@ -378,16 +361,8 @@ def discovery.Link.neighbour_timer
     then
       let (after1, actions) ←
         nd.nud_step (some n.entry) nd.Event.DelayTimeout
-      let (q, b1) ←
-        match actions.queued with
-        | nd.Queued.Keep => ok (nd.Queued.Keep, false)
-        | nd.Queued.Send => ok (nd.Queued.Send, false)
-        | nd.Queued.Unreachable => ok (nd.Queued.Unreachable, true)
-      if b1 && (self.owed_up_len = OWED_UP)
-      then ok self
-      else
-        discovery.Link.apply6 memoryMemoryInst self now n.address after1
-          { actions with queued := q } discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
+        discovery.Confirmed.No
     else ok self
   | nd.Reach.Probe =>
     let b ← elapsed now n.since self.nd.retrans_ms
@@ -395,16 +370,8 @@ def discovery.Link.neighbour_timer
     then
       let (after1, actions) ←
         nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
-      let (q, b1) ←
-        match actions.queued with
-        | nd.Queued.Keep => ok (nd.Queued.Keep, false)
-        | nd.Queued.Send => ok (nd.Queued.Send, false)
-        | nd.Queued.Unreachable => ok (nd.Queued.Unreachable, true)
-      if b1 && (self.owed_up_len = OWED_UP)
-      then ok self
-      else
-        discovery.Link.apply6 memoryMemoryInst self now n.address after1
-          { actions with queued := q } discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
+        discovery.Confirmed.No
     else ok self
 
 end fictionet_layer_link

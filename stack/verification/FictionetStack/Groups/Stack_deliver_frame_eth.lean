@@ -40,64 +40,40 @@ def Stack.deliver_frame_eth
   if i >= fictionet_layer_link.HEADER
   then
     let i1 ← Slice.index_usize frame 12#usize
-    if i1 = 8#u8
+    let i2 ← Slice.index_usize frame 13#usize
+    let i3 ← Slice.index_usize frame 0#usize
+    let i4 ← lift (i3 &&& 1#u8)
+    let i5 ← Array.index_usize self.link.address 0#usize
+    let i6 ← Slice.index_usize frame 1#usize
+    let i7 ← Array.index_usize self.link.address 1#usize
+    let i8 ← Slice.index_usize frame 2#usize
+    let i9 ← Array.index_usize self.link.address 2#usize
+    let i10 ← Slice.index_usize frame 3#usize
+    let i11 ← Array.index_usize self.link.address 3#usize
+    let i12 ← Slice.index_usize frame 4#usize
+    let i13 ← Array.index_usize self.link.address 4#usize
+    let i14 ← Slice.index_usize frame 5#usize
+    let i15 ← Array.index_usize self.link.address 5#usize
+    if ((((((((i1 = 8#u8) && (i2 = 0#u8)) && (i4 = 0#u8)) && (i3 = i5)) && (i6
+      = i7)) && (i8 = i9)) && (i10 = i11)) && (i12 = i13)) && (i14 = i15)
     then
-      let i2 ← Slice.index_usize frame 13#usize
-      if i2 = 0#u8
-      then
-        let i3 ← Slice.index_usize frame 0#usize
-        let i4 ← lift (i3 &&& 1#u8)
-        if i4 = 0#u8
-        then
-          let i5 ← Array.index_usize self.link.address 0#usize
-          if i3 = i5
-          then
-            let i6 ← Slice.index_usize frame 1#usize
-            let i7 ← Array.index_usize self.link.address 1#usize
-            if i6 = i7
-            then
-              let i8 ← Slice.index_usize frame 2#usize
-              let i9 ← Array.index_usize self.link.address 2#usize
-              if i8 = i9
-              then
-                let i10 ← Slice.index_usize frame 3#usize
-                let i11 ← Array.index_usize self.link.address 3#usize
-                if i10 = i11
-                then
-                  let i12 ← Slice.index_usize frame 4#usize
-                  let i13 ← Array.index_usize self.link.address 4#usize
-                  if i12 = i13
-                  then
-                    let i14 ← Slice.index_usize frame 5#usize
-                    let i15 ← Array.index_usize self.link.address 5#usize
-                    if i14 = i15
-                    then
-                      let s ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeFromUsizeSlice
-                          Std.U8) frame
-                          { start := fictionet_layer_link.HEADER }
-                      let (o, i16, upper1) ←
-                        deliver_ip_packet UpperInst self.ip upper self.last_now
-                          (fictionet_interface_packets.ToIp.Packet
-                          (fictionet_interface_packets.IpInput.Ipv4 s
-                          fictionet_interface_packets.LinkCast.Unicast))
-                      match o with
-                      | none => ok ({ self with ip := i16 }, upper1)
-                      | some why =>
-                        let l ←
-                          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-                            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-                            self.link self.last_now why
-                        ok ({ self with link := l, ip := i16 }, upper1)
-                    else Stack.deliver_frame_slow UpperInst self upper frame
-                  else Stack.deliver_frame_slow UpperInst self upper frame
-                else Stack.deliver_frame_slow UpperInst self upper frame
-              else Stack.deliver_frame_slow UpperInst self upper frame
-            else Stack.deliver_frame_slow UpperInst self upper frame
-          else Stack.deliver_frame_slow UpperInst self upper frame
-        else Stack.deliver_frame_slow UpperInst self upper frame
-      else Stack.deliver_frame_slow UpperInst self upper frame
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) frame
+          { start := fictionet_layer_link.HEADER }
+      let (o, i16, upper1) ←
+        deliver_ip_packet UpperInst self.ip upper self.last_now
+          (fictionet_interface_packets.ToIp.Packet
+          (fictionet_interface_packets.IpInput.Ipv4 s
+          fictionet_interface_packets.LinkCast.Unicast))
+      match o with
+      | none => ok ({ self with ip := i16 }, upper1)
+      | some why =>
+        let l ←
+          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+            self.link self.last_now why
+        ok ({ self with link := l, ip := i16 }, upper1)
     else Stack.deliver_frame_slow UpperInst self upper frame
   else Stack.deliver_frame_slow UpperInst self upper frame
 
