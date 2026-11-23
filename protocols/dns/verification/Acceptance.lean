@@ -7,6 +7,7 @@ import DnsNameRun
 import DnsData
 import DnsMessage
 import DnsRows
+import DnsSatisfiable
 
 /-! # DNS: the RFC acceptance test
 
@@ -545,6 +546,171 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     | error _ => exact hzero
     | ok m => cases hdec.1)
   (pin := 9421637701639730858)
+
+/-! ## Per-rule rows: what the reader accepts (RFC 6891 5, 6.1.1, 6.2.6, 7) -/
+
+/-- Two zero octets: one field of the header. -/
+def zeroU16 : fictionet_pz.byteorder.U16 := Std.Array.make 2#usize [0#u8, 0#u8] (by simp)
+
+/-- The header the mutants give the reader: every field zero. -/
+def h0 : dns_message.Header :=
+  ⟨zeroU16, zeroU16, zeroU16, zeroU16, zeroU16, zeroU16⟩
+
+/-- A loop step that sets the done flag stops the fold: the step gives `st'`,
+and every later step on a state whose flag is set gives that state back. -/
+theorem hfold_step (f : (Usize × dns_message.ReadMessage × List dns_message.Event ×
+      Option dns_message.Error × Bool) → Nat → Result (Usize × dns_message.ReadMessage ×
+      List dns_message.Event × Option dns_message.Error × Bool))
+    (st st' : Usize × dns_message.ReadMessage × List dns_message.Event ×
+      Option dns_message.Error × Bool)
+    (a : Nat) (tl : List Nat) (hfa : f st a = ok st')
+    (hf : ∀ s x, s.2.2.2.2 = true → f s x = ok s) (hdone : st'.2.2.2.2 = true) :
+    List.foldlM f st (a :: tl) = ok st' := by
+  rw [List.foldlM_cons, hfa, bind_tc_ok]
+  induction tl with
+  | nil => rfl
+  | cons hd rest ih =>
+    rw [List.foldlM_cons, hf st' hd hdone, bind_tc_ok]
+    exact ih
+
+/-- The reader's loop runs over `List.range (n + 2)`: its first index, then `n + 1` more. -/
+theorem range_two_add (n : Nat) : List.range (n + 2) = 0 :: List.range' 1 (n + 1) := by
+  rw [List.range_eq_range']; rfl
+
+/-- The first step of the mutants, `Slice::len` of the whole slice, puts the
+position at the end of the slice. -/
+theorem sat_len (msg : Slice U8) (h : msg.val.length + 65600 ≤ Usize.max) :
+    (core.num.Usize.saturating_add 0#usize (Slice.len (Slice.drop msg 0#usize))).val =
+      msg.val.length := by
+  have h1 : (Slice.len (Slice.drop msg 0#usize)).val = msg.val.length := by simp
+  have h0' : (0#usize).val = 0 := by simp
+  rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, h1, h0', Nat.zero_add]
+  exact Nat.min_eq_right (by omega)
+
+/-- Octets that place a binary label: a header with one question, whose name
+field starts with the label octet 0x41 (RFC 6891 5, RFC 1035 4.1.4). -/
+def binLabelOctets : List U8 :=
+  [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 65#u8]
+
+/-- The octets above as a slice. -/
+def binLabel : Slice U8 := sl binLabelOctets (by simp [binLabelOctets]; scalar_tac)
+
+theorem binLabel_max : binLabel.val.length + 65600 ≤ Usize.max := by
+  simp [binLabel, binLabelOctets]; scalar_tac
+
+theorem binLabel_places :
+    Dns.placesBinaryLabel (List.map (fun b : U8 => UInt8.ofBitVec b.bv) binLabelOctets) = true := by
+  decide +kernel
+
+/-- Twelve zero octets are a valid message (RFC 1035 4.1.1). -/
+theorem zero12_valid : Dns.Valid (List.map (fun b : U8 => UInt8.ofBitVec b.bv) zero12.val) := by
+  have hzero : match Dns.decode (List.map (fun b : U8 => UInt8.ofBitVec b.bv) zero12.val) with
+      | .ok _ => True | .error _ => False := by
+    simp [zero12, Dns.decode, Dns.decodeWith, Dns.be16, Dns.slice, Dns.beNat,
+      Dns.decodeQuestions, Dns.decodeRecords, Dns.plainRRs, Dns.optCount,
+      Bind.bind, Except.bind, pure, Except.pure]
+  unfold Dns.Valid
+  revert hzero
+  cases Dns.decode (List.map (fun b : U8 => UInt8.ofBitVec b.bv) zero12.val) with
+  | ok m => intro _; exact ⟨m, rfl⟩
+  | error _ => intro h; exact False.elim h
+
+theorem q3_len : (Dns.Satisfiable.b Dns.Satisfiable.q3).length ≤ 65536 := by
+  decide +kernel
+
+/-- The octets of `Dns.Satisfiable.q3`: a query with two OPT records, which
+obliges a FORMERR (RFC 6891 6.1.1). -/
+def q3s : Slice U8 :=
+  sl ((Dns.Satisfiable.b Dns.Satisfiable.q3).map (fun x : UInt8 => (⟨x.toBitVec⟩ : U8)))
+    (by have := q3_len; simp only [List.length_map]; scalar_tac)
+
+theorem q3s_max : q3s.val.length + 65600 ≤ Usize.max := by
+  have := q3_len
+  simp only [q3s, sl_val, List.length_map]
+  scalar_tac
+
+theorem q3s_wire :
+    List.map (fun b : U8 => UInt8.ofBitVec b.bv) q3s.val = Dns.Satisfiable.b Dns.Satisfiable.q3 := by
+  simp [q3s, List.map_map, Function.comp_def]
+
+theorem q3s_rule :
+    Dns.MustReplyFormErr true (List.map (fun b : U8 => UInt8.ofBitVec b.bv) q3s.val) := by
+  rw [q3s_wire]
+  exact Dns.Satisfiable.mustReply_q3
+
+/- RFC 6891 5: "implementations MUST NOT generate or pass Binary Labels in
+their communications". The reader's mutant reads the whole slice and gives a
+header, so every message passes; the octets above pass with it and place a
+binary label. -/
+#rfc_acceptance DnsRows.reader_no_binary_labels
+  (witness := trivial)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m s => ok (Slice.len s, { m with out := some (.Ok (.Last (.Header h0))) }))
+  (refutes := by
+    intro h
+    obtain ⟨p0, -, -, -, -, hp0, -⟩ := DnsMessage.parse_message_full binLabel binLabel_max
+    refine absurd (h (List.map (fun b : U8 => UInt8.ofBitVec b.bv) binLabelOctets)
+      ⟨binLabel, p0, core.num.Usize.saturating_add 0#usize (Slice.len (Slice.drop binLabel 0#usize)),
+        { p0 with out := none }, [.Header h0], ?_, binLabel_max, hp0, ?_,
+        sat_len binLabel binLabel_max, List.cons_ne_nil _ _⟩) ?_
+    · simp [binLabel]
+    · rw [range_two_add]
+      apply hfold_step
+      · simp [dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+          core.option.Option.take]
+      · intro s _ hs
+        simp [hs]
+      · rfl
+    · rw [binLabel_places]
+      decide)
+  (pin := 16742700392351877971)
+
+/- RFC 6891 6.2.6: "Conformant middleboxes MUST NOT limit DNS messages over
+UDP to 512 bytes". The mutant's reader refuses every message with a shape
+error, so it refuses the twelve zero octets, which are valid and within 513
+octets, and the rule forbids that. -/
+#rfc_acceptance DnsRows.reader_middlebox_limit
+  (witness := ⟨513, by norm_num, by scalar_tac, trivial⟩)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m _ => ok (0#usize, { m with out := some (.Err (.Shape .Cut)) }))
+  (refutes := by
+    intro h
+    obtain ⟨-, hall⟩ := h 513 (by norm_num) (by scalar_tac)
+    obtain ⟨msg, p0, posF, pF, evs, -, -, -, hfold, -, -⟩ :=
+      hall (List.map (fun b : U8 => UInt8.ofBitVec b.bv) zero12.val) zero12_valid
+        (by simp [zero12])
+    rw [range_two_add] at hfold
+    rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize 0#usize,
+        { p0 with out := none }, [], some (.Shape .Cut), true) 0
+      (List.range' 1 (msg.val.length + 1))
+      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+            core.option.Option.take])
+      (fun _ _ hs => by simp [hs]) rfl] at hfold
+    simp at hfold)
+  (pin := 5817489542501478015)
+
+/- RFC 6891 6.1.1 and 7: "a FORMERR (RFC=1) MUST be returned". The mutant's
+reader accepts every message whole, so `Dns.Satisfiable.q3`, which obliges a
+FORMERR, is accepted with no error, which the rule forbids. -/
+#rfc_acceptance DnsRows.reader_mustReply
+  (witness := ⟨q3s, q3s_max, q3s_rule, trivial⟩)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m s => ok (Slice.len s, { m with out := some (.Ok (.Last (.Header h0))) }))
+  (refutes := by
+    intro h
+    obtain ⟨p0, posF, pF, evs, errOpt, -, hfold, hdis⟩ := h q3s q3s_max q3s_rule
+    rw [range_two_add] at hfold
+    rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize (Slice.len (Slice.drop q3s 0#usize)),
+        { p0 with out := none }, [.Header h0], none, true) 0
+      (List.range' 1 (q3s.val.length + 1))
+      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+            core.option.Option.take])
+      (fun _ _ hs => by simp [hs]) rfl] at hfold
+    simp only [ok.injEq, Prod.mk.injEq] at hfold
+    obtain ⟨rfl, -, rfl, rfl, -⟩ := hfold
+    rw [sat_len q3s q3s_max] at hdis
+    simp at hdis)
+  (pin := 9086547469548222437)
 
 /-! ## Coverage -/
 
