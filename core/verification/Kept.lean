@@ -1,7 +1,5 @@
 module
-public import FictionetCore
 public import Machine
-public import Refinement
 @[expose] public section
 
 /-! A spec whose steps carry its invariant.
@@ -13,12 +11,9 @@ endpoint has no inbox.
 `Spec.kept` is the same spec with the invariant as a condition of every step
 and pull. Its runs from a start are the spec's own, since a run keeps the
 invariant. It keeps `Laws` and `Progress` (`Spec.kept_laws`,
-`Spec.kept_progress`), a translation that refines the spec refines it
-(`Refines.kept`, over the relation that also holds the invariant), and a
-machine that starts in the spec starts in it (`Starts.kept`). -/
+`Spec.kept_progress`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_core
 
 namespace Machines
 
@@ -122,124 +117,6 @@ theorem Spec.Run.kept (L : Sp.Laws) {a a' : A} (inv : Sp.Inv a) (run : Sp.Run a 
 
 end Kept
 
-/-! ## The translated side
-
-Two steps. A translation that refines a spec refines it over the relation
-that also holds the invariant (`Refines.inv`). A translation that refines a
-spec over a relation that holds the invariant refines the kept spec over
-the same relation (`Refines.kept`). A pull is the only move whose
-refinement is asked without the invariant, which is why the relation must
-hold it. -/
-
-section Translated
-
-variable {S A B U W D : Type} {Sp : Spec A B U W D} {R : S → A → Prop}
-
-/-- A translated source that meets an outlet meets it over the relation
-that also holds `Inv`, when a pull keeps `Inv`. -/
-theorem SourceRefines.inv {T : Type} {src : Source S T} {O : Outlet A T} {Inv : A → Prop}
-    (h : SourceRefines src O R) (keep : ∀ {a o a'}, Inv a → O.give a o a' → Inv a') :
-    SourceRefines src O (fun s a => R s a ∧ Inv a) where
-  next := by
-    rintro s a ⟨r, i⟩
-    obtain ⟨o, s', a', e, g, r'⟩ := h.next s a r
-    exact ⟨o, s', a', e, g, r', keep i g⟩
-  ready s a r := h.ready s a r.1
-  front s a r := h.front s a r.1
-
-/-- A translated source that meets an outlet meets the kept outlet, when
-the relation holds `Inv`. -/
-theorem SourceRefines.kept {T : Type} {src : Source S T} {O : Outlet A T} {Inv : A → Prop}
-    (h : SourceRefines src O R) (inv : ∀ {s a}, R s a → Inv a) :
-    SourceRefines src (O.kept Inv) R where
-  next s a r := by
-    obtain ⟨o, s', a', e, g, r'⟩ := h.next s a r
-    exact ⟨o, s', a', e, ⟨inv r, g⟩, r'⟩
-  ready := h.ready
-  front := h.front
-
-/-- A translated step that meets a spec's step meets it over the relation
-that also holds the invariant, when the step keeps it. -/
-theorem StepRefines.inv {In : Type} {sm : SM S In}
-    {take : A → U64 → List In → Bool → A → Prop} {room : A → In → Prop} {wake : A → Option U64}
-    {Inv : A → Prop} (h : StepRefines sm take room wake Inv R)
-    (keep : ∀ {a now xs did a'}, Inv a → take a now xs did a' → Inv a') :
-    StepRefines sm take room wake Inv (fun s a => R s a ∧ Inv a) := by
-  intro I Bs src O Rs hs now s a i b r inv rs
-  obtain ⟨w, s', i', xs, a', b', e, g, rs', t, r', room', wake'⟩ :=
-    h src O Rs hs now s a i b r.1 inv rs
-  exact ⟨w, s', i', xs, a', b', e, g, rs', t, ⟨r', keep inv t⟩, room', wake'⟩
-
-/-- A translated step that meets a spec's step meets the kept step. -/
-theorem StepRefines.kept {In : Type} {sm : SM S In}
-    {take : A → U64 → List In → Bool → A → Prop} {room : A → In → Prop} {wake : A → Option U64}
-    {Inv : A → Prop} (h : StepRefines sm take room wake Inv R) :
-    StepRefines sm (fun a now xs did a' => Inv a ∧ take a now xs did a') room wake Inv R := by
-  intro I Bs src O Rs hs now s a i b r inv rs
-  obtain ⟨w, s', i', xs, a', b', e, g, rs', t, r', room', wake'⟩ :=
-    h src O Rs hs now s a i b r inv rs
-  exact ⟨w, s', i', xs, a', b', e, g, rs', ⟨inv, t⟩, r', room', wake'⟩
-
-/-- A translation that refines a spec refines it over the relation that
-also holds the spec's invariant. -/
-theorem Refines.inv {m : Layer S B U W D} (h : Refines m Sp R) (L : Sp.Laws) :
-    Refines m Sp (fun s a => R s a ∧ Sp.Inv a) where
-  below := StepRefines.inv h.below L.inv_takeBelow
-  above := StepRefines.inv h.above L.inv_takeAbove
-  up := h.up.inv L.inv_giveUp
-  down := h.down.inv L.inv_giveDown
-  roomBelow :=
-    ⟨fun s a x r => h.roomBelow.room_for s a x r.1, fun s a r => h.roomBelow.room s a r.1⟩
-  roomAbove :=
-    ⟨fun s a w r => h.roomAbove.room_for s a w r.1, fun s a r => h.roomAbove.room s a r.1⟩
-  holdsUp s a r := h.holdsUp s a r.1
-  holdsDown s a r := h.holdsDown s a r.1
-  wake s a r := h.wake s a r.1
-
-/-- A translation that refines a spec, over a relation that holds the
-spec's invariant, refines the kept spec over the same relation. -/
-theorem Refines.kept {m : Layer S B U W D} (h : Refines m Sp R)
-    (inv : ∀ {s a}, R s a → Sp.Inv a) : Refines m Sp.kept R where
-  below := StepRefines.kept h.below
-  above := StepRefines.kept h.above
-  up := h.up.kept inv
-  down := h.down.kept inv
-  roomBelow := h.roomBelow
-  roomAbove := h.roomAbove
-  holdsUp := h.holdsUp
-  holdsDown := h.holdsDown
-  wake := h.wake
-
-/-- A machine that starts in a spec starts in the kept spec: the two start
-alike. -/
-theorem Starts.kept {Cfg : Type} {new : Cfg → Result (Option S)} {Sp : Cfg → Spec A B U W D}
-    {Valid : Cfg → Prop} (h : Starts new Sp R Valid) :
-    Starts new (fun cfg => (Sp cfg).kept) R Valid :=
-  h
-
-/-- A machine that starts in a spec starts in it over the relation that
-also holds `I`, when `I` holds at every start. -/
-theorem Starts.inv {Cfg : Type} {new : Cfg → Result (Option S)} {Sp : Cfg → Spec A B U W D}
-    {Valid : Cfg → Prop} (h : Starts new Sp R Valid) (I : A → Prop)
-    (start : ∀ cfg a, (Sp cfg).init a → I a) :
-    Starts new Sp (fun s a => R s a ∧ I a) Valid := by
-  intro cfg
-  obtain ⟨result, e, begun⟩ := h cfg
-  refine ⟨result, e, ?_⟩
-  cases result with
-  | none => exact begun
-  | some s =>
-    obtain ⟨a, init, r⟩ := begun
-    exact ⟨a, init, r, start cfg a init⟩
-
-/-- A translation that refines a spec refines the kept spec, over the
-relation that also holds the spec's invariant. -/
-theorem Refines.keeps {m : Layer S B U W D} (h : Refines m Sp R) (L : Sp.Laws) :
-    Refines m Sp.kept (fun s a => R s a ∧ Sp.Inv a) :=
-  (h.inv L).kept (fun r => r.2)
-
-end Translated
-
 /-! ## Specs built from transitions
 
 A spec built with `Spec.ofTransitions` steps by taking its inputs one at a
@@ -290,10 +167,6 @@ theorem Spec.Takes.le_of_inv {A In Out B K : Type} {T : A → In → List Out �
 #print axioms Spec.kept_laws
 #print axioms Spec.kept_progress
 #print axioms Spec.Run.kept
-#print axioms Refines.inv
-#print axioms Refines.kept
-#print axioms Refines.keeps
-#print axioms Starts.inv
 #print axioms Spec.Takes.le
 #print axioms Spec.Takes.le_of_inv
 

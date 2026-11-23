@@ -1,0 +1,33 @@
+[package]
+name = "fictionet-layer-tcp"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "TCP as one layer of Fictionet's fused stack: every connection of a host between IP and the sockets, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-streams = { path = "../../interfaces/streams" }
+fictionet-proto-tcp = { path = "../../protocols/tcp" }
+
+[dev-dependencies]
+fictionet-bench-support = { path = "../../bench-support" }
+
+[[bench]]
+name = "events"
+harness = false
+
+[[bench]]
+name = "codec"
+harness = false
+
+[[bench]]
+name = "codec_looped"
+harness = false

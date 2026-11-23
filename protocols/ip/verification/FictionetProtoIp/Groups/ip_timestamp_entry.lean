@@ -51,6 +51,7 @@ def ip.timestamp_breaks
           let b ←
             match direction with
             | ip.Direction.Receive => ok false
+            | ip.Direction.Deliver => ok false
             | ip.Direction.Send => ok true
           if b
           then ok false
@@ -65,6 +66,7 @@ def ip.timestamp_breaks
             let b1 ←
               match direction with
               | ip.Direction.Receive => ok false
+              | ip.Direction.Deliver => ok false
               | ip.Direction.Send => ok true
             if b1
             then ok false

@@ -16,31 +16,16 @@ and every Lean package that requires it.
 - `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
   its room, wake and `Progress` laws; the room question carries the item,
   `roomBelow a x`, and an outlet fits a taker, `Outlet.fits`, when it holds
-  an item and the taker has room for whichever item it gives next).
-  `Starts` is what a constructor owes. `Spec.over` and `Spec.ofTransitions`
-  build a spec from another spec or from a protocol's transitions. Reads no
+  an item and the taker has room for whichever item it gives next). `Starts`
+  is what a constructor owes. `Spec.over` and `Spec.ofTransitions` build a
+  spec from another spec or from a protocol's transitions. Reads no
   translation.
-- `Refinement.lean`: what it means for a translated machine to refine its
-  spec (`Layer`, `Refines`), the theorems for core's small translated
-  functions a neighbor reads (`busy_spec`, `due_spec`, `earliest_spec`,
-  `offers_spec`), and `Refines.reach`: every state a world can bring a
-  refining machine to is one its spec reaches.
-- `Demux.lean`: the demux of `core/src/stack/demux.rs`, several upper
-  machines on one lower machine, chosen by the number each item carries.
-  Its spec: an item numbered `N` goes to the machine registered under `N`
-  and to no other. `Lawful` states what a set of routes does with an
-  offer; `lawful_on`, `lawful_pair` and `lawful_triple` give it for every
-  form of routes, so for every nesting. `step_spec`: the whole step from
-  below; the first route registered under the item's number, with room for
-  it, is stepped on a source holding that item alone (`endpoints::One`, a
-  lawful source, `one_refines`), no other route is given it (`gift_once`),
-  and an item no route claims is dropped with its number held as a notice.
-  `room_for_spec`: the room question is answered by the claiming route
-  alone. The rule the standard stack relies on, decided by the owner: a
-  transport never refuses a datagram from IP. TCP, UDP and ICMP always have
-  room for the item they claim, and each drops by its own RFC's rule what it
-  cannot keep, so no transport route is full from the demux's side and one
-  busy transport never holds back another.
+- `Wakes.lean`: `Time::due` and `Time::earliest` are `Machine.lean`'s `Due`
+  and `earliest` (`due_spec`, `earliest_spec`).
+- `Kept.lean`: `Spec.kept`, a spec whose steps carry its invariant; it
+  keeps `Laws` and `Progress` and has the spec's runs. `Spec.Takes.le` and
+  `Spec.Takes.le_of_inv`: a measure no input and no timer work raises is not
+  raised by a step of a spec built from transitions.
 - `Pool.lean`: the pools of `core/src/pool.rs`. `Laws`: the laws of a pool over what it holds.
   `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
   arrays are). `kept_handle`: a handle kept after `give` names nothing, even
@@ -71,13 +56,82 @@ and every Lean package that requires it.
   is offered with an RFC event. `Spec.nothing_fails`: the engine spec that
   does nothing refines no RFC spec, whatever its room, wake and spent say;
   `Spec.nothing_allowed`: it meets the allowed half.
-  `Layer.MeetsRfc` says the same of the translated machine's own calls,
-  with no engine spec in it; `Refines.meetsRfc` and `rfc_refines` join the
-  two proofs, given that the Rust's view of its user buffers is the engine
-  spec's in every related state, so each part's top theorem is
-  `Layer.RefinesRfc`: the Rust refines the RFC spec.
-  `Layer.RefinesRfc.reach`: every state a world brings it to has an RFC log
-  the RFC allows, and what it handed over is what that log made.
+- `LayerRfc.lean`: the same form for the layers of `core/src/layer.rs`,
+  which hold nothing between two layers and are joined by calls
+  (`Calls.MeetsRfc`, over the translated traits `layer.Takes` and its
+  `layer.Layer`). A layer's items are what crossed its four sides in order
+  (`Calls.Ev`): from below the record the lower layer handed it (its octets
+  in it), taken or, with no room, offered and left; up a record it handed
+  up or the answer to a call of its API (`Calls.Told`); from above a unit
+  with its request, a refusal of the record it handed up, or a call of its
+  API (`Calls.Asked`); down a unit with its request or its own refusal,
+  which holds the record refused. `Calls.Kept`: the log is allowed, took
+  exactly the inputs, read, and made exactly the outputs handed over, in
+  order (nothing is held between layers). Each call returns and is timed at
+  the call; `arrive` takes its record, or leaves it only while the layer
+  owes an output (`Calls.Owes`, the step form's `roomBelow`); a unit the
+  layer gathers from several arrivals and holds in its own memory
+  (`Arrival::Held`) goes on as `Calls.HeldThen` says: handed up (`held`),
+  refused (`held_refused`) and let go (`release`), each keeping the form; its refusals
+  hold the record refused (`back`); `refused` right after an `Up`, of a
+  refusal that holds the record handed up (`backUp`), takes it; a call of
+  the layer's API (`Calls.Api`, a translated function over the shared
+  interfaces' call and answer records; `Api.none` for a layer with none)
+  is taken and its answer handed up; a record the layer owes up with no
+  input (`pull`: the link's address reports and parameters, a neighbour
+  found unreachable) is handed up one step a call (`layer.Pulled`: `Up`,
+  `Taken` on the way, `Nothing`), and a refusal of it is taken like one of
+  an arrival's record; `wrap` takes the unit and writes the
+  header in front of it, its output being the buffer padded with zeros to
+  the least length its header asks (`Header.least`, `Calls.pad`: the join
+  writes the padding on the layer's behalf), `emit` writes exactly the
+  length `prepare` answered; `header` answers `Later` only while the layer has work
+  (`Calls.Busy`), and `Never` with the error its SEND returns (RFC 1122
+  3.4) for a unit it can never send, the SEND taken and the error handed up
+  (`Asked.request`, `Told.never`); the layer above then drops that unit
+  (`unsent`), the SEND handed down and the error taken from below
+  (`Item.request`, `Ev.unsent`, `Took.never`); with `prepare` none, no
+  wake and `pull` answering `Nothing` the log is `Finished`;
+  deadlines are met. `Calls.nothing_fails`: the layer that does nothing
+  meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
+  one that lets every input be dropped (it owes nothing, so it never has
+  the room exception). `Calls.MeetsRfc.reach` and `Calls.RefinesRfc.reach`:
+  every state the calls a stack makes bring it to (`Calls.Reach`, API calls
+  included) keeps the form.
+- `LayerJoin.lean`: the joins of `core/src/layer.rs`, with nothing about
+  any protocol and no spec between two layers. `Calls.chain_lawful`: a
+  `Chain` keeps each part's invariant with the parts `Linked` (the records
+  the lower handed up are what was offered to the upper, what the lower took
+  from above is what the upper handed down, refusals included); its API is
+  the upper layer's (`chainApi`). `chain_pull`, `pair_pull`: one step of
+  what a chain or pair owes up, a record the lower layer owes going to the
+  upper layer as an arrival does; the caller (net's poll) asks until
+  `Nothing`, so no join loops on a layer below it. `Calls.chain_answers`: a `Chain` takes a
+  refusal of what it handed up as its upper layer does, so chains nest on
+  either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of its parts
+  by number (`Merge.arrivals_first`, `Merge.arrivals_second`: each upper
+  layer was offered exactly the records whose number is its own); its API
+  is either layer's (`pairApi`). A unit the lower layer of a chain holds
+  reaches the upper layer by `held_through` (`chain_held`); a record the
+  upper layer hands up from it has no layer above to go to and is let go,
+  which the chain's log shows (`Ev.lost`); a unit a chain's or pair's upper
+  layer holds is the chain's or pair's (`chain_heldOn`,
+  `pair_heldOn_first`, `pair_heldOn_second`). `Calls.pair_answers`: a
+  refusal from above
+  goes to the layer it names, which handed up the record it holds
+  (`pairBackUp`). Adjacent layers read the refusals they exchange by one
+  relation on the shared record (the upper's `back` is the lower's
+  `backUp`; a pair's is `pairBack`). An upper layer of a chain asks no least
+  length beyond its own header (`Calls.PadsNothing`, a fact of that layer
+  alone; `chain_padsNothing`, `pair_padsNothing`), so a chain's output is
+  its lower layer's, padded as the lower layer's header asks. `chain_reach_joined`,
+  `chain_pair_reach_joined`, `stack_reach_joined`
+  (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
+  (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `net/src/iface.rs`
+  builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
+  has each part's log allowed by its own RFC spec and adjacent parts
+  joined, refusals and the transports' API calls included (`Joined`,
+  `JoinedPair`).
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
@@ -169,9 +223,12 @@ fails the package.
    `codec/verification/prelude` or `core/verification/serial-spec`), a
    generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
    `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
-   core. Definitions of `core/verification` itself (the `Refines` and
-   `RfcRefines` forms an engine theorem uses) are unfolded, checked the same
-   way, and named in the report. Anything else is refused: a definition in
+   core. Definitions of `core/verification` and of every package under it
+   (the `Refines`, `RfcRefines` and `LayerRfc` forms an engine or layer
+   theorem uses, and `rfc-form`'s readings of the RFC specs as `Rfc`) are
+   unfolded, checked the same way, and named in the report; so are its
+   inductive types and structures (`Rfc`, `Reading`, `Calls.MeetsRfc`), by
+   their type and their constructors' types. Anything else is refused: a definition in
    the package's own folder, however it is named, is a restated copy of the
    rules. Write the map between translated values and the RFC spec's values
    inside the statement (a `fun`, a structure literal, a `match`), or as a

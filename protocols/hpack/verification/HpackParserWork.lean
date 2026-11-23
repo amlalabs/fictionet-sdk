@@ -41,7 +41,7 @@ theorem checked_length_cast (length : U64) (limit : Usize)
     (by rw [UScalar.max_USize_eq]; exact permitted)
   simpa [lift] using exactCast
 
-abbrev next := huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+abbrev next := huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
 
 theorem symbol_closure_spec (capture : hpack.LiteralParser.advance_byte.closure) (symbol : U8) :
     hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once

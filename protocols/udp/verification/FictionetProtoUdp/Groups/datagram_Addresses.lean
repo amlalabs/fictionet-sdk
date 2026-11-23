@@ -21,7 +21,7 @@ namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Addresses]
     Source: 'protocols/udp/src/datagram.rs'
     Visibility: public -/
-@[discriminant isize]
+@[discriminant u32]
 inductive datagram.Addresses where
 | V4 : Array Std.U8 4#usize → Array Std.U8 4#usize → datagram.Addresses
 | V6 : Array Std.U8 16#usize → Array Std.U8 16#usize → datagram.Addresses

@@ -148,13 +148,13 @@ theorem uint_bytes_be_rfc (N : Usize) (hN : 1 ≤ N.val ∧ N.val ≤ 8) (l : Li
         parse.Uint.Insts.Fictionet_codecParseBytewise.full
           parse.Be.Insts.Fictionet_codecParseEndian U64.Insts.Fictionet_codecParseNumber s =
           ok true ∧
-        parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s =
+        parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next s =
           ok (some (.Ok (.Last ⟨BitVec.ofNat 64 (Wire.beNat l)⟩)), t)) ∧
       (l.length < N.val →
         parse.Uint.Insts.Fictionet_codecParseBytewise.full
           parse.Be.Insts.Fictionet_codecParseEndian U64.Insts.Fictionet_codecParseNumber s =
           ok false ∧
-        parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s = ok (none, s)) := by
+        parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next s = ok (none, s)) := by
   have law := CodecInputProofs.uint_lawful N parse.Be.Insts.Fictionet_codecParseEndian
     U64.Insts.Fictionet_codecParseNumber CodecMeaning.be_push.total
     (by obtain ⟨m, hm, _⟩ := CodecMeaning.u64_number.max_eq; exact ⟨m, hm⟩)
@@ -203,13 +203,13 @@ theorem uint_bytes_le_rfc (N : Usize) (hN : 1 ≤ N.val ∧ N.val ≤ 8) (l : Li
         parse.Uint.Insts.Fictionet_codecParseBytewise.full
           parse.Le.Insts.Fictionet_codecParseEndian U64.Insts.Fictionet_codecParseNumber s =
           ok true ∧
-        parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s =
+        parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next s =
           ok (some (.Ok (.Last ⟨BitVec.ofNat 64 (Wire.leNat l)⟩)), t)) ∧
       (l.length < N.val →
         parse.Uint.Insts.Fictionet_codecParseBytewise.full
           parse.Le.Insts.Fictionet_codecParseEndian U64.Insts.Fictionet_codecParseNumber s =
           ok false ∧
-        parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s = ok (none, s)) := by
+        parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next s = ok (none, s)) := by
   have law := CodecInputProofs.uint_lawful N parse.Le.Insts.Fictionet_codecParseEndian
     U64.Insts.Fictionet_codecParseNumber CodecMeaning.le_push.total
     (by obtain ⟨m, hm, _⟩ := CodecMeaning.u64_number.max_eq; exact ⟨m, hm⟩)

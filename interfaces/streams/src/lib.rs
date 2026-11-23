@@ -291,6 +291,11 @@ pub enum Called<T, C> {
     /// error for that (for TCP, "error: connection does not exist", RFC 9293
     /// 3.10) and not serviced.
     Gone(C),
+    /// The stream refused the call: it is answered with the provider's
+    /// error (for TCP, RFC 9293 3.10's errors: "error: connection
+    /// closing", "error: insufficient resources", and the others) and not
+    /// serviced.
+    Refused(C),
 }
 
 /// A stream's calls made on its slot at once, by the layer above, with no

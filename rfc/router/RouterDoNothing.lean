@@ -28,7 +28,7 @@ TTL-1 datagram and sends nothing, with an empty bucket and room on port 0,
 is refused. -/
 theorem silent_ttl_refused (st' : State) :
     ¬ Arrives cfg st2 a2 ⟨.discard .ttl, [], .nothing, [], [], none, 0⟩ st' := by
-  rintro ⟨-, -, ⟨p, wires, h, -⟩, -⟩
+  rintro ⟨-, -, -, -, ⟨p, wires, h, -⟩, -⟩
   rcases h with ⟨-, hdec⟩ | ⟨hc, -⟩
   · have b4 : (a2.octets ≠ [] ∧ v4Version a2.octets = 4) := by decide +kernel
     unfold Decides at hdec
@@ -40,7 +40,7 @@ theorem silent_ttl_refused (st' : State) :
     rcases hcases with ⟨-, hl⟩ | ⟨dst, sr, fr, -, hfw⟩ | ⟨-, hfate, -⟩
     · unfold Local4 at hl; exact hl
     · unfold Forward4 at hfw
-      obtain ⟨-, -, must⟩ := hfw
+      obtain ⟨-, -, -, -, -, -, must⟩ := hfw
       exact must rfl ⟨_, _, te_error st2 ⟨rfl, rfl⟩, te_fits⟩
     · cases hfate
   · cases hc
@@ -49,7 +49,7 @@ theorem silent_ttl_refused (st' : State) :
 forwardable datagram `a1` forwards it, putting packets on storage. -/
 theorem forwardable_must_forward (dec : Decision) (st' : State)
     (h : Arrives cfg st0 a1 dec st') : dec.fate = .forward ∧ dec.forwarded ≠ [] := by
-  obtain ⟨-, -, ⟨p, wires, hd, hfwd⟩, -⟩ := h
+  obtain ⟨-, -, -, -, ⟨p, wires, hd, hfwd⟩, -⟩ := h
   have b4 : (a1.octets ≠ [] ∧ v4Version a1.octets = 4) := by decide +kernel
   have notBad : ¬ Header4Discard (udp 64) := by
     rintro (hb | ⟨e, he, -⟩)
@@ -78,7 +78,7 @@ theorem forwardable_must_forward (dec : Decision) (st' : State)
         cases hf : dec'.fate with
         | forward =>
           rw [hf] at hfw
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, d', ⟨-, -, -, hhdr⟩, pc, hpc, hout⟩ := hfw
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, d', ⟨-, -, -, hhdr⟩, pc, hpc, hout⟩ := hfw
           refine ⟨rfl, ?_⟩
           have tl : d'.header.totalLength.toNat = 28 := by rw [hhdr]; rfl
           have mtu : 28 ≤ pc.mtu := by
@@ -99,25 +99,26 @@ theorem forwardable_must_forward (dec : Decision) (st' : State)
         | discard why =>
           rw [hf] at hfw
           cases why with
-          | header => exact absurd hfw.1 (by simp [TimestampOverflows, udpMeaning])
+          | header => exact absurd hfw.2.2.2.2.1 (by simp [TimestampOverflows, udpMeaning])
           | address =>
-            rcases hfw with ⟨hg, -⟩ | ⟨hs, -⟩ | ⟨hm, -⟩
+            rcases hfw with ⟨hg, -⟩ | ⟨hs, -⟩ | ⟨hgd, -⟩ | ⟨hm, -⟩
             · exact absurd hg (by decide)
             · exact absurd hs.1 (by simp [cfg, Switches.rfcDefaults])
-            · have : ¬ Martian4 (udpMeaning 64 0x8e2b) := by
+            · exact absurd hgd (by simp only [udpMeaning, v4IsLimitedBroadcast, v4IsZeroBroadcast, v4IsMulticast]; decide)
+            · have : ¬ Martian4 (udpMeaning 64 0x8e2b) (udpMeaning 64 0x8e2b).header.dst := by
                 simp only [Martian4, udpMeaning, v4IsThisNetwork, v4IsLoopback,
                   v4IsLimitedBroadcast, v4IsMulticast, v4IsClassE]
                 decide
               exact absurd hm.2 this
-          | ttl => exact absurd hfw.1 (by simp only [Ipv4TtlExpires, udpMeaning]; decide)
-          | noRoute => exact absurd hfw.1 (by decide)
+          | ttl => exact absurd hfw.2.2.2.2.1 (by simp only [Ipv4TtlExpires, udpMeaning]; decide)
+          | noRoute => exact absurd hfw.2.2.2.2.1 (by decide)
           | sourceRoute =>
-            rcases hfw with ⟨hs, -⟩ | ⟨-, ⟨ptr, route, hm⟩, -⟩ | ⟨⟨⟨i, ptr, route, hsr⟩, -⟩, -⟩
+            rcases hfw.2.2.2.2 with ⟨hs, -⟩ | ⟨-, ⟨ptr, route, hm⟩, -⟩ | ⟨⟨⟨i, ptr, route, hsr⟩, -⟩, -⟩
             · exact absurd hs (by simp [cfg, Switches.rfcDefaults])
             · simp [udpMeaning] at hm
             · simp [firstSourceRoute, udpMeaning] at hsr
           | tooBig =>
-            obtain ⟨-, -, -, -, -, -, hdf, -⟩ := hfw
+            obtain ⟨-, -, -, -, -, -, -, -, -, -, hdf, -⟩ := hfw
             simp [udpMeaning] at hdf
           | congestion => exact hfw.elim
       · exact absurd heq (by simp only [udpMeaning, cfg]; decide)

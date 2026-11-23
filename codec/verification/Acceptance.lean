@@ -99,25 +99,25 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
 
 #rfc_acceptance CodecRfc.Numbers.uint_bytes_be_rfc
   (witness := ⟨2#usize, by scalar_tac, [0x12#u8, 0x34#u8], by simp, trivial⟩)
-  (mutant parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next := fun s => ok (none, s))
+  (mutant parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next := fun s => ok (none, s))
   (refutes := fun claim => by
     obtain ⟨s, t, -, h, -⟩ := claim 1#usize (by scalar_tac) [5#u8] (by simp)
     have h1 := (h (by simp)).2
     beta_reduce at h1
     rw [Result.ok.injEq] at h1
     simp at h1)
-  (pin := 3856218719801246857)
+  (pin := 12178459154875021317)
 
 #rfc_acceptance CodecRfc.Numbers.uint_bytes_le_rfc
   (witness := ⟨2#usize, by scalar_tac, [0x34#u8, 0x12#u8], by simp, trivial⟩)
-  (mutant parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next := fun s => ok (none, s))
+  (mutant parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next := fun s => ok (none, s))
   (refutes := fun claim => by
     obtain ⟨s, t, -, h, -⟩ := claim 1#usize (by scalar_tac) [5#u8] (by simp)
     have h1 := (h (by simp)).2
     beta_reduce at h1
     rw [Result.ok.injEq] at h1
     simp at h1)
-  (pin := 13805446548014894142)
+  (pin := 3743203372105351349)
 
 theorem put_new_be : emit.PutUint.new parse.Be 2#usize 0x1234#u64 = ok ⟨0x1234#u64, 0#u8, ()⟩ := by
   unfold emit.PutUint.new emit.PutUint.WIDTH

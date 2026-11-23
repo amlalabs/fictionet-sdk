@@ -18,7 +18,8 @@ use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span, byte_at};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 use fictionet_pz::network_endian::{U32, U64};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 

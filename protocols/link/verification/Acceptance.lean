@@ -217,12 +217,12 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     rw [hrecv] at hr
     simp [envU, LinkNdDriveHeader.init, endSkips,
-      ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next,
+      ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
       core.option.Option.take] at hr
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 9500918850612998023)
+  (pin := 10154927275244001562)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -239,11 +239,11 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     simp only [envU] at hb
     rw [hrecv] at hr
     simp [envU, hb, LinkNdRun.full_spec, hd, ho, endSkips,
-      ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next,
+      ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 15359704055403138157)
+  (pin := 7957669208879888916)
 
 /-- Four zero octets. -/
 def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)

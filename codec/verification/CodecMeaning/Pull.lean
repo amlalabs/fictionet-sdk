@@ -95,7 +95,7 @@ theorem piece_new {B : Type} (asRef : core.convert.AsRef B (Slice U8))
 /-- One `pull` from a state the parser reaches from `s0` takes bytes as
 `feed` does, from any ordered source. -/
 theorem Parser.pull_from {P α ε I : Type} (m : Parser P α ε) {s0 s : P}
-    (h : m.LawfulFrom s0) (hs : m.Reach s0 s) (src : fictionet_core.Source I U8)
+    (h : m.LawfulFrom s0) (hs : m.Reach s0 s) (src : fictionet_codec.machine.Source I U8)
     (held : I → List U8) (valid : I → Prop) (hI : Fifo src held valid)
     (now : fictionet_core.Time) (i : I) (hi : valid i) :
     ∃ tick s1 i1, parse.pull m.bytes src s now i = ok (tick, s1, i1) ∧ valid i1 ∧
@@ -208,7 +208,7 @@ theorem slice_drop (l : List U8) (s e n : Nat) :
 theorem piece_ready (asRef : core.convert.AsRef B (Slice U8))
     (hv : ∀ b, asRef.as_ref b = ok (view b)) (p : fictionet_core.piece.Piece B)
     (hp : pieceValid view p) :
-    ∃ r, fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready asRef p = ok r ∧
+    ∃ r, fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.ready asRef p = ok r ∧
       r.val = pieceHeld view p := by
   obtain ⟨h1, h2⟩ := hp
   have hok : (p.start ≤ p.end ∧ p.end ≤ (view p.bytes).length) :=
@@ -217,7 +217,7 @@ theorem piece_ready (asRef : core.convert.AsRef B (Slice U8))
     have := (view p.bytes).property
     simp only [pieceHeld, List.slice, List.length_take, List.length_drop]
     omega), ?_, Slice.from_val _ _⟩
-  simp [fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready,
+  simp [fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.ready,
     fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, hv, core.slice.Slice.get,
     core.slice.index.SliceIndexRangeUsizeSlice.get,
     hok, pieceHeld]
@@ -226,7 +226,7 @@ theorem piece_ready (asRef : core.convert.AsRef B (Slice U8))
 `ready` shows them all, and `skip` takes any number of them. -/
 theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
     (hv : ∀ b, asRef.as_ref b = ok (view b)) :
-    Fifo (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef)
+    Fifo (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef)
       (pieceHeld view) (pieceValid view) where
   next_eq := by
     intro p ⟨h1, h2⟩
@@ -244,7 +244,8 @@ theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
         · have hne : ¬ (p.start ≥ p.end) := by
             intro hge; have := (UScalar.le_equiv _ _).mp hge; omega
           simp only [
-            fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+            fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
+            fictionet_core.piece.Piece.take_byte,
             fictionet_core.piece.Piece.is_empty, hne, decide_false, Bool.false_eq_true,
             ↓reduceIte, bind_ok, hv, core.slice.Slice.get,
             core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
@@ -259,7 +260,8 @@ theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
       refine ⟨p, ?_, ⟨h1, h2⟩, hh⟩
       have hge : p.start ≥ p.end := (UScalar.le_equiv _ _).mpr (by omega)
       simp [
-        fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+        fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
+        fictionet_core.piece.Piece.take_byte,
         fictionet_core.piece.Piece.is_empty, hge]
   ready_eq := by
     intro p hp
@@ -268,7 +270,7 @@ theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
   skip_eq := by
     intro p ⟨h1, h2⟩ r hr n hn
     obtain ⟨r', hr', hrv⟩ := piece_ready view asRef hv p ⟨h1, h2⟩
-    have hr2 : fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready asRef p = ok r := hr
+    have hr2 : fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.ready asRef p = ok r := hr
     rw [hr2] at hr'
     have hrr : r = r' := by simpa using hr'
     rw [← hrr] at hrv
@@ -285,7 +287,8 @@ theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
       omega
     refine ⟨{ p with start := st }, ?_, ⟨by simp only; omega, h2⟩, ?_⟩
     · simp [
-        fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip,
+        fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.skip,
+        fictionet_core.piece.Piece.skip,
         fictionet_core.piece.Piece.len, lift, hst]
     · simp only [pieceHeld]
       rw [hsum, slice_drop]

@@ -1,0 +1,370 @@
+//! Neighbor Discovery messages on the wire, read in place from an IPv6
+//! packet and written behind its header, through the proved codec of
+//! `fictionet-proto-link` (RFC 4861 sections 4, 6.1, 7.1 and 8.1).
+
+use fictionet_codec::machine::{SM, Source};
+use fictionet_codec::parse::{Borrowed, Fed};
+use fictionet_codec::{Emit, Parse};
+use fictionet_core::{Piece, Time};
+use fictionet_proto_link::ndp;
+
+use crate::nd::{Own, OwnState, own_in};
+
+/// The IPv6 fixed header.
+pub const IPV6_HEADER: usize = 40;
+/// `ICMPv6`'s next-header value.
+const ICMP6: u8 = 58;
+/// Hop-by-Hop Options.
+const HOP_BY_HOP: u8 = 0;
+/// Routing.
+const ROUTING: u8 = 43;
+/// Destination Options.
+const DESTINATION: u8 = 60;
+
+/// Big-endian 128 bits at `at`.
+const fn be128(b: &[u8], at: usize) -> u128 {
+    let mut value = 0u128;
+    let mut i = 0;
+    while i < 16 {
+        value = (value << 8) | (b[at + i] as u128);
+        i += 1;
+    }
+    value
+}
+
+/// Where a Neighbor Discovery message lies in an IPv6 packet, and the IPv6
+/// fields its checks read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Envelope {
+    /// Source Address.
+    pub source: u128,
+    /// Destination Address.
+    pub destination: u128,
+    /// Hop Limit.
+    pub hop_limit: u8,
+    /// Where the message starts.
+    pub start: usize,
+    /// Where the packet ends (forty octets and the Payload Length).
+    pub end: usize,
+}
+
+/// No Next Header (RFC 8200 section 4.7): where the walk stops on a
+/// header this link does not pass.
+const NO_NEXT: u8 = 59;
+
+/// Whether `next` is an extension header the walk passes.
+const fn passed(next: u8) -> bool {
+    (next == HOP_BY_HOP) | (next == DESTINATION) | (next == ROUTING)
+}
+
+/// One extension header passed on the way to the message (RFC 8200
+/// section 4): the next header's type and where it starts, or `NO_NEXT`
+/// when the packet carries no Neighbor Discovery message this link takes.
+const fn skip(p: &[u8], end: usize, next: u8, at: usize) -> (u8, usize) {
+    if (next == HOP_BY_HOP) & (at != IPV6_HEADER) {
+        return (NO_NEXT, at);
+    }
+    if end - at < 8 {
+        return (NO_NEXT, at);
+    }
+    let length = 8 * (p[at + 1] as usize + 1);
+    if end - at < length {
+        return (NO_NEXT, at);
+    }
+    if (next == ROUTING) & (p[at + 3] != 0) {
+        return (NO_NEXT, at);
+    }
+    (p[at], at + length)
+}
+
+/// The Neighbor Discovery message of the IPv6 packet `p`.
+///
+/// It is an `ICMPv6` message of a Neighbor Discovery type (RFC 4861
+/// section 4), directly
+/// after the fixed header or behind Hop-by-Hop, Destination Options and
+/// Routing headers with no segments left. `None` for any other packet,
+/// which goes to IP.
+#[must_use]
+pub const fn envelope(p: &[u8]) -> Option<Envelope> {
+    if p.len() < IPV6_HEADER {
+        return None;
+    }
+    let mut next = p[6];
+    if (next != ICMP6) & (next != HOP_BY_HOP) & (next != DESTINATION) & (next != ROUTING) {
+        return None;
+    }
+    if p[0] >> 4 != 6 {
+        return None;
+    }
+    let size = ((p[4] as usize) << 8) | (p[5] as usize);
+    if p.len() - IPV6_HEADER < size {
+        return None;
+    }
+    let end = IPV6_HEADER + size;
+    let mut at = IPV6_HEADER;
+    while passed(next) {
+        let (n, a) = skip(p, end, next, at);
+        next = n;
+        at = a;
+    }
+    if (next != ICMP6) | (at >= end) {
+        return None;
+    }
+    let kind = p[at];
+    if (kind < ndp::kind::ROUTER_SOLICITATION) | (kind > ndp::kind::REDIRECT) {
+        return None;
+    }
+    Some(Envelope {
+        source: be128(p, 8),
+        destination: be128(p, 24),
+        hop_limit: p[7],
+        start: at,
+        end,
+    })
+}
+
+/// The interface as the codec's checks ask about it: a host, its assigned
+/// and tentative addresses, no proxied ones, no first hops (so no
+/// Redirect is taken) and no configured MTU.
+pub struct View<'a> {
+    /// The interface's addresses held.
+    pub own: &'a [Own],
+}
+
+impl ndp::ReceiverView for View<'_> {
+    fn role(&self) -> ndp::Role {
+        ndp::Role::Host
+    }
+    fn valid(&self, target: u128) -> bool {
+        own_in(self.own, target, OwnState::Assigned)
+    }
+    fn proxied(&self, _: u128) -> bool {
+        false
+    }
+    fn tentative(&self, target: u128) -> bool {
+        own_in(self.own, target, OwnState::Tentative)
+    }
+    fn first_hop(&self, _: u128) -> Option<u128> {
+        None
+    }
+    fn configured_mtu(&self) -> Option<u32> {
+        None
+    }
+}
+
+/// A valid message, as the codec gave it: its fixed fields and the options
+/// a host uses (RFC 4861 sections 4 and 9). Of several options of a kind
+/// the first link-layer address is kept, and the last MTU.
+#[derive(Clone, Copy, Debug)]
+pub struct Read {
+    /// The fixed fields.
+    pub header: ndp::Header,
+    /// The Source Link-Layer Address option.
+    pub slla: Option<[u8; 6]>,
+    /// The Target Link-Layer Address option.
+    pub tlla: Option<[u8; 6]>,
+    /// The MTU option's value; zero for none.
+    pub mtu: u32,
+}
+
+/// The fields gathered from the codec's events so far.
+struct Gathered {
+    header: Option<ndp::Header>,
+    slla: Option<[u8; 6]>,
+    tlla: Option<[u8; 6]>,
+    mtu: u32,
+}
+
+/// Feeds the parser what `input` holds until it gives an event, and takes
+/// that event into `got`. False when the message is refused.
+fn parse_step(
+    parser: &mut ndp::Message<View<'_>>,
+    input: &mut Piece<Borrowed<'_>>,
+    got: &mut Gathered,
+) -> bool {
+    parser.step(Time(0), input);
+    match parser.next() {
+        Some(Ok(Fed::More(event) | Fed::Last(event))) => {
+            gather(got, event);
+            true
+        }
+        Some(Err(_)) => false,
+        None => true,
+    }
+}
+
+/// One event's fields into `got`.
+const fn gather(got: &mut Gathered, event: ndp::Event) {
+    match event {
+        ndp::Event::Header(header) => got.header = Some(header),
+        ndp::Event::Option(option) => match option {
+            ndp::NdOption::SourceLinkLayer(link) => {
+                if got.slla.is_none() {
+                    got.slla = Some(link);
+                }
+            }
+            ndp::NdOption::TargetLinkLayer(link) => {
+                if got.tlla.is_none() {
+                    got.tlla = Some(link);
+                }
+            }
+            ndp::NdOption::Mtu(mtu) => got.mtu = mtu,
+            _ => {}
+        },
+        ndp::Event::End => {}
+    }
+}
+
+/// The message `envelope` locates in `p`, checked by the codec as the
+/// interface holding the addresses `own` receives it; `None` when it is to
+/// be silently discarded.
+#[must_use]
+pub fn read(p: &[u8], envelope: &Envelope, own: &[Own]) -> Option<Read> {
+    let codec = ndp::Envelope {
+        source: envelope.source,
+        destination: envelope.destination,
+        hop_limit: envelope.hop_limit,
+        extension_length: envelope.start - IPV6_HEADER,
+        security_overhead: 0,
+        checksum_destination: None,
+    };
+    let Ok(mut parser) = ndp::Message::receiving(codec, View { own }) else {
+        return None;
+    };
+    let mut input = Piece::new(Borrowed(&p[envelope.start..envelope.end]));
+    let mut got = Gathered {
+        header: None,
+        slla: None,
+        tlla: None,
+        mtu: 0,
+    };
+    let mut valid = true;
+    while valid & !input.is_empty() {
+        valid = parse_step(&mut parser, &mut input, &mut got);
+    }
+    if !valid {
+        return None;
+    }
+    let Ok(()) = parser.end() else {
+        return None;
+    };
+    let Some(Ok(Fed::Last(ndp::Event::End))) = parser.next() else {
+        return None;
+    };
+    match got.header {
+        Some(header) => Some(Read {
+            header,
+            slla: got.slla,
+            tlla: got.tlla,
+            mtu: got.mtu,
+        }),
+        None => None,
+    }
+}
+
+/// Which link-layer address option a message this host sends carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkOption {
+    /// None.
+    Nothing,
+    /// The Source Link-Layer Address (type 1).
+    Source,
+    /// The Target Link-Layer Address (type 2).
+    Target,
+}
+
+/// A message this host owes: its fixed fields, its IPv6 addresses, the
+/// link address its frame goes to, and its option.
+#[derive(Clone, Copy, Debug)]
+pub struct NdOut {
+    /// The fixed fields.
+    pub header: ndp::Header,
+    /// The IPv6 source.
+    pub source: u128,
+    /// The IPv6 destination.
+    pub destination: u128,
+    /// The frame's destination.
+    pub to: [u8; 6],
+    /// The link-layer address option.
+    pub option: LinkOption,
+}
+
+/// The octets of a message's fixed part (RFC 4861 sections 4.1 to 4.4).
+#[must_use]
+pub const fn fixed_len(header: &ndp::Header) -> usize {
+    match header {
+        ndp::Header::RouterSolicitation => 8,
+        ndp::Header::RouterAdvertisement { .. } => 16,
+        ndp::Header::Redirect { .. } => 40,
+        _ => 24,
+    }
+}
+
+/// The octets of the IPv6 packet holding `out`.
+#[must_use]
+pub const fn packet_len(out: &NdOut) -> usize {
+    let option = match out.option {
+        LinkOption::Nothing => 0,
+        _ => 8,
+    };
+    IPV6_HEADER + fixed_len(&out.header) + option
+}
+
+/// The link-layer address option of `out` for the link address `link`,
+/// and its length.
+const fn option_octets(out: &NdOut, link: [u8; 6]) -> ([u8; 8], usize) {
+    let kind = match out.option {
+        LinkOption::Nothing => return ([0; 8], 0),
+        LinkOption::Source => ndp::option::SOURCE_LINK_LAYER,
+        LinkOption::Target => ndp::option::TARGET_LINK_LAYER,
+    };
+    (
+        [
+            kind, 1, link[0], link[1], link[2], link[3], link[4], link[5],
+        ],
+        8,
+    )
+}
+
+/// The codec's envelope of a message this host sends.
+const fn sent_envelope(out: &NdOut) -> ndp::Envelope {
+    ndp::Envelope {
+        source: out.source,
+        destination: out.destination,
+        hop_limit: ndp::HOP_LIMIT,
+        extension_length: 0,
+        security_overhead: 0,
+        checksum_destination: None,
+    }
+}
+
+/// Whether the codec writes `out` from the link address `link`: every
+/// sender rule of RFC 4861 section 4 it checks holds.
+#[must_use]
+pub fn writable(out: &NdOut, link: [u8; 6]) -> bool {
+    let (option, len) = option_octets(out, link);
+    ndp::PutMessage::new(sent_envelope(out), out.header, &option[..len]).is_ok()
+}
+
+/// Writes the IPv6 packet holding `out` from the link address `link` into
+/// `p`, exactly `packet_len(out)` octets.
+///
+/// It is the fixed header with Hop Limit
+/// 255 (RFC 4861 section 4), then the message through the codec, which
+/// sets its checksum (RFC 4443 section 2.3).
+pub fn write(out: &NdOut, link: [u8; 6], p: &mut [u8]) {
+    let (option, len) = option_octets(out, link);
+    let Ok(mut message) = ndp::PutMessage::new(sent_envelope(out), out.header, &option[..len])
+    else {
+        p.fill(0);
+        return;
+    };
+    let payload = (p.len() - IPV6_HEADER) as u16;
+    p[0..4].copy_from_slice(&0x6000_0000u32.to_be_bytes());
+    p[4..6].copy_from_slice(&payload.to_be_bytes());
+    p[6] = ICMP6;
+    p[7] = ndp::HOP_LIMIT;
+    p[8..24].copy_from_slice(&out.source.to_be_bytes());
+    p[24..40].copy_from_slice(&out.destination.to_be_bytes());
+    let _ = message.emit(&mut p[IPV6_HEADER..]);
+}

@@ -47,6 +47,15 @@ pub enum LinkCast {
     Broadcast,
 }
 
+/// IP's answer to the link when it takes a packet: IP refuses none.
+///
+/// Every
+/// packet the link hands up is IP's to keep, deliver or discard by its own
+/// rules (RFC 1122 3.2.1: "MUST silently discard"), so nothing goes back
+/// down to the link for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Taken;
+
 /// A transmission failed through this resolved hop,
 /// `StackBoundary.LinkFailure`: the report that a next hop could not be
 /// resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
@@ -103,7 +112,11 @@ pub enum IpInput<B> {
 pub struct Frame<B> {
     /// `nextHop`: the hop IP chose.
     pub next_hop: Address,
-    /// `bytes`: the datagram.
+    /// `bytes`: the datagram; when it is written in place behind the link's
+    /// header, its length in octets (32 bits, as `interfaces/datagrams`'
+    /// `length` gives it), so the link can tell whether it can
+    /// carry it (RFC 894: "the maximum length of an IP datagram sent over
+    /// an Ethernet is 1500 octets").
     pub bytes: B,
     /// `tos`: the Type of Service octet of the IPv4 header, which holds RFC
     /// 1122's 5-bit TOS field in its low-order bits (RFC 1122 3.2.1.6); for

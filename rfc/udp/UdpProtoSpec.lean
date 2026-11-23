@@ -99,7 +99,7 @@ Left out, with the reason for each:
   sender's source address is one of its own (RFC 1122 4.1.3.6). Here the
   classification is an input (`RecvCtx.sourceInvalid`) and the UDP rule is
   stated: such a datagram is not delivered. `UdpHostSpec` states the
-  classification (`Udp.Host.InvalidSource`, which `Udp.Host.IpDatagram.ctx`
+  classification (`Udp.Host.InvalidSource`, which `Udp.Host.Arrival.ctx`
   puts in this input) and the source rule (`Udp.Host.SourceOk`).
 * Middlebox forwarding and state (RFC 6936 section 5 items 8 through 10).
   These bind a middlebox on the path, not the UDP of a sending or receiving
@@ -386,13 +386,39 @@ def IpAddrs.src : IpAddrs → Bytes
 /-- A Routing header address has 128 bits (RFC 8200 8.1). -/
 abbrev Ipv6Address := { b : Bytes // b.length = 16 }
 
-/-- At the sender use the last Routing header address, when present;
-at a receiver the IPv6 header already contains the final destination
-(RFC 8200 8.1). IPv4 has no IPv6 Routing header. -/
-def routingAddrs (addrs : IpAddrs) (route : List Ipv6Address) : IpAddrs :=
-  match addrs, route.getLast? with
-  | .v6 s _ hs _, some d => .v6 s d.val hs d.property
-  | _, _ => addrs
+/-- At the sender, use the last address of an active Routing header
+(`segmentsLeft > 0`), when present; when `segmentsLeft = 0` or no Routing
+header is present, the IPv6 header Destination Address is already the final
+destination. At a receiver the IPv6 header already contains the final
+destination. IPv4 has no IPv6 Routing header.
+
+RFC 8200 4.4 (Routing Header):
+"Segments Left       8-bit unsigned integer.  Number of route
+                     segments remaining, i.e., number of explicitly
+                     listed intermediate nodes still to be visited
+                     before reaching the final destination."
+"If, while processing a received packet, a node encounters a Routing
+header with an unrecognized Routing Type value, the required behavior
+of the node depends on the value of the Segments Left field, as
+follows:
+   If Segments Left is zero, the node must ignore the Routing header
+   and proceed to process the next header in the packet, whose type
+   is identified by the Next Header field in the Routing header."
+
+RFC 8200 8.1 (Upper-Layer Checksums):
+"If the IPv6 packet contains a Routing header, the Destination Address
+used in the pseudo-header is that of the final destination.  At the
+originating node, that address will be in the last element of the
+Routing header; at the recipient(s), that address will be in the
+Destination Address field of the IPv6 header." -/
+def routingAddrs (addrs : IpAddrs) (route : List Ipv6Address)
+    (segmentsLeft : Nat := route.length) : IpAddrs :=
+  if 0 < segmentsLeft then
+    match addrs, route.getLast? with
+    | .v6 s _ hs _, some d => .v6 s d.val hs d.property
+    | _, _ => addrs
+  else
+    addrs
 
 /-- The pseudo-header conceptually prefixed to the datagram for the
 checksum. `len` is the UDP Length field.
@@ -579,33 +605,68 @@ structure TunnelMode where
   addressesValid : IpAddrs → Bool
 
 /-- One enablement of zero-checksum mode: a transported protocol and the
-port or port range it is enabled for. "Transported protocols that enable
-the use of zero UDP checksum MUST enable this only for a specific port or
-port range" (RFC 6936 section 5, item 1). A single port is the range with
-`low = high`. `specific`: the range leaves some port out, so no enablement
-covers every port. -/
+port or port range it is enabled for.
+
+RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
+UDP checksum MUST enable this only for a specific port or port range."
+RFC 6936 section 3.5: "Therefore, a zero UDP checksum needs to be enabled only
+for individual ports using an explicit request by the application.  In this
+case, applications using other ports would maintain the current IPv6 behavior,
+discarding incoming datagrams with a zero UDP checksum."
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
+
+A single port is the range with `low = high`. `specific`: the range leaves some
+usable nonzero port (`1..65535`) out, so no single enablement covers every
+usable port. -/
 structure TunnelEnable where
   mode : TunnelMode
   low : Nat
   high : Nat
   ordered : low ≤ high
   inRange : high < 65536
-  specific : ¬ (low = 0 ∧ high = 65535)
+  specific : ¬ (low ≤ 1 ∧ high = 65535)
 
-/-- A node's tunnel configuration in one direction: "the set of ports
-that will be enabled" to send, or to receive, datagrams with a zero UDP
-checksum (RFC 6936 section 4, items 3 and 6). The port is the local socket
-port: source on transmission, destination on reception. The empty list is
-ordinary UDP on every port. -/
-abbrev TunnelPorts := List TunnelEnable
+/-- A node's tunnel configuration in one direction: the set of ports enabled
+to send, or to receive, datagrams with a zero UDP checksum.
 
-/-- No port is enabled by default (RFC 6936 section 4, items 2 and 5). -/
-def noTunnelPorts : TunnelPorts := []
+RFC 6936 section 3.5: "Therefore, a zero UDP checksum needs to be enabled only
+for individual ports using an explicit request by the application.  In this
+case, applications using other ports would maintain the current IPv6 behavior,
+discarding incoming datagrams with a zero UDP checksum."
+
+RFC 6936 section 4, item 3: "IPv6 nodes MUST provide a way for the
+application/protocol to indicate the set of ports that will be enabled to send
+datagrams with a zero UDP checksum."
+
+RFC 6936 section 4, item 6: "IPv6 nodes MUST provide a way for the
+application/protocol to indicate the set of ports that will be enabled to
+receive datagrams with a zero UDP checksum."
+
+RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
+UDP checksum MUST enable this only for a specific port or port range."
+
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
+
+`notGlobal`: some usable nonzero 16-bit port (`1 ≤ port < 65536`) is not
+covered by any entry, so combining several ranges can never enable zero
+checksum globally across all usable ports `1..65535`. The empty configuration
+(`noTunnelPorts`) is ordinary UDP on every port. -/
+structure TunnelPorts where
+  entries : List TunnelEnable
+  notGlobal : ∃ port, 1 ≤ port ∧ port < 65536 ∧
+    entries.find? (fun e => decide (e.low ≤ port ∧ port ≤ e.high)) = none
+
+/-- No port is enabled by default (RFC 6936 section 4, items 2 and 5:
+"2. IPv6 nodes SHOULD, by default, NOT allow the zero UDP checksum method for
+transmission."
+"5. The default IPv6 node receiver behavior MUST be to discard all IPv6 packets
+carrying datagrams with a zero UDP checksum."). -/
+def noTunnelPorts : TunnelPorts := ⟨[], ⟨1, by decide, by decide, rfl⟩⟩
 
 /-- The tunnel mode a port is enabled for: that of the first enablement
 whose range holds the port. -/
 def TunnelPorts.modeAt (ports : TunnelPorts) (port : Nat) : Option TunnelMode :=
-  (ports.find? (fun e => decide (e.low ≤ port ∧ port ≤ e.high))).map (·.mode)
+  (ports.entries.find? (fun e => decide (e.low ≤ port ∧ port ≤ e.high))).map (·.mode)
 
 /-- A port is explicitly enabled for a tunnel satisfying its
 application contract (RFC 8200 8.1; RFC 6936 section 4, items 3 and 6). -/
@@ -699,7 +760,7 @@ def SpecificDestinationValid (ctx : RecvCtx) : Prop :=
       if ctx.destinationIsBroadcast = true ∨ dst = [255, 255, 255, 255] ∨
           (224 ≤ (dst.headD 0).toNat ∧ (dst.headD 0).toNat < 240) then
         (∃ sd, ctx.specificDestination = some sd ∧ sd.length = 4 ∧ sd ∈ ctx.interfaceAddresses) ∨
-          (ctx.specificDestination = none ∧ ctx.interfaceAddresses = [])
+          (ctx.specificDestination = none ∧ ∀ a ∈ ctx.interfaceAddresses, a.length ≠ 4)
       else ctx.specificDestination = some dst
   | .v6 _ dst _ _ => ctx.specificDestination = some dst
 
@@ -866,8 +927,12 @@ def ReceiveRecommended (ctx : RecvCtx) (b : Bytes) (o : Outcome) : Prop :=
 /-! ## ICMPv6 messages about zero-checksum datagrams (RFC 6936 section 4, item 10) -/
 
 /-- What an ICMPv6 message quotes of the packet it reports: the addresses
-of its IPv6 header and the ports of its UDP header (RFC 4443 2.4 (c): the
-message carries "as much of invoking packet as possible"). -/
+of its IPv6 header and the ports of its UDP header.
+
+RFC 4443 2.4 (c): "Every ICMPv6 error message (type < 128) MUST include as much
+of the IPv6 offending (invoking) packet (the packet that caused the error) as
+possible without making the error message packet exceed the minimum IPv6 MTU
+[IPv6]." -/
 structure IcmpQuote where
   addrs : IpAddrs
   srcPort : Nat
@@ -914,9 +979,13 @@ structure SendCtx where
   omission uses the separate per-port tunnel setting (RFC 8200 8.1;
   RFC 6936 section 4, item 3). -/
   checksumOff : Bool := false
-  /-- Actual Routing header addresses in wire order (RFC 8200 8.1).
+  /-- Actual Routing header addresses in wire order (RFC 8200 4.4, 8.1).
   The empty list represents absence of a Routing header address list. -/
   route : List Ipv6Address := []
+  /-- The Routing header's `Segments Left` field (RFC 8200 4.4): when zero,
+  the Routing header has no remaining segments and the IPv6 header Destination
+  Address is already the final destination. Defaults to `route.length`. -/
+  routeSegmentsLeft : Nat := route.length
   /-- Independently enabled sending ports (RFC 6936 section 4, item 3). -/
   tunnelPorts : TunnelPorts := noTunnelPorts
   /-- The ports the receiving endpoint of the flow has enabled, a fact of
@@ -929,21 +998,42 @@ structure SendCtx where
   requireChecksum : Bool := false
 
 /-- Derive the pseudo-header addresses from the sending IPv6 header
-and its Routing header (RFC 8200 8.1, first bullet). -/
+and its Routing header (RFC 8200 4.4, 8.1, first bullet). -/
 def SendCtx.checksumAddrs (ctx : SendCtx) : IpAddrs :=
-  routingAddrs ctx.addrs ctx.route
+  routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft
 
-/-- Omission is permitted for IPv4 when requested (RFC 768; RFC 1122
-4.1.3.4), or for IPv6 on an explicitly enabled sending tunnel port
-(RFC 8200 8.1) to a port the receiving endpoint has enabled (RFC 6936
-section 5, item 1: "This needs to be enabled at the sending and receiving
-endpoints for a UDP flow"). A per-datagram checksum request overrides
-either choice (RFC 6936 section 4, item 4). -/
+/-- Omission is permitted for IPv4 when requested (RFC 768; RFC 1122 4.1.3.4),
+or for IPv6 when enabled for a specific tunnel protocol at both the sending
+endpoint (by socket source port or by pre-assigned static destination port)
+and the receiving endpoint's destination port, with both endpoints agreeing on
+the transported protocol. A per-datagram checksum request overrides either
+choice.
+
+RFC 6936 section 4, item 3: "IPv6 nodes MUST provide a way for the
+application/protocol to indicate the set of ports that will be enabled to send
+datagrams with a zero UDP checksum.  This may be implemented by enabling a
+transport mode using a socket API call when the socket is established, or by a
+similar mechanism.  It may also be implemented by enabling the method for a
+pre-assigned static port used by a specific tunnel protocol."
+
+RFC 6936 section 4, item 4: "IPv6 nodes MUST provide a method to allow an
+application/protocol to indicate that a particular UDP datagram is required to
+be sent with a UDP checksum.  This needs to be allowed by the operating system
+at any time (e.g., to send keepalive datagrams), not just when a socket is
+established in zero checksum mode."
+
+RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
+UDP checksum MUST enable this only for a specific port or port range.  This
+needs to be enabled at the sending and receiving endpoints for a UDP flow." -/
 def MayOmitChecksum (ctx : SendCtx) (srcPort dstPort : Nat) : Prop :=
   ctx.requireChecksum = false ∧
   ((ctx.addrs.isV6 = false ∧ ctx.checksumOff = true) ∨
-   (ctx.addrs.isV6 = true ∧ TunnelEnabled ctx.tunnelPorts srcPort ∧
-     TunnelEnabled ctx.receiverTunnelPorts dstPort))
+   (ctx.addrs.isV6 = true ∧
+     ∃ mSend mRecv,
+       (ctx.tunnelPorts.modeAt srcPort = some mSend ∨
+         ctx.tunnelPorts.modeAt dstPort = some mSend) ∧
+       ctx.receiverTunnelPorts.modeAt dstPort = some mRecv ∧
+       mSend.assessment.protocol = mRecv.assessment.protocol))
 
 /-- The header and data with a given Checksum field (RFC 768, Format). -/
 def layout (d : Datagram) (checksum : Nat) : Bytes :=
@@ -1152,9 +1242,10 @@ example (d : Delivered) (refuse : Bool) :
 
 example (off : Bool) (port peer : Nat) :
     ¬ MayOmitChecksum { addrs := exAddrs6, checksumOff := off } port peer := by
-  rintro ⟨_, (⟨h6, _⟩ | ⟨_, ht, _⟩)⟩
+  rintro ⟨_, (⟨h6, _⟩ | ⟨_, _, _, (h | h), _⟩)⟩
   · cases h6
-  · exact Bool.false_ne_true ht
+  · cases h
+  · cases h
 
 /-! ## Boundary examples from the RFC rules -/
 
@@ -1167,11 +1258,16 @@ example : ChecksumMatches (exRecvCtx false)
     (layout { exDatagram with data := [14, 156] } 65535)
     ⟨1234, 53, 10, 65535⟩ := by decide +kernel
 
-/-- A two-address route uses its last address, not its first hop or
-the IPv6 header destination (RFC 8200 8.1). -/
+/-- A two-address route with nonzero Segments Left uses its last address, not
+its first hop or the IPv6 header destination (RFC 8200 4.4, 8.1); with
+Segments Left zero, the IPv6 header destination is already final. -/
 example : routingAddrs exAddrs6
     [⟨List.replicate 15 0 ++ [3], rfl⟩, ⟨List.replicate 15 0 ++ [4], rfl⟩] =
     .v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [4]) rfl rfl := rfl
+
+example : routingAddrs exAddrs6
+    [⟨List.replicate 15 0 ++ [3], rfl⟩, ⟨List.replicate 15 0 ++ [4], rfl⟩] 0 =
+    exAddrs6 := rfl
 
 /-- One port enabled for a tunnel mode: the single-port range of RFC 6936
 section 5, item 1. -/
@@ -1179,12 +1275,21 @@ private def exEnable (mode : TunnelMode) (port : Nat) (h : port < 65535 := by de
     TunnelEnable :=
   ⟨mode, port, port, Nat.le_refl _, by omega, by omega⟩
 
+/-- A `TunnelPorts` configuration enabling a single port `port` (leaving 65535
+unconfigured). -/
+private def exSingleTunnel (mode : TunnelMode) (port : Nat) (h : port < 65535 := by decide) :
+    TunnelPorts :=
+  ⟨[exEnable mode port h], ⟨65535, by decide, by decide, by
+    have hf : decide ((exEnable mode port h).low ≤ 65535 ∧ 65535 ≤ (exEnable mode port h).high) =
+        false := decide_eq_false (by show ¬ (port ≤ 65535 ∧ 65535 ≤ port); omega)
+    simp only [List.find?, hf]⟩⟩
+
 /-- The tunnel application contract is a fixed assumption for these
 examples, not an assertion of safety for a deployed tunnel. Only local
 port 53 is enabled (RFC 6936 section 4, item 6). -/
 private def exTunnelCtx (mode : TunnelMode) : RecvCtx :=
   { addrs := exAddrs6, sourceInvalid := false, refuseNoChecksum := true,
-    tunnelPorts := [exEnable mode 53] }
+    tunnelPorts := exSingleTunnel mode 53 }
 
 /-- An enabled IPv6 port accepts zero checksums from addresses its tunnel
 application finds valid, irrespective of the IPv4 refusal option (RFC 6936
@@ -1245,20 +1350,32 @@ example (mode : TunnelMode) : Receive (exTunnelCtx mode)
     rfl, rfl, by decide, rfl, rfl, rfl⟩
 
 /-- A sending tunnel port permits omission toward a port the receiving
-endpoint has enabled, but a per-datagram request always prevents it
-(RFC 6936 section 4, items 3 and 4; section 5, item 1). -/
+endpoint has enabled for the same tunnel protocol, but a per-datagram request
+always prevents it (RFC 6936 section 4, items 3 and 4; section 5, item 1). -/
 example (mode : TunnelMode) : MayOmitChecksum
-    { addrs := exAddrs6, tunnelPorts := [exEnable mode 1234],
-      receiverTunnelPorts := [exEnable mode 53] } 1234 53 :=
-  ⟨rfl, Or.inr ⟨rfl, rfl, rfl⟩⟩
+    { addrs := exAddrs6, tunnelPorts := exSingleTunnel mode 1234,
+      receiverTunnelPorts := exSingleTunnel mode 53 } 1234 53 :=
+  ⟨rfl, Or.inr ⟨rfl, mode, mode, Or.inl rfl, rfl, rfl⟩⟩
 
 /-- Enabled at the sending endpoint only, the flow keeps its checksums
 (RFC 6936 section 5, item 1: "at the sending and receiving endpoints"). -/
 example (mode : TunnelMode) : ¬ MayOmitChecksum
-    { addrs := exAddrs6, tunnelPorts := [exEnable mode 1234] } 1234 53 := by
-  rintro ⟨_, (⟨h, _⟩ | ⟨_, _, h⟩)⟩
+    { addrs := exAddrs6, tunnelPorts := exSingleTunnel mode 1234 } 1234 53 := by
+  rintro ⟨_, (⟨h, _⟩ | ⟨_, _, _, _, h, _⟩)⟩
   · cases h
-  · exact Bool.false_ne_true h
+  · cases h
+
+/-- Enabled for different tunnel protocols at sender and receiver, the flow
+keeps its checksums (RFC 6936 section 5, item 1). -/
+example (m1 m2 : TunnelMode) (hne : m1.assessment.protocol ≠ m2.assessment.protocol) :
+    ¬ MayOmitChecksum
+      { addrs := exAddrs6, tunnelPorts := exSingleTunnel m1 1234,
+        receiverTunnelPorts := exSingleTunnel m2 53 } 1234 53 := by
+  rintro ⟨_, (⟨h, _⟩ | ⟨_, ms, mr, (hs | hs), hr, hp⟩)⟩
+  · cases h
+  · simp [exSingleTunnel, exEnable, TunnelPorts.modeAt] at hs hr
+    subst hs; subst hr; exact hne hp
+  · simp [exSingleTunnel, exEnable, TunnelPorts.modeAt] at hs
 
 example (ctx : SendCtx) (port peer : Nat) (h : ctx.requireChecksum = true) :
     ¬ MayOmitChecksum ctx port peer := by
@@ -1271,14 +1388,12 @@ example (ctx : SendCtx) (port peer : Nat) (h : ctx.requireChecksum = true) :
 example (port peer : Nat) : ¬ MayOmitChecksum { addrs := exAddrs } port peer := by
   rintro ⟨_, (⟨_, h⟩ | ⟨h, _⟩)⟩ <;> cases h
 
-/-- No enablement covers every port (RFC 6936 section 5, item 1: "only for
-a specific port or port range"). -/
-example (e : TunnelEnable) : ∃ port, port < 65536 ∧ ¬ (e.low ≤ port ∧ port ≤ e.high) := by
-  have := e.specific
-  have := e.inRange
-  by_cases h : e.low = 0
-  · exact ⟨65535, by omega, by omega⟩
-  · exact ⟨0, by omega, by omega⟩
+/-- No tunnel configuration covers every usable nonzero 16-bit port (RFC 6936
+section 3.5; section 5, item 1: "only for a specific port or port range";
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."). -/
+example (ports : TunnelPorts) : ∃ port, 1 ≤ port ∧ port < 65536 ∧ ¬ TunnelEnabled ports port := by
+  obtain ⟨port, hge, hlt, hnone⟩ := ports.notGlobal
+  exact ⟨port, hge, hlt, fun h => by rw [TunnelEnabled, TunnelPorts.modeAt, hnone] at h; cases h⟩
 
 /-- RFC 8085 5.1: the worked datagram has a source port, so its encoding is
 the recommended one; the same datagram from port zero is an encoding RFC 768
@@ -1375,7 +1490,15 @@ example : Receive
       (.v4 exSrc [255, 255, 255, 255] rfl rfl) false none)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
     Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
-    Or.inr ⟨rfl, rfl⟩⟩
+    Or.inr ⟨rfl, fun _ h => by cases h⟩⟩
+
+/-- The same on a dual-stack interface that already has an IPv6 link-local
+address assigned while IPv4 is still unconfigured (RFC 1122 3.2.1.3; RFC 2131 2). -/
+example : SpecificDestinationValid
+    { addrs := .v4 exSrc [255, 255, 255, 255] rfl rfl, sourceInvalid := false,
+      specificDestination := none,
+      interfaceAddresses := [0xFE :: 0x80 :: List.replicate 13 0 ++ [1]] } :=
+  Or.inr ⟨rfl, fun _ h => by simp at h; subst h; decide⟩
 
 /-! ## RFC 8200 8.1 figure, RFC 768 Length, RFC 1122 4.1.3.6 -/
 

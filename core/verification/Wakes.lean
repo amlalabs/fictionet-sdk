@@ -1,0 +1,32 @@
+module
+public import FictionetCore
+public import Machine
+@[expose] public section
+
+/-! How wakes combine (`Time::due` and `Time::earliest` in `core/src/lib.rs`):
+the translated functions are `Machine.lean`'s `Due` and `earliest`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core
+
+namespace Machines
+
+theorem due_spec (w : Option Time) (now : Time) :
+    ∃ r, Time.due w now = ok r ∧ (r = true ↔ Due w now) := by
+  cases w with
+  | none => exact ⟨false, rfl, by simp [Due]⟩
+  | some t => exact ⟨_, rfl, by simp [Due]⟩
+
+theorem earliest_spec (a b : Option Time) : Time.earliest a b = ok (earliest a b) := by
+  unfold Time.earliest
+  cases a with
+  | none => rfl
+  | some x =>
+    cases b with
+    | none => rfl
+    | some y => by_cases h : x ≤ y <;> simp [earliest, h]
+
+#print axioms due_spec
+#print axioms earliest_spec
+
+end Machines

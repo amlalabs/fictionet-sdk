@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
 public import FictionetProtoHttp1.Groups.http1_numeral_Amount
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_coreSourceResultFedChunkSizeChunkLineError_next
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError_next
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
@@ -72,7 +72,7 @@ def http1.decoder.Decoder.chunk_size
     if b2
     then
       let (o, cl2) ←
-        http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+        http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
           cl1
       match o with
       | none =>

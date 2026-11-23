@@ -30,6 +30,7 @@ network.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetSetup NetModel
+open fictionet_codec.machine
 
 namespace NetRefines
 
@@ -129,7 +130,7 @@ def stepAt (m : Net) (now : Nat) (port : Nat) (packets : List Packet) :
 def nextCall (m : Net) (port : Nat) :
     Result (Net × Option (fictionet_network.Delivery Packet)) := do
   let (m1, _) ← fictionet_network.Network.impl.at mem m (usizeSat port)
-  let (o, m2) ← (fictionet_network.Network.Insts.Fictionet_coreSourceDelivery mem).next m1
+  let (o, m2) ← (fictionet_network.Network.Insts.Fictionet_codecMachineSourceDelivery mem).next m1
   ok (m2, o)
 
 /-- A pull. -/

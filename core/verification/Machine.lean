@@ -2,8 +2,8 @@ module
 public import Aeneas
 @[expose] public section
 
-/-! What a two-way machine is specified to do. Spec level only: nothing
-here reads a translation. -/
+/-! What a two-way machine is specified to do. Spec level only: nothing here
+reads a translation. -/
 
 open Aeneas.Std
 

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.ber_LengthError
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_pull_loop
-public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_coreSourceResultFedExtentLengthError_next
+public import FictionetCodec.Groups.machine_Source
+public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecMachineSourceResultFedExtentLengthError_next
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseParseExtentLengthError_reset
 @[expose] public section
@@ -44,9 +44,9 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.end
 @[reducible]
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError : parse.Parse
   ber.Length ber.Extent ber.LengthError := {
-  fictionet_coreSMSelfU8Inst := ber.Length.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError
+  machineSMSelfU8Inst := ber.Length.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    ber.Length.Insts.Fictionet_codecMachineSourceResultFedExtentLengthError
   «end» := ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.end
   reset := ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.reset
   «show» := fun {V : Type} (viewViewInst : view.View V) =>

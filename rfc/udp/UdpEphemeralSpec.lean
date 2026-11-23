@@ -58,8 +58,10 @@ allocate), and `Facts.Recommended` adds the SHOULDs.
 * RFC 6056 3.5's "Transport protocols implementing Algorithm 3 or Algorithm
   4 should consider using Algorithm 2 when facing the scenario just
   described" and its "lazy binding" alternative: lower case advice, not an
-  RFC 2119 keyword. A selection under Algorithm 3 or 4 takes F()'s value,
-  whatever F() is computed from.
+  RFC 2119 keyword. When a remote endpoint is absent (`req.remote = none`),
+  `Udp.Host.EphemeralSelects` disallows Algorithms 3 and 4 (RFC 6056 3.3.3,
+  3.5); when a remote endpoint is present, `SelectsFor` takes `F()`'s value
+  from the environment-supplied `Draw`.
 * RFC 6056 5 on the offsets of F() ("If the local offset function F() ...
   results in identical offsets for different inputs at greater frequency
   than would be expected by chance, the port-offset mechanism proposed in
@@ -73,7 +75,13 @@ namespace Udp.Ephemeral
 
 /-- The range ephemeral ports are selected from: the pseudocode's
 `min_ephemeral` and `max_ephemeral`, both included. A port is 16 bits (RFC
-6056 2.1: "the 16-bit port range of TCP and UDP").
+6056 2.1: "the 16-bit port range of TCP and UDP"), and port 0 is never an
+allocated ephemeral port:
+RFC 768 Fields: "Source Port is an optional field, when meaningful, it
+indicates the port of the sending process, and may be assumed to be the port
+to which a reply should be addressed in the absence of any other information.
+If not used, a value of zero is inserted."
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
 
 RFC 6056 2.1: "IANA has reserved the following use of the 16-bit port range
 of TCP and UDP: o The Well-Known Ports, 0 through 1023. o The Registered
@@ -87,6 +95,7 @@ the whole range 1024-65535." -/
 structure Range where
   min : Nat
   max : Nat
+  nonzero : 1 ≤ min := by decide
   ordered : min ≤ max
   fits : max < 65536
   deriving DecidableEq
@@ -102,10 +111,10 @@ instance (r : Range) (port : Nat) : Decidable (r.Contains port) :=
 
 /-- RFC 6056 2.1: "The dynamic port range defined by IANA consists of the
 49152-65535 range". -/
-def Range.dynamic : Range := ⟨49152, 65535, by decide, by decide⟩
+def Range.dynamic : Range := ⟨49152, 65535, by decide, by decide, by decide⟩
 
 /-- RFC 6056 3.2: "the whole range 1024-65535". -/
-def Range.whole : Range := ⟨1024, 65535, by decide, by decide⟩
+def Range.whole : Range := ⟨1024, 65535, by decide, by decide, by decide⟩
 
 /-- RFC 6056 2.1: "The Registered Ports, 1024 through 49151". -/
 def Registered (port : Nat) : Prop := 1024 ≤ port ∧ port ≤ 49151
@@ -159,14 +168,16 @@ inductive Algorithm where
 * `largeLists`: the system is one of RFC 6056 5's "Systems that support
   numerous applications resulting in large lists of unavailable ports, or
   that use the IANA Registered Ports without modification".
-* `bits`: the width of the algorithms' unsigned variables. RFC 6056 3.3.1:
-  "All the variables (in this and all the algorithms discussed in this
-  document) are unsigned integers." RFC 6056 3.3.3: "Both the "offset" and
-  "next_ephemeral" variables may take any value within the storage type
-  range since we are restricting the resulting port in a similar way as in
-  Algorithm 1 (described in Section 3.3.1). This allows us to simply
+* `bits`: the width of the algorithms' unsigned variables, at least 16 bits so
+  the variables can hold every 16-bit port number without collapsing the
+  offset. RFC 6056 3.3.1: "All the variables (in this and all the algorithms
+  discussed in this document) are unsigned integers." RFC 6056 3.3.3: "Both
+  the "offset" and "next_ephemeral" variables may take any value within the
+  storage type range since we are restricting the resulting port in a similar
+  way as in Algorithm 1 (described in Section 3.3.1). This allows us to simply
   increment the "next_ephemeral" variable and rely on the unsigned integer to
-  wrap around." The RFC names no width. -/
+  wrap around." RFC 6056 3.3.4: "The system would keep an array of
+  TABLE_LENGTH short integers" (16 bits). -/
 structure Facts where
   range : Range
   algorithm : Algorithm
@@ -174,6 +185,7 @@ structure Facts where
   services : List Nat := []
   largeLists : Bool := false
   bits : Nat := 32
+  bitsWide : 16 ≤ bits := by decide
 
 /-- The traditional BSD algorithm, from `next_ephemeral = next` (RFC 6056
 2.2):
@@ -336,36 +348,59 @@ def incrementPorts (r : Range) (bits n : Nat) : Nat → List Nat → List Nat
     let next' := (next + x % n + 1) % 2 ^ bits
     (r.min + next' % r.count) :: incrementPorts r bits n next' xs
 
-/-- The ports a selection by the host's algorithm checks, in order, for some
-values of its variables, `random()`, F() and G().
+/-- The environment-supplied inputs to one ephemeral port selection: the
+algorithm's persisted state (`next`, `entry`), the outputs of `random()`
+(`rand`, `rands`), and the host's secret-keyed offset `F()` (`offset`).
 
-The variables an algorithm keeps from one selection to the next
-(`next_ephemeral`, `table[]`) hold whatever the earlier selections left, and
-`random()`, F() and G() give values the host computes. RFC 6056 3.3.3 says
-of F(): "F() will yield (practically) different values for each set of
-arguments"; RFC 6056 3.1: "the goal of the algorithms described in this
-document is to reduce the chances that an attacker will guess the ephemeral
-ports selected for new transport-protocol instances, rather than to actually
-produce sequences of mathematically random ephemeral port numbers." So a
-selection may take any values they can hold: `next_ephemeral` within the
-range for the traditional algorithm, an unsigned integer of `bits` bits for
-Algorithms 3 and 5 and for F(), a 32-bit `random()`, and a 16-bit
-`table[index]`. Algorithm 5's `random() % N` needs `N` to be positive. -/
-def Candidates (f : Facts) (ports : List Nat) : Prop :=
+RFC 6056 3.3.1: "random() is a function that returns a 32-bit pseudo-random
+unsigned integer number.  Note that the output needs to be unpredictable, and
+typical implementations of POSIX random() function do not necessarily meet
+this requirement."
+RFC 6056 3.3.3: "The remote IP address is the primary separator and must be
+included in the offset calculation."
+
+Passing `Draw` as an external environment input (`SelectsFor`) prevents an
+implementation from picking zero entropy (`x = 0`, `offset = 0`, or all-zero
+`rands` causing Algorithm 2 to return ERROR while free ports remain). -/
+structure Draw where
+  next : Nat := 0
+  rand : Nat := 0
+  rands : List Nat := []
+  offset : Nat := 0
+  entry : Nat := 0
+
+/-- Whether an environment draw is well-formed for the host's facts `f`:
+`next_ephemeral` within the range for the traditional algorithm, unsigned
+integers of `bits` bits for Algorithms 3 and 5 and `F()`, 32-bit `random()`
+outputs, 16-bit `table[index]`, and positive `N` for Algorithm 5. -/
+def Draw.Valid (f : Facts) (d : Draw) : Prop :=
   match f.algorithm with
-  | .traditional => ∃ next, f.range.Contains next ∧ ports = traditionalPorts f.range next
-  | .simple => ∃ x, Random x ∧ ports = simplePorts f.range x
-  | .random =>
-    ∃ xs, xs.length = f.range.count ∧ (∀ x ∈ xs, Random x) ∧ ports = randomPorts f.range xs
-  | .hash =>
-    ∃ next offset, next < 2 ^ f.bits ∧ offset < 2 ^ f.bits ∧
-      ports = hashPorts f.range f.bits next offset
-  | .doubleHash =>
-    ∃ offset entry, offset < 2 ^ f.bits ∧ entry < 65536 ∧
-      ports = doubleHashPorts f.range f.bits offset entry
+  | .traditional => f.range.Contains d.next
+  | .simple => Random d.rand
+  | .random => d.rands.length = f.range.count ∧ ∀ x ∈ d.rands, Random x
+  | .hash => d.next < 2 ^ f.bits ∧ d.offset < 2 ^ f.bits
+  | .doubleHash => d.offset < 2 ^ f.bits ∧ d.entry < 65536
   | .randomIncrements n =>
-    0 < n ∧ ∃ next xs, next < 2 ^ f.bits ∧ xs.length = f.range.count ∧ (∀ x ∈ xs, Random x) ∧
-      ports = incrementPorts f.range f.bits n next xs
+    0 < n ∧ d.next < 2 ^ f.bits ∧ d.rands.length = f.range.count ∧ ∀ x ∈ d.rands, Random x
+
+/-- The deterministic candidate port sequence for facts `f` and environment
+draw `d`. -/
+def candidatesFor (f : Facts) (d : Draw) : List Nat :=
+  match f.algorithm with
+  | .traditional => traditionalPorts f.range d.next
+  | .simple => simplePorts f.range d.rand
+  | .random => randomPorts f.range d.rands
+  | .hash => hashPorts f.range f.bits d.next d.offset
+  | .doubleHash => doubleHashPorts f.range f.bits d.offset d.entry
+  | .randomIncrements n => incrementPorts f.range f.bits n d.next d.rands
+
+/-- The ports a selection by the host's algorithm checks, in order, for some
+valid environment draw `d`. Note: this existential projection captures only
+single-step candidate-loop structure, not unpredictability/entropy across
+calls; use `SelectsFor` with an environment-supplied `Draw` to bind the
+implementation to external randomness and secret-keyed hashes. -/
+def Candidates (f : Facts) (ports : List Nat) : Prop :=
+  ∃ d : Draw, d.Valid f ∧ ports = candidatesFor f d
 
 /-! ## check_suitable_port (RFC 6056 2.2) -/
 
@@ -404,22 +439,50 @@ that should not be made available, certain ports may result with 500 times
 the probability of other ports. Systems that support numerous applications
 resulting in large lists of unavailable ports, or that use the IANA
 Registered Ports without modification, MUST NOT use Algorithm 1." -/
-def Facts.Permitted (f : Facts) : Prop := f.largeLists = true → f.algorithm ≠ .simple
+def Facts.Permitted (f : Facts) : Prop :=
+  (f.largeLists = true ∨ ∀ p, Registered p → p ∈ f.unavailable) → f.algorithm ≠ .simple
 
-instance (f : Facts) : Decidable f.Permitted := inferInstanceAs (Decidable (_ → _))
+instance (f : Facts) : Decidable f.Permitted :=
+  if ha : f.algorithm = .simple then
+    if hl : f.largeLists = true then
+      isFalse (fun h => h (Or.inl hl) ha)
+    else if hr : (List.range 48128).all (fun i => decide ((1024 + i) ∈ f.unavailable)) = true then
+      isFalse (fun h => h (Or.inr fun p ⟨hp1, hp2⟩ => by
+        have hmem := List.all_eq_true.1 hr (p - 1024) (List.mem_range.2 (by omega))
+        have heq : 1024 + (p - 1024) = p := by omega
+        rw [heq] at hmem
+        exact of_decide_eq_true hmem) ha)
+    else
+      isTrue (fun h _ => by
+        rcases h with h | h
+        · exact hl h
+        · apply hr
+          rw [List.all_eq_true]
+          intro i hi
+          have hi' := List.mem_range.1 hi
+          exact decide_eq_true (h (1024 + i) ⟨by omega, by omega⟩))
+  else
+    isTrue (fun _ => ha)
 
-/-- Every result the RFC allows for a selection: the first port its
-candidates hold that `check_suitable_port` accepts, or ERROR (`none`) when it
-accepts none of them, by an algorithm the system may use.
+/-- Every result the RFC allows for a selection driven by the
+environment-supplied draw `d`: the first port in `candidatesFor f d` that
+`check_suitable_port` accepts, or ERROR (`none`) when it accepts none of
+them, by an algorithm the system may use.
 
 Each algorithm's pseudocode tries `count = num_ephemeral` ports, in its own
-order (`Candidates`), returns the first for which `check_suitable_port(port)`
-holds, and otherwise ends with "return ERROR". `unique` and `inUse` are the
-transport's reading of a unique five-tuple and of a port in use
-(`SuitableCheck`). -/
+order (`candidatesFor f d`), returns the first for which
+`check_suitable_port(port)` holds, and otherwise ends with "return ERROR".
+`unique` and `inUse` are the transport's reading of a unique five-tuple and
+of a port in use (`SuitableCheck`). -/
+def SelectsFor (f : Facts) (d : Draw) (unique inUse : Nat → Prop) (result : Option Nat) : Prop :=
+  f.Permitted ∧ d.Valid f ∧ ∃ check, SuitableCheck unique inUse f.unavailable check ∧
+    result = (candidatesFor f d).find? check
+
+/-- Existential projection of `SelectsFor` over some valid draw `d`. Captures
+single-step candidate-loop structure and five-tuple uniqueness, not
+unpredictability or entropy across calls. -/
 def Selects (f : Facts) (unique inUse : Nat → Prop) (result : Option Nat) : Prop :=
-  f.Permitted ∧ ∃ check ports, SuitableCheck unique inUse f.unavailable check ∧
-    Candidates f ports ∧ result = ports.find? check
+  ∃ d : Draw, SelectsFor f d unique inUse result
 
 /-- The algorithm obfuscates the selection: one of Algorithms 1 to 5. RFC
 6056 3.5: "The algorithm described in Section 2.2 is the traditional
@@ -461,29 +524,34 @@ def Facts.Recommended (f : Facts) : Prop :=
 
 /-- The traditional algorithm checks the range from `next_ephemeral` upward,
 going on at `min_ephemeral` after `max_ephemeral`. -/
-example : traditionalPorts ⟨1024, 1027, by decide, by decide⟩ 1026 = [1026, 1027, 1024, 1025] := by
+example : traditionalPorts ⟨1024, 1027, by decide, by decide, by decide⟩ 1026 = [1026, 1027, 1024, 1025] := by
   decide
 
 /-- Algorithm 3 checks the range from `min_ephemeral + (next_ephemeral +
 offset) % num_ephemeral` upward. -/
-example : hashPorts ⟨1024, 1027, by decide, by decide⟩ 32 1 2 = [1027, 1024, 1025, 1026] := by
+example : hashPorts ⟨1024, 1027, by decide, by decide, by decide⟩ 32 1 2 = [1027, 1024, 1025, 1026] := by
   decide
 
 /-- Algorithm 4's `table[index]` goes from 65535 to 0. -/
-example : doubleHashPorts ⟨1024, 1027, by decide, by decide⟩ 32 0 65535 =
+example : doubleHashPorts ⟨1024, 1027, by decide, by decide, by decide⟩ 32 0 65535 =
     [1024 + 65535 % 4, 1024, 1025, 1026] := by
   decide
 
 /-- Algorithm 5 moves `next_ephemeral` on by `random() % N + 1` before each
 port. -/
-example : incrementPorts ⟨1024, 1027, by decide, by decide⟩ 32 500 0 [0, 1, 2, 3] =
+example : incrementPorts ⟨1024, 1027, by decide, by decide, by decide⟩ 32 500 0 [0, 1, 2, 3] =
     [1025, 1027, 1026, 1026] := by
   decide
 
-/-- RFC 6056 5: a system with large lists of unavailable ports may not use
-Algorithm 1; it may use Algorithm 3. -/
+/-- RFC 6056 5: a system with large lists of unavailable ports, or that excludes
+all IANA Registered Ports without modification, may not use Algorithm 1; it may
+use Algorithm 3. -/
 example : ¬ ({ range := Range.whole, algorithm := .simple, largeLists := true } : Facts).Permitted :=
-  fun h => h rfl rfl
+  fun h => h (Or.inl rfl) rfl
+
+example (u : List Nat) (hu : ∀ p, Registered p → p ∈ u) :
+    ¬ ({ range := Range.whole, algorithm := .simple, unavailable := u } : Facts).Permitted :=
+  fun h => h (Or.inr hu) rfl
 
 example : ({ range := Range.whole, algorithm := .hash, largeLists := true } : Facts).Permitted :=
   fun _ h => by cases h

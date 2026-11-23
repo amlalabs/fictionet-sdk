@@ -15,9 +15,14 @@ package rfcForm where
   leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
 @[default_target] lean_lib RfcFormLink
+@[default_target] lean_lib RfcFormLinkStation
 @[default_target] lean_lib RfcFormUdp
+@[default_target] lean_lib RfcFormUdpAuditR3Witnesses
 @[default_target] lean_lib RfcFormIp
+@[default_target] lean_lib RfcFormIpHost
+@[default_target] lean_lib IpHostAuditR3Witnesses
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost
+@[default_target] lean_lib RfcFormTcpR3Witnesses
 @[default_target] lean_lib RfcFormRouter
 

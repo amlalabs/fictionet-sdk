@@ -1,14 +1,20 @@
-//! Sockets: TCP and UDP, each on buffers the caller hands in.
+//! TCP and UDP sockets, as smoltcp's `socket` module has them.
 
 pub mod tcp;
 pub mod udp;
+#[cfg(feature = "async")]
+mod waker;
 
-/// A socket of any kind, as a [`crate::iface::SocketSet`] holds it.
+#[cfg(feature = "async")]
+pub use waker::WakerRegistration;
+
+/// A socket of any kind held in a [`crate::iface::SocketSet`].
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::large_enum_variant,
-    reason = "sockets are held by value, as smoltcp holds them; each is made once, at setup"
+    reason = "smoltcp's `Socket` holds its sockets in place; the set's rows are read on every frame"
 )]
+#[repr(u8)]
 pub enum Socket<'a> {
     /// A TCP socket.
     Tcp(tcp::Socket<'a>),
@@ -16,49 +22,14 @@ pub enum Socket<'a> {
     Udp(udp::Socket<'a>),
 }
 
-impl<'a> Socket<'a> {
-    /// Joins the socket to its set's stack, as the set's `handle`.
-    pub(crate) fn attach(
-        &mut self,
-        link: crate::iface::Link<'a>,
-        handle: crate::iface::SocketHandle,
-    ) {
-        match self {
-            Self::Tcp(s) => s.attach(link, handle),
-            Self::Udp(s) => s.attach(link, handle),
-        }
-    }
-
-    /// Ends what the socket has open on the stack and leaves it.
-    pub(crate) fn detach(&mut self) {
-        match self {
-            Self::Tcp(s) => s.detach(),
-            Self::Udp(s) => s.detach(),
-        }
-    }
-
-    /// Carries out the calls that waited for the stack. Whether some still
-    /// wait.
-    pub(crate) fn start(&mut self, net: &mut crate::stack::Net<'a>) -> bool {
-        match self {
-            Self::Tcp(s) => s.start(net),
-            Self::Udp(s) => s.start(net),
-        }
-    }
-}
-
-/// A socket type a [`Socket`] can be made from and read back as.
-pub trait AnySocket<'a> {
-    /// The socket as a [`Socket`].
+/// A kind of socket a set holds.
+pub trait AnySocket<'a>: Sized {
+    /// The socket as one of any kind.
     fn upcast(self) -> Socket<'a>;
-    /// The socket, if `socket` is one of this type.
-    fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self>
-    where
-        Self: Sized;
-    /// The socket, if `socket` is one of this type.
-    fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self>
-    where
-        Self: Sized;
+    /// The socket of this kind `socket` is, if it is one.
+    fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self>;
+    /// The same, to change.
+    fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self>;
 }
 
 impl<'a> AnySocket<'a> for tcp::Socket<'a> {

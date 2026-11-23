@@ -33,10 +33,11 @@ def forwarded6 : Bytes := overwrite (example6.take 50) 7 [63]
 theorem example6_transitErrors (cfg : Ipv6Config) :
     ipv6TransitErrors cfg false example6 = [] := by
   unfold ipv6TransitErrors
-  have a : ¬ (example6.length < 40 ∨ example6.length < 40 + v6PacketPayloadLength example6) := by
-    decide +kernel
+  have a1 : ¬ example6.length < 40 := by decide +kernel
+  have a2 : ¬ example6.length < 40 + v6PacketPayloadLength example6 := by decide +kernel
   have b : ¬ v6Version example6 ≠ 6 := by decide +kernel
-  simp only [a, b, ↓reduceIte, Bool.false_eq_true, false_and]
+  have c : v6PayloadLength example6 ≠ 0 := by decide +kernel
+  simp only [a1, a2, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
 
 theorem example6_may_forward : ¬ Ipv6MustNotForward link6 example6 := by
   unfold Ipv6MustNotForward Ipv6PointToPointLoop
@@ -86,10 +87,11 @@ def timeExceeded6X : Icmp6Message := .timeExceeded 0 transit6
 theorem transit6_transitErrors (cfg : Ipv6Config) :
     ipv6TransitErrors cfg false transit6 = [] := by
   unfold ipv6TransitErrors
-  have a : ¬ (transit6.length < 40 ∨ transit6.length < 40 + v6PacketPayloadLength transit6) := by
-    decide +kernel
+  have a1 : ¬ transit6.length < 40 := by decide +kernel
+  have a2 : ¬ transit6.length < 40 + v6PacketPayloadLength transit6 := by decide +kernel
   have b : ¬ v6Version transit6 ≠ 6 := by decide +kernel
-  simp only [a, b, ↓reduceIte, Bool.false_eq_true, false_and]
+  have c : v6PayloadLength transit6 ≠ 0 := by decide +kernel
+  simp only [a1, a2, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
 
 theorem transit6_timeExceeded (cfg : Ipv6Config) :
     Ipv6Forward cfg false link6 transit6 .timeExceeded := by
@@ -107,6 +109,10 @@ theorem timeExceeded6_walk (cfg : Ipv6Config) :
     walkChain.eq_def]
   simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6]
 
+theorem timeExceeded6_early (cfg : Ipv6Config) : v6EarlyHbhError cfg timeExceeded6 = none := by
+  have pl : v6PayloadLength timeExceeded6 = 58 := by decide +kernel
+  unfold v6EarlyHbhError; simp [pl]
+
 theorem timeExceeded6_valid (cfg : Ipv6Config) : Ipv6Valid cfg timeExceeded6 := by
   intro e he
   have ppl : v6PacketPayloadLength timeExceeded6 = 58 := by decide +kernel
@@ -116,8 +122,10 @@ theorem timeExceeded6_valid (cfg : Ipv6Config) : Ipv6Valid cfg timeExceeded6 := 
   | truncated => simp only [Ipv6HasError, ppl, len] at he; omega
   | badVersion => exact he.2 ver
   | _ =>
-    obtain ⟨-, -, soft | ⟨es, err, -⟩⟩ := (hasError_walk rfl).mp he <;>
-      rw [timeExceeded6_walk] at * <;> simp_all
+    obtain ⟨-, -, early | ⟨-, soft | ⟨es, err, -⟩⟩⟩ := (hasError_walk rfl).mp he
+    · rw [timeExceeded6_early] at early; cases early
+    · rw [timeExceeded6_walk] at soft; simp at soft
+    · rw [timeExceeded6_walk] at err; cases err
 
 def timeExceeded6Packet : Ipv6Packet :=
   { header := { trafficClass := BitVec.ofNat 8 (v6TrafficClass timeExceeded6)
@@ -150,7 +158,8 @@ theorem timeExceeded6_encodes (cfg : Ipv6Config) :
   · intro e he; cases he
 
 theorem transit6_not_forbidden : ¬ Icmp6ErrorForbidden transitArrival false := by
-  have upper : chainUpperAt (v6NextHeader transit6) 40 (v6Payload transit6) = some (58, 40) := by
+  have upper : chainUpperAt (v6NextHeader transit6) 40
+      (slice transit6 40 (v6ErrorInspectLength transit6 - 40)) = some (58, 40) := by
     decide +kernel
   unfold Icmp6ErrorForbidden carriesIcmp6ErrorOrRedirect
   simp only [transitArrival, upper, Option.some.injEq, Prod.mk.injEq, nhIcmpv6]
@@ -173,7 +182,7 @@ theorem timeExceeded6_response (cfg : Ipv6Config) :
       | (intro e; cases e <;> simp only [Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies] <;>
           decide +kernel)
       | (intro h; revert h; decide +kernel)
-  · show Icmp6Quote (40 - 40) (transit6.take (40 + v6PacketPayloadLength transit6)) transit6
+  · show Icmp6Quote (40 - 40) (transit6.take (v6ErrorInspectLength transit6)) transit6
     exact ⟨by decide, by decide +kernel⟩
   · rw [src]
     refine ⟨by decide +kernel, by decide +kernel, fun h => ?_, fun _ => ⟨rfl, id⟩⟩

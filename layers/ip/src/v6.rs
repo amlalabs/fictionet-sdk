@@ -1,0 +1,701 @@
+//! IPv6 (RFC 8200, RFC 4291) and `ICMPv6` (RFC 4443), its headers read and
+//! written by `fictionet_proto_ip`'s IPv6 and ICMP codecs.
+
+use fictionet_core::layer::Arrival;
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
+use fictionet_interface_packets::{LinkCast, Taken};
+use fictionet_proto_ip::icmp::{self, Echo, Family};
+use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
+
+use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
+use crate::v4::slot_for;
+use crate::{Above, Host, Ip, Memory, Refused};
+
+/// The fixed header.
+pub const HEADER: usize = ipv6::HEADER;
+/// `ICMPv6`'s next-header value.
+const ICMP6: u8 = ipv6::ICMPV6;
+/// The minimum IPv6 MTU (RFC 8200 section 5), which no `ICMPv6` error
+/// exceeds (RFC 4443 section 2.4 (c)).
+const MTU_MIN: usize = 1280;
+/// The reassembly timeout, in milliseconds (RFC 8200 section 4.5:
+/// "within 60 seconds of the reception of the first-arriving fragment").
+const REASSEMBLY_MS: u64 = 60_000;
+
+/// A Parameter Problem the packet earns (RFC 4443 section 3.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Problem {
+    /// The code.
+    pub code: u8,
+    /// The pointer: the offset of the octet at fault.
+    pub pointer: u32,
+    /// Whether it goes even for a multicast destination or a link
+    /// multicast or broadcast: an option of action 10 (RFC 8200 section
+    /// 4.2, RFC 4443 section 2.4 (e.3)).
+    pub group: bool,
+}
+
+/// The Parameter Problem a packet the IPv6 codec refused with `refusal`
+/// earns (`rfc/ip`'s `Ipv6Error.report` and `AllowedReport`), or `None`
+/// for one discarded with no message: no packet there, an extension header
+/// or an option past its header (whose report is a SHOULD), an option of
+/// action 01, or a malformed AH or ESP.
+const fn problem_of(refusal: Refusal) -> Option<Problem> {
+    let (code, pointer, group) = match refusal {
+        Refusal::OptionUnrecognized(at, action) => {
+            if action < 2 {
+                return None;
+            }
+            (2, at, action == 2)
+        }
+        Refusal::HopByHopMisplaced(at) => (1, at, false),
+        Refusal::RoutingUnrecognized(at)
+        | Refusal::FragmentTooLong(at)
+        | Refusal::JumboMalformed(at) => (0, at, false),
+        Refusal::FragmentMisaligned => (0, 4, false),
+        Refusal::FirstFragmentIncomplete => (3, 0, false),
+        Refusal::Truncated
+        | Refusal::BadVersion
+        | Refusal::ExtOverrun(_)
+        | Refusal::OptionOverrun(_)
+        | Refusal::IpsecMalformed(_) => return None,
+    };
+    Some(Problem {
+        code,
+        pointer: pointer as u32,
+        group,
+    })
+}
+
+/// The solicited-node multicast address of `address` (RFC 4291 section
+/// 2.7.1).
+#[must_use]
+pub const fn solicited_node(address: u128) -> u128 {
+    0xff02_0000_0000_0000_0000_0001_ff00_0000 | (address & 0x00ff_ffff)
+}
+
+/// The interface-local all-nodes address `ff01::1` (RFC 4291 section 2.7.1).
+const ALL_NODES_1: u128 = 0xff01_0000_0000_0000_0000_0000_0000_0001;
+/// The link-local all-nodes address `ff02::1` (RFC 4291 section 2.7.1).
+const ALL_NODES_2: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+
+impl<M: Memory> Host<M> {
+    /// Whether `destination` is this node: one of its addresses, the
+    /// all-nodes groups `ff01::1` and `ff02::1`, or the solicited-node
+    /// group of one of them (RFC 4291 section 2.8).
+    #[must_use]
+    pub fn for_us6(&self, destination: u128) -> bool {
+        if (destination == ALL_NODES_1) | (destination == ALL_NODES_2) {
+            return true;
+        }
+        let addresses = self.v6.as_ref();
+        let mut at = 0;
+        while at < self.v6_len {
+            let address = addresses[at].address;
+            if (address == destination) | (solicited_node(address) == destination) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// Whether `address` is one of this node's unicast addresses.
+    #[must_use]
+    pub fn own6(&self, address: u128) -> bool {
+        let addresses = self.v6.as_ref();
+        let mut at = 0;
+        while at < self.v6_len {
+            if addresses[at].address == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+}
+
+/// Whether `source` may be a packet's source on the network: not a multicast
+/// address (RFC 4291 section 2.7) and not the loopback address `::1`
+/// (RFC 4291 section 2.5.3).
+const fn source_ok(source: u128) -> bool {
+    (source >> 120 != 0xff) & (source != 1)
+}
+
+/// Whether `address` is a multicast address (RFC 4291 section 2.7).
+const fn multicast(address: u128) -> bool {
+    address >> 120 == 0xff
+}
+
+/// The addresses of the packet `p` the codec read as `decoded`, or of one
+/// it refused that holds a fixed header: source and destination.
+#[inline(always)]
+const fn ends(decoded: &Result<V6, Refusal>, p: &[u8]) -> Option<(u128, u128)> {
+    match decoded {
+        Ok(h) => Some((h.source, h.destination)),
+        Err(_) => match ipv6::fixed(p) {
+            Some(f) => Some((f.source, f.destination)),
+            None => None,
+        },
+    }
+}
+
+/// An IPv6 packet from the link, its frame addressed as `link`: its
+/// headers walked by the IPv6 codec, a fragment reassembled, the whole
+/// packet handed up with IP's facts about it (`interfaces/datagrams`'
+/// `Datagram`, its octets read in place), `ICMPv6` answered here.
+#[cold]
+#[inline(never)]
+pub fn arrive<'a, M: Memory>(
+    ip: &mut Ip<M>,
+    now: u64,
+    link: LinkCast,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
+    let decoded = ipv6::decode(p);
+    let Some((source, destination)) = ends(&decoded, p) else {
+        return Arrival::Done;
+    };
+    if !source_ok(source) {
+        return Arrival::Done;
+    }
+    if !ip.host.for_us6(destination) {
+        return Arrival::Done;
+    }
+    let h = match decoded {
+        Ok(h) => h,
+        Err(refusal) => {
+            if let Some(problem) = problem_of(refusal) {
+                parameter(&mut ip.host, now, link, p, problem);
+            }
+            return Arrival::Done;
+        }
+    };
+    if let Tail::Fragment { at } = h.tail {
+        return gather(ip, now, link, p, &h, at);
+    }
+    deliver(&mut ip.host, now, &h, link, false, p)
+}
+
+/// A whole packet `d` for this node: `ICMPv6` answered here, an `ICMPv6`
+/// error handed to the transport it quotes, anything else handed up.
+// Called by the datagram path and by reassembly: inlined into both, so
+// the datagram path is one body.
+#[inline(always)]
+fn deliver<'a, M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    h: &V6,
+    link: LinkCast,
+    fragments: bool,
+    d: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
+    let Tail::Upper { protocol, at } = h.tail else {
+        // No Next Header, a fragment (not one reassembly holds), or IPsec,
+        // which this node does not have (RFC 4301 section 5.2): nothing
+        // goes to a transport.
+        return Arrival::Done;
+    };
+    // The shared record holds a datagram's positions in 32 bits: a
+    // jumbogram ending past them is not taken.
+    if h.end > u32::MAX as usize {
+        return Arrival::Done;
+    }
+    if protocol == ICMP6 {
+        return icmp(host, now, fragments, d);
+    }
+    Arrival::Up(transport(h, protocol, at, link, d))
+}
+
+/// The record of a packet `d` for a transport, its `protocol` header at
+/// `at`: the packet, its payload at `at..h.end`, with IP's facts about it.
+fn transport<'a>(h: &V6, protocol: u8, at: usize, link: LinkCast, d: &'a [u8]) -> Above<'a> {
+    let group = multicast(h.destination);
+    let unicast = matches!(link, LinkCast::Unicast);
+    let packet = &d[..h.end];
+    Up::Upward(Upward::Transport {
+        protocol,
+        d: Datagram {
+            packet,
+            start: at as u32,
+            end: h.end as u32,
+            specific: Specific::Destination,
+            link,
+            reply_allowed: !group & unicast & (h.source != 0),
+            directed_broadcast: false,
+            source_directed_broadcast: false,
+            from_outside: true,
+            source_anycast: false,
+        },
+    })
+}
+
+/// The `ICMPv6` message of a packet `d` whose walk `h` ended at its `ICMPv6`
+/// header at `at`, its header read by the ICMP codec when its checksum
+/// verifies (RFC 4443 section 2.3; section 4, a code other than 0 in an
+/// Echo).
+fn message_of(h: &V6, at: usize, d: &[u8]) -> Option<icmp::Message> {
+    let message = &d[at..h.end];
+    if icmp::checksum6(h.source, h.destination, message) != 0 {
+        return None;
+    }
+    match icmp::read(Family::V6, message) {
+        Ok(read) => Some(read.message),
+        Err(_) => None,
+    }
+}
+
+/// Whether an `ICMPv6` message is an error IP hands to a transport:
+/// Destination Unreachable, Packet Too Big, Time Exceeded, Parameter
+/// Problem, or any unknown error type below 128 (RFC 4443 sections 3.1 to
+/// 3.4, 2.4 (a)).
+const fn error_kind(message: icmp::Message) -> bool {
+    matches!(
+        message,
+        icmp::Message::V6DestinationUnreachable { .. }
+            | icmp::Message::V6PacketTooBig { .. }
+            | icmp::Message::V6TimeExceeded { .. }
+            | icmp::Message::V6ParameterProblem { .. }
+    ) || matches!(message, icmp::Message::V6Unknown { kind, .. } if kind < 128)
+}
+
+/// An `ICMPv6` message to this node, checked (RFC 4443 section 2.3): an
+/// Echo Request to a unicast address answered, an error handed to the
+/// transport whose packet it quotes (RFC 4443 section 2.4 (a)), anything
+/// else dropped.
+// Off the datagram path: kept out of line so `deliver` stays small enough
+// to inline wherever it is called.
+#[inline(never)]
+fn icmp<'a, M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    fragments: bool,
+    d: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
+    // Walked again here rather than handed over: the datagram path keeps
+    // its walk in registers.
+    let Ok(h) = ipv6::decode(d) else {
+        return Arrival::Done;
+    };
+    let Tail::Upper { at, .. } = h.tail else {
+        return Arrival::Done;
+    };
+    let _ = now;
+    let Some(message) = message_of(&h, at, d) else {
+        return Arrival::Done;
+    };
+    if let icmp::Message::V6EchoRequest(request) = message {
+        if !multicast(h.destination) {
+            echo(host, &h, at, request, d);
+        }
+        return Arrival::Done;
+    }
+    if !error_kind(message) {
+        return Arrival::Done;
+    }
+    if let icmp::Message::V6PacketTooBig { mtu } = message
+        && (mtu as usize) < MTU_MIN
+    {
+        return Arrival::Done;
+    }
+    match quoted(&h, at, fragments, d) {
+        Some(e) => Arrival::Up(e),
+        None => Arrival::Done,
+    }
+}
+
+/// An `ICMPv6` error at `at` in the packet `h` describes: the quoted
+/// packet's upper-layer octets go up to its transport, read in place,
+/// with its addresses and protocol; dropped when the quote does not reach
+/// an upper-layer header (RFC 4443 section 2.4 (d): "In cases where it is
+/// not possible to retrieve the upper-layer protocol type from the `ICMPv6`
+/// message, the `ICMPv6` message is silently dropped").
+fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
+    if h.end < at + 8 {
+        return None;
+    }
+    let q = &d[at + 8..h.end];
+    let Some(original) = ipv6::fixed(q) else {
+        return None;
+    };
+    let Some((protocol, upper)) = ipv6::upper(q, original.next_header, HEADER) else {
+        return None;
+    };
+    if upper > q.len() {
+        return None;
+    }
+    let Some(fixed) = ipv6::fixed(d) else {
+        return None;
+    };
+    if h.end > u32::MAX as usize {
+        return None;
+    }
+    Some(Up::Upward(Upward::Error {
+        protocol,
+        e: Errored {
+            packet: &d[..h.end],
+            start: at as u32,
+            upper: (at + 8 + upper) as u32,
+            end: h.end as u32,
+            protocol,
+            hop_limit: fixed.hop_limit,
+            fragment_header: fragments,
+            specific: Specific::Destination,
+        },
+    }))
+}
+
+/// The `ICMPv6` message `message` from this node's `ends.1` to `ends.0`,
+/// the packet written into the next place of the ICMP queue and queued for
+/// the next hop to `ends.0`: the octets after the `ICMPv6` header, the runs
+/// of `data` one after another, then the `ICMPv6` header and its checksum,
+/// then the fixed header (RFC 4443 section 2.3; RFC 8200 section 3).
+fn send<M: Memory>(
+    host: &mut Host<M>,
+    ends: (u128, u128),
+    message: icmp::Message,
+    data: [&[u8]; 3],
+) {
+    let (to, from) = ends;
+    let length = HEADER + 8 + data[0].len() + data[1].len() + data[2].len();
+    let Some(hop) = host.next_hop6(to) else {
+        return;
+    };
+    let hops = host.config.hop_limit;
+    let Some(place) = host.icmp.slot() else {
+        return;
+    };
+    if length > place.len() {
+        return;
+    }
+    let out = &mut place[..length];
+    let at = HEADER + 8;
+    out[at..at + data[0].len()].copy_from_slice(data[0]);
+    let at = at + data[0].len();
+    out[at..at + data[1].len()].copy_from_slice(data[1]);
+    let at = at + data[1].len();
+    out[at..].copy_from_slice(data[2]);
+    let header = icmp::Header {
+        checksum: 0,
+        message,
+    };
+    if !matches!(icmp::write(&header, &mut out[HEADER..]), Ok(8)) {
+        return;
+    }
+    let _ = icmp::seal6(from, to, &mut out[HEADER..]);
+    let outgoing = Outgoing {
+        traffic_class: 0,
+        flow_label: 0,
+        next_header: ICMP6,
+        hop_limit: hops,
+        source: from,
+        destination: to,
+    };
+    if !ipv6::write(out, &outgoing) {
+        return;
+    }
+    host.icmp.push(length, hop);
+}
+
+/// An Echo `request` at `at` of the packet `p` to this node, answered with
+/// an Echo Reply of the same identifier, sequence number and data (RFC 4443
+/// section 4.2).
+fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8]) {
+    // RFC 4443 4.2: the reply goes to the request's source; the unspecified
+    // and loopback addresses are never network destinations (RFC 4291 2.5.2, 2.5.3).
+    if (h.source == 0) | (h.source == 1) {
+        return;
+    }
+    let data = &p[at + 8..h.end];
+    let reply = icmp::Message::V6EchoReply(request);
+    send(host, (h.source, h.destination), reply, [data, &[], &[]]);
+}
+
+/// A fragment `p` the codec read (RFC 8200 section 4.5), its Fragment
+/// header at `at_f`, placed in the slot of its key; the packet it completes
+/// handed up from the slot.
+#[cold]
+#[inline(never)]
+fn gather<'a, M: Memory>(
+    ip: &mut Ip<M>,
+    now: u64,
+    cast: LinkCast,
+    p: &[u8],
+    h: &V6,
+    at_f: usize,
+) -> Arrival<Above<'a>, Taken> {
+    let Some(f) = ipv6::fragment_at(p, at_f) else {
+        return Arrival::Done;
+    };
+    let start = (f.offset as usize) * 8;
+    let more = f.more;
+    let data = &p[at_f + 8..h.end];
+    let end = start + data.len();
+    if (at_f > HEAD) | (end > ip.reasm.data_max) {
+        return Arrival::Done;
+    }
+    let key = Key {
+        version: Version::V6,
+        source: h.source,
+        destination: h.destination,
+        protocol: 0,
+        id: f.identification,
+    };
+    let at = slot_for(&mut ip.reasm, &key, now, REASSEMBLY_MS);
+    if at == ip.reasm.count {
+        return Arrival::Done;
+    }
+    // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
+    // section 5.3: no CE with Not-ECT; RFC 5722: no overlap. Overlapping
+    // fragments abandon the packet, and no message is sent.
+    if !ip.reasm.ends(at, end, more) {
+        ip.reasm.abandon(at);
+        return Arrival::Done;
+    }
+    if !ip.reasm.mark_ecn(at, ipv6::ecn(p)) {
+        ip.reasm.abandon(at);
+        return Arrival::Done;
+    }
+    if matches!(
+        ip.reasm.place(at, start, data, Overlaps::Refused),
+        Placed::Overlap
+    ) {
+        ip.reasm.abandon(at);
+        return Arrival::Done;
+    }
+    if start == 0 {
+        ip.reasm.keep_headers(at, &p[..at_f]);
+        let slot = &mut ip.reasm.slots.as_mut()[at];
+        slot.next = f.next_header;
+        slot.field = h.field;
+        slot.zero = data.len();
+        slot.cast = cast;
+    }
+    if !ip.reasm.complete(at) {
+        return Arrival::Done;
+    }
+    reassembled(ip, now, at)
+}
+
+/// The packet slot `at` completed: the offset-zero fragment's headers with
+/// its Fragment header's Next Header in the field that named the Fragment
+/// header, the Payload Length "computed from the length of the
+/// Per-Fragment headers and the length and offset of the last fragment",
+/// and RFC 3168 section 5.3's ECN (RFC 8200 section 4.5); then handled as
+/// a packet that came whole.
+fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+    let slot = ip.reasm.slot(at);
+    let unit = ip.reasm.unit_mut(at);
+    let code = ecn_of(slot.ecn, ipv6::ecn(unit));
+    if !ipv6::rejoin(unit, slot.field, slot.next, code) {
+        ip.reasm.free(at);
+        return Arrival::Done;
+    }
+    if held(slot.cast, ip.reasm.unit(at)).is_some() {
+        ip.reasm.hold(at);
+        return Arrival::Held;
+    }
+    // Not for a transport: an option problem is answered, an Echo Request
+    // answered as `deliver` answers one that came whole, anything else
+    // dropped.
+    match ipv6::decode(ip.reasm.unit(at)) {
+        Ok(h) => {
+            if let Tail::Upper {
+                protocol: ICMP6,
+                at: icmp_at,
+            } = h.tail
+            {
+                echo_whole(&mut ip.host, &h, icmp_at, ip.reasm.unit(at));
+            }
+        }
+        Err(refusal) => {
+            if let Some(problem) = problem_of(refusal) {
+                parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
+            }
+        }
+    }
+    ip.reasm.free(at);
+    Arrival::Done
+}
+
+/// An Echo Request in the packet `d` to this node, its `ICMPv6` header at
+/// `at`, answered as `icmp` answers one: its message checked, then the
+/// Echo Reply owed.
+fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
+    if let Some(icmp::Message::V6EchoRequest(request)) = message_of(h, at, d)
+        && !multicast(h.destination)
+    {
+        echo(host, h, at, request, d);
+    }
+}
+
+/// The record of the packet reassembly completed, `unit`, its octets in
+/// IP's reassembly memory, its first fragment's frame addressed as `cast`:
+/// what `deliver` handed up when it completed (`reassembled`), read again.
+/// An Echo Request is answered when it completes and goes no further, so
+/// what is read here is a packet for a transport or an `ICMPv6` error.
+#[cold]
+#[inline(never)]
+pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
+    let Ok(h) = ipv6::decode(unit) else {
+        return None;
+    };
+    let Tail::Upper { protocol, at } = h.tail else {
+        return None;
+    };
+    if h.end > u32::MAX as usize {
+        return None;
+    }
+    if protocol != ICMP6 {
+        return Some(transport(&h, protocol, at, cast, unit));
+    }
+    let Some(message) = message_of(&h, at, unit) else {
+        return None;
+    };
+    if !error_kind(message) {
+        return None;
+    }
+    quoted(&h, at, true, unit)
+}
+
+/// Reassembly of slot `at` timed out with its first fragment in hand: Time
+/// Exceeded, code 1, to that fragment's source, quoting it (RFC 8200
+/// section 4.5: "an ICMP Time Exceeded -- Fragment Reassembly Time
+/// Exceeded message should be sent to the source of that fragment"): its
+/// headers, its Fragment header (offset zero, more to come) and its data.
+#[cold]
+#[inline(never)]
+pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
+    let slot = gathered.slot(at);
+    let unit = gathered.unit(at);
+    let fragment = ipv6::fragment_octets(&ipv6::Fragment {
+        next_header: slot.next,
+        offset: 0,
+        more: true,
+        identification: slot.key.id,
+    });
+    let invoking = &unit[..slot.head];
+    let tail = &unit[slot.head..slot.head + slot.zero];
+    let quiet = Report6 {
+        error: icmp::Message::V6TimeExceeded { code: 1 },
+        group: false,
+    };
+    report(host, now, slot.cast, [invoking, &fragment, tail], quiet);
+}
+
+/// A transport refused the packet `p`, which came as `cast`: Destination
+/// Unreachable, code 4 (port) for a transport's refusal, or Parameter
+/// Problem, code 1 (unrecognized Next Header) pointing to the Next Header
+/// field that named it, when no transport takes it (RFC 4443 sections 3.1
+/// and 3.4, RFC 8200 section 4).
+#[cold]
+#[inline(never)]
+pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
+    let Ok(h) = ipv6::decode(p) else {
+        return;
+    };
+    let Tail::Upper { protocol, .. } = h.tail else {
+        return;
+    };
+    if protocol == ICMP6 {
+        return;
+    }
+    let error = match why {
+        Refused::Protocol => icmp::Message::V6ParameterProblem {
+            code: 1,
+            pointer: h.field as u32,
+        },
+        Refused::Port => icmp::Message::V6DestinationUnreachable { code: 4 },
+    };
+    let report6 = Report6 {
+        error,
+        group: false,
+    };
+    report(host, now, cast, [&p[..h.end], &[], &[]], report6);
+}
+
+/// A Parameter Problem `problem` about the packet `p`, which came as
+/// `cast`, quoting it through its Payload Length, unless the packet carries
+/// an `ICMPv6` error or Redirect (RFC 4443 section 2.4 (e.1), (e.2)).
+fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], problem: Problem) {
+    let Some(fixed) = ipv6::fixed(p) else {
+        return;
+    };
+    let end = HEADER + fixed.payload_length as usize;
+    let invoking = if end < p.len() { &p[..end] } else { p };
+    if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
+        && upper < invoking.len()
+        && ((invoking[upper] < 128) | (invoking[upper] == 137))
+    {
+        return;
+    }
+    let report6 = Report6 {
+        error: icmp::Message::V6ParameterProblem {
+            code: problem.code,
+            pointer: problem.pointer,
+        },
+        group: problem.group,
+    };
+    report(host, now, cast, [invoking, &[], &[]], report6);
+}
+
+/// An `ICMPv6` error to send, and whether it goes for a packet to a group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Report6 {
+    /// The error.
+    pub error: icmp::Message,
+    /// Whether it goes even for a multicast destination or a link
+    /// multicast or broadcast (RFC 4443 section 2.4 (e.3)).
+    pub group: bool,
+}
+
+/// The `ICMPv6` error `report.error` about the invoking packet, quoted from
+/// the runs of `invoking` one after another (the first from the IPv6 header
+/// on), which came as `cast`, to its source, as much of it as keeps the
+/// message within the minimum MTU (RFC 4443 section 2.4 (c)); unless RFC
+/// 4443 section 2.4 (e) forbids it ("An `ICMPv6` error message MUST NOT be
+/// originated as a result of receiving ... (e.3) A packet destined to an
+/// IPv6 multicast address ... (e.4) A packet sent as a link-layer multicast
+/// ... (e.5) A packet sent as a link-layer broadcast ... (e.6) A packet
+/// whose source address does not uniquely identify a single node"; `group`
+/// the exception for an option of action 10), or the rate limit holds it
+/// back (section 2.4 (f)).
+fn report<M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    cast: LinkCast,
+    invoking: [&[u8]; 3],
+    report: Report6,
+) {
+    let Some(fixed) = ipv6::fixed(invoking[0]) else {
+        return;
+    };
+    let (source, destination) = (fixed.source, fixed.destination);
+    if (source == 0) | (source == 1) | multicast(source) {
+        return;
+    }
+    let to_group = multicast(destination) | !matches!(cast, LinkCast::Unicast);
+    if to_group & !report.group {
+        return;
+    }
+    let from = if host.own6(destination) {
+        destination
+    } else if host.v6_len > 0 {
+        host.v6.as_ref()[0].address
+    } else {
+        return;
+    };
+    if !host.limit.take(now) {
+        return;
+    }
+    let room = MTU_MIN - HEADER - 8;
+    let first = cut(invoking[0], room);
+    let second = cut(invoking[1], room - first.len());
+    let third = cut(invoking[2], room - first.len() - second.len());
+    send(host, (source, from), report.error, [first, second, third]);
+}
+
+/// As much of `run` as fits `room` octets.
+fn cut(run: &[u8], room: usize) -> &[u8] {
+    if run.len() < room { run } else { &run[..room] }
+}

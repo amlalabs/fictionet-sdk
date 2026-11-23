@@ -1,18 +1,195 @@
-//! Addresses and endpoints, under smoltcp's `wire` names.
+//! Addresses, prefixes, protocol identifiers, and endpoints, under
+//! smoltcp's `wire` names.
 //!
-//! Only the address types are here. smoltcp's `wire` also holds packet
-//! parsers and emitters; the stack underneath uses Fictionet's own codecs
-//! (`fictionet::proto`), so this module does not repeat them.
+//! Only the address, protocol, and endpoint types are here. smoltcp's
+//! `wire` also holds packet parsers and emitters; the stack underneath uses
+//! Fictionet's own codecs (`fictionet::proto`), so this module does not
+//! repeat them.
 
 use core::fmt;
-
-use fictionet_core::Address;
 
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv4Address = core::net::Ipv4Addr;
 
 /// An IPv6 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv6Address = core::net::Ipv6Addr;
+
+/// Generator function for TCP `TSval` timestamps (RFC 7323), matching
+/// smoltcp's `TcpTimestampGenerator`.
+pub type TcpTimestampGenerator = fn() -> u32;
+
+/// Ethernet protocol type (`EtherType`), matching smoltcp's
+/// `wire::EthernetProtocol`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EthernetProtocol {
+    /// IPv4 (`0x0800`).
+    Ipv4,
+    /// ARP (`0x0806`).
+    Arp,
+    /// IPv6 (`0x86DD`).
+    Ipv6,
+    /// Any other `EtherType`.
+    Unknown(u16),
+}
+
+impl From<u16> for EthernetProtocol {
+    fn from(value: u16) -> Self {
+        match value {
+            0x0800 => Self::Ipv4,
+            0x0806 => Self::Arp,
+            0x86DD => Self::Ipv6,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
+impl From<EthernetProtocol> for u16 {
+    fn from(value: EthernetProtocol) -> Self {
+        match value {
+            EthernetProtocol::Ipv4 => 0x0800,
+            EthernetProtocol::Arp => 0x0806,
+            EthernetProtocol::Ipv6 => 0x86DD,
+            EthernetProtocol::Unknown(other) => other,
+        }
+    }
+}
+
+impl fmt::Display for EthernetProtocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Ipv4 => write!(f, "IPv4"),
+            Self::Arp => write!(f, "ARP"),
+            Self::Ipv6 => write!(f, "IPv6"),
+            Self::Unknown(id) => write!(f, "0x{id:04x}"),
+        }
+    }
+}
+
+/// Internet protocol version, matching smoltcp's `wire::IpVersion`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum IpVersion {
+    /// IPv4.
+    Ipv4,
+    /// IPv6.
+    Ipv6,
+}
+
+impl IpVersion {
+    /// Returns the version of an IP packet stored in `data`, or `None` when
+    /// `data` is empty or carries an unknown version nibble.
+    #[must_use]
+    pub const fn of_packet(data: &[u8]) -> Option<Self> {
+        if data.is_empty() {
+            return None;
+        }
+        match data[0] >> 4 {
+            4 => Some(Self::Ipv4),
+            6 => Some(Self::Ipv6),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for IpVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Ipv4 => write!(f, "IPv4"),
+            Self::Ipv6 => write!(f, "IPv6"),
+        }
+    }
+}
+
+/// IP datagram encapsulated protocol number, matching smoltcp's
+/// `wire::IpProtocol`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum IpProtocol {
+    /// IPv6 Hop-by-Hop Option (`0x00`).
+    HopByHop,
+    /// ICMP (`0x01`).
+    Icmp,
+    /// IGMP (`0x02`).
+    Igmp,
+    /// TCP (`0x06`).
+    Tcp,
+    /// UDP (`0x11`).
+    Udp,
+    /// IPv6 Routing Header (`0x2b`).
+    Ipv6Route,
+    /// IPv6 Fragment Header (`0x2c`).
+    Ipv6Frag,
+    /// `IPsec` Encapsulating Security Payload (`0x32`).
+    IpSecEsp,
+    /// `IPsec` Authentication Header (`0x33`).
+    IpSecAh,
+    /// `ICMPv6` (`0x3a`).
+    Icmpv6,
+    /// IPv6 No Next Header (`0x3b`).
+    Ipv6NoNxt,
+    /// IPv6 Destination Options (`0x3c`).
+    Ipv6Opts,
+    /// Any other protocol number.
+    Unknown(u8),
+}
+
+impl From<u8> for IpProtocol {
+    fn from(value: u8) -> Self {
+        match value {
+            0x00 => Self::HopByHop,
+            0x01 => Self::Icmp,
+            0x02 => Self::Igmp,
+            0x06 => Self::Tcp,
+            0x11 => Self::Udp,
+            0x2b => Self::Ipv6Route,
+            0x2c => Self::Ipv6Frag,
+            0x32 => Self::IpSecEsp,
+            0x33 => Self::IpSecAh,
+            0x3a => Self::Icmpv6,
+            0x3b => Self::Ipv6NoNxt,
+            0x3c => Self::Ipv6Opts,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
+impl From<IpProtocol> for u8 {
+    fn from(value: IpProtocol) -> Self {
+        match value {
+            IpProtocol::HopByHop => 0x00,
+            IpProtocol::Icmp => 0x01,
+            IpProtocol::Igmp => 0x02,
+            IpProtocol::Tcp => 0x06,
+            IpProtocol::Udp => 0x11,
+            IpProtocol::Ipv6Route => 0x2b,
+            IpProtocol::Ipv6Frag => 0x2c,
+            IpProtocol::IpSecEsp => 0x32,
+            IpProtocol::IpSecAh => 0x33,
+            IpProtocol::Icmpv6 => 0x3a,
+            IpProtocol::Ipv6NoNxt => 0x3b,
+            IpProtocol::Ipv6Opts => 0x3c,
+            IpProtocol::Unknown(other) => other,
+        }
+    }
+}
+
+impl fmt::Display for IpProtocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::HopByHop => write!(f, "Hop-by-Hop"),
+            Self::Icmp => write!(f, "ICMP"),
+            Self::Igmp => write!(f, "IGMP"),
+            Self::Tcp => write!(f, "TCP"),
+            Self::Udp => write!(f, "UDP"),
+            Self::Ipv6Route => write!(f, "IPv6-Route"),
+            Self::Ipv6Frag => write!(f, "IPv6-Frag"),
+            Self::IpSecEsp => write!(f, "IPsec-ESP"),
+            Self::IpSecAh => write!(f, "IPsec-AH"),
+            Self::Icmpv6 => write!(f, "ICMPv6"),
+            Self::Ipv6NoNxt => write!(f, "IPv6-NoNxt"),
+            Self::Ipv6Opts => write!(f, "IPv6-Opts"),
+            Self::Unknown(id) => write!(f, "0x{id:02x}"),
+        }
+    }
+}
 
 /// A 48-bit Ethernet address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -57,6 +234,7 @@ impl From<EthernetAddress> for HardwareAddress {
 
 /// An IP address of either family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u64)]
 pub enum IpAddress {
     /// An IPv4 address.
     Ipv4(Ipv4Address),
@@ -82,28 +260,21 @@ impl IpAddress {
         Self::Ipv6(Ipv6Address::new(a, b, c, d, e, f, g, h))
     }
 
+    /// The IP version of this address.
+    #[must_use]
+    pub const fn version(&self) -> IpVersion {
+        match self {
+            Self::Ipv4(_) => IpVersion::Ipv4,
+            Self::Ipv6(_) => IpVersion::Ipv6,
+        }
+    }
+
     /// Whether it is the unspecified address of its family.
     #[must_use]
     pub const fn is_unspecified(&self) -> bool {
         match self {
             Self::Ipv4(a) => a.is_unspecified(),
             Self::Ipv6(a) => a.is_unspecified(),
-        }
-    }
-
-    /// The address as the engines name it.
-    pub(crate) const fn to_engine(self) -> Address {
-        match self {
-            Self::Ipv4(a) => Address::V4(a.octets()),
-            Self::Ipv6(a) => Address::V6(a.octets()),
-        }
-    }
-
-    /// An engine's address under this name.
-    pub(crate) const fn from_engine(address: Address) -> Self {
-        match address {
-            Address::V4(a) => Self::Ipv4(Ipv4Address::from_octets(a)),
-            Address::V6(a) => Self::Ipv6(Ipv6Address::from_octets(a)),
         }
     }
 }
@@ -130,7 +301,7 @@ impl fmt::Display for IpAddress {
 }
 
 /// An IPv4 address and the length of its network prefix.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ipv4Cidr {
     address: Ipv4Address,
     prefix_len: u8,
@@ -175,6 +346,18 @@ impl Ipv4Cidr {
         let mask = mask4(self.prefix_len);
         address.to_bits() & mask == self.address.to_bits() & mask
     }
+
+    /// Whether `subnet` is contained in this network.
+    #[must_use]
+    pub const fn contains_subnet(&self, subnet: &Self) -> bool {
+        self.prefix_len <= subnet.prefix_len && self.contains_addr(&subnet.address)
+    }
+}
+
+impl fmt::Display for Ipv4Cidr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix_len)
+    }
 }
 
 /// The IPv4 mask of a prefix length.
@@ -183,6 +366,82 @@ pub(crate) const fn mask4(prefix_len: u8) -> u32 {
         0
     } else {
         u32::MAX << (32 - prefix_len as u32)
+    }
+}
+
+/// An IPv6 address and the length of its network prefix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Ipv6Cidr {
+    address: Ipv6Address,
+    prefix_len: u8,
+}
+
+impl Ipv6Cidr {
+    /// The solicited-node multicast prefix (`ff02::1:ff00:0/104`, RFC 4291
+    /// section 2.7.1).
+    pub const SOLICITED_NODE_PREFIX: Self = Self {
+        address: Ipv6Address::new(0xff02, 0, 0, 0, 0, 1, 0xff00, 0),
+        prefix_len: 104,
+    };
+
+    /// The link-local address prefix (`fe80::/10`, RFC 4291 section 2.5.6).
+    pub const LINK_LOCAL_PREFIX: Self = Self {
+        address: Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0),
+        prefix_len: 10,
+    };
+
+    /// `address/prefix_len`.
+    ///
+    /// # Panics
+    ///
+    /// When `prefix_len` is over 128, as smoltcp's does.
+    #[must_use]
+    pub const fn new(address: Ipv6Address, prefix_len: u8) -> Self {
+        assert!(prefix_len <= 128);
+        Self {
+            address,
+            prefix_len,
+        }
+    }
+
+    /// The address.
+    #[must_use]
+    pub const fn address(&self) -> Ipv6Address {
+        self.address
+    }
+
+    /// The prefix length.
+    #[must_use]
+    pub const fn prefix_len(&self) -> u8 {
+        self.prefix_len
+    }
+
+    /// Whether `address` is in this network.
+    #[must_use]
+    pub const fn contains_addr(&self, address: &Ipv6Address) -> bool {
+        let mask = mask6(self.prefix_len);
+        address.to_bits() & mask == self.address.to_bits() & mask
+    }
+
+    /// Whether `subnet` is contained in this network.
+    #[must_use]
+    pub const fn contains_subnet(&self, subnet: &Self) -> bool {
+        self.prefix_len <= subnet.prefix_len && self.contains_addr(&subnet.address)
+    }
+}
+
+impl fmt::Display for Ipv6Cidr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix_len)
+    }
+}
+
+/// The IPv6 mask of a prefix length.
+pub(crate) const fn mask6(prefix_len: u8) -> u128 {
+    if prefix_len == 0 {
+        0
+    } else {
+        u128::MAX << (128 - prefix_len as u32)
     }
 }
 
@@ -231,12 +490,7 @@ impl IpCidr {
                 Ipv4Cidr::new(own, self.prefix_len).contains_addr(other)
             }
             (IpAddress::Ipv6(own), IpAddress::Ipv6(other)) => {
-                let mask = if self.prefix_len == 0 {
-                    0
-                } else {
-                    u128::MAX << (128 - self.prefix_len as u32)
-                };
-                own.to_bits() & mask == other.to_bits() & mask
+                Ipv6Cidr::new(own, self.prefix_len).contains_addr(other)
             }
             _ => false,
         }
@@ -246,6 +500,12 @@ impl IpCidr {
 impl From<Ipv4Cidr> for IpCidr {
     fn from(cidr: Ipv4Cidr) -> Self {
         Self::new(IpAddress::Ipv4(cidr.address), cidr.prefix_len)
+    }
+}
+
+impl From<Ipv6Cidr> for IpCidr {
+    fn from(cidr: Ipv6Cidr) -> Self {
+        Self::new(IpAddress::Ipv6(cidr.address), cidr.prefix_len)
     }
 }
 

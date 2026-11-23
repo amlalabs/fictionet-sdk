@@ -21,7 +21,8 @@ use std::vec::Vec;
 use drive::{emit_in, same_however_cut};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Flaw, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
     Error, Event, Message, Name, Question, Record, Scratch, Section,

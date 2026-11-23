@@ -101,10 +101,11 @@ def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError {P : Type _}
   Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P) : parse.Parse
   (parse.Repeat P) (parse.Item Clause0_Out) (parse.RepeatError Clause0_Error)
   := {
-  fictionet_coreSMSelfU8Inst := parse.Repeat.Insts.Fictionet_coreSMU8 ParseInst
-    BytewiseInst
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError ParseInst
+  machineSMSelfU8Inst := parse.Repeat.Insts.Fictionet_codecMachineSMU8
+    ParseInst BytewiseInst
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError
+    ParseInst
   «end» := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
     ParseInst BytewiseInst
   reset := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset

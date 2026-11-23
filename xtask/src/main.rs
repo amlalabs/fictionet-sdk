@@ -680,7 +680,7 @@ fn dependencies(manifest: &str) -> Vec<String> {
 
 /// Core, codec, SIMD, fictionet-pz and its check crate, the network, the key
 /// derivations, core's examples, and every crate under
-/// `interfaces/`, `protocols/` and `engines/`, each with the crates it uses,
+/// `interfaces/`, `protocols/`, `engines/` and `layers/`, each with the crates it uses,
 /// read from the manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders: Vec<PathBuf> = [
@@ -697,7 +697,7 @@ fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     .into_iter()
     .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
     .collect();
-    for parent in ["interfaces", "protocols", "engines"] {
+    for parent in ["interfaces", "protocols", "engines", "layers"] {
         // A tree without the folder has no crates there.
         if !root.join(parent).is_dir() {
             continue;
@@ -1421,8 +1421,8 @@ fn run_aeneas(
     crates: &[String],
 ) -> io::Result<Vec<u8>> {
     let name = &translation.name;
-    // 48G, not 8G: Aeneas on engine-tcp is killed at 8G, at 16G on AWS,
-    // and at 24G once TCP's sides carry the source route and IP options.
+    // 48G, not 8G: the old TCP engine's translation was killed at 8G, at 16G on
+    // AWS, and at 24G.
     let mut generate = scoped(&run.aeneas, "48G");
     // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
     // collections 15x, CPU time by about 40%, and the output is unchanged

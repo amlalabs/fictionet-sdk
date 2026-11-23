@@ -24,8 +24,8 @@ sum to the big-endian sum with its two bytes swapped (RFC 1071 section
 2(B), `leSum_be`), and 2^16 and 2^32 are each 1 more than a multiple of
 2^16 - 1, so the halves fold as the 16-bit words do. `total_blocks` runs
 the kernel on blocks of 2^30 bytes, so no sum overflows for any length.
-Runs shorter than 72 bytes take `sum_short` instead: Linux's chains of adds
-with carry over 40, 32, 16 and 8 bytes (`add_carry_spec`, `block_spec`). -/
+Runs shorter than 128 bytes take `sum_short` instead: Linux's chains of adds
+with carry over 64, 40, 32, 16 and 8 bytes (`add_carry_spec`, `block_spec`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec CodecInputProofs Library Wire
@@ -1241,31 +1241,17 @@ theorem le_pair_spec (pair : Slice U8) (h : pair.val.length = 2) :
   refine ⟨hw, ?_⟩
   scalar_tac
 
-/-- `sum_rest` adds to `sum`, which folds as the bytes before `pos`, the
-little-endian 16-bit words of the fewer than 64 bytes from `pos`, an odd
-last byte left out: blocks of 32, 16 and 8 bytes, each one chain of adds
-with carry, then 4 and 2 bytes. -/
-theorem sum_rest_spec (bytes : Slice U8) (s1 : U64) (a1 : Usize)
-    (ha1 : a1.val ≤ bytes.val.length) (ha1e : a1.val % 2 = 0)
-    (hs1 : foldCarries s1.val = foldCarries (leSum (bytes.val.take a1.val)))
-    (hrest : bytes.val.length < a1.val + 64) :
-    checksum.sum_rest bytes s1 a1 ⦃ s =>
+/-- `sum_tail` adds to `sum`, which folds as the bytes before `pos`, the
+little-endian 16-bit words of the fewer than 8 bytes from `pos`, an odd
+last byte left out: 4 and then 2 bytes. -/
+theorem sum_tail_spec (bytes : Slice U8) (s4 : U64) (a4 : Usize)
+    (ha4 : a4.val ≤ bytes.val.length) (ha4e : a4.val % 2 = 0)
+    (hs4 : foldCarries s4.val = foldCarries (leSum (bytes.val.take a4.val)))
+    (h8 : bytes.val.length < a4.val + 8) :
+    checksum.sum_tail bytes s4 a4 ⦃ s =>
       foldCarries s.val = foldCarries (leSum (evenPart bytes.val)) ⦄ := by
-  unfold checksum.sum_rest
+  unfold checksum.sum_tail
   have hlen : bytes.val.length ≤ Usize.max := by scalar_tac
-  obtain ⟨o1, ho1, hpost1⟩ := ok_of_spec (span_at_spec bytes a1 32#usize)
-  rw [ho1, bind_ok]
-  step with block_spec bytes s1 a1 32#usize 4#usize (by simp) ha1 ha1e hs1 o1 hpost1
-    as ⟨s2, a2, ha2, ha2e, hs2, hb2⟩
-  obtain ⟨o2, ho2, hpost2⟩ := ok_of_spec (span_at_spec bytes a2 16#usize)
-  rw [ho2, bind_ok]
-  step with block_spec bytes s2 a2 16#usize 2#usize (by simp) ha2 ha2e hs2 o2 hpost2
-    as ⟨s3, a3, ha3, ha3e, hs3, hb3⟩
-  obtain ⟨o3, ho3, hpost3⟩ := ok_of_spec (span_at_spec bytes a3 8#usize)
-  rw [ho3, bind_ok]
-  step with block_spec bytes s3 a3 8#usize 1#usize (by simp) ha3 ha3e hs3 o3 hpost3
-    as ⟨s4, a4, ha4, ha4e, hs4, hb4⟩
-  have h8 : bytes.val.length < a4.val + 8 := by omega
   have h4 : (4#usize : Usize).val = 4 := by simp
   have h2 : (2#usize : Usize).val = 2 := by simp
   obtain ⟨o4, ho4, hpost4⟩ := ok_of_spec (span_at_spec bytes a4 4#usize)
@@ -1336,11 +1322,39 @@ theorem sum_rest_spec (bytes : Slice U8) (s1 : U64) (a1 : Usize)
         _ = foldCarries (leSum (bytes.val.take (a4.val + 4)) + leSum pair.val) :=
           foldCarries_add_congr hquad4.symm rfl
 
+/-- `sum_rest` adds to `sum`, which folds as the bytes before `pos`, the
+little-endian 16-bit words of the fewer than 64 bytes from `pos`, an odd
+last byte left out: blocks of 32, 16 and 8 bytes, each one chain of adds
+with carry, then 4 and 2 bytes. -/
+theorem sum_rest_spec (bytes : Slice U8) (s1 : U64) (a1 : Usize)
+    (ha1 : a1.val ≤ bytes.val.length) (ha1e : a1.val % 2 = 0)
+    (hs1 : foldCarries s1.val = foldCarries (leSum (bytes.val.take a1.val)))
+    (hrest : bytes.val.length < a1.val + 64) :
+    checksum.sum_rest bytes s1 a1 ⦃ s =>
+      foldCarries s.val = foldCarries (leSum (evenPart bytes.val)) ⦄ := by
+  unfold checksum.sum_rest
+  have hlen : bytes.val.length ≤ Usize.max := by scalar_tac
+  obtain ⟨o1, ho1, hpost1⟩ := ok_of_spec (span_at_spec bytes a1 32#usize)
+  rw [ho1, bind_ok]
+  step with block_spec bytes s1 a1 32#usize 4#usize (by simp) ha1 ha1e hs1 o1 hpost1
+    as ⟨s2, a2, ha2, ha2e, hs2, hb2⟩
+  obtain ⟨o2, ho2, hpost2⟩ := ok_of_spec (span_at_spec bytes a2 16#usize)
+  rw [ho2, bind_ok]
+  step with block_spec bytes s2 a2 16#usize 2#usize (by simp) ha2 ha2e hs2 o2 hpost2
+    as ⟨s3, a3, ha3, ha3e, hs3, hb3⟩
+  obtain ⟨o3, ho3, hpost3⟩ := ok_of_spec (span_at_spec bytes a3 8#usize)
+  rw [ho3, bind_ok]
+  step with block_spec bytes s3 a3 8#usize 1#usize (by simp) ha3 ha3e hs3 o3 hpost3
+    as ⟨s4, a4, ha4, ha4e, hs4, hb4⟩
+  have h8 : bytes.val.length < a4.val + 8 := by omega
+  exact sum_tail_spec bytes s4 a4 ha4 ha4e hs4 h8
+
 /-- `sum_short` adds the little-endian 16-bit words of a run shorter than
-72 bytes, an odd last byte left out, into a number that folds as their sum
-does: 64 bytes in one chain of adds with carry when they are there, or else
-40 and a run of exactly 40 done there, then the rest by `sum_rest`. -/
-theorem sum_short_spec (bytes : Slice U8) (hshort : bytes.val.length < 72) :
+128 bytes, an odd last byte left out, into a number that folds as their sum
+does: 64 bytes in one chain of adds with carry when they are there, then
+fewer than 8 by `sum_tail` and more by `sum_rest`; or else 40 and a run of
+exactly 40 done there, then the rest by `sum_rest`. -/
+theorem sum_short_spec (bytes : Slice U8) (hshort : bytes.val.length < 128) :
     checksum.sum_short bytes ⦃ s =>
       foldCarries s.val = foldCarries (leSum (evenPart bytes.val)) ⦄ := by
   unfold checksum.sum_short
@@ -1386,14 +1400,20 @@ theorem sum_short_spec (bytes : Slice U8) (hshort : bytes.val.length < 72) :
     rw [h64] at hfit hspan
     have hsl : span64.val.length = 64 := by rw [hspan]; simp; omega
     step with add_words_spec 0#u64 span64 8#usize (by simp [hsl]) as ⟨s, hs⟩
-    refine sum_rest_spec bytes s 64#usize (by simp; omega) (by simp) ?_ (by simp; omega)
-    rw [h64, hs, Nat.zero_add, show 8 * 8 = 64 by rfl, List.take_of_length_le (by omega), hspan]
-    simp
+    have hs64 : foldCarries s.val = foldCarries (leSum (bytes.val.take (64#usize : Usize).val)) := by
+      rw [h64, hs, Nat.zero_add, show 8 * 8 = 64 by rfl, List.take_of_length_le (by omega), hspan]
+      simp
+    by_cases ht : Slice.len bytes < 72#usize
+    · simp only [ht, ↓reduceIte]
+      exact sum_tail_spec bytes s 64#usize (by simp; omega) (by simp) hs64
+        (by simp; scalar_tac)
+    · simp only [ht, ↓reduceIte]
+      exact sum_rest_spec bytes s 64#usize (by simp; omega) (by simp) hs64 (by simp; omega)
 
 /-- A way `total_le` may sum `bytes`: in blocks always, and by `sum_short`
 when they are below `SHORT_BYTES`. -/
 def RunFits (bytes : Slice U8) : checksum.Run → Prop
-  | .Short => bytes.val.length < 72
+  | .Short => bytes.val.length < 128
   | .Blocks => True
 
 /-- A way that fits a run fits every run no longer. -/
@@ -1783,10 +1803,10 @@ theorem internet_checksum (l : Bytes) :
 
 /-- `step` takes every byte an ordered source holds, as `byte` would one at
 a time, and leaves the source empty. -/
-theorem step_spec {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
+theorem step_spec {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
     (valid : I → Prop) (hI : Fifo src held valid) (s : checksum.Internet)
     (now : fictionet_core.Time) (i : I) (hi : valid i) :
-    ∃ tick s1 i1, checksum.Internet.Insts.Fictionet_coreSMU8.step src s now i =
+    ∃ tick s1 i1, checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i =
       ok (tick, s1, i1) ∧ valid i1 ∧ held i1 = [] ∧ s1 = (held i).foldl ibyte s := by
   obtain ⟨tick, s1, i1, hpull, hv, hf⟩ :=
     pull_refines internetBytes src (fullMeaning internetBytes) ibyte held valid
@@ -1802,13 +1822,13 @@ theorem step_buffer {B : Type} (view : B → Slice U8)
     (now : fictionet_core.Time) (b : B) :
     ∃ p tick rest,
       fictionet_core.piece.Piece.new asRef b = ok p ∧
-      checksum.Internet.Insts.Fictionet_coreSMU8.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef) s now p =
+      checksum.Internet.Insts.Fictionet_codecMachineSMU8.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef) s now p =
         ok (tick, (view b).val.foldl ibyte s, rest) := by
   let p : fictionet_core.piece.Piece B := ⟨b, 0#usize, Slice.len (view b)⟩
   have hp : pieceValid view p := by simp [pieceValid, p]
   obtain ⟨tick, next, rest, hs, _, _, he⟩ := step_spec
-    (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef)
+    (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef)
     (pieceHeld view) (pieceValid view) (piece_fifo view asRef hv) s now p hp
   have held : pieceHeld view p = (view b).val := by simp [pieceHeld, p, List.slice]
   rw [held] at he
@@ -1817,12 +1837,12 @@ theorem step_buffer {B : Type} (view : B → Slice U8)
 
 /-- From `Internet::new()`, one `step` over any ordered source, then `value`:
 the Internet checksum of the bytes the source held. -/
-theorem step_checksum {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
+theorem step_checksum {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
     (valid : I → Prop) (hI : Fifo src held valid) (now : fictionet_core.Time) (i : I)
     (hi : valid i) :
     (do
       let s ← checksum.Internet.new
-      let (_, s1, _) ← checksum.Internet.Insts.Fictionet_coreSMU8.step src s now i
+      let (_, s1, _) ← checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i
       checksum.Internet.value s1) ⦃ v => v.val = internetChecksum (held i) ⦄ := by
   obtain ⟨tick, s1, i1, hstep, _, _, hs1⟩ := step_spec src held valid hI _ now i hi
   rw [new_spec, bind_ok, hstep, bind_ok]

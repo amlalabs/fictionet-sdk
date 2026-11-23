@@ -2,52 +2,65 @@
 //! buffers, then `listen` or `connect`, `send`/`recv` between polls, and
 //! `close` or `abort`.
 //!
-//! The socket is a name in the socket layer of its set's stack
-//! (`fictionet_engine_sockets::Sockets`) and translates each call into the
-//! layer's: `listen` binds the endpoint with a backlog of one and accepts,
-//! `connect` is an active OPEN, `send` a SEND, `recv` a RECEIVE of what was
-//! read, `close` a CLOSE (or an unbind of a binding), `abort` an ABORT. The
-//! socket's two buffers go down to TCP with the bind or open and come back
-//! when TCP closes the connection. Received octets are read where they lie
-//! in the receive buffer, and octets to send written into its free room,
-//! as smoltcp's rings are, through the layer (the many-streams interface's
-//! `InPlace`); what the socket reports (its state, what is ready, what is
-//! not yet acknowledged, the room to write) is STATUS's answer as it stands
-//! (RFC 9293 3.9.1.5), read the same way. Settings go to the connection as
-//! the layer's settings call.
+//! The socket is one row of the TCP layer (`fictionet_layer_tcp::Conn`)
+//! on its two buffers: its calls are the row's OPEN, SEND, RECEIVE, CLOSE,
+//! ABORT and STATUS (RFC 9293 sections 3.10.1 to 3.10.6), with the data
+//! read and written in place in the buffers, and its state is the row's.
+//! The layer runs the rows at each poll. This module only translates
+//! smoltcp's calls and answers into the row's.
 //!
-//! What differs from smoltcp:
-//! - A socket's `listen` and `connect` before its set is first polled are
-//!   carried out at that poll.
-//! - A listening socket reads `Listen` until its connection is synchronized,
-//!   SYN-RECEIVED included.
-//! - The engine's settings are the host's, the same for every connection:
-//!   an MSS of 1460 (an IPv4 path MTU of 1500), with timestamps, window
-//!   scaling, SACK and ECN offered. A buffer holds at most 65536 octets of
-//!   a connection's data.
-//! - The delayed-ACK time is the connection's (`set_ack_delay`), 10 ms
-//!   unless set, as smoltcp's. The engine takes a time only under half a
-//!   second less its timer slack of 100 ms (RFC 9293 3.8.6.3, MUST-40), and
-//!   keeps the one it has for a longer one. A time of zero, like `None`,
-//!   acknowledges every segment at once.
-//! - A keep-alive interval sets the idle time before the first probe; the
-//!   time between probes is the engine's setting.
-//! - The initial sequence number is RFC 6528's: a clock and a keyed hash
-//!   of the socket pair, keyed by the stack's secret, drawn from the seed
-//!   of the interface that first polls the set.
+//! What differs from smoltcp, each by an RFC rule:
+//! - `close` in ESTABLISHED enters FIN-WAIT-1 at once, as smoltcp does; in
+//!   SYN-RECEIVED the CLOSE waits for ESTABLISHED, and in CLOSE-WAIT the
+//!   state stays until the FIN goes (RFC 9293 section 3.10.4).
+//! - `send` in SYN-SENT and SYN-RECEIVED queues the data for after the
+//!   handshake (section 3.10.2: "Queue the data for transmission after
+//!   entering ESTABLISHED state"); smoltcp refuses it.
+//! - `recv` in LISTEN, SYN-SENT and SYN-RECEIVED reads nothing (section
+//!   3.10.3: "Queue for processing after entering ESTABLISHED state");
+//!   smoltcp refuses it.
+//! - `connect` on a socket in LISTEN makes the connection active (section
+//!   3.10.1, LISTEN STATE); smoltcp refuses it. `connect` to a broadcast
+//!   or multicast address is refused (MUST-46). A local port of zero takes
+//!   an ephemeral port (RFC 6056 section 3.3.1); smoltcp refuses it.
+//! - `listen` on a socket already in LISTEN is refused (section 3.10.1,
+//!   LISTEN STATE: "error: remote socket unspecified"; MUST-41); smoltcp
+//!   accepts it for the same endpoint.
+//! - `listen` and `connect` on a socket in TIME-WAIT first ABORT it (in
+//!   TIME-WAIT, section 3.10.5: "Respond with "ok" and delete the TCB"),
+//!   as smoltcp's reset does.
+//! - The user timeout (`set_timeout`) is RFC 9293's (section 3.9.1.1):
+//!   it runs while data is outstanding, not while the peer answers
+//!   zero-window probes (MUST-37), and with keep-alives on, after two
+//!   keep-alives or more went unanswered (MUST-29). The connection it
+//!   ends is deleted without a reset. smoltcp's runs from the last segment
+//!   heard and sends a reset.
+//! - Keep-alives go only with nothing outstanding and nothing heard for the
+//!   interval (MUST-26), with no data (SHLD-12).
+//! - A listening socket becomes the connection of the first SYN it takes,
+//!   as smoltcp's does, and returns to LISTEN when that connection is
+//!   reset in SYN-RECEIVED.
+//! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
+//!   offered when the receive buffer is larger than 65535 octets, and
+//!   timestamps on every SYN.
+//! - The delayed ACK (10 ms unless set) waits for its time or a second
+//!   segment of text, whichever comes first.
+//! - The hop limit is kept but segments go with the interface's.
 
-use fictionet_core::pool::Id;
-use fictionet_engine_sockets::{sockets, streams};
-use fictionet_engine_tcp::{
-    Changes, Endpoint, KeepAlive, OpenOptions, SendParams, Socket as Ends, SocketPair,
-    State as Engine, Status,
-};
+#[cfg(feature = "async")]
+use core::task::Waker;
 
-use crate::iface::{Context, Link, SocketHandle};
-use crate::stack::{Answer, Net, Opening, send_of};
+use fictionet_layer_tcp::{Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
+use fictionet_proto_tcp::segment::Network;
+
+use crate::iface::Context;
+#[cfg(feature = "async")]
+use crate::socket::WakerRegistration;
 use crate::storage::ManagedSlice;
 use crate::time::Duration;
-use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
+use crate::wire::{
+    IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address, TcpTimestampGenerator,
+};
 
 /// The connection states of RFC 9293 3.3.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,19 +108,19 @@ impl core::fmt::Display for State {
     }
 }
 
-const fn state_of(state: Engine) -> State {
+const fn state_of(state: Row) -> State {
     match state {
-        Engine::Closed => State::Closed,
-        Engine::Listen => State::Listen,
-        Engine::SynSent => State::SynSent,
-        Engine::SynReceived => State::SynReceived,
-        Engine::Established => State::Established,
-        Engine::FinWaitOne => State::FinWait1,
-        Engine::FinWaitTwo => State::FinWait2,
-        Engine::CloseWait => State::CloseWait,
-        Engine::Closing => State::Closing,
-        Engine::LastAck => State::LastAck,
-        Engine::TimeWait => State::TimeWait,
+        Row::Closed => State::Closed,
+        Row::Listen => State::Listen,
+        Row::SynSent => State::SynSent,
+        Row::SynReceived => State::SynReceived,
+        Row::Established => State::Established,
+        Row::FinWait1 => State::FinWait1,
+        Row::FinWait2 => State::FinWait2,
+        Row::CloseWait => State::CloseWait,
+        Row::Closing => State::Closing,
+        Row::LastAck => State::LastAck,
+        Row::TimeWait => State::TimeWait,
     }
 }
 
@@ -125,8 +138,8 @@ pub enum ListenError {
 pub enum ConnectError {
     /// The socket is open.
     InvalidState,
-    /// An address or port is unspecified, or no source address reaches the
-    /// remote.
+    /// An address or port is unspecified, the remote is a broadcast or
+    /// multicast address, or no source address reaches the remote.
     Unaddressable,
 }
 
@@ -146,33 +159,20 @@ pub enum RecvError {
     Finished,
 }
 
-impl core::fmt::Display for ListenError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{self:?}")
-    }
+macro_rules! display_as_debug {
+    ($($t:ty),*) => {$(
+        impl core::fmt::Display for $t {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                write!(f, "{self:?}")
+            }
+        }
+        impl core::error::Error for $t {}
+    )*};
 }
-impl core::fmt::Display for ConnectError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-impl core::fmt::Display for SendError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-impl core::fmt::Display for RecvError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-impl std::error::Error for ListenError {}
-impl std::error::Error for ConnectError {}
-impl std::error::Error for SendError {}
-impl std::error::Error for RecvError {}
 
-/// A socket buffer: the caller's storage, handed to the connection with
-/// its open and back when it closes.
+display_as_debug!(ListenError, ConnectError, SendError, RecvError);
+
+/// A socket buffer: the caller's storage.
 #[derive(Debug)]
 pub struct SocketBuffer<'a> {
     storage: ManagedSlice<'a, u8>,
@@ -193,68 +193,76 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
-impl AsRef<[u8]> for SocketBuffer<'_> {
-    fn as_ref(&self) -> &[u8] {
-        &self.storage
-    }
+/// Default timestamp generator marker; the TCP layer keeps RFC 7323
+/// timestamps enabled by default using the interface millisecond clock.
+const fn default_tsval() -> u32 {
+    0
 }
 
-impl AsMut<[u8]> for SocketBuffer<'_> {
-    fn as_mut(&mut self) -> &mut [u8] {
-        &mut self.storage
-    }
-}
-
-/// A call that waits for the set's stack.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Intent {
-    /// None waits.
-    None,
-    /// A listen on `listen`.
-    Listen,
-    /// An open from `local` to `remote`.
-    Connect,
-}
-
-/// A TCP socket.
+/// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
-    /// The set's stack and the socket's handle in the set, once added.
-    link: Option<(Link<'a>, SocketHandle)>,
-    /// The two buffers while TCP does not hold them.
-    buffers: Option<(SocketBuffer<'a>, SocketBuffer<'a>)>,
-    rx_capacity: usize,
-    tx_capacity: usize,
-    /// A call made before the stack was there to take it.
-    intent: Intent,
-    /// The layer's binding of a listening socket, before its accept.
-    binding: Option<Id>,
-    /// The layer's connection.
-    connection: Option<Id>,
-    listen: Option<IpListenEndpoint>,
-    local: Option<IpEndpoint>,
-    remote: Option<IpEndpoint>,
-    /// `close` was called: no more data is taken, as smoltcp's state after
-    /// `close`.
-    closed: bool,
+    /// The row.
+    pub(crate) conn: Conn<ManagedSlice<'a, u8>>,
     timeout: Option<Duration>,
     keep_alive: Option<Duration>,
-    nagle: bool,
     ack_delay: Option<Duration>,
+    hop_limit: Option<u8>,
+    tsval_generator: Option<TcpTimestampGenerator>,
+    #[cfg(feature = "async")]
+    rx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    tx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    last_waker_state: Row,
 }
 
 impl core::fmt::Debug for Socket<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let mut out = f.debug_struct("Socket");
-        out.field("state", &self.state())
+        f.debug_struct("Socket")
+            .field("state", &self.state())
             .field("local", &self.local_endpoint())
-            .field("remote", &self.remote_endpoint());
-        self.with_status(|s| {
-            out.field("unacknowledged", &s.unacknowledged)
-                .field("ready", &s.ready)
-                .field("snd_wnd", &s.send_window)
-                .field("rcv_wnd", &s.receive_window);
-        });
-        out.finish_non_exhaustive()
+            .field("remote", &self.remote_endpoint())
+            .field("snd_una", &self.conn.send.una)
+            .field("snd_nxt", &self.conn.send.next)
+            .field("rcv_nxt", &self.conn.recv.next)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The ends of a connection from `local` to `remote`.
+const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Option<Ends> {
+    let network = match (local, remote.addr) {
+        (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => Network::V4 {
+            source: s.to_bits(),
+            destination: d.to_bits(),
+        },
+        (IpAddress::Ipv6(s), IpAddress::Ipv6(d)) => Network::V6 {
+            source: s.to_bits(),
+            destination: d.to_bits(),
+        },
+        _ => return None,
+    };
+    Some(Ends {
+        network,
+        local_port,
+        remote_port: remote.port,
+    })
+}
+
+/// The address a listening row is bound to, as the wire module has it.
+const fn bound_address(bound: Bound) -> Option<IpAddress> {
+    match bound {
+        Bound::Any => None,
+        Bound::V4(a) => Some(IpAddress::Ipv4(Ipv4Address::from_bits(a))),
+        Bound::V6(a) => Some(IpAddress::Ipv6(Ipv6Address::from_bits(a))),
+    }
+}
+
+/// A duration in whole milliseconds, `u64::MAX` for none.
+const fn millis_or_far(duration: Option<Duration>) -> u64 {
+    match duration {
+        Some(d) => d.total_millis(),
+        None => u64::MAX,
     }
 }
 
@@ -265,397 +273,238 @@ impl<'a> Socket<'a> {
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
-        Self {
-            link: None,
-            rx_capacity: rx.capacity(),
-            tx_capacity: tx.capacity(),
-            buffers: Some((rx, tx)),
-            intent: Intent::None,
-            binding: None,
-            connection: None,
-            listen: None,
-            local: None,
-            remote: None,
-            closed: false,
+        let mut socket = Self {
+            conn: Conn::closed(rx.storage, tx.storage),
             timeout: None,
             keep_alive: None,
-            nagle: true,
-            ack_delay: Some(ACK_DELAY_DEFAULT),
+            ack_delay: None,
+            hop_limit: None,
+            tsval_generator: Some(default_tsval),
+            #[cfg(feature = "async")]
+            rx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            tx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            last_waker_state: Row::Closed,
+        };
+        socket.set_ack_delay(Some(Duration::from_millis(10)));
+        socket
+    }
+
+    /// Sets the TCP timestamp generator (RFC 7323).
+    ///
+    /// Unlike smoltcp, Fictionet enables RFC 7323 timestamps by default for
+    /// PAWS and RTT estimation. Passing `None` records that timestamps were
+    /// requested off; the underlying TCP layer currently continues to emit
+    /// millisecond timestamps from the interface clock.
+    pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
+        self.tsval_generator = generator;
+    }
+
+    /// Whether TCP timestamps are enabled on this socket (on by default).
+    #[must_use]
+    pub const fn timestamp_enabled(&self) -> bool {
+        self.tsval_generator.is_some()
+    }
+
+    /// Registers a waker for receive operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `recv` (arriving data, state change, close, abort, or ICMP
+    /// error).
+    #[cfg(feature = "async")]
+    pub fn register_recv_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.rx_waker.register(waker);
+    }
+
+    /// Registers a waker for send operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `send` (handshake completion, buffer space freed by an ACK,
+    /// close, abort, or ICMP error).
+    #[cfg(feature = "async")]
+    pub fn register_send_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.tx_waker.register(waker);
+    }
+
+    /// Wakes registered wakers when connection state or readiness changed.
+    #[cfg(feature = "async")]
+    #[inline]
+    pub(crate) fn wake_wakers(&mut self) {
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
         }
     }
 
-    // ---- The stack.
-
-    /// `f` of the stack, once the set has one.
-    fn with_net<R>(&self, f: impl FnOnce(&Net<'a>) -> R) -> Option<R> {
-        let (link, _) = self.link.as_ref()?;
-        let shared = link.borrow();
-        shared.net.as_ref().map(f)
-    }
-
-    /// The layer's connection the socket has, an accepted one included.
-    fn current(&self, net: &Net<'a>) -> Option<Id> {
-        match (self.connection, self.binding) {
-            (Some(connection), _) => Some(connection),
-            (None, Some(binding)) => net.peek_accepted(binding).map(|(c, _)| c),
-            (None, None) => None,
-        }
-    }
-
-    /// `f` of STATUS's answer for the socket's connection as it stands, if
-    /// it has one.
-    fn with_status<R>(&self, f: impl FnOnce(&Status) -> R) -> Option<R> {
-        self.with_net(|net| net.status(self.current(net)?).map(|s| f(&s)))
-            .flatten()
-    }
-
-    /// Takes in what the stack keeps for the socket: the connection its
-    /// binding accepted, which ends the binding, and its buffers once TCP
-    /// gave them back.
-    fn refresh(&mut self, net: &mut Net<'a>) {
-        if let Some(binding) = self.binding {
-            if let Some((connection, pair)) = net.accepted(binding) {
-                self.connection = Some(connection);
-                self.binding = None;
-                net.set(connection, self.changes());
-                // The binding has no record left: its backlog was one.
-                let _ = net.call(sockets::Command::Unbind { binding });
-                let (local, remote) = ends_of(&pair);
-                self.local = Some(local);
-                self.remote = Some(remote);
-            } else if let Some(buffers) = net.returned(binding) {
-                self.buffers = Some(buffers);
-                self.binding = None;
-            }
-        }
-        if let Some(connection) = self.connection
-            && let Some(buffers) = net.returned(connection)
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
+        let state_changed = self.conn.state != self.last_waker_state;
+        self.last_waker_state = self.conn.state;
+        let has_error = self.conn.soft_error.is_some();
+        if self.rx_waker.is_registered()
+            && (state_changed || self.can_recv() || !self.may_recv() || has_error)
         {
-            self.buffers = Some(buffers);
-            self.connection = None;
+            self.rx_waker.wake();
+        }
+        if self.tx_waker.is_registered()
+            && (state_changed || self.can_send() || !self.may_send() || has_error)
+        {
+            self.tx_waker.wake();
         }
     }
-
-    /// `f` of the stack, after taking in what it keeps for the socket.
-    fn with_net_mut<R>(&mut self, f: impl FnOnce(&mut Self, &mut Net<'a>) -> R) -> Option<R> {
-        let (link, _) = self.link.as_ref()?;
-        let link = link.clone();
-        let mut shared = link.borrow_mut();
-        let net = shared.net.as_mut()?;
-        self.refresh(net);
-        Some(f(self, net))
-    }
-
-    /// Joins the socket to its set's stack, as the set's `handle`.
-    pub(crate) fn attach(&mut self, link: Link<'a>, handle: SocketHandle) {
-        if self.intent != Intent::None {
-            link.borrow_mut().pending.push(handle);
-        }
-        self.link = Some((link, handle));
-    }
-
-    /// Ends the socket's connection or binding, and leaves the stack.
-    pub(crate) fn detach(&mut self) {
-        self.abort();
-        self.link = None;
-    }
-
-    /// Carries out the call that waited for the stack. Whether one still
-    /// waits: never, as the call is carried out or refused.
-    pub(crate) fn start(&mut self, net: &mut Net<'a>) -> bool {
-        self.refresh(net);
-        match self.intent {
-            Intent::None => {}
-            Intent::Listen => self.bind(net),
-            Intent::Connect => self.open(net),
-        }
-        false
-    }
-
-    /// The call waits for the stack, or is carried out now.
-    fn ask(&mut self, intent: Intent) {
-        self.intent = intent;
-        let Some((link, handle)) = &self.link else {
-            return;
-        };
-        let link = link.clone();
-        let handle = *handle;
-        let mut shared = link.borrow_mut();
-        match shared.net.as_mut() {
-            Some(net) => {
-                let _ = self.start(net);
-            }
-            None => shared.pending.push(handle),
-        }
-    }
-
-    /// The settings chosen so far, for an OPEN.
-    fn options(&self) -> OpenOptions {
-        OpenOptions {
-            changes: self.changes(),
-            ..OpenOptions::kept()
-        }
-    }
-
-    /// The settings chosen so far.
-    fn changes(&self) -> Changes {
-        Changes {
-            timeout_ms: Some(self.timeout.map(|d| d.total_millis())),
-            keep_alive: Some(keep_alive_of(self.keep_alive)),
-            nagle: Some(self.nagle),
-            ack_delay: Some(ack_delay_of(self.ack_delay)),
-            ..Changes::kept()
-        }
-    }
-
-    /// RFC 9293 3.9.1.1: a passive OPEN, through a binding with a backlog
-    /// of one and its accept.
-    fn bind(&mut self, net: &mut Net<'a>) {
-        self.intent = Intent::None;
-        let (Some(local), Some((receive, send))) = (self.listen, self.buffers.take()) else {
-            return;
-        };
-        let address = local.addr.map(IpAddress::to_engine);
-        let endpoint = Endpoint {
-            address,
-            port: local.port,
-            remote: None,
-            route: None,
-            options: self.options(),
-            remote_broadcast: false,
-            local_foreign: address.is_some_and(|a| net.foreign(&a)),
-        };
-        let opening = sockets::Opening::Bind {
-            endpoint,
-            backlog: 1,
-            receive,
-            send,
-        };
-        if let Err(opening) = net.open(opening) {
-            self.take_back(opening);
-            return;
-        }
-        match net.answer() {
-            Some(Answer::Bound(binding)) => {
-                self.binding = Some(binding);
-                let _ = net.call(sockets::Command::Accept { binding });
-            }
-            Some(Answer::Refused(receive, send)) => {
-                self.buffers = Some((receive, send));
-                self.listen = None;
-            }
-            _ => {}
-        }
-    }
-
-    /// RFC 9293 3.9.1.1: an active OPEN.
-    fn open(&mut self, net: &mut Net<'a>) {
-        self.intent = Intent::None;
-        let (Some(local), Some(remote), Some((receive, send))) =
-            (self.local, self.remote, self.buffers.take())
-        else {
-            return;
-        };
-        let endpoint = Endpoint {
-            address: Some(local.addr.to_engine()),
-            port: local.port,
-            remote: Some(Ends {
-                address: remote.addr.to_engine(),
-                port: remote.port,
-            }),
-            route: None,
-            options: self.options(),
-            remote_broadcast: net.directed_broadcast(&remote.addr.to_engine()),
-            local_foreign: net.foreign(&local.addr.to_engine()),
-        };
-        let opening = sockets::Opening::Open {
-            endpoint,
-            receive,
-            send,
-        };
-        if let Err(opening) = net.open(opening) {
-            self.take_back(opening);
-            return;
-        }
-        match net.answer() {
-            Some(Answer::Opening(connection)) => self.connection = Some(connection),
-            Some(Answer::Refused(receive, send)) => {
-                self.buffers = Some((receive, send));
-                self.local = None;
-                self.remote = None;
-            }
-            _ => {}
-        }
-    }
-
-    /// The buffers of a bind or open the layer had no room for.
-    fn take_back(&mut self, opening: Opening<'a>) {
-        match opening {
-            sockets::Opening::Bind { receive, send, .. }
-            | sockets::Opening::Listen { receive, send, .. }
-            | sockets::Opening::Open { receive, send, .. } => self.buffers = Some((receive, send)),
-        }
-        self.listen = None;
-        self.local = None;
-        self.remote = None;
-    }
-
-    /// A call on the socket's connection; whether the layer took it.
-    fn stream(&mut self, call: streams::Call<SendParams>) -> bool {
-        self.with_net_mut(|socket, net| {
-            let Some(connection) = socket.connection else {
-                return false;
-            };
-            net.call(sockets::Command::Stream { connection, call })
-        })
-        .unwrap_or(false)
-    }
-
-    /// The settings chosen so far, to the connection once it is open; else
-    /// kept for its OPEN, or for the connection a listen accepts.
-    fn change(&mut self) {
-        let changes = self.changes();
-        let _ = self.with_net_mut(|socket, net| {
-            if let Some(connection) = socket.connection {
-                net.set(connection, changes);
-            }
-        });
-    }
-
-    // ---- smoltcp's calls.
 
     /// The connection's state.
     #[must_use]
-    pub fn state(&self) -> State {
-        if let Some(state) = self.with_status(|s| s.state) {
-            return state_of(state);
-        }
-        if self.binding.is_some() || self.intent == Intent::Listen {
-            return State::Listen;
-        }
-        if self.intent == Intent::Connect {
-            return State::SynSent;
-        }
-        State::Closed
+    pub const fn state(&self) -> State {
+        state_of(self.conn.state)
     }
 
-    /// Whether the socket is open: not closed, not in TIME-WAIT.
+    /// Takes the last soft ICMP error about the connection (RFC 1122
+    /// section 4.2.3.9: TCP "SHOULD make the information available to the
+    /// application"). smoltcp has no such call.
+    pub const fn take_icmp_error(&mut self) -> Option<fictionet_interface_datagrams::IcmpMessage> {
+        self.conn.soft_error.take()
+    }
+
+    /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
     #[must_use]
-    pub fn is_open(&self) -> bool {
-        !matches!(self.state(), State::Closed | State::TimeWait)
+    pub const fn is_open(&self) -> bool {
+        !matches!(self.conn.state, Row::Closed | Row::TimeWait)
     }
 
-    /// Whether it waits for a connection.
+    /// Whether the socket listens.
     #[must_use]
-    pub fn is_listening(&self) -> bool {
-        self.state() == State::Listen
+    pub const fn is_listening(&self) -> bool {
+        matches!(self.conn.state, Row::Listen)
     }
 
-    /// Whether a connection is in progress or open.
+    /// Whether the socket has a connection, in any state but CLOSED,
+    /// LISTEN and TIME-WAIT.
     #[must_use]
-    pub fn is_active(&self) -> bool {
-        !matches!(
-            self.state(),
-            State::Closed | State::TimeWait | State::Listen
-        )
+    pub const fn is_active(&self) -> bool {
+        !matches!(self.conn.state, Row::Closed | Row::Listen | Row::TimeWait)
     }
 
-    /// Whether the connection takes data to send.
+    /// Whether data may still be sent: ESTABLISHED or CLOSE-WAIT, before
+    /// `close`.
     #[must_use]
-    pub fn may_send(&self) -> bool {
-        !self.closed && matches!(self.state(), State::Established | State::CloseWait)
+    pub const fn may_send(&self) -> bool {
+        matches!(self.conn.state, Row::Established | Row::CloseWait)
+            & matches!(self.conn.send.fin, fictionet_layer_tcp::Fin::None)
     }
 
-    /// Whether data may still arrive or wait to be read.
+    /// Whether data may still arrive: ESTABLISHED, FIN-WAIT-1 or
+    /// FIN-WAIT-2, or data waits to be read.
     #[must_use]
-    pub fn may_recv(&self) -> bool {
-        match self.state() {
-            State::Established | State::FinWait1 | State::FinWait2 => true,
-            _ => self.recv_queue() > 0,
-        }
+    pub const fn may_recv(&self) -> bool {
+        matches!(
+            self.conn.state,
+            Row::Established | Row::FinWait1 | Row::FinWait2
+        ) | (self.conn.recv.buffer.len > 0)
     }
 
-    /// Whether `send` would take at least one octet.
+    /// Whether data can be sent now: `may_send` and room in the buffer.
     #[must_use]
     pub fn can_send(&self) -> bool {
-        self.may_send() && self.send_room() > 0
+        self.may_send() & (self.conn.send.buffer.room() > 0)
     }
 
-    /// Whether `recv` would give at least one octet.
+    /// Whether data waits to be read.
     #[must_use]
-    pub fn can_recv(&self) -> bool {
-        self.recv_queue() > 0
-    }
-
-    /// The octets waiting to be read.
-    #[must_use]
-    pub fn recv_queue(&self) -> usize {
-        self.with_net(|net| self.current(net).map_or(0, |c| net.ready(c) as usize))
-            .unwrap_or(0)
-    }
-
-    /// The octets written and not yet acknowledged.
-    #[must_use]
-    pub fn send_queue(&self) -> usize {
-        self.with_status(|s| s.unacknowledged as usize).unwrap_or(0)
-    }
-
-    /// Room in the send buffer now.
-    fn send_room(&self) -> usize {
-        self.with_net(|net| self.current(net).map_or(0, |c| net.room(c)))
-            .unwrap_or(0)
+    pub const fn can_recv(&self) -> bool {
+        self.conn.recv.buffer.len > 0
     }
 
     /// The receive buffer's size.
     #[must_use]
-    pub const fn recv_capacity(&self) -> usize {
-        self.rx_capacity
+    pub fn recv_capacity(&self) -> usize {
+        self.conn.recv.buffer.capacity()
     }
 
     /// The send buffer's size.
     #[must_use]
-    pub const fn send_capacity(&self) -> usize {
-        self.tx_capacity
+    pub fn send_capacity(&self) -> usize {
+        self.conn.send.buffer.capacity()
     }
 
-    /// This end of the connection.
+    /// The octets waiting to be read.
     #[must_use]
-    pub fn local_endpoint(&self) -> Option<IpEndpoint> {
-        self.local.or_else(|| self.pair().map(|(local, _)| local))
+    pub const fn recv_queue(&self) -> usize {
+        self.conn.receive_queue()
     }
 
-    /// The peer's end of the connection.
+    /// The octets in the send buffer: not yet sent, or not yet
+    /// acknowledged.
     #[must_use]
-    pub fn remote_endpoint(&self) -> Option<IpEndpoint> {
-        self.remote
-            .or_else(|| self.pair().map(|(_, remote)| remote))
+    pub const fn send_queue(&self) -> usize {
+        self.conn.send_queue()
     }
 
-    /// The socket pair of the connection a listening socket's accept took,
-    /// as the layer told it.
-    fn pair(&self) -> Option<(IpEndpoint, IpEndpoint)> {
-        let binding = self.binding?;
-        self.with_net(|net| net.peek_accepted(binding).map(|(_, pair)| ends_of(&pair)))
-            .flatten()
-    }
-
-    /// What it listens on.
+    /// The local endpoint of a connection.
     #[must_use]
-    pub fn listen_endpoint(&self) -> IpListenEndpoint {
-        self.listen.unwrap_or_default()
+    pub const fn local_endpoint(&self) -> Option<IpEndpoint> {
+        if matches!(self.conn.state, Row::Closed | Row::Listen) {
+            return None;
+        }
+        let addr = match self.conn.ends.network {
+            Network::V4 { source, .. } => IpAddress::Ipv4(Ipv4Address::from_bits(source)),
+            Network::V6 { source, .. } => IpAddress::Ipv6(Ipv6Address::from_bits(source)),
+        };
+        Some(IpEndpoint::new(addr, self.conn.ends.local_port))
     }
 
-    /// The user timeout (RFC 9293 3.8.4): how long sent data may stay
-    /// unacknowledged before the connection is dropped.
+    /// The remote endpoint of a connection.
+    #[must_use]
+    pub const fn remote_endpoint(&self) -> Option<IpEndpoint> {
+        if matches!(self.conn.state, Row::Closed | Row::Listen) {
+            return None;
+        }
+        let addr = match self.conn.ends.network {
+            Network::V4 { destination, .. } => IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
+            Network::V6 { destination, .. } => IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
+        };
+        Some(IpEndpoint::new(addr, self.conn.ends.remote_port))
+    }
+
+    /// What the socket listens on, or listened on before its connection;
+    /// the unspecified endpoint for an active socket.
+    #[must_use]
+    pub const fn listen_endpoint(&self) -> IpListenEndpoint {
+        if matches!(self.conn.opened, fictionet_layer_tcp::Opened::Active)
+            | matches!(self.conn.state, Row::Closed)
+        {
+            return IpListenEndpoint {
+                addr: None,
+                port: 0,
+            };
+        }
+        IpListenEndpoint {
+            addr: bound_address(self.conn.bound),
+            port: self.conn.ends.local_port,
+        }
+    }
+
+    /// Sets the user timeout (RFC 9293 section 3.9.1.1).
+    pub const fn set_timeout(&mut self, duration: Option<Duration>) {
+        self.timeout = duration;
+        self.conn.set_user_timeout(millis_or_far(duration));
+    }
+
+    /// The user timeout.
     #[must_use]
     pub const fn timeout(&self) -> Option<Duration> {
         self.timeout
     }
 
-    /// Sets the user timeout. `None` leaves the engine's own limits.
-    pub fn set_timeout(&mut self, duration: Option<Duration>) {
-        self.timeout = duration;
-        self.change();
+    /// Sets the keep-alive interval, `None` for off (RFC 9293 section
+    /// 3.8.4).
+    pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
+        self.keep_alive = interval;
+        self.conn.set_keep_alive(millis_or_far(interval));
     }
 
     /// The keep-alive interval.
@@ -664,86 +513,96 @@ impl<'a> Socket<'a> {
         self.keep_alive
     }
 
-    /// Sends a keep-alive after `interval` of quiet (RFC 1122 4.2.3.6,
-    /// RFC 9293 3.8.4); further probes follow at the engine's interval.
-    pub fn set_keep_alive(&mut self, interval: Option<Duration>) {
-        self.keep_alive = interval;
-        self.change();
+    /// Sets the delayed-ACK time.
+    pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
+        self.ack_delay = duration;
+        self.conn.ack_delay_ms = match duration {
+            Some(d) => d.total_millis(),
+            None => 0,
+        };
     }
 
-    /// The delayed-ACK time (RFC 9293 3.8.6.3).
+    /// The delayed-ACK time.
     #[must_use]
     pub const fn ack_delay(&self) -> Option<Duration> {
         self.ack_delay
     }
 
-    /// Sets the delayed-ACK time: `None` acknowledges every segment at
-    /// once.
-    pub fn set_ack_delay(&mut self, duration: Option<Duration>) {
-        self.ack_delay = duration;
-        self.change();
+    /// Turns Nagle's algorithm on or off.
+    pub const fn set_nagle_enabled(&mut self, enabled: bool) {
+        self.conn.nagle = if enabled { Nagle::On } else { Nagle::Off };
     }
 
-    /// Whether Nagle's algorithm is on (RFC 9293 3.7.4).
+    /// Whether Nagle's algorithm is on.
     #[must_use]
     pub const fn nagle_enabled(&self) -> bool {
-        self.nagle
+        matches!(self.conn.nagle, Nagle::On)
     }
 
-    /// Turns Nagle's algorithm on or off.
-    pub fn set_nagle_enabled(&mut self, enabled: bool) {
-        self.nagle = enabled;
-        self.change();
+    /// The hop limit set, `None` for the interface's.
+    #[must_use]
+    pub const fn hop_limit(&self) -> Option<u8> {
+        self.hop_limit
     }
 
-    /// Back to the start: a connection still in TIME-WAIT is aborted so its
-    /// buffers come back.
-    fn reset(&mut self) {
-        if self.buffers.is_none() {
-            self.abort();
-            let _ = self.with_net_mut(|_, _| ());
+    /// Sets the hop limit; it is kept, and segments go with the
+    /// interface's.
+    ///
+    /// # Panics
+    ///
+    /// For a hop limit of zero (RFC 1122 section 3.2.1.7: a host MUST NOT
+    /// send a datagram with a Time-to-Live of zero).
+    pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
+        if let Some(0) = hop_limit {
+            panic!("the time-to-live value of a packet must not be zero");
         }
-        self.closed = false;
-        self.listen = None;
-        self.local = None;
-        self.remote = None;
+        self.hop_limit = hop_limit;
     }
 
-    /// Waits for a connection on `local_endpoint`: a passive OPEN, the
-    /// socket's buffers handed to TCP with it.
+    /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
+    /// TCB"), so it can be opened again.
+    const fn leave_time_wait(&mut self) {
+        if matches!(self.conn.state, Row::TimeWait) {
+            let _ = self.conn.abort();
+        }
+    }
+
+    /// Listens on `local_endpoint` (a passive OPEN).
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for port zero, `InvalidState` when the socket is
-    /// open.
+    /// `Unaddressable` for port zero, `InvalidState` when open.
     pub fn listen<T: Into<IpListenEndpoint>>(
         &mut self,
         local_endpoint: T,
     ) -> Result<(), ListenError> {
-        let local = local_endpoint.into();
-        if local.port == 0 {
+        let endpoint = local_endpoint.into();
+        if endpoint.port == 0 {
             return Err(ListenError::Unaddressable);
         }
-        if self.is_open() {
-            return Err(ListenError::InvalidState);
+        let bound = match endpoint.addr {
+            None => Bound::Any,
+            Some(IpAddress::Ipv4(a)) => Bound::V4(a.to_bits()),
+            Some(IpAddress::Ipv6(a)) => Bound::V6(a.to_bits()),
+        };
+        self.leave_time_wait();
+        match self.conn.open_passive(endpoint.port, bound) {
+            Ok(()) => Ok(()),
+            Err(_) => Err(ListenError::InvalidState),
         }
-        self.reset();
-        if self.buffers.is_none() {
-            return Err(ListenError::InvalidState);
-        }
-        self.listen = Some(local);
-        self.ask(Intent::Listen);
-        Ok(())
     }
 
-    /// Opens a connection from `local_endpoint` to `remote_endpoint`: an
-    /// active OPEN, the socket's buffers handed to TCP with it. The local
-    /// address, when not given, is the interface's source for the remote.
+    /// Connects to `remote_endpoint` from `local_endpoint` (an active
+    /// OPEN); the SYN goes at the next poll. A local port of zero takes an
+    /// ephemeral port; a local address of none, the interface's source for
+    /// the remote.
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for an unspecified remote or port, or no source;
-    /// `InvalidState` when the socket is open.
+    /// `InvalidState` when the socket has a connection; `Unaddressable`
+    /// for an unspecified remote address or port, a broadcast or multicast
+    /// remote, an unspecified local address, or a remote no local address
+    /// reaches.
     pub fn connect<T, U>(
         &mut self,
         cx: &mut Context,
@@ -756,84 +615,80 @@ impl<'a> Socket<'a> {
     {
         let remote = remote_endpoint.into();
         let local = local_endpoint.into();
-        if self.is_open() {
+        if self.is_active() {
             return Err(ConnectError::InvalidState);
         }
-        if remote.port == 0 || remote.addr.is_unspecified() || local.port == 0 {
-            return Err(ConnectError::Unaddressable);
-        }
-        let address = match local.addr {
-            Some(address) => address,
-            None => cx
-                .get_source_address(&remote.addr)
-                .ok_or(ConnectError::Unaddressable)?,
+        let source = match local.addr {
+            Some(a) if a.is_unspecified() => return Err(ConnectError::Unaddressable),
+            Some(a) => a,
+            None => match cx.get_source_address(&remote.addr) {
+                Some(a) => a,
+                None => return Err(ConnectError::Unaddressable),
+            },
         };
-        self.reset();
-        if self.buffers.is_none() {
-            return Err(ConnectError::InvalidState);
+        let port = if local.port == 0 {
+            cx.ephemeral_port()
+        } else {
+            local.port
+        };
+        let Some(ends) = ends_of(source, port, remote) else {
+            return Err(ConnectError::Unaddressable);
+        };
+        self.leave_time_wait();
+        match self.conn.open_active(ends, cx.now_ms()) {
+            Ok(()) => Ok(()),
+            Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
+            Err(_) => Err(ConnectError::Unaddressable),
         }
-        self.local = Some(IpEndpoint::new(address, local.port));
-        self.remote = Some(remote);
-        self.ask(Intent::Connect);
-        Ok(())
     }
 
-    /// Closes this end: a FIN once the written data is sent. A listening
-    /// socket closes at once.
+    /// Closes this end (CLOSE): the FIN goes after the data.
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
     pub fn close(&mut self) {
-        self.closed = true;
-        if self.intent == Intent::Listen {
-            self.intent = Intent::None;
-            self.listen = None;
-        }
-        if self.binding.is_some() {
-            self.unbind();
-            return;
-        }
-        let _ = self.stream(streams::Call::Close);
-    }
-
-    /// Drops the connection at once, with a reset to the peer if it was
-    /// synchronized.
-    pub fn abort(&mut self) {
-        self.intent = Intent::None;
-        if self.binding.is_some() {
-            self.unbind();
-        }
-        let _ = self.stream(streams::Call::Abort);
-    }
-
-    /// Ends the binding of a listening socket: its listening record closes
-    /// and its buffers come back.
-    fn unbind(&mut self) {
-        let _ = self.with_net_mut(|socket, net| {
-            if let Some(binding) = socket.binding {
-                let _ = net.call(sockets::Command::Unbind { binding });
+        let _ = self.conn.close();
+        #[cfg(feature = "async")]
+        {
+            self.tx_waker.wake();
+            if !self.may_recv() {
+                self.rx_waker.wake();
             }
-        });
-        let _ = self.with_net_mut(|_, _| ());
+            self.last_waker_state = self.conn.state;
+        }
     }
 
-    /// Writes up to `data.len()` octets; gives how many were taken. They
-    /// go into the send buffer's free room in place, around its end as
-    /// smoltcp's ring takes them: one `send` for each of the two parts.
+    /// Aborts the connection (ABORT): the socket is CLOSED at once, and
+    /// the reset RFC 9293 section 3.10.5 sends goes at the next poll.
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn abort(&mut self) {
+        let _ = self.conn.abort();
+        #[cfg(feature = "async")]
+        {
+            self.rx_waker.wake();
+            self.tx_waker.wake();
+            self.last_waker_state = self.conn.state;
+        }
+    }
+
+    /// Writes as much of `data` as fits the send buffer (SEND).
     ///
     /// # Errors
     ///
     /// `InvalidState` when the connection takes no data.
     pub fn send_slice(&mut self, data: &[u8]) -> Result<usize, SendError> {
-        let first = self.send(|room| put(room, data))?;
-        if first == data.len() || first == 0 {
-            return Ok(first);
+        match self.conn.send(data) {
+            Ok(n) => Ok(n),
+            Err(_) => Err(SendError::InvalidState),
         }
-        let rest = &data[first..];
-        Ok(first + self.send(|room| put(room, rest))?)
     }
 
-    /// Calls `f` with the free room of the send buffer, where it lies (the
-    /// part up to the buffer's end, as smoltcp's ring gives it); `f` fills
-    /// a prefix and gives its length and a result. The octets are written
-    /// in place, and the SEND says how many (RFC 9293 3.9.1.2).
+    /// Writes into the send buffer's free room in place: `f` gets the room
+    /// and answers how much it wrote and a value (SEND).
     ///
     /// # Errors
     ///
@@ -842,183 +697,95 @@ impl<'a> Socket<'a> {
     where
         F: FnOnce(&mut [u8]) -> (usize, R),
     {
-        if !self.may_send() {
+        if self.conn.send(&[]).is_err() {
             return Err(SendError::InvalidState);
         }
-        let mut f = Some(f);
-        let written = self.with_net_mut(|socket, net| {
-            let f = f.take()?;
-            let connection = socket.connection;
-            let room = match connection {
-                Some(connection) if net.takes_send(connection) => {
-                    net.writable_front_mut(connection)
-                }
-                _ => None,
-            };
-            let (n, result) = match room {
-                Some(room) => {
-                    let len = room.len();
-                    let (n, result) = f(room);
-                    (n.min(len), result)
-                }
-                None => f(&mut []),
-            };
-            if let (Some(connection), true) = (connection, n > 0) {
-                let _ = net.call(send_of(connection, n as u64));
-            }
-            Some(result)
-        });
-        if let Some(result) = written.flatten() {
-            return Ok(result);
-        }
-        let f = f.ok_or(SendError::InvalidState)?;
-        Ok(f(&mut []).1)
+        let (n, r) = f(self.conn.send.buffer.free_mut());
+        self.conn.commit(n);
+        Ok(r)
     }
 
-    /// Calls `f` with the oldest unread octets, where they lie in the
-    /// receive buffer (the part up to the buffer's end, as smoltcp's ring
-    /// gives it); `f` gives how many it read and a result.
+    /// The state of the receive side for a read (RECEIVE).
+    const fn readable(&self) -> Result<(), RecvError> {
+        match self.conn.receive() {
+            Receive::Ready => Ok(()),
+            Receive::Closing => Err(RecvError::Finished),
+            Receive::DoesNotExist => Err(RecvError::InvalidState),
+        }
+    }
+
+    /// The first run of ready octets, `size` at most.
+    fn first_run(&mut self, size: usize) -> &mut [u8] {
+        let len = self.conn.recv.buffer.len;
+        let start = self.conn.recv.buffer.start;
+        let capacity = self.conn.recv.buffer.capacity();
+        let ready = if start + len <= capacity {
+            len
+        } else {
+            capacity - start
+        };
+        let count = ready.min(size);
+        let storage: &mut [u8] = self.conn.recv.buffer.storage.as_mut();
+        &mut storage[start..start + count]
+    }
+
+    /// Reads from the receive buffer in place: `f` gets the first run of
+    /// ready octets and answers how many it took and a value (RECEIVE).
     ///
     /// # Errors
     ///
-    /// `Finished` once the peer closed and everything was read,
-    /// `InvalidState` when no data can come.
+    /// `Finished` once the peer closed and every octet was read,
+    /// `InvalidState` with no connection.
     pub fn recv<F, R>(&mut self, f: F) -> Result<R, RecvError>
     where
         F: FnOnce(&mut [u8]) -> (usize, R),
     {
-        self.check_recv()?;
-        let read = self.with_net_mut(|socket, net| {
-            let connection = socket.connection;
-            let front = match connection {
-                Some(connection) => net.readable_front_mut(connection),
-                None => None,
-            };
-            let (n, result) = match front {
-                Some(first) => {
-                    let len = first.len();
-                    let (n, result) = f(first);
-                    (n.min(len), result)
-                }
-                None => f(&mut []),
-            };
-            if let (Some(connection), true) = (connection, n > 0) {
-                let call = streams::Call::Receive { count: n as u64 };
-                let _ = net.call(sockets::Command::Stream { connection, call });
-            }
-            result
-        });
-        read.ok_or(RecvError::InvalidState)
+        self.readable()?;
+        let (n, r) = f(self.first_run(usize::MAX));
+        self.conn.consume(n);
+        Ok(r)
     }
 
-    /// Copies unread octets into `data`; gives how many.
+    /// Copies ready octets into `data` and takes them (RECEIVE).
     ///
     /// # Errors
     ///
     /// As `recv`.
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
-        self.check_recv()?;
-        let read = self.with_net_mut(|socket, net| {
-            let Some(connection) = socket.connection else {
-                return 0;
-            };
-            let read = copy_out(net.readable(connection), data);
-            if read > 0 {
-                let call = streams::Call::Receive { count: read as u64 };
-                let _ = net.call(sockets::Command::Stream { connection, call });
-            }
-            read
-        });
-        Ok(read.unwrap_or(0))
+        self.readable()?;
+        let n = self.copy_out(data);
+        self.conn.consume(n);
+        Ok(n)
     }
 
-    /// Copies unread octets into `data`, leaving them unread.
+    /// The first run of ready octets, `size` at most, read in place and
+    /// left in the buffer.
+    ///
+    /// # Errors
+    ///
+    /// As `recv`.
+    pub fn peek(&mut self, size: usize) -> Result<&[u8], RecvError> {
+        self.readable()?;
+        Ok(self.first_run(size))
+    }
+
+    /// Copies ready octets into `data` and leaves them in the buffer.
     ///
     /// # Errors
     ///
     /// As `recv`.
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
-        self.check_recv()?;
-        let copied = self.with_net_mut(|socket, net| match socket.connection {
-            Some(connection) => copy_out(net.readable(connection), data),
-            None => 0,
-        });
-        Ok(copied.unwrap_or(0))
+        self.readable()?;
+        Ok(self.copy_out(data))
     }
 
-    fn check_recv(&self) -> Result<(), RecvError> {
-        if self.recv_queue() > 0 {
-            return Ok(());
-        }
-        match self.state() {
-            State::Established | State::FinWait1 | State::FinWait2 => Ok(()),
-            State::CloseWait | State::LastAck | State::Closing | State::TimeWait => {
-                Err(RecvError::Finished)
-            }
-            _ => Err(RecvError::InvalidState),
-        }
-    }
-}
-
-/// Copies the octets ready to read, given where they sit (`readable`), into
-/// `data` as far as it holds them; how many.
-fn copy_out((first, second): (&[u8], &[u8]), data: &mut [u8]) -> usize {
-    let a = first.len().min(data.len());
-    data[..a].copy_from_slice(&first[..a]);
-    let b = second.len().min(data.len() - a);
-    data[a..a + b].copy_from_slice(&second[..b]);
-    a + b
-}
-
-/// The two ends of `pair`: this end, then the peer's.
-const fn ends_of(pair: &SocketPair) -> (IpEndpoint, IpEndpoint) {
-    (
-        IpEndpoint::new(IpAddress::from_engine(pair.local.address), pair.local.port),
-        IpEndpoint::new(
-            IpAddress::from_engine(pair.remote.address),
-            pair.remote.port,
-        ),
-    )
-}
-
-/// Copies as much of `data` as fits into `room`; gives how many, twice, as
-/// a `send` closure gives its length and result.
-fn put(room: &mut [u8], data: &[u8]) -> (usize, usize) {
-    let n = room.len().min(data.len());
-    room[..n].copy_from_slice(&data[..n]);
-    (n, n)
-}
-
-/// The delayed-ACK time a socket starts with, smoltcp's.
-const ACK_DELAY_DEFAULT: Duration = Duration::from_millis(10);
-
-/// The engine's delayed-ACK time for a socket's, in whole milliseconds:
-/// none for none or zero.
-const fn ack_delay_of(delay: Option<Duration>) -> Option<u64> {
-    match delay {
-        Some(d) if d.total_millis() > 0 => Some(d.total_millis()),
-        _ => None,
-    }
-}
-
-/// The keep-alive settings for an interval: on after `interval` of quiet,
-/// else off (RFC 1122 4.2.3.6's two hours as the idle time).
-fn keep_alive_of(interval: Option<Duration>) -> KeepAlive {
-    KeepAlive {
-        on: interval.is_some(),
-        idle_ms: interval.map_or(7_200_000, |d| d.total_millis().max(1)),
-    }
-}
-
-impl core::fmt::Write for Socket<'_> {
-    fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let mut rest = s.as_bytes();
-        while !rest.is_empty() {
-            match self.send_slice(rest) {
-                Ok(0) | Err(_) => return Err(core::fmt::Error),
-                Ok(n) => rest = &rest[n..],
-            }
-        }
-        Ok(())
+    /// Copies as many ready octets as fit into `data`.
+    fn copy_out(&self, data: &mut [u8]) -> usize {
+        let (first, second) = self.conn.readable();
+        let a = first.len().min(data.len());
+        data[..a].copy_from_slice(&first[..a]);
+        let b = second.len().min(data.len() - a);
+        data[a..a + b].copy_from_slice(&second[..b]);
+        a + b
     }
 }

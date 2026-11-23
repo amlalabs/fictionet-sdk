@@ -3,7 +3,8 @@
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 
 use super::{Error, MAX_DATAGRAM, VERSION_1, VERSION_2};
 

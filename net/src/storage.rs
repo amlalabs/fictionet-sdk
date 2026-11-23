@@ -1,14 +1,20 @@
-//! Storage the caller hands in: a borrowed slice or an owned vector, as
-//! smoltcp's `ManagedSlice` has it, so `SocketBuffer::new(vec![0; 1024])`
+//! Storage the caller hands in: a borrowed slice or, with the `alloc`
+//! feature, an owned vector.
+//!
+//! Matches smoltcp's `ManagedSlice`, so `SocketBuffer::new(vec![0; 1024])`
 //! and `SocketBuffer::new(&mut array[..])` both work.
 
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
+
 /// A slice the caller hands in for as long as `'a`, or a vector the caller
-/// gives away.
+/// gives away when `alloc` is enabled.
 #[derive(Debug)]
 pub enum ManagedSlice<'a, T> {
     /// Borrowed storage.
     Borrowed(&'a mut [T]),
     /// Owned storage.
+    #[cfg(feature = "alloc")]
     Owned(Vec<T>),
 }
 
@@ -24,6 +30,7 @@ impl<'a, T: 'a, const N: usize> From<&'a mut [T; N]> for ManagedSlice<'a, T> {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl<T> From<Vec<T>> for ManagedSlice<'_, T> {
     fn from(vec: Vec<T>) -> Self {
         Self::Owned(vec)
@@ -31,18 +38,22 @@ impl<T> From<Vec<T>> for ManagedSlice<'_, T> {
 }
 
 impl<T> AsRef<[T]> for ManagedSlice<'_, T> {
+    #[inline]
     fn as_ref(&self) -> &[T] {
         match self {
             Self::Borrowed(slice) => slice,
+            #[cfg(feature = "alloc")]
             Self::Owned(vec) => vec,
         }
     }
 }
 
 impl<T> AsMut<[T]> for ManagedSlice<'_, T> {
+    #[inline]
     fn as_mut(&mut self) -> &mut [T] {
         match self {
             Self::Borrowed(slice) => slice,
+            #[cfg(feature = "alloc")]
             Self::Owned(vec) => vec,
         }
     }

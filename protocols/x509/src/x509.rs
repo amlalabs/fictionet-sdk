@@ -9,8 +9,8 @@ use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Borrowed, Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::endpoints::One;
-use fictionet_core::{Piece, SM, Source, Time as Now};
+use fictionet_codec::{One, SM, Source};
+use fictionet_core::{Piece, Time as Now};
 use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
 /// Maximum encoded certificate or certificate body length in bytes.

@@ -36,6 +36,21 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
      remote socket> pair.
 -/
 
+/- RFC 9293 §3.3.1, verbatim:
+
+     Before we can discuss the operation of the TCP implementation in
+     detail, we need to introduce some detailed terminology.  The
+     maintenance of a TCP connection requires maintaining state for
+     several variables.  We conceive of these variables being stored in a
+     connection record called a Transmission Control Block or TCB.  Among
+     the variables stored in the TCB are the local and remote IP addresses
+     and port numbers, the IP security level, and compartment of the
+     connection (see Appendix A.1), pointers to the user's send and
+     receive buffers, pointers to the retransmit queue and to the current
+     segment.  In addition, several variables relating to the send and
+     receive sequence numbers are stored in the TCB.
+-/
+
 /- RFC 9293 §4 (Glossary), verbatim:
 
      connection
@@ -46,13 +61,24 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
              is, the concatenation of an Internet Address with a TCP port.
 -/
 
+/- RFC 793 §2.7, verbatim:
+
+     To allow for many processes within a single Host to use TCP
+     communication facilities simultaneously, the TCP provides a set of
+     addresses or ports within each host.  Concatenated with the network
+     and host addresses from the internet communication layer, this forms
+     a socket.  A pair of sockets uniquely identifies each connection.
+     That is, a socket may be simultaneously used in multiple
+     connections.
+-/
+
 /- RFC 9293 §3.9.1.1, verbatim:
 
      If the active/passive flag is set to passive, then this is a call to
      LISTEN for an incoming connection.  A passive OPEN may have either a
      fully specified remote socket to wait for a particular connection or
      an unspecified remote socket to wait for any call.
-
+     [...]
      A passive OPEN call with a specified "local IP address" parameter
      will await an incoming connection request to that address.  If the
      parameter is unspecified, a passive OPEN will await an incoming
