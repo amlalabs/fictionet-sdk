@@ -76,3 +76,37 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerAckR
 
 @[default_target] lean_lib DhcpEngineServerRequest
+
+@[default_target] lean_lib DhcpEngineServerDraft
+
+@[default_target] lean_lib DhcpEngineServerEncode
+
+@[default_target] lean_lib DhcpEngineServerReplyMsg
+
+@[default_target] lean_lib DhcpEngineServerNak
+
+@[default_target] lean_lib DhcpEngineServerReplyCfg
+
+@[default_target] lean_lib DhcpEngineServerPicks
+
+@[default_target] lean_lib DhcpEngineServerHostReq
+
+@[default_target] lean_lib DhcpEngineServerChoice
+
+@[default_target] lean_lib DhcpEngineServerParams
+
+@[default_target] lean_lib DhcpEngineServerInformFacts
+
+@[default_target] lean_lib DhcpEngineServerInformReply
+
+@[default_target] lean_lib DhcpEngineServerBudget
+
+@[default_target] lean_lib DhcpEngineServerFit
+
+@[default_target] lean_lib DhcpEngineServerBcast
+
+@[default_target] lean_lib DhcpEngineServerEncodeOk
+
+@[default_target] lean_lib DhcpEngineServerWant
+
+@[default_target] lean_lib DhcpEngineServerInformNone
