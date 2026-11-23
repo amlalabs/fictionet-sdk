@@ -3,6 +3,8 @@ import Ipv6HeaderRfc
 import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
+import Ipv4EncodeComplete
+import IpAuditClaudeWitnesses
 import Ipv4Write
 import Ipv4WriteFrag
 import Ipv4Rejoin
@@ -135,6 +137,35 @@ def h0 : ip.Ipv4 :=
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
   (pin := 14053132128359481121)
+
+/-- `h0` with eight octets of data: the header of `rfc/ip`'s `loopWire`, a
+twenty-octet header with no options, not a fragment, and eight octets of
+data. -/
+def h8 : ip.Ipv4 := { h0 with payload_length := 8#u16 }
+
+#rfc_acceptance Ipv4EncodeComplete.ipv4_header_encode_complete
+  (witness := ⟨h8, sl [], trivial⟩)
+  (mutant ip.PutIpv4.new := fun _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    have hc := claim h8 (sl [])
+    rw [WP.spec_ok] at hc
+    obtain ⟨put, hp⟩ := hc _ _ AuditClaudeWitnesses.loopWire_encodes (by simp [h8, h0])
+      (by simp [h8, h0]) (by simp [h8, h0, Wire.Span.of, Wire.Span.len]; decide +kernel)
+      (by simp [h8]; decide +kernel) (by simp [h8, h0]; decide +kernel)
+      (by simp [h8, h0]; decide +kernel)
+    cases hp)
+  (pin := 9965231620569126891)
+
+#rfc_acceptance Ipv4EncodeComplete.ipv4_encoder_contract
+  (witness := trivial)
+  (mutant ip.PutIpv4.new := fun _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    obtain ⟨b', hb'⟩ := hcon.2 AuditClaudeWitnesses.loopDatagram
+      ⟨_, _, AuditClaudeWitnesses.loopWire_encodes, rfl⟩
+    have h := hrun AuditClaudeWitnesses.loopDatagram
+    split at h <;> simp at h <;> rw [← h] at hb' <;> cases hb')
+  (pin := 3079453593235985582)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -579,10 +610,12 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
   -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
+  -- RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
   FictionetSpec.Ip.V4BadIhlReportable => IcmpEncoder.icmp4_bad_ihl_reportable
   FictionetSpec.Ip.Ipv4Valid => Ipv4Decode.ipv4_datagram_decode
-  FictionetSpec.Ip.Ipv4EncoderContract => not covered
+  -- The encoder that hands `PutIpv4::new` a datagram's fields and the octets of its options
+  -- area sends an encoding of every datagram it answers and answers every datagram that has one.
+  FictionetSpec.Ip.Ipv4EncoderContract => Ipv4EncodeComplete.ipv4_encoder_contract
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
   FictionetSpec.Ip.Ipv6HasError => Ipv6Walk.ipv6_packet_decode
   -- `Ipv6MustReject` and `Ipv6Valid` are not named: the theorem says an accepted packet has its meaning, so the walk found no error that stops it, but not that its recorded may-reject errors (PadN data, option alignment) are the only ones.

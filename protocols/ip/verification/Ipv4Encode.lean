@@ -657,7 +657,11 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
       d.header.fragmentOffset.toNat = frag ∧
       d.header.ttl.toNat = z8.val ∧ d.header.protocol.toNat = z9.val ∧
       d.header.src.toNat = beNat (wire s) 0 4 ∧ d.header.dst.toNat = beNat (wire dd) 0 4 ∧
-      d.payload = payload := by
+      d.payload = payload ∧
+      d.header.ihl.toNat * 4 = 20 + O.length ∧
+      d.header.totalLength.toNat = 20 + O.length + payload.length ∧
+      (interpretAll (frameIpv4Options 20 (wire O)).items true).map (List.map Prod.snd) =
+        .ok d.header.options := by
   set H := hdrList z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 s dd O with hH
   set b := (wire H) ++ payload with hb
   have hlen : H.length = 20 + O.length := by simp [hH, hdrList, hs, hd]; omega
@@ -775,7 +779,8 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
       ⟨by omega, by omega, by omega, by omega, fe⟩
     rw [area]
     simp only [cond, true_and, ↓reduceIte, interp]
-  refine ⟨_, ⟨valid, by omega, wc, ?_, mean⟩, ?_, ?_, rsv, dfv, mfv, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, ⟨valid, by omega, wc, ?_, mean⟩, ?_, ?_, rsv, dfv, mfv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · exact security_ok _ (fun p r m => (walk_all _ 0 (by omega) hw p r m).2.2.2)
   · show (BitVec.ofNat 8 (v4Tos b)).toNat = _
     rw [BitVec.toNat_ofNat]; unfold v4Tos; rw [b1]; have := z1.hBounds; simp at this; omega
@@ -822,6 +827,14 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
     rw [List.drop_append_of_le_length (by simp [hlen]), List.drop_eq_nil_of_le (by simp [hlen]),
       List.nil_append, show 20 + O.length + payload.length - (20 + O.length) = payload.length by omega,
       List.take_of_length_le (by simp)]
+  · show (BitVec.ofNat 4 (v4Ihl b)).toNat * 4 = _
+    rw [BitVec.toNat_ofNat, ihl]; omega
+  · show (BitVec.ofNat 16 (v4TotalLength b)).toNat = _
+    have z2l := z2.hBounds
+    have z3l := z3.hBounds
+    simp only [UScalarTy.U8_numBits_eq] at z2l z3l
+    rw [BitVec.toNat_ofNat, tl]; omega
+  · rw [interp]; rfl
 
 
 /-! ## What `PutIpv4::new` builds -/
@@ -1256,7 +1269,7 @@ theorem ipv4_header_encode (h : ip.Ipv4) (backing : Slice U8) :
     rw [List.drop_left' (by simp [hs, hd])]
   · intro payload hpl
     rw [hbytes]
-    obtain ⟨d, he, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ :=
+    obtain ⟨d, he, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, -, -, -⟩ :=
       encodes_of z0 h.traffic_class z2 z3 z4 z5 z6 z7 h.ttl h.protocol c0 c1 h.source.val
         h.destination.val O payload h.dont_fragment h.more_fragments h.fragment_offset.val hs hd hOl
         hO4 h0 (by rw [hpl]; exact h2) h6 hfrag (fun m => by rw [hpl]; exact hmf m) hc fe fp hw
