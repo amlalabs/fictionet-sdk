@@ -18,7 +18,7 @@
 
 mod memory;
 
-pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
+pub use memory::{Arenas, Config, HostConfig, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
@@ -66,6 +66,34 @@ pub const LENGTH4_MAX: usize = 65_515;
 /// The largest UDP datagram IPv6 carries: the Payload Length field's 65,535
 /// octets (RFC 8200 section 3).
 pub const LENGTH6_MAX: usize = 65_535;
+/// First port of the RFC 6056 section 3.2 whole ephemeral range (1024-65535).
+pub const EPHEMERAL_MIN: u16 = 1024;
+/// Last port of the RFC 6056 section 3.2 whole ephemeral range (1024-65535).
+pub const EPHEMERAL_MAX: u16 = 65_535;
+/// Count of ports in the RFC 6056 section 3.2 whole ephemeral range
+/// (`65535 - 1024 + 1 = 64512`).
+pub const EPHEMERAL_COUNT: u32 = 64_512;
+/// Standard DHCP server UDP port (RFC 2131 section 4.1).
+pub const DHCP_SERVER_PORT: u16 = 67;
+/// Standard DHCP client UDP port (RFC 2131 section 4.1).
+pub const DHCP_CLIENT_PORT: u16 = 68;
+/// Minimum per-socket receive and send buffer capacity in octets (`1452`).
+///
+/// Ensures an empty buffer never drops a mandatory minimum-size datagram:
+/// IPv6's 1500-octet reassembly minimum less the 40-octet IPv6 header and
+/// 8-octet UDP header (RFC 8200 section 5; strictly larger than IPv4's
+/// `548 = 576 - 20 - 8`, RFC 1122 section 3.3.2).
+pub const MIN_RECEIVE_BUFFER: usize = 1452;
+
+/// 32-bit pseudo-random draw for RFC 6056 Algorithm 1 ephemeral port selection
+/// from `seed` and ephemeral bind counter `step`.
+#[must_use]
+pub const fn ephemeral_draw(seed: u32, step: u32) -> u32 {
+    let z = seed.wrapping_add(step.wrapping_mul(0x9e37_79b9));
+    let z = (z ^ (z >> 16)).wrapping_mul(0x85eb_ca6b);
+    let z = (z ^ (z >> 13)).wrapping_mul(0xc2b2_ae35);
+    z ^ (z >> 16)
+}
 
 /// Whether a received datagram carried a checksum (`Udp.Delivered.checksummed`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -507,13 +535,19 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
             return Some(FromUdp::Received { handle, held: None });
         };
         if m.len > out.len() {
-            return None;
+            return Some(FromUdp::ReceiveTooSmall {
+                handle,
+                needed: m.len,
+            });
         }
         let up = self.copied(handle, &m);
         let run = self.rx.front_run();
         let options = m.options();
         if options > run.len() {
-            return None;
+            return Some(FromUdp::ReceiveTooSmall {
+                handle,
+                needed: m.len,
+            });
         }
         let data = run.len() - options;
         out[..data].copy_from_slice(&run[options..]);
@@ -612,30 +646,57 @@ pub struct Udp<M: Memory> {
     pub send_error: Option<SendRefusal>,
     /// The socket row whose queued datagram elicited `send_error`.
     pub send_error_at: usize,
+    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
+    pub ephemeral_seed: u32,
+    /// Number of ephemeral port selections performed so far (wraps modulo 2^32).
+    pub ephemeral_binds: u32,
 }
 
 impl<M: Memory> Udp<M> {
-    /// The layer for `config` on the arenas `arenas`; `None` when an arena
-    /// is smaller than `layout(config)` says.
+    /// The layer for `config` and `host` on the arenas `arenas`; `None` when
+    /// `config.entries == 0`, a configured host address is a group address, or
+    /// an arena does not fit `layout(config)`. Clears every socket row and its
+    /// queues so the returned layer starts empty with no bound receive ports.
     #[must_use]
-    pub fn new(config: &Config, arenas: Arenas<M>) -> Option<Self> {
+    pub fn new(config: &Config, host: &HostConfig, arenas: Arenas<M>) -> Option<Self> {
+        if (config.entries == 0) | (config.payload_bytes < MIN_RECEIVE_BUFFER) {
+            return None;
+        }
+        if (host.source4 != 0) & group4(host.source4) {
+            return None;
+        }
+        if (host.source6 != 0) & group6(host.source6) {
+            return None;
+        }
         let need = layout(config);
-        if arenas.rows.count() < need.rows {
+        let count = arenas.rows.count();
+        if count < need.rows {
             return None;
         }
         if !queues_fit(&arenas.rows, &need) {
             return None;
         }
+        let mut rows = arenas.rows;
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = rows.row_mut(at) {
+                row.close();
+                row.tx.clear();
+            }
+            at += 1;
+        }
         Some(Self {
-            rows: arenas.rows,
+            rows,
             turn: 0,
             chosen: usize::MAX,
-            source4: 0,
-            source6: 0,
-            size4_max: 0,
-            size6_max: 0,
+            source4: host.source4,
+            source6: host.source6,
+            size4_max: host.size4_max,
+            size6_max: host.size6_max,
             send_error: None,
             send_error_at: 0,
+            ephemeral_seed: host.ephemeral_seed,
+            ephemeral_binds: 0,
         })
     }
 }
@@ -867,16 +928,58 @@ const fn from_remote(remote: Option<(Address, u16)>, source: &Address, source_po
     }
 }
 
+/// Whether a send is an RFC 2131 pre-address `DHCPv4` broadcast: no IPv4 address
+/// configured yet (`source4 == 0`), source `0.0.0.0`, destination
+/// `255.255.255.255`, from client port 68 to server port 67 (RFC 1122 3.2.1.3
+/// (a); RFC 2131 section 4.1).
+#[inline]
+const fn is_dhcp_init_broadcast(
+    local: &Address,
+    remote: &Address,
+    src_port: u16,
+    dst_port: u16,
+    source4: u32,
+) -> bool {
+    if source4 != 0 {
+        return false;
+    }
+    match (*local, *remote) {
+        (Address::V4(s), Address::V4(d)) => {
+            (u32::from_be_bytes(s) == 0)
+                & (u32::from_be_bytes(d) == u32::MAX)
+                & (src_port == DHCP_CLIENT_PORT)
+                & (dst_port == DHCP_SERVER_PORT)
+        }
+        _ => false,
+    }
+}
+
 /// Whether UDP may send a datagram queued from `local` to `remote` from
 /// the interface addresses `source4` and `source6`: the two are of one
-/// family, and the source, named or the interface's, is the interface's
-/// address and that address is a host's (RFC 768; RFC 1122 sections
-/// 4.1.3.6 and 3.2.1.3).
-const fn source_ok(local: &Address, remote: &Address, source4: u32, source6: u128) -> bool {
+/// family, and either the source (named or the interface's) is the interface's
+/// non-group host address (RFC 768; RFC 1122 sections 4.1.3.6 and 3.2.1.3), or
+/// this is an RFC 2131 pre-address `DHCPv4` broadcast (`0.0.0.0:68 ->
+/// 255.255.255.255:67` while `source4 == 0`, RFC 1122 3.2.1.3 (a)).
+#[inline]
+const fn source_ok(
+    local: &Address,
+    remote: &Address,
+    src_port: u16,
+    dst_port: u16,
+    source4: u32,
+    source6: u128,
+) -> bool {
     match (*local, *remote) {
-        (Address::V4(a), Address::V4(_)) => {
+        (Address::V4(a), Address::V4(d)) => {
             let n = u32::from_be_bytes(a);
-            (source4 != 0) & !group4(source4) & ((n == 0) | (n == source4))
+            if source4 != 0 {
+                !group4(source4) & ((n == 0) | (n == source4))
+            } else {
+                (n == 0)
+                    & (u32::from_be_bytes(d) == u32::MAX)
+                    & (src_port == DHCP_CLIENT_PORT)
+                    & (dst_port == DHCP_SERVER_PORT)
+            }
         }
         (Address::V6(a), Address::V6(_)) => {
             let n = u128::from_be_bytes(a);
@@ -923,8 +1026,15 @@ const fn matches_remote(remote: Option<(Address, u16)>, dest: &Address, dst_port
 }
 
 /// The SEND of a datagram of `len` octets from `local` to `remote` with
-/// the TOS, TTL, and DF flag its entry carries (RFC 1122 3.4, 4.1.4).
-const fn send_of(local: Address, remote: Address, entry: Entry, len: usize) -> ToIp {
+/// the TOS, TTL, DF flag, and initialization flag its entry carries (RFC 1122
+/// 3.2.1.3 (a), 3.4, 4.1.4; RFC 2131 section 4.1).
+const fn send_of(
+    local: Address,
+    remote: Address,
+    entry: Entry,
+    len: usize,
+    initializing: bool,
+) -> ToIp {
     match entry {
         Entry::Outbound {
             tos,
@@ -941,7 +1051,7 @@ const fn send_of(local: Address, remote: Address, entry: Entry, len: usize) -> T
             options: (),
             payload: length(len),
             receiver_limit: None,
-            initializing: false,
+            initializing,
         },
         Entry::Datagram { .. } => IpSend {
             source: local,
@@ -1178,10 +1288,26 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Whether UDP may send the datagram queued with `m`: its addresses
-    /// are the interface's (`source_ok`) and it fits (`fits_family`).
+    /// are the interface's or an RFC 2131 pre-address broadcast (`source_ok`)
+    /// and it fits (`fits_family`).
     #[inline]
     const fn sendable(&self, m: &Meta) -> bool {
-        if !source_ok(&m.local, &m.remote, self.source4, self.source6) {
+        let src_port = if self.source4 == 0 {
+            match m.entry {
+                Entry::Outbound { source_port, .. } => source_port,
+                Entry::Datagram { .. } => 0,
+            }
+        } else {
+            0
+        };
+        if !source_ok(
+            &m.local,
+            &m.remote,
+            src_port,
+            m.port,
+            self.source4,
+            self.source6,
+        ) {
             return false;
         }
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
@@ -1197,23 +1323,23 @@ impl<M: Memory> Udp<M> {
     }
 
     /// The application's calls (`ToUdp`, RFC 768 User Interface; RFC 1122
-    /// 4.1.4 and 3.4), each answered at the call: creating a receive port
-    /// (`bind`), closing one (`close`), a send, which is queued to go to IP
+    /// 4.1.4 and 3.4), each answered synchronously at the call: creating a
+    /// receive port (`bind`), closing one (`close`), a send queued to go to IP
     /// when IP next takes a datagram (`send`), the IP/transport queries
-    /// (`query`), and a receive operation, whose datagram is copied to the
-    /// front of `out` (`Socket::receive`). `None`, with nothing changed,
-    /// when the call cannot be carried out: no socket is free for a new
-    /// receive port, or `out` is too short for the datagram received.
+    /// (`query`), and a receive operation whose datagram is copied to the
+    /// front of `out` (`Socket::receive`). Calls that cannot be carried out
+    /// are answered with their refusal (`TableFull`, `NoEphemeralPort`,
+    /// `BufferFull`, `OptionsUnsupported`, `ReceiveTooSmall`).
     pub fn call(&mut self, _now: u64, q: FromUser<'_>, out: &mut [u8]) -> Option<ToUserCopied> {
         match q {
-            ToUdp::Bind(req) => self.bind(&req),
+            ToUdp::Bind(req) => Some(self.bind(&req)),
             ToUdp::Close(handle) => {
                 if let Some(s) = self.rows.row_mut(handle) {
                     s.close();
                 }
                 Some(FromUdp::Closed(handle))
             }
-            ToUdp::Send(req) => self.send(req),
+            ToUdp::Send(req) => Some(self.send(req)),
             ToUdp::Query(q) => Some(FromUdp::Reply(self.query(&q))),
             ToUdp::Receive(handle) => match self.rows.row_mut(handle) {
                 Some(s) => s.receive(handle, out),
@@ -1222,40 +1348,137 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    /// Whether any bound socket overlaps `req`.
+    fn port_overlaps(&self, req: &BindRequest) -> bool {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && (s.port != 0)
+                && overlaps(&s.receive_port(), req)
+            {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// The first unbound socket row, if any.
+    fn find_free_row(&self) -> Option<usize> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && s.port == 0
+            {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// Selects an ephemeral port in `1024..=65535` by RFC 6056 section 3.3.1
+    /// (Algorithm 1), starting at `1024 + (rand % 64512)` and returning the
+    /// first port whose five-tuples are unique among bound sockets.
+    fn select_ephemeral(
+        &self,
+        address: Option<Address>,
+        remote: Option<(Address, u16)>,
+        rand: u32,
+    ) -> Option<u16> {
+        let start = (rand % EPHEMERAL_COUNT) as u16;
+        let mut port = EPHEMERAL_MIN + start;
+        let mut remaining = EPHEMERAL_COUNT;
+        while remaining > 0 {
+            let candidate = BindRequest {
+                address,
+                port,
+                remote,
+            };
+            if !self.port_overlaps(&candidate) {
+                return Some(port);
+            }
+            if port == EPHEMERAL_MAX {
+                port = EPHEMERAL_MIN;
+            } else {
+                port += 1;
+            }
+            remaining -= 1;
+        }
+        None
+    }
+
+    /// Binds an ephemeral receive port (`req.port == 0`) via RFC 6056 section
+    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535`.
+    fn bind_ephemeral(&mut self, req: &BindRequest) -> ToUserCopied {
+        let Some(free) = self.find_free_row() else {
+            return FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::TableFull),
+                handle: None,
+            };
+        };
+        let rand = ephemeral_draw(self.ephemeral_seed, self.ephemeral_binds);
+        self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
+        let Some(port) = self.select_ephemeral(req.address, req.remote, rand) else {
+            return FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::NoEphemeralPort),
+                handle: None,
+            };
+        };
+        let chosen_req = BindRequest {
+            address: req.address,
+            port,
+            remote: req.remote,
+        };
+        let Some(s) = self.rows.row_mut(free) else {
+            return FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::TableFull),
+                handle: None,
+            };
+        };
+        let outcome = s.bind(&chosen_req);
+        FromUdp::Bound {
+            outcome,
+            handle: Some(free),
+        }
+    }
+
     /// Creates the receive port `req` asks for on the first socket that is
     /// none (RFC 768 User Interface: "the creation of new receive ports").
-    /// Refused for port zero (RFC 8085 5.1), for a non-local address (RFC 1122
-    /// 4.1.5), for mixed local/remote IP families, and when a receive port
-    /// already takes datagrams the new one would take (`BindRefusal::InUse`).
-    /// `None` when every socket is a receive port.
-    fn bind(&mut self, req: &BindRequest) -> Option<ToUserCopied> {
-        if req.port == 0 {
-            return Some(FromUdp::Bound {
-                outcome: BindOutcome::Refused(BindRefusal::PortZero),
-                handle: None,
-            });
-        }
+    /// When `req.port == 0`, selects an ephemeral port via RFC 6056 section
+    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535` (RFC 6056
+    /// section 3.2, 3.5), refusing with `BindRefusal::NoEphemeralPort` if none
+    /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
+    /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families,
+    /// when an existing receive port overlaps (`BindRefusal::InUse`), and when
+    /// every socket row is already bound (`BindRefusal::TableFull`).
+    fn bind(&mut self, req: &BindRequest) -> ToUserCopied {
         if let Some((_, 0)) = req.remote {
-            return Some(FromUdp::Bound {
+            return FromUdp::Bound {
                 outcome: BindOutcome::Refused(BindRefusal::PortZero),
                 handle: None,
-            });
+            };
         }
         if let Some(a) = req.address {
             if !self.own(&a) {
-                return Some(FromUdp::Bound {
+                return FromUdp::Bound {
                     outcome: BindOutcome::Refused(BindRefusal::NotLocal),
                     handle: None,
-                });
+                };
             }
             if let Some((ra, _)) = req.remote
                 && !same_family(&a, &ra)
             {
-                return Some(FromUdp::Bound {
+                return FromUdp::Bound {
                     outcome: BindOutcome::Refused(BindRefusal::FamilyMismatch),
                     handle: None,
-                });
+                };
             }
+        }
+        if req.port == 0 {
+            return self.bind_ephemeral(req);
         }
         let count = self.rows.count();
         let mut free = usize::MAX;
@@ -1267,34 +1490,42 @@ impl<M: Memory> Udp<M> {
                         free = at;
                     }
                 } else if overlaps(&s.receive_port(), req) {
-                    return Some(FromUdp::Bound {
+                    return FromUdp::Bound {
                         outcome: BindOutcome::Refused(BindRefusal::InUse),
                         handle: None,
-                    });
+                    };
                 }
             }
             at += 1;
         }
         let Some(s) = self.rows.row_mut(free) else {
-            return None;
+            return FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::TableFull),
+                handle: None,
+            };
         };
         let outcome = s.bind(req);
-        Some(FromUdp::Bound {
+        FromUdp::Bound {
             outcome,
             handle: Some(free),
-        })
+        }
     }
 
     /// Resolves and validates the source address for a send request
-    /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6).
+    /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6; RFC 2131 section 4.1).
     const fn choose_source(
         &self,
         source: Option<Address>,
         destination: &Address,
+        src_port: u16,
+        dst_port: u16,
     ) -> Result<Address, UdpSendRefusal> {
         match source {
             Some(a) => {
                 if !self.own(&a) {
+                    if is_dhcp_init_broadcast(&a, destination, src_port, dst_port, self.source4) {
+                        return Ok(a);
+                    }
                     return Err(UdpSendRefusal::SourceNotLocal);
                 }
                 if !same_family(&a, destination) {
@@ -1320,26 +1551,34 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Validates and queues the application's send on the first socket with
-    /// room for it. Invalid sends are refused synchronously with the RFC
-    /// refusal reason (`SendOutcome::Refused`). Accepted sends return the
-    /// SEND UDP will give IP and the chosen source (`reported_source`, RFC
-    /// 1122 4.1.3.5). Returns `None` with nothing changed when no socket has
-    /// send-queue room for a valid send.
-    fn send(&mut self, req: SendRequest<&[u8]>) -> Option<ToUserCopied> {
+    /// room for it. Invalid sends and full queues are refused synchronously
+    /// with the refusal reason (`SendOutcome::Refused`). Accepted sends return
+    /// the SEND UDP will give IP and the chosen source (`reported_source`, RFC
+    /// 1122 4.1.3.5).
+    fn send(&mut self, req: SendRequest<&[u8]>) -> ToUserCopied {
+        if !req.options.is_empty() {
+            return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::OptionsUnsupported));
+        }
         if !fits_family(
             &req.destination,
             req.data.len(),
             self.size4_max,
             self.size6_max,
         ) {
-            return Some(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit,
-            )));
+            return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
         }
-        let local = match self.choose_source(req.source, &req.destination) {
-            Ok(a) => a,
-            Err(why) => return Some(FromUdp::Sent(SendOutcome::Refused(why))),
-        };
+        let local =
+            match self.choose_source(req.source, &req.destination, req.src_port, req.dst_port) {
+                Ok(a) => a,
+                Err(why) => return FromUdp::Sent(SendOutcome::Refused(why)),
+            };
+        let initializing = is_dhcp_init_broadcast(
+            &local,
+            &req.destination,
+            req.src_port,
+            req.dst_port,
+            self.source4,
+        );
         let tos = match req.tos {
             Some(t) => t,
             None => 0,
@@ -1364,9 +1603,9 @@ impl<M: Memory> Udp<M> {
             at += 1;
         }
         if !queued {
-            return None;
+            return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::BufferFull));
         }
-        Some(FromUdp::Sent(SendOutcome::Sent {
+        FromUdp::Sent(SendOutcome::Sent {
             o: IpSend {
                 source: local,
                 destination: req.destination,
@@ -1377,10 +1616,10 @@ impl<M: Memory> Udp<M> {
                 options: (),
                 payload: (),
                 receiver_limit: None,
-                initializing: false,
+                initializing,
             },
             reported_source: Some(local),
-        }))
+        })
     }
 
     /// IP's answers to the IP/transport queries (RFC 1122 3.4, 4.1.4), for
@@ -1604,15 +1843,16 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         }
+        let local = resolved(m.local, self.source4, self.source6);
+        let initializing = if self.source4 == 0 {
+            matches!(m.remote, Address::V4(_))
+        } else {
+            false
+        };
         self.chosen = at;
         Some(Header {
             len: HEADER + m.len,
-            requested: send_of(
-                resolved(m.local, self.source4, self.source6),
-                m.remote,
-                m.entry,
-                HEADER + m.len,
-            ),
+            requested: send_of(local, m.remote, m.entry, HEADER + m.len, initializing),
             least: 0,
         })
     }

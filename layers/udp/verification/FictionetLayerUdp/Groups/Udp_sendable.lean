@@ -32,7 +32,12 @@ def Udp.sendable
   (m : Meta) :
   Result Bool
   := do
-  let b ← source_ok m.local m.remote self.source4 self.source6
+  let src_port ←
+    match m.entry with
+    | Entry.Outbound source_port _ _ _ => ok source_port
+    | Entry.Datagram _ _ _ => ok 0#u16
+  let b ←
+    source_ok m.local m.remote src_port m.port self.source4 self.source6
   if b
   then fits_family m.remote m.len self.size4_max self.size6_max
   else ok false

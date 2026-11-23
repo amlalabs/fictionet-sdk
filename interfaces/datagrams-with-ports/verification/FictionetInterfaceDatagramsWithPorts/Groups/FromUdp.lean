@@ -49,5 +49,6 @@ inductive FromUdp (H : Type _) (B : Type _) (M : Type _) where
   fictionet_interface_datagrams.SendResult →
   FromUdp H B M
 | PathMtu : fictionet_interface_datagrams.PathNotice → FromUdp H B M
+| ReceiveTooSmall : H → Std.Usize → FromUdp H B M
 
 end fictionet_interface_datagrams_with_ports

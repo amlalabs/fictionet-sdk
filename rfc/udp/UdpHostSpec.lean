@@ -942,6 +942,15 @@ structure SendFacts where
   mmsS : Nat
   localFragmentation : Bool := false
   pathScope : PathScope := .perPath
+  /-- Optional per-socket outbound send buffer capacity in octets of UDP data
+  (`none` for unbounded). -/
+  sendBuffer : Option Nat := none
+  /-- Whether outbound send queues already hold un-drained datagrams waiting
+  for the network interface (RFC 8085 section 5). -/
+  sendQueueBusy : Bool := false
+  /-- Optional maximum outbound IP option octets the IP SEND interface carries
+  (`none` for full RFC 791 / RFC 8200 option support). -/
+  maxOptions : Option Nat := none
 
 /-- What UDP gives IP: the shared boundary record `StackBoundary.IpSend`.
 RFC 1122 3.4 "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
@@ -1102,13 +1111,23 @@ optionally be able to control whether a UDP checksum will be generated").
 * `familyMismatch`: the source and destination are not of one IP version,
   so there is no pseudo-header (RFC 768, RFC 8200 8.1).
 * `portNotSenders`: the source port is not the sending process's (RFC 768
-  Fields: it "indicates the port of the sending process"). -/
+  Fields: it "indicates the port of the sending process").
+* `bufferFull`: the sending host's outbound send queue is full because
+  earlier datagrams await the outbound interface or the datagram exceeds the
+  configured send buffer capacity.
+  RFC 8085 5: "This loss can also occur within the sending host, when an
+  application sends data faster than the line rate of the outbound network
+  interface."
+* `optionsUnsupported`: the request names outbound IP options exceeding the
+  configured IP SEND interface option limit (`SendFacts.maxOptions`). -/
 inductive SendRefusal where
   | doesNotFit
   | sourceNotLocal
   | noSourceAddress
   | familyMismatch
   | portNotSenders
+  | bufferFull
+  | optionsUnsupported
   deriving DecidableEq
 
 /-- The source a send uses: the named one, or IP's choice. -/
@@ -1136,6 +1155,9 @@ def RefusalAllowed (f : SendFacts) (req : SendRequest) : SendRefusal → Prop
   | .noSourceAddress => req.source = none ∧ f.chosenSource = none
   | .familyMismatch => ∃ a, sendSource f req = some a ∧ a.sameFamily req.destination = false
   | .portNotSenders => f.ownsSourcePort = false
+  | .bufferFull =>
+      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧ cap < req.data.length
+  | .optionsUnsupported => ∃ m, f.maxOptions = some m ∧ m < req.options.length
 
 /-- Every outcome the RFCs allow for a send.
 
@@ -1322,7 +1344,9 @@ def BindRequest.withPort (req : BindRequest) (port : Nat) : ReceivePort :=
   meanings at one address.
 * `noEphemeralPort`: the request names no port, and the selection of an
   ephemeral port ends in the pseudocode's "return ERROR" (RFC 6056 2.2,
-  3.3; `Udp.Ephemeral.SelectsFor`). -/
+  3.3; `Udp.Ephemeral.SelectsFor`).
+* `tableFull`: the host has a configured receive-port table capacity
+  (`maxPorts = some k`) and already holds at least `k` open receive ports. -/
 inductive BindRefusal where
   | portRange
   | portZero
@@ -1330,6 +1354,7 @@ inductive BindRefusal where
   | familyMismatch
   | inUse
   | noEphemeralPort
+  | tableFull
   deriving DecidableEq
 
 /-- The result of a request to create a receive port: the port created, or a
@@ -1401,7 +1426,8 @@ reply should be addressed in the absence of any other information.  If not
 used, a value of zero is inserted."
 RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRefusalAllowed (hostAddresses : List Address) (ports : List ReceivePort)
-    (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest) : BindRefusal → Prop
+    (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest)
+    (maxPorts : Option Nat := none) : BindRefusal → Prop
   | .portRange => 65536 ≤ req.port ∨ ∃ ra rp, req.remote = some (ra, rp) ∧ 65536 ≤ rp
   | .portZero => req.port = 0 ∨ ∃ ra, req.remote = some (ra, 0)
   | .notLocal => ∃ a, req.address = some a ∧ a ∉ hostAddresses
@@ -1409,6 +1435,7 @@ def BindRefusalAllowed (hostAddresses : List Address) (ports : List ReceivePort)
       la.sameFamily ra = false
   | .inUse => ∃ q ∈ ports, q.Overlaps req.receivePort
   | .noEphemeralPort => req.port = 0 ∧ EphemeralSelects f d ports req none
+  | .tableFull => ∃ k, maxPorts = some k ∧ k ≤ ports.length
 
 /-- Every outcome the RFCs allow for a request to create a receive port: the
 port the application named, within a local address of the host or every
@@ -1423,7 +1450,7 @@ port, the ephemeral port selected from the environment-supplied draw `d`
 port number"; `EphemeralSelects`); or a refusal with a reason
 (`BindRefusalAllowed`). -/
 def BindAllowed (hostAddresses : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (d : Ephemeral.Draw) (req : BindRequest) : BindOutcome → Prop
+    (d : Ephemeral.Draw) (req : BindRequest) (maxPorts : Option Nat := none) : BindOutcome → Prop
   | .bound p =>
       (∀ a, req.address = some a → a ∈ hostAddresses) ∧
       (∀ ra rp, req.remote = some (ra, rp) →
@@ -1431,7 +1458,7 @@ def BindAllowed (hostAddresses : List Address) (ports : List ReceivePort) (f : E
       p ∉ ports ∧
       ((p = req.receivePort ∧ req.port < 65536) ∨
         (req.port = 0 ∧ ∃ port, p = req.withPort port ∧ EphemeralSelects f d ports req (some port)))
-  | .refused r => BindRefusalAllowed hostAddresses ports f d req r
+  | .refused r => BindRefusalAllowed hostAddresses ports f d req maxPorts r
 
 /-- RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRecommended : BindOutcome → Prop
@@ -1551,9 +1578,10 @@ inductive Event (Message : Type) where
   | icmp (hostAddresses : List Address) (sendTunnelPorts : TunnelPorts) (e : IcmpError Message)
   | send (f : SendFacts) (req : SendRequest)
   | query (host : HostView) (q : Query)
-  | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest)
+  | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (d : Ephemeral.Draw)
+      (req : BindRequest) (maxPorts : Option Nat := none)
   | close (p : ReceivePort)
-  | receive (p : ReceivePort)
+  | receive (p : ReceivePort) (bufCap : Option Nat := none)
   | pathMtu (n : PathNotice)
   | probeDue (n : PathNotice)
   | sendError (reason : StackBoundary.SendRefusal)
@@ -1567,6 +1595,7 @@ inductive Result (Message : Type) where
   | bind (r : BindOutcome)
   | closed
   | received (r : Option Held)
+  | receiveTooSmall (needed : Nat)
   | path (r : PathResult)
   | probe (r : ProbeResult)
   | sendError (r : SendErrorResult)
@@ -1610,14 +1639,17 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
         | .sent _ _ => { st with sent := st.sent + 1 }
         | .refused _ => st
   | .query host q, .reply r, st' => QueryAllowed st.pmtus host q r ∧ st' = st
-  | .bind h f d req, .bind r, st' => BindAllowed h st.ports f d req r ∧
+  | .bind h f d req mp, .bind r, st' => BindAllowed h st.ports f d req mp r ∧
       st' = { st with ports := match r with
         | .bound p => p :: st.ports
         | .refused _ => st.ports }
   | .close p, .closed, st' =>
       st' = { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) }
-  | .receive p, .received r, st' =>
+  | .receive p _, .received r, st' =>
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
+  | .receive p (some cap), .receiveTooSmall needed, st' =>
+      (∃ h ∈ st.held, h.port = p ∧ needed = h.datagram.data.length + h.options.length ∧
+        cap < needed) ∧ st' = st
   | .pathMtu n, .path (.notified n'), st' => n' = n ∧ st' = { st with pmtus := n :: st.pmtus }
   | .pathMtu n, .path .postponed, st' => st' = { st with pmtus := n :: st.pmtus }
   | .probeDue n, .probe (.notified n'), st' => n' = n ∧ st' = st
@@ -1674,7 +1706,10 @@ refused, whatever it asks of the checksum. -/
 theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
     (fits : SendFits f req) (named : req.source = some a) (ok : SourceOk f a)
     (family : a.sameFamily req.destination = true)
-    (owns : f.ownsSourcePort = true) (r : SendRefusal) : ¬ RefusalAllowed f req r := by
+    (owns : f.ownsSourcePort = true)
+    (hbuf : f.sendQueueBusy = false ∧ ∀ cap, f.sendBuffer = some cap → req.data.length ≤ cap)
+    (hopt : ∀ m, f.maxOptions = some m → req.options.length ≤ m)
+    (r : SendRefusal) : ¬ RefusalAllowed f req r := by
   cases r with
   | doesNotFit => exact fun h => h fits
   | sourceNotLocal => rintro ⟨b, hb, hn⟩; rw [named] at hb; cases hb; exact hn ok
@@ -1690,6 +1725,13 @@ theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
       have h' : f.ownsSourcePort = false := h
       rw [owns] at h'
       cases h'
+  | bufferFull =>
+      rintro (hb | ⟨cap, hcap, hlt⟩)
+      · rw [hbuf.1] at hb; cases hb
+      · exact absurd hlt (Nat.not_lt.2 (hbuf.2 cap hcap))
+  | optionsUnsupported =>
+      rintro ⟨m, hm, hlt⟩
+      exact absurd hlt (Nat.not_lt.2 (hopt m hm))
 
 /-! ## Examples from the RFC rules -/
 
@@ -1853,5 +1895,180 @@ theorem receiveBuffer_neg_below_rfc_min_not_lost :
 #print axioms receiveBuffer_pos_oversize_lost
 #print axioms receiveBuffer_neg_fits_not_lost
 #print axioms receiveBuffer_neg_below_rfc_min_not_lost
+
+/-! ## Concrete witnesses for RFC 2131 pre-address broadcast and finite-resource refusals -/
+
+private def dhcpUnspec : Address := .v4 [0, 0, 0, 0] rfl
+private def dhcpBcast : Address := .v4 [255, 255, 255, 255] rfl
+private def dhcpServer : Address := .v4 [192, 0, 2, 1] rfl
+private def dhcpWildPort : ReceivePort := ⟨none, 68, none⟩
+private def dhcpBoundPort : ReceivePort := ⟨some exHost, 68, none⟩
+
+private def dhcpDiscoverReq : SendRequest :=
+  { srcPort := 68, source := some dhcpUnspec, destination := dhcpBcast, dstPort := 67,
+    data := [1, 2, 3, 4] }
+
+private def dhcpSendFacts (init : Bool) : SendFacts :=
+  { hostAddresses := [], initialization := init, ownsSourcePort := true,
+    chosenSource := none, mmsS := 1480 }
+
+/-- Positive witness (RFC 2131 4.1, RFC 1122 3.2.1.3 (a)):
+RFC 2131 4.1: "DHCP uses UDP as its transport protocol.  DHCP messages from a client
+to a server are sent to the 'DHCP server' port (67), and DHCP
+messages from a server to a client are sent to the 'DHCP client' port
+(68)."
+An unconfigured host (`initialization = true`) sending `0.0.0.0:68 -> 255.255.255.255:67`
+is allowed by `SendAllowed` with `o.initializing = true`. -/
+theorem dhcp_pre_address_send_pos :
+    ∃ o, SendAllowed (dhcpSendFacts true) dhcpDiscoverReq (.sent o (some dhcpUnspec)) ∧
+      o.initializing = true ∧ o.source = [0, 0, 0, 0] ∧ o.destination = [255, 255, 255, 255] := by
+  let addrs : IpAddrs := .v4 [0, 0, 0, 0] [255, 255, 255, 255] rfl rfl
+  let dg : Datagram := ⟨68, 67, [1, 2, 3, 4]⟩
+  let ck := transmittedChecksum (computedChecksum addrs (layout dg 0))
+  let o : IpSend :=
+    { ipv6 := false, source := [0, 0, 0, 0], destination := [255, 255, 255, 255],
+      protocol := protocolNumber.toNat, tos := 0, hopLimit := none, dontFragment := false,
+      options := [], payload := layout dg ck, initializing := true, receiverLimit := none }
+  refine ⟨o, ⟨dhcpUnspec, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    (fun _ h => (Option.some.inj h).symm), Or.inr ⟨rfl, Or.inl rfl⟩, rfl, ?_, addrs, rfl,
+    by decide, by decide, by decide, ck, rfl, Or.inl rfl⟩, rfl, rfl, rfl⟩
+  simp [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
+    routingHeaderLen, dhcpSendFacts, dhcpDiscoverReq, dhcpBcast, Address.isV4, headerLen, maxLength]
+
+/-- Negative witness (RFC 1122 3.2.1.3 (a)): outside initialization (`initialization = false`),
+sending `0.0.0.0:68 -> 255.255.255.255:67` is rejected by `SendAllowed`. -/
+theorem dhcp_pre_address_send_neg (o : IpSend) (rep : Option Address) :
+    ¬ SendAllowed (dhcpSendFacts false) dhcpDiscoverReq (.sent o rep) := by
+  rintro ⟨src, -, -, -, -, -, -, -, -, hsrc, -, hok, -⟩
+  simp only [sendSource, dhcpDiscoverReq, Option.some.injEq] at hsrc
+  subst hsrc
+  rcases hok with ⟨hmem, -⟩ | ⟨hinit, -⟩
+  · cases hmem
+  · cases hinit
+
+private def dhcpOfferArrival : Arrival :=
+  { source := [192, 0, 2, 1], destination := [255, 255, 255, 255],
+    specificDestination := none,
+    bytes := [0, 67, 0, 68, 0, 11, 0, 0, 97, 98, 99],
+    options := [], tos := 0, replyAllowed := false, directedBroadcast := false,
+    interfaceAddresses := [], link := .broadcast, sourceDirectedBroadcast := false,
+    fromOutside := true, sourceAnycast := false }
+
+private def dhcpOfferDelivered : Delivered :=
+  { srcPort := some 67, dstPort := 68, data := [97, 98, 99],
+    addrs := .v4 [192, 0, 2, 1] [255, 255, 255, 255] rfl rfl,
+    checksummed := false, specificDestination := none }
+
+/-- Positive witness (RFC 2131 4.1, RFC 1122 3.2.1.3): a limited-broadcast DHCP
+reply (`192.0.2.1:67 -> 255.255.255.255:68`, `specificDestination = none`) is
+delivered to a wildcard receive port on port 68. -/
+theorem dhcp_limited_broadcast_recv_pos :
+    ArrivalAllowed { ports := [dhcpWildPort], held := [] } {} dhcpOfferArrival
+      (.deliver dhcpWildPort dhcpOfferDelivered [] none) := by
+  let addrs : IpAddrs := .v4 [192, 0, 2, 1] [255, 255, 255, 255] rfl rfl
+  refine ⟨dhcpOfferArrival.ctxAt {} addrs, rfl, ?_, List.mem_singleton_self _,
+    ⟨rfl, Or.inl rfl, trivial⟩, rfl, Or.inl rfl⟩
+  refine ⟨⟨67, 68, 11, 0⟩, by decide, ⟨by decide, by decide⟩, by decide,
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, by decide, rfl⟩, rfl, rfl, by decide, rfl, rfl,
+    Or.inr ⟨rfl, fun _ h => by cases h⟩⟩
+
+/-- Negative witness (RFC 1122 3.2.1.3): the same pre-address limited-broadcast
+arrival (`specificDestination = none`) MUST NOT be delivered to a receive port
+bound to a specific local address, and if unclaimed MUST NOT send ICMP Port
+Unreachable (RFC 1122 3.2.2). -/
+theorem dhcp_limited_broadcast_recv_neg :
+    (¬ ArrivalAllowed { ports := [dhcpBoundPort], held := [] } {} dhcpOfferArrival
+        (.deliver dhcpBoundPort dhcpOfferDelivered [] none)) ∧
+    (¬ ArrivalAllowed { ports := [], held := [] } {} dhcpOfferArrival (.unclaimed true)) := by
+  constructor
+  · rintro ⟨_, _, _, _, ⟨_, haddr, _⟩, _⟩
+    rcases haddr with h | h <;> simp [dhcpBoundPort, dhcpOfferDelivered] at h
+  · rintro ⟨ctx, hctx, _, hforb⟩
+    have hctx' : ctx = dhcpOfferArrival.ctxAt {} (.v4 [192, 0, 2, 1] [255, 255, 255, 255] rfl rfl) := by
+      simpa [Arrival.ctx, Arrival.addrs, ipAddrsOf, dhcpOfferArrival] using hctx.symm
+    subst hctx'
+    exact hforb rfl (Or.inl (by decide))
+
+/-- Positive and negative witnesses for `BindRefusal.tableFull`. -/
+theorem bind_tableFull_pos :
+    BindRefusalAllowed [exHost] [exBufPort]
+      { range := Ephemeral.Range.whole, algorithm := .simple } {} ⟨none, 54, none⟩ (some 1)
+      .tableFull :=
+  ⟨1, rfl, Nat.le_refl 1⟩
+
+theorem bind_tableFull_neg :
+    (¬ BindRefusalAllowed [exHost] [exBufPort]
+        { range := Ephemeral.Range.whole, algorithm := .simple } {} ⟨none, 54, none⟩ (some 2)
+        .tableFull) ∧
+    (¬ BindRefusalAllowed [exHost] [exBufPort]
+        { range := Ephemeral.Range.whole, algorithm := .simple } {} ⟨none, 54, none⟩ none
+        .tableFull) := by
+  constructor
+  · rintro ⟨k, hk, hle⟩
+    cases hk
+    exact absurd hle (by decide)
+  · rintro ⟨_, hk, _⟩
+    cases hk
+
+/-- Positive and negative witnesses for `Result.receiveTooSmall`. -/
+theorem receiveTooSmall_pos :
+    let h : Held := ⟨exBufPort, mkV4ZeroCksumDelivered 5, [], none⟩
+    Step (Message := Unit) { ports := [exBufPort], held := [h] }
+      (.receive exBufPort (some 4)) (.receiveTooSmall 5)
+      { ports := [exBufPort], held := [h] } := by
+  refine ⟨⟨_, List.mem_singleton_self _, rfl, ?_, by decide⟩, rfl⟩
+  simp [mkV4ZeroCksumDelivered]
+
+theorem receiveTooSmall_neg :
+    let h : Held := ⟨exBufPort, mkV4ZeroCksumDelivered 5, [], none⟩
+    (¬ Step (Message := Unit) { ports := [exBufPort], held := [h] }
+        (.receive exBufPort (some 5)) (.receiveTooSmall 5)
+        { ports := [exBufPort], held := [h] }) ∧
+    (¬ Step (Message := Unit) { ports := [exBufPort], held := [h] }
+        (.receive exBufPort none) (.receiveTooSmall 5)
+        { ports := [exBufPort], held := [h] }) := by
+  constructor
+  · rintro ⟨⟨x, hx, -, hneed, hlt⟩, -⟩
+    simp only [List.mem_singleton] at hx
+    subst hx
+    simp [mkV4ZeroCksumDelivered] at hneed
+    omega
+  · intro hs; cases hs
+
+/-- Positive and negative witnesses for `SendRefusal.bufferFull` (RFC 8085 5)
+and `SendRefusal.optionsUnsupported`. -/
+theorem send_bufferFull_and_options_witnesses :
+    let req0 : SendRequest :=
+      { srcPort := 1234, source := some exHost, destination := dhcpServer, dstPort := 53,
+        data := [1, 2, 3], options := [] }
+    let reqOpt : SendRequest := { req0 with options := [148, 4, 0, 0] }
+    let fBusy : SendFacts :=
+      { hostAddresses := [exHost], ownsSourcePort := true, chosenSource := some exHost,
+        mmsS := 1480, sendBuffer := some 8192, sendQueueBusy := true, maxOptions := some 0 }
+    let fFree : SendFacts := { fBusy with sendQueueBusy := false }
+    let fFull : SendFacts := { fFree with maxOptions := none }
+    RefusalAllowed fBusy req0 .bufferFull ∧
+    ¬ RefusalAllowed fFree req0 .bufferFull ∧
+    RefusalAllowed fFree reqOpt .optionsUnsupported ∧
+    ¬ RefusalAllowed fFree req0 .optionsUnsupported ∧
+    ¬ RefusalAllowed fFull reqOpt .optionsUnsupported := by
+  refine ⟨Or.inl rfl, ?_, ⟨0, rfl, by decide⟩, ?_, ?_⟩
+  · rintro (hb | ⟨cap, hcap, hlt⟩)
+    · cases hb
+    · cases hcap; exact absurd hlt (by decide)
+  · rintro ⟨m, hm, hlt⟩
+    cases hm; exact absurd hlt (by decide)
+  · rintro ⟨_, hm, _⟩
+    cases hm
+
+#print axioms dhcp_pre_address_send_pos
+#print axioms dhcp_pre_address_send_neg
+#print axioms dhcp_limited_broadcast_recv_pos
+#print axioms dhcp_limited_broadcast_recv_neg
+#print axioms bind_tableFull_pos
+#print axioms bind_tableFull_neg
+#print axioms receiveTooSmall_pos
+#print axioms receiveTooSmall_neg
+#print axioms send_bufferFull_and_options_witnesses
 
 end Udp.Host
