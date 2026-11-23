@@ -7,10 +7,12 @@ public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V6
@@ -53,20 +55,34 @@ def congestion.Congestion.new
       mss,
       duplicate_acks := 0#u64,
       recovery := congestion.Recovery.None,
-      round_end := 0#u64
+      round_end := 0#u64,
+      recover := 0#u64,
+      repair := congestion.Repair.Partial
     }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::agree]:
+/-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.Congestion.opened
+  (mss : Std.U64) (iss : Std.U64) (repair : congestion.Repair) :
+  Result congestion.Congestion
+  := do
+  let out ← congestion.Congestion.new mss
+  ok { out with recover := iss, repair }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::agree]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.agree
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
-  (stamps : Option (Std.U32 × Std.U32))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
+  (window_scale : Option Std.U8) (stamps : Option (Std.U32 × Std.U32))
   (sack_permitted : fictionet_proto_tcp.segment.Permitted)
   (offered_shift : Std.U8) :
-  Result (conn.Conn B)
+  Result (conn.Conn B E)
   := do
   let (n, v6) ←
     match self.ends.network with
@@ -110,9 +126,18 @@ def arrive.Conn.agree
              else ok conn.Sack.Off
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
-  let c ← congestion.Congestion.new i4
+  let b1 ←
+    match sack_permitted with
+    | fictionet_proto_tcp.segment.Permitted.No => ok false
+    | fictionet_proto_tcp.segment.Permitted.Yes => ok true
+  let repair ←
+    if b1
+    then ok congestion.Repair.Sack
+    else ok congestion.Repair.Partial
+  let c ← congestion.Congestion.opened i4 self.send.iss repair
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
     {
       self
         with

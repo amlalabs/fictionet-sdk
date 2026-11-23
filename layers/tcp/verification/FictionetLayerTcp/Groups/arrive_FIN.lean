@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 @[expose] public section
@@ -28,13 +29,15 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[global_simps, irreducible] def arrive.FIN : Std.U8 := 1#u8
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_sent]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_sent]:
     Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.idle_sent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) (now : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let i ← lift (plan.flags &&& arrive.FIN)
   let (ka, i1, i2) ←

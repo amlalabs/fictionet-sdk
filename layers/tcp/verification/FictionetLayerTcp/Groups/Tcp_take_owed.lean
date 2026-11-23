@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.after
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
-public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
+public import FictionetLayerTcp.Groups.output_Conn_resent
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,13 +31,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::take_owed]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_owed]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.take_owed
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
-  Result (Owed × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
+  Result (Owed × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
   := do
   let places ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -50,14 +52,16 @@ def Tcp.take_owed
   ok (owed,
     { self with owed_start := i1, owed_len := i2, deferred_mask := i4 })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::write_reset]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_reset]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.write_reset
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (out : Slice Std.U8) :
-  Result ((Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
+    (Slice Std.U8))
   := do
   let (owed, self1) ← Tcp.take_owed memoryMemoryInst self
   let s ← fictionet_proto_tcp.segment.Summary.absent
@@ -76,15 +80,17 @@ def Tcp.write_reset
       } s1 fictionet_proto_tcp.segment.FIXED_LEN out
   ok (self1, out1)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::write_chosen]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_chosen]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.write_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (out : Slice Std.U8) :
-  Result ((Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
+    (Slice Std.U8))
   := do
   match self.prepared with
   | Prepared.Nothing => ok (self, out)
@@ -104,7 +110,9 @@ def Tcp.write_chosen
         let (b, out2) ←
           output.Conn.write
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst conn
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
             self.built out
         let t1 ←
           if b
@@ -113,7 +121,9 @@ def Tcp.write_chosen
             let conn1 ←
               output.Conn.sent
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst conn
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
                 self.built now
             ok (row_mut_back (some conn1))
           else ok (row_mut_back o)
@@ -129,16 +139,17 @@ def Tcp.write_chosen
         ({ self with rows := t, turn := 0#usize, prepared := Prepared.Nothing },
         out1)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::pull]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.pull
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (out : Slice Std.U8) (now : Std.U64) :
   Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   let (o, self1) ← Tcp.choose memoryMemoryInst self now
   match o with
@@ -157,15 +168,16 @@ def Tcp.pull
       let out1 := index_mut_back s1
       ok (o, self2, out1)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::unsent_chosen]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::unsent_chosen]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.unsent_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   match self.prepared with
   | Prepared.Nothing => ok self
@@ -184,7 +196,9 @@ def Tcp.unsent_chosen
         let conn1 ←
           output.Conn.sent
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst conn
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
             self.built now
         ok (row_mut_back (some conn1))
     let next ← row + 1#usize

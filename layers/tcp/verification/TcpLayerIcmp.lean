@@ -37,7 +37,7 @@ namespace TcpLayerIcmp
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 section conn
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 theorem reading_quench (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (hv : v6 = false) (hk : m.kind = 4#u8) : icmp.reading m v6 = ok .Quench := by
@@ -71,9 +71,9 @@ theorem reading_hard (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
 /-- What the translated `icmp_error` does, in the message's own terms: it
 aborts only on an ICMP (not ICMPv6) Destination Unreachable, codes 2 and 3,
 and leaves the connection as it was on an ICMP Source Quench. -/
-theorem icmp_error_facts (c c' : conn.Conn B) (m : fictionet_interface_datagrams.IcmpMessage)
+theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (q : U32) (eff : icmp.Effect)
-    (h : icmp.Conn.icmp_error iR iM c m v6 q = ok (eff, c')) :
+    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
     (eff = .Abort → v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∧
     (v6 = false → m.kind = 4#u8 → eff = .Kept ∧ c' = c) := by
   unfold icmp.Conn.icmp_error at h
@@ -124,15 +124,15 @@ theorem icmp_error_facts (c c' : conn.Conn B) (m : fictionet_interface_datagrams
 message `m` (an ICMPv6 one when `v6`) is read as: a Source Quench leaves the
 connection as it was (MUST-55); the connection is aborted only for a hard
 error (`AbortCloseOk`, SHLD-26); a soft error never aborts it (MUST-56). -/
-theorem icmp_rfc {Message : Type} (c c' : conn.Conn B)
+theorem icmp_rfc {Message : Type} (c c' : conn.Conn B E)
     (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (q : U32) (eff : icmp.Effect)
     (e : TcpProtoSpec.IcmpError Message)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
-    (h : icmp.Conn.icmp_error iR iM c m v6 q = ok (eff, c')) :
+    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
     (e.sourceQuench = true → eff = .Kept ∧ c' = c) ∧
     (eff = .Abort → e.hard = true) ∧
     (e.soft = true → eff = .Kept) := by
-  obtain ⟨habort, hquench⟩ := icmp_error_facts iR iM c c' m v6 q eff h
+  obtain ⟨habort, hquench⟩ := icmp_error_facts iR iM eR eM c c' m v6 q eff h
   have hard : eff = .Abort → e.hard = true := by
     intro ha
     obtain ⟨h6, hk, hcd⟩ := habort ha
