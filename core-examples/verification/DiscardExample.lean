@@ -223,17 +223,17 @@ theorem meets (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit
   progress := by
     refine ⟨fun _ => 0, fun _ => 0, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro s l h now s' _ hp
-      simp [layerOf, discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull] at hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull] at hp
     · intro s l h now s' _ _; exact Nat.le_refl _
     · intro s l h now s' _ _; exact Nat.le_refl _
     · intro s l h now s' s'' w _ _ _ hw hne _
-      simp [layerOf, discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake] at hw
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake] at hw
       subst hw
-      exact absurd rfl hne
+      exact absurd (by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]) hne
     · intro s l h now hd s' out s'' out' _ hp
-      simp [layerOf, discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
     · intro s l h now hd s' f s'' _ hp
-      simp [layerOf, discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
 
 /-- The start state the constructor builds is related to the empty log. -/
 theorem rel_start {port : U16} {s₀ : discard.Discard}

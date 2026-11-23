@@ -5162,7 +5162,7 @@ theorem emit_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     { q with host := ⟨q.host.ports, q.host.held, q.host.pmtus, q.host.sent + 1⟩, sending := pre ++ post },
     hemit, hout2_len, by show sendFactsOf c q.host.ports req = facts.sendFacts _ _; rw [hsendFacts],
     ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl⟩,
-    rfl, rfl, rfl, .cons (hdown out2.val rfl) .nil, hsim2, by rw [hsplit]; simp; omega⟩
+    rfl, rfl, rfl, .cons (hdown out2.val rfl) .nil, hsim2, by rw [hsplit]; simp⟩
 
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
@@ -5227,7 +5227,7 @@ theorem unsent_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl⟩
       (RunSteps.cons (q1 := q2) trivial
         ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0]⟩ .nil),
-    rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp; omega⟩
+    rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp⟩
 
 /-- `Layer.wake` always returns in any `Sim` state, and returns `U64.MAX`
 whenever no sends are queued (`q.sending = []`). -/
@@ -5268,14 +5268,10 @@ theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     obtain ⟨g, hg, _, hperm⟩ := hs.rows
     obtain ⟨es0, met, pay, hv, hfa⟩ := (hg at' sock hatn hsock).tx
     have hge : g at' = [] := by
-      have hfl : ((List.range n.val).flatMap fun j =>
-          if h : j < 2 ^ UScalarTy.Usize.numBits then g (UScalar.ofNatCore j h) else []) = [] :=
-        List.Perm.nil_eq (hperm.trans (by rw [hnil]))
-      have hmem := List.flatMap_eq_nil_iff.mp hfl at'.val (List.mem_range.mpr hatn)
-      have hb := at'.hBounds
-      simp only [hb, ↓reduceDIte] at hmem
-      have heq : UScalar.ofNatCore at'.val hb = at' := UScalar.eq_of_val_eq (UScalar.ofNatCore_val_eq hb)
-      rw [heq] at hmem; exact hmem
+      have hfl : (List.range n.val).flatMap g = [] := by
+        rw [hnil] at hperm
+        exact List.Perm.eq_nil hperm
+      exact List.flatMap_eq_nil_iff.mp hfl at'.val (List.mem_range.mpr hatn)
     have hes_nil : es0 = [] := by
       cases es0 with
       | nil => rfl

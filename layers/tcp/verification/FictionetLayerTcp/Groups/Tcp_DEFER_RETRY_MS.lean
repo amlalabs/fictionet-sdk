@@ -71,17 +71,14 @@ def Tcp.earliest_loop0
           | output.Planned.Nothing => ok true
         if b1 || (¬ b2)
         then
-          if b
+          if b && row.deferred
           then
-            if row.deferred
-            then
-              let wake1 ←
-                if row.timers.wake < wake
-                then ok row.timers.wake
-                else ok wake
-              let at1 ← «at» + 1#usize
-              Tcp.earliest_loop0 memoryMemoryInst t b i count wake1 at1
-            else ok 0#u64
+            let wake1 ←
+              if row.timers.wake < wake
+              then ok row.timers.wake
+              else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_loop0 memoryMemoryInst t b i count wake1 at1
           else ok 0#u64
         else
           let wake1 ←
@@ -145,17 +142,14 @@ def Tcp.earliest_loop1
           | output.Planned.Nothing => ok true
         if b1 || (¬ b2)
         then
-          if b
+          if b && row.deferred
           then
-            if row.deferred
-            then
-              let wake1 ←
-                if row.timers.wake < wake
-                then ok row.timers.wake
-                else ok wake
-              let at1 ← «at» + 1#usize
-              Tcp.earliest_loop1 memoryMemoryInst t b i true count wake1 at1
-            else ok 0#u64
+            let wake1 ←
+              if row.timers.wake < wake
+              then ok row.timers.wake
+              else ok wake
+            let at1 ← «at» + 1#usize
+            Tcp.earliest_loop1 memoryMemoryInst t b i true count wake1 at1
           else ok 0#u64
         else
           let wake1 ←
@@ -195,16 +189,13 @@ def Tcp.earliest
   := do
   if self.owed_len > 0#usize
   then
-    if self.any_deferred
+    if self.any_deferred && self.owed_deferred
     then
-      if self.owed_deferred
-      then
-        let count ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
-            self.rows
-        Tcp.earliest_loop0 memoryMemoryInst self.rows self.any_deferred
-          self.deferred_at count seq.FAR 0#usize
-      else ok 0#u64
+      let count ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+          self.rows
+      Tcp.earliest_loop0 memoryMemoryInst self.rows self.any_deferred
+        self.deferred_at count seq.FAR 0#usize
     else ok 0#u64
   else
     let count ←

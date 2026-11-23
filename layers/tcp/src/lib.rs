@@ -922,10 +922,10 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
-        if self.any_deferred && self.deferred_at != now {
+        if self.any_deferred & (self.deferred_at != now) {
             self.clear_deferred();
         }
-        if self.owed_len > 0 && !(self.any_deferred && self.owed_deferred) {
+        if (self.owed_len > 0) & !(self.any_deferred & self.owed_deferred) {
             self.prepared = Prepared::Reset;
             return Some(segment::FIXED_LEN);
         }
@@ -967,7 +967,7 @@ impl<M: Memory> Tcp<M> {
         if !row.owes {
             return None;
         }
-        if self.any_deferred && row.deferred {
+        if self.any_deferred & row.deferred {
             return None;
         }
         if !matches!(row.reset, Reset::None) {
@@ -1142,7 +1142,7 @@ impl<M: Memory> Tcp<M> {
     pub fn earliest(&self) -> u64 {
         let mut has_deferred = false;
         if self.owed_len > 0 {
-            if self.any_deferred && self.owed_deferred {
+            if self.any_deferred & self.owed_deferred {
                 has_deferred = true;
             } else {
                 return 0;
@@ -1160,7 +1160,7 @@ impl<M: Memory> Tcp<M> {
                     && (matches!(row.reset, Reset::Owed { .. })
                         | !matches!(row.plan(), Planned::Nothing))
                 {
-                    if self.any_deferred && row.deferred {
+                    if self.any_deferred & row.deferred {
                         has_deferred = true;
                     } else {
                         return 0;
