@@ -651,6 +651,7 @@ private theorem igmp_write_spec (out : Slice U8) (msg : igmp.Message) :
     · unfold Igmp2Meaning
       simp only [igmpHeaderLen, htake_len, Nat.lt_irrefl, ↓reduceIte, hof, hb1, hgrp,
         hmrt_bv, bv32_ofNat_val]
+      cases kind <;> rfl
     · intro hnq
       rw [hb1]
       cases kind with
@@ -1276,7 +1277,7 @@ private theorem mld_write_report_single_spec (src dst : U128) (record : mld.Repo
     refine ⟨by unfold mldSingleReportLen mldReportHeaderLen mldRecordHeaderLen; simp [hs1_len],
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, haddr, hcv, hwc⟩
     · change byteAt (wire s1.val) 0 = mldV2ReportType
-      rw [hpres' 0 (by omega) (by omega)]; simp [base, pre12, byteAt, mldV2ReportType]
+      rw [hpres' 0 (by omega) (by omega)]; simp [base, pre12, byteAt, mldV2ReportType]; rfl
     · change byteAt (wire s1.val) 1 = 0
       rw [hpres' 1 (by omega) (by omega)]; simp [base, pre12, byteAt]
     · change be16 (wire s1.val) 4 = 0
@@ -1284,7 +1285,7 @@ private theorem mld_write_report_single_spec (src dst : U128) (record : mld.Repo
       simp [base, pre12, byteAt]
     · change be16 (wire s1.val) 6 = 1
       rw [Ipv6Write.be16_eq, hpres' 6 (by omega) (by omega), hpres' 7 (by omega) (by omega)]
-      simp [base, pre12, byteAt]
+      simp [base, pre12, byteAt]; rfl
     · change byteAt (wire s1.val) 8 = (mldRecordTypeOf record.record_type).wireType
       rw [hpres' 8 (by omega) (by omega)]; simp [base, pre12, byteAt, hwt]
     · change byteAt (wire s1.val) 9 = 0
@@ -1565,7 +1566,7 @@ private theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group :
       have hcond : ((at' < len) && (¬ true)) = false := by simp
       rw [hcond]
       simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-      exact ⟨fun _ => mem_take_of_le groups.val at'.val len.val group hat (hinv.mp rfl), fun _ => rfl⟩
+      exact ⟨fun _ => mem_take_of_le groups.val at'.val len.val group hat (hinv.mp rfl), fun _ => trivial⟩
     | false =>
       by_cases hlt : at' < len
       · have hltv : at'.val < len.val := by scalar_tac
@@ -1590,7 +1591,7 @@ private theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group :
         rw [hcond]
         simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
         have heq : at'.val = len.val := by scalar_tac
-        rw [← heq]; exact hinv
+        rw [← heq]; simpa using hinv
 
 private theorem has_group4_spec (groups : Slice U32) (len : Usize) (group : U32)
     (hlen : len.val ≤ groups.length) :
@@ -1879,7 +1880,7 @@ private theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group 
       have hcond : ((at' < len) && (¬ true)) = false := by simp
       rw [hcond]
       simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-      exact ⟨fun _ => mem_take_of_le groups.val at'.val len.val group hat (hinv.mp rfl), fun _ => rfl⟩
+      exact ⟨fun _ => mem_take_of_le groups.val at'.val len.val group hat (hinv.mp rfl), fun _ => trivial⟩
     | false =>
       by_cases hlt : at' < len
       · have hltv : at'.val < len.val := by scalar_tac
@@ -1904,7 +1905,7 @@ private theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group 
         rw [hcond]
         simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
         have heq : at'.val = len.val := by scalar_tac
-        rw [← heq]; exact hinv
+        rw [← heq]; simpa using hinv
 
 private theorem has_group6_spec (groups : Slice U128) (len : Usize) (group : U128)
     (hlen : len.val ≤ groups.length) :
@@ -2255,8 +2256,8 @@ theorem write_igmp_report_packet_rfc (src group : U32) (out : Slice U8) :
             rw [Ipv4Write.setSlice_wr _ _ _ (by rw [hav, hs1v]; omega)]
             unfold Ipv4Write.wr
             have h1 : (out.val.take 20).length = 20 := by rw [List.length_take, hav]; omega
-            rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]; omega),
-              List.take_of_length_le (by rw [List.length_append, h1, hs1v]; omega),
+            rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]),
+              List.take_of_length_le (by rw [List.length_append, h1, hs1v]),
               List.drop_left' h1]
           step with Ipv4Write.ipv4_header_write s2
             { tos := 0#u8, identification := 0#u16, dont_fragment := true,
@@ -2376,8 +2377,8 @@ theorem write_igmp_leave_packet_rfc (src group : U32) (out : Slice U8) :
             rw [Ipv4Write.setSlice_wr _ _ _ (by rw [hav, hs1v]; omega)]
             unfold Ipv4Write.wr
             have h1 : (out.val.take 20).length = 20 := by rw [List.length_take, hav]; omega
-            rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]; omega),
-              List.take_of_length_le (by rw [List.length_append, h1, hs1v]; omega),
+            rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]),
+              List.take_of_length_le (by rw [List.length_append, h1, hs1v]),
               List.drop_left' h1]
           step with Ipv4Write.ipv4_header_write s2
             { tos := 0#u8, identification := 0#u16, dont_fragment := true,
@@ -2551,8 +2552,8 @@ theorem write_mld_report_packet_rfc (cfg : Ipv6Config) (src group : U128)
               rw [Ipv4Write.setSlice_wr _ _ _ (by rw [hav, hs1v]; omega)]
               unfold Ipv4Write.wr
               have h1 : (out.val.take 40).length = 40 := by rw [List.length_take, hav]; omega
-              rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]; omega),
-                List.take_of_length_le (by rw [List.length_append, h1, hs1v]; omega),
+              rw [List.take_append_of_le_length (by rw [List.length_append, h1, hs1v]),
+                List.take_of_length_le (by rw [List.length_append, h1, hs1v]),
                 List.drop_left' h1]
             step with Ipv6Write.ipv6_header_write cfg s2
               { traffic_class := 0#u8, flow_label := 0#u32, next_header := ipv6.ICMPV6,
