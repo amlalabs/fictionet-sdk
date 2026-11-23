@@ -202,8 +202,8 @@ Left out, with the reason:
   `CanSendExtensionFrame`).
 * QUIC itself (RFC 9000): stream IDs are used only for their initiator and direction
   bits (RFC 9000 §2.1), and the one transport-parameter rule of §6.2 is stated.
-* SHOULD-level scheduling advice, including "in a reasonable amount of time" in
-  §4.6, does not impose an unconditional deadline. Mandatory startup timing is
+* SHOULD-level scheduling advice, including "in a reasonable amount of time"
+  (RFC 9114 §4.6), does not impose an unconditional deadline. Mandatory startup timing is
   covered by `SettingsWithoutPeerData`: every execution sends SETTINGS at its first
   transport send opportunity, including executions without received peer data.
   The request closure dependency rule is stated by `RequestClosureIndependent`.
@@ -1570,9 +1570,9 @@ inductive AbortStream where
    closing HTTP/3 connections.
 -/
 
-/-- Where an endpoint receives or sends an HTTP/3 error code (§8, §8.1: codes are used
-"when abruptly terminating streams, aborting reading of streams, or immediately
-closing HTTP/3 connections"): in a CONNECTION_CLOSE frame (RFC 9000 §19.19), on a
+/-- Where an endpoint receives or sends an HTTP/3 error code (RFC 9114 §8, §8.1:
+codes are used "when abruptly terminating streams, aborting reading of streams, or
+immediately closing HTTP/3 connections"): in a CONNECTION_CLOSE frame (RFC 9000 §19.19), on a
 RESET_STREAM (RFC 9000 §19.4) or on a STOP_SENDING (RFC 9000 §19.5) for a stream. -/
 inductive CodeSite where
   | connClose
@@ -3512,8 +3512,8 @@ def decimalValue (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 10 + (b.toNa
    allowed in a token (DQUOTE and "(),/:;<=>?@[\]{}").
 -/
 
-/-- tchar (RFC 9110 §5.6.2): "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." /
-"^" / "_" / "`" / "|" / "~" / DIGIT / ALPHA. -/
+/-- tchar (RFC 9110 §5.6.2, its ABNF quoted below): DIGIT, ALPHA, and the fifteen
+other visual characters the rule lists. -/
 def isTchar (b : UInt8) : Bool := HttpSemantics.tchar (semanticsByte b)
 
 /- RFC 9110 §5.6.2, verbatim:
@@ -3718,9 +3718,10 @@ def isFieldVchar (b : UInt8) : Bool := HttpSemantics.fieldVchar (semanticsByte b
    rule in Section 5.5 of [HTTP].
 -/
 
-/-- Valid characters in a field value: "Any request or response that contains a
+/-- Valid characters in a field value: “Any request or response that contains a
 character not permitted in a field value MUST be treated as malformed. Valid characters
-are defined by the 'field-content' ABNF rule in Section 5.5 of [HTTP]" (§10.3, §4.1.2).
+are defined by the "field-content" ABNF rule in Section 5.5 of [HTTP]” (RFC 9114 §10.3,
+§4.1.2).
 field-content = field-vchar [ 1*( SP / HTAB / field-vchar ) field-vchar ] (RFC 9110
 §5.5) permits field-vchar, SP and HTAB, never CR, LF, NUL or another control. The rule
 is on characters, not their position: SP or HTAB at the start or end of a value is not
@@ -3833,8 +3834,8 @@ def pseudoAfterRegular (fs : FieldList) : Bool := !HttpSemantics.pseudoOrder fal
 /-- Connection-specific fields: Connection itself and the fields RFC 9110 §7.6.1 names
 as connection-specific (Proxy-Connection, Keep-Alive, Transfer-Encoding, Upgrade; TE
 is handled by `teBad`). "any message containing connection-specific fields MUST be
-treated as malformed" (§4.2); "the Transfer-Encoding header field MUST NOT be used"
-(§4.1); the Upgrade mechanism is not supported (§4.5). Names are compared in
+treated as malformed" (RFC 9114 §4.2); "the Transfer-Encoding header field MUST NOT
+be used" (RFC 9114 §4.1); the Upgrade mechanism is not supported (§4.5). Names are compared in
 lowercase, the only form a well-formed message carries (§4.2). -/
 def isConnectionSpecific («name» : Bytes) : Bool :=
   HttpSemantics.connectionSpecific (semanticsBytes «name»)
@@ -3960,15 +3961,6 @@ def valuesOf (fs : FieldList) («name» : String) : List Bytes :=
 
       unreserved  = ALPHA / DIGIT / "-" / "." / "_" / "~"
 
-
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 13]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
-
    URIs that differ in the replacement of an unreserved character with
    its corresponding percent-encoded US-ASCII octet are equivalent: they
    identify the same resource.  However, URI comparison implementations
@@ -3994,18 +3986,6 @@ def isUnreserved (b : UInt8) : Bool :=
    If data for a URI component would conflict with a reserved
    character's purpose as a delimiter, then the conflicting data must be
    percent-encoded before the URI is formed.
-
-
-
-
-
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 12]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
 
       reserved    = gen-delims / sub-delims
 
@@ -4096,14 +4076,6 @@ def pctOk (allowed : UInt8 → Bool) (bs : Bytes) : Bool :=
    terminated by the next slash ("/"), question mark ("?"), or number
    sign ("#") character, or by the end of the URI.
 
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 17]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
-
       authority   = [ userinfo "@" ] host [ ":" port ]
 
    URI producers and normalizers should omit the ":" delimiter that
@@ -4189,14 +4161,6 @@ def splitOnByte (sep : UInt8) (bs : Bytes) : List Bytes :=
    The authority component is preceded by a double slash ("//") and is
    terminated by the next slash ("/"), question mark ("?"), or number
    sign ("#") character, or by the end of the URI.
-
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 17]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
 
       authority   = [ userinfo "@" ] host [ ":" port ]
 
@@ -4310,14 +4274,6 @@ def isHost (h : Bytes) : Bool :=
    terminated by the next slash ("/"), question mark ("?"), or number
    sign ("#") character, or by the end of the URI.
 
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 17]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
-
       authority   = [ userinfo "@" ] host [ ":" port ]
 
    URI producers and normalizers should omit the ":" delimiter that
@@ -4372,14 +4328,6 @@ def isPort (p : Bytes) : Bool := p.all isDigit
    The authority component is preceded by a double slash ("//") and is
    terminated by the next slash ("/"), question mark ("?"), or number
    sign ("#") character, or by the end of the URI.
-
-
-
-
-Berners-Lee, et al.         Standards Track                    [Page 17]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
 
       authority   = [ userinfo "@" ] host [ ":" port ]
 
@@ -4504,13 +4452,6 @@ def isPathAbsolute (p : Bytes) : Bool :=
    mark ("?") character and terminated by a number sign ("#") character
    or by the end of the URI.
 
-
-
-Berners-Lee, et al.         Standards Track                    [Page 23]
-
-RFC 3986                   URI Generic Syntax               January 2005
-
-
       query       = *( pchar / "/" / "?" )
 
    The characters slash ("/") and question mark ("?") may represent data
@@ -4538,12 +4479,12 @@ def isQuery (q : Bytes) : Bool := pctOk (fun b => isPchar b || b == 0x2f || b ==
       [HTTP].
 -/
 
-/-- A valid :path value (§4.3.1): "the path and query parts of the target URI (the
-'path-absolute' production and optionally a ? character followed by the 'query'
-production)"; it "MUST NOT be empty for 'http' or 'https' URIs"; "An OPTIONS request
-that does not include a path component includes the value *" (the asterisk-form,
-which RFC 9110 §7.1 allows only for OPTIONS). `http` says the scheme is http or
-https. -/
+/-- A valid :path value (RFC 9114 §4.3.1): it “Contains the path and query parts of
+the target URI (the "path-absolute" production and optionally a ? character (ASCII
+0x3f) followed by the "query" production”; “This pseudo-header field MUST NOT be empty
+for "http" or "https" URIs”; "An OPTIONS request that does not include a path
+component includes the value *" (RFC 9114 §4.3.1). That is the asterisk-form, which
+RFC 9110 §7.1 allows only for OPTIONS. `http` says the scheme is http or https. -/
 def validPath (http : Bool) (method p : Bytes) : Bool :=
   HttpSemantics.requestPath .http3 http (semanticsBytes method) (semanticsBytes p)
 
@@ -4585,7 +4526,7 @@ def parseStatus (v : Bytes) : Option Nat :=
 
 /-- A valid status code in HTTP/3: in 100 to 599 (RFC 9110 §15: "Values outside the range
 100..599 are invalid"), and not 101, since "HTTP/3 does not support ... the 101
-(Switching Protocols) informational status code" (§4.5). -/
+(Switching Protocols) informational status code" (RFC 9114 §4.5). -/
 def validStatus (n : Nat) : Bool := HttpSemantics.statusValid n && n != 101
 
 /- RFC 9114 §4.3.2, verbatim:
@@ -4841,18 +4782,20 @@ Every request:
   in requests", §4.3), connection-specific fields and TE other than "trailers" (§4.2);
 * exactly one :method: required for every request, CONNECT included (§4.3.1, §4.4).
 
-A CONNECT request (:method "CONNECT", case-sensitive as methods are, RFC 9110 §9.1):
-":scheme and :path pseudo-header fields are omitted", and ":authority ... contains the
-host and port to connect to" (`isAuthorityForm`); "A CONNECT request that does not
-conform to these restrictions is malformed" (§4.4).
+A CONNECT request (:method "CONNECT", case-sensitive as methods are, RFC 9110 §9.1).
+RFC 9114 §4.4: "The :scheme and :path pseudo-header fields are omitted", and "The
+:authority pseudo-header field contains the host and port to connect to"
+(`isAuthorityForm`); "A CONNECT request that does not conform to these restrictions
+is malformed".
 
 Any other request:
-* "exactly one value for the :method, :scheme, and :path pseudo-header fields"; the
-  method is a token (RFC 9110 §9.1), the scheme a scheme (RFC 3986 §3.1), the path
-  per `validPath`; ":authority" is an authority (RFC 3986 §3.2), and for http and https
-  has no userinfo ("MUST NOT include the deprecated userinfo subcomponent") and a
-  host (RFC 9110 §4.2.1); "An HTTP request that omits mandatory pseudo-header fields
-  or contains invalid values for those pseudo-header fields is malformed" (§4.3.1).
+* "exactly one value for the :method, :scheme, and :path pseudo-header fields"
+  (RFC 9114 §4.3.1); the method is a token (RFC 9110 §9.1), the scheme a scheme
+  (RFC 3986 §3.1), the path per `validPath`; ":authority" is an authority
+  (RFC 3986 §3.2), and for http and https has no userinfo ("MUST NOT include the
+  deprecated userinfo subcomponent" (RFC 9114 §4.3.1)) and a host (RFC 9110 §4.2.1); "An HTTP request
+  that omits mandatory pseudo-header fields or contains invalid values for those
+  pseudo-header fields is malformed" (RFC 9114 §4.3.1).
 * A scheme with a mandatory authority requires nonempty :authority or Host and
   equal values if both occur. The shared rule fixes this for http and https.
   Other schemes supply their requirement through `otherMandatory`. It is not a
@@ -5037,9 +4980,9 @@ example : isAuthorityForm (lit "example.test:443") = true ∧
 
 /-- What the Content-Length field lines of a header section declare (RFC 9110 §8.6,
 Content-Length = 1*DIGIT): absent; one value; the same value repeated (in several
-field lines or a comma-separated list), which "a recipient of a Content-Length
-header field value consisting of the same decimal value repeated as a comma-separated
-list ... MAY either reject the message as invalid or replace that invalid field value
+field lines or a comma-separated list), which, by RFC 9110 §8.6, "a recipient of a
+Content-Length header field value consisting of the same decimal value repeated as a
+comma-separated list ... MAY either reject the message as invalid or replace that invalid field value
 with a single instance of the decimal value" (repeated field lines are combined into
 such a list, RFC 9110 §5.3); or invalid (a non-number, or
 different values). -/
@@ -5626,12 +5569,12 @@ def EncodesUniHeader : UniHeader → Bytes → Prop
 
 /-- Rules on a frame's own content that every sender follows.
 
-* SETTINGS: "The same setting identifier MUST NOT occur more than once" (§7.2.4); the
-  reserved HTTP/2 identifiers "MUST NOT be sent" (§7.2.4.1).
+* SETTINGS: "The same setting identifier MUST NOT occur more than once" (RFC 9114
+  §7.2.4); the reserved HTTP/2 identifiers "MUST NOT be sent" (RFC 9114 §7.2.4.1).
 * Every frame has an actual wire encoding, including all integer and payload-length
   bounds (§7.1, RFC 9000 §16).
 * A frame of an undefined type: never a reserved HTTP/2 type, which "MUST NOT be sent"
-  (§7.2.8). Other undefined types are reserved types (§7.2.8) or extension types
+  (RFC 9114 §7.2.8). Other undefined types are reserved types (§7.2.8) or extension types
   (§9). -/
 def SendableFrame (f : Frame) : Prop :=
   (∃ bytes, EncodesFrame f bytes) ∧

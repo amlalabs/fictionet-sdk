@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.routes_lookup6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,16 +37,19 @@ def v6.ICMP6 : Std.U8 := fictionet_proto_ip.ipv6.ICMPV6
     Source: 'layers/ip/src/v6.rs' -/
 def v6.send
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (ends : (Std.U128 × Std.U128))
+  (message : fictionet_proto_ip.icmp.Message)
   (data : Array (Slice Std.U8) 3#usize) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
   := do
   let («to», «from») := ends
   let i ← v6.HEADER + 8#usize

@@ -32,16 +32,19 @@ namespace fictionet_layer_ip
     Visibility: public -/
 def v6.refused
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64)
   (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
   (why : Refused) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
   := do
   let r ← fictionet_proto_ip.ipv6.decode p
   match r with

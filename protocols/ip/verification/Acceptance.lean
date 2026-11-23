@@ -4,6 +4,7 @@ import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
 import Ipv4Write
+import Ipv4WriteFrag
 import Ipv4Rejoin
 import Ipv6Walk
 import Ipv6Upper
@@ -46,7 +47,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 8904484351615927781)
+  (pin := 15800507081815154334)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -113,7 +114,7 @@ def v4Example : Slice U8 :=
     simp [v4Example, Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 17050581941289512127)
+  (pin := 16024411350253032480)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
@@ -133,7 +134,7 @@ def h0 : ip.Ipv4 :=
     obtain ⟨-, -, enc⟩ := hc _ rfl
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
-  (pin := 10790992676274766950)
+  (pin := 14053132128359481121)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -151,7 +152,7 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
     have h := claim twenty v4Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
-  (pin := 1683704387988897509)
+  (pin := 3500291548864011038)
 
 /-- `rfc/ip`'s `example6` (RFC 3849 documentation addresses): forty octets of
 header, Payload Length 10, Next Header 58, Hop Limit 64, from 2001:db8::1 to
@@ -173,7 +174,7 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 17331768959908751905)
+  (pin := 3923961574100288230)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
@@ -248,7 +249,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 10964459327557341526)
+  (pin := 17675536941425582145)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -261,7 +262,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 16238653202309603352)
+  (pin := 11651535677558490379)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -406,6 +407,33 @@ def echo6Hd : icmp.Header :=
     simp [icmpType, hb0, icmp6IsKnown] at hmean)
   (pin := 4707640659528861087)
 
+/-- Twenty-eight octets (20-byte header + 8-byte fragment payload). -/
+def twentyEight : Slice U8 := sl (List.replicate 28 0#u8) (by simp)
+
+-- Behavioral mutant: uses the unfragmented `ipv4.write` header writer, which
+-- always writes `MF = false` and `fragment_offset = 0`, dropping the MF bit
+-- when `more_fragments = true`.
+#rfc_acceptance Ipv4WriteFrag.ipv4_fragment_write
+  (witness := ⟨twentyEight, v4Out, true, 0#u16, trivial⟩)
+  (mutant ipv4.write_fragment := fun out o _ _ => ipv4.write out o)
+  (refutes := fun claim => by
+    have h := claim twentyEight v4Out true 0#u16
+    dsimp only at h
+    obtain ⟨⟨b, out'⟩, hw, hb_spec⟩ := Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write twentyEight v4Out)
+    rw [hw, WP.spec_ok] at h
+    cases b with
+    | false =>
+      exact hb_spec.2 ⟨by simp [twentyEight, Slice.length], by simp [twentyEight, Slice.length]⟩
+    | true =>
+      obtain ⟨_, _, _, _, _, _, _, d, henc, _, _, _, _, _, _, hmf_true, _⟩ := h
+      obtain ⟨_, _, _, _, d', henc', _, _, _, _, _, _, hmf_false, _⟩ := hb_spec
+      have hm1 := henc.2.2.2.2
+      have hm2 := henc'.2.2.2.2
+      rw [hm1, Option.some.injEq] at hm2
+      rw [hm2, hmf_false] at hmf_true
+      exact Bool.noConfusion hmf_true)
+  (pin := 9731935956458386723)
+
 /-- A header `ipv4.decode` could give: every field zero. -/
 def hz : ipv4.Header :=
   { header_len := 0#usize, total_len := 0#usize, tos := 0#u8, identification := 0#u16,
@@ -421,7 +449,7 @@ def hz : ipv4.Header :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 365586955794370891)
+  (pin := 10407253245507881188)
 
 /-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
 sequence number 1. -/

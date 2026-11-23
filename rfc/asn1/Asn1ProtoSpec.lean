@@ -2463,7 +2463,7 @@ is synonymous with UniversalString at the abstract level and can be used
 wherever UniversalString is used". X.680 clause 2: "This Recommendation |
 International Standard is based on ISO/IEC 10646:2003 and the Unicode
 standard version 3.2.0:2002. It cannot be applied using later versions of
-these two standards." So a UTF8String holds the code positions ISO/IEC
+these two standards". So a UTF8String holds the code positions ISO/IEC
 10646:2003 allocates (`Charsets.IsUcs`), which are scalar values
 (`Charsets.IsUcs.scalar`), in the UTF-8 of RFC 3629. -/
 def StringContent : StringKind → Bytes → List Nat → Prop

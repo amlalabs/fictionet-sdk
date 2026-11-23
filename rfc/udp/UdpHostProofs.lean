@@ -1041,10 +1041,11 @@ theorem icmp_check_needed :
   have hn : ¬ IcmpActOk [exSender] [exHost6] noTunnelPorts exIcmp6 := by decide +kernel
   exact ⟨by decide +kernel, hs, hn, fun _ _ ⟨_, _, _, _, hok⟩ => hn hok, Or.inr (Or.inr hn)⟩
 
-/-- A truncated 4-byte UDP quote in ICMPv6 conservatively triggers RFC 6936's
-origination check (no bypass via bytes 6–7 omission). -/
-theorem icmp_truncated_v6_checked :
-    ¬ IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
+/-- A truncated 4-byte UDP quote in ICMPv6 on an ordinary (non-tunnel) port
+passes `IcmpActOk` because the ports can be identified and the port never sends
+zero-checksum IPv6 datagrams (RFC 4443 2.4 (a); RFC 1122 4.1.3.3). -/
+theorem icmp_truncated_v6_ordinary_allowed :
+    IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
   decide +kernel
 
 /-- R2-C1: A static-destination-port IPv6 zero-checksum tunnel (enabled on dstPort 53)

@@ -29,32 +29,38 @@ namespace fictionet_layer_tcp
 def Tcp.tick_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (now : Std.U64) (count : Std.Usize)
-  («at» : Std.Usize) :
-  Result Clause0_Rows
+  Clause0_Owed) (t : Clause0_Rows) (b : Bool) (now : Std.U64)
+  (count : Std.Usize) («at» : Std.Usize) :
+  Result (Clause0_Rows × Bool)
   := do
   if «at» < count
   then
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t
         «at»
-    let t1 ←
+    let (t1, reported) ←
       match o with
-      | none => ok (row_mut_back none)
+      | none => let t2 := row_mut_back none
+                ok (t2, false)
       | some row =>
         do
-        let b ← seq.reached row.timers.wake now
-        if b
+        let b1 ← seq.reached row.timers.wake now
+        if b1
         then
           let row1 ←
             output.Conn.tick
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
-          ok (row_mut_back (some row1))
-        else ok (row_mut_back o)
+          let t2 := row_mut_back (some row1)
+          ok (t2, row1.reports.pending)
+        else let t2 := row_mut_back o
+             ok (t2, false)
+    let b1 ← if reported
+               then ok true
+               else ok b
     let at1 ← «at» + 1#usize
-    Tcp.tick_loop memoryMemoryInst t1 now count at1
-  else ok t
+    Tcp.tick_loop memoryMemoryInst t1 b1 now count at1
+  else ok (t, b)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::tick]:
@@ -69,7 +75,9 @@ def Tcp.tick
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-  let t ← Tcp.tick_loop memoryMemoryInst self.rows now count 0#usize
-  ok { self with rows := t }
+  let (t, b) ←
+    Tcp.tick_loop memoryMemoryInst self.rows self.reports_owed now count
+      0#usize
+  ok { self with rows := t, reports_owed := b }
 
 end fictionet_layer_tcp

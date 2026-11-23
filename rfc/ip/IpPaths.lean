@@ -962,7 +962,7 @@ theorem d0_built (clockMs : Nat) : Ipv4Built cfg0 clockMs (req 48) d0 := by
     have dst : d0.header.dst = 0xC6336407 := by unfold d0 sentAs; decide +kernel
     have ttl : d0.header.ttl = 64 := by unfold d0 sentAs; decide +kernel
     unfold FictionetSpec.Ip.Ipv4HostMaySend
-    simp only [src, dst, ttl, hostAddresses, req, Send.initializing, Send.destination,
+    simp only [src, dst, ttl, hostAddresses, req, Send.initializing,
       FictionetSpec.Ip.v4IsThisNetwork, FictionetSpec.Ip.v4IsLimitedBroadcast,
       FictionetSpec.Ip.v4IsMulticast, FictionetSpec.Ip.v4IsLoopback]
     decide +kernel
@@ -985,7 +985,7 @@ theorem d1_built (clockMs : Nat) : Ipv4Built cfg0 clockMs (req 40) d1 := by
     have dst : d1.header.dst = 0xC6336407 := by unfold d1 sentAs; decide +kernel
     have ttl : d1.header.ttl = 64 := by unfold d1 sentAs; decide +kernel
     unfold FictionetSpec.Ip.Ipv4HostMaySend
-    simp only [src, dst, ttl, hostAddresses, req, Send.initializing, Send.destination,
+    simp only [src, dst, ttl, hostAddresses, req, Send.initializing,
       FictionetSpec.Ip.v4IsThisNetwork, FictionetSpec.Ip.v4IsLimitedBroadcast,
       FictionetSpec.Ip.v4IsMulticast, FictionetSpec.Ip.v4IsLoopback]
     decide +kernel

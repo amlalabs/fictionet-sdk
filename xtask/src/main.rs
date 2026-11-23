@@ -1,6 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` checks those translations
-//! and builds the Lean packages, and the `ci-` commands run the merge queue.
+//! and builds the Lean packages, `cargo xtask rfc-quotes` checks the specs'
+//! RFC quotes against the vendored RFC texts, and the `ci-` commands run the
+//! merge queue.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
@@ -21,6 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod ci;
 mod mutants;
 mod pz;
+mod rfc_quotes;
 mod split;
 
 fn main() -> ExitCode {
@@ -50,8 +53,9 @@ fn run() -> io::Result<()> {
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify_command(root, arguments),
         Some("mutants") => mutants::command(root, arguments),
+        Some("rfc-quotes") => rfc_quotes::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify or mutants; use --help for usage",
+            "expected aeneas, verify, mutants or rfc-quotes; use --help for usage",
         )),
     }
 }
@@ -333,7 +337,16 @@ fn help() -> io::Result<()> {
 }
 
 /// The text `--help` prints.
-const USAGE: &str = "cargo xtask ci-server\n\
+const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--sections <text>] [<folder or file>...]\n\
+        Check every verbatim quote of an RFC or Internet-Draft in the Lean files under rfc/ and\n\
+        core/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
+        exact, normalised (whitespace, line and page breaks), elided (\"...\"), passages (each\n\
+        paragraph in order), wrong section, or not found, with the nearest RFC text. Fails on\n\
+        any quote in the wrong section, not found, without a document or text, or unreadable.\n\
+        --verbose also lists the passing quotes and the inline passages not checked.\n\
+        --sections <text> prints the section headings found in rfc/texts/<text>.\n\
+        \n\
+        cargo xtask ci-server\n\
         cargo xtask ci-submit <branch-or-commit> [targets...] [--no-wait]\n\
         cargo xtask ci-status\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\

@@ -28,6 +28,10 @@ package protoTcpSpec where
 @[default_target] lean_lib TcpLookup where
   roots := #[`TcpProtoSpec.Lookup]
 
+-- RFC 9438 CUBIC congestion control specification and witnesses.
+@[default_target] lean_lib TcpCubic where
+  roots := #[`TcpProtoSpec.Cubic]
+
 -- Properties of the spec by itself: decidability of the rules on
 -- a concrete log, the wire format and its round trip, satisfiability by a working connection,
 -- zero-window probing (MUST-35, MUST-36), never stuck, MUST-40 liveness, the
@@ -44,4 +48,5 @@ package protoTcpSpec where
     `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress, `TcpProtoSpec.Replies,
     `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun, `TcpProtoSpec.SendStream,
     `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
-    `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses]
+    `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
+    `TcpProtoSpec.TcpAuditClaudeWitnesses]

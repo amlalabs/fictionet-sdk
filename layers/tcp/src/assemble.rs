@@ -50,22 +50,38 @@ impl Early {
     }
 
     /// Records `start..end` as held, merged with the runs it touches.
-    /// Answers whether it was recorded: a new run past the last place is
-    /// not.
-    pub const fn add(&mut self, start: u64, end: u64) -> bool {
+    /// Answers the index of the resulting run, or `None` when a new run
+    /// would exceed `RUNS`.
+    pub const fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
+        if start >= end {
+            return None;
+        }
         let i = self.first_from(start);
         if i == self.len {
-            return self.insert(i, start, end);
+            if self.insert(i, start, end) {
+                return Some(i);
+            }
+            return None;
         }
         if end < self.starts[i] {
-            return self.insert(i, start, end);
+            if self.insert(i, start, end) {
+                return Some(i);
+            }
+            return None;
         }
         if start < self.starts[i] {
             self.starts[i] = start;
         }
         let hi = self.merge_from(i, end);
         self.ends[i] = hi;
-        true
+        Some(i)
+    }
+
+    /// Records `start..end` as held, merged with the runs it touches.
+    /// Answers whether it was recorded: a new run past the last place is
+    /// not.
+    pub const fn add(&mut self, start: u64, end: u64) -> bool {
+        self.add_at(start, end).is_some()
     }
 
     /// Inserts a run at `i`, the later runs moved up one place.
@@ -132,5 +148,56 @@ impl Early {
         }
         self.remove(0, 1);
         if end > next { end } else { next }
+    }
+
+    /// Drops or trims every run at or below `ack` (for `SACKed` send-range
+    /// tracking once `SND.UNA` advances to `ack`).
+    pub const fn prune_below(&mut self, ack: u64) {
+        let mut drop = 0;
+        while drop < self.len {
+            if self.ends[drop] <= ack {
+                drop += 1;
+            } else {
+                break;
+            }
+        }
+        if drop > 0 {
+            self.remove(0, drop);
+        }
+        if self.len > 0 && self.starts[0] < ack {
+            self.starts[0] = ack;
+        }
+    }
+
+    /// The first unsacked interval `[hole_start, hole_end)` starting at or
+    /// after `from` and before `max` (RFC 6675 selective retransmission).
+    /// Returns `(from, from)` when everything in `from..max` is `SACKed` or
+    /// `from >= max`.
+    #[must_use]
+    pub const fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
+        if from >= max {
+            return (from, from);
+        }
+        let mut cur = from;
+        let mut i = 0;
+        while i < self.len {
+            if self.ends[i] <= cur {
+                i += 1;
+            } else if self.starts[i] > cur {
+                let end = if self.starts[i] < max {
+                    self.starts[i]
+                } else {
+                    max
+                };
+                return (cur, end);
+            } else {
+                cur = self.ends[i];
+                if cur >= max {
+                    return (max, max);
+                }
+                i += 1;
+            }
+        }
+        (cur, max)
     }
 }

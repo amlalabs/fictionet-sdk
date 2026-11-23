@@ -239,12 +239,39 @@ def AllLive (P : Conn Message → Prop) : List (Conn Message) → Prop
   | [] => True
   | c :: rest => (¬ Superseded rest → P c) ∧ AllLive P rest
 
+/- RFC 9293 §3.10.7.1, verbatim:
+
+   3.10.7.1.  CLOSED STATE
+
+      If the state is CLOSED (i.e., TCB does not exist), then
+
+         all data in the incoming segment is discarded.  An incoming
+         segment containing a RST is discarded.  An incoming segment not
+         containing a RST causes a RST to be sent in response.
+-/
+
+/- RFC 9293 §3.6.1, verbatim:
+
+   When a connection is closed actively, it MUST linger in the TIME-WAIT
+   state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+   However, it MAY accept a new SYN from the remote TCP endpoint to
+   reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+   (1)  assigns its initial sequence number for the new connection to be
+        larger than the largest sequence number it used on the previous
+        connection incarnation, and
+
+   (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+        duplicate.
+-/
+
 /-- The part's events `log` read as the connection logs `cs`: the first
 starts fresh, each later one follows the one before, the reopened ones meet
 `ReopenOk`, the part's events are the logs' own events in order with
 non-decreasing timestamps across incarnations, the events this reading adds
 meet `Ev.Ok`, and every connection log is a correct endpoint log for its
-agreed values. -/
+agreed values (with `reopened := (c.start == .reopened)`, so only incarnations
+reopened directly from TIME-WAIT may process an initial SYN without an OPEN). -/
 def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
     Prop :=
@@ -255,6 +282,7 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+    (c.start == .reopened)
 
 /-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
 part: its events read as connection logs (`Reads`). The log is finished
@@ -265,7 +293,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     Rfc (Ev Message) (FromIp Message) ToUser UserCall ToIp where
   Allowed log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
-    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)) cs
+    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+      (c.start == .reopened)) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
@@ -374,6 +403,6 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl
     · exact traces _ List.mem_cons_self
-    · simpa [Conn.log] using trace
+    · simpa [Conn.log, show (Start.fresh == Start.reopened) = false from rfl] using trace
 
 end TcpProtoSpec
