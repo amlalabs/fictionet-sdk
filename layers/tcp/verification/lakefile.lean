@@ -97,3 +97,9 @@ package layerTcp where
 
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
+
+-- Phase 4: the host's wake, Tcp::earliest's walk over rows.
+@[default_target] lean_lib TcpLayerTopTimersWake
+
+-- Phase 4: Tcp::deferred_chosen and Tcp::earliest with nothing deferred.
+@[default_target] lean_lib TcpLayerTopTimersChosen
