@@ -1118,6 +1118,8 @@ impl Interface {
             size6_max: sockets.udp.size6_max,
             send_error: None,
             send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
         };
         let mut sent = false;
         while let Some(unit) = udp.prepare(now) {
@@ -1846,6 +1848,8 @@ struct UdpState {
     size6_max: usize,
     send_error: Option<SendRefusal>,
     send_error_at: usize,
+    ephemeral_seed: u32,
+    ephemeral_binds: u32,
 }
 
 impl UdpState {
@@ -1859,6 +1863,8 @@ impl UdpState {
             size6_max: 0,
             send_error: None,
             send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
         }
     }
 }
@@ -2350,12 +2356,15 @@ impl<'a> SocketSet<'a> {
             size6_max: self.udp.size6_max,
             send_error: self.udp.send_error,
             send_error_at: self.udp.send_error_at,
+            ephemeral_seed: self.udp.ephemeral_seed,
+            ephemeral_binds: self.udp.ephemeral_binds,
         };
         let out = f(&mut udp);
         self.udp.turn = udp.turn;
         self.udp.chosen = udp.chosen;
         self.udp.send_error = udp.send_error;
         self.udp.send_error_at = udp.send_error_at;
+        self.udp.ephemeral_binds = udp.ephemeral_binds;
         out
     }
 
@@ -2373,6 +2382,8 @@ impl<'a> SocketSet<'a> {
             size6_max: self.udp.size6_max,
             send_error: self.udp.send_error,
             send_error_at: self.udp.send_error_at,
+            ephemeral_seed: self.udp.ephemeral_seed,
+            ephemeral_binds: self.udp.ephemeral_binds,
         };
         f(&udp)
     }
@@ -2680,6 +2691,8 @@ impl SocketSet<'_> {
                 size6_max: 0,
                 send_error: None,
                 send_error_at: 0,
+                ephemeral_seed: 0,
+                ephemeral_binds: 0,
             };
             let out = udp.arrive(now, below);
             return match out {

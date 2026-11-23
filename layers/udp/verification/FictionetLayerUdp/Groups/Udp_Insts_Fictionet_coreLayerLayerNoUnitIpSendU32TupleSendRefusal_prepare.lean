@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerUdp.Groups.HEADER
+public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
+public import FictionetLayerUdp.Groups.is_dhcp_init_broadcast
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_first
@@ -53,9 +55,16 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         let b ← Udp.sendable memoryMemoryInst self m
         if b
         then
+          let «local» ← resolved m.local self.source4 self.source6
+          let (e, src_port) ←
+            match m.entry with
+            | Entry.Outbound source_port _ _ _ => ok (m.entry, source_port)
+            | Entry.Datagram _ _ _ => ok (m.entry, 0#u16)
+          let initializing ←
+            is_dhcp_init_broadcast «local» m.remote src_port m.port
+              self.source4
           let i ← HEADER + m.len
-          let a ← resolved m.local self.source4 self.source6
-          let is ← send_of a m.remote m.entry i
+          let is ← send_of «local» m.remote e i initializing
           ok (some { len := i, requested := is, least := 0#usize },
             { self with chosen := «at» })
         else ok (none, { self with chosen := core.num.Usize.MAX })

@@ -17,7 +17,8 @@ public import FictionetLayerUdp.Groups.Queue_put
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.checksum_ok
-public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.source_invalid
+public import FictionetLayerUdp.Groups.not_single_host
 public import FictionetLayerUdp.Groups.checksummed
 public import FictionetLayerUdp.Groups.options_in
 public import FictionetLayerUdp.Groups.specific
