@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V6

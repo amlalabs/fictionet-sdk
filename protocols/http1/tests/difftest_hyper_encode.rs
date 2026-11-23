@@ -7,7 +7,7 @@
 
 mod drive;
 
-use drive::{Seen, same_at_every_cut};
+use drive::{LIMITS, Seen, same_at_every_cut};
 use fictionet_proto_http1::http1::{
     BodyKind, ClientSendCtx, Encoder, Knowledge, Refused, SendContext, Version,
 };
@@ -91,7 +91,7 @@ fn send(encoder: &mut Sender, wire: &mut Vec<u8>, content: &[u8]) -> Result<(), 
 /// content back whole and the body ended.
 #[test]
 fn chunks_are_read_back_as_sent() {
-    let mut encoder = Sender::new(AnyTrailer);
+    let mut encoder = Sender::new(AnyTrailer, LIMITS);
     let mut room = [0u8; 256];
     let head = post(
         &mut encoder,
@@ -116,7 +116,7 @@ fn chunks_are_read_back_as_sent() {
 /// longer than its Content-Length; both keep to it.
 #[test]
 fn a_body_of_a_known_length_takes_that_length_exactly() {
-    let mut encoder = Sender::new(AnyTrailer);
+    let mut encoder = Sender::new(AnyTrailer, LIMITS);
     let mut room = [0u8; 256];
     let head = post(
         &mut encoder,
@@ -160,7 +160,7 @@ fn a_head_with_both_content_length_and_transfer_encoding_is_not_written() {
     ];
     for values in lengths {
         for kind in [BodyKind::Chunked, BodyKind::Length(10)] {
-            let mut encoder = Sender::new(AnyTrailer);
+            let mut encoder = Sender::new(AnyTrailer, LIMITS);
             let mut room = [0u8; 512];
             let mut fields: Vec<(&str, &str)> =
                 values.iter().map(|v| ("Content-Length", *v)).collect();
@@ -200,7 +200,7 @@ const NOT_TRAILERS: &[&str] = &[
 
 /// Whether the encoder sends `name` as a trailer field.
 fn sends_as_trailer(name: &str) -> bool {
-    let mut encoder = Sender::new(AnyTrailer);
+    let mut encoder = Sender::new(AnyTrailer, LIMITS);
     let mut room = [0u8; 256];
     let head = post(
         &mut encoder,

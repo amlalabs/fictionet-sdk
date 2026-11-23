@@ -32,10 +32,14 @@ def valueB : Slice U8 := slice [98#u8] (by simp; scalar_tac)
 
 def v11 : http1.start.Version := ⟨1#u8, 1#u8⟩
 
+/-- The limits of the witnesses' encoders: 64 octets of trailer section and
+of field line. -/
+def limits64 : http1.head.Limits := ⟨64#usize, 64#usize, 16#usize, 64#usize, 64#usize⟩
+
 theorem fresh_encoder :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize,
-      http1.encoder.Encoder.new 4#usize KnownInst () = ok e ∧ e.state = .Idle :=
-  let ⟨e, he, _, hs, _⟩ := Http1Bridge.Encoder.new_spec (LINES := 4#usize) KnownInst ()
+      http1.encoder.Encoder.new 4#usize KnownInst () limits64 = ok e ∧ e.state = .Idle :=
+  let ⟨e, he, _, _, hs, _⟩ := Http1Bridge.Encoder.new_spec (LINES := 4#usize) KnownInst () limits64
   ⟨e, he, hs⟩
 
 /-- A fresh encoder takes `HTTP/1.1 200 OK` in 64 octets of room, and is then
@@ -76,12 +80,13 @@ theorem writes_field :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize, e.state = .Head ∧
     ∃ out e' o, http1.encoder.Encoder.field KnownInst e out hostA valueB = ok (.Ok (), e', o) := by
   obtain ⟨-, -, e, o, -, hst, hc, hf, hl⟩ := writes_status
-  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, -, -, hok⟩ :=
     Http1Bridge.Encoder.field_spec KnownInst e false (Or.inl ⟨hst, rfl⟩) o hostA valueB
   have hfo : Http1Bridge.Encoder.fieldOk false ⟨Http1Bridge.sb hostA, Http1Bridge.sb valueB⟩ = true := by
     simp only [Http1Bridge.sb, hostA, valueB, slice_val]; decide
   have hLl : L.length = 4 := by rw [hLdef, hostA, valueB, slice_val, slice_val]; rfl
-  obtain ⟨-, -, -, -, -, hr1, -⟩ := hok hfo (by rw [hc]; decide) (by omega)
+  obtain ⟨-, -, -, -, -, hr1, -⟩ := hok hfo (by rw [hc]; decide) (by omega) (by omega)
+    (fun h => by cases h)
   exact ⟨e, hst, o, e1, o1, by rw [hr, hr1]⟩
 
 /-- `status_line_encode` with a `status_line` that claims it wrote and wrote

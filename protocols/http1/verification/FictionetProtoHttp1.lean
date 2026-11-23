@@ -194,6 +194,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Options_NONE
 public import FictionetProtoHttp1.Groups.http1_head_Section_EMPTY
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_header_only
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
 public import FictionetProtoHttp1.Groups.http1_send_set_entry
 public import FictionetProtoHttp1.Groups.http1_send_entry

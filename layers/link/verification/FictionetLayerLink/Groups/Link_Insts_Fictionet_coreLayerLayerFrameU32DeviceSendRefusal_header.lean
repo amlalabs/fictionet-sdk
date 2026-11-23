@@ -107,6 +107,12 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M : Type _}
     memoryMemoryInst
   unsent := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     memoryMemoryInst
+  deferred := fictionet_core.layer.Layer.deferred.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
+  unblocked := fictionet_core.layer.Layer.unblocked.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
   wrap := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
     memoryMemoryInst
   wake := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake

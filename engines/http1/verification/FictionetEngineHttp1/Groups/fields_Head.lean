@@ -19,7 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-
 /-- Trait declaration: [fictionet_engine_http1::fields::Head]
     Source: 'engines/http1/src/fields.rs'
     Visibility: public -/
