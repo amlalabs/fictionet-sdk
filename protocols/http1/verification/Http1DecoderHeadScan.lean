@@ -54,7 +54,8 @@ state it stands for, with the reference's lines and where the scanner stopped
 def StopAt {L : Usize} (B : LB) (q w : Bytes) (f : http1.lines.Found) (st : http1.lines.Scanner)
     (rows : Std.Array http1.lines.Row L) : Prop :=
   ∃ s, Rel st rows s ∧ foundOf B (outOf f, s) = refRows B w ∧ q.length ≤ s.pos ∧
-    s.pos ≤ w.length ∧ Halt B w (outOf f, s) ∧ (B.startLine = false → s.started = true)
+    s.pos ≤ w.length ∧ Halt B w (outOf f, s) ∧ (B.startLine = false → s.started = true) ∧
+    (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → s.pos = m)
 
 /-- The translated scanner, tracked as the model's (`Tracks`), meets `ScanSpec`,
 for a section with a start-line or without one. -/
@@ -82,7 +83,7 @@ def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
     · exact rowsOf_rel (lbOf startLine bd) (sb bytes) (outOf f) st' rows' s' hrel hfound
     · have hf : f ≠ .More := fun e => hm (by rw [← hout, e]; rfl)
       exact ⟨s', hrel, hfound, by rw [← hrel.1]; exact hq1, by rw [← hrel.1]; exact hle, hhalt hf,
-        hsd⟩
+        hsd, fun m hm => by rw [← hrel.1]; exact hat m hm⟩
 
 /-- The server's head bounds, as the reference of the lines reads them. -/
 theorem lbOf_server (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim : Limits)
