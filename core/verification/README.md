@@ -336,7 +336,16 @@ checked as its body.
   translated function (the constructor included) or to an RFC spec, or
   inside the value built there, fixes the configuration and is refused. A
   literal stands only as a bound: an operand of `≤`, `<`, `≥` or `>`, or a
-  parameter the form uses only as one (`MeetsRfc`'s `bound`).
+  parameter the form uses only as one (`MeetsRfc`'s `bound`). Each of the
+  constructor's arguments is a binder or a trait-impl dictionary: a closed
+  term of a trait's type (a structure Aeneas wrote with the trait's `Self`
+  as a parameter and only methods, associated constants and other
+  dictionaries as fields), built from impl constants Aeneas wrote applied
+  to types and such dictionaries only (`Link.new` given the dictionary of
+  `impl Memory for Arrays`). Rust's monomorphisation fixes a dictionary, as
+  it fixes a type argument. A configuration constant or structure, a
+  number, a dictionary written in place, or an impl constant given a value
+  (a size) fixes the configuration and is refused.
 - **C1, the form.** The conclusion is `∃ Rel, Rel s₀ [] [] ∧ F …` with `F`
   one of the forms of `core/verification` listed in `StackShape.forms`
   (today `Machines.Calls.MeetsRfc`) and `Rel` its relation: no clauses
