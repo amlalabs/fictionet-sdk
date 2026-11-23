@@ -348,7 +348,7 @@ the scanner is in the bare-CR phase right after a CR and the octet after it,
 neither LF nor CR, is known; positions up to `K + 2` within `usize`. -/
 theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
     (rows : Std.Array http1.lines.Row L) (s : MS) (hrel : Rel st rows s) (bytes : Slice U8)
-    (h32 : bytes.val.length < 4294967296) (hpos : s.pos ≤ bytes.val.length)
+    (h32 : s.pos < 4294967296) (hpos : s.pos ≤ bytes.val.length)
     (ls : List Bytes) (t : Bytes) (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
     (hline : s.line = s.pos - t.length) (hph : PhaseOk t s)
     (hls : LsOk (trLB server mt ml) ls s) (hne : ∀ l ∈ ls, l ≠ [])

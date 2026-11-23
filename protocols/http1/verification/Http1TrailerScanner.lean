@@ -429,7 +429,7 @@ theorem seg_take (bytes : Slice U8) (p a b : Nat) (hab : a ≤ b) (hbp : b ≤ p
 /-- Row `i` of the table the scanner keeps, after it looked at octets whose
 finished lines are `ls`: where line `i` is, its octets, and its flags. -/
 theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
-    (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (h32 : bytes.val.length < 4294967296)
+    (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (ls : List Bytes) (t : Bytes) (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
     (hpos : s.pos ≤ bytes.val.length) (hls : LsOk (trLB server mt ml) ls s)
     (i : Nat) (hi : i < ls.length) :
@@ -672,7 +672,7 @@ unfinished line), or the unfinished line holds a bare CR. When they do not,
 every row is checked and the check is kept for the next octets. -/
 theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
     (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L) (s : MS)
-    (hrel : Rel st rows s) (bytes : Slice U8) (h32 : bytes.val.length < 4294967296)
+    (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes) (t : Bytes)
     (hsplit : split ((sb bytes).take s.pos) = some (ls, t)) (hline : s.line = s.pos - t.length)
     (hph : PhaseOk t s) (hls : LsOk (trLB server mt ml) ls s)

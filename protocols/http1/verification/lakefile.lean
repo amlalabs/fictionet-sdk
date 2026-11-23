@@ -288,4 +288,6 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1DecoderRequestRfc
 
+@[default_target] lean_lib Http1TrailerEnd
+@[default_target] lean_lib Http1TrailerStop
 @[default_target] lean_lib Http1TrailerPart

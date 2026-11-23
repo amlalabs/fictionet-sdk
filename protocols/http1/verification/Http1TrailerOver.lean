@@ -247,8 +247,13 @@ theorem lines_ok : ∀ q : Bytes, NoDec (trLB server mt ml) q (q.length - 1) →
         obtain ⟨rfl, rfl⟩ := h
         exact ⟨hne0, hov0⟩
 
-/-- `over_at_tl` for a scanner that looked at fewer than `Usize.max` octets. -/
-theorem over_at_tl_of_lt (W : Bytes) (s : MS) (hpos : s.pos ≤ W.length) (ls : List Bytes) (t : Bytes)
+/-- `overAt` on a scanner that looked at the octets `W.take s.pos` of a trailer
+section, fewer than `Usize.max`, with nothing settled before its last octet
+and, when that octet ends a line, the line not empty and within the line
+limit: the threshold of `tlq` over the prefixes up to `K` octets. (With
+`Usize.max` octets that pass no limit, both limits `Usize.max`, `overAt` is
+`Usize.max`, the octets read: the bound on `s.pos` is needed.) -/
+theorem over_at_tl (W : Bytes) (s : MS) (hpos : s.pos ≤ W.length) (ls : List Bytes) (t : Bytes)
     (hsplit : split (W.take s.pos) = some (ls, t)) (hline : s.line = s.pos - t.length)
     (hph : PhaseOk t s) (hls : LsOk (trLB server mt ml) ls s)
     (hnd : NoDec (trLB server mt ml) W (s.pos - 1))
@@ -446,7 +451,6 @@ theorem over_at_tl_of_lt (W : Bytes) (s : MS) (hpos : s.pos ≤ W.length) (ls : 
           exact this
         generalize Http1Rfc.Lines.lineOverS ml (ls.any Http1Rfc.Lines.proper1) t = L
         generalize octet W s.line = o at hsz ⊢
-        clear hite hc
         cases L <;> split_ifs at hsz ⊢ <;> simp
         all_goals first
           | omega
@@ -476,21 +480,6 @@ theorem over_at_tl_of_lt (W : Bytes) (s : MS) (hpos : s.pos ≤ W.length) (ls : 
     generalize octet W s.line = o
     cases L <;> split_ifs <;> simp <;> omega
 
-/-- `overAt` on a scanner that looked at the octets `W.take s.pos` of a trailer
-section, with nothing settled before its last octet and, when that octet ends a
-line, the line not empty and within the line limit: the threshold of `tlq` over
-the prefixes up to `K` octets. -/
-theorem over_at_tl (W : Bytes) (s : MS) (hpos : s.pos ≤ W.length) (ls : List Bytes) (t : Bytes)
-    (hsplit : split (W.take s.pos) = some (ls, t)) (hline : s.line = s.pos - t.length)
-    (hph : PhaseOk t s) (hls : LsOk (trLB server mt ml) ls s)
-    (hnd : NoDec (trLB server mt ml) W (s.pos - 1))
-    (hlast : ∀ ls' l, split (W.take s.pos) = some (ls' ++ [l], []) →
-      l ≠ [] ∧ Http1BridgeLinesFacts.lineOver (trLB server mt ml) ls' l = false)
-    (b : BodyLimits) (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml)
-    (K : Nat) (hK : K = s.pos ∨ (K = s.pos + 1 ∧ s.phase = .bare ∧
-      (W.take s.pos).getLast? = some bCR ∧ s.sect + mt + 1 ≤ s.pos ∧
-      ∃ x, W[s.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR)) :
-    ∀ j, j ≤ K → tlq b (W.take j) = decide (overAt (trLB server mt ml) W s ≤ j) := by
-  sorry
-
 end Http1TrailerOver
+
+#print axioms Http1TrailerOver.over_at_tl
