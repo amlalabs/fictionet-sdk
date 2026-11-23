@@ -48,6 +48,7 @@
 
 pub use fictionet_interface_byte_stream as byte_stream;
 
+pub mod over;
 pub mod pipe;
 
 /// What an `open` or `listen` names (the provider's `E`), as the layer
