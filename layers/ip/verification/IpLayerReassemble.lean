@@ -645,7 +645,6 @@ private theorem u64_from_le_bytes_inj (a b : Std.Array U8 8#usize) :
       intro k hk
       have hj : 8 * m + k < 64 := by omega
       have hbit := congrArg (fun v : BitVec 64 => v[8 * m + k]'hj) hbv
-      simp only [BitVec.getElem_cast] at hbit
       have hma : 8 * m + k < 8 * (a.val.map U8.bv).length := by rw [List.length_map, ha]; omega
       have hmb : 8 * m + k < 8 * (b.val.map U8.bv).length := by rw [List.length_map, hb]; omega
       rw [BitVec.fromLEBytes_getElem (a.val.map U8.bv) (8 * m + k) hma,
@@ -662,13 +661,7 @@ private theorem u64_from_le_bytes_inj (a b : Std.Array U8 8#usize) :
       exact hbit
     exact congrArg BitVec.toNat hbv_eq
   · intro h
-    cases a with
-    | mk la ha =>
-      cases b with
-      | mk lb hb =>
-        have hlab : la = lb := h
-        subst hlab
-        rfl
+    rw [Aeneas.Std.Array.ext a b h]
 
 private theorem u64_zero_from_le_bytes :
     core.num.U64.from_le_bytes (Array.make 8#usize [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8]) = 0#u64 := by
