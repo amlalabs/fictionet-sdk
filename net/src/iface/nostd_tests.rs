@@ -867,3 +867,139 @@ fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
         .unwrap();
     assert_eq!(&buf[..n], b"jump");
 }
+
+#[test]
+fn sub_millisecond_clock_never_regresses() {
+    let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
+    let mut iface = Interface::new(
+        Config::new(HardwareAddress::Ip),
+        &mut device,
+        Instant::from_micros(10_500),
+    );
+    let mut storage = [SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+
+    let _ = iface.poll(Instant::from_micros(10_500), &mut device, &mut sockets);
+    assert_eq!(iface.context().now(), Instant::from_micros(10_500));
+
+    // Same millisecond (10 ms) but smaller microseconds (10_200 us) must clamp
+    // to 10_500 us instead of regressing.
+    let _ = iface.poll(Instant::from_micros(10_200), &mut device, &mut sockets);
+    assert_eq!(iface.context().now(), Instant::from_micros(10_500));
+
+    // Smaller millisecond (9_900 us) also clamps to >= 10_500 us.
+    let _ = iface.poll(Instant::from_micros(9_900), &mut device, &mut sockets);
+    assert_eq!(iface.context().now(), Instant::from_micros(10_500));
+
+    // Advancing within the same millisecond (10_800 us) works cleanly.
+    let _ = iface.poll(Instant::from_micros(10_800), &mut device, &mut sockets);
+    assert_eq!(iface.context().now(), Instant::from_micros(10_800));
+}
+
+#[test]
+fn socket_set_n3_reverse_udp_stable_under_send_error_and_tcp_remove() {
+    let mut storage = [
+        SocketStorage::EMPTY,
+        SocketStorage::EMPTY,
+        SocketStorage::EMPTY,
+    ];
+    let mut set = SocketSet::new(&mut storage[..]);
+
+    let mut rx0 = [0u8; 32];
+    let mut tx0 = [0u8; 32];
+    let mut um0 = [udp::PacketMetadata::EMPTY; 1];
+    let mut up0 = [0u8; 32];
+    let mut um1 = [udp::PacketMetadata::EMPTY; 1];
+    let mut up1 = [0u8; 32];
+    let mut um2 = [udp::PacketMetadata::EMPTY; 1];
+    let mut up2 = [0u8; 32];
+    let mut um3 = [udp::PacketMetadata::EMPTY; 1];
+    let mut up3 = [0u8; 32];
+
+    let s0 = tcp::Socket::new(
+        tcp::SocketBuffer::new(&mut rx0[..]),
+        tcp::SocketBuffer::new(&mut tx0[..]),
+    );
+    let mut u0 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
+        udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),
+    );
+    u0.bind(5000).unwrap();
+    let mut u1 = udp::Socket::new(
+        udp::PacketBuffer::new(&mut um2[..], &mut up2[..]),
+        udp::PacketBuffer::new(&mut um3[..], &mut up3[..]),
+    );
+    u1.bind(5001).unwrap();
+
+    let ht = set.add(s0);
+    let hu0 = set.add(u0);
+    let rel0 = set.bounds.udp_abs_to_rel(hu0.0).unwrap();
+
+    // Pending send_error referencing rel0 while removing TCP and adding UDP.
+    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge);
+    set.udp.send_error_at = rel0;
+    let _ = set.remove(ht);
+    assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));
+
+    let hu1 = set.add(u1);
+    let rel1 = set.bounds.udp_abs_to_rel(hu1.0).unwrap();
+    assert_ne!(rel0, rel1);
+    assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));
+    assert_eq!(set.get::<udp::Socket<'_>>(hu0).endpoint().port, 5000);
+    assert_eq!(set.get::<udp::Socket<'_>>(hu1).endpoint().port, 5001);
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn socket_set_n3_owned_udp_stable_under_send_error_and_tcp_remove() {
+    extern crate alloc;
+    use alloc::vec;
+
+    let mut set = SocketSet::new(vec![]);
+    let s0 = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0u8; 32]),
+        tcp::SocketBuffer::new(vec![0u8; 32]),
+    );
+    let mut u0 = udp::Socket::new(
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0u8; 32]),
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0u8; 32]),
+    );
+    u0.bind(6000).unwrap();
+    let mut u1 = udp::Socket::new(
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0u8; 32]),
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0u8; 32]),
+    );
+    u1.bind(6001).unwrap();
+
+    let ht = set.add(s0);
+    let hu0 = set.add(u0);
+    let rel0 = set.bounds.udp_abs_to_rel(hu0.0).unwrap();
+
+    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge);
+    set.udp.send_error_at = rel0;
+    let _ = set.remove(ht);
+    assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));
+
+    let hu1 = set.add(u1);
+    let rel1 = set.bounds.udp_abs_to_rel(hu1.0).unwrap();
+    assert_ne!(rel0, rel1);
+    assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));
+    assert_eq!(set.get::<udp::Socket<'_>>(hu0).endpoint().port, 6000);
+    assert_eq!(set.get::<udp::Socket<'_>>(hu1).endpoint().port, 6001);
+}
+
+#[test]
+fn select_transport_wake_keeps_owed_tcp_resets_active() {
+    assert_eq!(
+        fictionet_stack::facade::select_transport_wake(0, 1, 42, 0, 100),
+        42
+    );
+    assert_eq!(
+        fictionet_stack::facade::select_transport_wake(0, 0, 42, 0, 100),
+        u64::MAX
+    );
+    assert_eq!(
+        fictionet_stack::facade::select_transport_wake(0, 1, 200, 1, 100),
+        100
+    );
+}

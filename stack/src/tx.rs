@@ -244,13 +244,14 @@ impl Stack {
         })
     }
 
-    /// Emits a prepared link-layer frame into `out`, zero-padding any tail.
+    /// Emits a prepared link-layer frame into `out`, zero-padding any tail up
+    /// to `plan.frame_len`.
     pub fn emit_link(&mut self, plan: &LinkPlan, out: &mut [u8]) {
         let now = self.last_now;
-        if plan.len <= out.len() {
+        if (plan.len <= plan.frame_len) & (plan.frame_len <= out.len()) {
             self.link.emit(now, &mut out[..plan.len]);
-            if plan.len < out.len() {
-                out[plan.len..].fill(0);
+            if plan.len < plan.frame_len {
+                out[plan.len..plan.frame_len].fill(0);
             }
         }
     }
@@ -298,11 +299,14 @@ impl Stack {
     /// Emits a prepared IP-layer packet and wraps it with the link header.
     pub fn emit_ip(&mut self, plan: &IpOnlyPlan, out: &mut [u8]) {
         let now = self.last_now;
-        if (plan.link_len <= plan.total) & (plan.total <= out.len()) {
+        if (plan.link_len <= plan.total)
+            & (plan.total <= plan.frame_len)
+            & (plan.frame_len <= out.len())
+        {
             self.ip.emit(now, &mut out[plan.link_len..plan.total]);
             self.link.wrap(now, &plan.request, &mut out[..plan.total]);
-            if plan.total < out.len() {
-                out[plan.total..].fill(0);
+            if plan.total < plan.frame_len {
+                out[plan.total..plan.frame_len].fill(0);
             }
         }
     }
@@ -429,7 +433,13 @@ impl Stack {
         let link_len = fictionet_layer_link::HEADER;
         let hdr_len = plan.hdr_len;
         let total = plan.total;
-        if (link_len <= hdr_len) & (hdr_len <= total) & (total <= out.len()) {
+        let frame_len = plan.frame_len;
+        if (link_len <= hdr_len)
+            & (hdr_len <= total)
+            & (total <= frame_len)
+            & (frame_len <= out.len())
+        {
+            let out = &mut out[..frame_len];
             tcp.emit(now, &mut out[hdr_len..total]);
             self.ip
                 .wrap(now, &plan.ip_request, &mut out[link_len..total]);
@@ -565,14 +575,19 @@ impl Stack {
         let link_len = fictionet_layer_link::HEADER;
         let hdr_len = plan.hdr_len;
         let total = plan.total;
-        if (link_len <= hdr_len) & (hdr_len <= total) & (total <= out.len()) {
+        let frame_len = plan.frame_len;
+        if (link_len <= hdr_len)
+            & (hdr_len <= total)
+            & (total <= frame_len)
+            & (frame_len <= out.len())
+        {
             udp.emit(now, &mut out[hdr_len..total]);
             self.ip
                 .wrap(now, &plan.ip_request, &mut out[link_len..total]);
             self.link
                 .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
-            if total < out.len() {
-                out[total..].fill(0);
+            if total < frame_len {
+                out[total..frame_len].fill(0);
             }
         }
     }
@@ -660,7 +675,8 @@ impl Stack {
         let payload_start = plan.hdr_len + fictionet_layer_udp::HEADER;
         if (plan.link_len <= plan.hdr_len)
             & (payload_start <= plan.total)
-            & (plan.total <= out.len())
+            & (plan.total <= plan.frame_len)
+            & (plan.frame_len <= out.len())
             & (plan.total - payload_start == payload.len())
         {
             out[payload_start..plan.total].copy_from_slice(payload);
@@ -676,8 +692,8 @@ impl Stack {
             if plan.link_len > 0 {
                 self.link
                     .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..plan.total]);
-                if plan.total < out.len() {
-                    out[plan.total..].fill(0);
+                if plan.total < plan.frame_len {
+                    out[plan.total..plan.frame_len].fill(0);
                 }
             }
         }
