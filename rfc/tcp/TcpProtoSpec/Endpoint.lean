@@ -238,7 +238,7 @@ def IcmpError.seqInFlight {Message : Type} (a : Agreed) (p : List Event)
     | none => false
   else false
 
-/- RFC 5927 §5.1, verbatim:
+/- RFC 5927 §5.2, verbatim:
 
       This error message indicates that an intermediate node needed to
       fragment a datagram, but the DF (Don't Fragment) bit in the IP
@@ -248,7 +248,7 @@ def IcmpError.seqInFlight {Message : Type} (a : Agreed) (p : List Event)
 -/
 
 /-- Whether the quoted IPv4 header in an ICMP error had the Don't Fragment
-(DF) bit set (byte 6, bit 0x40; RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.1). -/
+(DF) bit set (byte 6, bit 0x40; RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.2). -/
 def IcmpError.quotedDf {Message : Type} (e : IcmpError Message) : Bool :=
   !e.ipv6 && decide (7 ≤ e.originalHeader.length) &&
     decide (((e.originalHeader.getD 6 0).toNat &&& 0x40) ≠ 0)
@@ -6002,7 +6002,7 @@ def QuietTimeOk (tr : List (Entry Message)) : Prop :=
 -/
 
 /-- RFC 3168 §6.1.2 (SHOULD NOT): "The sending TCP SHOULD NOT increase the
-congestion window in response to the receipt of an ECN-Echo ACK packet."
+congestion window in response to the receipt of an ECN-Echo ACK packet." (RFC 3168 §6.1.2)
 Exempts RFC 5681 §3.2 step-4 duplicate-ACK inflation during fast recovery,
 which is a MUST. -/
 def EcnNoIncreaseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
@@ -6047,7 +6047,7 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
     abort the connection (SHLD-26).  [35] notes that some
 -/
 
-/- RFC 5927 §5.1, verbatim:
+/- RFC 5927 §5.2, verbatim:
 
       This error message indicates that an intermediate node needed to
       fragment a datagram, but the DF (Don't Fragment) bit in the IP
