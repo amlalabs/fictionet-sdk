@@ -134,14 +134,14 @@ local notation "inArrival(" d ", " n ", " seg ")" =>
 /-- Host-level `Tcp.call` against `rfc/tcp` (`RefusedOk`, `SendAfterCloseOk`,
 and RFC 9293 §3.10 / MUST-41 `ConnectionDoesNotExist` on missing or stale
 handles). -/
-theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
-    (s s' : Tcp M Bf Rw Ow) (now : U64) (nm : Name)
+theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (nm : Name)
     (call : fictionet_interface_streams.Call SendParams)
     (ans : fictionet_interface_streams.Called (fictionet_interface_streams.Call SendParams) user.CallError)
     (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
     (data : TcpProtoSpec.Bytes)
-    (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
+    (o : Option (conn.Conn Bf Rn)) (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows nm.row = ok (o, back))
     (hcall : Tcp.call mem s now nm call = ok (ans, s')) :
     (o = none → ans = .Gone .ConnectionDoesNotExist) ∧
@@ -347,13 +347,13 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
 
 /-- Host-level `Tcp.connect` against `rfc/tcp` (`RefusedOk` and MUST-46
 `Network.remoteGroup`). -/
-theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
-    (s s' : Tcp M Bf Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64)
+theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64)
     (res : core.result.Result Name user.CallError)
     (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
     (localAddress : Option AddressesRoutes.Address)
-    (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
+    (o : Option (conn.Conn Bf Rn)) (back : Option (conn.Conn Bf Rn) → Rw)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok o)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at' = ok (o, back))
     (hconn : Tcp.connect mem s at' ends now = ok (res, s'))
@@ -425,7 +425,7 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
           subst ee
           cases opt with
           | none =>
-            iterate 10 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
+            iterate 11 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
             have he' := (Prod.mk.inj (ok_inj hoa)).1
             rw [hr1] at he'
             cases he'
@@ -445,13 +445,13 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
         exact (Prod.mk.inj (ok_inj hconn)).1.symm
 
 /-- Host-level `Tcp.listen` against `rfc/tcp` (`RefusedOk`). -/
-theorem listen_call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
-    (s s' : Tcp M Bf Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound)
+theorem listen_call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound)
     (res : core.result.Result Name user.CallError)
     (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry Msg)) (t : Nat)
     (localAddress : Option AddressesRoutes.Address)
-    (o : Option (conn.Conn Bf)) (back : Option (conn.Conn Bf) → Rw)
+    (o : Option (conn.Conn Bf Rn)) (back : Option (conn.Conn Bf Rn) → Rw)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok o)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at' = ok (o, back))
     (hlis : Tcp.listen mem s at' port bound = ok (res, s'))
@@ -658,7 +658,7 @@ private theorem syn_ignored_clean (dgram : fictionet_interface_datagrams.Datagra
   | V4 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V4 ns nd) f seg hf
   | V6 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V6 ns nd) f seg hf
 
-private theorem matches_peer_eq_matches_row {B : Type} (row : conn.Conn B)
+private theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) :
     matches_peer row network sp dp = matches_row row ends := by
@@ -685,7 +685,7 @@ private theorem matches_peer_eq_matches_row {B : Type} (row : conn.Conn B)
   cases row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hb_eq, hdp]
   all_goals exact hs_eq
 
-private theorem matches_row_ok {B : Type} (row : conn.Conn B) (ends : conn.Ends) :
+private theorem matches_row_ok {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m := by
   unfold matches_row bound_to same_ends
   cases row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
@@ -696,8 +696,8 @@ private theorem matches_row_ok {B : Type} (row : conn.Conn B) (ends : conn.Ends)
     · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl⟩
     · cases row.ends.network <;> cases ends.network <;> simp only [bind_ok] <;> split <;> exact ⟨_, rfl⟩
 
-private theorem find_for_loop_eq {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
-    (t : Rw) (rs : List (Option (conn.Conn Bf)))
+private theorem find_for_loop_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (t : Rw) (rs : List (Option (conn.Conn Bf Rn)))
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) (count : Usize)
     (hlen : count.val = rs.length)
@@ -743,8 +743,8 @@ private theorem find_for_loop_eq {M Bf Rw Ow : Type} {mem : memory.Memory M Bf R
           exact find_for_loop_eq t rs network sp dp ends hends count hlen hrow n listener at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
 
-private theorem find_for_eq_find {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
-    (s : Tcp M Bf Rw Ow) (rs : List (Option (conn.Conn Bf))) (count : Usize)
+private theorem find_for_eq_find {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (ends : conn.Ends) (hends : ends_of network sp dp = ok ends)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -1063,10 +1063,10 @@ private theorem words16_take12_mod (l : List U8) (h : 32 ≤ l.length) :
   rw [list_drop20_take12 l h]
   simp only [Wire.words16, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.add_assoc]
 
-private theorem take_general_dispatch_core {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s s' : Tcp M Bf Rw Ow) (rs : List (Option (conn.Conn Bf))) (count : Usize)
+    (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
     (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) (specNet : TcpProtoSpec.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (arrived : Arrived)
@@ -1227,12 +1227,12 @@ private theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) :
   · cases h
   · obtain ⟨h1, h2⟩ := h; subst h1 h2; rfl
 
-private theorem find_loop_established_ends {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
-    (t : Rw) (rs : List (Option (conn.Conn Bf))) (ends : conn.Ends) (count : Usize)
+private theorem find_loop_established_ends {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (rs[i.val]?.join)) :
-    ∀ (n : Nat) (listener at' idx : Usize) (row : conn.Conn Bf),
+    ∀ (n : Nat) (listener at' idx : Usize) (row : conn.Conn Bf Rn),
       count.val - at'.val ≤ n →
       (listener.val < count.val → ∃ lr, rs[listener.val]? = some (some lr) ∧ lr.state = .Listen) →
       Tcp.find_loop mem t ends count listener at' = ok (some idx) →
@@ -1316,9 +1316,9 @@ private theorem find_loop_established_ends {M Bf Rw Ow : Type} {mem : memory.Mem
         rw [hst] at hlr_st; cases hlr_st
       · simp at hfl
 
-private theorem find_established_ends {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
-    (s : Tcp M Bf Rw Ow) (rs : List (Option (conn.Conn Bf))) (ends : conn.Ends)
-    (count idx : Usize) (row : conn.Conn Bf)
+private theorem find_established_ends {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
+    (count idx : Usize) (row : conn.Conn Bf Rn)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
@@ -1639,10 +1639,10 @@ private theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Ne
     `Lookup.Dispatch ... (.closed reply)` for every `ClosedOk` reply.
   - `Arrived.Row idx`: matches either an exact TCB (`Lookup.Dispatch ... (.tcb pair)`)
     or a listener with no matching TCB (`Lookup.Dispatch ... (.listen l)`). -/
-theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s s' : Tcp M Bf Rw Ow) (rs : List (Option (conn.Conn Bf))) (count : Usize)
+    (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
     (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (arrived : Arrived)
@@ -2063,10 +2063,10 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
 reset (`owed_len > 0`): `wake` returns `0#u64` (immediate), `prepare` returns a
 20-octet TCP datagram header (`protocol = 6#u8`), and `emit` writes a valid
 encoded TCP reset satisfying `TcpProtoSpec.RstFormOk` (RFC 9293 §3.5.2). -/
-theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rw Ow) (now : U64) (out : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (out : Slice U8)
     (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
@@ -2089,13 +2089,13 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
       | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 ∧
     ∃ (hdr : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (s1 : Tcp M Bf Rw Ow),
+      (s1 : Tcp M Bf Rn Rw Ow),
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hdr, s1) ∧
       hdr.len = fictionet_proto_tcp.segment.FIXED_LEN ∧
       hdr.requested.protocol = 6#u8 ∧
       hdr.least = 0#usize ∧
-      ∃ (s2 : Tcp M Bf Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
+      ∃ (s2 : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
           ok (s2, out') ∧
         s2.prepared = .Nothing ∧
@@ -2108,9 +2108,9 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
-    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
     have hproto : ip.protocol = 6#u8 := by
-      unfold send_of send_of_with at hip
+      unfold send_of_owed send_of_with at hip
       obtain ⟨p, hp⟩ := TcpLayerHost.length_ok fictionet_proto_tcp.segment.FIXED_LEN
       cases hn : o.ends.network with
       | V4 _ _ =>
@@ -2123,7 +2123,7 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
         simp only [TcpLayerHost.addresses_of_v6, hp, bind_ok] at hip
         rw [← ok_inj hip]
         simp [PROTOCOL]
-    let s1 : Tcp M Bf Rw Ow := { s with prepared := .Reset }
+    let s1 : Tcp M Bf Rn Rw Ow := { s with prepared := .Reset }
     have hclen : Tcp.choose_len mem s now =
         ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
       unfold Tcp.choose_len

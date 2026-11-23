@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_has
@@ -25,14 +26,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::time_wait_again]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::time_wait_again]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.time_wait_again
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) (sequence : Std.U32) (text : Std.Usize)
-  :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) (sequence : Std.U32)
+  (text : Std.Usize) :
+  Result (conn.Conn B E)
   := do
   let (s, b) ←
     match self.state with
@@ -58,7 +61,8 @@ def arrive.Conn.time_wait_again
     if i2 = self.recv.next
     then
       conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with state := s } self.now
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst { self with state := s } self.now
     else ok { self with state := s }
   else ok { self with state := s }
 

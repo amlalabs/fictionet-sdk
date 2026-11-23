@@ -1,7 +1,6 @@
 //! What the scenario suites share: a client driven only through its public
 //! step API, entropy at a chosen point of every range, and server replies
-//! built field by field from RFC 2131 Table 3 and the RFC 2132 option
-//! layouts (our codec has no encoder).
+//! encoded through `fictionet_proto_dhcp::dhcp::Writer`.
 
 #![allow(dead_code)]
 
@@ -292,21 +291,33 @@ impl Reply {
     }
 
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes = vec![0; 240];
-        bytes[0..3].copy_from_slice(&[2, 1, 6]);
-        bytes[4..8].copy_from_slice(&self.xid.to_be_bytes());
-        bytes[12..16].copy_from_slice(&self.ciaddr.to_be_bytes());
-        bytes[16..20].copy_from_slice(&self.yiaddr.to_be_bytes());
-        bytes[28..34].copy_from_slice(&self.hw);
-        bytes[236..240].copy_from_slice(&[99, 130, 83, 99]);
-        bytes.extend_from_slice(&[53, 1, self.kind]);
+        let mut chaddr = [0u8; 16];
+        chaddr[..6].copy_from_slice(&self.hw);
+        let fixed = dhcp::Fixed {
+            header: dhcp::Header {
+                op: 2,
+                htype: 1,
+                hlen: 6,
+                hops: 0,
+                xid: self.xid,
+                secs: 0,
+                flags: 0,
+                ciaddr: self.ciaddr,
+                yiaddr: self.yiaddr,
+                siaddr: 0,
+                giaddr: 0,
+            },
+            chaddr,
+            overload: dhcp::Overload::None,
+        };
+        let mut bytes = vec![0; 1500];
+        let mut w = dhcp::Writer::start(&fixed, &[], &[], &mut bytes).expect("reply start");
+        w.option(53, &[self.kind], &mut bytes).expect("msg type");
         for (code, value) in &self.options {
-            bytes.push(*code);
-            bytes.push(u8::try_from(value.len()).unwrap());
-            bytes.extend_from_slice(value);
+            w.option(*code, value, &mut bytes).expect("reply option");
         }
-        bytes.push(255);
-        bytes.resize(bytes.len().max(300), 0);
+        let len = w.finish(300, &mut bytes).expect("reply finish");
+        bytes.truncate(len);
         bytes
     }
 }

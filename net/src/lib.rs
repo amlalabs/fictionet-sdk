@@ -19,7 +19,7 @@
 //! ```
 //! use fictionet_core::layer::{Chain, Pair};
 //! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Route4, Route6, Slot};
-//! use fictionet_layer_tcp::{Conn, Memory, Owed, Tcp};
+//! use fictionet_layer_tcp::{Conn, Memory, Owed, Run, Tcp};
 //! use fictionet_layer_udp::{Meta, Socket, Udp};
 //!
 //! struct Packets;
@@ -36,7 +36,8 @@
 //! struct Streams;
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
-//!     type Rows = Vec<Conn<Vec<u8>>>;
+//!     type Runs = Vec<Run>;
+//!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }
 //! struct Datagrams;

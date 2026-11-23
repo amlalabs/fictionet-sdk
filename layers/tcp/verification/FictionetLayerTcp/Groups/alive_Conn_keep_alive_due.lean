@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
@@ -25,13 +26,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::keep_alive_due]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::keep_alive_due]:
     Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.keep_alive_due
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (now : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let (s, eligible) ←
     match self.state with
@@ -50,13 +53,15 @@ def alive.Conn.keep_alive_due
   then ok { self with state := s, keep_alive_owed := conn.KeepAlive.Owed }
   else ok { self with state := s, keep_alive_from := now }
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_due]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_due]:
     Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.idle_due
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (now : Std.U64) :
-  Result (Bool × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (Bool × (conn.Conn B E))
   := do
   let b ← seq.reached self.timers.idle now
   if b
@@ -88,17 +93,20 @@ def alive.Conn.idle_due
           if b4
           then
             alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self with state := s, outstanding_since := now } now
           else ok { self with state := s, outstanding_since := now }
         let self2 ←
           alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1
         ok (false, self2)
       else
         let self1 ←
           arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst { self with state := s }
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { self with state := s }
         ok (true, self1)
     else
       let b2 ← seq.reached self.keep_alive_at now
@@ -106,11 +114,13 @@ def alive.Conn.idle_due
         if b2
         then
           alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self now
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self now
         else ok self
       let self2 ←
         alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self1
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1
       ok (false, self2)
   else ok (false, self)
 

@@ -27,4 +27,25 @@ inductive over.Sending where
 | Finished : over.Sending
 | Closed : over.Sending
 
+/-- [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Sending}::clone]:
+    Source: 'interfaces/streams/src/over.rs'
+    Visibility: public -/
+def over.Sending.Insts.CoreCloneClone.clone
+  (self : over.Sending) : Result over.Sending := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Sending}]
+    Source: 'interfaces/streams/src/over.rs' -/
+@[reducible]
+def over.Sending.Insts.CoreCloneClone : core.clone.Clone over.Sending := {
+  clone := over.Sending.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_streams::over::{impl core::marker::Copy for fictionet_interface_streams::over::Sending}]
+    Source: 'interfaces/streams/src/over.rs' -/
+@[reducible]
+def over.Sending.Insts.CoreMarkerCopy : core.marker.Copy over.Sending := {
+  cloneInst := over.Sending.Insts.CoreCloneClone
+}
+
 end fictionet_interface_streams

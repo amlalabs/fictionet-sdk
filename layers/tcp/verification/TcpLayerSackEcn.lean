@@ -3,28 +3,40 @@ import TcpProtoSpec
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Cubic
 import TcpLayerCubic
+import Pool
 
 /-! # SACK (RFC 2018 / RFC 6675) and ECN (RFC 3168 / RFC 9438) against `rfc/tcp`
 
 Formal verification of Gap 7 in `layers/tcp` directly against `TcpProtoSpec`,
 `TcpProtoSpec.Endpoint`, and `TcpProtoSpec.Cubic`:
 
-* `early_prune_below_spec`: `assemble.Early.prune_below` drops or trims every
+The run table (`assemble.Runs E`) keeps its rows (`assemble.Run`, a `start`
+and an `end`) on storage the caller gives. Each algorithm is a function over the
+row slice and the count of runs, proved here with no assumption about the
+storage; a theorem about a `Conn` method that reads the table through the
+storage takes the storage law `PoolProofs.Lawful` (`core/verification/Pool.lean`)
+and speaks of the rows the storage shows (`lw.view`). Row `i` of a list of rows
+is written `row⟦l, i⟧`.
+
+* `early_prune_below_spec`: `assemble.prune_below` drops or trims every
   SACKed range at or below `SND.UNA`, preserving range validity and order so
   every surviving range lies strictly above `SND.UNA` (RFC 2018 / RFC 6675).
-* `early_first_hole_spec`: `assemble.Early.first_hole` returns an interval
+* `early_first_hole_spec`: `assemble.first_hole` returns an interval
   within `[una, max_seq]` that is completely disjoint from every sorted SACKed
   range when non-empty (RFC 6675 selective retransmission).
 * `fill_sack_rfc`: `output.Conn.fill_sack` emits at most 3 SACK blocks with
   Timestamps or 4 without, bounded by `recv.early.len`, and places the
   triggering block (`early_last`, or index `0` if out of range) first
   (RFC 2018 §4).
-* `plan_resend_sack_rfc`: `output.Conn.plan_resend` retransmits at most one
-  `send_mss` within `[una, max]`, and when SACK is negotiated with recorded
-  SACK blocks and an unsacked hole, selectively retransmits from that hole
-  (RFC 5681 §3.2, RFC 6675).
+* `plan_resend_sack_rfc`: `output.Conn.plan_first` retransmits at most one
+  `send_mss` within `[una, max]`, and with recorded SACK blocks and an unsacked
+  hole at or after `max una (min rxt max)`, selectively retransmits from that
+  hole (RFC 5681 §3.2, RFC 6582 §3.2, RFC 6675).
+* `plan_resend_rfc`: `output.Conn.plan_resend` is `output.Conn.plan_lost` when
+  the lost segments are owed (`Resend.Lost`, RFC 6675 §5 step C) and otherwise
+  the segment of `output.Conn.plan_first`.
 * `retransmit_timeout_clears_sack_rfc`: `output.Conn.retransmit_timeout`
-  clears the SACK scoreboard (`send_cold.sacked.len = 0`) on every RTO
+  clears the SACK scoreboard (`sacked.len = 0`) on every RTO
   (RFC 2018 §5.1 / RFC 6675 §5.1 `TimeoutResendOk`), and unless R2 aborts the
   connection, also clears Karn RTT tracking (`karn.active = false`, RFC 6298
   §3), releases any ECN timer hold (`ecn.timer_hold = false`, RFC 3168 §6.1.2),
@@ -193,21 +205,11 @@ private theorem wire_val {x : U64} {y : U32} (h : seq.wire x = ok y) :
   rw [hm, Nat.and_two_pow_sub_one_eq_mod]
   norm_num
 
-private theorem array_index_ok {α : Type} [Inhabited α] {n : Usize}
-    (a : Array α n) (i : Usize) (v : α)
-    (h : Array.index_usize a i = ok v) :
-    i.val < n.val ∧ v = a.val[i.val]! := by
-  unfold Array.index_usize at h
-  change (match a.val[i.val]? with | none => fail Error.arrayOutOfBounds | some x => ok x) = ok v at h
-  by_cases hi : i.val < a.val.length
-  · rw [List.getElem?_eq_getElem hi] at h
-    have hv := ok_inj h
-    have hlen : a.val.length = n.val := a.property
-    refine ⟨by omega, ?_⟩
-    rw [← hv, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-    rfl
-  · rw [List.getElem?_eq_none (by omega)] at h
-    exact absurd h fail_not_ok
+/-- Row `i` of a list of rows of a run table; a place past the list reads as
+the empty run. A local notation, so no theorem signature mentions a
+package-local definition (required by `#rfc_acceptance`). -/
+local notation "row⟦" l ", " i "⟧" =>
+  (Option.getD (l[i]?) ({ start := 0#u64, «end» := 0#u64 } : assemble.Run))
 
 private theorem array_update_ok {α : Type} {n : Usize}
     (a a' : Array α n) (i : Usize) (x : α)
@@ -245,29 +247,51 @@ private theorem slice_index_ok {α : Type} [Inhabited α]
   · rw [List.getElem?_eq_none (by omega)] at h
     exact absurd h fail_not_ok
 
-private theorem list_getElem!_set_self {α : Type} [Inhabited α]
-    (l : List α) (i : Nat) (x : α) (hi : i < l.length) :
-    (l.set i x)[i]! = x := by
-  have hi' : i < (l.set i x).length := by simp [hi]
-  rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hi']
-  simp
+private theorem slice_index_get {α : Type}
+    (s : Slice α) (i : Usize) (v : α)
+    (h : Slice.index_usize s i = ok v) :
+    i.val < s.val.length ∧ s.val[i.val]? = some v := by
+  unfold Slice.index_usize at h
+  change (match s.val[i.val]? with | none => fail Error.arrayOutOfBounds | some x => ok x) = ok v at h
+  by_cases hi : i.val < s.val.length
+  · rw [List.getElem?_eq_getElem hi] at h
+    have hv := ok_inj h
+    refine ⟨hi, ?_⟩
+    rw [List.getElem?_eq_getElem hi]
+    exact congrArg some hv
+  · rw [List.getElem?_eq_none (by omega)] at h
+    exact absurd h fail_not_ok
 
-private theorem list_getElem!_set_ne {α : Type} [Inhabited α]
-    (l : List α) (i j : Nat) (x : α) (hne : i ≠ j) :
-    (l.set i x)[j]! = l[j]! := by
-  by_cases hj : j < l.length
-  · have hj' : j < (l.set i x).length := by simp [hj]
-    rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hj',
-        List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-    simp [List.getElem_set_ne hne]
-  · have hj' : ¬ (j < (l.set i x).length) := by simp [hj]
-    rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_none (by omega),
-        List.getElem!_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+private theorem slice_update_ok {α : Type}
+    (s s' : Slice α) (i : Usize) (x : α)
+    (h : Slice.update s i x = ok s') :
+    i.val < s.val.length ∧ s'.val = s.val.set i.val x := by
+  unfold Slice.update at h
+  by_cases hi : i.val < s.val.length
+  · rw [List.getElem?_eq_getElem hi] at h
+    have hs := ok_inj h
+    refine ⟨hi, ?_⟩
+    subst hs
+    exact Slice.from_val _ _
+  · rw [List.getElem?_eq_none (by omega)] at h
+    exact absurd h fail_not_ok
+
+private theorem row_of_get {l : List assemble.Run} {i : Nat} {v : assemble.Run}
+    (h : l[i]? = some v) : row⟦l, i⟧ = v := by
+  rw [h]; rfl
+
+private theorem row_set_self (l : List assemble.Run) (i : Nat) (x : assemble.Run)
+    (hi : i < l.length) : row⟦l.set i x, i⟧ = x := by
+  rw [List.getElem?_set_self hi]; rfl
+
+private theorem row_set_ne (l : List assemble.Run) (i j : Nat) (x : assemble.Run)
+    (hne : i ≠ j) : row⟦l.set i x, j⟧ = row⟦l, j⟧ := by
+  rw [List.getElem?_set_ne hne]
 
 private theorem refresh_cold_mask_eq
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B)
-    (h : conn.Conn.refresh_cold_mask iR iM c = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     ∃ m, c' = { c with cold_mask := m } := by
   unfold conn.Conn.refresh_cold_mask at h
   obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
@@ -295,9 +319,9 @@ private theorem refresh_cold_mask_eq
   rw [← hc', ho_eq, he_eq, he1_eq, ha_eq]
 
 private theorem set_retransmit_spec
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (at_ : U64)
-    (h : conn.Conn.set_retransmit iR iM c at_ = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (at_ : U64)
+    (h : conn.Conn.set_retransmit iR iM eR eM c at_ = ok c') :
     ∃ t, c' = { c with timers := t } ∧ t.retransmit = at_ ∧ t.wake.val ≤ at_.val := by
   unfold conn.Conn.set_retransmit at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
@@ -317,9 +341,9 @@ private theorem set_retransmit_spec
   · rw [← ht']; dsimp only; omega
 
 private theorem rto_ms_congr_rtt
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c1 c2 : conn.Conn B) (hrtt : c1.rtt = c2.rtt) :
-    conn.Conn.rto_ms iR iM c1 = conn.Conn.rto_ms iR iM c2 := by
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c1 c2 : conn.Conn B E) (hrtt : c1.rtt = c2.rtt) :
+    conn.Conn.rto_ms iR iM eR eM c1 = conn.Conn.rto_ms iR iM eR eM c2 := by
   unfold conn.Conn.rto_ms
   rw [hrtt]
 
@@ -339,345 +363,308 @@ private theorem loss_threshold_val (flight mss th : U64)
 /-! ## 1. `early_prune_below_spec` (RFC 2018 / RFC 6675) -/
 
 private theorem prune_below_loop_aux
-    (k : Nat) (e : assemble.Early) (ack : U64) (drop : Usize)
-    (a a1 : Array U64 4#usize) (len' d : Usize)
-    (hfuel : e.len.val - drop.val ≤ k)
-    (hdrop : drop.val ≤ e.len.val)
-    (hprev : ∀ m, m < drop.val → (e.ends.val[m]!).val ≤ ack.val)
-    (h : assemble.Early.prune_below_loop e ack drop = ok (a, a1, len', d)) :
-    a = e.starts ∧ a1 = e.ends ∧ len' = e.len ∧
-    drop.val ≤ d.val ∧ d.val ≤ e.len.val ∧
-    (∀ m, m < d.val → (e.ends.val[m]!).val ≤ ack.val) ∧
-    (d.val < e.len.val → ack.val < (e.ends.val[d.val]!).val) := by
+    (k : Nat) (rows : Slice assemble.Run) (len : Usize) (ack : U64) (drop d : Usize)
+    (hfuel : len.val - drop.val ≤ k)
+    (hdrop : drop.val ≤ len.val)
+    (hprev : ∀ m, m < drop.val → (row⟦rows.val, m⟧.end).val ≤ ack.val)
+    (h : assemble.prune_below_loop rows len ack drop = ok d) :
+    drop.val ≤ d.val ∧ d.val ≤ len.val ∧
+    (∀ m, m < d.val → (row⟦rows.val, m⟧.end).val ≤ ack.val) ∧
+    (d.val < len.val → ack.val < (row⟦rows.val, d.val⟧.end).val) := by
   induction k generalizing drop with
   | zero =>
-    unfold assemble.Early.prune_below_loop at h
-    have hge : ¬ (drop < e.len) := by
-      intro hlt; have : drop.val < e.len.val := hlt; omega
+    unfold assemble.prune_below_loop at h
+    have hge : ¬ (drop < len) := by
+      intro hlt; have : drop.val < len.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    refine ⟨rfl, rfl, rfl, Nat.le_refl _, hdrop, hprev, ?_⟩
-    intro hlt; omega
+    have hd := ok_inj h
+    subst hd
+    exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
   | succ k ih =>
-    unfold assemble.Early.prune_below_loop at h
+    unfold assemble.prune_below_loop at h
     split at h
     · rename_i hlt
-      have hltv : drop.val < e.len.val := hlt
-      obtain ⟨v, hv, h⟩ := bind_ok_inv h
-      have ⟨_, hveq⟩ := array_index_ok e.ends drop v hv
+      have hltv : drop.val < len.val := hlt
+      obtain ⟨r, hr, h⟩ := bind_ok_inv h
+      have hreq := row_of_get (slice_index_get rows drop r hr).2
       split at h
       · rename_i hle
-        have hlev : v.val ≤ ack.val := hle
+        have hlev : r.end.val ≤ ack.val := hle
         obtain ⟨drop1, hdrop1, h⟩ := bind_ok_inv h
         have hd1v : drop1.val = drop.val + 1 := add_ok drop 1#usize drop1 hdrop1
-        have hprev' : ∀ m, m < drop1.val → (e.ends.val[m]!).val ≤ ack.val := by
+        have hprev' : ∀ m, m < drop1.val → (row⟦rows.val, m⟧.end).val ≤ ack.val := by
           intro m hm
           by_cases hmd : m < drop.val
           · exact hprev m hmd
           · have hmeq : m = drop.val := by omega
-            rw [hmeq, ← hveq]; exact hlev
-        obtain ⟨ha, ha1, hlen', hle1, hle2, hlt_all, hgt⟩ :=
-          ih drop1 (by omega) (by omega) hprev' h
-        exact ⟨ha, ha1, hlen', by omega, hle2, hlt_all, hgt⟩
+            rw [hmeq, hreq]; exact hlev
+        obtain ⟨hle1, hle2, hall, hgt⟩ := ih drop1 (by omega) (by omega) hprev' h
+        exact ⟨by omega, hle2, hall, hgt⟩
       · rename_i hgt
-        have hgtv : ack.val < v.val := by
-          have : ¬ (v.val ≤ ack.val) := hgt; omega
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨rfl, rfl, rfl, Nat.le_refl _, hdrop, hprev, ?_⟩
-        intro _; rw [← hveq]; exact hgtv
+        have hgtv : ack.val < r.end.val := by
+          have : ¬ (r.end.val ≤ ack.val) := hgt; omega
+        have hd := ok_inj h
+        subst hd
+        exact ⟨Nat.le_refl _, hdrop, hprev, fun _ => by rw [hreq]; exact hgtv⟩
     · rename_i hge
-      have hgev : ¬ (drop.val < e.len.val) := hge
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨rfl, rfl, rfl, Nat.le_refl _, hdrop, hprev, ?_⟩
-      intro hlt; omega
+      have hgev : ¬ (drop.val < len.val) := hge
+      have hd := ok_inj h
+      subst hd
+      exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
 
 private theorem remove_loop_aux
-    (fuel : Nat) (e : assemble.Early) (count k : Usize)
-    (a a1 : Array U64 4#usize) (len' : Usize)
-    (hfuel : e.len.val - (k.val + count.val) ≤ fuel)
-    (hcount : 0 < count.val)
-    (h : assemble.Early.remove_loop e count k = ok (a, a1, len')) :
-    len' = e.len ∧
-    (∀ j, j < k.val → a.val[j]! = e.starts.val[j]! ∧ a1.val[j]! = e.ends.val[j]!) ∧
-    (∀ j, k.val ≤ j → j + count.val < e.len.val →
-      a.val[j]! = e.starts.val[j + count.val]! ∧ a1.val[j]! = e.ends.val[j + count.val]!) := by
-  induction fuel generalizing e k with
+    (fuel : Nat) (rows rows' : Slice assemble.Run) (len count k : Usize)
+    (hfuel : len.val - (k.val + count.val) ≤ fuel)
+    (h : assemble.remove_loop rows len count k = ok rows') :
+    (∀ j, j < k.val → row⟦rows'.val, j⟧ = row⟦rows.val, j⟧) ∧
+    (∀ j, k.val ≤ j → j + count.val < len.val →
+      row⟦rows'.val, j⟧ = row⟦rows.val, j + count.val⟧) := by
+  induction fuel generalizing rows k with
   | zero =>
-    unfold assemble.Early.remove_loop at h
+    unfold assemble.remove_loop at h
     obtain ⟨idx, hidx, h⟩ := bind_ok_inv h
     have hidxv := add_ok k count idx hidx
-    have hge : ¬ (idx < e.len) := by
-      intro hlt; have : idx.val < e.len.val := hlt; omega
+    have hge : ¬ (idx < len) := by
+      intro hlt; have : idx.val < len.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
-    obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    refine ⟨rfl, fun _ _ => ⟨rfl, rfl⟩, fun j hj hlt => ?_⟩
-    omega
+    have hrows := ok_inj h
+    subst hrows
+    exact ⟨fun _ _ => rfl, fun j hj hlt => by omega⟩
   | succ fuel ih =>
-    unfold assemble.Early.remove_loop at h
+    unfold assemble.remove_loop at h
     obtain ⟨idx, hidx, h⟩ := bind_ok_inv h
     have hidxv := add_ok k count idx hidx
     split at h
     · rename_i hlt
-      have hltv : idx.val < e.len.val := hlt
-      obtain ⟨sval, hsval, h⟩ := bind_ok_inv h
-      have ⟨_, hseq⟩ := array_index_ok e.starts idx sval hsval
-      obtain ⟨sa, hsa, h⟩ := bind_ok_inv h
-      have ⟨hk_lt_s, hsaval⟩ := array_update_ok e.starts sa k sval hsa
-      obtain ⟨eval, heval, h⟩ := bind_ok_inv h
-      have ⟨_, heeq⟩ := array_index_ok e.ends idx eval heval
-      obtain ⟨ea, hea, h⟩ := bind_ok_inv h
-      have ⟨hk_lt_e, heaval⟩ := array_update_ok e.ends ea k eval hea
+      have hltv : idx.val < len.val := hlt
+      obtain ⟨r, hr, h⟩ := bind_ok_inv h
+      have hreq := row_of_get (slice_index_get rows idx r hr).2
+      obtain ⟨s, hs, h⟩ := bind_ok_inv h
+      have ⟨hk_lt, hsval⟩ := slice_update_ok rows s k r hs
       obtain ⟨k1, hk1, h⟩ := bind_ok_inv h
       have hk1v : k1.val = k.val + 1 := add_ok k 1#usize k1 hk1
-      obtain ⟨hlen', hlow, hhigh⟩ :=
-        ih { e with starts := sa, ends := ea } k1 (by dsimp only; omega) h
-      refine ⟨hlen', ?_, ?_⟩
+      obtain ⟨hlow, hhigh⟩ := ih s k1 (by omega) h
+      refine ⟨?_, ?_⟩
       · intro j hj
-        have ⟨hsj, hej⟩ := hlow j (by omega)
-        dsimp only at hsj hej
-        rw [hsj, hej, hsaval, heaval,
-            list_getElem!_set_ne _ _ _ _ (by omega),
-            list_getElem!_set_ne _ _ _ _ (by omega)]
-        exact ⟨rfl, rfl⟩
+        have hj1 : j < k1.val := by omega
+        rw [hlow j hj1, hsval, row_set_ne _ _ _ _ (by omega)]
       · intro j hj hjlt
         by_cases hjk : j = k.val
         · subst hjk
-          have ⟨hsj, hej⟩ := hlow k.val (by omega)
-          dsimp only at hsj hej
-          have hslen : e.starts.val.length = 4 := e.starts.property
-          have helen : e.ends.val.length = 4 := e.ends.property
-          have hk4 : k.val < 4 := hk_lt_s
-          rw [hsj, hej, hsaval, heaval,
-              list_getElem!_set_self _ _ _ (by omega),
-              list_getElem!_set_self _ _ _ (by omega),
-              hseq, heeq, hidxv]
-          exact ⟨rfl, rfl⟩
-        · have ⟨hsj, hej⟩ := hhigh j (by omega) (by dsimp only; omega)
-          dsimp only at hsj hej
-          rw [hsj, hej, hsaval, heaval,
-              list_getElem!_set_ne _ _ _ _ (by omega),
-              list_getElem!_set_ne _ _ _ _ (by omega)]
-          exact ⟨rfl, rfl⟩
+          have hj1 : k.val < k1.val := by omega
+          rw [hlow k.val hj1, hsval, row_set_self _ _ _ hk_lt, ← hidxv]
+          exact hreq.symm
+        · have hj1 : k1.val ≤ j := by omega
+          rw [hhigh j hj1 hjlt, hsval, row_set_ne _ _ _ _ (by omega)]
     · rename_i hge
-      have hgev : ¬ (idx.val < e.len.val) := hge
-      obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨rfl, fun _ _ => ⟨rfl, rfl⟩, fun j hj hlt => ?_⟩
-      omega
+      have hgev : ¬ (idx.val < len.val) := hge
+      have hrows := ok_inj h
+      subst hrows
+      exact ⟨fun _ _ => rfl, fun j hj hlt => by omega⟩
 
-/-- RFC 2018 / RFC 6675: `assemble.Early.prune_below e una` drops every SACKed
-range ending at or below `una` and trims the first surviving range's start up
-to `una`, preserving range validity and order so every surviving range lies
-strictly above `una`. -/
+private theorem remove_spec
+    (rows rows' : Slice assemble.Run) (len i count left : Usize)
+    (h : assemble.remove rows len i count = ok (left, rows')) :
+    left.val = len.val - count.val ∧
+    (∀ j, j < i.val → row⟦rows'.val, j⟧ = row⟦rows.val, j⟧) ∧
+    (∀ j, i.val ≤ j → j + count.val < len.val →
+      row⟦rows'.val, j⟧ = row⟦rows.val, j + count.val⟧) := by
+  unfold assemble.remove at h
+  split at h
+  · rename_i hz
+    have hzv : count.val = 0 := by simp [hz]
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨by omega, fun _ _ => rfl, fun j _ _ => by simp [hzv]⟩
+  · obtain ⟨rows1, hloop, h⟩ := bind_ok_inv h
+    obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    obtain ⟨hlow, hhigh⟩ := remove_loop_aux len.val rows rows1 len count i (by omega) hloop
+    exact ⟨(sub_ok len count len1 hlen1).2, hlow, hhigh⟩
+
+/-- RFC 2018 / RFC 6675: `assemble.prune_below rows len una`, over the `len`
+runs of `rows`, drops every SACKed range ending at or below `una` and trims the
+first surviving range's start up to `una`, preserving range validity and order
+so every surviving range lies strictly above `una`. It answers the count
+`left` of the runs that stay and the rows `rows'` holding them. -/
 theorem early_prune_below_spec
-    (e e' : assemble.Early) (una : U64)
-    (hlen : e.len.val ≤ 4)
-    (hvalid : ∀ i, i < e.len.val → (e.starts.val[i]!).val < (e.ends.val[i]!).val)
-    (hsorted : ∀ i j, i < j → j < e.len.val → (e.ends.val[i]!).val ≤ (e.starts.val[j]!).val)
-    (h : assemble.Early.prune_below e una = ok e') :
-    e'.len.val ≤ e.len.val ∧
-    (∀ i, i < e'.len.val →
-      una.val ≤ (e'.starts.val[i]!).val ∧
-      (e'.starts.val[i]!).val < (e'.ends.val[i]!).val ∧
-      una.val < (e'.ends.val[i]!).val ∧
-      (e'.starts.val[i]!).val = max una.val (e.starts.val[i + (e.len.val - e'.len.val)]!).val ∧
-      (e'.ends.val[i]!).val = (e.ends.val[i + (e.len.val - e'.len.val)]!).val) ∧
-    (∀ i j, i < j → j < e'.len.val → (e'.ends.val[i]!).val ≤ (e'.starts.val[j]!).val) := by
-  unfold assemble.Early.prune_below at h
-  obtain ⟨⟨a, a1, len1, drop⟩, hloop, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl, rfl, -, hdrop_le, -, hdrop_gt⟩ :=
-    prune_below_loop_aux e.len.val e una 0#usize a a1 len1 drop
+    (rows rows' : Slice assemble.Run) (len left : Usize) (una : U64)
+    (hvalid : ∀ i, i < len.val →
+      (row⟦rows.val, i⟧.start).val < (row⟦rows.val, i⟧.end).val)
+    (hsorted : ∀ i j, i < j → j < len.val →
+      (row⟦rows.val, i⟧.end).val ≤ (row⟦rows.val, j⟧.start).val)
+    (h : assemble.prune_below rows len una = ok (left, rows')) :
+    left.val ≤ len.val ∧
+    (∀ i, i < left.val →
+      una.val ≤ (row⟦rows'.val, i⟧.start).val ∧
+      (row⟦rows'.val, i⟧.start).val < (row⟦rows'.val, i⟧.end).val ∧
+      una.val < (row⟦rows'.val, i⟧.end).val ∧
+      (row⟦rows'.val, i⟧.start).val =
+        max una.val (row⟦rows.val, i + (len.val - left.val)⟧.start).val ∧
+      (row⟦rows'.val, i⟧.end).val = (row⟦rows.val, i + (len.val - left.val)⟧.end).val) ∧
+    (∀ i j, i < j → j < left.val →
+      (row⟦rows'.val, i⟧.end).val ≤ (row⟦rows'.val, j⟧.start).val) := by
+  unfold assemble.prune_below at h
+  obtain ⟨drop, hloop, h⟩ := bind_ok_inv h
+  obtain ⟨-, hdrop_le, -, hdrop_gt⟩ :=
+    prune_below_loop_aux len.val rows len una 0#usize drop
       (by simp) (by simp) (fun m hm => by simp at hm) hloop
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-  have he_eta : ({ starts := e.starts, ends := e.ends, len := e.len } : assemble.Early) = e := rfl
-  rw [he_eta] at hself1
-  have hself1_spec :
-      self1.len.val = e.len.val - drop.val ∧
-      (∀ i, i < self1.len.val →
-        self1.starts.val[i]! = e.starts.val[i + drop.val]! ∧
-        self1.ends.val[i]! = e.ends.val[i + drop.val]!) := by
-    split at hself1
-    · rename_i hpos
-      have hposv : 0 < drop.val := hpos
-      unfold assemble.Early.remove at hself1
-      obtain ⟨⟨ra, ra1, rlen⟩, hrl, hself1⟩ := bind_ok_inv hself1
-      obtain ⟨rfl, -, hhigh⟩ :=
-        remove_loop_aux e.len.val e drop 0#usize ra ra1 rlen (by omega) hposv hrl
-      obtain ⟨nlen, hnlen, hself1⟩ := bind_ok_inv hself1
-      have ⟨_, hnlenv⟩ := sub_ok e.len drop nlen hnlen
-      have hs1 := ok_inj hself1
-      rw [← hs1]
-      refine ⟨hnlenv, ?_⟩
-      intro i hi
-      dsimp only at hi
-      exact hhigh i (by simp) (by omega)
-    · rename_i hzero
-      have hzv : drop.val = 0 := by
-        have : ¬ (0 < drop.val) := hzero; omega
-      have hs1 := ok_inj hself1
-      rw [← hs1]
-      dsimp only
-      refine ⟨by omega, ?_⟩
-      intro i hi
-      simp [hzv]
-  obtain ⟨hs1_len, hs1_elems⟩ := hself1_spec
+  obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := bind_ok_inv h
+  obtain ⟨hleft1, -, hs1⟩ := remove_spec rows rows1 len 0#usize drop left1 hrem
+  have hs1' : ∀ i, i + drop.val < len.val →
+      row⟦rows1.val, i⟧ = row⟦rows.val, i + drop.val⟧ :=
+    fun i hi => hs1 i (by simp) hi
+  change (if left1 > 0#usize then _ else _) = _ at h
   have htrim :
-      e'.len = self1.len ∧
-      e'.ends = self1.ends ∧
-      (∀ i, i < self1.len.val →
-        (e'.starts.val[i]!).val =
-          if i = 0 then max una.val (self1.starts.val[0]!).val
-          else (self1.starts.val[i]!).val) := by
+      left = left1 ∧
+      (∀ i : Nat, (row⟦rows'.val, i⟧.end) = (row⟦rows1.val, i⟧.end)) ∧
+      (∀ i, i < left1.val →
+        (row⟦rows'.val, i⟧.start).val =
+          if i = 0 then max una.val (row⟦rows1.val, 0⟧.start).val
+          else (row⟦rows1.val, i⟧.start).val) := by
     split at h
-    · rename_i hlen_pos
-      obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
-      have ⟨_, hs0eq⟩ := array_index_ok self1.starts 0#usize s0 hs0
-      change s0 = self1.starts.val[0]! at hs0eq
+    · obtain ⟨r, hr, h⟩ := bind_ok_inv h
+      have ⟨h0lt, hr0⟩ := slice_index_get rows1 0#usize r hr
+      have h0lt' : 0 < rows1.val.length := h0lt
+      have hr0' : rows1.val[0]? = some r := hr0
+      have hreq := row_of_get hr0'
       split at h
       · rename_i hlt0
-        have hlt0v : s0.val < una.val := hlt0
-        obtain ⟨a2, ha2, h⟩ := bind_ok_inv h
-        have ⟨_, ha2val⟩ := array_update_ok self1.starts a2 0#usize una ha2
-        change a2.val = self1.starts.val.set 0 una at ha2val
-        have he' := ok_inj h
-        rw [← he']
-        refine ⟨rfl, rfl, ?_⟩
-        intro i hi
-        by_cases hi0 : i = 0
-        · subst hi0
-          have hslen : self1.starts.val.length = 4 := self1.starts.property
-          rw [ha2val, list_getElem!_set_self _ _ _ (by omega)]
-          simp only [↓reduceIte]
-          rw [← hs0eq]; omega
-        · simp only [hi0, ↓reduceIte]
-          rw [ha2val, list_getElem!_set_ne _ _ _ _ (by omega)]
+        have hlt0v : r.start.val < una.val := hlt0
+        obtain ⟨⟨r1, back⟩, hmut, h⟩ := bind_ok_inv h
+        unfold Slice.index_mut_usize at hmut
+        obtain ⟨x, hx, hmut⟩ := bind_ok_inv hmut
+        rw [hr] at hx
+        have hxr := ok_inj hx
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut)
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        subst hxr
+        have hval : (Slice.set rows1 0#usize { r with start := una }).val =
+            rows1.val.set 0 { r with start := una } := Slice.set_val_eq _ _ _
+        refine ⟨rfl, ?_, ?_⟩
+        · intro i
+          rw [hval]
+          by_cases hi0 : i = 0
+          · subst hi0
+            rw [row_set_self _ _ _ h0lt']
+            exact (congrArg (fun x : assemble.Run => x.end) hreq).symm
+          · rw [row_set_ne _ _ _ _ (fun e => hi0 e.symm)]
+        · intro i hi
+          rw [hval]
+          by_cases hi0 : i = 0
+          · subst hi0
+            rw [row_set_self _ _ _ h0lt', hreq]
+            simp only [↓reduceIte]
+            omega
+          · simp only [hi0, ↓reduceIte]
+            rw [row_set_ne _ _ _ _ (fun e => hi0 e.symm)]
       · rename_i hge0
-        have hge0v : ¬ (s0.val < una.val) := hge0
-        have he' := ok_inj h
-        rw [← he']
-        refine ⟨rfl, rfl, ?_⟩
+        have hge0v : ¬ (r.start.val < una.val) := hge0
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨rfl, fun _ => rfl, ?_⟩
         intro i hi
         by_cases hi0 : i = 0
-        · subst hi0; simp only [↓reduceIte]; rw [← hs0eq]; omega
+        · subst hi0; simp only [↓reduceIte]; rw [hreq]; omega
         · simp only [hi0, ↓reduceIte]
-    · rename_i hlen_zero
-      have hzv : self1.len.val = 0 := by
-        have : ¬ (0 < self1.len.val) := hlen_zero; omega
-      have he' := ok_inj h
-      rw [← he']
-      refine ⟨rfl, rfl, fun i hi => by omega⟩
-  obtain ⟨he'_len, he'_ends, he'_starts⟩ := htrim
-  have hdiff : e.len.val - e'.len.val = drop.val := by rw [he'_len, hs1_len]; omega
-  refine ⟨by rw [he'_len, hs1_len]; omega, ?_, ?_⟩
+    · rename_i hz
+      have hzv : left1.val = 0 := by
+        have : ¬ (0 < left1.val) := hz; omega
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact ⟨rfl, fun _ => rfl, fun i hi => by omega⟩
+  obtain ⟨hleft, hends, hstarts⟩ := htrim
+  subst hleft
+  have hdiff : len.val - left.val = drop.val := by omega
+  refine ⟨by omega, ?_, ?_⟩
   · intro i hi
-    have hi1 : i < self1.len.val := by rw [← he'_len]; exact hi
-    have hsi := he'_starts i hi1
-    have ⟨hss, hes⟩ := hs1_elems i hi1
-    have hidrop : i + drop.val < e.len.val := by omega
-    have hlt_drop : drop.val < e.len.val := by omega
-    have hgt_una : una.val < (e.ends.val[drop.val]!).val := hdrop_gt hlt_drop
+    have hsi := hstarts i hi
+    have hidrop : i + drop.val < len.val := by omega
+    have hrow := hs1' i hidrop
+    have hlt_drop : drop.val < len.val := by omega
+    have hgt_una : una.val < (row⟦rows.val, drop.val⟧.end).val := hdrop_gt hlt_drop
     have hv_i := hvalid (i + drop.val) hidrop
-    rw [hdiff, he'_ends, hes]
+    rw [hdiff, hends i, hrow]
     by_cases hi0 : i = 0
     · subst hi0
       simp only [↓reduceIte] at hsi
-      rw [hsi, hss]
+      rw [hsi, hs1' 0 hidrop]
       simp only [Nat.zero_add] at hv_i ⊢
-      refine ⟨by omega, by omega, by omega, trivial, trivial⟩
+      exact ⟨by omega, by omega, by omega, trivial, trivial⟩
     · simp only [hi0, ↓reduceIte] at hsi
-      have hord : (e.ends.val[drop.val]!).val ≤ (e.starts.val[i + drop.val]!).val :=
+      have hord : (row⟦rows.val, drop.val⟧.end).val ≤ (row⟦rows.val, i + drop.val⟧.start).val :=
         hsorted drop.val (i + drop.val) (by omega) hidrop
-      rw [hsi, hss]
-      refine ⟨by omega, by omega, by omega, by omega, rfl⟩
+      rw [hsi, hrow]
+      exact ⟨by omega, by omega, by omega, by omega, rfl⟩
   · intro i j hij hj
-    have hi1 : i < self1.len.val := by rw [← he'_len]; omega
-    have hj1 : j < self1.len.val := by rw [← he'_len]; exact hj
-    have hsj := he'_starts j hj1
+    have hsj := hstarts j hj
     have hj0 : j ≠ 0 := by omega
     simp only [hj0, ↓reduceIte] at hsj
-    have ⟨_, hei⟩ := hs1_elems i hi1
-    have ⟨hsj_e, _⟩ := hs1_elems j hj1
-    rw [he'_ends, hei, hsj, hsj_e]
+    rw [hends i, hsj, hs1' i (by omega), hs1' j (by omega)]
     exact hsorted (i + drop.val) (j + drop.val) (by omega) (by omega)
 
 /-! ## 2. `early_first_hole_spec` (RFC 6675) -/
 
 private theorem first_hole_loop_aux
-    (fuel : Nat) (e : assemble.Early) (una max_seq cur : U64) (i : Usize)
+    (fuel : Nat) (rows : Slice assemble.Run) (len : Usize) (una max_seq cur : U64) (i : Usize)
     (h_start h_end : U64)
-    (hfuel : e.len.val - i.val ≤ fuel)
+    (hfuel : len.val - i.val ≤ fuel)
     (huna : una.val ≤ cur.val)
     (hcur : cur.val < max_seq.val)
-    (hprev : ∀ m, m < i.val → (e.ends.val[m]!).val ≤ cur.val)
-    (h : assemble.Early.first_hole_loop e max_seq cur i = ok (h_start, h_end)) :
+    (hprev : ∀ m, m < i.val → (row⟦rows.val, m⟧.end).val ≤ cur.val)
+    (h : assemble.first_hole_loop rows len max_seq cur i = ok (h_start, h_end)) :
     una.val ≤ h_start.val ∧ h_start.val ≤ h_end.val ∧ h_end.val ≤ max_seq.val ∧
-    ((∀ a, a < e.len.val → (e.starts.val[a]!).val ≤ (e.ends.val[a]!).val) →
-     (∀ a b, a < b → b < e.len.val → (e.ends.val[a]!).val ≤ (e.starts.val[b]!).val) →
+    ((∀ a, a < len.val → (row⟦rows.val, a⟧.start).val ≤ (row⟦rows.val, a⟧.end).val) →
+     (∀ a b, a < b → b < len.val →
+       (row⟦rows.val, a⟧.end).val ≤ (row⟦rows.val, b⟧.start).val) →
      h_start.val < h_end.val →
-     ∀ k, k < e.len.val →
-       (e.ends.val[k]!).val ≤ h_start.val ∨ h_end.val ≤ (e.starts.val[k]!).val) := by
+     ∀ k, k < len.val →
+       (row⟦rows.val, k⟧.end).val ≤ h_start.val ∨ h_end.val ≤ (row⟦rows.val, k⟧.start).val) := by
   induction fuel generalizing cur i with
   | zero =>
-    unfold assemble.Early.first_hole_loop at h
-    have hge : ¬ (i < e.len) := by
-      intro hlt; have : i.val < e.len.val := hlt; omega
+    unfold assemble.first_hole_loop at h
+    have hge : ¬ (i < len) := by
+      intro hlt; have : i.val < len.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     refine ⟨huna, by omega, Nat.le_refl _, ?_⟩
     intro _ _ _ k hk
     exact Or.inl (hprev k (by omega))
   | succ fuel ih =>
-    unfold assemble.Early.first_hole_loop at h
+    unfold assemble.first_hole_loop at h
     split at h
     · rename_i hlt
-      have hltv : i.val < e.len.val := hlt
-      obtain ⟨ei, hei, h⟩ := bind_ok_inv h
-      have ⟨_, heieq⟩ := array_index_ok e.ends i ei hei
+      have hltv : i.val < len.val := hlt
+      obtain ⟨run, hrun, h⟩ := bind_ok_inv h
+      have hreq := row_of_get (slice_index_get rows i run hrun).2
       split at h
       · rename_i hle
-        have hlev : ei.val ≤ cur.val := hle
+        have hlev : run.end.val ≤ cur.val := hle
         obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
         have hi2v : i2.val = i.val + 1 := add_ok i 1#usize i2 hi2
-        have hprev' : ∀ m, m < i2.val → (e.ends.val[m]!).val ≤ cur.val := by
+        have hprev' : ∀ m, m < i2.val → (row⟦rows.val, m⟧.end).val ≤ cur.val := by
           intro m hm
           by_cases hmi : m < i.val
           · exact hprev m hmi
           · have hmeq : m = i.val := by omega
-            rw [hmeq, ← heieq]; exact hlev
+            rw [hmeq, hreq]; exact hlev
         exact ih cur i2 (by omega) huna hcur hprev' h
       · rename_i hgt
-        have hgtv : cur.val < ei.val := by
-          have : ¬ (ei.val ≤ cur.val) := hgt; omega
-        obtain ⟨si, hsi, h⟩ := bind_ok_inv h
-        have ⟨_, hsieq⟩ := array_index_ok e.starts i si hsi
+        have hgtv : cur.val < run.end.val := by
+          have : ¬ (run.end.val ≤ cur.val) := hgt; omega
         split at h
         · rename_i hgt_s
-          have hgt_sv : cur.val < si.val := hgt_s
-          split at h
-          · rename_i hlt_m
-            have hlt_mv : si.val < max_seq.val := hlt_m
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            refine ⟨huna, by omega, by omega, ?_⟩
-            intro hvalid hsorted _ k hk
-            by_cases hki : k < i.val
-            · exact Or.inl (hprev k hki)
-            · by_cases hkeq : k = i.val
-              · subst hkeq; exact Or.inr (by rw [← hsieq])
-              · have h1 := hvalid i.val hltv
-                have h2 := hsorted i.val k (by omega) hk
-                exact Or.inr (by rw [hsieq]; omega)
-          · rename_i hge_m
-            have hge_mv : max_seq.val ≤ si.val := by
-              have : ¬ (si.val < max_seq.val) := hge_m; omega
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            refine ⟨huna, by omega, Nat.le_refl _, ?_⟩
-            intro hvalid hsorted _ k hk
-            by_cases hki : k < i.val
-            · exact Or.inl (hprev k hki)
-            · by_cases hkeq : k = i.val
-              · subst hkeq; exact Or.inr (by rw [← hsieq]; exact hge_mv)
-              · have h1 := hvalid i.val hltv
-                have h2 := hsorted i.val k (by omega) hk
-                exact Or.inr (by rw [← hsieq] at h1; omega)
+          have hgt_sv : cur.val < run.start.val := hgt_s
+          obtain ⟨e1, he1, h⟩ := bind_ok_inv h
+          have he1v := min64_val he1
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          refine ⟨huna, by omega, by omega, ?_⟩
+          intro hvalid hsorted _ k hk
+          by_cases hki : k < i.val
+          · exact Or.inl (hprev k hki)
+          · by_cases hkeq : k = i.val
+            · subst hkeq; exact Or.inr (by rw [hreq]; omega)
+            · have h1 := hvalid i.val hltv
+              have h2 := hsorted i.val k (by omega) hk
+              rw [hreq] at h1 h2
+              exact Or.inr (by omega)
         · rename_i hle_s
           split at h
           · rename_i hge_m
@@ -685,41 +672,43 @@ private theorem first_hole_loop_aux
             refine ⟨by omega, Nat.le_refl _, Nat.le_refl _, ?_⟩
             intro _ _ hlt_hh; omega
           · rename_i hlt_m
-            have hlt_mv : ei.val < max_seq.val := by
-              have : ¬ (max_seq.val ≤ ei.val) := hlt_m; omega
+            have hlt_mv : run.end.val < max_seq.val := by
+              have : ¬ (max_seq.val ≤ run.end.val) := hlt_m; omega
             obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
             have hi3v : i3.val = i.val + 1 := add_ok i 1#usize i3 hi3
-            have hprev' : ∀ m, m < i3.val → (e.ends.val[m]!).val ≤ ei.val := by
+            have hprev' : ∀ m, m < i3.val → (row⟦rows.val, m⟧.end).val ≤ run.end.val := by
               intro m hm
               by_cases hmi : m < i.val
               · have := hprev m hmi; omega
               · have hmeq : m = i.val := by omega
-                rw [hmeq, ← heieq]
-            exact ih ei i3 (by omega) (by omega) hlt_mv hprev' h
+                rw [hmeq, hreq]
+            exact ih run.end i3 (by omega) (by omega) hlt_mv hprev' h
     · rename_i hge
-      have hgev : e.len.val ≤ i.val := by
-        have : ¬ (i.val < e.len.val) := hge; omega
+      have hgev : len.val ≤ i.val := by
+        have : ¬ (i.val < len.val) := hge; omega
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       refine ⟨huna, by omega, Nat.le_refl _, ?_⟩
       intro _ _ _ k hk
       exact Or.inl (hprev k (by omega))
 
-/-- RFC 6675: `assemble.Early.first_hole e una max_seq` returns `(h_start, h_end)`
-within `[una, max_seq]` (when `una ≤ max_seq`), and whenever the runs of `e` are
-valid and sorted and `h_start < h_end`, the entire hole `[h_start, h_end)` is
-disjoint from every SACKed run (in particular `h_start` is not strictly covered
-by any run starting at or below `una`). -/
+/-- RFC 6675: `assemble.first_hole rows len una max_seq`, over the `len` runs
+of `rows`, returns `(h_start, h_end)` within `[una, max_seq]` (when
+`una ≤ max_seq`), and whenever the runs are valid and sorted and
+`h_start < h_end`, the entire hole `[h_start, h_end)` is disjoint from every
+SACKed run (in particular `h_start` is not strictly covered by any run starting
+at or below `una`). -/
 theorem early_first_hole_spec
-    (e : assemble.Early) (una max_seq h_start h_end : U64)
+    (rows : Slice assemble.Run) (len : Usize) (una max_seq h_start h_end : U64)
     (hle : una.val ≤ max_seq.val)
-    (h : assemble.Early.first_hole e una max_seq = ok (h_start, h_end)) :
+    (h : assemble.first_hole rows len una max_seq = ok (h_start, h_end)) :
     una.val ≤ h_start.val ∧ h_start.val ≤ h_end.val ∧ h_end.val ≤ max_seq.val ∧
-    ((∀ i, i < e.len.val → (e.starts.val[i]!).val ≤ (e.ends.val[i]!).val) →
-     (∀ i j, i < j → j < e.len.val → (e.ends.val[i]!).val ≤ (e.starts.val[j]!).val) →
+    ((∀ i, i < len.val → (row⟦rows.val, i⟧.start).val ≤ (row⟦rows.val, i⟧.end).val) →
+     (∀ i j, i < j → j < len.val →
+       (row⟦rows.val, i⟧.end).val ≤ (row⟦rows.val, j⟧.start).val) →
      h_start.val < h_end.val →
-     ∀ k, k < e.len.val →
-       (e.ends.val[k]!).val ≤ h_start.val ∨ h_end.val ≤ (e.starts.val[k]!).val) := by
-  unfold assemble.Early.first_hole at h
+     ∀ k, k < len.val →
+       (row⟦rows.val, k⟧.end).val ≤ h_start.val ∨ h_end.val ≤ (row⟦rows.val, k⟧.start).val) := by
+  unfold assemble.first_hole at h
   split at h
   · rename_i hge
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
@@ -728,14 +717,14 @@ theorem early_first_hole_spec
   · rename_i hlt
     have hltv : una.val < max_seq.val := by
       have : ¬ (max_seq.val ≤ una.val) := hlt; omega
-    exact first_hole_loop_aux e.len.val e una max_seq una 0#usize h_start h_end
+    exact first_hole_loop_aux len.val rows len una max_seq una 0#usize h_start h_end
       (by simp) (Nat.le_refl _) hltv (fun m hm => by simp at hm) h
 
 /-! ## 3. `fill_sack_rfc` (RFC 2018 §4) -/
 
 private theorem fill_sack_loop_aux
     (fuel : Nat)
-    (starts ends : Array U64 4#usize)
+    (rows : Slice assemble.Run)
     (opts opts' : fictionet_proto_tcp.segment.Summary)
     (max_blocks len first out out' i : Usize)
     (hfuel : len.val - i.val ≤ fuel)
@@ -744,7 +733,7 @@ private theorem fill_sack_loop_aux
     (hout_ge : 1 ≤ out.val)
     (hout_le : out.val ≤ max_blocks.val)
     (hout_eq : out.val = i.val + (if i.val ≤ first.val then 1 else 0))
-    (h : output.Conn.fill_sack_loop starts ends opts max_blocks len first out i =
+    (h : output.Conn.fill_sack_loop opts max_blocks rows len first out i =
       ok (opts', out')) :
     1 ≤ out'.val ∧ out'.val = min len.val max_blocks.val ∧
     opts'.sack.val[0]? = opts.sack.val[0]? := by
@@ -780,7 +769,6 @@ private theorem fill_sack_loop_aux
           simp [this] at hne
         obtain ⟨_, _, hstep⟩ := bind_ok_inv hstep
         obtain ⟨l_w, _, hstep⟩ := bind_ok_inv hstep
-        obtain ⟨_, _, hstep⟩ := bind_ok_inv hstep
         obtain ⟨r_w, _, hstep⟩ := bind_ok_inv hstep
         obtain ⟨a2, ha2, hstep⟩ := bind_ok_inv hstep
         have ⟨_, ha2val⟩ :=
@@ -846,28 +834,36 @@ private theorem fill_sack_loop_aux
 Timestamps are enabled or 4 otherwise, never more than `c.recv.early.len`, and
 whenever `c.recv.early.len > 0` emits at least 1 block whose first entry
 `opts'.sack.val[0]?` is the wire encoding of the triggering block at
-`c.recv_cold.early_last` (or index `0` when `early_last ≥ len`). -/
+`c.recv_cold.early_last` (or index `0` when `early_last ≥ len`). The rows are
+read through the storage, whose law is `lw`. -/
 theorem fill_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (opts opts' : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool)
-    (h : output.Conn.fill_sack iR iM c opts stamps_on = ok opts') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (opts opts' : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool)
+    (h : output.Conn.fill_sack iR iM eR eM c opts stamps_on = ok opts') :
     opts'.sack_len.val ≤ (if stamps_on then 3 else 4) ∧
     opts'.sack_len.val ≤ c.recv.early.len.val ∧
     (0 < c.recv.early.len.val →
       1 ≤ opts'.sack_len.val ∧
       ∃ blk, opts'.sack.val[0]? = some blk ∧
         blk.left.val =
-          (c.recv.early.starts.val[if c.recv_cold.early_last.val < c.recv.early.len.val
-            then c.recv_cold.early_last.val else 0]!).val % 4294967296 ∧
+          (row⟦(lw.view c.recv.early.rows).val,
+            if c.recv_cold.early_last.val < c.recv.early.len.val
+            then c.recv_cold.early_last.val else 0⟧.start).val % 4294967296 ∧
         blk.right.val =
-          (c.recv.early.ends.val[if c.recv_cold.early_last.val < c.recv.early.len.val
-            then c.recv_cold.early_last.val else 0]!).val % 4294967296) := by
+          (row⟦(lw.view c.recv.early.rows).val,
+            if c.recv_cold.early_last.val < c.recv.early.len.val
+            then c.recv_cold.early_last.val else 0⟧.end).val % 4294967296) := by
   unfold output.Conn.fill_sack at h
   obtain ⟨max_blocks, hmax, h⟩ := bind_ok_inv h
   have hmax_val : max_blocks.val = if stamps_on then 3 else 4 := by
     cases stamps_on
     · simp only [Bool.false_eq_true, ↓reduceIte] at hmax ⊢; rw [← ok_inj hmax]; rfl
     · simp only [↓reduceIte] at hmax ⊢; rw [← ok_inj hmax]; rfl
+  obtain ⟨rows, hrows, h⟩ := bind_ok_inv h
+  rw [lw.as_ref] at hrows
+  have hrows_eq := ok_inj hrows
+  subst hrows_eq
   obtain ⟨first, hfirst, h⟩ := bind_ok_inv h
   have hfirst_val : first.val =
       if c.recv_cold.early_last.val < c.recv.early.len.val
@@ -910,12 +906,10 @@ theorem fill_sack_rfc
       rw [hfirst_val]; split <;> omega
     have hlt_b : first < c.recv.early.len := hfirst_lt
     simp only [hlt_b, ↓reduceIte] at hinit
-    obtain ⟨s0, hs0, hinit⟩ := bind_ok_inv hinit
-    have ⟨_, hs0eq⟩ := array_index_ok c.recv.early.starts first s0 hs0
+    obtain ⟨r0, hr0, hinit⟩ := bind_ok_inv hinit
+    have hr0eq := row_of_get (slice_index_get (lw.view c.recv.early.rows) first r0 hr0).2
     obtain ⟨w0, hw0, hinit⟩ := bind_ok_inv hinit
     have hw0v := wire_val hw0
-    obtain ⟨e0, he0, hinit⟩ := bind_ok_inv hinit
-    have ⟨_, he0eq⟩ := array_index_ok c.recv.early.ends first e0 he0
     obtain ⟨w1, hw1, hinit⟩ := bind_ok_inv hinit
     have hw1v := wire_val hw1
     obtain ⟨a0, ha0, hinit⟩ := bind_ok_inv hinit
@@ -923,7 +917,7 @@ theorem fill_sack_rfc
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hinit)
     have hmax_ge1 : 1 ≤ max_blocks.val := by rw [hmax_val]; split <;> omega
     obtain ⟨hout1_ge, hout1_eq, hsack0⟩ :=
-      fill_sack_loop_aux c.recv.early.len.val c.recv.early.starts c.recv.early.ends
+      fill_sack_loop_aux c.recv.early.len.val (lw.view c.recv.early.rows)
         { opts with sack := a0 } opts2 max_blocks c.recv.early.len first 1#usize out1 0#usize
         (by simp) hfirst_lt (by simp) (by simp) hmax_ge1 (by simp) hloop
     have hout1_lt256 : out1.val < 256 := by rw [hout1_eq, hmax_val]; split <;> omega
@@ -945,85 +939,76 @@ theorem fill_sack_rfc
     refine ⟨by rw [hout1_eq, hmax_val]; exact Nat.min_le_right _ _,
             by rw [hout1_eq]; exact Nat.min_le_left _ _,
             fun _ => ⟨hout1_ge, { left := w0, right := w1 }, rfl,
-                      by dsimp only; rw [hw0v, hs0eq, hfirst_val],
-                      by dsimp only; rw [hw1v, he0eq, hfirst_val]⟩⟩
+                      by dsimp only; rw [hw0v, ← hr0eq, hfirst_val],
+                      by dsimp only; rw [hw1v, ← hr0eq, hfirst_val]⟩⟩
 
-/-! ## 4. `plan_resend_sack_rfc` (RFC 5681 §3.2 / RFC 6675) -/
+/-! ## 4. `plan_resend_sack_rfc` and `plan_resend_rfc` (RFC 5681 §3.2 / RFC 6582 §3.2 / RFC 6675) -/
 
-/-- RFC 5681 §3.2 / RFC 6675: `output.Conn.plan_resend` plans a retransmission
-of at most `send_mss` octets lying within `[send.una, send.max]` (when
-`send.una ≤ send.max`); when SACK was negotiated and SACKed ranges are held with
-an unsacked hole `[h_start, h_end)`, it retransmits selectively from `h_start`
-within `[h_start, h_end)`. -/
+/-- RFC 5681 §3.2 / RFC 6582 §3.2 / RFC 6675: `output.Conn.plan_first` plans a
+retransmission of at most `send_mss` octets lying within `[send.una, send.max]`
+(when `send.una ≤ send.max`); when SACKed ranges are held with an unsacked hole
+`[h_start, h_end)` at or after `max una (min rxt max)` (the first position past
+`HighRxt`), it retransmits selectively from `h_start` within `[h_start, h_end)`.
+The scoreboard is read through the storage, whose law is `lw`. -/
 theorem plan_resend_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (pl : output.Plan)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (pl : output.Plan)
     (hle : c.send.una.val ≤ c.send.max.val)
-    (h : output.Conn.plan_resend iR iM c = ok pl) :
+    (h : output.Conn.plan_first iR iM eR eM c = ok pl) :
     pl.text.val ≤ c.agreed.send_mss.val ∧
     c.send.una.val ≤ pl.seq.val ∧
     pl.seq.val + pl.text.val ≤ c.send.max.val ∧
-    (c.agreed.sack = conn.Sack.On →
-      0 < c.send_cold.sacked.len.val →
-      ∀ h_start h_end,
-        assemble.Early.first_hole c.send_cold.sacked c.send.una c.send.max = ok (h_start, h_end) →
+    (0 < c.sacked.len.val →
+      ∀ frm h_start h_end,
+        frm.val = max c.send.una.val (min c.send_cold.rxt.val c.send.max.val) →
+        assemble.first_hole (lw.view c.sacked.rows) c.sacked.len frm c.send.max =
+          ok (h_start, h_end) →
         h_start.val < h_end.val →
         pl.seq = h_start ∧ pl.seq.val + pl.text.val ≤ h_end.val) := by
-  unfold output.Conn.plan_resend at h
-  obtain ⟨sack_on, hsack, h⟩ := bind_ok_inv h
+  unfold output.Conn.plan_first at h
+  obtain ⟨m, hm, h⟩ := bind_ok_inv h
+  have hmv := min64_val hm
+  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
+  have hfrmv := max64_val hfrm
+  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
+  unfold assemble.Runs.first_hole at hhole
+  rw [lw.as_ref, bind_ok] at hhole
+  obtain ⟨h1, h2, h3, -⟩ :=
+    early_first_hole_spec _ c.sacked.len frm c.send.max hs he (by omega) hhole
   obtain ⟨⟨start, avail⟩, hpair, h⟩ := bind_ok_inv h
   obtain ⟨text, htext, h⟩ := bind_ok_inv h
-  obtain ⟨fin, -, h⟩ := bind_ok_inv h
-  obtain ⟨flags, -, h⟩ := bind_ok_inv h
+  have htext_val := min64_val htext
   have hpl_fields : pl.seq = start ∧ pl.text = text := by
+    unfold output.Conn.plan_again at h
+    obtain ⟨fin, -, h⟩ := bind_ok_inv h
+    obtain ⟨flags, -, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨flags1, -, h⟩ := bind_ok_inv h
       have hpl := ok_inj h
       rw [← hpl]; exact ⟨rfl, rfl⟩
     · have hpl := ok_inj h
       rw [← hpl]; exact ⟨rfl, rfl⟩
-  have htext_val := min64_val htext
   rw [hpl_fields.1, hpl_fields.2]
-  have hsack_iff : sack_on = true ↔ c.agreed.sack = conn.Sack.On := by
-    cases hc : c.agreed.sack <;> rw [hc] at hsack
-    · have := ok_inj hsack; subst this; simp
-    · have := ok_inj hsack; subst this; simp
   split at hpair
   · rename_i hcond
-    have hsack_t : sack_on = true := by
-      simp only [Bool.and_eq_true] at hcond; exact hcond.1
-    obtain ⟨⟨hs, he⟩, hhole, hpair⟩ := bind_ok_inv hpair
-    obtain ⟨h1, h2, h3, -⟩ := early_first_hole_spec c.send_cold.sacked c.send.una c.send.max hs he hle hhole
-    change (if hs < he then _ else _) = ok (start, avail) at hpair
-    split at hpair
-    · rename_i hlt
-      have hltv : hs.val < he.val := hlt
-      obtain ⟨off, _, hpair⟩ := bind_ok_inv hpair
-      obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
-      obtain ⟨buf_rem, _, hpair⟩ := bind_ok_inv hpair
-      obtain ⟨diff, hdiff, hpair⟩ := bind_ok_inv hpair
-      have hdiffv := (sub_ok he hs diff hdiff).2
-      obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-      have havv := min64_val hav
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-      refine ⟨by omega, h1, by omega, ?_⟩
-      intro _ _ hs' he' hhole' _
-      rw [hhole] at hhole'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
-      exact ⟨rfl, by omega⟩
-    · rename_i hge
-      have hgev : ¬ (hs.val < he.val) := hge
-      obtain ⟨i, hi, hpair⟩ := bind_ok_inv hpair
-      have hiv := sub0_val hi
-      obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
-      obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-      have havv := min64_val hav
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-      refine ⟨by omega, Nat.le_refl _, by omega, ?_⟩
-      intro _ _ hs' he' hhole' hlt'
-      rw [hhole] at hhole'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
-      exact absurd hlt' hgev
+    have hltv : hs.val < he.val := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond; exact hcond.2
+    obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
+    obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
+    obtain ⟨held, _, hpair⟩ := bind_ok_inv hpair
+    obtain ⟨diff, hdiff, hpair⟩ := bind_ok_inv hpair
+    have hdiffv := (sub_ok he hs diff hdiff).2
+    obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
+    have havv := min64_val hav
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
+    refine ⟨by omega, by omega, by omega, ?_⟩
+    intro _ frm' hs' he' hfrm' hhole' _
+    have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
+    subst hfrm_eq
+    rw [hhole] at hhole'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+    exact ⟨rfl, by omega⟩
   · rename_i hcond
     obtain ⟨i, hi, hpair⟩ := bind_ok_inv hpair
     have hiv := sub0_val hi
@@ -1032,27 +1017,48 @@ theorem plan_resend_sack_rfc
     have havv := min64_val hav
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
     refine ⟨by omega, Nat.le_refl _, by omega, ?_⟩
-    intro hs_on hlen_pos _ _ _ _
-    have hs_t : sack_on = true := hsack_iff.mpr hs_on
-    have : (sack_on && decide (c.send_cold.sacked.len > 0#usize)) = true := by
-      simp only [hs_t, Bool.true_and, decide_eq_true_eq]
-      exact hlen_pos
-    exact absurd this hcond
+    intro hlen_pos frm' hs' he' hfrm' hhole' hlt'
+    have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
+    subst hfrm_eq
+    rw [hhole] at hhole'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+    have hboth : (decide (c.sacked.len > 0#usize) && decide (hs < he)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨hlen_pos, hlt'⟩
+    exact absurd hboth hcond
+
+/-- RFC 6675 §5 step C / RFC 5681 §3.2: `output.Conn.plan_resend` is
+`output.Conn.plan_lost` (`NextSeg` rule 1, which may have no segment to give)
+when the lost segments are owed (`Resend.Lost`), and otherwise always the
+segment of `output.Conn.plan_first`. -/
+theorem plan_resend_rfc
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    output.Conn.plan_resend iR iM eR eM c =
+      (match c.resend with
+        | conn.Resend.Lost => output.Conn.plan_lost iR iM eR eM c
+        | _ => do
+          let p ← output.Conn.plan_first iR iM eR eM c
+          ok (some p)) := by
+  have eta : ∀ r, c.resend = r → ({ c with resend := r } : conn.Conn B E) = c := by
+    intro r hr; subst hr; rfl
+  unfold output.Conn.plan_resend
+  cases hr : c.resend <;> simp [eta _ hr]
 
 /-! ## 5. `retransmit_timeout_clears_sack_rfc` (RFC 2018 §5.1 / RFC 6298 §3 / RFC 3168 §6.1.2) -/
 
 /-- RFC 2018 §5.1 (`TimeoutResendOk`), RFC 6298 §3 (Karn), and RFC 3168 §6.1.2:
 `output.Conn.retransmit_timeout` always clears the SACK scoreboard
-(`send_cold.sacked.len = 0`), and unless the R2 threshold aborts and closes the
+(`sacked.len = 0`), and unless the R2 threshold aborts and closes the
 connection, it clears Karn RTT tracking (`karn.active = false`), releases any
 ECN timer hold (`ecn.timer_hold = false`), resets `resend = .No` and
 `send.next` to `iss` (in SYN states) or `una` (otherwise), and marks `cwr_owed`
 with `reduced_until = send.max` when ECN is agreed. -/
 theorem retransmit_timeout_clears_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (now : U64)
-    (h : output.Conn.retransmit_timeout iR iM c now = ok c') :
-    c'.send_cold.sacked.len = 0#usize ∧
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (now : U64)
+    (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
+    c'.sacked.len = 0#usize ∧
     ((c'.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Aborted) ∨
      (c'.karn.active = false ∧
       c'.ecn.timer_hold = false ∧
@@ -1076,15 +1082,16 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨r1, -, h⟩ := bind_ok_inv h
     obtain ⟨e, -, h⟩ := bind_ok_inv h
     obtain ⟨e1, he1, h⟩ := bind_ok_inv h
-    unfold assemble.Early.clear at he1
+    unfold assemble.Runs.clear at he1
     have he1' := ok_inj he1
     unfold arrive.Conn.close_row at h
+    simp only [lift, bind_ok] at h
     have hc' := ok_inj h
     rw [← hc', ← he1']
     exact ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
   · obtain ⟨⟨b1, b2, r⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨e, he, h⟩ := bind_ok_inv h
-    unfold assemble.Early.clear at he
+    unfold assemble.Runs.clear at he
     have he' := ok_inj he
     obtain ⟨⟨e1, b3⟩, hecn, h⟩ := bind_ok_inv h
     have hb3_iff : b3 = true ↔ c.agreed.ecn = conn.Ecn.On := by
@@ -1093,7 +1100,7 @@ theorem retransmit_timeout_clears_sack_rfc
       · have := (Prod.mk.inj (ok_inj hecn)).2; subst this; simp
     obtain ⟨⟨b4, ru⟩, hcw, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ hself1
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨flight, -, h⟩ := bind_ok_inv h
     obtain ⟨⟨cc, cb⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨rtt', -, h⟩ := bind_ok_inv h
@@ -1158,9 +1165,9 @@ off; when ECN is on, it preserves the 6-bit Diffserv field (`tos &&& 252`) and
 marks ECT(0) (`tos &&& 3 = 2`) iff the segment carries fresh non-SYN, non-RST
 data (`text > 0`, no SYN/RST, `seq ≥ send.max`), otherwise Not-ECT (`0`). -/
 theorem tx_tos_ecn_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (seq text : U64) (flags tos : U8)
-    (h : conn.Conn.tx_tos iR iM c seq text flags = ok tos) :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seq text : U64) (flags tos : U8)
+    (h : conn.Conn.tx_tos iR iM eR eM c seq text flags = ok tos) :
     (c.agreed.ecn = conn.Ecn.Off → tos = c.tos) ∧
     (c.agreed.ecn = conn.Ecn.On →
       (tos &&& 252#u8) = (c.tos &&& 252#u8) ∧
@@ -1222,16 +1229,16 @@ otherwise it sets `cwr_owed = true` and `reduced_until = send.max`, and:
   and `TcpProtoSpec.lossThreshold (max - una) mss`) or CUBIC (refining an exact
   real-arithmetic `TcpProtoSpec.Cubic.EceDecreaseOk` transition within `< 1` byte). -/
 theorem handle_ece_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B)
-    (h : arrive.Conn.handle_ece iR iM c = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : arrive.Conn.handle_ece iR iM eR eM c = ok c') :
     (c.send.una.val < c.ecn.reduced_until.val → c' = c) ∧
     (c.ecn.reduced_until.val ≤ c.send.una.val →
       c'.ecn.cwr_owed = true ∧
       c'.ecn.reduced_until = c.send.max ∧
       (c.congestion.cwnd.val ≤ c.congestion.mss.val →
         c'.ecn.timer_hold = true ∧
-        ∃ rto, conn.Conn.rto_ms iR iM c = ok rto ∧
+        ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
           c'.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
           c'.timers.wake.val ≤ c'.timers.retransmit.val) ∧
       (c.congestion.mss.val < c.congestion.cwnd.val →
@@ -1265,10 +1272,10 @@ theorem handle_ece_rfc
       obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM _ _ _ hself1
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ h
-      have hrto_c : conn.Conn.rto_ms iR iM c = ok rto := by
-        rw [rto_ms_congr_rtt iR iM c _ rfl]; exact hrto
+      obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM eR eM _ _ _ hself1
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
+      have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
+        rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
       rw [hm, ht_eq]
       refine ⟨rfl, rfl,
               fun _ => ⟨rfl, rto, hrto_c, hret, by rw [hret]; exact hwake⟩,
@@ -1280,7 +1287,7 @@ theorem handle_ece_rfc
       unfold congestion.flight at hflight
       have hfv := sub0_val hflight
       obtain ⟨⟨cc_out, cb_out⟩, halgo, h⟩ := bind_ok_inv h
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ h
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
       rw [hm]
       refine ⟨rfl, rfl, fun hle => by omega, fun _ => ⟨?_, ?_⟩⟩
       · intro hreno
@@ -1517,10 +1524,10 @@ outgoing segments:
   `send.window > 0`) with `agreed.ecn = .On` and `ecn.cwr_owed = true`: sets
   `CWR` (RFC 3168 §6.1.2). -/
 theorem ecn_syn_flags_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (pl : output.Plan) (win : U16)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (out : fictionet_proto_tcp.segment.Outgoing)
-    (h : output.Conn.outgoing iR iM c pl win = ok out) :
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok out) :
     ((TcpProtoSpec.Flags.ofNat pl.flags.val).syn = true →
       (TcpProtoSpec.Flags.ofNat pl.flags.val).ack = false →
       c.ecn.enabled = conn.Ecn.On →
@@ -1668,11 +1675,13 @@ theorem ecn_syn_flags_rfc
 /-- RFC 2018 §§2, 4: `output.Conn.options` sets `Sack-Permitted` on active SYN
 and on SYN-ACK when SACK was agreed, and on established ACKs with held early
 runs when SACK was agreed emits SACK blocks bounded by 3 (with Timestamps) or 4
-(without Timestamps) with the triggering block first. -/
+(without Timestamps) with the triggering block first. The rows are read
+through the storage, whose law is `lw`. -/
 theorem options_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (flags : U8) (opts : fictionet_proto_tcp.segment.Summary)
-    (h : output.Conn.options iR iM c flags = ok opts) :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (flags : U8) (opts : fictionet_proto_tcp.segment.Summary)
+    (h : output.Conn.options iR iM eR eM c flags = ok opts) :
     ((TcpProtoSpec.Flags.ofNat flags.val).syn = true →
       (opts.sack_permitted = fictionet_proto_tcp.segment.Permitted.Yes ↔
         ((TcpProtoSpec.Flags.ofNat flags.val).ack = false ∨ c.agreed.sack = conn.Sack.On))) ∧
@@ -1686,11 +1695,13 @@ theorem options_sack_rfc
       opts.sack_len.val ≤ c.recv.early.len.val ∧
       ∃ blk, opts.sack.val[0]? = some blk ∧
         blk.left.val =
-          (c.recv.early.starts.val[if c.recv_cold.early_last.val < c.recv.early.len.val
-            then c.recv_cold.early_last.val else 0]!).val % 4294967296 ∧
+          (row⟦(lw.view c.recv.early.rows).val,
+            if c.recv_cold.early_last.val < c.recv.early.len.val
+            then c.recv_cold.early_last.val else 0⟧.start).val % 4294967296 ∧
         blk.right.val =
-          (c.recv.early.ends.val[if c.recv_cold.early_last.val < c.recv.early.len.val
-            then c.recv_cold.early_last.val else 0]!).val % 4294967296) := by
+          (row⟦(lw.view c.recv.early.rows).val,
+            if c.recv_cold.early_last.val < c.recv.early.len.val
+            then c.recv_cold.early_last.val else 0⟧.end).val % 4294967296) := by
   unfold output.Conn.options at h
   obtain ⟨opts0, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨s_st, stamps_on⟩, hst, h⟩ := bind_ok_inv h
@@ -1747,7 +1758,7 @@ theorem options_sack_rfc
         decide (c.recv.early.len > 0#usize)) = true then _ else _) = ok opts at h
     rw [hcond] at h
     simp only [↓reduceIte] at h
-    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM _ opts1 opts stamps_on h
+    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM eR eM lw _ opts1 opts stamps_on h
     dsimp only at hb1 hb2 hb3
     obtain ⟨hge1, hblk⟩ := hb3 hlen_pos
     have hst_ite : (if stamps_on = true then 3 else 4) =
@@ -1767,13 +1778,13 @@ theorem options_sack_rfc
 arrives on an ECN-agreed connection in `arrive_open_with` (without TIME-WAIT
 reopen), `c'.ecn.ece_owed = true` so subsequent ACKs echo `ECE`. -/
 theorem arrive_open_with_ce_ece_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (now : U64)
     (reply : arrive.Reply)
-    (hno_reopen : arrive.Conn.can_reopen_time_wait iR iM c seg = ok false)
+    (hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
-    (h : arrive.Conn.arrive_open_with iR iM c decoded seg bytes ends true now = ok (reply, c')) :
+    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends true now = ok (reply, c')) :
     c'.agreed.ecn = conn.Ecn.On → c'.ecn.ece_owed = true := by
   unfold arrive.Conn.arrive_open_with at h
   rw [hno_reopen, bind_ok] at h
@@ -1790,9 +1801,9 @@ theorem arrive_open_with_ce_ece_rfc
     rw [hb, hrst_bit] at h1
     exact h1.symm
   subst hrst_f
-  obtain ⟨⟨rep, c1⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨s_sk, b1⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨c2, -, h⟩ := bind_ok_inv h
+  obtain ⟨c1, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨rep, c2⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨e_ecn, b2⟩, hecn, h⟩ := bind_ok_inv h
   intro hc'_ecn
   cases hc2 : c2.agreed.ecn
@@ -1805,7 +1816,7 @@ theorem arrive_open_with_ce_ece_rfc
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
     simp only [Bool.and_true, Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte] at h
     obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ hc3
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hc3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     rw [hm]
 

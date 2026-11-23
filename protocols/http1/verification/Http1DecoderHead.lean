@@ -376,7 +376,7 @@ theorem reads_rows {ch : Choices} {bytes : Slice U8} {read : http1.head.RequestH
     (h : RequestHeadReads ch bytes read rows rl fs kind) (e : rows'.val = rows.val) :
     RequestHeadReads ch bytes read rows' rl fs kind :=
   ⟨h.method, h.target, h.form, h.version, h.body, h.codings, h.host, h.close, h.connection_close,
-    h.upgrade, h.expect_continue, fun k hk => by rw [e]; exact h.fields k hk⟩
+    h.connection_upgrade, h.upgrade, h.expect_continue, fun k hk => by rw [e]; exact h.fields k hk⟩
 
 theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)

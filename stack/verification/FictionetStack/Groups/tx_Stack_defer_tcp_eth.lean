@@ -41,14 +41,14 @@ namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack}::defer_tcp_eth]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.defer_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (self : Stack)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Bool × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (self : Stack)
+  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (now : Std.U64) :
+  Result (Bool × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
+    Clause0_Rows Clause0_Owed))
   := do
   let (p, was_row) ←
     match tcp.prepared with
@@ -66,13 +66,14 @@ def tx.Stack.defer_tcp_eth
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (self : Stack)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (self : Stack)
+  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) :
   Result (tx.TcpEthStep × Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer
-    Clause0_Rows Clause0_Owed))
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, tcp1) ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

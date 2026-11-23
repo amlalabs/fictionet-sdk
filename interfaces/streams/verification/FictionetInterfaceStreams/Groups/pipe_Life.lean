@@ -26,4 +26,25 @@ inductive pipe.Life where
 | Open : pipe.Life
 | Aborted : pipe.Life
 
+/-- [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Life}::clone]:
+    Source: 'interfaces/streams/src/pipe.rs'
+    Visibility: public -/
+def pipe.Life.Insts.CoreCloneClone.clone
+  (self : pipe.Life) : Result pipe.Life := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Life}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.Life.Insts.CoreCloneClone : core.clone.Clone pipe.Life := {
+  clone := pipe.Life.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::marker::Copy for fictionet_interface_streams::pipe::Life}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.Life.Insts.CoreMarkerCopy : core.marker.Copy pipe.Life := {
+  cloneInst := pipe.Life.Insts.CoreCloneClone
+}
+
 end fictionet_interface_streams
