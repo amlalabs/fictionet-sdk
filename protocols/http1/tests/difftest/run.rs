@@ -18,7 +18,7 @@ pub const CONFIG: Config = Config {
     max_content: 1 << 32,
 };
 
-pub type Roomy = Decoder<24576, 6000>;
+pub type Roomy = Decoder<24576, 7000>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Msg {

@@ -18,11 +18,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-
 /-- [fictionet_stack::AUX_GEN_BIT]
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def AUX_GEN_BIT : Result Std.U64 := 1#u64 <<< 63#i32
+
+/-- [fictionet_stack::facade::aux_gen_set]:
+    Source: 'stack/src/facade.rs'
+    Visibility: public -/
+def facade.aux_gen_set
+  (config_gen : Std.U64) (has_aux : Bool) : Result Std.U64 := do
+  if has_aux
+  then let i ← AUX_GEN_BIT
+       ok (config_gen ||| i)
+  else let i ← AUX_GEN_BIT
+       let i1 ← lift (~~~ i)
+       ok (config_gen &&& i1)
+
+/-- [fictionet_stack::facade::has_aux_flag]:
+    Source: 'stack/src/facade.rs'
+    Visibility: public -/
+def facade.has_aux_flag (config_gen : Std.U64) : Result Bool := do
+  let i ← AUX_GEN_BIT
+  let i1 ← lift (config_gen &&& i)
+  ok (i1 != 0#u64)
+
+/-- [fictionet_stack::facade::needs_config_sync]:
+    Source: 'stack/src/facade.rs'
+    Visibility: public -/
+def facade.needs_config_sync
+  (sockets_gen : Std.U64) (stack_gen : Std.U64) : Result Bool := do
+  let i ← AUX_GEN_BIT
+  let i1 ← lift (~~~ i)
+  let i2 ← lift (sockets_gen &&& i1)
+  ok (i2 != stack_gen)
 
 end fictionet_stack

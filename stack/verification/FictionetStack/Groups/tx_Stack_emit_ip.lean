@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_IpOnlyPlan
 @[expose] public section
@@ -32,7 +32,8 @@ def tx.Stack.emit_ip
   Result (Stack × (Slice Std.U8))
   := do
   let i := Slice.len out
-  if (plan.link_len <= plan.total) && (plan.total <= i)
+  if ((plan.link_len <= plan.total) && (plan.total <= plan.frame_len)) &&
+    (plan.frame_len <= i)
   then
     let (s, index_mut_back) ←
       core.slice.index.Slice.index_mut
@@ -51,18 +52,19 @@ def tx.Stack.emit_ip
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
         self.link self.last_now plan.request s2
-    let out2 := index_mut_back1 s3
-    let i2 := Slice.len out2
-    if plan.total < i2
+    if plan.total < plan.frame_len
     then
+      let out2 := index_mut_back1 s3
       let (s4, index_mut_back2) ←
         core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
-          { start := plan.total }
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
+          { start := plan.total, «end» := plan.frame_len }
       let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
       let out3 := index_mut_back2 s5
       ok ({ self with link := l, ip := i1 }, out3)
-    else ok ({ self with link := l, ip := i1 }, out2)
+    else
+      let out2 := index_mut_back1 s3
+      ok ({ self with link := l, ip := i1 }, out2)
   else ok (self, out)
 
 end fictionet_stack

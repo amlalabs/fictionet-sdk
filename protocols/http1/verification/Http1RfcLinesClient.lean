@@ -156,7 +156,7 @@ lines it kept, and the rest of `w` follows. -/
 theorem clt_done (lim : Limits) (m : Nat) (ch : Choices) (h0 : ch.emptyLinesBeforeResponse = 0)
     (w : Bytes) (n : Nat) (h : (ref (cltLB lim m) w).out = .done n) :
     n ≤ w.length ∧ settledAt (cltLB lim m) w = n ∧
-      ∃ o st, (ref (cltLB lim m) w).start = some (o, st) ∧
+      ∃ st, (ref (cltLB lim m) w).start = some (0, st) ∧
         headOf ch false w = .complete st ((ref (cltLB lim m) w).fields.map Prod.snd) (w.drop n) := by
   cases hf : first (cltLB lim m) w with
   | none =>
@@ -219,7 +219,7 @@ theorem clt_done (lim : Limits) (m : Nat) (ch : Choices) (h0 : ch.emptyLinesBefo
             have hn : n = k := by omega
             subst hn
             rw [ht]
-            refine ⟨h2, rfl, 0, st, ?_, ?_⟩
+            refine ⟨h2, rfl, st, ?_, ?_⟩
             · rw [linesAt_done (cltLB lim m) hsp2 (by rw [started_clt]; simp)
                 (Or.inl ⟨_, rfl⟩)]
               simp [placed, started_clt, skipped_clt, off]
