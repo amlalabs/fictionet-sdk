@@ -3331,29 +3331,29 @@ theorem collect_alloc_insts (code c : UInt8) (v : Dhcp.Bytes) (fi si : Nat) :
         · simp only [hf, hs, ↓reduceIte, h1, joinO, List.append_assoc]; rw [← List.append_assoc, hpart]
         · have hds0 : ds = 0 := by omega
           have hdrop : v.drop (ol + df) = [] := List.drop_eq_nil_of_le (by omega)
-          have hpart' : v.take ol ++ (v.drop ol).take df = v := by rw [← hpart, hdrop, List.append_nil]
+          have hpart' : v.take ol ++ (v.drop ol).take df = v := by (conv_rhs => rw [← hpart]); rw [hdrop, List.append_nil]
           simp only [hf, hs, ↓reduceIte, h1, collect_nil, joinO, hpart']
       · have hdf0 : df = 0 := by omega
         by_cases hs : 2 ≤ si
-        · have hpart' : v.take ol ++ v.drop (ol + df) = v := by rw [← hpart, hdf0, List.take_zero, List.append_nil]
+        · have hpart' : v.take ol ++ v.drop (ol + df) = v := by (conv_rhs => rw [← hpart]); rw [hdf0, List.take_zero, List.append_nil]
           simp only [hf, hs, ↓reduceIte, h1, collect_nil, joinO, hpart']
         · have hds0 : ds = 0 := by omega
           have hdrop : v.drop (ol + df) = [] := List.drop_eq_nil_of_le (by omega)
-          have hpart' : v.take ol = v := by rw [← hpart, hdf0, hdrop, List.take_zero, List.append_nil, List.append_nil]
+          have hpart' : v.take ol = v := by (conv_rhs => rw [← hpart]); rw [hdrop, hdf0, List.take_zero, List.append_nil, List.append_nil]
           simp only [hf, hs, ↓reduceIte, collect_nil, joinO, hpart']
     · obtain ⟨hfs, htake0⟩ := hnot ho
       simp only [ho, ↓reduceIte, collect_nil, joinO_none_left]
       by_cases hf : 2 ≤ fi
       · by_cases hs : 2 ≤ si
-        · have hpart' : (v.drop ol).take df ++ v.drop (ol + df) = v := by rw [← hpart, htake0, List.nil_append]
+        · have hpart' : (v.drop ol).take df ++ v.drop (ol + df) = v := by (conv_rhs => rw [← hpart]); rw [htake0, List.nil_append]
           simp only [hf, hs, ↓reduceIte, h1, joinO, hpart']
         · have hds0 : ds = 0 := by omega
           have hdrop : v.drop (ol + df) = [] := List.drop_eq_nil_of_le (by omega)
-          have hpart' : (v.drop ol).take df = v := by rw [← hpart, htake0, hdrop, List.nil_append, List.append_nil]
+          have hpart' : (v.drop ol).take df = v := by (conv_rhs => rw [← hpart]); rw [htake0, hdrop, List.nil_append, List.append_nil]
           simp only [hf, hs, ↓reduceIte, h1, collect_nil, joinO, hpart']
       · have hs : 2 ≤ si := hfs.resolve_left hf
         have hdf0 : df = 0 := by omega
-        have hpart' : v.drop (ol + df) = v := by rw [← hpart, htake0, hdf0, List.take_zero, List.nil_append, List.nil_append]
+        have hpart' : v.drop (ol + df) = v := by (conv_rhs => rw [← hpart]); rw [htake0, hdf0, List.take_zero, List.nil_append, List.nil_append]
         simp only [hf, hs, ↓reduceIte, h1, collect_nil, joinO, hpart']
   · simp only [hcc, ↓reduceIte]
     have hne : code ≠ c := fun h => hcc h.symm
