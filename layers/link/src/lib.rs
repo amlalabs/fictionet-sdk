@@ -1316,6 +1316,7 @@ impl<M: Memory> Layer for Link<M> {
                         least: 0,
                     });
                 }
+                self.due = self.next_due();
             }
             if now < self.arp_due {
                 return None;

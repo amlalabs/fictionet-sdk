@@ -6,6 +6,7 @@ public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
@@ -64,9 +65,10 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       if len > 0#usize
       then ok (some { len, requested := (), least := 0#usize }, self3)
       else
+        let i ← discovery.Link.next_due memoryMemoryInst self3
         if self1.now < self3.arp_due
-        then ok (none, self3)
-        else Link.request_header memoryMemoryInst self3
+        then ok (none, { self3 with due := i })
+        else Link.request_header memoryMemoryInst { self3 with due := i }
     else
       if self1.now < self3.arp_due
       then ok (none, self3)
