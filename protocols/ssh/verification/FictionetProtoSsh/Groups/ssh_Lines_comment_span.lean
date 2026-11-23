@@ -5,8 +5,9 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoSsh.Groups.Slice_Insts_CoreCmpPartialEqArray_eq
-public import FictionetProtoSsh.Groups.core_slice_Slice_starts_with
+public import FictionetProtoSsh.Groups.ident_starts_ssh
+public import FictionetProtoSsh.Groups.ident_is_two
+public import FictionetProtoSsh.Groups.ident_is_one_99
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_MAX_VERSION_LINE
 public import FictionetProtoSsh.Groups.ssh_MAX_BANNER_LINE
@@ -30,9 +31,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::comment_span]:
@@ -59,25 +57,23 @@ def ssh.Lines.emitter
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let s ←
-        lift (Array.to_slice
-          (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
-      let b ← core.slice.Slice.starts_with core.cmp.PartialEqU8 val s
+      let i := Slice.len val
+      let b ← ident.starts_ssh val 0#usize i
       if b
       then ok (core.result.Result.Err ssh.Error.Line)
       else
-        let i := Slice.len val
-        let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-        if i1 > ssh.MAX_BANNER_LINE
+        let i1 := Slice.len val
+        let i2 ← lift (core.num.Usize.saturating_add i1 1#usize)
+        if i2 > ssh.MAX_BANNER_LINE
         then ok (core.result.Result.Err ssh.Error.Line)
         else
           let b1 ← ssh.line_text val
           if b1
           then
-            let i2 := Slice.len val
-            let i3 ← lift (core.num.Usize.saturating_add i2 2#usize)
+            let i3 := Slice.len val
+            let i4 ← lift (core.num.Usize.saturating_add i3 2#usize)
             let skip ←
-              lift (core.convert.num.FromUsizeBool.from (i3 >
+              lift (core.convert.num.FromUsizeBool.from (i4 >
                 ssh.MAX_BANNER_LINE))
             ok (core.result.Result.Ok
               {
@@ -107,9 +103,8 @@ def ssh.Lines.emitter
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let b ←
-          Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 val
-            (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ])
+        let i := Slice.len val
+        let b ← ident.is_two val 0#usize i
         if b
         then
           let b1 ← ssh.version_part val1
@@ -125,17 +120,17 @@ def ssh.Lines.emitter
               let b2 ← ssh.line_text val2
               if b2
               then
-                let i := Slice.len val
-                let i1 ← lift (core.num.Usize.saturating_add 4#usize i)
-                let i2 ← lift (core.num.Usize.saturating_add i1 1#usize)
-                let i3 := Slice.len val1
-                let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-                let i5 ← lift (core.num.Usize.saturating_add i4 space_len)
-                let i6 := Slice.len val2
-                let i7 ← lift (core.num.Usize.saturating_add i5 i6)
-                let size ← lift (core.num.Usize.saturating_add i7 2#usize)
-                let i8 ← lift (core.num.Usize.saturating_sub size 1#usize)
-                if i8 > ssh.MAX_VERSION_LINE
+                let i1 := Slice.len val
+                let i2 ← lift (core.num.Usize.saturating_add 4#usize i1)
+                let i3 ← lift (core.num.Usize.saturating_add i2 1#usize)
+                let i4 := Slice.len val1
+                let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+                let i6 ← lift (core.num.Usize.saturating_add i5 space_len)
+                let i7 := Slice.len val2
+                let i8 ← lift (core.num.Usize.saturating_add i6 i7)
+                let size ← lift (core.num.Usize.saturating_add i8 2#usize)
+                let i9 ← lift (core.num.Usize.saturating_sub size 1#usize)
+                if i9 > ssh.MAX_VERSION_LINE
                 then ok (core.result.Result.Err ssh.Error.Length)
                 else
                   let skip ←
@@ -160,9 +155,8 @@ def ssh.Lines.emitter
                 ssh.PutLine ssh.Error.Insts.CoreConvertFromFlaw residual
           else ok (core.result.Result.Err ssh.Error.Version)
         else
-          let b1 ←
-            Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 val
-              (Array.make 4#usize [ 49#u8, 46#u8, 57#u8, 57#u8 ])
+          let i1 := Slice.len val
+          let b1 ← ident.is_one_99 val 0#usize i1
           if b1
           then
             let b2 ← ssh.version_part val1
@@ -178,17 +172,17 @@ def ssh.Lines.emitter
                 let b3 ← ssh.line_text val2
                 if b3
                 then
-                  let i := Slice.len val
-                  let i1 ← lift (core.num.Usize.saturating_add 4#usize i)
-                  let i2 ← lift (core.num.Usize.saturating_add i1 1#usize)
-                  let i3 := Slice.len val1
-                  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
-                  let i5 ← lift (core.num.Usize.saturating_add i4 space_len)
-                  let i6 := Slice.len val2
-                  let i7 ← lift (core.num.Usize.saturating_add i5 i6)
-                  let size ← lift (core.num.Usize.saturating_add i7 2#usize)
-                  let i8 ← lift (core.num.Usize.saturating_sub size 1#usize)
-                  if i8 > ssh.MAX_VERSION_LINE
+                  let i2 := Slice.len val
+                  let i3 ← lift (core.num.Usize.saturating_add 4#usize i2)
+                  let i4 ← lift (core.num.Usize.saturating_add i3 1#usize)
+                  let i5 := Slice.len val1
+                  let i6 ← lift (core.num.Usize.saturating_add i4 i5)
+                  let i7 ← lift (core.num.Usize.saturating_add i6 space_len)
+                  let i8 := Slice.len val2
+                  let i9 ← lift (core.num.Usize.saturating_add i7 i8)
+                  let size ← lift (core.num.Usize.saturating_add i9 2#usize)
+                  let i10 ← lift (core.num.Usize.saturating_sub size 1#usize)
+                  if i10 > ssh.MAX_VERSION_LINE
                   then ok (core.result.Result.Err ssh.Error.Length)
                   else
                     let skip ←

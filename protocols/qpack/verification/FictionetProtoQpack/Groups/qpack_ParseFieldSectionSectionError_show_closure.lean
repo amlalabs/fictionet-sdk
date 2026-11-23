@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoQpack.Groups.qpack_owned_text_loop
-public import FictionetProtoQpack.Groups.qpack_show_index
+public import FictionetProtoQpack.Groups.qpack_show_octets
+public import FictionetProtoQpack.Groups.qpack_index_length_loop
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Reading
 @[expose] public section
@@ -23,9 +23,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}]

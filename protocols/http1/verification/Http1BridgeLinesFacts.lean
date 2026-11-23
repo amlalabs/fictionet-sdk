@@ -132,14 +132,16 @@ inductive Flaw where
 deriving DecidableEq, Repr
 
 /-- What the octets `w` of a request-line already rule out, as RFC 9112 3
-reads them with the server's limits: a first word longer than any method
-(`methodTooLong`); a second word longer than any target after a method, with
+reads them with the server's limits: a first word longer than any method,
+a token up to the octet that passed the limit (`methodTooLong`), or no token
+there (`badRequestLine`); a second word longer than any target after a method, with
 no CR up to the octet that passed the limit (`targetTooLong`); a second word
 that long otherwise, or more than an HTTP-version after the second SP
 (`badRequestLine`). -/
 def flaw (B : LB) (w : Bytes) : Option Flaw :=
   let m := w.takeWhile (· != bSP)
-  if m.length > B.maxMethod then some .method
+  if m.length > B.maxMethod then
+    if (w.take (B.maxMethod + 1)).all isTchar then some .method else some .bad
   else
     match w.dropWhile (· != bSP) with
     | [] => none
@@ -190,7 +192,7 @@ def closeVerdict (B : LB) (ls0 : List Bytes) (l : Bytes) (n : Nat) : Option Out 
   if started B ls0 then
     if l.isEmpty then
       let counted := (if B.countsEnd then n else n - 2) - sec B ls0
-      some (if counted > B.maxSection then .doneOver n else .done n)
+      some (if !B.whole && decide (counted > B.maxSection) then .doneOver n else .done n)
     else if lineOver B ls0 l then some .tooLarge
     else if size B (ls0 ++ [l]) [] > B.maxSection then some .tooLarge
     else none

@@ -1194,6 +1194,7 @@ dependencies = [
  "der 0.7.10",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-proto-charsets",
  "octets",
 ]
 

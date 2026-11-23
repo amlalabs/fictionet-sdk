@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,74 +19,72 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::field]:
     Source: 'protocols/keys/src/keys.rs' -/
-def keys.Kind.field (self : keys.Kind) (slot : Std.Usize) : Result Str := do
+def keys.Kind.field
+  (self : keys.Kind) (slot : Std.Usize) : Result keys.Label := do
   match self with
   | keys.Kind.PrivateKeyInfo =>
     match slot.val with
-    | 0 => ok (toStr "version")
-    | 1 => ok (toStr "algorithm")
-    | 2 => ok (toStr "private key")
-    | 3 => ok (toStr "attributes")
-    | 4 => ok (toStr "public key")
-    | _ => ok (toStr "value")
+    | 0 => ok keys.Label.Version
+    | 1 => ok keys.Label.Algorithm
+    | 2 => ok keys.Label.PrivateKey
+    | 3 => ok keys.Label.Attributes
+    | 4 => ok keys.Label.PublicKey
+    | _ => ok keys.Label.Value
   | keys.Kind.EcPrivateKey =>
     match slot.val with
-    | 0 => ok (toStr "version")
-    | 1 => ok (toStr "private key")
-    | 2 => ok (toStr "parameters")
-    | 3 => ok (toStr "public key")
-    | _ => ok (toStr "value")
+    | 0 => ok keys.Label.Version
+    | 1 => ok keys.Label.PrivateKey
+    | 2 => ok keys.Label.Parameters
+    | 3 => ok keys.Label.PublicKey
+    | _ => ok keys.Label.Value
   | keys.Kind.RsaPrivateKey =>
     match slot.val with
-    | 0 => ok (toStr "version")
-    | 1 => ok (toStr "modulus")
-    | 2 => ok (toStr "public exponent")
-    | 3 => ok (toStr "private exponent")
-    | 4 => ok (toStr "prime one")
-    | 5 => ok (toStr "prime two")
-    | 6 => ok (toStr "exponent one")
-    | 7 => ok (toStr "exponent two")
-    | 8 => ok (toStr "coefficient")
-    | 9 => ok (toStr "other prime infos")
-    | _ => ok (toStr "value")
+    | 0 => ok keys.Label.Version
+    | 1 => ok keys.Label.Modulus
+    | 2 => ok keys.Label.PublicExponent
+    | 3 => ok keys.Label.PrivateExponent
+    | 4 => ok keys.Label.PrimeOne
+    | 5 => ok keys.Label.PrimeTwo
+    | 6 => ok keys.Label.ExponentOne
+    | 7 => ok keys.Label.ExponentTwo
+    | 8 => ok keys.Label.Coefficient
+    | 9 => ok keys.Label.OtherPrimeInfos
+    | _ => ok keys.Label.Value
   | keys.Kind.OtherPrimeInfo =>
     match slot.val with
-    | 0 => ok (toStr "prime")
-    | 1 => ok (toStr "exponent")
-    | 2 => ok (toStr "coefficient")
-    | _ => ok (toStr "value")
-  | keys.Kind.Ed25519PrivateKey => ok (toStr "value")
-  | keys.Kind.X25519PrivateKey => ok (toStr "value")
-  | keys.Kind.X448PrivateKey => ok (toStr "value")
-  | keys.Kind.Ed448PrivateKey => ok (toStr "value")
+    | 0 => ok keys.Label.Prime
+    | 1 => ok keys.Label.Exponent
+    | 2 => ok keys.Label.Coefficient
+    | _ => ok keys.Label.Value
+  | keys.Kind.Ed25519PrivateKey => ok keys.Label.Value
+  | keys.Kind.X25519PrivateKey => ok keys.Label.Value
+  | keys.Kind.X448PrivateKey => ok keys.Label.Value
+  | keys.Kind.Ed448PrivateKey => ok keys.Label.Value
   | keys.Kind.AlgorithmIdentifier =>
     match slot.val with
-    | 0 => ok (toStr "algorithm")
-    | 1 => ok (toStr "parameters")
-    | _ => ok (toStr "value")
-  | keys.Kind.Attributes => ok (toStr "value")
+    | 0 => ok keys.Label.Algorithm
+    | 1 => ok keys.Label.Parameters
+    | _ => ok keys.Label.Value
+  | keys.Kind.Attributes => ok keys.Label.Value
   | keys.Kind.Attribute =>
     match slot.val with
-    | 0 => ok (toStr "type")
-    | 1 => ok (toStr "values")
-    | _ => ok (toStr "value")
-  | keys.Kind.AttributeValues => ok (toStr "value")
-  | keys.Kind.OtherPrimeInfos => ok (toStr "value")
-  | keys.Kind.Parameters => ok (toStr "value")
-  | keys.Kind.PublicKey => ok (toStr "value")
-  | keys.Kind.Version => ok (toStr "value")
-  | keys.Kind.Integer => ok (toStr "value")
-  | keys.Kind.Octets => ok (toStr "value")
-  | keys.Kind.Oid => ok (toStr "value")
-  | keys.Kind.Null => ok (toStr "value")
-  | keys.Kind.Bits => ok (toStr "value")
-  | keys.Kind.ImplicitBits => ok (toStr "value")
-  | keys.Kind.Raw => ok (toStr "value")
+    | 0 => ok keys.Label.Type
+    | 1 => ok keys.Label.Values
+    | _ => ok keys.Label.Value
+  | keys.Kind.AttributeValues => ok keys.Label.Value
+  | keys.Kind.OtherPrimeInfos => ok keys.Label.Value
+  | keys.Kind.Parameters => ok keys.Label.Value
+  | keys.Kind.PublicKey => ok keys.Label.Value
+  | keys.Kind.Version => ok keys.Label.Value
+  | keys.Kind.Integer => ok keys.Label.Value
+  | keys.Kind.Octets => ok keys.Label.Value
+  | keys.Kind.Oid => ok keys.Label.Value
+  | keys.Kind.Null => ok keys.Label.Value
+  | keys.Kind.Bits => ok keys.Label.Value
+  | keys.Kind.ImplicitBits => ok keys.Label.Value
+  | keys.Kind.Raw => ok keys.Label.Value
 
 end fictionet_proto_keys

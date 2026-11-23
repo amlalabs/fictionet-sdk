@@ -404,6 +404,23 @@ def echo6Hd : icmp.Header :=
     simp [icmpType, hb0, icmp6IsKnown] at hmean)
   (pin := 4707640659528861087)
 
+/-- A header `ipv4.decode` could give: every field zero. -/
+def hz : ipv4.Header :=
+  { header_len := 0#usize, total_len := 0#usize, tos := 0#u8, identification := 0#u16,
+    reserved := false, dont_fragment := false, more_fragments := false,
+    fragment_offset := 0#u16, ttl := 0#u8, protocol := 0#u8, checksum := 0#u16,
+    source := 0#u32, destination := 0#u32 }
+
+#rfc_acceptance Ipv4Decode.ipv4_datagram_decode
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Ok hz))
+  (refutes := fun claim => by
+    have h := claim (sl [])
+    rw [WP.spec_ok] at h
+    obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
+    cases he)
+  (pin := 365586955794370891)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -420,9 +437,9 @@ def echo6Hd : icmp.Header :=
   -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- `Ipv4Valid` follows from the decoder's theorem (it refuses only octets that break a must-reject rule) but is not named in it. `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
+  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
-  FictionetSpec.Ip.Ipv4Valid => not covered
+  FictionetSpec.Ip.Ipv4Valid => Ipv4Decode.ipv4_datagram_decode
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
   FictionetSpec.Ip.Ipv6HasError => Ipv6Walk.ipv6_packet_decode

@@ -798,4 +798,26 @@ theorem ipv4_header_decode (p : Slice U8) :
 
 #print axioms ipv4_header_decode
 
+/-- RFC 791 3.1 ("Total Length is the length of the datagram") and 3.2, a
+whole datagram: `ipv4::decode` refuses every datagram a receiver must reject
+(`Ipv4MustReject`) and accepts every one that breaks no rule
+(`Ipv4Valid`). -/
+theorem ipv4_datagram_decode (p : Slice U8) :
+    ipv4.decode p .Receive ⦃ r =>
+      (Ipv4MustReject (wire p.val) → ∃ e, r = .Err e) ∧
+      (Ipv4Valid (wire p.val) → ∃ h, r = .Ok h) ⦄ := by
+  apply WP.spec_mono (ipv4_header_decode p)
+  intro r hr
+  cases r with
+  | Ok h =>
+    refine ⟨fun ⟨e, he, m⟩ => ?_, fun _ => ⟨h, rfl⟩⟩
+    rw [hr.1 e he] at m
+    cases m
+  | Err e =>
+    refine ⟨fun _ => ⟨e, rfl⟩, fun v => ?_⟩
+    obtain ⟨⟨e', he', -⟩, -⟩ := hr
+    exact absurd he' (v e')
+
+#print axioms ipv4_datagram_decode
+
 end Ipv4Decode

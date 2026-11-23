@@ -20,11 +20,17 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
 
 
-theorem resolve_absolute_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
+
+theorem resolve_absolute_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
     (hd : DecoderHolds d st) (wire : List U8) (absolute : U64) (p : decoder.Prefix) :
-    ∃ r, decoder.Decoder.resolve_absolute d absolute p = ok r ∧
+    ∃ r, decoder.Decoder.resolve_absolute so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d absolute p = ok r ∧
       match r with
       | .Ok (pair, n) => ∃ e, Qpack.resolveFieldRef.resolveAbs st.table p.required.val absolute.val =
             .ok (e, some absolute.val) ∧ PieceHolds wire d.table pair.name e.name ∧
@@ -96,10 +102,10 @@ theorem resolve_absolute_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
           rw [ite_eq_right (by omega), hg]
 
 
-theorem resolve_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem resolve_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (wire : List U8) (ref : decoder.Reference) (hb : FieldRef.index (refOf ref) < 2 ^ 62)
     (p : decoder.Prefix) (hp : PrefixOk p) :
-    ∃ r, decoder.Decoder.resolve d ref p = ok r ∧
+    ∃ r, decoder.Decoder.resolve so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d ref p = ok r ∧
       match r with
       | .Ok (pair, n) => ∃ e a, Qpack.resolveFieldRef st.table p.required.val p.base.val
             (refOf ref) = .ok (e, a) ∧ PieceHolds wire d.table pair.name e.name ∧

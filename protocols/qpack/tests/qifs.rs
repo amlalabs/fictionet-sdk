@@ -11,6 +11,7 @@
 //! of <https://github.com/qpackers/qifs> and run the `full_` tests with
 //! `--ignored`.
 
+mod memory;
 mod support;
 
 use std::path::{Path, PathBuf};
