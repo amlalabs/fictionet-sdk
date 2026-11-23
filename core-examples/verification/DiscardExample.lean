@@ -8,7 +8,8 @@ public import LayerRfc
 /-! # RFC 863's Discard service: a top theorem in the shape `#stack_shape` accepts
 
 `discard_meets_rfc`: the translated `Discard` of `core-examples/src/discard.rs`,
-started by its constructor on any port it accepts, meets `discardRfc` in
+started by its constructor with RFC 6335's ports (a trait-impl dictionary,
+fixed by Rust's monomorphisation) on any port it accepts, meets `discardRfc` in
 core's call form (`Machines.Calls.MeetsRfc`), with an API that admits every
 call and nothing assumed of the records, the calls or the state. RFC 863:
 "any data received is thrown away. No response is sent." The service takes
@@ -216,15 +217,35 @@ theorem meets (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit
     · intro hd hhd
       cases hhd
     · intro _
-      exact ⟨onTime _ _ _ _, fun _ _ _ _ _ => trivial⟩
+      exact ⟨onTime _ _ _ _, fun _ => ⟨fun _ _ _ => id, fun _ _ _ _ => trivial⟩⟩
+  unblocked := fun hr => ⟨_, rfl, hr⟩
   wake := by
     intro s l h _
     exact ⟨core.num.U64.MAX, rfl, fun _ t ht => absurd (recoverable l t) ht⟩
+  progress := by
+    refine ⟨fun _ => 0, fun _ => 0, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro s l h now s' _ hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull] at hp
+    · intro s l h now s' _ _; exact Nat.le_refl _
+    · intro s l h now s' _ _; exact Nat.le_refl _
+    · intro s l h now s' s'' w _ _ _ hw hne _
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake] at hw
+      subst hw
+      exact absurd (by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]) hne
+    · intro s l h now hd s' out s'' out' _ hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
+    · intro s l h now hd s' f s'' _ hp
+      simp [discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare] at hp
+
+/-- The translated ports of RFC 6335, the trait-impl dictionary a stack
+gives the constructor (`Discard::new::<Rfc6335>`). -/
+abbrev ports := discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts
 
 /-- The start state the constructor builds is related to the empty log. -/
 theorem rel_start {port : U16} {s₀ : discard.Discard}
-    (start : discard.Discard.new port = ok (some s₀)) : Related s₀ [] [] := by
-  unfold discard.Discard.new at start
+    (start : discard.Discard.new ports port = ok (some s₀)) : Related s₀ [] [] := by
+  simp only [discard.Discard.new,
+    discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts.reserved, bind_ok] at start
   split at start
   · simp at start
   · simp only [Result.ok.injEq, Option.some.injEq] at start
@@ -232,17 +253,27 @@ theorem rel_start {port : U16} {s₀ : discard.Discard}
     exact ⟨rfl, allowed_nil, by simp⟩
 
 /-- RFC 863's Discard service, translated, meets `discardRfc` from the state
-its constructor builds, on every port the constructor accepts, for every
-record, call and time: one hypothesis, the constructor's answer. -/
+its constructor builds with RFC 6335's ports, on every port the constructor
+accepts, for every record, call and time: one hypothesis, the constructor's
+answer. -/
 theorem discard_meets_rfc (port : U16) (s₀ : discard.Discard)
-    (start : discard.Discard.new port = ok (some s₀)) :
+    (start : discard.Discard.new ports port = ok (some s₀)) :
     ∃ Rel, Rel s₀ [] [] ∧
       MeetsRfc layerOf discardApi discardRfc (Reading.id B U W D) 0
         (fun _ _ => True) (fun _ _ => True) Rel :=
   ⟨Related, rel_start start, meets _ _⟩
 
+/-- The constructor's answer on RFC 863's port, 9. -/
+theorem new_port9 : discard.Discard.new ports 9#u16 = ok (some ⟨0#u64⟩) := by
+  simp only [discard.Discard.new,
+    discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts.reserved, bind_ok]
+  split
+  · rename_i h
+    exact absurd h (by decide)
+  · rfl
+
 /-- The constructor accepts RFC 863's port, 9. -/
-theorem discard_starts_port9 : ∃ s, discard.Discard.new 9#u16 = ok (some s) :=
-  ⟨⟨0#u64⟩, rfl⟩
+theorem discard_starts_port9 : ∃ s, discard.Discard.new ports 9#u16 = ok (some s) :=
+  ⟨_, new_port9⟩
 
 end DiscardExample

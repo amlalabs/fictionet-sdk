@@ -36,6 +36,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 structure Socket (M : Type _) (P : Type _) where
   port : Std.U16
+  deferred : Bool
   address : Option fictionet_core.addresses.Address
   remote : Option (fictionet_core.addresses.Address × Std.U16)
   rx : Queue M P
@@ -187,7 +188,10 @@ def Socket.receive
   | some m =>
     let i := Slice.len out
     if m.len > i
-    then ok (none, self, out)
+    then
+      ok (some
+        (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
+        handle m.len), self, out)
     else
       let up ←
         Socket.copied coreconvertAsRefMSliceMetaInst
@@ -200,7 +204,10 @@ def Socket.receive
       let options ← Meta.options m
       let i1 := Slice.len run
       if options > i1
-      then ok (none, self, out)
+      then
+        ok (some
+          (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
+          handle m.len), self, out)
       else
         let i2 := Slice.len run
         let data ← i2 - options

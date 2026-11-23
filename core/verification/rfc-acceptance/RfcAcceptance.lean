@@ -722,14 +722,23 @@ a notation, a local `def` or `abbrev` is checked as written out.
 * **B1, the hypotheses.** Of the statement's binders, the only
   propositions, and the only data whose type carries a proof about its
   arguments (`{s // P s}`, `Fin n`, a structure with a proof field over its
-  parameters), are:
+  parameters), are listed below. A data type of Aeneas's library is a
+  Rust type, not an assumption: `UScalar`, `IScalar`, `Array`, `Slice`
+  and `Vec` carry only their own representation invariant (`Slice`'s
+  bound on its own length), and the proof in a value written in a type
+  (`6#usize` in `Std.Array U8 6#usize`, `UScalar.ofNat 6 h`) is that
+  invariant: a proof given to a library function whose result is such a
+  type, of a proposition about the data that value is built from. So a
+  binder of such a type, or of a translated structure or enum applied to
+  them, is data. Any other proof in a binder's type counts, and the
+  binders that are hypotheses are:
   - exactly one constructor answer, `new a₁ … aₙ = ok (some s₀)` or
     `new a₁ … aₙ = ok s₀`, where `new` is a function of an Aeneas
     translation and `a₁ … aₙ` (the configuration) and `s₀` (the start
     state) are binders;
   - lawfulness of the storage the user supplies: an application of one of
     `storageForms`, forms of `core/verification`, whose arguments name only
-    binders the constructor or the form's layer takes, never `s₀`;
+    binders the constructor or the form's layers take, never `s₀`;
   - liveness: an application of one of `livenessForms`, forms of
     `core/verification`, that does not name `s₀`.
   Any other is refused with its binder's name and its text: one on the
@@ -742,14 +751,26 @@ a notation, a local `def` or `abbrev` is checked as written out.
   function of a translation, to an RFC spec or to any part of the value
   built there (a structure, a tuple, a list, a function) fixes a value of
   the configuration and is refused. A literal stands only as a bound: an
-  operand of `≤`, `<`, `≥` or `>`, or a parameter the form uses only as one
-  (`MeetsRfc`'s `bound`). Types, instances and proofs are not values.
+  operand of `≤`, `<`, `≥` or `>` (or a sum, maximum or minimum in one), or
+  a parameter the form uses only as one (`MeetsRfc`'s `bound`; the stack
+  form's `b₁ … b₄`, which it passes only to its layers' `MeetsRfc` and to
+  the sum that bounds the stack's lengths). Types, instances and proofs are not values. Each
+  of the constructor's arguments is a binder or a trait-impl dictionary:
+  a closed term of a trait's type (a structure Aeneas wrote with the
+  trait's `Self` as a parameter and only methods, associated constants and
+  other dictionaries as fields) built from impl constants Aeneas wrote,
+  applied to types and such dictionaries only. Rust's monomorphisation
+  fixes a dictionary, as it fixes a type argument. Any other argument, a
+  configuration constant or structure, a number, a dictionary written in
+  place or an impl constant given a value (a size), fixes the
+  configuration and is refused.
 * **C1, the form.** After the binders, the conclusion is
   `∃ Rel, Rel s₀ [] [] ∧ F …` where `F` is one of `forms`, a form of
-  `core/verification`, with the existential relation as its relation: one
+  `core/verification` (a layer's `MeetsRfc`, or the four-layer stack's
+  `StackMeetsRfc`), with the existential relation as its relation: one
   designated form, not clauses written by hand, so no antecedent can carry a
-  hypothesis into the conclusion. The form's layer is an instance of an
-  Aeneas translation, its API's call runs a function of a translation, and
+  hypothesis into the conclusion. Each layer the form takes is an instance
+  of an Aeneas translation, its API's call runs a function of a translation, and
   no argument but the relation names the start state `s₀`: the RFC spec is
   a function of the configuration, not read off the code's state.
 * **C2, the API.** Every `Api` the form takes admits every call: `admits`
@@ -772,10 +793,11 @@ namespace StackShape
 
 open RfcAcceptance
 
-/-- The forms a top theorem may conclude with: `∃ Rel, Rel s₀ [] [] ∧ F …`.
-The stack forms of the proposal (`StackAllowed`, `StackOnTime`) join this
-list when they are in `core/verification`. -/
-def forms : Array Name := #[`Machines.Calls.MeetsRfc]
+/-- The forms a top theorem may conclude with: `∃ Rel, Rel s₀ [] [] ∧ F …`:
+a layer's (`MeetsRfc`), or the four-layer stack's (`StackMeetsRfc`,
+`core/verification/StackForm.lean`), whose relation relates the stack's
+state to its log and to what crossed its two outer sides. -/
+def forms : Array Name := #[`Machines.Calls.MeetsRfc, `Machines.Calls.StackMeetsRfc]
 
 /-- The forms a hypothesis on the storage the user supplies may take. -/
 def storageForms : Array Name :=
@@ -846,9 +868,94 @@ def carriesField (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
     if found then return true
   return false
 
+/-- Whether `t` is the type of a type or a family of types (not of a
+proposition or a predicate). -/
+def isTypeFamily (t : Expr) : MetaM Bool :=
+  forallTelescope t fun _ b => return b.isSort && !b.isProp
+
+/-- Whether `c` is a constant Aeneas wrote: in a module of a translation
+that Aeneas generated, or in Aeneas's library. -/
+def byAeneas (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  if (← getEnv).find? c |>.isNone then return false
+  return (← constSource ctx c) matches .translation true _ | .library
+
+mutual
+
+/-- Whether the structure `c` is a trait as Aeneas translates one: a
+structure Aeneas wrote, with an explicit parameter that is a type (the
+trait's `Self`), whose every field is a method or an associated constant
+(a function, or a `Result`, as Aeneas translates a function of no
+arguments) or the dictionary of another trait (a supertrait or a bound).
+A structure translated from a Rust `struct` has a field of data, so it is
+not one. -/
+partial def traitStructure (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  let env ← getEnv
+  unless isStructure env c do return false
+  unless ← byAeneas ctx c do return false
+  let some (.inductInfo i) := env.find? c | return false
+  let [k] := i.ctors | return false
+  let some info := env.find? k | return false
+  -- The structure's own type says which parameters are explicit (its
+  -- constructor takes them all implicitly).
+  let self ← forallBoundedTelescope i.type i.numParams fun ps _ =>
+    ps.anyM fun p => do
+      return (← p.fvarId!.getBinderInfo).isExplicit && (← isTypeFamily (← inferType p))
+  unless self do return false
+  forallTelescope info.type fun ys _ => do
+    for y in ys.extract i.numParams ys.size do
+      unless ← traitField ctx (← inferType y) do return false
+    return true
+
+/-- Whether a field of type `t` is one a trait has: a method, an associated
+constant, or another trait's dictionary. -/
+partial def traitField (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
+  let t ← whnfR t
+  if t.isForall then return true
+  match t.getAppFn with
+  | .const c _ => return c == `Aeneas.Std.Result || (← traitStructure ctx c)
+  | _ => return false
+
+end
+
+/-- Whether the structure `c` is a data type of Aeneas's library: a
+structure of the library, not a trait, whose values carry no proof about
+its parameters (`carriesField`). `UScalar` and `IScalar` (a bit vector),
+`Array` (a `ListN` of length `n.val`), `Slice` (a `ListN` and the bound
+`leng ≤ Usize.max` on its own length) and `Vec` (a `Slice`) are. -/
+def libraryData (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  unless isStructure (← getEnv) c do return false
+  unless (← constSource ctx c) == .library do return false
+  if ← traitStructure ctx c then return false
+  return !(← carriesField ctx c)
+
+/-- Whether the `i`-th argument of an application of `f` is the proof of a
+representation invariant: `f` is a constant of Aeneas's library whose
+declared result is a library data type (`libraryData`), and its `i`-th
+parameter is a proposition about the parameters before it that are data,
+the condition for those to be a value of that type (`UScalar.ofNat x h`
+in `6#usize`, `h : x ≤ UScalar.cMax ty`; `Array.from l h`,
+`h : l.length = n.val`; `Slice.mk leng list bound`). A proof given to any
+other function, or to a parameter that states nothing about the data the
+value is built from, is not one. -/
+def invariantArgument (ctx : RfcAcceptance.Context) (f : Expr) (i : Nat) : MetaM Bool := do
+  let .const c ls := f | return false
+  unless (← constSource ctx c) == .library do return false
+  let some info := (← getEnv).find? c | return false
+  forallTelescope (info.instantiateTypeLevelParams ls) fun ps r => do
+    let some p := ps[i]? | return false
+    let pt ← inferType p
+    unless ← isProp pt do return false
+    let .const result _ := (← whnfR r).getAppFn | return false
+    unless ← libraryData ctx result do return false
+    (ps.extract 0 i).anyM fun q => do
+      return pt.containsFVar q.fvarId! && !(← isTypeFamily (← inferType q))
+
 /-- Whether the type `t` carries a proposition: it has a proposition or a
 predicate as an argument somewhere, or a type whose values carry a proof
-(`carriesField`). -/
+(`carriesField`). A proof inside `t` is checked as written, except the
+proof of a representation invariant of a library data type
+(`invariantArgument`, the bound in `Std.Array U8 6#usize`): it is how the
+library writes a value of that type, not an assumption. -/
 partial def carriesProof (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
   match t with
   | .mdata _ b => carriesProof ctx b
@@ -859,19 +966,17 @@ partial def carriesProof (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool :
   | .app .. =>
     if let .const c _ := t.getAppFn then
       if ← carriesField ctx c then return true
-    for a in t.getAppArgs do
+    let args := t.getAppArgs
+    for i in [0:args.size] do
+      let a := args[i]!
       let ta ← inferType a
       if ← isProp a then return true
       if ← forallTelescope ta fun _ r => return r.isProp then return true
+      if (← isProp ta) && (← invariantArgument ctx t.getAppFn i) then continue
       if ← carriesProof ctx a then return true
     return false
   | .const c _ => carriesField ctx c
   | _ => return false
-
-/-- Whether `t` is the type of a type or a family of types (not of a
-proposition or a predicate). -/
-def isTypeFamily (t : Expr) : MetaM Bool :=
-  forallTelescope t fun _ b => return b.isSort && !b.isProp
 
 /-- Whether `e` is a type, an instance or a proof: not a value. A
 proposition or a relation is a value. -/
@@ -919,36 +1024,78 @@ partial def literals (e : Expr) : StateT (Array String) MetaM Unit := do
       modify (·.push text)
   | _ => pure ()
 
-/-- Whether every occurrence of `p` in `e` is an operand of an order. -/
-partial def onlyAsBound (p : FVarId) (e : Expr) : Bool :=
+mutual
+
+/-- Whether `x`, an operand of an order or an argument a form uses only as a
+bound, uses `p` only as a bound: `p` itself, a sum, maximum or minimum of
+such operands, or an expression that uses `p` only as a bound. -/
+partial def boundOperand (known : NameMap (Array Bool)) (p : FVarId) (x : Expr) : Bool :=
+  x == .fvar p ||
+    (match x.getAppFn with
+      | .const c _ =>
+        (c == ``HAdd.hAdd || c == ``Max.max || c == ``Min.min) && x.getAppNumArgs ≥ 2 &&
+          (x.getAppArgs.extract 0 (x.getAppNumArgs - 2)).all (onlyAsBound known p) &&
+          boundOperand known p (x.getArg! (x.getAppNumArgs - 2)) &&
+          boundOperand known p (x.getArg! (x.getAppNumArgs - 1))
+      | _ => false) ||
+    onlyAsBound known p x
+
+/-- Whether every occurrence of `p` in `e` is an operand of an order, or an
+argument of a form in `known` that the form uses only as a bound (its mask
+from `boundParams`). -/
+partial def onlyAsBound (known : NameMap (Array Bool)) (p : FVarId) (e : Expr) : Bool :=
   match e with
   | .fvar q => q != p
-  | .mdata _ b => onlyAsBound p b
-  | .proj _ _ b => onlyAsBound p b
-  | .lam _ d b _ | .forallE _ d b _ => onlyAsBound p d && onlyAsBound p b
-  | .letE _ t v b _ => onlyAsBound p t && onlyAsBound p v && onlyAsBound p b
+  | .mdata _ b => onlyAsBound known p b
+  | .proj _ _ b => onlyAsBound known p b
+  | .lam _ d b _ | .forallE _ d b _ => onlyAsBound known p d && onlyAsBound known p b
+  | .letE _ t v b _ => onlyAsBound known p t && onlyAsBound known p v && onlyAsBound known p b
   | .app .. =>
     let args := e.getAppArgs
     let order := e.isAppOf ``LE.le || e.isAppOf ``LT.lt || e.isAppOf ``GE.ge || e.isAppOf ``GT.gt
     if order && args.size == 4 then
-      let operand (x : Expr) := x == .fvar p || onlyAsBound p x
-      onlyAsBound p args[0]! && onlyAsBound p args[1]! && operand args[2]! && operand args[3]!
+      onlyAsBound known p args[0]! && onlyAsBound known p args[1]! &&
+        boundOperand known p args[2]! && boundOperand known p args[3]!
     else
-      onlyAsBound p e.getAppFn && args.all (onlyAsBound p)
+      let mask := match e.getAppFn with
+        | .const c _ => known.find? c
+        | _ => none
+      onlyAsBound known p e.getAppFn &&
+        (args.zipIdx.all fun (a, i) =>
+          if mask.any (·.getD i false) then boundOperand known p a else onlyAsBound known p a)
   | _ => true
 
+end
+
 /-- The parameters (by position) that the inductive form `f` uses only as
-an operand of an order, in every constructor field. -/
-def boundParams (f : Name) : MetaM (Array Bool) := do
-  let some (.inductInfo i) := (← getEnv).find? f | return #[]
+an operand of an order, or passes only where another form of
+`core/verification` uses its argument only as one (the stack form passes
+each layer's bound to that layer's `MeetsRfc`), in every constructor field.
+`depth` bounds how far the forms it names are followed. -/
+partial def boundParamsAt (depth : Nat) (f : Name) : MetaM (Array Bool) := do
+  let env ← getEnv
+  let some (.inductInfo i) := env.find? f | return #[]
+  let mut known : NameMap (Array Bool) := {}
+  if depth > 0 then
+    for k in i.ctors do
+      let some info := env.find? k | continue
+      for c in info.type.getUsedConstants do
+        if c == f || known.contains c then continue
+        if let some (.inductInfo j) := env.find? c then
+          if isStructure env c && j.numParams > 0 && c.getPrefix == f.getPrefix then
+            known := known.insert c (← boundParamsAt (depth - 1) c)
   let mut out : Array Bool := Array.replicate i.numParams true
   for k in i.ctors do
-    let some info := (← getEnv).find? k | continue
+    let some info := env.find? k | continue
     let marks ← forallTelescope info.type fun ys _ => do
       let rest ← ys.extract i.numParams ys.size |>.mapM fun y => inferType y
-      return (ys.extract 0 i.numParams).map fun p => rest.all (onlyAsBound p.fvarId!)
+      return (ys.extract 0 i.numParams).map fun p => rest.all (onlyAsBound known p.fvarId!)
     out := (out.zip marks).map fun (a, b) => a && b
   return out
+
+/-- The parameters (by position) that the inductive form `f` uses only as
+a bound, in every constructor field. -/
+def boundParams (f : Name) : MetaM (Array Bool) := boundParamsAt 2 f
 
 /-- Whether `e`, applied to fresh binders for its arguments, reduces to
 `False`. -/
@@ -965,6 +1112,27 @@ def noValue (t : Expr) : MetaM Bool := do
     | some (.inductInfo i) => return i.ctors.isEmpty
     | _ => return false
   | _ => return false
+
+/-- Whether `a` is a trait-impl dictionary: its type is an application of a
+trait (`traitStructure`), and it is closed (no free variable) and built from
+impl constants: a definition Aeneas wrote (not a constructor, a projection
+or an auxiliary definition), applied only to types, instances, proofs and
+other such dictionaries. Rust's monomorphisation fixes it, as it fixes a
+type argument, so it is not a value of the configuration. A structure
+written in place (`{ reserved := … }`), and a number or any other value
+given to an impl constant (a const generic's size), are not. -/
+partial def dictionary (ctx : RfcAcceptance.Context) (a : Expr) : MetaM Bool := do
+  if a.hasFVar || a.hasMVar then return false
+  let .const trait _ := (← whnfR (← inferType a)).getAppFn | return false
+  unless ← traitStructure ctx trait do return false
+  let .const c _ := a.getAppFn | return false
+  let env ← getEnv
+  unless env.find? c matches some (.defnInfo _) do return false
+  if env.isProjectionFn c || auxiliary env c then return false
+  unless ← byAeneas ctx c do return false
+  for x in a.getAppArgs do
+    unless (← notValue x) || (← dictionary ctx x) do return false
+  return true
 
 /-- The constructor answer `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, when
 `t` is one: the constructor, its arguments that are values, and the start
@@ -1117,15 +1285,15 @@ def checkArgument (ctx : RfcAcceptance.Context) (found : Found) (nm : Name) (a s
   return (found, machine)
 
 /-- Checks C1 to C4 on the conclusion `body`: `∃ Rel, Rel s₀ [] [] ∧ F …`.
-The form's layer, when there is one. -/
+The form's layers (one for a layer's form, four for the stack's). -/
 def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr) (body : Expr) :
-    MetaM (Found × Option Expr) := do
-  let handWritten : MetaM (Found × Option Expr) := do
+    MetaM (Found × Array Expr) := do
+  let handWritten : MetaM (Found × Array Expr) := do
     let ants ← antecedents body #[]
     let lines := (ants.toList.take 3).map fun a => s!"\n   antecedent: {a}"
     return (found.refuse
       (s!"C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of {forms.toList}: it is written by hand, with {ants.size} antecedent{if ants.size == 1 then "" else "s"} of its own" ++
-        String.join lines), none)
+        String.join lines), #[])
   let (``Exists, #[_, .lam n t b bi]) := body.getAppFnArgs | handWritten
   withLocalDecl n bi t fun r => do
     let (``And, #[first, form]) := (b.instantiate1 r).getAppFnArgs | handWritten
@@ -1138,14 +1306,14 @@ def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr
         | none => (first.getArg! 0).isFVar)
     unless startOk do
       return (found.refuse
-        s!"C1 (form): the first conjunct is not `Rel s₀ [] []` for the start state: {← short first}", none)
+        s!"C1 (form): the first conjunct is not `Rel s₀ [] []` for the start state: {← short first}", #[])
     let s := first.getArg! 0
     let names ← forallTelescope (← inferType (mkConst f ls)) fun ps _ =>
       ps.mapM fun p => p.fvarId!.getUserName
     let bounds ← boundParams f
     let args := form.getAppArgs
     let mut found := found.note s!"form: {f}"
-    let mut machine := none
+    let mut machines := #[]
     let mut related := false
     for i in [0:args.size] do
       let a := args[i]!
@@ -1154,10 +1322,10 @@ def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr
         continue
       let (found', m) ← checkArgument ctx found (names.getD i `arg) a s (bounds.getD i false)
       found := found'
-      if m.isSome then machine := m
+      if let some m := m then machines := machines.push m
     unless related do
       found := found.refuse "C1 (form): the form's relation is not the existential `Rel`"
-    return (found, machine)
+    return (found, machines)
 
 /-- The binder `s` of a conclusion `∃ Rel, Rel s [] [] ∧ …`. -/
 def startOf (xs : Array Expr) (body : Expr) : MetaM (Option Expr) := do
@@ -1202,15 +1370,17 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
       found := found.note
         s!"constructor: {← h.fvarId!.getUserName}, {c} on {← namesIn xs (mkAppN (mkConst c) config)} builds {← s.fvarId!.getUserName}"
       for a in config do
-        unless a.isFVar && xs.contains a do
+        -- A trait-impl dictionary is fixed by monomorphisation, not by the
+        -- configuration.
+        unless (a.isFVar && xs.contains a) || (← dictionary ctx a) do
           found := found.refuse
             s!"B3 (every configuration): the constructor's argument {← short a 80} is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts"
     -- C1 to C4.
-    let (found', machine) ← checkForm ctx found start body
+    let (found', machines) ← checkForm ctx found start body
     found := found'
     -- B1: every other hypothesis.
     let users := (match answer with | some (_, _, config, _) => config.toList | none => []) ++
-      machine.toList
+      machines.toList
     for h in hyps do
       if answer.any (·.1 == h) then continue
       let t ← inferType h

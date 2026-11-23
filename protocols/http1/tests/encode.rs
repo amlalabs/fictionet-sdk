@@ -3,10 +3,10 @@
 
 mod drive;
 
-use drive::{Fields, Seen, same_at_every_cut};
+use drive::{Fields, LIMITS, Seen, same_at_every_cut};
 use fictionet_proto_http1::http1::{
-    After, BodyKind, ClientSendCtx, Encoder, Knowledge, Refused, SendContext, ServerSendCtx,
-    Version, asked,
+    After, BodyKind, ClientSendCtx, Encoder, Knowledge, Limits, Refused, SendContext,
+    ServerSendCtx, Version, asked,
 };
 
 struct Application;
@@ -86,7 +86,7 @@ const RESPONSE: Message<'static> = Message {
 
 /// The octets the encoder writes for `message`, or its refusal.
 fn encode(message: &Message<'_>) -> Result<Vec<u8>, Refused> {
-    let mut encoder = Encoder::<_, 32>::new(Application);
+    let mut encoder = Encoder::<_, 32>::new(Application, LIMITS);
     let mut room = [0u8; 1024];
     let mut wire = Vec::new();
     match message.request {
@@ -588,7 +588,7 @@ fn what_the_decoder_would_not_read_back_is_not_written() {
 
 #[test]
 fn a_refused_call_in_a_body_leaves_the_message_open() {
-    let mut encoder = Encoder::<_, 8>::new(Application);
+    let mut encoder = Encoder::<_, 8>::new(Application, LIMITS);
     let mut room = [0u8; 256];
     let mut wire = Vec::new();
     encoder
@@ -627,6 +627,88 @@ fn a_refused_call_in_a_body_leaves_the_message_open() {
     );
 }
 
+/// A chunked request with the given encoder limits, up to its trailer
+/// section: the wire so far and the encoder.
+fn chunked_request(limits: Limits) -> (Encoder<Application, 8>, [u8; 256], Vec<u8>) {
+    let mut encoder = Encoder::<_, 8>::new(Application, limits);
+    let mut room = [0u8; 256];
+    encoder
+        .request_line(&mut room, b"POST", b"/", Version::HTTP_11)
+        .expect("a request-line");
+    encoder.field(&mut room, b"Host", b"h").expect("a field");
+    encoder
+        .field(&mut room, b"Transfer-Encoding", b"chunked")
+        .expect("a field");
+    let head = encoder
+        .head(&mut room, client_context(b"http://h/"), BodyKind::Chunked)
+        .expect("a head");
+    let wire = room[..head].to_vec();
+    encoder.last_chunk(&mut room).expect("the last chunk");
+    (encoder, room, wire)
+}
+
+#[test]
+fn a_trailer_section_stays_within_the_encoders_own_limits() {
+    // LIMITS reads a trailer section of 64 octets: "Checksum: " and a value
+    // of 52 octets, then CRLF, is exactly that. The decoder reads it back.
+    let value = [b'a'; 53];
+    let (mut encoder, mut room, mut wire) = chunked_request(LIMITS);
+    assert!(matches!(
+        encoder.field(&mut room, b"Checksum", &value),
+        Err(Refused::Invalid)
+    ));
+    encoder
+        .field(&mut room, b"Checksum", &value[..52])
+        .expect("a section of exactly the limit");
+    let end = encoder.finish(&mut room).expect("the end of the body");
+    wire.extend_from_slice(&room[..end]);
+    let seen = same_at_every_cut(&wire, None, false);
+    let full = String::from_utf8(value[..52].to_vec()).expect("ASCII");
+    assert_eq!(
+        seen[1],
+        Seen::End(pairs(&[("Checksum", &full)])),
+        "{seen:?}"
+    );
+    // A second line that would take the section past the limit is refused,
+    // and the section keeps the lines before it.
+    let (mut encoder, mut room, _) = chunked_request(LIMITS);
+    encoder
+        .field(&mut room, b"Checksum", &value[..40])
+        .expect("a first line");
+    assert!(matches!(
+        encoder.field(&mut room, b"X-Empty", b"abc"),
+        Err(Refused::Invalid)
+    ));
+    encoder.finish(&mut room).expect("the end of the body");
+}
+
+#[test]
+fn a_trailer_line_stays_within_the_encoders_own_line_limit() {
+    let limits = Limits {
+        max_field_line: 16,
+        ..LIMITS
+    };
+    let (mut encoder, mut room, _) = chunked_request(limits);
+    // "Checksum: " and 7 octets is a line of 17.
+    assert!(matches!(
+        encoder.field(&mut room, b"Checksum", b"abcdefg"),
+        Err(Refused::Invalid)
+    ));
+    encoder
+        .field(&mut room, b"Checksum", b"abcdef")
+        .expect("a line of exactly the limit");
+    // A head line is not a trailer line: the limits are the trailer
+    // section's.
+    let mut encoder = Encoder::<_, 8>::new(Application, limits);
+    let mut room = [0u8; 256];
+    encoder
+        .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
+        .expect("a request-line");
+    encoder
+        .field(&mut room, b"Host", b"a-longer-host.test")
+        .expect("a head line");
+}
+
 fn request_head_allowed(
     ctx: ClientSendCtx<'_>,
     method: &[u8],
@@ -634,7 +716,7 @@ fn request_head_allowed(
     fields: Pairs<'_>,
     kind: BodyKind,
 ) -> bool {
-    let mut encoder = Encoder::<_, 32>::new(Application);
+    let mut encoder = Encoder::<_, 32>::new(Application, LIMITS);
     let mut room = [0u8; 2048];
     if encoder
         .request_line(&mut room, method, target, Version::HTTP_11)
@@ -678,7 +760,7 @@ fn response_head_allowed(
     fields: Pairs<'_>,
     kind: BodyKind,
 ) -> bool {
-    let mut encoder = Encoder::<_, 32>::new(Application);
+    let mut encoder = Encoder::<_, 32>::new(Application, LIMITS);
     let mut room = [0u8; 2048];
     if encoder
         .status_line(&mut room, Version::HTTP_11, status, b"")

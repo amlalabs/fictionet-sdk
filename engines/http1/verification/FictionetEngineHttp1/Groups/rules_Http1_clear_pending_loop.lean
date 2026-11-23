@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
@@ -48,6 +49,7 @@ partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::clear_pending]:
     Source: 'engines/http1/src/rules.rs' -/
+@[reducible]
 def rules.Http1.clear_pending
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
@@ -59,10 +61,7 @@ def rules.Http1.clear_pending
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
-  let self1 ← rules.Http1.clear_pending_loop self 0#usize
-  ok
-    { self1 with pending := 0#usize, errors := 0#usize, unrepeatable := 0#usize
-    }
+  rules.Http1.clear_pending_loop self 0#usize
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::close]:
     Source: 'engines/http1/src/rules.rs' -/
@@ -94,15 +93,16 @@ def rules.Http1.close
         | Read.Discard => ok (Read.Discard, false)
         | Read.Ended => ok (Read.Ended, false)
       let b1 := core.option.Option.is_some self2.abandoned
+      let first ← connection.Rules.impl.first self2.rules
       let «from» ←
         if b || b1
-        then
-          if self2.first != 0#u64
-          then self2.first - 1#u64
-          else ok self2.first
-        else ok self2.first
-      let i ← lift (UScalar.cast .U64 self2.pending)
-      let i1 ← lift (core.num.U64.wrapping_add self2.first i)
+        then if first != 0#u64
+             then first - 1#u64
+             else ok first
+        else ok first
+      let i ← connection.Rules.impl.pending self2.rules
+      let i1 ← lift (UScalar.cast .U64 i)
+      let i2 ← lift (core.num.U64.wrapping_add first i1)
       let b2 ←
         if self2.history.pipelined
         then ok (¬ self2.history.last_complete_closed)
@@ -110,7 +110,7 @@ def rules.Http1.close
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        { self2 with read := r } (Event.Recovery «from» i1
+        { self2 with read := r } (Event.Recovery «from» i2
         self2.history.pipelined b2 self2.history.last_complete_closed)
   let self2 ←
     rules.Http1.clear_pending coreconvertAsRefBSliceU8Inst
@@ -123,12 +123,12 @@ def rules.Http1.close
           write := Write.Ended,
           connection := { self1.connection with live := false }
       }
+  let r ← connection.Rules.close self2.rules
   let self3 ←
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self2 with requests := { self2.requests with stop_requests := true } }
-      Wire.Close
+      { self2 with rules := r } Wire.Close
   rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 Event.Closed

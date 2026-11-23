@@ -216,7 +216,7 @@ structure HostConfig where
   6.3.4). Link-local destinations are on-link without it (`onLinkTo6`). -/
   onLink6 : List UInt8 → Bool
   /-- RFC 1122 3.3.1.2: "The IP layer MUST support multiple default
-  gateways", and 3.3.1.6: "A list of default gateways, with a preference
+  gateways" (RFC 1122 3.3.1.2), and RFC 1122 3.3.1.6: "A list of default gateways, with a preference
   level" MUST be configurable. The list is in preference order. RFC 1122
   3.3.1.5 IMPLEMENTATION allows round-robin among them, so the order does not
   bind which usable gateway a new route takes. The list may be empty: the IP
@@ -396,8 +396,8 @@ structure HostConfig.Valid (cfg : HostConfig) : Prop where
   hop"), and an address has the length of its family: 32 bits for IPv4
   (RFC 791 3.1), 128 bits for IPv6 (RFC 4291 2, RFC 8200 3). -/
   gateways : (∀ g ∈ cfg.gateways4, g.length = 4) ∧ ∀ g ∈ cfg.gateways6, g.length = 16
-  /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
-  6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
+  /-- RFC 6864 1: the MDL "is typically interpreted as two minutes" (RFC 6864 1), and
+  RFC 6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
   least this host's reassembly timeout, without fixing a two-minute minimum. -/
   mdl : 0 < cfg.mdl ∧ cfg.timeout4 ≤ cfg.mdl
@@ -556,9 +556,9 @@ RFC 1122 3.3.6:
 -/
 /-- An IP broadcast destination. RFC 1122 3.2.1.3: the limited broadcast
 {-1, -1} and the broadcasts of the connected networks (`broadcast4`). RFC 1122
-3.3.6: "All hosts SHOULD recognize and accept any of these non-standard
-broadcast addresses as the destination address of an incoming datagram", the
-forms "substituting 0 for -1": {0, 0} here, and the network forms in
+RFC 1122 3.3.6: "All hosts SHOULD" "recognize and accept any of these
+non-standard broadcast addresses as the destination address of an incoming
+datagram", the forms "substituting 0 for -1": {0, 0} here, and the network forms in
 `broadcast4`. -/
 def broadcastTo4 (cfg : HostConfig) (a : List UInt8) : Bool :=
   limited4 a || zero4 a || cfg.broadcast4 a
@@ -712,7 +712,7 @@ RFC 1122 3.2.1.7:
 -/
 /-- The receive checks whose failure means "silently discard".
 * RFC 1122 3.2.1.1: "A datagram whose version number is not 4 MUST be silently
-  discarded."
+  discarded." (RFC 1122 3.2.1.1)
 * RFC 791 3.1: "the minimum value for a correct header is 5" words; Total
   Length counts header and data.
 * RFC 1122 3.2.1.2: "A host MUST verify the IP header checksum on every received
@@ -744,7 +744,7 @@ RFC 1122 3.3.6:
 -/
 /-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
 is not destined for the host" and one "containing an IP source address that is
-invalid by the rules of this section." RFC 1122 3.3.6: "A host SHOULD
+invalid by the rules of this section." (RFC 1122 3.2.1.3) RFC 1122 3.3.6: "A host SHOULD
 silently discard a datagram that is received via a link-layer broadcast (see
 Section 2.4) but does not specify an IP multicast or broadcast destination
 address." `link` says how the datagram arrived; only a link-layer broadcast
@@ -1577,7 +1577,7 @@ def FinalEnd (last : Option Nat) (f : Fragment) : Option Nat :=
   if f.more then last else some f.finish
 
 /- RFC text (verbatim):
-RFC 815 7:
+RFC 815 3:
   8. If the hole descriptor list is now empty, the datagram is now
      complete.  Pass it on to the higher level protocol  processor
      for further handling.  Otherwise, return.
@@ -1669,7 +1669,7 @@ RFC 8200 4.5:
   from the Offset zero fragment packet is used for reassembly.
 -/
 /-- Reassembly identity. RFC 791 3.2: "source, destination, protocol, and
-identifier". RFC 8200 4.5: "same Source Address, Destination Address, and
+identification". RFC 8200 4.5: "same Source Address, Destination Address, and
 Fragment Identification"; Next Header is not part of it ("The Next Header values
 ... may differ"). -/
 inductive Key where
@@ -2020,7 +2020,7 @@ RFC 4443 2.4:
 /-- ICMP messages the host's own ICMP processing accepts.
 IPv4 (RFC 1122 3.2.2): "If an ICMP message of unknown type is received, it MUST
 be silently discarded." Source Quench (4) is discarded too: RFC 6633 3 updates
-RFC 1122 3.2.2.3 ("the IP layer MAY silently discard it"), and RFC 6633 8 makes
+RFC 1122 3.2.2.3 ("the IP layer MAY silently discard it", RFC 6633 3), and RFC 6633 8 makes
 it required: "Hosts, security gateways, and firewalls MUST silently discard
 received ICMP Source Quench packets". The known types are the errors 3, 5, 11 and 12, Echo
 (0, 8), Timestamp (13, 14) and Address Mask (17, 18). Information Request and
@@ -2034,7 +2034,7 @@ IPv6 (RFC 4443 2.4): "If an ICMPv6 error message of unknown type is received at
 its destination, it MUST be passed to the upper-layer process", so every type
 below 128 goes up if it holds the 40-octet invoking IPv6 header (2.4(d)). "If an
 ICMPv6 informational message of unknown type is received, it MUST be silently
-discarded": Echo (128, 129) and the MLD messages are known here (Multicast
+discarded" (RFC 4443 2.4): Echo (128, 129) and the MLD messages are known here (Multicast
 Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
 RFC 3810 4). Neighbor Discovery goes to the link service. -/
 /- RFC text (verbatim):
@@ -2104,9 +2104,9 @@ RFC 1122 3.2.2:
        address.
 -/
 /-- RFC 1122 3.2.2: "An ICMP error message MUST NOT be sent as the result of
-receiving: an ICMP error message, or a datagram destined to an IP broadcast or IP
+receiving:" an ICMP error message, or a datagram destined to an IP broadcast or IP
 multicast address, or a datagram sent as a link-layer broadcast, or a non-initial
-fragment, or a datagram whose source address does not define a single host".
+fragment, or a datagram whose source address does not define a single host.
 These are host rules: the router's further link-multicast rule (RFC 1812
 4.3.2.7) is not its rule, and `link` is the actual link classification. -/
 def mayReport4 (cfg : HostConfig) (d : List UInt8) (link : LinkCast) : Bool :=
@@ -2293,7 +2293,7 @@ RFC 4443 3.4:
 -/
 /-- RFC 4443 3.4: a Parameter Problem of `code`. The Pointer is a 32-bit field
 of the message ("will point beyond the end of the ICMPv6 packet if the field
-in error is beyond what can fit"), so the report keeps `pointer % 2 ^ 32`,
+in error is beyond what can fit", RFC 4443 3.4), so the report keeps `pointer % 2 ^ 32`,
 the value `errorMessage` writes; a walk pointer reaches 2 ^ 32 only past
 octet 2 ^ 32 of a Jumbo packet (RFC 2675). -/
 def problem6 (p : List UInt8) (limit code pointer : Nat) : Report :=
@@ -2958,7 +2958,7 @@ RFC 8200 4.5:
 -/
 /-- RFC 1122 3.3.2: "If this timeout expires, the partially-reassembled datagram
 MUST be discarded and an ICMP Time Exceeded message sent to the source host (if
-fragment zero has been received)." RFC 8200 4.5: "If the first fragment ... has
+fragment zero has been received)." (RFC 1122 3.3.2) RFC 8200 4.5: "If the first fragment ... has
 been received, an ICMP Time Exceeded -- Fragment Reassembly Time Exceeded message
 should be sent to the source of that fragment." An abandoned IPv6 packet gets no
 error: "no ICMP error messages should be sent". -/
@@ -3007,7 +3007,7 @@ address mask match the IP source address bits extracted by the same mask, then
 the destination is on the corresponding connected network". The mask is the
 one of the source, which must be one of the host's addresses. A broadcast
 destination is on a connected network too: the limited broadcast "will not be
-forwarded by any gateway" (RFC 1122 3.2.1.3 (c)), and `broadcast4` holds the
+forwarded outside that network" (RFC 1122 3.2.1.3 (c)), and `broadcast4` holds the
 broadcasts of the connected networks. -/
 def connected4 (cfg : HostConfig) (source destination : List UInt8) : Bool :=
   (cfg.local4 source && sameNet4 cfg source destination) || broadcastTo4 cfg destination
@@ -3028,7 +3028,7 @@ RFC 4861 4.2:
                  neighbors.
 -/
 /-- An IPv6 destination on the link: one Neighbor Discovery found on-link, a
-link-local unicast address ("the link-local prefix" is on-link, RFC 4861 5.2;
+link-local unicast address (the link-local prefix is on-link, RFC 4861 5.1, 5.2;
 fe80::/10, RFC 4291 2.4), or a multicast address of interface-local or
 link-local scope (RFC 4291 2.7: scope 1 and 2). -/
 def onLinkTo6 (cfg : HostConfig) (a : List UInt8) : Bool :=
@@ -3042,7 +3042,7 @@ RFC 8201 4:
   node must not reduce its estimate of the Path MTU below the IPv6
   minimum link MTU on receipt of a Packet Too Big message.
 -/
-/-- RFC 1191 3: "a host MUST never reduce its estimate of the Path MTU below 68
+/-- RFC 1191 3: "A host MUST never reduce its estimate of the Path MTU below 68
 octets", and no path MTU exceeds the first-hop MTU. RFC 8201 4: "A node must not
 reduce its estimate of the Path MTU below the IPv6 minimum link MTU" (1280,
 RFC 8200 5), and a Packet Too Big below it is discarded. -/
@@ -3091,8 +3091,8 @@ RFC 1122 3.3.1.1:
 -/
 /-- An IPv4 destination sent straight to the link. A source or destination in
 169.254/16 "MUST NOT be sent to any router for forwarding" (RFC 3927 2.7), so
-the packet goes "directly to the destination on the same physical link" (RFC
-3927 2.6.2); 169.254.255.255, the broadcast address of the prefix, goes to the
+the packet goes "directly to the destination on the same physical link"
+(RFC 3927 2.6.2); 169.254.255.255, the broadcast address of the prefix, goes to the
 link as a broadcast. RFC 1122 3.3.1.1 also sends connected networks
 (`connected4`, including their directed broadcasts) directly, and "For a
 limited broadcast or a multicast address, simply pass the datagram to the link
@@ -3967,7 +3967,7 @@ RFC 4303 3.4.1:
   the receiver MUST discard the packet; this is an auditable event.
 -/
 /-- RFC 4302 3.4.1 and RFC 4303 3.4.1: a packet offered to AH or ESP does not
-"appear to be an IP fragment": its IPv4 header has Fragment Offset zero and More
+appear to be an IP fragment: its IPv4 header has Fragment Offset zero and More
 Fragments clear. A reassembled datagram passes (`reassembled4` clears both, as
 the RFCs' NOTE asks of "the IP code"). An IPv6 packet reaches AH or ESP only
 through a header chain with no Fragment header other than an atomic one
@@ -4117,7 +4117,7 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   ECN, Flow Label and Hop Limit (3.3.3.1.2.1); and, RFC 8200 4.2, "for any
   option whose data may change en route, its entire Option Data field must be
   treated as zero-valued octets when computing or verifying the packet's
-  authenticating value" (RFC 4302 3.3.3.1.2.2). AH verification gives the
+  authenticating value" (RFC 8200 4.2; see also RFC 4302 3.3.3.1.2.2). AH verification gives the
   result it gives with those fields zeroed, so it cannot depend on them.
   `ah_seals_send_form` is the sender's side. -/
   ah_zeroes_mutable : ∀ a sequence d, d.protocol = 51 →

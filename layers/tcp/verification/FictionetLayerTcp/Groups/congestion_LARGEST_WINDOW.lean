@@ -2,12 +2,15 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Scaling
+public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V6
@@ -60,7 +63,9 @@ def arrive.Conn.agree
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
-  (stamps : Option (Std.U32 × Std.U32)) (offered_shift : Std.U8) :
+  (stamps : Option (Std.U32 × Std.U32))
+  (sack_permitted : fictionet_proto_tcp.segment.Permitted)
+  (offered_shift : Std.U8) :
   Result (conn.Conn B)
   := do
   let (n, v6) ←
@@ -86,16 +91,28 @@ def arrive.Conn.agree
                  then ok 14#u8
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
-  let (i2, s1, options) ←
-    match stamps with
-    | none => ok (self.ts_recent, conn.Stamps.Off, 0#u64)
-    | some p =>
-      let (value, _) := p
-      ok (value, conn.Stamps.On, arrive.TIMESTAMPS_LEN)
+  let (i2, s1, kr, options) ←
+    if self.offer_timestamps
+    then
+      match stamps with
+      | none => ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
+      | some p =>
+        let (value, _) := p
+        ok (value, conn.Stamps.On, { self.karn with active := false },
+          arrive.TIMESTAMPS_LEN)
+    else ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
+  let b ←
+    match sack_permitted with
+    | fictionet_proto_tcp.segment.Permitted.No => ok false
+    | fictionet_proto_tcp.segment.Permitted.Yes => ok true
+  let s2 ← if b
+             then ok conn.Sack.On
+             else ok conn.Sack.Off
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
   let c ← congestion.Congestion.new i4
-  ok
+  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst
     {
       self
         with
@@ -103,14 +120,18 @@ def arrive.Conn.agree
         ends := { self.ends with network := n },
         agreed :=
           {
-            send_mss := i4,
-            receive_mss := ours,
-            send_shift := i,
-            receive_shift := i1,
-            stamps := s1,
-            scaling := s
+            self.agreed
+              with
+              send_mss := i4,
+              receive_mss := ours,
+              send_shift := i,
+              receive_shift := i1,
+              stamps := s1,
+              scaling := s,
+              sack := s2
           },
-        congestion := c
+        congestion := c,
+        karn := kr
     }
 
 end fictionet_layer_tcp

@@ -3,12 +3,13 @@ import Charsets.Punycode
 /-!
 # IDNA2008 labels (RFC 5890, RFC 5891, RFC 5892, RFC 5893)
 
-RFC 9549 (which obsoletes RFC 8399 and updates RFC 5280) aligns RFC 5280
-section 7 "with the 2008 specification for Internationalized Domain Names":
-"An IDN in Unicode (native character) form contains at least one U-label
-[RFC5890]. IDNs are carried in certificates in ACE-encoded form. That is,
-all U-labels within an IDN are converted to A-labels. Conversion of a
-U-label to an A-label is described in [RFC5891]." This file states the
+RFC 9549 obsoletes RFC 8399 and updates RFC 5280 section 7. Its purpose,
+in RFC 9549 1: "to provide alignment with the 2008 specification for
+Internationalized Domain Names (IDNs)". RFC 9549 1 goes on: "An IDN in
+Unicode (native character) form contains at least one U-label [RFC5890].
+IDNs are carried in certificates in ACE-encoded form. That is, all
+U-labels within an IDN are converted to A-labels. Conversion of a U-label
+to an A-label is described in [RFC5891]." This file states the
 terms that sentence uses: LDH, NR-LDH and XN-labels (RFC 5890 2.3.1), the
 derived property of each code point (RFC 5892 2 and 3), the contextual
 rules (RFC 5892 Appendix A), the Bidi rule (RFC 5893 2), the U-label (RFC
@@ -38,11 +39,11 @@ rules (RFC 5892 Appendix A), the Bidi rule (RFC 5893 2), the U-label (RFC
 RFC 5892 1: the document "defines an algorithm for determining a derived
 property value. It specifies a procedure, and not a table, of code points so
 that the algorithm can be used to determine code point sets independent of
-the version of Unicode that is in use." RFC 5892 4: "The list of code points
+the version of Unicode that is in use". RFC 5892 4: "The list of code points
 that can be found in Appendix B is non-normative. Sections 2 and 3 are
-normative." RFC 5891 5.4 adds that "the application must use a list of
+normative". RFC 5891 5.4 adds that "the application must use a list of
 unassigned characters that is matched to the version of Unicode that is being
-used for the other requirements in this section."
+used for the other requirements in this section".
 
 So every rule here is stated over `Ucd`: the Unicode Character Database of
 the one version an implementation uses, with the properties and operations

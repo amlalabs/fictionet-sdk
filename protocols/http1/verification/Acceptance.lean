@@ -9,6 +9,10 @@ import Http1RfcRequestLine
 import Http1RfcH16
 import Http1RfcScheme
 import Http1RfcClass
+import Http1RfcSendBodyWitness
+import Http1RfcSendFullWitness
+import Http1DecoderRequestRfc
+import Http1DecoderResponseRfc
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -186,6 +190,68 @@ open Http1Spec Http1Rfc
   (mutant http1.encoder.Encoder.field := fun _ e out _ _ => ok (.Ok (), e, out))
   (refutes := fun claim => Witness.field_encode_refuted claim)
   (pin := 321634093590403196)
+
+/-! ## The body the encoder sends (RFC 9112 7.1; RFC 9110 2.3) -/
+
+#rfc_acceptance chunked_send_encode
+  (witness := by
+    obtain ⟨e0, e', o, w, hst, hl, hf, hidle⟩ := Witness.chunked_finish
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, hst,
+      by rw [hl]; exact ⟨rfl, rfl⟩, [(e', Witness.room64, o, o.val.take w.val, [], none)],
+      fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hf, rfl, rfl, rfl⟩))),
+      fun y hy => by simp at hy, hidle, trivial⟩)
+  (mutant http1.encoder.Encoder.finish := fun _ e out =>
+    ok (.Ok 0#usize, { e with state := .Idle }, out))
+  (refutes := fun claim => by
+    obtain ⟨e0, hst, -, hl⟩ := Witness.chunked_encoder
+    obtain ⟨cb, hcs, -⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 hst
+      (by rw [hl]; exact ⟨rfl, rfl⟩)
+      [({ e0 with state := .Idle }, Witness.room64, Witness.room64, [], [], none)]
+      (fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨0#usize, rfl, rfl, rfl, rfl⟩))))
+      (fun y hy => by simp at hy) rfl
+    obtain ⟨parts, last, tlines, hs, -⟩ := hcs
+    have := congrArg List.length hs
+    simp [CRLF] at this)
+  (pin := 9702207252574435611)
+
+#rfc_acceptance send_body_encode
+  (witness := by
+    obtain ⟨e0, e1, o1, hl, hs, -, w, eb, ob, hh⟩ := Witness.head_200
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, e1,
+      Witness.room64, o1, by rw [hl]; exact ⟨rfl, rfl⟩,
+      Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩, [], (fun x hx => by simp at hx),
+      .Response Witness.ctxGET, .UntilClose, w, eb, ob, hh, Or.inr (Or.inr (Or.inl rfl)), [],
+      (fun x hx => by simp at hx), (fun y hy => by simp at hy), (fun h => by cases h), trivial⟩)
+  (mutant http1.encoder.Encoder.head := fun _ e out _ _ =>
+    ok (.Ok 0#usize, { e with state := .Chunked }, out))
+  (refutes := fun claim => by
+    obtain ⟨e0, e1, o1, hl, hs, hn, -⟩ := Witness.head_200
+    obtain ⟨w, o, hf, ht⟩ := Witness.finish_chunked { e1 with state := .Chunked } rfl hn
+    obtain ⟨codings, hsb⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 e1 Witness.room64
+      o1 (by rw [hl]; exact ⟨rfl, rfl⟩) (Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩) []
+      (fun x hx => by simp at hx) (.Response Witness.ctxGET) .UntilClose 0#usize
+      { e1 with state := .Chunked } o1 rfl (Or.inr (Or.inr (Or.inl rfl)))
+      [({ { e1 with state := .Chunked } with state := .Idle }, Witness.room64, o, o.val.take w.val,
+        [], none)]
+      (fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hf, rfl, rfl, rfl⟩))))
+      (fun y hy => by simp at hy) (fun h => by cases h)
+    unfold SendBody at hsb
+    simp only [List.map_nil, List.map_cons, List.flatten_cons, List.flatten_nil, List.append_nil,
+      ht, show combinedValue [] (str "Transfer-Encoding") = none from rfl] at hsb
+    simp at hsb)
+  (pin := 16591781510429746900)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -484,6 +550,44 @@ open Http1Spec Http1Rfc
     simp at h)
   (pin := 4902141695781656714)
 
+/-! ## A whole response, over every cut of the stream (RFC 9112 2.1, 6, 7.1, 8, 9.8) -/
+
+#rfc_acceptance Http1DecoderResponse.client_response_rfc_of
+  (witness := by
+    obtain ⟨d0, hd0⟩ := Http1DecoderResponse.Witness.client_ok
+    obtain ⟨d, hd⟩ := Http1DecoderResponse.Witness.response_ok d0
+    exact ⟨256#usize, 64#usize, Http1DecoderRequest.Witness.config, d0, d, hd0,
+      Http1DecoderResponse.Witness.getM, _,
+      Http1DecoderResponse.Witness.asked_ok, hd, by scalar_tac, Http1DecoderRequest.Witness.lim,
+      Http1Spec.Ref.clientChoices, Http1Spec.Ref.clientChoices_strict, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, [Http1DecoderResponse.Witness.r204], by simp [Http1DecoderResponse.Witness.r204]; scalar_tac,
+      .open, trivial⟩)
+  (mutant http1.decoder.Decoder.step := fun d _ => ok (⟨0#usize, none, some .Close⟩, d))
+  (refutes := fun claim => by
+    obtain ⟨d0, hd0⟩ := Http1DecoderResponse.Witness.client_ok
+    obtain ⟨d, hd⟩ := Http1DecoderResponse.Witness.response_ok d0
+    have h := (claim Http1DecoderRequest.Witness.config d0 d hd0 Http1DecoderResponse.Witness.getM _
+      Http1DecoderResponse.Witness.asked_ok hd (by scalar_tac) Http1DecoderRequest.Witness.lim
+      Http1Spec.Ref.clientChoices Http1Spec.Ref.clientChoices_strict rfl rfl rfl rfl rfl rfl rfl
+      [Http1DecoderResponse.Witness.r204]
+      (by simp [Http1DecoderResponse.Witness.r204]; scalar_tac) .open).2 _ d
+      (Http1DecoderResponse.Witness.stop_run d)
+    have hw : [Http1DecoderResponse.Witness.r204].flatten.map
+        (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) =
+          str "HTTP/1.1 204 No Content\r\n\r\n" := Http1DecoderResponse.Witness.r204_spec
+    have hm : Http1DecoderResponse.Witness.getM.val.map
+        (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = str "GET" :=
+      Http1DecoderResponse.Witness.getM_spec
+    simp only [hw, hm] at h
+    obtain ⟨resp', after', ⟨i, x, o, s, hi, hev, -⟩, -⟩ := h.2 _ _
+      (Http1DecoderResponse.Witness.recv_204 .open) Http1DecoderResponse.Witness.within_204
+    rcases i with _ | i
+    · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
+      obtain ⟨-, rfl, -⟩ := hi
+      cases hev
+    · simp at hi)
+  (pin := 7652617091541819751)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -501,13 +605,14 @@ The rules not covered yet, and what each needs:
   the chunk-size line is covered (`chunk_line_bytes_*`) and the decoder's
   single moves are bridged (`Http1BridgeDecoder`), with no theorem over a
   whole chunk, and the trailer section goes through `lines.rs`.
-* `RecvRequest`, `RecvResponse`, `RequestErrorAt`: a whole message, which
-  needs the head and the body above.
-* `ChunkStrict`, `ChunkedStrict`, `SendFields`, `SendBody`, `RequestSendOk`,
+* `RecvRequest`, `RequestErrorAt`: a whole request, which needs the head and
+  the body above. `RecvResponse` is covered for the client's decoder over
+  every cut of the stream (`Http1DecoderResponse.client_response_rfc_of`).
+* `ChunkStrict`, `ChunkedStrict`, `SendFields`, `RequestSendOk`,
   `ResponseSendOk`: a whole message as the encoder writes it; each field
-  line (`field_encode`), the status-line and the chunk-size lines are
-  covered, the body's moves are bridged against this package's own
-  description (`Http1BridgeEncoderBody`), and `send::known_field`, the
+  line (`field_encode`), the status-line, the chunk-size lines, the chunked
+  body (`chunked_send_encode`, `ChunkedSend`) and the body after a head
+  (`send_body_encode`, `SendBody`) are covered, and `send::known_field`, the
   check of `KnownFieldsGrammar` these require, has no proof yet.
 * `TransferCodingParse`: the codec reads each transfer coding (name and
   parameters) only to decide whether the value is a list of them, how many
@@ -544,7 +649,7 @@ covered either, for these reasons, group by group:
   `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
 * What a sender generates (`SenderList`, `SenderTransferEncoding`,
   `KnownFieldsGrammar`, `NoForbiddenRepeats`, `ConnectionOptionsOk`,
-  `SpareFields`, `ChunkedSend`, `Request/ResponseSendWith`,
+  `SpareFields`, `Request/ResponseSendWith`,
   `Request/ResponseSendRecommended`, `upgradeList`, `acceptableCoding`): the
   checks in `send.rs` (`known_field`, `repeats`, `connection_options`) have
   no proof yet, as for `RequestSendOk`. Its check of Content-Range is covered
@@ -576,6 +681,47 @@ covered either, for these reasons, group by group:
     simp at h4)
   (pin := 18281069963536695668)
 
+/-! ## A whole request, over any cut of the stream (RFC 9112 2.1, 2.2, 6, 7.1) -/
+
+#rfc_acceptance Http1DecoderRequest.server_request_rfc
+  (witness := by
+    obtain ⟨d0, hd0⟩ := Http1DecoderRequest.Witness.server_ok
+    obtain ⟨d, hreq⟩ := Http1DecoderRequest.Witness.request_ok d0
+    exact ⟨256#usize, 32#usize, Http1DecoderRequest.Witness.config, d0, d, hd0, hreq,
+      by scalar_tac, Http1DecoderRequest.Witness.lim, Http1Spec.Ref.serverChoices,
+      Http1Spec.Properties.serverChoices_strict, rfl, rfl, by decide, by decide, by decide,
+      by decide, by decide, by decide, [Http1DecoderRequest.Witness.get],
+      fun x hx => by
+        simp only [List.mem_singleton] at hx
+        subst hx
+        have := Http1DecoderRequest.Witness.get_fits
+        simp [Http1DecoderRequest.Witness.get] at this ⊢
+        scalar_tac,
+      Http1Spec.Ref.plainConnection, .open, trivial⟩)
+  (mutant http1.decoder.Decoder.step := fun d _ => ok (⟨0#usize, none, some .Close⟩, d))
+  (refutes := fun claim => by
+    obtain ⟨d0, hd0⟩ := Http1DecoderRequest.Witness.server_ok
+    obtain ⟨d, hreq⟩ := Http1DecoderRequest.Witness.request_ok d0
+    obtain ⟨-, hall⟩ := claim Http1DecoderRequest.Witness.config d0 d hd0 hreq (by scalar_tac)
+      Http1DecoderRequest.Witness.lim Http1Spec.Ref.serverChoices
+      Http1Spec.Properties.serverChoices_strict rfl rfl (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) [Http1DecoderRequest.Witness.get]
+      (fun x hx => by
+        simp only [List.mem_singleton] at hx
+        subst hx
+        simp [Http1DecoderRequest.Witness.get]
+        scalar_tac)
+      Http1Spec.Ref.plainConnection .open
+    obtain ⟨i, x, o, s, hi, hev, -⟩ := (hall _ _ (Http1DecoderRequest.Witness.stop_run d)
+      Http1DecoderRequest.Witness.getReq []).mpr
+      (Http1DecoderRequest.Witness.recv_get Http1Spec.Ref.plainConnection .open)
+    rcases i with _ | i
+    · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
+      obtain ⟨-, rfl, -⟩ := hi
+      simp at hev
+    · simp at hi)
+  (pin := 5625095325647195483)
+
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
   Http1Spec.ChunkSizeLine => chunk_line_bytes_refuse
@@ -598,7 +744,7 @@ covered either, for these reasons, group by group:
   Http1Spec.ChunkStrict => not covered
   Http1Spec.ChunkedStrict => not covered
   Http1Spec.RecvChunk => not covered
-  Http1Spec.RecvChunked => not covered
+  Http1Spec.RecvChunked => Http1DecoderRequest.server_request_rfc
   Http1Spec.ChunkedBroken => not covered
   Http1Spec.ChunkExtReceived => not covered
   Http1Spec.RecvRequestLine => request_line_recv
@@ -613,7 +759,7 @@ covered either, for these reasons, group by group:
   Http1Spec.RecvFieldSection => field_section_fold_recv
   Http1Spec.Unfold => field_section_fold_recv
   Http1Spec.DropLeadingWs => field_section_recv
-  Http1Spec.HeadSplit => not covered
+  Http1Spec.HeadSplit => Http1DecoderRequest.server_request_rfc
   Http1Spec.headDecodes => not covered
   Http1Spec.headFrames => not covered
   Http1Spec.ContentLength => content_length_recv
@@ -636,16 +782,16 @@ covered either, for these reasons, group by group:
   Http1Spec.Framing => response_framing_recv
   Http1Spec.persists => persists_recv
   Http1Spec.HostOk => host_ok_recv
-  Http1Spec.ReadBody => not covered
-  Http1Spec.RecvRequest => not covered
-  Http1Spec.RecvResponse => not covered
+  Http1Spec.ReadBody => Http1DecoderRequest.server_request_rfc
+  Http1Spec.RecvRequest => Http1DecoderRequest.server_request_rfc
+  Http1Spec.RecvResponse => Http1DecoderResponse.client_response_rfc_of
   Http1Spec.RequestErrorAt => not covered
   Http1Spec.ServerAllowed => not covered
   Http1Spec.ServerConforms => not covered
   Http1Spec.ClientAllowed => not covered
   Http1Spec.ClientConforms => not covered
   Http1Spec.SendFields => not covered
-  Http1Spec.SendBody => not covered
+  Http1Spec.SendBody => send_body_encode
   Http1Spec.RequestSendOk => not covered
   Http1Spec.ResponseSendOk => not covered
   -- ABNF building blocks
@@ -728,7 +874,7 @@ covered either, for these reasons, group by group:
   Http1Spec.NoForbiddenRepeats => not covered
   Http1Spec.ConnectionOptionsOk => not covered
   Http1Spec.SpareFields => not covered
-  Http1Spec.ChunkedSend => not covered
+  Http1Spec.ChunkedSend => chunked_send_encode
   Http1Spec.RequestSendWith => not covered
   Http1Spec.ResponseSendWith => not covered
   Http1Spec.RequestSendRecommended => not covered

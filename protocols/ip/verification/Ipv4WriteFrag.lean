@@ -355,7 +355,7 @@ theorem ipv4_fragment_write (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
     have hav : out.val.length = out.length := rfl
     have plen : ((wire out.val).drop 20).length = out.length - 20 := by
       simp only [List.length_drop, List.length_map, hav]
-    obtain ⟨d, enc, dtos, did, drsv, ddf, dmf, dfo, dttl, dproto, dsrc, ddst, dpay⟩ :=
+    obtain ⟨d, enc, dtos, did, drsv, ddf, dmf, dfo, dttl, dproto, dsrc, ddst, dpay, -, -, -⟩ :=
       Ipv4Encode.encodes_of 69#u8 o.tos t1 t0 i1 i0 f1 f0 o.ttl o.protocol c0 c1 S D []
         ((wire out.val).drop 20) o.dont_fragment mf off.val hS hD (by simp) (by simp) (by simp)
         (by rw [ht, plen]; simp; omega) (by rw [hf]) hoff (by intro hm; rw [plen]; exact halign hm) hc
