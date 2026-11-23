@@ -70,3 +70,7 @@ package protoIp where
 @[default_target] lean_lib IpAcceptanceFacts
 
 @[default_target] lean_lib Ipv6EncodeDefs
+
+@[default_target] lean_lib Ipv6EncodeOptionsWalk
+
+@[default_target] lean_lib Ipv6EncodeOptions
