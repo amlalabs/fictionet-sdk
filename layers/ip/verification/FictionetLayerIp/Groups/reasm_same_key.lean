@@ -40,7 +40,7 @@ def reasm.same_key (a : reasm.Key) (b : reasm.Key) : Result Bool := do
   ok ((((version && (a.source = b.source)) && (a.destination = b.destination))
     && (a.protocol = b.protocol)) && (a.id = b.id))
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]: loop 0:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]: loop 0:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 @[rust_loop]
@@ -67,18 +67,19 @@ def reasm.Reassembly.find_loop
   else ok «at»
 partial_fixpoint
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.find
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (key : reasm.Key) :
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) (key : reasm.Key) :
   Result Std.Usize
   := do
   let slots ←
@@ -90,16 +91,18 @@ def reasm.Reassembly.find
     Visibility: public -/
 def v4.slot_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (key : reasm.Key) (now : Std.U64) (timeout_ms : Std.U64) :
+  (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) (key : reasm.Key) (now : Std.U64)
+  (timeout_ms : Std.U64) :
   Result (Std.Usize × (reasm.Reassembly M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   let found ← reasm.Reassembly.find memoryMemoryInst gathered key
   if found < gathered.count

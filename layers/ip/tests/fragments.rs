@@ -12,7 +12,7 @@ use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken};
 use fictionet_layer_ip::{
     Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, Phase, Slot, layout,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -34,6 +34,8 @@ struct Heap;
 impl Memory for Heap {
     type Addresses4 = Vec<Cidr4>;
     type Addresses6 = Vec<Cidr6>;
+    type Routes4 = Vec<Route4>;
+    type Routes6 = Vec<Route6>;
     type Slots = Vec<Slot>;
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
@@ -46,6 +48,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
     Arenas {
         addresses4: vec![NO_CIDR4; need.addresses4],
         addresses6: vec![NO_CIDR6; need.addresses6],
+        routes4: vec![NO_ROUTE4; need.routes4],
+        routes6: vec![NO_ROUTE6; need.routes6],
         slots: vec![FREE; need.slots],
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],

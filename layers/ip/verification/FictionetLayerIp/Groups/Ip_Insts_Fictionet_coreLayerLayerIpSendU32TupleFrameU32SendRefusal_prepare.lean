@@ -25,27 +25,35 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::prepare]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::prepare]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
-  let i ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+  let i ←
+    if (self.host.routes4_len > 0#usize) || (self.host.routes6_len > 0#usize)
+    then ok now
+    else ok self.host.now
+  let i1 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
   let self1 ←
-    if i <= now
-    then Ip.expire memoryMemoryInst self now
-    else ok self
+    if i1 <= now
+    then
+      Ip.expire memoryMemoryInst
+        { self with host := { self.host with now := i } } now
+    else ok { self with host := { self.host with now := i } }
   let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
   ok (o, self1)
 

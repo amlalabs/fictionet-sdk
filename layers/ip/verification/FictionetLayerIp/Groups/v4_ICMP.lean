@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.routes_lookup4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,16 +35,18 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/v4.rs' -/
 def v4.send
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (ends : (Std.U32 × Std.U32)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Slice Std.U8) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (ends : (Std.U32 × Std.U32))
+  (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
   := do
   let («from», «to») := ends
   let i ← v4.HEADER + 8#usize

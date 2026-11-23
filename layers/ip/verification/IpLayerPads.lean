@@ -18,14 +18,14 @@ set_option autoImplicit false
 
 namespace IpLayerPads
 
-variable {M A4 A6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 
 /-- The IP layer's `Takes` instance, over caller memory `M`. -/
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
 /-- `Host.hop6_for` never answers `Err (Sending.Now _)`. -/
-private theorem hop6_for_not_now (self : Host M A4 A6 Sl Re Ms Mb)
+private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.hop6_for mem self rq d = ok (.Err (.Now hd))) : False := by
@@ -52,7 +52,7 @@ private theorem hop6_for_not_now (self : Host M A4 A6 Sl Re Ms Mb)
             · simp at h
             · split at h
               · split at h
-                · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                · cases hr : Host.route6 mem self d <;> rw [hr] at h <;> simp at h
                 · simp at h
               · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
                 | ret b =>
@@ -60,7 +60,7 @@ private theorem hop6_for_not_now (self : Host M A4 A6 Sl Re Ms Mb)
                   cases b with
                   | false => simp at h
                   | true =>
-                    cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                    cases hr : Host.route6 mem self d <;> rw [hr] at h <;> simp at h
                 | vis _ _ => rw [hb] at h; simp at h
                 | div => rw [hb] at h; simp at h
           | vis _ _ => rw [hs3] at h; simp at h
@@ -99,7 +99,7 @@ private theorem now_branch_least (hdr : Usize) (most : U32)
     | vis _ _ => rw [hl] at h; simp at h
     | div => rw [hl] at h; simp at h
 
-private theorem v4_dest_least (hst : Host M A4 A6 Sl Re Ms Mb)
+private theorem v4_dest_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (m4 : U32) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : Std.Array U8 4#usize)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (do
@@ -138,7 +138,7 @@ private theorem v4_dest_least (hst : Host M A4 A6 Sl Re Ms Mb)
   | vis _ _ => rw [hs] at h; simp at h
   | div => rw [hs] at h; simp at h
 
-private theorem v4_ttl_least (hst : Host M A4 A6 Sl Re Ms Mb) (m4 : U32) (ttl : U8)
+private theorem v4_ttl_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb) (m4 : U32) (ttl : U8)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (src d : Std.Array U8 4#usize)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (if ttl = 0#u8 then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -209,12 +209,13 @@ private theorem v4_ttl_least (hst : Host M A4 A6 Sl Re Ms Mb) (m4 : U32) (ttl : 
     | div => rw [hs] at h; simp at h
 
 /-- Every header IP answers has least length zero. -/
-theorem header_least (s : Ip M A4 A6 Sl Re Ms Mb)
+theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by
-  rcases s with ⟨⟨cfg, a4, l4, a6, l6, last4, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
-  let hst : Host M A4 A6 Sl Re Ms Mb := ⟨cfg, a4, l4, a6, l6, last4, ident, lim, ic, (m4, m6)⟩
+  rcases s with ⟨⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now_, last4, l4u, last6, l6u, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
+  let hst : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+    ⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now_, last4, l4u, last6, l6u, ident, lim, ic, (m4, m6)⟩
   simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
     Host.header_for] at h
   cases hdst : rq.destination with

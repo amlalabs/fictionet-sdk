@@ -12,6 +12,7 @@
 
 use crate::icmp::Message;
 use crate::reasm::{DATA_MAX, Slot, slot_bytes};
+use crate::routes::{ROUTES, Route4, Route6};
 use crate::{Cidr4, Cidr6};
 
 /// Every arena of the layer, named by one type.
@@ -22,6 +23,10 @@ pub trait Memory: Sized {
     /// The interface's IPv6 addresses with their prefixes: a table arena
     /// (RFC 4861 section 5.2's on-link determination reads it).
     type Addresses6: AsRef<[Cidr6]> + AsMut<[Cidr6]>;
+    /// Static IPv4 CIDR routes: a table arena.
+    type Routes4: AsRef<[Route4]> + AsMut<[Route4]>;
+    /// Static IPv6 CIDR routes: a table arena.
+    type Routes6: AsRef<[Route6]> + AsMut<[Route6]>;
     /// The reassembly slots, one datagram each: a table arena.
     type Slots: AsRef<[Slot]> + AsMut<[Slot]>;
     /// The reassembly octets, [`slot_bytes`] for each slot: a byte arena.
@@ -41,6 +46,10 @@ pub struct Limits {
     pub addresses4: usize,
     /// How many IPv6 addresses the interface holds.
     pub addresses6: usize,
+    /// How many static IPv4 routes the interface holds.
+    pub routes4: usize,
+    /// How many static IPv6 routes the interface holds.
+    pub routes6: usize,
     /// How many datagrams are reassembled at once.
     pub slots: usize,
     /// The most data octets of a datagram reassembled: at least 576 less
@@ -57,14 +66,16 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// Four addresses of each family, four datagrams of `data_max` data
-    /// octets reassembled at once, two ICMP messages of up to `mtu` octets
-    /// owed.
+    /// Four addresses and eight static routes of each family, four datagrams
+    /// of `data_max` data octets reassembled at once, two ICMP messages of up
+    /// to `mtu` octets owed.
     #[must_use]
     pub const fn new(mtu: usize, data_max: usize) -> Self {
         Self {
             addresses4: crate::ADDRESSES,
             addresses6: crate::ADDRESSES,
+            routes4: ROUTES,
+            routes6: ROUTES,
             slots: crate::reasm::SLOTS,
             data_max,
             messages: crate::icmp::QUEUE,
@@ -81,6 +92,10 @@ pub struct Layout {
     pub addresses4: usize,
     /// Places for IPv6 addresses.
     pub addresses6: usize,
+    /// Places for static IPv4 routes.
+    pub routes4: usize,
+    /// Places for static IPv6 routes.
+    pub routes6: usize,
     /// Reassembly slots.
     pub slots: usize,
     /// The most data octets of a datagram reassembled, a multiple of eight
@@ -110,6 +125,8 @@ pub const fn layout(limits: &Limits) -> Layout {
     Layout {
         addresses4: limits.addresses4,
         addresses6: limits.addresses6,
+        routes4: limits.routes4,
+        routes6: limits.routes6,
         slots: limits.slots,
         data_max,
         reassembly_bytes: limits.slots * slot_bytes(data_max),
@@ -126,6 +143,10 @@ pub struct Arenas<M: Memory> {
     pub addresses4: M::Addresses4,
     /// The IPv6 addresses.
     pub addresses6: M::Addresses6,
+    /// The static IPv4 routes.
+    pub routes4: M::Routes4,
+    /// The static IPv6 routes.
+    pub routes6: M::Routes6,
     /// The reassembly slots.
     pub slots: M::Slots,
     /// The reassembly octets.
@@ -145,6 +166,12 @@ impl<M: Memory> Arenas<M> {
             return false;
         }
         if self.addresses6.as_ref().len() < layout.addresses6 {
+            return false;
+        }
+        if self.routes4.as_ref().len() < layout.routes4 {
+            return false;
+        }
+        if self.routes6.as_ref().len() < layout.routes6 {
             return false;
         }
         if self.slots.as_ref().len() < layout.slots {
