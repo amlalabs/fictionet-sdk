@@ -238,6 +238,21 @@ def IcmpError.seqInFlight {Message : Type} (a : Agreed) (p : List Event)
     | none => false
   else false
 
+/- RFC 5927 §5.1, verbatim:
+
+      This error message indicates that an intermediate node needed to
+      fragment a datagram, but the DF (Don't Fragment) bit in the IP
+      header was set.  It is considered a "soft error" when TCP
+      implements PMTUD, and a "hard error" if TCP does not implement
+      PMTUD.
+-/
+
+/-- Whether the quoted IPv4 header in an ICMP error had the Don't Fragment
+(DF) bit set (byte 6, bit 0x40; RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.1). -/
+def IcmpError.quotedDf {Message : Type} (e : IcmpError Message) : Bool :=
+  !e.ipv6 && decide (7 ≤ e.originalHeader.length) &&
+    decide (((e.originalHeader.getD 6 0).toNat &&& 0x40) ≠ 0)
+
 /- RFC 9293 §3.9.1.1, verbatim:
 
   Format: OPEN (local port, remote socket, active/passive [, timeout]
@@ -403,6 +418,8 @@ inductive Report where
   | icmp (ipv6 : Bool) (type code : Nat)
   | excessiveRetransmission
   | urgent (remaining : Nat)
+  /-- "error: connection aborted due to user timeout" (RFC 9293 §3.10.8). -/
+  | userTimeout
 deriving DecidableEq, Repr
 
 /- RFC 9293 §3.10.1, OPEN Call, verbatim:
@@ -1534,20 +1551,24 @@ def lastCause (tr : List (Entry Message)) : Option (List (Entry Message) × Entr
   | e :: rest => some (rest.reverse, e)
   | [] => none
 
-/-- Fast recovery is running: the third duplicate ACK of the run arrived
-and a congestion record followed in its reaction burst (RFC 5681 §3.2 steps
-2 and 3), and neither an ACK moving SND.UNA nor a retransmission timeout
+/- RFC 5681 §3.2, verbatim:
+
+  4.  For each additional duplicate ACK received (after the third),
+      cwnd MUST be incremented by SMSS.  This artificially inflates the
+      congestion window in order to reflect the additional segment that
+      has left the network.
+-/
+
+/-- Fast recovery is running: at least three duplicate ACKs arrived in the
+current run and a congestion record followed (whether directly after the 3rd
+duplicate ACK or after an intervening `.lossDetected`, RFC 5681 §3.2 steps 2
+and 3), and neither an ACK moving SND.UNA nor a retransmission timeout
 (RFC 5681 §3.1) has ended it. -/
 def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
   (prefixes tr).foldl (fun r pe => match pe.2 with
     | .received x _ => if acksNew a (proj pe.1) x then false else r
     | .timerExpired _ => false
-    | .congestion _ _ =>
-      r || (match lastTrigger pe.1 with
-        | some (j, .received x _) =>
-          !(pe.1.drop (j + 1)).any Entry.isCongestion &&
-          isDuplicateAck a (proj (pe.1.take j)) x && dupAcks a (pe.1.take (j + 1)) == 3
-        | _ => false)
+    | .congestion _ _ => r || decide (3 ≤ dupAcks a pe.1)
     | _ => r) false
 
 /- RFC 5681 §4.3, verbatim:
@@ -1670,6 +1691,126 @@ def repairs (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
   | some e => le32 e.recover (sndState a (proj tr ++ [.received x])).una && acksNew a (proj tr) x
   | none => false
 
+/-- Insert an interval `(lo, hi)` (`lo < hi`) into a sorted list of
+discontiguous intervals, merging any overlapping or adjacent intervals. -/
+def insertSackInterval (iv : Nat × Nat) : List (Nat × Nat) → List (Nat × Nat)
+  | [] => [iv]
+  | h :: t =>
+    if iv.2 < h.1 then iv :: h :: t
+    else if h.2 < iv.1 then h :: insertSackInterval iv t
+    else insertSackInterval (min iv.1 h.1, max iv.2 h.2) t
+
+/-- Merge a list of `(lo, hi)` byte intervals into sorted discontiguous intervals. -/
+def mergeSackIntervals (ivs : List (Nat × Nat)) : List (Nat × Nat) :=
+  ivs.foldl (fun acc iv => insertSackInterval iv acc) []
+
+/-- SACK blocks received on processed ACKs since the last retransmission
+timeout (RFC 2018 §5.1: prior SACK information is ignored after RTO). -/
+def sackedBlocksSinceRto (tr : List (Entry Message)) : List SackBlock :=
+  tr.foldl (fun acc e => match e with
+    | .timerExpired _ => []
+    | .received r _ =>
+      if r.d.action == .process && r.seg.header.flags.ack then
+        acc ++ r.seg.sackValues.flatten
+      else acc
+    | _ => acc) []
+
+/- RFC 6675 §4, verbatim:
+
+   IsLost (SeqNum):
+
+      This routine returns whether the given sequence number is
+      considered to be lost.  The routine returns true when either
+      DupThresh discontiguous SACKed sequences have arrived above
+      'SeqNum' or more than (DupThresh - 1) * SMSS bytes with sequence
+      numbers greater than 'SeqNum' have been SACKed.  Otherwise, the
+      routine returns false.
+-/
+
+/-- RFC 6675 §4 `IsLost(y)` with `DupThresh = 3`: either at least 3
+discontiguous SACKed blocks above `y` have arrived since the last RTO, or
+more than `2 * SMSS` SACKed bytes above `y` have arrived. -/
+def sackIsLost (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
+  let st := sndState a (proj tr)
+  if !outstanding st y then false
+  else
+    let smss := match congestionNow tr with
+      | some c => c.smss
+      | none => a.sendMss
+    let blocks := (sackedBlocksSinceRto tr).filterMap fun b =>
+      if lt32 y b.left && lt32 b.left b.right && le32 b.right st.nxt then
+        some ((b.left - y).toNat, (b.right - y).toNat)
+      else none
+    let merged := mergeSackIntervals blocks
+    let totalBytes : Nat := (merged.map fun iv => iv.2 - iv.1).sum
+    decide (3 ≤ merged.length) || (decide (0 < smss) && decide (2 * smss < totalBytes))
+
+/- RFC 6675 §5.1, verbatim:
+
+   If an RTO occurs during loss recovery as specified in this document,
+   RecoveryPoint MUST be set to HighData.  Further, the new value of
+   RecoveryPoint MUST be preserved and the loss recovery algorithm
+   outlined in this document MUST be terminated.  In addition, a new
+   recovery phase (as described in Section 5) MUST NOT be initiated
+   until HighACK is greater than or equal to the new value of
+   RecoveryPoint.
+-/
+
+/-- The post-RTO `RecoveryPoint` (`SND.NXT` at the latest retransmission
+timeout with outstanding data), cleared once an advancing ACK brings
+`SND.UNA` to or past it (RFC 6675 §5.1). -/
+def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
+  (prefixes tr).foldl (fun acc pe => match pe.2 with
+    | .timerExpired _ =>
+      if (earliestOutstanding a (proj pe.1)).isSome then
+        let nxt := (sndState a (proj pe.1)).nxt
+        match acc with
+        | none => some nxt
+        | some rp => some (if lt32 rp nxt then nxt else rp)
+      else acc
+    | .received x _ =>
+      match acc with
+      | none => none
+      | some rp =>
+        let afterUna := (sndState a (proj (pe.1 ++ [pe.2]))).una
+        if acksNew a (proj pe.1) x && le32 rp afterUna then none else acc
+    | _ => acc) none
+
+/-- RFC 5681 §§3.1, 3.2, 4.3; RFC 6298 §5; RFC 6675 §§4, 5.1: every
+`.lossDetected t y` entry must be backed by genuine loss evidence:
+1. `y` is currently outstanding (`SND.UNA ≤ y < SND.NXT`).
+2. Evidence exists for `y`: (a) at least 3 duplicate ACKs with `y = SND.UNA`
+   (RFC 5681 §3.2), or (b) RFC 6675 §4 `IsLost(y)` from SACK blocks since the
+   last RTO, or (c) a partial ACK inside an active loss recovery episode with
+   `y = SND.UNA` (RFC 5681 §4.3).
+3. After a retransmission timeout with outstanding data, no new loss episode
+   may be initiated until `SND.UNA` reaches the RTO's `SND.NXT`
+   (RFC 6675 §5.1). -/
+def LossDetectedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .lossDetected _ y =>
+      let st := sndState a (proj pe.1)
+      outstanding st y = true ∧
+      ((3 ≤ dupAcks a pe.1 ∧ y = st.una) ∨
+       sackIsLost a pe.1 y = true ∨
+       ((lossEpisode a pe.1).1.isSome = true ∧ y = st.una ∧
+         match lastTrigger pe.1 with
+         | some (j, .received x _) => acksNew a (proj (pe.1.take j)) x = true
+         | _ => false)) ∧
+      ((lossEpisode a pe.1).1 = none → rtoRecoveryPoint a pe.1 = none)
+    | _ => True
+
+/-- Whether position `y` has already been retransmitted during the current
+active loss recovery episode (so `RetransmitTimingOk`'s recovery exemption
+applies only to the first retransmission of each position per episode,
+RFC 6298 §5). -/
+def episodeRetransmitted (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
+  (prefixes tr).foldl (fun done pe =>
+    if (lossEpisode a pe.1).1.isNone then false
+    else match pe.2 with
+      | .sent z _ => done || retransmits a (proj pe.1) z.seg y
+      | _ => done) false
+
 /-- A retransmission made by a loss recovery algorithm during an episode of
 RFC 5681 §4.3 (for example on a partial acknowledgment), "without waiting
 for the retransmission timer to expire" as fast retransmit does (§3.2). -/
@@ -1769,22 +1910,25 @@ Every retransmitted position of a sent segment was last transmitted at
 least one RTO before, the RTO in force at that transmission (the timer of
 §5.1 "will expire after RTO seconds (for the current value of RTO)"). A fast
 retransmit (RFC 5681 §3.2) is "without waiting for the retransmission timer
-to expire", and so is a retransmission of a loss recovery algorithm
-during an episode of §4.3 (`recoveryRetransmit`). A retransmission that is
-none of these nor a zero-window probe is made when the timer expires: a `timerExpired` comes
-after the previous transmission, so the backoff of §5.5 applies to it. -/
+to expire", and so is the first retransmission of each position `y` during an
+evidence-backed loss recovery episode of §4.3 (`(lossEpisode a pe.1).1.isSome
+∧ episodeRetransmitted a pe.1 y = false`). Any subsequent retransmission of
+the same position `y` in the same episode, or any retransmission outside fast
+or loss recovery (other than a zero-window probe), requires at least one RTO
+and an intervening `timerExpired`, so the backoff of §5.5 applies to it. -/
 def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let q := proj pe.1
-      fastRetransmit a pe.1 x = false → recoveryRetransmit a pe.1 = false →
+      fastRetransmit a pe.1 x = false →
       ∀ y, retransmits a q x.seg y = true →
-        ∃ t0 r0, lastSend p a pe.1 y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
+        ((lossEpisode a pe.1).1.isSome = true ∧ episodeRetransmitted a pe.1 y = false) ∨
+        (∃ t0 r0, lastSend p a pe.1 y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
           (isProbe a q x.seg = false →
             ∃ k e, k < pe.1.length ∧ pe.1[k]? = some e ∧ t0 ≤ e.time ∧
               (match e with | .timerExpired _ => True | _ => False) ∧
               ∀ j, k < j → j < pe.1.length → ∀ s m, pe.1[j]? = some (.sent s m) →
-                occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)
+                occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false))
     | _ => True
 
 /- RFC 2018 §5.1, verbatim:
@@ -1803,17 +1947,27 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
 -/
 
 /-- RFC 2018 §5.1: "when a retransmit timeout occurs the data sender MUST
-ignore prior SACK information in determining which data to retransmit": a
-sender whose peer sends SACK options retransmits, after the timer expires,
-from SND.UNA. -/
+ignore prior SACK information in determining which data to retransmit":
+after a timeout with outstanding data on a connection where prior SACK
+information arrived, until `SND.UNA` reaches the expiry's `SND.NXT` (or a
+fresh post-timeout SACK arrives, RFC 6675 §5.1), every retransmitted data
+segment must not skip over any un-retransmitted sequence position between
+`SND.UNA` and `SEG.SEQ`. -/
 def TimeoutResendOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j t, i < j → tr[i]? = some (.timerExpired t) →
+    earliestOutstanding a (proj (tr.take i)) ≠ none →
+    let nxt₀ := (sndState a (proj (tr.take i))).nxt
     ∀ x m, tr[j]? = some (.sent x m) →
-      (rxs (proj (tr.take j))).any (fun r => !r.seg.sackValues.isEmpty) = true →
+      (rxs (proj (tr.take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
+      (∀ k, i < k → k < j → ∀ r m', tr[k]? = some (.received r m') →
+        r.d.action = .process → r.seg.sackValues = []) →
+      lt32 (sndState a (proj (tr.take j))).una nxt₀ = true →
       x.seg.data ≠ [] →
-      (∀ k, i < k → k < j → ∀ y n, tr[k]? = some (.sent y n) → y.seg.data = []) →
       retransmits a (proj (tr.take j)) x.seg x.seg.firstDataSeq = true →
-      x.seg.firstDataSeq = (sndState a (proj (tr.take j))).una
+      ∀ z, inRange32 (sndState a (proj (tr.take j))).una
+        (x.seg.firstDataSeq - (sndState a (proj (tr.take j))).una).toNat z = true →
+        ∃ k y n, i < k ∧ k < j ∧ tr[k]? = some (.sent y n) ∧
+          streamSend a (proj (tr.take k)) y.seg = true ∧ occupies y.seg z = true
 
 /- RFC 6298 §3, verbatim:
 
@@ -1943,6 +2097,41 @@ def transmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat ×
       if streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
     | _ => if outstanding (sndState a (proj (pe.1 ++ [pe.2]))) y then acc else (0, none)) (0, none)
 
+/- RFC 9293 §3.8.6.1, verbatim:
+
+  As long as the receiving TCP peer continues to send acknowledgments in
+  response to the probe segments, the sending TCP peer MUST allow the
+  connection to stay open (MUST-37).
+-/
+
+/-- Unanswered transmissions of position `y` during zero-window probing:
+resets whenever `y` stops being outstanding or whenever a processed ACK
+arrives while the peer's advertised window is zero (RFC 9293 §3.8.6.1,
+MUST-37), so answered probes never accumulate toward R1/R2. -/
+def probeTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
+  (prefixes tr).foldl (fun acc pe =>
+    let q := proj pe.1
+    let qAfter := proj (pe.1 ++ [pe.2])
+    match pe.2 with
+    | .sent x _ =>
+      if streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
+    | .received r _ =>
+      let zeroNow :=
+        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
+        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+      if !outstanding (sndState a qAfter) y || (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then
+        (0, none)
+      else acc
+    | _ => if outstanding (sndState a qAfter) y then acc else (0, none)) (0, none)
+
+/-- Effective transmissions of position `y` for R1/R2 thresholds: counts only
+unanswered probes since the last processed ACK when the peer's window is
+zero (MUST-37), and all transmissions since `y` became outstanding otherwise. -/
+def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
+  match peerAckWindow a (proj tr) with
+  | some (_, 0) => probeTransmissions a tr y
+  | _ => transmissions a tr y
+
 /- RFC 9293 §3.8.3, verbatim:
 
   (b)  When the number of transmissions of the same segment reaches or
@@ -1955,10 +2144,11 @@ def transmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat ×
 
 /-- The threshold is reached at time `now` for position `y` (§3.8.3 (b),
 (c)): "When the number of transmissions of the same segment reaches or
-exceeds threshold R1"; "reaches a threshold R2". -/
+exceeds threshold R1"; "reaches a threshold R2". For zero-window probes,
+only transmissions since the last processed ACK count (MUST-37). -/
 def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : Threshold → Bool
-  | .count n => decide (n ≤ (transmissions a tr y).1)
-  | .elapsed ms => (transmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+  | .count n => decide (n ≤ (effectiveTransmissions a tr y).1)
+  | .elapsed ms => (effectiveTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2119,7 +2309,7 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     ∀ y, occupies z.seg y = true → outstanding (sndState a (proj (tr.take j))) y = true →
     ∀ r2, (thresholds cfg a (tr.take j) y).2 = some r2 →
       (match r2 with
-       | .count n => (transmissions a (tr.take j) y).1 < n
+       | .count n => (effectiveTransmissions a (tr.take j) y).1 < n
        | .elapsed _ => reached a (tr.take j) y z.t r2 = false) ∨
       probesAnswered a (proj (tr.take j)) = true) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) → i + 1 < tr.length →
@@ -2396,17 +2586,31 @@ def limitedSent (a : Agreed) (tr : List (Entry Message)) : Nat :=
   value of ssthresh is held constant.
 -/
 
+/-- Log index of the first transmission of position `y` since it last became
+outstanding, if any. -/
+def firstTransmissionIdx (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
+  (prefixes tr).foldl (fun acc pe =>
+    let q := proj pe.1
+    match pe.2 with
+    | .sent x _ =>
+      if streamSend a q x.seg && occupies x.seg y then acc.or (some pe.1.length) else acc
+    | _ => if outstanding (sndState a (proj (pe.1 ++ [pe.2]))) y then acc else none) none
+
 /-- The position that the timer of an expiry concerns was already resent by
-way of the timer: an earlier expiry came after its first transmission. -/
+way of the timer: an earlier `.timerExpired` occurred at a log position
+strictly after `y`'s first transmission in its current outstanding run
+(RFC 5681 §3.1; comparing log indices rather than timestamps avoids conflating
+same-millisecond expiries preceding transmission). -/
 def resentByTimer (a : Agreed) (tr : List (Entry Message)) : Bool :=
   match earliestOutstanding a (proj tr) with
   | none => false
   | some y =>
-    match (transmissions a tr y).2 with
+    match firstTransmissionIdx a tr y with
     | none => false
-    | some f => tr.any fun e => match e with
-      | .timerExpired t => decide (f ≤ t)
-      | _ => false
+    | some idx =>
+      (prefixes tr).any fun pe => match pe.2 with
+        | .timerExpired _ => decide (idx < pe.1.length)
+        | _ => false
 
 /- RFC 5681 §3, verbatim:
 
@@ -2711,7 +2915,8 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
          match e with
          | .received x _ =>
            isDuplicateAck a (proj (tr.take j)) x = true ∧ dupAcks a (tr.take (j + 1)) = 3
-         | .timerExpired _ | .lossDetected _ _ => True
+         | .timerExpired _ => earliestOutstanding a (proj (tr.take j)) ≠ none
+         | .lossDetected _ _ => True
          | _ => False
        | none => False)) ∧
     match lastTrigger tr with
@@ -2729,18 +2934,22 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
              else if inRecovery a pre then c.cwnd ≤ pc.ssthresh else c.cwnd ≤ pc.cwnd + c.smss)
           else if isDuplicateAck a q x then
             let dups := dupAcks a (tr.take (j + 1))
-            if dups ≤ 2 ∧ inRecovery a pre = false then c.cwnd = pc.cwnd
-            else if dups = 3 ∧ inRecovery a pre = false then
+            if dups ≤ 2 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
+              c.cwnd ≤ pc.cwnd
+            else if dups = 3 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
               c.ssthresh ≤ lossThreshold (flightSize a q - limitedSent a pre) c.smss ∧
               c.cwnd ≤ c.ssthresh + 3 * c.smss
-            else if inRecovery a pre = true then
+            else if inRecovery a pre = true ∨ (lossEpisode a pre).1.isSome = true then
               c.cwnd ≤ pc.cwnd + c.smss ∧ c.ssthresh ≤ pc.ssthresh
             else c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
           else c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
         | .timerExpired _ =>
-          c.cwnd ≤ c.smss ∧
-          (if resentByTimer a pre then c.ssthresh = pc.ssthresh
-           else c.ssthresh ≤ lossThreshold (flightSize a q) c.smss)
+          if earliestOutstanding a q = none then
+            c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
+          else
+            c.cwnd ≤ c.smss ∧
+            (if resentByTimer a pre then c.ssthresh = pc.ssthresh
+             else c.ssthresh ≤ lossThreshold (flightSize a q) c.smss)
         | .lossDetected _ _ =>
           c.ssthresh ≤ lossThreshold (flightSize a q) c.smss ∧
           (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)
@@ -2771,11 +2980,18 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
   and congestion avoidance MUST be used to further increase cwnd.
 -/
 
+/- RFC 3168 §6.1.2, verbatim:
+
+   the TCP source should not decrease the slow-start threshold, ssthresh,
+   if it has been decreased within the last round trip time.
+-/
+
 /-- Every congestion record follows the rules, SMSS is no more than SendMSS
-(RFC 5681 §2), and mandatory congestion reductions on timeout (RFC 5681 §3.1,
-including `ssthresh` via equation (4) on the first timeout for a segment) and
-recovery exit outside a multi-loss `lossEpisode` (RFC 5681 §3.2 step 6, §4.3)
-are recorded before any subsequent data segment is sent. -/
+(RFC 5681 §2), and mandatory congestion reductions on loss timeout (RFC 5681
+§3.1, only when data is outstanding — not an idle ECN timer expiry per RFC
+3168 §6.1.2 — including `ssthresh` via equation (4) on the first timeout for
+a segment) and recovery exit outside a multi-loss `lossEpisode` (RFC 5681
+§3.2 step 6, §4.3) are recorded before any subsequent data segment is sent. -/
 def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ pe ∈ prefixes tr, match pe.2 with
     | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
@@ -2783,6 +2999,7 @@ def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message))
     | _ => True) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
+    earliestOutstanding a (proj (tr.take i)) ≠ none →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       streamSend a (proj (tr.take j)) x.seg = true → x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
@@ -2946,15 +3163,23 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 receiving the ECN-Echo packet when the congestion window is one. The
 sending TCP will then be able to send a new packet only when the
 retransmit timer expires." After an ECN-Echo ACK arrives with cwnd at one
-segment, new data goes out only after a timer expiry at least one RTO after
-that ACK. -/
+segment: (1) new data goes out only after a timer expiry at least one RTO
+after that ACK, and (2) the retransmit timer cannot expire earlier than
+`x.t + RTO` after that ACK (enforcing the MUST timer reset directly). -/
 def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+  (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
     ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
     ∀ j s n, i < j → tr[j]? = some (.sent s n) → 0 < newOctets a (proj (tr.take j)) s.seg →
       ∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.timerExpired t) ∧
-        (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat)
+        (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat)) ∧
+  (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+    x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+    ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+    ∀ k t, i < k → tr[k]? = some (.timerExpired t) →
+      (∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
+        (match e' with | .timerExpired _ => False | _ => True)) →
+      (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat))
 
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
@@ -3052,14 +3277,15 @@ def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
     else acc) 0
 
 /-- Whether the `.congestion` entry immediately following `pre` is a
-fast-recovery exit ACK deflating artificial dupACK inflation rather than a
-new congestion reduction (RFC 5681 §3.2 step 6, §4.3). -/
+fast-recovery or loss-episode (including NewReno partial-ACK) deflation of
+artificial dupACK inflation rather than a new congestion reduction
+(RFC 5681 §3.2 step 6, §4.3; RFC 3168 §6.1.2). -/
 def isRecoveryDeflation (a : Agreed) (pre : List (Entry Message)) : Bool :=
   match lastTrigger pre with
   | some (j, .received x _) =>
     !(pre.drop (j + 1)).any Entry.isCongestion &&
     acksNew a (proj (pre.take j)) x &&
-    (inRecovery a (pre.take j) || repairs a (pre.take j) x)
+    (inRecovery a (pre.take j) || (lossEpisode a (pre.take j)).1.isSome)
   | _ => false
 
 /-- Unbounded stream offset (`sentNew`) at the most recent congestion window
@@ -3095,23 +3321,23 @@ def reducedThisWindow (a : Agreed) (tr : List (Entry Message)) : Bool :=
   | some off => decide (ackedStreamOffset a (proj tr) < off ∨ sentNew a tr ≤ off)
   | none => false
 
-/-- RFC 3168 §5 / §6.1.2: when an ECN-capable sender (`ecnMayMark = true`)
-receives a processed ACK with `ECE = 1` in `ESTABLISHED`, it MUST NOT increase
-`cwnd` in that ACK's reaction burst, and unless a congestion reduction already
-occurred in the current window of data, it MUST reduce `ssthresh` (per
-equation (4)) and halve `cwnd` (down to at least `SMSS`) before sending any
-subsequent data segment. -/
+/-- RFC 3168 §5 / §6.1.2 (MUST): when an ECN-capable sender (`ecnMayMark = true`)
+receives a processed ACK with `ECE = 1` in `ESTABLISHED`, unless a congestion
+reduction already occurred in the current window of data, it MUST reduce
+`ssthresh` (per equation (4)) and halve `cwnd` (down to at least `SMSS`) before
+sending any subsequent data segment. The SHOULD NOT clause against increasing
+`cwnd` on an `ECE = 1` ACK is `EcnNoIncreaseOk` in `EndpointRecommended`, so
+RFC 5681 §3.2 step-4 dup-ACK inflation in fast recovery is never blocked. -/
 def EcnResponseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  (∀ i x m pc, tr[i]? = some (.received x m) → x.d.action = .process →
+  ∀ i x m pc, tr[i]? = some (.received x m) → x.d.action = .process →
     x.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
     ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
-    (∀ k t' c, i < k → k < reactionEnd tr i → tr[k]? = some (.congestion t' c) → c.cwnd ≤ pc.cwnd) ∧
-    (reducedThisWindow a (tr.take i) = false →
-      ∀ j s n, i < j → tr[j]? = some (.sent s n) →
-        streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
-        ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧
-          c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss ∧
-          c.cwnd ≤ max (pc.cwnd / 2) c.smss))
+    reducedThisWindow a (tr.take i) = false →
+    ∀ j s n, i < j → tr[j]? = some (.sent s n) →
+      streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
+      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧
+        c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss ∧
+        c.cwnd ≤ max (pc.cwnd / 2) c.smss
 
 /- RFC 3168 §6.1.2, verbatim:
 
@@ -3191,6 +3417,50 @@ def CloseReportOk (tr : List (Entry Message)) : Prop :=
       ∃ k t, inResponse tr i k = true ∧ tr[k]? = some (.report t .aborted)) ∧
     (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
       ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.report t' .closedNormally))
+
+/- RFC 9293 §3.10.8, verbatim:
+
+   USER TIMEOUT
+
+   *  For any state if the user timeout expires, flush all queues,
+      signal the user "error: connection aborted due to user timeout" in
+      general and for any outstanding calls, delete the TCB, enter the
+      CLOSED state, and return.
+-/
+
+/-- Whether the configured user timeout has elapsed at time `t` on an
+outstanding segment whose zero-window probes are not being answered
+(RFC 9293 §3.10.8, §3.8.6.1 MUST-37). -/
+def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
+  !probesAnswered a (proj pre) &&
+  match userTimeoutNow pre, earliestOutstanding a (proj pre) with
+  | some ms, some y =>
+    match (transmissions a pre y).2 with
+    | some f => decide (f + ms ≤ t)
+    | none => false
+  | _, _ => false
+
+/-- RFC 9293 §3.10.8 (USER TIMEOUT): once `f + ms ≤ t` at a timer expiry with
+an outstanding segment and probes unanswered, the connection MUST abort
+immediately in that response (`.wire (.closed _ .timeout)` with no
+intervening retransmission) and signal `Report.userTimeout`. Likewise, a
+user-timeout deletion `.wire (.closed t .timeout)` signals `Report.userTimeout`
+in its response. -/
+def UserTimeoutOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  (∀ i t, tr[i]? = some (.timerExpired t) →
+    userTimeoutExpiredAt a (tr.take i) t = true →
+    (i + 1 < tr.length →
+      ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.wire (.closed t' .timeout)) ∧
+        ∀ j, i < j → j < k → ∀ x m, tr[j]? ≠ some (.sent x m)) ∧
+    (i + 2 < tr.length →
+      ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.report t' .userTimeout))) ∧
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+    userTimeoutExpiredAt a (tr.take i) t = true →
+    i + 1 < tr.length →
+    ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
+      (inResponse tr i k = true ∨
+        ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
+          inResponse tr j i = true ∧ inResponse tr j k = true))
 
 /- RFC 9293 §3.8.5, verbatim:
 
@@ -3581,16 +3851,46 @@ def listening (tr : List (Entry Message)) : Bool :=
 -/
 
 /-- Whether a connection is live (has an active TCB or listening record):
-either opened by a local `OPEN` call or reopened directly into `SYN-RECEIVED`
-from `TIME-WAIT` (RFC 9293 §3.6.1 MAY-2, RFC 6191 §2), and not yet ended. -/
-def connectionLive (a : Agreed) (pre : List (Entry Message)) : Bool :=
-  (pre.any Entry.openCall || phase a (proj pre) != .start) && !ended (proj pre)
+either opened by a local `OPEN` call or explicitly marked as reopened directly
+into `SYN-RECEIVED` from `TIME-WAIT` (`reopened = true`, RFC 9293 §3.6.1 MAY-2,
+RFC 6191 §2), and not yet ended. A fresh log with no `OPEN` is never live. -/
+def connectionLive (a : Agreed) (pre : List (Entry Message)) (reopened : Bool := false) : Bool :=
+  (pre.any Entry.openCall || (reopened && phase a (proj pre) != .start)) && !ended (proj pre)
+
+/- RFC 9293 §3.10.7.1, verbatim:
+
+   3.10.7.1.  CLOSED STATE
+
+      If the state is CLOSED (i.e., TCB does not exist), then
+
+         all data in the incoming segment is discarded.  An incoming
+         segment containing a RST is discarded.  An incoming segment not
+         containing a RST causes a RST to be sent in response.
+-/
+
+/-- RFC 9293 §3.10.7.1 (CLOSED STATE) and §3.6.1 (MAY-2): processing an
+incoming `<SYN>` at `Phase.start` requires an open passive `LISTEN`
+(`listening pe.1 = true`), unless this incarnation was reopened directly
+from `TIME-WAIT` (`reopened = true` at the initial carried entry `pe.1 = []`). -/
+def SynRequiresOpenOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .received x _ =>
+      phase a (proj pe.1) = .start → x.d.action = .process →
+        listening pe.1 = true ∨ (reopened = true ∧ pe.1 = [])
+    | _ => True
+
+/- RFC 9293 §3.10.1 (LISTEN STATE), verbatim:
+
+      If there is no room to queue the request, respond with "error:
+      insufficient resources".
+-/
 
 /-- RFC 9293 §3.10: when TCP may answer the application's call with an
 error and not service it, by the RFC's text for each call.
 
 * "insufficient resources": an OPEN with no room for a new connection
-  (§3.10.1, CLOSED STATE: not while the connection is open), a SEND with no
+  (§3.10.1, CLOSED STATE: not while the connection is open; and active OPEN in
+  LISTEN STATE when there is no room to queue the request), a SEND with no
   space to queue or remember its buffer, in SYN-SENT, SYN-RECEIVED,
   ESTABLISHED or CLOSE-WAIT (§3.10.2), a RECEIVE with no queue space to
   remember it, in LISTEN, SYN-SENT, SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1,
@@ -3613,14 +3913,14 @@ error and not service it, by the RFC's text for each call.
   IP address: a broadcast address (the call's `remoteBroadcast`), or a
   multicast, limited broadcast, or unspecified address
   (`Network.remoteInvalid`). -/
-def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .refused _ c e =>
-      let live := connectionLive a pe.1 = true
+      let live := connectionLive a pe.1 reopened = true
       let closing := pe.1.any Entry.closeCall = true
       match e, c with
-      | .insufficientResources, .openActive .. | .insufficientResources, .openPassive .. =>
-        ¬ live
+      | .insufficientResources, .openActive .. => ¬ live ∨ listening pe.1 = true
+      | .insufficientResources, .openPassive .. => ¬ live
       | .insufficientResources, .send .. => live ∧ ¬ closing ∧ listening pe.1 = false
       | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj pe.1)).isNone = true
       | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closing
@@ -3693,10 +3993,10 @@ non-live connection, or active OPEN on LISTEN; SEND only while live, before
 CLOSE, and not in LISTEN; RECEIVE only while live, and after peer FIN only in
 CLOSE-WAIT while unread data remains; CLOSE only while live and not in
 CLOSING/LAST-ACK/TIME-WAIT; ABORT/STATUS only while live). -/
-def UserCallsStateOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def UserCallsStateOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .user _ c =>
-      let live := connectionLive a pe.1 = true
+      let live := connectionLive a pe.1 reopened = true
       let closing := pe.1.any Entry.closeCall = true
       match c with
       | .openActive .. => ¬ live ∨ listening pe.1 = true
@@ -3773,11 +4073,11 @@ and when octets the application gave SEND are still queued, a report that
 answers them "error: closing". A deletion for the user's CLOSE is in the
 response to a CLOSE of an open connection. (A RECEIVE here returns octets
 read in place, so no RECEIVE is outstanding to answer.) -/
-def CloseCallOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def CloseCallOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   (∀ i t, tr[i]? = some (.wire (.closed t .userClose)) →
-    ∃ j t', i = j + 1 ∧ tr[j]? = some (.user t' .close) ∧ connectionLive a (tr.take j) = true) ∧
+    ∃ j t', i = j + 1 ∧ tr[j]? = some (.user t' .close) ∧ connectionLive a (tr.take j) reopened = true) ∧
   (∀ i t, tr[i]? = some (.user t .close) →
-    connectionLive a (tr.take i) = true →
+    connectionLive a (tr.take i) reopened = true →
     (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
     (i + 1 < tr.length → ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.wire (.closed t' .userClose))) ∧
     (0 < queued a (tr.take i) → i + 2 < tr.length →
@@ -4305,6 +4605,14 @@ def IcmpOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Pro
   segments sent on this connection (MUST-53).  If a different source
 -/
 
+/-- Whether the connection was opened passively (the last OPEN call was
+`openPassive`, RFC 9293 §3.9.2.1 MUST-53). -/
+def openedPassively (tr : List (Entry Message)) : Bool :=
+  lastCall tr (fun c => match c with
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none) == some true
+
 /-- IP fields of every segment (RFC 9293 §3.9.2).
 
 * "The TTL value used to send TCP segments MUST be configurable (MUST-49)":
@@ -4322,7 +4630,9 @@ def IpFieldsOk (cfg : EndpointConfig) (tr : List (Entry Message)) : Prop :=
       m.ttl = ttlNow cfg pe.1 ∧
       match userRoute pe.1 with
       | some r => m.sourceRoute = some r
-      | none => returnRoutes pe.1 ≠ [] → ∃ r ∈ returnRoutes pe.1, m.sourceRoute = some r
+      | none =>
+        openedPassively pe.1 = true → returnRoutes pe.1 ≠ [] →
+          ∃ r ∈ returnRoutes pe.1, m.sourceRoute = some r
     | _ => True
 
 /- RFC 9293 §3.9.1.1, verbatim:
@@ -4725,11 +5035,70 @@ def HostOpenOk (agreedOf : Nat → Agreed) (h : List (HostEntry Message)) : Prop
    In `EndpointTrace`, `WindowUpdateBackedOk` enforces the minimal receiver
    window-update discipline (RFC 5681 §4.2). -/
 
+/- RFC 9293 §3.6, verbatim:
+
+  If the local TCP connection is closed by the remote side due to a FIN
+  or RST received from the remote side, then the local application MUST
+  be informed whether it closed normally or was aborted (MUST-12).
+-/
+
+/-- Reverse soundness of upward `Report` entries (RFC 9293 §§3.6 MUST-12,
+3.8.3 MUST-20, 3.8.5 MUST-32/33, 3.9.1.8 MUST-47, 3.10.4, 3.10.8):
+every `.report t r` must be backed by the corresponding qualifying event:
+* `.closedNormally`: in the response to `.wire (.closed _ .finished)` or `.timeWaitDone`;
+* `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
+  `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
+* `.closing`: in the response to `.user _ .close` in `Phase.start` or `.synSent` with queued data;
+* `.urgent n`: in the immediate reaction burst of a qualifying urgent arrival with `n = uOff - consumed`;
+* `.icmp ipv6 typ code`: in the response to a matching non-Source-Quench in-flight `.icmp` event;
+* `.excessiveRetransmission`: only when R1 has been reached on an outstanding position with probes unanswered;
+* `.userTimeout`: in the response to a user-timeout expiry or user-timeout close. -/
+def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t (r : Report), tr[i]? = some (Entry.report t r) →
+    match r with
+    | .closedNormally =>
+      ∃ j tc c, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
+        (c = .finished ∨ c = .timeWaitDone)
+    | .aborted =>
+      (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
+      (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
+      (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
+      (∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .abort)) ∨
+      (∃ j trc, inResponse tr j i = true ∧ tr[j]? = some (.reclaimed trc))
+    | .closing =>
+      ∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .close) ∧
+        (phase a (proj (tr.take j)) = .start ∨ phase a (proj (tr.take j)) = .synSent) ∧
+        0 < queued a (tr.take j)
+    | .urgent n =>
+      ∃ j x m, j < i ∧ i < reactionEnd tr j ∧ tr[j]? = some (.received x m) ∧
+        x.d.action = .process ∧
+        let p := proj (tr.take j)
+        established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+        let consumed := (receivedStream (tr.take j)).length
+        ∃ uOff, rxUrgentOffset a p x = some uOff ∧ consumed < uOff ∧
+          (match rcvUpOffset a p with
+           | none => true
+           | some v => decide (v ≤ consumed) || decide (v < uOff)) = true ∧
+          n = uOff - consumed
+    | .icmp ipv6 typ code =>
+      ∃ j ti e, inResponse tr j i = true ∧ tr[j]? = some (.icmp ti e) ∧
+        e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
+        e.sourceQuench = false ∧ e.seqInFlight a (proj (tr.take j)) = true
+    | .excessiveRetransmission =>
+      ∃ y, outstanding (sndState a (proj (tr.take i))) y = true ∧
+        reached a (tr.take i) y t (thresholds cfg a (tr.take i) y).1 = true ∧
+        probesAnswered a (proj (tr.take i)) = false
+    | .userTimeout =>
+      (∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
+        userTimeoutExpiredAt a (tr.take j) te = true) ∨
+      (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
+        userTimeoutExpiredAt a (tr.take j) tc = true)
+
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
 def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) : Prop :=
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
@@ -4739,11 +5108,12 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
-  UserCallsStateOk a tr ∧
+  UserCallsStateOk a tr reopened ∧
   OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr ∧ RefusedOk net a tr ∧ CloseCallOk a tr
+  AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
+  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr
 
 /- RFC 9293 §3.10.8, verbatim:
 
@@ -4822,7 +5192,8 @@ pending at the end of a finished endpoint log (`CloseReportOk` MUST-12,
 `UrgentReportOk` MUST-32, `IcmpOk` MUST-47, `CloseCallOk` §3.10.4, `R2Ok`
 §3.8.3, `LossRecoveryOk` RFC 5681 §4.3, `RttPerRttOk` RFC 6298 §3, and user
 timeout expiry RFC 9293 §3.10.8). -/
-def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
+    (reopened : Bool := false) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
   (∀ i t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
     i + 1 < tr.length) ∧
@@ -4840,7 +5211,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     e.seqInFlight a (proj (tr.take i)) = true → reportsOn cfg (tr.take i) = true →
     i + 1 < tr.length) ∧
   (∀ i t, tr[i]? = some (.user t .close) →
-    connectionLive a (tr.take i) = true →
+    connectionLive a (tr.take i) reopened = true →
     (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
     i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
@@ -4872,11 +5243,14 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
       lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
     ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
-    ∀ ms, userTimeoutNow (tr.take i) = some ms →
-    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
-    ∀ f, (transmissions a (tr.take i) y).2 = some f →
-    f + ms ≤ t → probesAnswered a (proj (tr.take i)) = false →
-    ended (proj tr) = true)
+    userTimeoutExpiredAt a (tr.take i) t = true →
+    i + 2 < tr.length) ∧
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+    userTimeoutExpiredAt a (tr.take i) t = true →
+    ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
+      (inResponse tr i k = true ∨
+        ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
+          inResponse tr j i = true ∧ inResponse tr j k = true))
 
 /-- A complete endpoint log, with nothing left to do: correct, its protocol
 log finished (`TcpProtoSpec.ValidFinishedTrace`), no mandatory end-of-log
@@ -4885,10 +5259,10 @@ application's CLOSE and ABORT carried out, every expiry of the retransmission
 timer answered, and the SYN of an active OPEN sent (`ActiveOpenSentOk`). -/
 def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  EndpointTrace cfgOf secret net tolPpm cfg a tr ∧
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ∧
   ValidFinishedTrace cfgOf secret net tolPpm a (proj tr) ∧
-  NoPendingEndpointObligations cfg a tr ∧
+  NoPendingEndpointObligations cfg a tr reopened ∧
   (tr.any Entry.closeCall = true → (ourFinSeq (proj tr)).isSome = true ∨ ended (proj tr) = true) ∧
   (tr.any Entry.abortCall = true → ended (proj tr) = true) ∧
   RetransmittedOnExpiry a tr ∧ ActiveOpenSentOk net a tr
@@ -5031,6 +5405,9 @@ def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : P
          | _ => false) = true ∧
         (∀ j, k < j → j < i → ∀ e', tr[j]? = some e' →
           (match e' with
+           | .sent x _ =>
+             streamSend a (proj (tr.take j)) x.seg && decide (0 < x.seg.segLen) &&
+             earliestOutstanding a (proj (tr.take j)) == none
            | .received x _ => acksNew a (proj (tr.take j)) x
            | .timerExpired _ => true
            | _ => false) = false) ∧
@@ -5043,6 +5420,7 @@ def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : P
         (match e' with
          | .timerExpired _ => False
          | .sent s _ => newOctets a (proj (tr.take j)) s.seg = 0
+         | .received r _ => acksNew a (proj (tr.take j)) r = false
          | _ => True)) ∧
       (x.t : Rat) + rtoAtReaction p a tr k ≤ (t : Rat))) ∧
   (∀ i j t x m, i < j → tr[i]? = some (.timerExpired t) → tr[j]? = some (.sent x m) →
@@ -5333,13 +5711,14 @@ the delivery problem (unless such information has been disabled by the
 application; see the "Asynchronous Reports" section (Section 3.9.1.8)),
 when R1 is reached and before R2 (SHLD-9)." With `R1Ok` (MUST-47) the
 report comes before the next transmission; here it comes before an R2
-retransmission-timeout close (excluding keep-alive closes with no outstanding
-data and shorter user-timeout closes). -/
+retransmission-timeout close (when R2 was reached at the preceding expiry,
+whether or not a longer user timeout was also configured). -/
 def DeliveryReportOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) → 0 < i →
-    (∃ te, tr[i - 1]? = some (.timerExpired te)) →
-    (earliestOutstanding a (proj (tr.take i))).isSome = true →
-    userTimeoutNow (tr.take i) = none →
+    ∀ te, tr[i - 1]? = some (.timerExpired te) →
+    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+    ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
+    reached a (tr.take i) y te r2 = true →
     reportsOn cfg (tr.take i) = true →
     ∃ k t', k < i ∧ tr[k]? = some (.report t' .excessiveRetransmission)
 
@@ -5613,6 +5992,24 @@ def QuietTimeOk (tr : List (Entry Message)) : Prop :=
   override the earlier one (SHLD-24).
 -/
 
+/- RFC 3168 §6.1.2, verbatim:
+
+   The sending TCP SHOULD NOT increase the congestion window in response
+   to the receipt of an ECN-Echo ACK packet.
+-/
+
+/-- RFC 3168 §6.1.2 (SHOULD NOT): "The sending TCP SHOULD NOT increase the
+congestion window in response to the receipt of an ECN-Echo ACK packet."
+Exempts RFC 5681 §3.2 step-4 duplicate-ACK inflation during fast recovery,
+which is a MUST. -/
+def EcnNoIncreaseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i x m pc, tr[i]? = some (.received x m) → x.d.action = .process →
+    x.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
+    (isDuplicateAck a (proj (tr.take i)) x = true →
+      inRecovery a (tr.take i) = false ∧ (lossEpisode a (tr.take i)).1 = none) →
+    ∀ k t' c, i < k → k < reactionEnd tr i → tr[k]? = some (.congestion t' c) → c.cwnd ≤ pc.cwnd
+
 /-- IP fields (RFC 9293 §§3.9.1.9, 3.9.2.1): "TCP implementations SHOULD
 pass the current Differentiated Services field value without change to the
 IP layer, when it sends segments on the connection (SHLD-22)"; "If a
@@ -5622,7 +6019,8 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent _ m =>
       m.diffserv = diffservNow cfg pe.1 ∧
-      (userRoute pe.1 = none → ∀ r, (returnRoutes pe.1).getLast? = some r → m.sourceRoute = some r)
+      (openedPassively pe.1 = true → userRoute pe.1 = none →
+        ∀ r, (returnRoutes pe.1).getLast? = some r → m.sourceRoute = some r)
     | _ => True
 
 /- RFC 9293 §3.9.2.2, verbatim:
@@ -5646,25 +6044,44 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
     abort the connection (SHLD-26).  [35] notes that some
 -/
 
-/- RFC 7323 §5.7, verbatim:
+/- RFC 5927 §5.1, verbatim:
 
-   Setting the DF bit implies the use of Path MTU Discovery as described
-   in [RFC1191], [RFC1981], and [RFC4821]; thus, any TCP implementation
-   that implements PAWS MUST also implement Path MTU Discovery.
+      This error message indicates that an intermediate node needed to
+      fragment a datagram, but the DF (Don't Fragment) bit in the IP
+      header was set.  It is considered a "soft error" when TCP
+      implements PMTUD, and a "hard error" if TCP does not implement
+      PMTUD.
 -/
 
-/-- ICMP (RFC 9293 §3.9.2.2; RFC 5927 §§4.1, 5.1; RFC 7323 §5.7): soft errors
-passing RFC 5927 §4.1 sequence validation (`e.seqInFlight`), "it SHOULD make
-the information available to the application (SHLD-25)"; hard errors passing
-sequence validation (excluding IPv4 Type 3 Code 4 Fragmentation Needed when
-PAWS/PMTUD is active), "TCP implementations SHOULD abort the connection
+/- RFC 9293 §3.9.1.8, verbatim:
+
+  However, an application program that does not want to receive such
+  ERROR_REPORT calls SHOULD be able to effectively disable these calls
+  (SHLD-20).
+-/
+
+/-- Whether Path MTU Discovery (RFC 1191 / RFC 4821) is active on the
+connection at prefix `pre` or on the quoted segment `e` (DF bit set on the
+quoted IPv4 datagram, or any prior path MTU event on the connection). -/
+def pmtudActive {Message : Type} (pre : List (Entry Message)) (e : IcmpError Message) : Bool :=
+  e.quotedDf || (proj pre).any fun ev => match ev with
+    | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ => true
+    | _ => false
+
+/-- ICMP (RFC 9293 §§3.9.1.8, 3.9.2.2; RFC 5927 §§4.1, 5.1): soft errors
+passing RFC 5927 §4.1 sequence validation (`e.seqInFlight`), when application
+reports are enabled (`reportsOn`, SHLD-20), "it SHOULD make the information
+available to the application (SHLD-25)"; hard errors passing sequence
+validation (excluding IPv4 Type 3 Code 4 Fragmentation Needed when PMTUD is
+active per `pmtudActive`), "TCP implementations SHOULD abort the connection
 (SHLD-26)". After a validated hard error, the next entries are this side's
 reset where ABORT sends one and the deletion for an abort. -/
-def IcmpRecommendedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def IcmpRecommendedOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t e, tr[i]? = some (.icmp t e) → i + 1 < tr.length →
     e.seqInFlight a (proj (tr.take i)) = true →
-    (e.soft = true → ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
-    (e.hard = true → !(a.pawsEnabled && !e.ipv6 && e.type == 3 && e.code == 4) = true →
+    (e.soft = true → reportsOn cfg (tr.take i) = true →
+      ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
+    (e.hard = true → !(pmtudActive (tr.take i) e && !e.ipv6 && e.type == 3 && e.code == 4) = true →
       (∃ t', tr[i + 1]? = some (.wire (.closed t' .abort))) ∨
       (∃ x m, tr[i + 1]? = some (.sent x m) ∧ x.seg.header.flags.rst = true))
 
@@ -5673,13 +6090,14 @@ spec's SHOULD rules (`TcpProtoSpec.RecommendedTrace`), and the
 recommended endpoint rules above. -/
 def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  EndpointTrace cfgOf secret net tolPpm cfg a tr ∧
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ∧
   RecommendedTrace cfgOf secret net tolPpm a (proj tr) ∧
   cfg.Recommended ∧ R2LongOk a tr ∧ TimerManagedOk cfg.rto a tr ∧
   SenderSwsOk cfg net a tr ∧ ReceiverSwsOk cfg net a tr ∧ ProbeTimingOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
   IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk cfg a tr ∧ QuietTimeOk tr ∧
-  IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk a tr ∧ MssFromSmallestMtuOk net tr
+  EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧
+  MssFromSmallestMtuOk net tr
 
 end TcpProtoSpec

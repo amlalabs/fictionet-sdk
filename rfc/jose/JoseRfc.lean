@@ -123,12 +123,13 @@ RFC 7515 5.2:
          RFC 7159 [RFC7159]; let the JWS Protected Header be this JSON
          object.
 
-RFC 7519 7.2 (erratum 8225):
-     9.  Verify that the resulting octet sequence is a UTF-8-encoded
-         representation of a completely valid JSON object conforming to
-         RFC 7159 [RFC7159]; let the JWT Claims Set be this JSON
-         object.
+RFC 7519 7.2:
+   10.  Verify that the resulting octet sequence is a UTF-8-encoded
+        representation of a completely valid JSON object conforming to
+        RFC 7159 [RFC7159]; let the JWT Claims Set be this JSON object.
 -/
+-- RFC 7519 erratum 8225 (status Reported) numbers this step 9 and applies it
+-- to the Message itself, with no second base64url decoding (JoseProtoSpec).
 /-- `wire` is a UTF-8 JSON text (RFC 8259, which obsoletes RFC 7159) whose
 value is an object, and `members` are its members in order. -/
 def JoseObject (wire : Bytes) (members : Object) : Prop :=

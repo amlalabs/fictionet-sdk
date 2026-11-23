@@ -33,16 +33,16 @@ each rule follows:
 Every rule that converts or tests labels is stated over `Charsets.Idna.Ucd`,
 the Unicode Character Database of the version the implementation uses (see
 `Charsets.Idna`). RFC 3987 3.1 normalizes to NFC as defined by its reference
-[UTR15], "Unicode Standard Annex #15, April 2003" (revision 23, Unicode
-4.0); `IriToUri` uses the `toNFC` of the same `Ucd`. The Unicode 4.0 tables
+[UTR15], which RFC 3987 10.1 lists as "Unicode Standard Annex #15, April
+2003" (revision 23, Unicode 4.0); `IriToUri` uses the `toNFC` of the same `Ucd`. The Unicode 4.0 tables
 are not in this repository (`Charsets.Data` holds Unicode 3.2).
 
 What RFC 8399 changed: it replaced 7.2 and the first paragraph of 7.3 with
 IDNA2008 text (U-labels converted to A-labels) and replaced 7.5 to place
 addresses with a non-ASCII local-part in SmtpUTF8Mailbox, converting
-A-labels to U-labels to compare them. RFC 9549 obsoletes RFC 8399: "Now, all
-IDNs are carried and processed as A-labels" (RFC 9549 1.2), and it is the
-text followed here.
+A-labels to U-labels to compare them. RFC 9549 obsoletes RFC 8399 and is
+the text followed here. RFC 9549 1.2: "Now, all IDNs are carried and
+processed as A-labels".
 
 Not stated:
 
@@ -52,11 +52,13 @@ Not stated:
   stated (`IdnDisplay`, `DcLabelDisplay`, `MailboxDisplay`); the URI to IRI
   conversion of RFC 3987 3.2 is not.
 * RFC 6530 10.1 "special attention MUST be paid to Unicode normalization"
-  addresses "those who are selecting names for mailboxes" and names no test.
+  addresses, in RFC 6530 10.1, "those who are selecting names for mailboxes"
+  and names no test.
 * Scheme-based normalization (RFC 3987 5.3.3) of schemes other than the four
   that must be recognized: "Other scheme-specific normalizations are
   possible", defined by each scheme; for those `uriStep5` leaves the URI as
-  it is, which is what 7.4 says when "the scheme is not recognized".
+  it is, which is what RFC 5280 7.4 says when "the scheme is not
+  recognized".
 -/
 
 namespace X509Spec
@@ -794,7 +796,7 @@ RFC 9110 4.2.2:
 RFC 1738 3.2:
    omitted, the port defaults to 21.
 
-RFC 4516 2:
+RFC 4516 3:
       The default LDAP port is TCP port 389.
 -/
 /-- The default port of a recognized scheme. -/

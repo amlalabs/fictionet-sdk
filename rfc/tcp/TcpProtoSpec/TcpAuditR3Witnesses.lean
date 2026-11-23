@@ -231,10 +231,10 @@ has `connectionLive = true`, allows `STATUS`, `SEND`, `CLOSE` under `UserCallsSt
 allows refusing `openActive` with `.connectionAlreadyExists` under `RefusedOk`, and satisfies
 `CloseCallOk`. -/
 theorem r3_c1_pos :
-    connectionLive agreed r3c1Carried = true ∧
-    UserCallsStateOk agreed r3c1PosTr ∧
-    RefusedOk net agreed r3c1PosTr ∧
-    CloseCallOk agreed r3c1PosTr := by
+    connectionLive agreed r3c1Carried true = true ∧
+    UserCallsStateOk agreed r3c1PosTr true ∧
+    RefusedOk net agreed r3c1PosTr true ∧
+    CloseCallOk agreed r3c1PosTr true := by
   refine ⟨by decide +kernel, ?_, ?_, ?_⟩
   · unfold UserCallsStateOk
     simp only [r3c1PosTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
@@ -255,7 +255,7 @@ theorem r3_c1_pos :
 
 /-- **R3-C1 Negative:** On the same TIME-WAIT reopened trace, accepting `.user _ (.openActive ...)`
 violates `UserCallsStateOk`. -/
-theorem r3_c1_neg : ¬ UserCallsStateOk agreed r3c1NegTr := by
+theorem r3_c1_neg : ¬ UserCallsStateOk agreed r3c1NegTr true := by
   intro h
   have h1 := h (r3c1Carried, .user 2 (.openActive none false none)) (mem_prefixes_last _ _)
   revert h1
@@ -365,7 +365,7 @@ theorem r3_c3_pos :
     reducedThisWindow agreed (r3c3PosTr.take 8) = true ∧
     EcnResponseOk agreed r3c3PosTr := by
   refine ⟨by decide +kernel, ?_⟩
-  intro i x m pc hi hact hece hest hecn hpc
+  intro i x m pc hi hact hece hest hecn hpc hred j s n hj hs _ _
   have hlt : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
                i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
@@ -378,25 +378,12 @@ theorem r3_c3_pos :
       have : congestionNow (r3c3PosTr.take 6) = some r3c3CwndInit := by decide +kernel
       rw [this] at hpc; cases hpc; rfl
     subst hpcEq
-    refine ⟨?_, ?_⟩
-    · intro k t' c hk1 hk2 hkc
-      have hre : reactionEnd r3c3PosTr 6 = 8 := by decide +kernel
-      rw [hre] at hk2
-      obtain rfl : k = 7 := by omega
-      cases hkc
-      decide +kernel
-    · intro _ j s n hj hs _ _
-      have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hs).1
-      rcases (show j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with rfl | rfl | rfl | rfl <;>
-        try cases hs
-      exact ⟨7, 20, r3c3CwndHalf, by omega, by omega, rfl, by decide +kernel, by decide +kernel⟩
-  · -- i = 8: r3c3Ece2 (reducedThisWindow = true, no .congestion in its burst)
-    refine ⟨?_, fun hred => absurd hred (by decide +kernel)⟩
-    intro k t' c hk1 hk2 hkc
-    have hre : reactionEnd r3c3PosTr 8 = 10 := by decide +kernel
-    rw [hre] at hk2
-    obtain rfl : k = 9 := by omega
-    cases hkc
+    have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hs).1
+    rcases (show j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with rfl | rfl | rfl | rfl <;>
+      try cases hs
+    exact ⟨7, 20, r3c3CwndHalf, by omega, by omega, rfl, by decide +kernel, by decide +kernel⟩
+  · -- i = 8: r3c3Ece2 (reducedThisWindow = true)
+    exact absurd hred (by decide +kernel)
 
 def r3c3NegFakeCwrTr : List (Entry Unit) :=
   [.sent ecnSyn (sMore),           -- 0
@@ -874,8 +861,8 @@ theorem r3_c8_pos :
     earliestOutstanding agreed (proj (r3c8PosTr.take 6)) = none ∧
     EceTimerOk rtoStd agreed r3c8PosTr ∧
     TimerManagedOk rtoStd agreed r3c8PosTr := by
-  refine ⟨by decide +kernel, ?_, ?_, ?_⟩
-  · -- EceTimerOk
+  refine ⟨by decide +kernel, ⟨?_, ?_⟩, ?_, ?_⟩
+  · -- EceTimerOk clause 1
     intro i x m hi _ _ hecn c _ _ j s n hj hs _
     have hlti : i < 8 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
@@ -886,6 +873,17 @@ theorem r3_c8_pos :
       rcases (show j = 6 ∨ j = 7 by omega) with rfl | rfl <;>
         (dsimp only [r3c8PosTr] at hs; try cases hs)
       exact ⟨6, 1020, by omega, by omega, rfl, by decide +kernel⟩
+  · -- EceTimerOk clause 2
+    intro i x m hi _ _ hecn c _ _ k t hk htk _
+    have hlti : i < 8 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [r3c8PosTr] at hi; try cases hi)
+    · exact absurd hecn (by decide +kernel)
+    · have hltk : k < 8 := (List.getElem?_eq_some_iff.1 htk).1
+      rcases (show k = 6 ∨ k = 7 by omega) with rfl | rfl <;>
+        (dsimp only [r3c8PosTr] at htk; try cases htk)
+      decide +kernel
   · -- TimerManagedOk clause 1
     intro i t hi
     have hlti : i < 8 := (List.getElem?_eq_some_iff.1 hi).1
@@ -917,7 +915,7 @@ def r3c8NegTr : List (Entry Unit) :=
 theorem r3_c8_neg : ¬ EceTimerOk rtoStd agreed r3c8NegTr := by
   intro h
   obtain ⟨k, _, hk1, hk2, _⟩ :=
-    h 5 r3c8EceAll rMore rfl rfl rfl (by decide +kernel) r3c3CwndOne
+    h.1 5 r3c8EceAll rMore rfl rfl rfl (by decide +kernel) r3c3CwndOne
       (by decide +kernel) (by decide +kernel) 6 r3c8D2Early (sMore)
       (by omega) rfl (by decide +kernel)
   omega
@@ -1028,7 +1026,9 @@ theorem r3_m3_neg :
 /-! ## R3-M4: `IcmpError.seqInFlight`, `IcmpOk`, `IcmpRecommendedOk` -/
 
 def r3m4SoftOof : IcmpError Unit := mkIcmp false 3 1 (some 9999)
-def r3m4FragNeeded : IcmpError Unit := mkIcmp false 3 4 (some 1000)
+def r3m4FragNeeded : IcmpError Unit :=
+  { mkIcmp false 3 4 (some 1000) with
+    originalHeader := [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
 def r3m4HardSpoof : IcmpError Unit := mkIcmp false 3 3 (some 0)
 
 def r3m4PosSoftTr : List (Entry Unit) :=
@@ -1071,15 +1071,15 @@ theorem r3_m4_pos_soft_oof :
       cases hkc
 
 /-- **R3-M4 Positive (b):** Not aborting on IPv4 ICMP Type 3 Code 4 (Fragmentation Needed) when
-`a.pawsEnabled = true` satisfies `IcmpRecommendedOk`. -/
+PMTUD is active (DF bit set on quoted IPv4 header) satisfies `IcmpRecommendedOk`. -/
 theorem r3_m4_pos_frag_needed :
     r3m4FragNeeded.seqInFlight agreedTs (proj (r3m4PosFragTr.take 1)) = true ∧
-    IcmpRecommendedOk agreedTs r3m4PosFragTr := by
+    IcmpRecommendedOk ecfg agreedTs r3m4PosFragTr := by
   refine ⟨by decide +kernel, ?_⟩
   intro i t e hi _ _
   have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases hi
-  exact ⟨fun hsoft => absurd hsoft (by decide +kernel),
+  exact ⟨fun hsoft _ => absurd hsoft (by decide +kernel),
          fun _ hnotFrag => absurd hnotFrag (by decide +kernel)⟩
 
 /-- **R3-M4 Negative:** In `LISTEN` (`st.iss = none`), `IcmpError.seqInFlight = false`, and
@@ -1133,10 +1133,10 @@ theorem r3_m5_pos :
   rw [hpre]
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   refine ⟨?_, trivial, ?_, ?_, ?_, trivial, trivial, trivial, ?_⟩
-  · intro _ _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
-  · intro _ _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
-  · intro _ _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
-  · intro _ _ y hy
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy
     have hocc : occupies r3m5Seg2.seg y = true := by
       unfold retransmits at hy
       simp only [Bool.and_eq_true] at hy
@@ -1148,7 +1148,7 @@ theorem r3_m5_pos :
     unfold retransmits at hy
     rw [hnot] at hy
     simp at hy
-  · intro _ _ y hy
+  · intro _ y hy
     have hocc : occupies r3m5Retx2.seg y = true := by
       unfold retransmits at hy
       simp only [Bool.and_eq_true] at hy
@@ -1157,10 +1157,10 @@ theorem r3_m5_pos :
     have hk2 : k < 2 := hk
     have hlen8 : (r3m5PosTr.take 8).length = 8 := rfl
     rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl
-    · refine ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
+    · exact Or.inr ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
         ⟨7, .timerExpired 1100, by omega, rfl, by decide, trivial,
           fun j hj1 hj2 => by rw [hlen8] at hj2; omega⟩⟩
-    · refine ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
+    · exact Or.inr ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
         ⟨7, .timerExpired 1100, by omega, rfl, by decide, trivial,
           fun j hj1 hj2 => by rw [hlen8] at hj2; omega⟩⟩
 
@@ -1190,12 +1190,13 @@ theorem r3_m5_neg :
     ¬ RetransmitTimingOk rtoStd agreed r3m5NegTr := by
   refine ⟨by decide +kernel, fun h => ?_⟩
   have h1 := h (r3m5NegTr.take 8, .sent r3m5RetxEarly (sMore)) (mem_prefixes_last _ _)
-  obtain ⟨t0, r0, hls, hle, _⟩ := h1 (by decide +kernel) (by decide +kernel) 1003 (by decide +kernel)
-  have hls' : lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) := by decide +kernel
-  rw [hls'] at hls
-  cases hls
-  revert hle
-  decide +kernel
+  rcases h1 (by decide +kernel) 1003 (by decide +kernel) with ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have hls' : lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) := by decide +kernel
+    rw [hls'] at hls
+    cases hls
+    revert hle
+    decide +kernel
 
 /-! ## R3-M6: `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
 
@@ -1270,11 +1271,13 @@ theorem r3_m7_pos_keepalive :
     earliestOutstanding agreed (proj (r3m7PosKeepAliveTr.take 4)) = none ∧
     DeliveryReportOk ecfg agreed r3m7PosKeepAliveTr := by
   refine ⟨by decide +kernel, ?_⟩
-  intro i t hi _ _ hout _ _
+  intro i t hi _ _ _ y hout _ _ _ _
   have hlt : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> try cases hi
-  exact absurd hout (by decide +kernel)
+  have hnone : earliestOutstanding agreed (proj (r3m7PosKeepAliveTr.take 4)) = none := by decide +kernel
+  rw [hnone] at hout
+  cases hout
 
 def r3m7PeerZero : Rx := mkRx 12 5001 1001 fAck 5001 (window := 0)
 def r3m7Probe1 : Tx := mkTx 1012 1001 5001 fAck (data := [65])
@@ -1298,14 +1301,16 @@ def r3m7PosZwpTr : List (Entry Unit) :=
    .received r3m7ZAck3 (rMore), -- 9
    .sent r3m7Probe4 (sMore)]    -- 10 (4th probe: past R1 = count 3, probesAnswered = true)
 
-/-- **R3-M7 Positive (b):** Answered zero-window probes past `R1` without `.negativeAdvice` or
-`.excessiveRetransmission` satisfy `R1Ok`. -/
+/-- **R3-M7 Positive (b):** Answered zero-window probes do not accumulate toward `R1`
+(`effectiveTransmissions = (0, none)`, `reached = false`, `probesAnswered = true`) and satisfy
+`R1Ok` without `.negativeAdvice` or `.excessiveRetransmission`. -/
 theorem r3_m7_pos_zwp :
+    (transmissions agreed (r3m7PosZwpTr.take 10) 1001).1 = 3 ∧
     reached agreed (r3m7PosZwpTr.take 10) 1001 15040
-      (thresholds ecfg agreed (r3m7PosZwpTr.take 10) 1001).1 = true ∧
+      (thresholds ecfg agreed (r3m7PosZwpTr.take 10) 1001).1 = false ∧
     probesAnswered agreed (proj (r3m7PosZwpTr.take 10)) = true ∧
     R1Ok ecfg agreed r3m7PosZwpTr := by
-  refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
   intro i j x m z n y hij hx hz _ _ _ hoz hreach hnoAns _
   have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
@@ -1334,14 +1339,14 @@ def r3m7NegTr : List (Entry Unit) :=
    .timerExpired 200000,
    .wire (.closed 200000 .timeout)]
 
-/-- **R3-M7 Negative:** An R2 timeout close (with `.timerExpired`, `earliestOutstanding.isSome`,
-`userTimeoutNow = none`, `reportsOn = true`) and zero `.excessiveRetransmission` reports violates
+/-- **R3-M7 Negative:** An R2 timeout close (with `.timerExpired`, `earliestOutstanding = some 1000`,
+`R2` reached at expiry, `reportsOn = true`) and zero `.excessiveRetransmission` reports violates
 `DeliveryReportOk`. -/
 theorem r3_m7_neg : ¬ DeliveryReportOk ecfg agreed r3m7NegTr := by
   intro h
   obtain ⟨k, _, hk, hrep⟩ :=
-    h 2 200000 rfl (by omega) ⟨200000, rfl⟩ (by decide +kernel) (by decide +kernel)
-      (by decide +kernel)
+    h 2 200000 rfl (by omega) 200000 rfl 1000 (by decide +kernel) (.elapsed 180000)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl <;> cases hrep
 
 /-! ## Axiom Verification -/

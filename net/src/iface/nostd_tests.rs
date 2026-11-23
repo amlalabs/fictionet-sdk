@@ -248,7 +248,7 @@ fn facade_helpers_and_wire_exports() {
         EthernetProtocol::Unknown(0x1234)
     );
 
-    // TCP timestamps ON by default + toggleable via set_tsval_generator.
+    // TCP timestamps OFF by default (matching smoltcp) + toggleable via set_tsval_generator.
     let mut rx = [0u8; 64];
     let mut tx = [0u8; 64];
     let mut sock = tcp::Socket::new(
@@ -256,16 +256,19 @@ fn facade_helpers_and_wire_exports() {
         tcp::SocketBuffer::new(&mut tx[..]),
     );
     assert!(
-        sock.timestamp_enabled(),
-        "RFC 7323 timestamps must be ON by default"
+        !sock.timestamp_enabled(),
+        "RFC 7323 timestamps must be OFF by default"
     );
-    sock.set_tsval_generator(None);
-    assert!(!sock.timestamp_enabled());
+    assert!(!sock.conn.offer_timestamps);
     fn custom_tsval() -> u32 {
         42
     }
     sock.set_tsval_generator(Some(custom_tsval));
     assert!(sock.timestamp_enabled());
+    assert!(sock.conn.offer_timestamps);
+    sock.set_tsval_generator(None);
+    assert!(!sock.timestamp_enabled());
+    assert!(!sock.conn.offer_timestamps);
 
     // Routes default IPv4 & IPv6 add/get/remove.
     let gw6 = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xff);

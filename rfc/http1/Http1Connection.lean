@@ -498,12 +498,13 @@ def responseEnds (ch : Choices) (version : Version) (fields : List Field) (toClo
 * RFC 9112 9.6: after sending "close", no further requests; RFC 9112 6.1, 9.3,
   9.6: after a response after which the connection does not persist
   (`responseEnds`, from the response's own version and fields), no further
-  requests, and the client closes: "A client that receives a \"close\"
+  requests, and the client closes: “A client that receives a "close"
   connection option MUST cease sending requests on that connection and close
-  the connection after reading the response message containing the \"close\""
-  (9.6); "A client MAY send additional requests on a persistent connection until
-  it sends or receives a \"close\" connection option or receives an HTTP/1.0
-  response without a \"keep-alive\" connection option" (9.3).
+  the connection after reading the response message containing the "close"
+  connection option” (RFC 9112 9.6); “A client MAY send additional requests on
+  a persistent connection until it sends or receives a "close" connection
+  option or receives an HTTP/1.0 response without a "keep-alive" connection
+  option” (RFC 9112 9.3).
 * RFC 9112 9.2: a client "MUST associate each received response message on that
   connection to the first outstanding request that has not yet received a final
   (non-1xx) response": each response is framed with the method of that request
@@ -1098,6 +1099,10 @@ def ServerEvent.processing (pre : List ServerEvent) (i : Nat) : Prop :=
 
 /- RFC 9110 §10.1.1, verbatim:
 
+   *  A server MAY omit sending a 100 (Continue) response if it has
+      already received some or all of the content for the corresponding
+      request, or if the framing indicates that there is no content.
+
    Upon receiving an HTTP/1.1 (or later) request that has a method,
    target URI, and complete header section that contains a 100-continue
    expectation and an indication that request content will follow, an
@@ -1112,10 +1117,6 @@ def ServerEvent.processing (pre : List ServerEvent) (i : Nat) : Prop :=
 
    The origin server MUST NOT wait for the content before sending the
    100 (Continue) response.
-
-   *  A server MAY omit sending a 100 (Continue) response if it has
-      already received some or all of the content for the corresponding
-      request, or if the framing indicates that there is no content.
 -/
 
 /- RFC 9112 §9.3.2, verbatim:
@@ -1165,16 +1166,18 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
 * RFC 9110 10.1.1 with RFC 9112 9.3.2: while a request is owed an immediate
   100 or final response (`ServerEvent.continueDue`), the server's next action is
   that response, or work on that request to decide its final status from "just
-  the method, target URI, and header fields"; it does not wait for the content.
+  the method, target URI, and header fields" (RFC 9110 10.1.1); it does not
+  wait for the content.
   The peer's events (more requests, the request's content, the client closing
   the connection) and the server closing it (RFC 9112 9.5: "A client, server,
   or proxy MAY close the transport connection at any time") stay possible;
   content that arrives ends the duty
   ("A server MAY omit sending a 100 (Continue) response if it has already
-  received some or all of the content").
-* RFC 9110 7.8: "If a server receives both an Upgrade and an Expect header field
-  with the \"100-continue\" expectation, the server MUST send a 100 (Continue)
-  response before sending a 101 (Switching Protocols) response." -/
+  received some or all of the content" (RFC 9110 10.1.1)).
+* RFC 9110 7.8: “If a server receives both an Upgrade and an Expect header field
+  with the "100-continue" expectation (Section 10.1.1), the server MUST send a
+  100 (Continue) response before sending a 101 (Switching Protocols) response.”
+  -/
 def ServerTraceOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
     (es : List ServerEvent) : Prop :=
   ∀ pre e post, es = pre ++ e :: post →

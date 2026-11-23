@@ -313,7 +313,7 @@ theorem wit_retransmitTiming : RetransmitTimingOk ecfg.rto agreed wit := by
   and_intros
   all_goals (try dsimp only)
   all_goals
-    intro _ _ y hy
+    intro _ y hy
     rw [retransmits_none _ _ _ (by decide +kernel) y] at hy
     cases hy
 
@@ -426,10 +426,15 @@ theorem wit_cwndBound : CwndBoundOk agreed wit := by
   wit_prefix_rule
 
 theorem wit_eceTimer : EceTimerOk ecfg.rto agreed wit := by
-  intro i x m h _ hece
-  wit_at i h
-  all_goals obtain ⟨rfl, rfl⟩ := h
-  all_goals exact absurd hece (by decide +kernel)
+  refine ⟨?_, ?_⟩
+  · intro i x m h _ hece
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
+  · intro i x m h _ hece
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
 
 theorem wit_ecnResponse : EcnResponseOk agreed wit := by
   intro i x m pc h _ hece
@@ -515,7 +520,7 @@ theorem wit_ipFields : IpFieldsOk ecfg wit := by
   all_goals
     split
     · next r hr => exact absurd hr (ne_some_of_isNone (by decide +kernel) r)
-    · intro hr
+    · intro _ hr
       exact absurd hr (by decide +kernel)
 
 theorem wit_lossRecovery : LossRecoveryOk agreed wit := by
@@ -585,6 +590,23 @@ theorem wit_closeCall : CloseCallOk agreed wit := by
   wit_at i h
   all_goals exact absurd hph (by decide +kernel)
 
+theorem wit_lossDetected : LossDetectedOk agreed wit := by
+  unfold LossDetectedOk
+  wit_prefix_rule
+
+theorem wit_synRequiresOpen : SynRequiresOpenOk agreed wit := by
+  unfold SynRequiresOpenOk
+  wit_prefix_rule
+
+theorem wit_userTimeout : UserTimeoutOk agreed wit := by
+  refine ⟨fun i t h => by wit_at i h, fun i t h => by wit_at i h⟩
+
+theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
+  intro i t r h
+  wit_at i h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
+
 /-! ## The connection meets every MUST rule, and is finished -/
 
 /-- **Satisfiable.** The endpoint log meets every MUST rule of the endpoint:
@@ -598,11 +620,13 @@ theorem wit_valid :
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
    wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
-   wit_abortClose, wit_refused, wit_closeCall⟩
+   wit_abortClose, wit_refused, wit_closeCall,
+   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
-    fun i t y h => by wit_at i h, ?_, fun i t y h => by wit_at i h, ?_, fun i t h => by wit_at i h⟩
+    fun i t y h => by wit_at i h, ?_, fun i t y h => by wit_at i h, ?_,
+    fun i t h => by wit_at i h, fun i t h => by wit_at i h⟩
   · intro i x m h ha
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h

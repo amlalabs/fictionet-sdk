@@ -127,7 +127,7 @@ theorem peerWit_retransmitTiming : RetransmitTimingOk ecfg.rto peerAgreed peerWi
   and_intros
   all_goals (try dsimp only)
   all_goals
-    intro _ _ y hy
+    intro _ y hy
     rw [retransmits_none _ _ _ (by decide +kernel) y] at hy
     cases hy
 
@@ -239,10 +239,15 @@ theorem peerWit_cwndBound : CwndBoundOk peerAgreed peerWit := by
   peer_rule
 
 theorem peerWit_eceTimer : EceTimerOk ecfg.rto peerAgreed peerWit := by
-  intro i x m h _ hece
-  peer_at i h
-  all_goals obtain ⟨rfl, rfl⟩ := h
-  all_goals exact absurd hece (by decide +kernel)
+  refine ⟨?_, ?_⟩
+  · intro i x m h _ hece
+    peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
+  · intro i x m h _ hece
+    peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
 
 theorem peerWit_ecnResponse : EcnResponseOk peerAgreed peerWit := by
   intro i x m pc h _ hece
@@ -317,7 +322,7 @@ theorem peerWit_ipFields : IpFieldsOk ecfg peerWit := by
   all_goals
     split
     · next r hr => exact absurd hr (ne_some_of_isNone (by decide +kernel) r)
-    · intro hr
+    · intro _ hr
       exact absurd hr (by decide +kernel)
 
 theorem peerWit_lossRecovery : LossRecoveryOk peerAgreed peerWit := by
@@ -383,6 +388,23 @@ theorem peerWit_closeCall : CloseCallOk peerAgreed peerWit := by
   peer_at i h
   all_goals exact absurd hph (by decide +kernel)
 
+theorem peerWit_lossDetected : LossDetectedOk peerAgreed peerWit := by
+  unfold LossDetectedOk
+  peer_rule
+
+theorem peerWit_synRequiresOpen : SynRequiresOpenOk peerAgreed peerWit := by
+  unfold SynRequiresOpenOk
+  peer_rule
+
+theorem peerWit_userTimeout : UserTimeoutOk peerAgreed peerWit := by
+  refine ⟨fun i t h => by peer_at i h, fun i t h => by peer_at i h⟩
+
+theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
+  intro i t r h
+  peer_at i h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨18, 52, .finished, by decide +kernel, rfl, Or.inl rfl⟩
+
 /-! ## The passive side meets every MUST rule, and is finished -/
 
 /-- **Satisfiable, passive side.** The passive side's endpoint log meets
@@ -397,11 +419,13 @@ theorem peerWit_valid :
    peerWit_userCallsState, peerWit_open, peerWit_push, peerWit_icmp, peerWit_ipFields,
    peerWit_lossRecovery, peerWit_localAddress, peerWit_returnRoute, peerWit_sendData,
    peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
-   peerWit_abortClose, peerWit_refused, peerWit_closeCall⟩
+   peerWit_abortClose, peerWit_refused, peerWit_closeCall,
+   peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
-    fun i t y h => by peer_at i h, ?_, fun i t y h => by peer_at i h, ?_, fun i t h => by peer_at i h⟩
+    fun i t y h => by peer_at i h, ?_, fun i t y h => by peer_at i h, ?_,
+    fun i t h => by peer_at i h, fun i t h => by peer_at i h⟩
   · intro i x m h ha
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
