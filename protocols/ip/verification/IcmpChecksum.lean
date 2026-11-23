@@ -241,6 +241,41 @@ theorem pseudo_words (s d : U128) (len : Nat) :
 
 /-! ## The ICMPv6 checksum -/
 
+theorem beBytes4_mod (n : Nat) : Wire.beBytes 4 (n % 4294967296) = Wire.beBytes 4 n := by
+  simp only [Wire.beBytes]
+  refine congrArg₂ List.cons (UScalar.eq_of_val_eq (by simp [Wire.byte_val]; omega))
+    (congrArg₂ List.cons (UScalar.eq_of_val_eq (by simp [Wire.byte_val]; omega))
+      (congrArg₂ List.cons (UScalar.eq_of_val_eq (by simp [Wire.byte_val]; omega))
+        (congrArg₂ List.cons (UScalar.eq_of_val_eq (by simp [Wire.byte_val])) rfl)))
+
+theorem pseudo_mod (s d : U128) (n : Nat) : pseudo s d (n % 4294967296) = pseudo s d n := by
+  unfold pseudo
+  rw [beBytes4_mod]
+
+/-- `pseudo6` initializes the Internet checksum state with the RFC 8200 8.1 /
+RFC 4443 2.3 pseudo-header. -/
+theorem pseudo6_spec (s d : U128) (len : U32) :
+    icmp.pseudo6 s d len ⦃ st => Holds st (pseudo s d len.val) ⦄ := by
+  unfold icmp.pseudo6
+  simp only [lift, bind_ok]
+  step with quads_spec s as ⟨qs, hqs1, hqs2⟩
+  step with quads_spec d as ⟨qd, hqd1, hqd2⟩
+  step as ⟨i2, hi2⟩
+  have hl : (UScalar.cast UScalarTy.U64 len).val = len.val := U32.cast_U64_val_eq len
+  have k58 : (UScalar.cast UScalarTy.U64 icmp.ICMPV6).val = 58 := by
+    unfold icmp.ICMPV6; simp
+  step as ⟨i4, hi4⟩
+  step as ⟨t, ht⟩
+  rw [hl] at hi4
+  rw [k58] at ht
+  obtain ⟨pw, p58⟩ := pseudo_words s d len.val
+  have hlen_lt : len.val < 4294967296 := by scalar_tac
+  have hfold : Wire.foldCarries t.val = Wire.foldCarries (Wire.words16 (pseudo s d len.val)).sum := by
+    apply foldCarries_congr
+    · rw [pw, Nat.mod_eq_of_lt hlen_lt, ht, hi4, hi2]; omega
+    · omega
+  exact holds_of_total t (pseudo s d len.val) (by rw [pseudo_length]) hfold
+
 /-- `checksum6` is the Internet checksum of the pseudo-header and the
 message. -/
 theorem checksum6_spec (s d : U128) (m : Slice U8) :
@@ -248,25 +283,11 @@ theorem checksum6_spec (s d : U128) (m : Slice U8) :
   have hav : m.val.length = m.length := rfl
   unfold icmp.checksum6
   simp only [lift, bind_ok]
-  step with quads_spec s as ⟨qs, hqs1, hqs2⟩
-  step with quads_spec d as ⟨qd, hqd1, hqd2⟩
-  step as ⟨i3, hi3⟩
-  have k58 : (UScalar.cast UScalarTy.U64 icmp.ICMPV6).val = 58 := by
-    unfold icmp.ICMPV6; simp
-  have hl : (UScalar.cast UScalarTy.U64 (UScalar.cast UScalarTy.U32 (Slice.len m))).val =
-      m.length % 4294967296 := by
-    rw [U32.cast_U64_val_eq, UScalar.cast_val_eq]; simp
-  step as ⟨i5, hi5⟩
-  step as ⟨t, ht⟩
-  rw [hl] at hi5
-  rw [k58] at ht
-  obtain ⟨pw, p58⟩ := pseudo_words s d m.length
-  have hfold : Wire.foldCarries t.val = Wire.foldCarries (Wire.words16 (pseudo s d m.length)).sum := by
-    apply foldCarries_congr
-    · rw [pw, ht, hi5, hi3]; omega
-    · omega
-  apply WP.spec_bind (holds_of_total t (pseudo s d m.length) (by rw [pseudo_length]) hfold)
+  have hl : (UScalar.cast UScalarTy.U32 (Slice.len m)).val = m.length % 4294967296 := by
+    rw [UScalar.cast_val_eq]; simp
+  apply WP.spec_bind (pseudo6_spec s d (UScalar.cast UScalarTy.U32 (Slice.len m)))
   intro st hst
+  rw [hl, pseudo_mod] at hst
   apply WP.spec_bind (run_spec st m)
   intro r hr
   obtain ⟨n, st2⟩ := r
