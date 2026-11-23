@@ -25,14 +25,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::Options]
-    Source: 'protocols/http1/src/http1/send.rs' -/
-structure http1.send.Options where
-  starts : Array Std.U32 8#usize
-  ends : Array Std.U32 8#usize
-  count : Std.Usize
-  more : Bool
-
 /-- [fictionet_proto_http1::http1::send::Kept]
     Source: 'protocols/http1/src/http1/send.rs' -/
 structure http1.send.Kept where
@@ -40,8 +32,6 @@ structure http1.send.Kept where
   rows : alloc.vec.Vec http1.lines.Row
   count : Std.Usize
   «section» : http1.head.Section
-  options_valid : Bool
-  options : http1.send.Options
 
 /-- [fictionet_proto_http1::http1::encoder::Encoder]
     Source: 'protocols/http1/src/http1/encoder.rs'
