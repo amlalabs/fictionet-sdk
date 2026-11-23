@@ -287,10 +287,8 @@ as a sender writes them, and the empty line; the fields written carry the
 (`c.closes`), and carry it in every non-1xx response on a connection that does
 not persist. -/
 theorem response_head_sent (inst : http1.send.Knowledge K)
-    (e0 e1 : http1.encoder.Encoder K LINES) (r0 o1 : Slice U8) (hidle : e0.state = .Idle)
+    (e0 e1 : http1.encoder.Encoder K LINES) (r0 o1 : Slice U8)
     (v : http1.start.Version) (status : U16) (reason : Slice U8)
-    (hv : v.major.val = 1 ∧ (v.minor.val = 1 ∨ v.minor.val = 0))
-    (hs : 100 ≤ status.val ∧ status.val ≤ 599)
     (hstart : http1.encoder.Encoder.status_line inst e0 r0 v status reason = ok (.Ok (), e1, o1))
     (fields : List (http1.encoder.Encoder K LINES × Slice U8 × Slice U8 × Slice U8))
     (hfields : ∀ x ∈ ((e1, o1) :: fields.map (fun f => (f.1, f.2.1))).zip fields,
@@ -310,8 +308,9 @@ theorem response_head_sent (inst : http1.send.Knowledge K)
       (hasConnectionOption fs (str "close") → c.closes = true) ∧
       (c.persistent = false → 200 ≤ status.val → hasConnectionOption fs (str "close")) := by
   intro sl fs
-  obtain ⟨h1, h2, h3, h4⟩ := Http1Rfc.SendHeadBytes.response_head_bytes inst e0 e1 r0 o1 hidle v
-    status reason hv hs hstart fields hfields (.Response c) kind w eb ob hhead
+  obtain ⟨hidle, hv, hs⟩ := Http1Rfc.SendHeadBytes.status_line_ok_args inst hstart
+  obtain ⟨h1, h2, h3, h4⟩ := Http1Rfc.SendHeadBytes.response_head_bytes inst e0 e1 r0 o1 v
+    status reason hstart fields hfields (.Response c) kind w eb ob hhead
   have hw1 : Written e1 o1 [] := by
     obtain ⟨g1, g2, g3, -⟩ := Http1Rfc.SendHead.status_line_ok_inv inst hstart
     exact ⟨g1, g2, by simp, g3, by simp, by simp, by simp, fun k hk => absurd hk (by simp)⟩
