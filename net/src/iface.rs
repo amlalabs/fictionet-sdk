@@ -785,7 +785,7 @@ impl Interface {
     /// Emits queued outbound UDP datagrams in a dedicated right-associated
     /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
     #[inline(never)]
-    fn drain_udp_tx<D: Device + ?Sized>(
+    fn drain_udp_tx<D: Device + ?Sized, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
@@ -805,9 +805,10 @@ impl Interface {
             send_error_at: 0,
             ephemeral_seed: 0,
             ephemeral_binds: 0,
+            deferred_at: sockets.udp.deferred_at,
         };
         let mut sent = false;
-        if self.stack.is_ip_medium() {
+        if IS_IP {
             loop {
                 match self.stack.prepare_udp_ip(&mut udp) {
                     UdpIpStep::None => break,
@@ -851,6 +852,7 @@ impl Interface {
         sockets.udp.turn = udp.turn;
         sockets.udp.send_error = udp.send_error;
         sockets.udp.send_error_at = udp.send_error_at;
+        sockets.udp.deferred_at = udp.deferred_at;
         sent
     }
 
@@ -942,7 +944,9 @@ impl Interface {
             }
             if sockets.udp_count > 0 {
                 let udp_at = sockets.first_udp_tx();
-                if udp_at != usize::MAX && self.drain_udp_tx(timestamp, device, sockets, udp_at) {
+                if udp_at != usize::MAX
+                    && self.drain_udp_tx::<D, IS_IP>(timestamp, device, sockets, udp_at)
+                {
                     changed = true;
                 }
             }
@@ -1414,6 +1418,7 @@ struct UdpState {
     send_error_at: usize,
     ephemeral_seed: u32,
     ephemeral_binds: u32,
+    deferred_at: u64,
 }
 
 impl UdpState {
@@ -1429,6 +1434,7 @@ impl UdpState {
             send_error_at: 0,
             ephemeral_seed: 0,
             ephemeral_binds: 0,
+            deferred_at: u64::MAX,
         }
     }
 }
@@ -1918,6 +1924,7 @@ impl<'a> SocketSet<'a> {
             send_error_at: self.udp.send_error_at,
             ephemeral_seed: self.udp.ephemeral_seed,
             ephemeral_binds: self.udp.ephemeral_binds,
+            deferred_at: self.udp.deferred_at,
         };
         let out = f(&mut udp);
         self.udp.turn = udp.turn;
@@ -1925,6 +1932,7 @@ impl<'a> SocketSet<'a> {
         self.udp.send_error = udp.send_error;
         self.udp.send_error_at = udp.send_error_at;
         self.udp.ephemeral_binds = udp.ephemeral_binds;
+        self.udp.deferred_at = udp.deferred_at;
         out
     }
 
@@ -1944,8 +1952,24 @@ impl<'a> SocketSet<'a> {
             send_error_at: self.udp.send_error_at,
             ephemeral_seed: self.udp.ephemeral_seed,
             ephemeral_binds: self.udp.ephemeral_binds,
+            deferred_at: self.udp.deferred_at,
         };
         f(&udp)
+    }
+
+    /// Clears deferred UDP sockets once a lower-layer arrival may have
+    /// resolved an earlier `Sending::Later` (e.g., ARP/ND completion).
+    #[inline]
+    fn unblock_udp(&mut self) {
+        if self.udp.deferred_at != u64::MAX {
+            self.unblock_udp_cold();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn unblock_udp_cold(&mut self) {
+        self.with_udp(|u| u.unblocked());
     }
 
     /// Clears `changed` on all TCP sockets before a single-packet ingress check.
@@ -2111,57 +2135,67 @@ impl SocketSet<'_> {
             };
         }
         if number == fictionet_layer_udp::PROTOCOL {
-            let udp_start = self.udp_start;
-            let udp_end = self.udp_end;
-            let mut udp: Udp<UdpView<'_, '_>> = Udp {
-                rows: UdpRowsMut(&mut self.tcp.rows.storage.as_mut()[udp_start..udp_end]),
-                turn: 0,
-                chosen: usize::MAX,
-                source4: self.udp.source4,
-                source6: self.udp.source6,
-                size4_max: 0,
-                size6_max: 0,
-                send_error: None,
-                send_error_at: 0,
-                ephemeral_seed: 0,
-                ephemeral_binds: 0,
-            };
-            return match udp.arrive(now, below) {
-                Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
-                    if let Some(SocketStorage {
-                        socket: Some(Socket::Udp(s)),
-                    }) = self.tcp.rows.storage.get_mut(udp_start + handle)
-                    {
-                        s.icmp_error = Some(e.message);
-                        self.arrived_changed = true;
-                    }
-                    None
-                }
-                Arrival::Up(FromUdp::PathMtu(notice)) => {
-                    for slot in &mut self.tcp.rows.storage.as_mut()[udp_start..udp_end] {
-                        if let Some(Socket::Udp(s)) = &mut slot.socket
-                            && s.is_open()
-                        {
-                            s.path_mtu = Some(notice);
-                            self.arrived_changed = true;
-                        }
-                    }
-                    None
-                }
-                Arrival::Up(_) => {
-                    self.arrived_changed = true;
-                    None
-                }
-                Arrival::Held | Arrival::Done => None,
-                Arrival::Refused(why) => {
-                    if CHECK_DNS && self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
-                        return None;
-                    }
-                    Some(PairRefusal::Refused(why))
-                }
-            };
+            return self.arrive_udp::<CHECK_DNS>(now, below);
         }
         Some(PairRefusal::Neither(below))
+    }
+
+    #[inline(never)]
+    fn arrive_udp<'x, const CHECK_DNS: bool>(
+        &mut self,
+        now: u64,
+        below: fictionet_layer_ip::Above<'x>,
+    ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        let udp_start = self.udp_start;
+        let udp_end = self.udp_end;
+        let mut udp: Udp<UdpView<'_, '_>> = Udp {
+            rows: UdpRowsMut(&mut self.tcp.rows.storage.as_mut()[udp_start..udp_end]),
+            turn: 0,
+            chosen: usize::MAX,
+            source4: self.udp.source4,
+            source6: self.udp.source6,
+            size4_max: 0,
+            size6_max: 0,
+            send_error: None,
+            send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
+            deferred_at: u64::MAX,
+        };
+        match udp.arrive(now, below) {
+            Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
+                if let Some(SocketStorage {
+                    socket: Some(Socket::Udp(s)),
+                }) = self.tcp.rows.storage.get_mut(udp_start + handle)
+                {
+                    s.icmp_error = Some(e.message);
+                    self.arrived_changed = true;
+                }
+                None
+            }
+            Arrival::Up(FromUdp::PathMtu(notice)) => {
+                for slot in &mut self.tcp.rows.storage.as_mut()[udp_start..udp_end] {
+                    if let Some(Socket::Udp(s)) = &mut slot.socket
+                        && s.is_open()
+                    {
+                        s.path_mtu = Some(notice);
+                        self.arrived_changed = true;
+                    }
+                }
+                None
+            }
+            Arrival::Up(_) => {
+                self.arrived_changed = true;
+                None
+            }
+            Arrival::Held | Arrival::Done => None,
+            Arrival::Refused(why) => {
+                if CHECK_DNS && self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
+                    return None;
+                }
+                Some(PairRefusal::Refused(why))
+            }
+        }
     }
 }
 
@@ -2178,6 +2212,7 @@ impl Upper for DirectSockets<'_, '_> {
 
     fn link_resolved(&mut self) {
         self.0.tcp.unblocked();
+        self.0.unblock_udp();
     }
 }
 
@@ -2194,6 +2229,7 @@ impl Upper for SocketSet<'_> {
 
     fn link_resolved(&mut self) {
         self.tcp.unblocked();
+        self.unblock_udp();
     }
 }
 

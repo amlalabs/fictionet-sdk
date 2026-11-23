@@ -10,6 +10,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
+public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_refuse
@@ -38,7 +39,7 @@ def
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (_now : Std.U64) :
+  (now : Std.U64) :
   Result ((fictionet_core.layer.Pulled
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
@@ -46,24 +47,33 @@ def
   := do
   match self.send_error with
   | none =>
-    let o ← Udp.next_sender memoryMemoryInst self
-    match o with
-    | none => ok (fictionet_core.layer.Pulled.Nothing, self)
-    | some «at» =>
-      let o1 ← Udp.first memoryMemoryInst self «at»
-      match o1 with
-      | none => ok (fictionet_core.layer.Pulled.Nothing, self)
+    let (self1, «at») ←
+      if self.deferred_at = core.num.U64.MAX
+      then do
+           let at1 ← Udp.next_sender memoryMemoryInst self
+           ok (self, at1)
+      else
+        do
+        let (at1, self2) ←
+          Udp.next_sender_maybe_deferred memoryMemoryInst self now
+        ok (self2, at1)
+    match «at» with
+    | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
+    | some at1 =>
+      let o ← Udp.first memoryMemoryInst self1 at1
+      match o with
+      | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
       | some m =>
-        let b ← Udp.sendable memoryMemoryInst self m
+        let b ← Udp.sendable memoryMemoryInst self1 m
         if b
-        then ok (fictionet_core.layer.Pulled.Nothing, self)
+        then ok (fictionet_core.layer.Pulled.Nothing, self1)
         else
-          let self1 ← Udp.refuse memoryMemoryInst self «at»
+          let self2 ← Udp.refuse memoryMemoryInst self1 at1
           ok (fictionet_core.layer.Pulled.Up
             (fictionet_interface_datagrams_with_ports.FromUdp.Sent
             (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
             fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-            self1)
+            self2)
   | some why =>
     ok (fictionet_core.layer.Pulled.Up
       (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
