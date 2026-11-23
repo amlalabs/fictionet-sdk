@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE

@@ -7,6 +7,7 @@ public import FictionetCore.Groups.layer_Pending
 public import FictionetCore.Groups.layer_header_through
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unblocked
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_deferred
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
@@ -93,6 +94,8 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
   unsent := layer.Chain.Insts.Fictionet_coreLayerLayer.unsent LayerInst
     TakesInst TakesInst1
   deferred := layer.Chain.Insts.Fictionet_coreLayerLayer.deferred LayerInst
+    TakesInst TakesInst1
+  unblocked := layer.Chain.Insts.Fictionet_coreLayerLayer.unblocked LayerInst
     TakesInst TakesInst1
   wrap := layer.Chain.Insts.Fictionet_coreLayerLayer.wrap LayerInst TakesInst
     TakesInst1

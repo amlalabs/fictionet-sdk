@@ -95,7 +95,7 @@ def Tcp.new
               prepared := Prepared.Nothing,
               built := output.Built.NONE,
               reports_owed := false,
-              any_deferred := false,
+              deferred_mask := 0#u8,
               deferred_at := seq.FAR
             })
         else ok none

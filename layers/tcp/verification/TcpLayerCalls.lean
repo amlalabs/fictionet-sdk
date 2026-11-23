@@ -1087,9 +1087,7 @@ private theorem take_general_dispatch_core {M Bf Rw Ow : Type} {mem : memory.Mem
           arrived = .Ignored ∧ s' = s ∧
           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
         (TcpProtoSpec.discardsSyn arr = false →
-          (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length ∧
-            ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+          (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
           (∀ idx, arrived = .Row idx →
@@ -1136,6 +1134,7 @@ private theorem take_general_dispatch_core {M Bf Rw Ow : Type} {mem : memory.Mem
        rw [hfind, bind_ok] at htake
        cases found with
        | none =>
+         dsimp only at htake
          rw [lw.as_ref, bind_ok] at htake
          split at htake
          · rename_i heq
@@ -1144,13 +1143,9 @@ private theorem take_general_dispatch_core {M Bf Rw Ow : Type} {mem : memory.Mem
              have := congrArg UScalar.val heq
              rwa [Slice.len_val] at this
            rw [hh]
-           refine ⟨fun _ => ⟨e2.symm, hfull, fun reply hcl => ?_⟩,
+           exact ⟨fun _ => ⟨e2.symm, hfull⟩,
              fun hcl' => absurd (e1.trans hcl') (by simp),
              fun idx hrow' => absurd (e1.trans hrow') (by simp)⟩
-           obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc s rs _ _ count hcnt hlen hrow
-           rw [hfind] at hf2
-           obtain rfl := ok_inj hf2
-           exact hdisp reply hcl
          · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
            obtain ⟨_, _, htake⟩ := bind_ok_inv htake
            obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1164,28 +1159,53 @@ private theorem take_general_dispatch_core {M Bf Rw Ow : Type} {mem : memory.Mem
            obtain rfl := ok_inj hf2
            exact hdisp reply hcl
        | some idx0 =>
-         obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-         obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-         obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-         obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-         have he1 : Arrived.Row idx0 = arrived := by
+         dsimp only at htake
+         suffices hres : Arrived.Row idx0 = arrived ∨
+             (arrived = .Untaken ∧ s' = s ∧ s.owed_len.val = (lw.view s.owed).length) by
+           rw [hh]
+           rcases hres with he1 | ⟨rfl, rfl, hfull⟩
+           · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
+               fun hcl' => absurd (he1.trans hcl') (by simp),
+               fun idx hrow' => ?_⟩
+             have eidx : idx0 = idx := by
+               have := he1.trans hrow'
+               injection this
+             subst eidx
+             obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc s rs _ _ count hcnt hlen hrow
+             rw [hfind] at hf2
+             obtain rfl := ok_inj hf2
+             exact hdisp
+           · refine ⟨fun _ => ⟨rfl, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
+         rw [lw.as_ref, bind_ok] at htake
+         split at htake
+         · rename_i heq
+           have hfull : s.owed_len.val = (lw.view s.owed).length := by
+             have := congrArg UScalar.val heq
+             rwa [Slice.len_val] at this
+           obtain ⟨b1, _, htake⟩ := bind_ok_inv htake
+           split at htake
+           · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
+             exact Or.inr ⟨e1.symm, e2.symm, hfull⟩
+           · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             left
+             split at htake
+             · exact (Prod.mk.inj (ok_inj htake)).1
+             · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               exact (Prod.mk.inj (ok_inj htake)).1
+         · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+           left
            split at htake
            · exact (Prod.mk.inj (ok_inj htake)).1
            · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             exact (Prod.mk.inj (ok_inj htake)).1
-         rw [hh]
-         refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
-           fun hcl' => absurd (he1.trans hcl') (by simp),
-           fun idx hrow' => ?_⟩
-         have eidx : idx0 = idx := by
-           have := he1.trans hrow'
-           injection this
-         subst eidx
-         obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc s rs _ _ count hcnt hlen hrow
-         rw [hfind] at hf2
-         obtain rfl := ok_inj hf2
-         exact hdisp)
+             exact (Prod.mk.inj (ok_inj htake)).1)
 
 private theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
   rcases a with ⟨na, la, ra⟩
@@ -1654,9 +1674,7 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
           arrived = .Ignored ∧ s' = s ∧
           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
         (TcpProtoSpec.discardsSyn arr = false →
-          (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length ∧
-            ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+          (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
           (∀ idx, arrived = .Row idx →
@@ -1681,9 +1699,7 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
             arrived = .Ignored ∧ s' = s ∧
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
           (TcpProtoSpec.discardsSyn arr = false →
-            (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length ∧
-              ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-                TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+            (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length) ∧
             (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
             (∀ idx, arrived = .Row idx →
@@ -1728,9 +1744,9 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
   obtain ⟨w4, hw4, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
   obtain ⟨header_len, hhlen, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
   rcases hite_cases htake with ⟨hhdr_ok, htake⟩ | ⟨-, htake⟩
-    swap
-    · exact from_general htake
-    obtain ⟨o, ho, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
+  swap
+  · exact from_general htake
+  · obtain ⟨o, ho, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
     cases o with
     | none => exact from_general htake
     | some idx =>
@@ -1868,9 +1884,7 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
                   arrived = .Ignored ∧ s' = s ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
                 (TcpProtoSpec.discardsSyn arr = false →
-                  (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length ∧
-                    ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-                      TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+                  (arrived = .Untaken → s' = s ∧ s.owed_len.val = (lw.view s.owed).length) ∧
                   (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
                     TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
                   (∀ idx, arrived = .Row idx →
@@ -2056,7 +2070,7 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
     (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
-    (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
+    (hpos : 0 < s.owed_len.val) (hdef : s.deferred_mask = 0#u8) (hout : out.length = 20)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
     (hf : s_in.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -2089,9 +2103,10 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
           ⟪out'.val⟫ ∧
         TcpProtoSpec.RstFormOk s_in r := by
   have hpos_u : s.owed_len > 0#usize := hpos
+  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
   refine ⟨?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
-    simp only [hpos_u, ↓reduceIte]
+    simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
     obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
     have hproto : ip.protocol = 6#u8 := by
@@ -2109,10 +2124,16 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
         rw [← ok_inj hip]
         simp [PROTOCOL]
     let s1 : Tcp M Bf Rw Ow := { s with prepared := .Reset }
+    have hclen : Tcp.choose_len mem s now =
+        ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
+      unfold Tcp.choose_len
+      simp only [s1, hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_or,
+        bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len
-      simp [s1, hpos_u, lw.as_ref, ho, hip]
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      rw [hclen, bind_ok]
+      simp [s1, lw.as_ref, ho, hip]
     obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
       hstart hlen hpos hout hseq hack hf ht hlt hrst hrep hports howed
     have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =

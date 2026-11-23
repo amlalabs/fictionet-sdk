@@ -1377,7 +1377,9 @@ theorem r3m5_pos_two_inc_allowed :
     (TcpProtoSpec.form Unit exWireCfgOf 0 net12 0 ecfg).Allowed
       (passiveClosedEvs 100 ++ [evOpenPassive 150]) := by
   obtain ⟨hfirst, hlink, hreop, hlast, hlog, hok, htr⟩ := r3m5_two_inc_non_time_clauses 150
-  refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, hlast, hlog, ?_, hok, htr⟩
+  refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, hlast, hlog, ?_, hok,
+    fun c hc => ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg c.agreed
+      (entries c.log) (c.start == .reopened)).mp (htr c hc)).1⟩
   simp only [passiveClosedEvs, List.cons_append, List.nil_append]
   refine List.Pairwise.cons ?_ (List.Pairwise.cons ?_ (List.Pairwise.cons ?_
     (List.Pairwise.cons ?_ List.Pairwise.nil)))

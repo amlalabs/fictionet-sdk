@@ -14,11 +14,12 @@ public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_request_target
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
+public import FictionetEngineHttp1.Groups.connection_RequestTraits
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ResponseContext
-public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
@@ -26,7 +27,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_Http1_active
 public import FictionetEngineHttp1.Groups.rules_empty_body
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
+public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_short_copy_loop
 public import FictionetEngineHttp1.Groups.rules_automatic_context
 @[expose] public section
@@ -208,7 +209,8 @@ def rules.Http1.send_error
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info) :
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
+  (exchange : connection.Info) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   match exchange.error with
@@ -234,7 +236,7 @@ def rules.Http1.send_error
       let date ← ClockInst.date self.clock self.now
       let (o1, e) ←
         rules.error_head fictionet_proto_http1http1sendKnowledgeInst
-          self.encoder request.request date request.info.received status kind
+          self.encoder request.request date exchange.received status kind
       match o1 with
       | none => ok { self with encoder := e, overrun := true }
       | some p1 =>
@@ -250,49 +252,54 @@ def rules.Http1.send_error
               { self with encoder := e } (Wire.Octets
               (fictionet_core.byte_stream.octets.Octets.Short «prefix»)
               false)
+        let number ← connection.Rules.impl.first self1.rules
+        let r ← connection.Rules.final_sent self1.rules true
         match a with
         | fictionet_proto_http1.http1.head.Asked.Head =>
           let self2 ←
             rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 false
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
+              { self1 with rules := r } false
           let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+            rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
           rules.Http1.start_response coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-            self1.first true kind true
-            (fictionet_core.byte_stream.octets.Octets.Short head)
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 number
+            true kind true (fictionet_core.byte_stream.octets.Octets.Short
+            head)
         | fictionet_proto_http1.http1.head.Asked.Connect =>
           let self2 ←
             rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 true
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
+              { self1 with rules := r } true
           let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+            rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
           rules.Http1.start_response coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-            self1.first true kind true
-            (fictionet_core.byte_stream.octets.Octets.Short head)
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 number
+            true kind true (fictionet_core.byte_stream.octets.Octets.Short
+            head)
         | fictionet_proto_http1.http1.head.Asked.Other =>
           let self2 ←
             rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 false
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
+              { self1 with rules := r } false
           let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+            rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
           rules.Http1.start_response coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-            self1.first true kind true
-            (fictionet_core.byte_stream.octets.Octets.Short head)
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 number
+            true kind true (fictionet_core.byte_stream.octets.Octets.Short
+            head)
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::continue_now]:
     Source: 'engines/http1/src/rules.rs' -/
@@ -304,59 +311,38 @@ def rules.Http1.continue_now
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (_exchange : Info) :
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
+  (exchange : connection.Info) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
-  let (o, get_mut_back) ←
-    fictionet_core.table.Table.get_mut self.exchanges self.oldest
-  let t ←
-    match o with
-    | none => ok (get_mut_back none)
-    | some oldest =>
-      ok (get_mut_back (some
-        {
-          oldest
-            with
-            info :=
-              {
-                oldest.info
-                  with
-                  expect :=
-                    {
-                      oldest.info.expect
-                        with
-                        continue_due := false, sent100 := true
-                    }
-              }
-        }))
-  let o1 ← fictionet_core.table.Table.get t self.oldest
-  match o1 with
-  | none => ok { self with exchanges := t }
+  let r ← connection.Rules.interim_sent self.rules 100#u16 false
+  let o ← fictionet_core.table.Table.get self.exchanges self.oldest
+  match o with
+  | none => ok { self with rules := r }
   | some request =>
     let date ← ClockInst.date self.clock self.now
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let rc ← rules.automatic_context
     let ctx ←
-      rules.response_context request.request s rc date false
-        request.info.received
+      rules.response_context request.request s rc date false exchange.received
     let head ← fictionet_core.byte_stream.octets.Short.new
     let (out, room_back) ← fictionet_core.byte_stream.octets.Short.room head
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let (r, e, out1) ←
+    let (r1, e, out1) ←
       fictionet_proto_http1.http1.encoder.Encoder.status_line
         fictionet_proto_http1http1sendKnowledgeInst self.encoder out
         fictionet_proto_http1.http1.start.Version.HTTP_11 100#u16 s1
-    match r with
+    match r1 with
     | core.result.Result.Ok _ =>
-      let (r1, e1, out2) ←
+      let (r2, e1, out2) ←
         fictionet_proto_http1.http1.encoder.Encoder.head
           fictionet_proto_http1http1sendKnowledgeInst e out1
           (fictionet_proto_http1.http1.send.SendContext.Response ctx)
           fictionet_proto_http1.http1.head.BodyKind.None
-      match r1 with
+      match r2 with
       | core.result.Result.Ok length =>
         if length = 0#usize
-        then ok { self with encoder := e1, exchanges := t, overrun := true }
+        then ok { self with encoder := e1, rules := r, overrun := true }
         else
           let head1 := room_back out2
           let head2 ←
@@ -365,15 +351,15 @@ def rules.Http1.continue_now
             rules.Http1.active coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst
-              { self with encoder := e1, exchanges := t }
+              { self with encoder := e1, rules := r }
           rules.Http1.send coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
             (Wire.Octets (fictionet_core.byte_stream.octets.Octets.Short head2)
             false)
       | core.result.Result.Err _ =>
-        ok { self with encoder := e1, exchanges := t, overrun := true }
+        ok { self with encoder := e1, rules := r, overrun := true }
     | core.result.Result.Err _ =>
-      ok { self with encoder := e, exchanges := t, overrun := true }
+      ok { self with encoder := e, rules := r, overrun := true }
 
 end fictionet_engine_http1

@@ -17,12 +17,10 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::RequestControl]
-    Source: 'engines/http1/src/lib.rs' -/
-structure RequestControl where
-  stop_requests : Bool
-  stop_processing : Bool
-  recovery_gate : Bool
+namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::DEFERRED_ROWS]
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def DEFERRED_ROWS : Std.U8 := 1#u8
 
-end fictionet_engine_http1
+end fictionet_layer_tcp

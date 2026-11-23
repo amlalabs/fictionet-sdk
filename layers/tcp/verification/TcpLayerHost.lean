@@ -233,22 +233,25 @@ theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
   | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
   | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
 
-/-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`),
-`prepare` unconditionally answers that reset (`OwesPrepare`, never skipped by
-row deferrals). -/
+/-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
+and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
+answers that reset (`OwesPrepare`). -/
 theorem owes_prepare_while_owed (s : Tcp M Bf Rw Ow) (now : U64)
-    (hq : TcpLayerQueue.HostOk lw s) (hpos_val : 0 < s.owed_len.val) :
+    (hq : TcpLayerQueue.HostOk lw s) (hpos_val : 0 < s.owed_len.val)
+    (hdef : s.deferred_mask = 0#u8) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have hpos : s.owed_len > 0#usize := by
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
   obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+  have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
   have hc : Tcp.choose_len mem s now =
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
         { s with prepared := Prepared.Reset }) := by
     unfold Tcp.choose_len
-    simp only [hpos, Bool.true_or, ↓reduceIte]
+    simp only [hpos, hdef, hmask0, lift, bind_ok, decide_true, Bool.true_or, ↓reduceIte,
+      bne_self_eq_false, Bool.false_eq_true]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
     { s with prepared := Prepared.Reset }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
@@ -259,13 +262,14 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rw Ow) (now : U64)
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has
 places, an unmatched (no-row) decoded non-ignored segment is left untaken
-(`Arrived.Untaken`, state unchanged) while `prepare` unconditionally owes an
-output (`OwesPrepare`), whereas open rows continue taking segments. -/
+(`Arrived.Untaken`, state unchanged) while `prepare` owes an output
+(`OwesPrepare`), whereas open rows continue taking segments. -/
 theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (hq : TcpLayerQueue.HostOk lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length)
+    (hdef : s.deferred_mask = 0#u8)
     (hdec : fictionet_proto_tcp.segment.decode n bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
@@ -277,7 +281,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
   refine ⟨by
     unfold Tcp.take_general
     simp only [hdec, hsg, hign, hfind, lw.as_ref, heq, bind_ok, Bool.false_eq_true, ↓reduceIte],
-    owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega)⟩
+    owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the

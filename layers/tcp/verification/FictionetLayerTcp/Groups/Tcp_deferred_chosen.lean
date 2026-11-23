@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.DEFERRED_ROWS
+public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -34,7 +36,14 @@ def Tcp.deferred_chosen
   := do
   match self.prepared with
   | Prepared.Nothing => ok self
-  | Prepared.Reset => ok { self with prepared := Prepared.Nothing }
+  | Prepared.Reset =>
+    let i ← lift (self.deferred_mask ||| DEFERRED_OWED)
+    ok
+      {
+        self
+          with
+          prepared := Prepared.Nothing, deferred_mask := i, deferred_at := now
+      }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
@@ -42,13 +51,15 @@ def Tcp.deferred_chosen
     let t ←
       match o with
       | none => ok (row_mut_back none)
-      | some conn =>
+      | some c =>
         do
-        let i ← lift (conn.cold_mask ||| conn.COLD_DEFERRED)
-        ok (row_mut_back (some { conn with owes := false, cold_mask := i }))
+        let i ← lift (c.cold_mask ||| conn.COLD_DEFERRED)
+        ok (row_mut_back (some { c with owes := false, cold_mask := i }))
+    let i ← lift (self.deferred_mask ||| DEFERRED_ROWS)
     let next ← row + 1#usize
-    let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
-    if next < i
+    let i1 ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
+    if next < i1
     then
       ok
         {
@@ -57,7 +68,7 @@ def Tcp.deferred_chosen
             rows := t,
             turn := next,
             prepared := Prepared.Nothing,
-            any_deferred := true,
+            deferred_mask := i,
             deferred_at := now
         }
     else
@@ -68,7 +79,7 @@ def Tcp.deferred_chosen
             rows := t,
             turn := 0#usize,
             prepared := Prepared.Nothing,
-            any_deferred := true,
+            deferred_mask := i,
             deferred_at := now
         }
 

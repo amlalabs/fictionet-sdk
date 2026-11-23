@@ -137,6 +137,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
       (∀ f : N, ∃ s'', m.LayerInst.unsent s' now f = ok s'' ∧
         Inv s'' (h ++ [.down (.request hd.requested), .unsent f])) ∧
       (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧ Inv s'' h)
+  unblocked : ∀ {s h}, Inv s h → ∃ s', m.LayerInst.unblocked s = ok s' ∧ Inv s' h
   wake : ∀ {s h}, Inv s h → ∃ w, m.LayerInst.wake s = ok w
 
 /-- Right after an arrival `m` handed up, a refusal from above that holds
@@ -226,6 +227,10 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel sized si
       exact ⟨s'', eu, _, r''⟩
     · obtain ⟨s'', es', ed, r'', -⟩ := kd
       exact ⟨s'', ed, _, r''⟩
+  unblocked := by
+    rintro s h ⟨l, rel⟩
+    obtain ⟨s', e, r'⟩ := hm.unblocked rel
+    exact ⟨s', e, l, r'⟩
   wake := by
     rintro s h ⟨l, rel⟩
     obtain ⟨w, e, -⟩ := hm.wake rel
@@ -492,9 +497,10 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
   rcases j₁ with ⟨ls₁, j₁, hk₁⟩ | ⟨rfl, j₁⟩
   · cases a₁ with
     | Done =>
-      refine ⟨.Done, { s with lower := s₁ }, ?_, trivial, Or.inl ⟨[], ⟨_, h₂, j₁, i₂,
+      obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
+      refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], ⟨_, h₂, j₁, i₂',
         ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
-      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁]
+      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu']
       all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
     | Refused f =>
       refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], ⟨_, h₂, j₁, i₂,
@@ -542,9 +548,10 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
         all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
-  · refine ⟨.Done, { s with lower := s₁ }, ?_, trivial, Or.inr ⟨rfl, _, h₂, j₁, i₂,
+  · obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
+    refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inr ⟨rfl, _, h₂, j₁, i₂',
       ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁]
+    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu']
     all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
 
 /-- One step of what a chain owes up: a record its lower layer owes goes to
@@ -1056,6 +1063,12 @@ theorem chain_lawful (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
   header rq inv := chain_header hl hu hpu hb rq inv
   want now ht rq inv := chain_want hl hu now ht rq inv
   prepare now ht inv := chain_prepare hl hu hb now ht inv
+  unblocked := by
+    intro s H ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩
+    obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
+    exact ⟨{ s with upper := u' },
+      by simp [chainT, layer.Chain.Insts.Fictionet_coreLayerLayer.unblocked, eu'],
+      h₁, h₂, i₁, i₂', lk, eb, ev, ed, eu, ea, eh⟩
   wake inv := chain_wake hl hu inv
 
 /-- A chain takes a refusal of what it handed up when its upper layer does:
@@ -1073,7 +1086,8 @@ theorem chain_answers (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT)
     rcases j₁ with ⟨ls₁, j₁, hk₁⟩ | ⟨rfl, j₁⟩
     · cases a₁ with
       | Done =>
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
+        obtain ⟨u', eu', -⟩ := hu.unblocked i₂
+        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu'] at ea
       | Refused f =>
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
       | Held =>
@@ -1106,7 +1120,8 @@ theorem chain_answers (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT)
             all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁,
             e₂] at ea
-    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
+    · obtain ⟨u', eu', -⟩ := hu.unblocked i₂
+      simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu'] at ea
   pulled := by
     intro s H s' now ht y why inv ep hb
     obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea', eh⟩ := inv
@@ -1862,6 +1877,13 @@ theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA szA szD okT)
   header rq inv := pair_header hA hB rq inv
   want now ht rq inv := pair_want hA hB now ht rq inv
   prepare now ht inv := pair_prepare hA hB now ht inv
+  unblocked := by
+    intro s H ⟨h₁, h₂, i₁, i₂, mg⟩
+    obtain ⟨s₁, e₁, i₁'⟩ := hA.unblocked i₁
+    obtain ⟨s₂, e₂, i₂'⟩ := hB.unblocked i₂
+    exact ⟨{ s with first := s₁, second := s₂ },
+      by simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked, e₁, e₂],
+      h₁, h₂, i₁', i₂', mg⟩
   wake inv := pair_wake hA hB inv
 
 /-- A pair takes a refusal of what it handed up: `Pair::refused` gives it to
@@ -2405,8 +2427,6 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (p₃ : PadsNothing u₁ (fun t => ∃ l h, Rel₃ t l h))
     (p₄ : PadsNothing u₂ (fun t => ∃ l h, Rel₄ t l h))
     (nh₁ : ∀ t now b t', l₁.arrive t now b ≠ ok (.Held, t'))
-    (nu₁ : ∀ t now b y t', u₁.arrive t now b ≠ ok (.Up y, t'))
-    (nu₂ : ∀ t now b y t', u₂.arrive t now b ≠ ok (.Up y, t'))
     (total : ∀ x, ∃ n, num.protocol x = ok n) (hb : b₁ + b₂ + max b₃ b₄ ≤ Usize.max)
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁))
@@ -2416,11 +2436,8 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])
     (start₃ : Rel₃ s₀.upper.first [] []) (start₄ : Rel₄ s₀.upper.second [] []) :
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
-      ∃ (Htop : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂)
-        Rd Rf (layer.Either Q₃ Q₄) (layer.Either X₃ X₄) N)),
       Rel₁ s.lower.lower g₁ h₁ ∧ Rel₂ s.lower.upper g₂ h₂ ∧ Rel₃ s.upper.first g₃ h₃ ∧
       Rel₄ s.upper.second g₄ h₄ ∧
-      losts Htop = [] ∧
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H := by
@@ -2430,41 +2447,12 @@ theorem iface_reach_joined {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have hc := chain_lawful hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
   have ha := chain_answers hC haC hP haP
-  obtain ⟨Htop, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁⟩,
-      ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, ehTop⟩ :=
+  obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁⟩,
+      ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
     hc.reach ha run (h := []) ⟨[], [], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, ⟨rfl, rfl⟩, rfl, rfl,
         rfl, rfl, rfl, Or.inl rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl,
         rfl, Or.inl rfl⟩
-  have nlTop : losts Htop = [] := by
-    rcases ehTop with e | ⟨-, t, now, b, y, t', ep⟩
-    · exact e
-    · exfalso
-      obtain ⟨n, en⟩ := total b
-      simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en] at ep
-      split at ep
-      · cases ea₁ : u₁.arrive t.first now b with
-        | vis _ _ => simp [ea₁] at ep
-        | div => simp [ea₁] at ep
-        | ret res =>
-          rcases res with ⟨a₁, t₁⟩
-          cases a₁ with
-          | Up y₁ => exact nu₁ t.first now b y₁ t₁ ea₁
-          | Done => simp [ea₁] at ep
-          | Held => simp [ea₁] at ep
-          | Refused _ => simp [ea₁] at ep
-      · split at ep
-        · cases ea₂ : u₂.arrive t.second now b with
-          | vis _ _ => simp [ea₂] at ep
-          | div => simp [ea₂] at ep
-          | ret res =>
-            rcases res with ⟨a₂, t₂⟩
-            cases a₂ with
-            | Up y₂ => exact nu₂ t.second now b y₂ t₂ ea₂
-            | Done => simp [ea₂] at ep
-            | Held => simp [ea₂] at ep
-            | Refused _ => simp [ea₂] at ep
-        · simp at ep
-  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, Htop, rel₁, rel₂, rel₃, rel₄, nlTop,
+  refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨m₁.kept rel₁, m₂.kept rel₂, lk₁⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, ⟨?_, ea.symm.trans lk.down⟩, mg⟩⟩
   have nl : losts hC' = [] := by

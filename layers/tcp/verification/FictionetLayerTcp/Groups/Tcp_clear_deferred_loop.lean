@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -63,10 +64,14 @@ def Tcp.clear_deferred
   Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
   Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   := do
-  let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-  let t ← Tcp.clear_deferred_loop memoryMemoryInst self.rows count 0#usize
-  ok { self with rows := t, any_deferred := false, deferred_at := seq.FAR }
+  let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
+  if i != 0#u8
+  then
+    let count ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    let t ← Tcp.clear_deferred_loop memoryMemoryInst self.rows count 0#usize
+    ok { self with rows := t, deferred_mask := 0#u8, deferred_at := seq.FAR }
+  else ok { self with deferred_mask := 0#u8, deferred_at := seq.FAR }
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::maybe_clear_deferred]:
     Source: 'layers/tcp/src/lib.rs' -/

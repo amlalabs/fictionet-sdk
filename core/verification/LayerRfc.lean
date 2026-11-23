@@ -803,6 +803,10 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
           r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
+  /-- A lower layer handled a control arrival internally (`Arrival::Done`)
+  that may have resolved an earlier `Sending::Later`: clearing deferrals
+  preserves `Rel` with no RFC log change. -/
+  unblocked : ∀ {s l h}, Rel s l h → ∃ s', m.LayerInst.unblocked s = ok s' ∧ Rel s' l h
   /-- The wake comes before every time the log can be finished only
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
@@ -1199,6 +1203,7 @@ def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf
     emit := fun s _ out => ok (s, out)
     unsent := fun s _ _ => ok s
     deferred := fun s _ => ok s
+    unblocked := fun s => ok s
     wrap := fun s _ _ out => ok (s, out)
     wake := fun _ => ok wake }
   HoldsInst := { release := fun s _ _ => ok s }
@@ -1349,6 +1354,7 @@ def flipFlop (Bl Ab Rf Ur Rq Rd N : Type) (d : U64) : layer.Takes Bool Bl Ab Rf 
       emit := fun s _ out => ok (s, out)
       unsent := fun s _ _ => ok s
       deferred := fun s _ => ok s
+      unblocked := fun s => ok s
       wrap := fun s _ _ out => ok (s, out)
       wake := fun armed => ok (if armed then d else core.num.U64.MAX) }
   HoldsInst := { release := fun s _ _ => ok s }

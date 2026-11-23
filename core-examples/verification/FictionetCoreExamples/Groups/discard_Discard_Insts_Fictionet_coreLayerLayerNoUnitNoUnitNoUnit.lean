@@ -45,6 +45,9 @@ def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   deferred := fictionet_core.layer.Layer.deferred.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
     fictionet_core.layer.NoUnit
+  unblocked := fictionet_core.layer.Layer.unblocked.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
   wrap := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wrap
   wake := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake
 }

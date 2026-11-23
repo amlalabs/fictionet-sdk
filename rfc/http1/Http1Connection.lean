@@ -23,7 +23,7 @@ import Http1Readers
 | 9112 9.6 | A client sending close sends no further requests and closes after the final response. | `ClientTraceOk` |
 | 9112 9.6 | A server receiving close closes after the corresponding final response and processes no further requests. | `ServerTraceOk` |
 | 9112 9.6 | A server sending close closes after that response and processes no further requests. | `ResponseSendOk`, `ServerTraceOk` |
-| 9112 9.6 | A client receiving close stops sending and closes after that response. | `responseEnds`, `ClientTraceOk`, `RecvResponse` |
+| 9112 9.6 | A client receiving close stops sending and closes after that response. | `responseEnds`, `responseClosesAfter`, `ClientTraceOk`, `RecvResponse` |
 | 9112 9.7 | HTTP over TLS is TLS application data. | `TlsTraceOk` (`Http1Tls`) |
 | 9112 9.8 | Clients send a closure alert before closing; servers attempt a closure-alert exchange. | `TlsTraceOk` (`Http1Tls`) |
 | 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Every received element is interpreted by its definition, and the permitted sender-specific exception is never taken: `Framing`, `ReadBody`, `hasExpect100`, `persists`, `StatusTreatment`, `ServerAllowedUnder`, `ClientAllowedUnder`, `ClientTraceOk`, `ServerTraceOk`. The semantics of extensions come from their definitions, as parameters: `FieldDefs`, `understood`, the known status codes of `StatusTreatment`. |
@@ -32,7 +32,7 @@ import Http1Readers
 | 9110 7.8 | With both Upgrade and Expect, send 100 before 101. | `ServerTraceOk` |
 | 9110 10.1.1, 9112 9.3.2 | An HTTP/1.1 request with 100-continue whose content will follow gets an immediate 100 or final response, without waiting for the content; a pipelined one as soon as the earlier requests have their final responses. | `ServerEvent.continueDue`, `ServerTraceOk` |
 | 9110 10.1.1 | After a 100, ultimately send a final response once the content is received and processed, unless the connection closes prematurely. | `FinalAfterContinue` |
-| 9110 15.2 | No 1xx to HTTP/1.0 clients; clients parse informational responses preceding a final response. | `ResponseSendOk`, `RecvResponse`, `ClientTraceOk`, `ServerTraceOk` |
+| 9110 15.2 | No 1xx to HTTP/1.0 clients; clients parse informational responses preceding a final response: an HTTP/1.0 interim response without "keep-alive" does not close the connection before the final response. | `ResponseSendOk`, `RecvResponse`, `responseClosesAfter`, `ClientTraceOk`, `ServerTraceOk` |
 -/
 
 namespace Http1Spec
@@ -77,7 +77,10 @@ inductive ClientEvent where
   | recvUnsolicited
   /-- delivered a received message as a valid response -/
   | deliverUnsolicited
-  /-- the client closed the connection -/
+  /-- the client closed the connection, or HTTP/1.1 ended on it by a switch
+  (a 101, or a 2xx response to CONNECT: RFC 9110 7.8, RFC 9112 6.3 item 2; the
+  connection stays open for the new protocol or the tunnel, and HTTP/1.1 on it
+  is over) -/
   | close
 deriving DecidableEq, Repr
 
@@ -246,6 +249,79 @@ if the framing is faulty, even if a Content-Length is present, and close the
 connection after processing the message"). -/
 def responseEnds (ch : Choices) (version : Version) (fields : List Field) (toClose : Bool) : Prop :=
   toClose = true ∨ ¬ persists ch version fields ∨ framingForbidsReuse false version fields
+
+/- RFC 9110 §15.2, verbatim:
+
+   The 1xx (Informational) class of status code indicates an interim
+   response for communicating connection status or request progress
+   prior to completing the requested action and sending a final
+   response.  Since HTTP/1.0 did not define any 1xx status codes, a
+   server MUST NOT send a 1xx response to an HTTP/1.0 client.
+
+   A client MUST be able to parse one or more 1xx responses received
+   prior to a final response, even if the client does not expect one.  A
+   user agent MAY ignore unexpected 1xx responses.
+-/
+
+/- RFC 9112 §9.3, verbatim:
+
+   *  The connection will close after the current response.
+
+   A server that does not support persistent connections MUST send the
+   "close" connection option in every response message that does not
+   have a 1xx (Informational) status code.
+-/
+
+/-- The client closes the connection after reading this response message
+(status `status`, with this version and these fields):
+* its body runs to the close of the connection (`toClose`; RFC 9112 6.3);
+* it carries the "close" connection option, whatever its status (RFC 9112 9.6:
+  "close the connection after reading the response message containing the
+  "close" connection option");
+* it is an HTTP/1.0 message with Transfer-Encoding, whatever its status (RFC
+  9112 6.1: "close the connection after processing the message");
+* it is a final response after which the connection does not persist
+  (`persists`; RFC 9112 9.3: "The connection will close after the current
+  response"). An interim (1xx) response comes (RFC 9110 15.2) "prior to
+  completing the requested action and sending a final response", and a client
+  "MUST be able to parse one or more 1xx responses received prior to a final
+  response":
+  the current response is not over at an interim response, so an HTTP/1.0
+  interim response without "keep-alive" does not close the connection; the
+  final response that follows decides. A server that does not persist does
+  not say so in its 1xx responses either (RFC 9112 9.3: "close" "in every
+  response message that does not have a 1xx (Informational) status code").
+For a final response this is `responseEnds`
+(`responseClosesAfter_final_iff`). -/
+def responseClosesAfter (ch : Choices) (status : Nat) (version : Version) (fields : List Field)
+    (toClose : Bool) : Prop :=
+  toClose = true ∨ hasConnectionOption fields (str "close") ∨
+    framingForbidsReuse false version fields ∨
+    (isInformational status = false ∧ ¬ persists ch version fields)
+
+/-- A response the client closes after is one after which the connection does
+not persist. -/
+theorem responseClosesAfter.ends {ch : Choices} {status : Nat} {version : Version}
+    {fields : List Field} {toClose : Bool}
+    (h : responseClosesAfter ch status version fields toClose) :
+    responseEnds ch version fields toClose := by
+  rcases h with h | h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl fun hp => hp.1 h)
+  · exact Or.inr (Or.inr h)
+  · exact Or.inr (Or.inl h.2)
+
+/-- For a final response the two are the same: nothing is taken from the rule
+for final responses. -/
+theorem responseClosesAfter_final_iff (ch : Choices) (status : Nat) (version : Version)
+    (fields : List Field) (toClose : Bool) (hfinal : isInformational status = false) :
+    responseClosesAfter ch status version fields toClose ↔
+      responseEnds ch version fields toClose :=
+  ⟨responseClosesAfter.ends, fun h => by
+    rcases h with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inr (Or.inr ⟨hfinal, h⟩))
+    · exact Or.inr (Or.inr (Or.inl h))⟩
 
 /- RFC 9112 §6.1, verbatim:
 
@@ -498,7 +574,9 @@ def responseEnds (ch : Choices) (version : Version) (fields : List Field) (toClo
 * RFC 9112 9.6: after sending "close", no further requests; RFC 9112 6.1, 9.3,
   9.6: after a response after which the connection does not persist
   (`responseEnds`, from the response's own version and fields), no further
-  requests, and the client closes: “A client that receives a "close"
+  requests; after a response the client closes after (`responseClosesAfter`:
+  every such final response, and an interim response that carries "close" or
+  is an HTTP/1.0 message with Transfer-Encoding), the client closes: “A client that receives a "close"
   connection option MUST cease sending requests on that connection and close
   the connection after reading the response message containing the "close"
   connection option” (RFC 9112 9.6); “A client MAY send additional requests on
@@ -529,7 +607,7 @@ def ClientTraceOk (ch : Choices) (retry persistent : Bool) (es : List ClientEven
       (persistent = false → c = true)) ∧
     (e = .deliverUnsolicited → False) ∧
     (∀ m s v fs t, e = .recvResponse m s v fs t → (outstandingMethods pre).head? = some m ∧
-      (responseEnds ch v fs t → post.head? = some .close ∨ post = [])) ∧
+      (responseClosesAfter ch s v fs t → post.head? = some .close ∨ post = [])) ∧
     (∀ m m' s v fs t, ClientEvent.sendRequest m true ∈ pre → e = .recvResponse m' s v fs t →
       isInformational s = false →
       sends pre = finals pre + 1 → post.head? = some .close ∨ post = [])
@@ -614,9 +692,18 @@ inductive ServerEvent where
   | finishProcessing (i : Nat)
   /-- sent a response to request `i` with this status; `close`: it carried "close" -/
   | sendResponse (i : Nat) (status : Nat) (close : Bool)
-  /-- received octets of the content of request `i` -/
+  /-- received some or all of the content of request `i`: octets of it, or
+  the end of its content (RFC 9110 10.1.1: "A server MAY omit sending a 100
+  (Continue) response if it has already received some or all of the content
+  for the corresponding request"; for a request whose content is empty, the end
+  of its message body is all of it) -/
   | recvContent (i : Nat)
-  /-- closed (or half-closed, RFC 9112 9.6) the connection -/
+  /-- closed (or half-closed, RFC 9112 9.6) the connection, or HTTP/1.1 ended on
+  it by a switch: after a 101 "the new protocol's equivalent of a response"
+  follows on the connection (RFC 9110 7.8), and a 2xx response to CONNECT
+  "implies that the connection will become a tunnel immediately after the empty
+  line that concludes the header fields" (RFC 9112 6.3 item 2); the connection
+  stays open for the new protocol, and HTTP/1.1 on it is over -/
   | close
   /-- the connection ended from the client's side or below: the client closed
   it, or the transport failed -/
@@ -1142,6 +1229,17 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
   (∀ c, ServerEvent.sendResponse i 100 c ∉ pre) ∧ ¬ ServerEvent.answered pre i ∧
   ∀ j, j < i → ServerEvent.answered pre j
 
+/-- The response `sendResponse i s c` ends the connection: it carried "close"
+(RFC 9112 9.6: "A server that sends a "close" connection option MUST initiate
+closure of the connection (see below) after it sends the response containing the
+"close" connection option"), or it is the final response to a request that
+carried "close" or after which the connection does not persist (RFC 9112 6.1,
+9.3, 9.6: `ServerEvent.reqCloses`, `ServerEvent.reqMustClose`). -/
+def ServerEvent.closesAfter (ch : Choices) (pre : List ServerEvent) (i s : Nat) (c : Bool) :
+    Prop :=
+  c = true ∨ (isInformational s = false ∧
+    (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))
+
 /-- Server connection rules:
 * RFC 9112 9.3.2: "A server MAY process a sequence of pipelined requests in
   parallel if they all have safe methods (Section 9.2.1 of [HTTP])": the server
@@ -1150,11 +1248,17 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
 * RFC 9112 9.3.2: responses go out in the order the requests were received: a
   response to request `i` only after final responses to all earlier requests.
 * RFC 9112 9.6: after receiving "close", or sending "close", the server processes
-  no further requests, and closes after the applicable response.
+  no further requests, and closes after the applicable response. Its close is
+  staged: after it, the only event is the client's close of the connection
+  (`peerClosed`), once.
 * RFC 9112 6.1, 9.3: the server closes after its final response to a request
   with both Content-Length and Transfer-Encoding, to an HTTP/1.0 request with
   Transfer-Encoding, and to a request after which the connection does not
-  persist (`ServerEvent.reqMustClose`).
+  persist (`ServerEvent.reqMustClose`). After such a response (and after one
+  that carried "close") the server's next action is its close; the client may
+  close the connection first ("A client, server, or proxy MAY close the
+  transport connection at any time", RFC 9112 9.5), and the server still
+  closes (`ServerEvent.closesAfter`).
 * RFC 9110 15.2: no 1xx response to an HTTP/1.0 request, and none to a request
   after its final response.
 * RFC 9112 9.3: a server that does not support persistent connections sends
@@ -1181,8 +1285,13 @@ def ServerEvent.continueDue (ch : Choices) (pre : List ServerEvent) (i : Nat) : 
 def ServerTraceOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
     (es : List ServerEvent) : Prop :=
   ∀ pre e post, es = pre ++ e :: post →
-    -- RFC 9112 9.2, 9.6: one ordered request sequence on a live HTTP connection
-    ServerEvent.close ∉ pre ∧
+    -- RFC 9112 9.2, 9.6: one ordered request sequence on a live HTTP connection;
+    -- after the server's (half-)close only the client's close of the connection,
+    -- once: "First, the server performs a half-close by closing only the write
+    -- side of the read/write connection. The server then continues to read from
+    -- the connection until it receives a corresponding close by the client"
+    -- (RFC 9112 9.6)
+    (ServerEvent.close ∈ pre → e = .peerClosed ∧ ServerEvent.peerClosed ∉ pre) ∧
     ((∃ i s c, ServerEvent.sendResponse i s c ∈ pre ∧
       ServerEvent.switchesAt pre i s) → e = .close) ∧
     (∀ i s c, e = .sendResponse i s c →
@@ -1213,10 +1322,10 @@ def ServerTraceOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
           safeMethodKnown safe m = true)) ∧
     (∀ i, e = .finishProcessing i → ServerEvent.process i ∈ pre ∧
       ServerEvent.finishProcessing i ∉ pre) ∧
-    (∀ i s c, e = .sendResponse i s c →
-      (c = true ∨ (isInformational s = false ∧
-        (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))) →
-      post.head? = some .close ∨ post = []) ∧
+    -- RFC 9112 9.6, 6.1, 9.3: after a response that ends the connection, the
+    -- server closes; only the client's close may come first (RFC 9112 9.5)
+    ((∃ i s c, ServerEvent.sendResponse i s c ∈ pre ∧ ServerEvent.closesAfter ch pre i s c) →
+      e = .close ∨ e = .peerClosed) ∧
     (∀ i, ServerEvent.continueDue ch pre i →
       (∃ s c, e = .sendResponse i s c ∧ (s = 100 ∨ isInformational s = false)) ∨
       e = .process i ∨ e = .finishProcessing i ∨ e = .recvContent i ∨
@@ -1324,8 +1433,9 @@ after events at which it owes nothing.
 -/
 
 /-- What a server that has not closed still owes after the events `es`:
-* the close after its last event, a response after which `ServerTraceOk`
-  makes closing the next event (RFC 9112 9.6, 6.1, 9.3);
+* the close after a response that ends the connection
+  (`ServerEvent.closesAfter`; RFC 9112 9.6, 6.1, 9.3), whether or not the
+  client closed the connection meanwhile;
 * an immediate 100 (Continue) or final response to a request owed one
   (`ServerEvent.continueDue`, RFC 9110 10.1.1);
 * a final response to a request it sent 100 (Continue) and has processed,
@@ -1333,9 +1443,7 @@ after events at which it owes nothing.
   prematurely", RFC 9110 10.1.1). -/
 def ServerEvent.owes (ch : Choices) (es : List ServerEvent) : Prop :=
   ServerEvent.close ∉ es ∧
-  ((∃ pre i s c, es = pre ++ [.sendResponse i s c] ∧
-      (c = true ∨ (isInformational s = false ∧
-        (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i)))) ∨
+  ((∃ i s c, ServerEvent.sendResponse i s c ∈ es ∧ ServerEvent.closesAfter ch es i s c) ∨
    (∃ i, ServerEvent.continueDue ch es i) ∨
    (∃ i c, ServerEvent.sendResponse i 100 c ∈ es ∧ ServerEvent.finishProcessing i ∈ es ∧
       ¬ ServerEvent.answered es i ∧ ServerEvent.peerClosed ∉ es))
@@ -1362,13 +1470,13 @@ def ServerStopOk (ch : Choices) (persistent : Bool) (safe : Bytes → Bool)
 
 /-- What a client that has not closed still owes after the events `es`: the
 close after its last event, a response after which `ClientTraceOk` makes
-closing the next event: one after which the connection does not persist
-(`responseEnds`; RFC 9112 6.1, 9.3, 9.6), or the final response to the request
+closing the next event: one the client closes after
+(`responseClosesAfter`; RFC 9112 6.1, 9.3, 9.6), or the final response to the request
 in which the client sent "close" (RFC 9112 9.6). -/
 def ClientEvent.owes (ch : Choices) (es : List ClientEvent) : Prop :=
   ClientEvent.close ∉ es ∧
   ∃ pre m s v fs t, es = pre ++ [.recvResponse m s v fs t] ∧
-    (responseEnds ch v fs t ∨
+    (responseClosesAfter ch s v fs t ∨
       ((∃ m', ClientEvent.sendRequest m' true ∈ pre) ∧ isInformational s = false ∧
         sends pre = finals pre + 1))
 

@@ -64,38 +64,27 @@ def rules.Http1.start_response
     rules.Http1.active coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-  let r ← if cl
-            then ok Read.Discard
-            else ok self1.read
-  let self2 ←
+  let self2 ← if cl
+                then ok { self1 with read := Read.Discard }
+                else ok self1
+  let self3 ←
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      {
-        self1
-          with
-          read := r,
-          requests :=
-            {
-              self1.requests
-                with
-                stop_requests := (self1.requests.stop_requests || cl),
-                stop_processing := (self1.requests.stop_processing || cl)
-            }
-      } (Wire.Octets bytes false)
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self2 (Wire.Octets
+      bytes false)
   let b ← rules.empty_body kind
   if b
   then
     if cl
     then
-      let self3 ←
+      let self4 ←
         rules.Http1.half_close coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
       rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-    else ok self2
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self4
+    else ok self3
   else
     let o ←
       match kind with
@@ -110,13 +99,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.None =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
@@ -128,13 +116,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
@@ -146,13 +133,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.Switched =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
@@ -164,13 +150,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
@@ -182,13 +167,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
@@ -200,13 +184,12 @@ def rules.Http1.start_response
     | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
       ok
         {
-          self2
+          self3
             with
             write :=
               (Write.Body
                 {
                   number,
-                  row := 0#usize,
                   left := o,
                   waiting := none,
                   content_allowed,
