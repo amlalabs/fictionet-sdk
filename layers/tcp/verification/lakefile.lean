@@ -65,6 +65,12 @@ package layerTcp where
 -- RFC 2018 / RFC 6675 SACK and RFC 3168 ECN against rfc/tcp.
 @[default_target] lean_lib TcpLayerSackEcn
 
+-- RFC 6675 section 4: the run table as the SACK scoreboard (IsLost, SetPipe, NextSeg rule 1) against rfc/tcp.
+@[default_target] lean_lib TcpLayerScoreboard
+
+-- RFC 6675 section 5: the connection's SACK loss recovery (sack_recovery, plan_lost, plan_first, plan_owed, resent) against rfc/tcp.
+@[default_target] lean_lib TcpLayerSackRecovery
+
 -- Tier-1 RFC gaps 1-6 (R1/R2, Karn RTT, TOS/TTL, upward reports/URG, host OPEN, challenge-ACK/TW reuse).
 @[default_target] lean_lib TcpLayerTier1
 
