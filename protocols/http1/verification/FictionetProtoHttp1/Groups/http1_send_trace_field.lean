@@ -8,7 +8,6 @@ public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
@@ -67,35 +66,20 @@ def http1.send.trace_field
 def http1.send.trace_fields_loop
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (i1 : Std.Usize) (safe : Bool) :
+  (s2 : http1.head.Section) (i1 : Std.Usize) (safe : Bool) :
   Result Bool
   := do
   if i1 < i
   then
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let s4 ←
       http1.send.Headers.value
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
-    let b1 ← http1.send.trace_field KnowledgeInst k s3 s4
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b ← http1.send.trace_field KnowledgeInst k s3 s4
     let i2 ← i1 + 1#usize
-    http1.send.trace_fields_loop KnowledgeInst k s s1 i s2 b o i2 (safe && b1)
+    http1.send.trace_fields_loop KnowledgeInst k s s1 i s2 i2 (safe && b)
   else ok safe
 partial_fixpoint
 
@@ -108,7 +92,7 @@ def http1.send.trace_fields
   Result Bool
   := do
   http1.send.trace_fields_loop KnowledgeInst k h.bytes h.rows h.count 
-    h.section h.options_valid h.options 0#usize true
+    h.section 0#usize true
 
 /-- [fictionet_proto_http1::http1::send::request_content]:
     Source: 'protocols/http1/src/http1/send.rs' -/
