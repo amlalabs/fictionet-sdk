@@ -249,4 +249,110 @@ theorem parameters_spec {c p k r prm m net binding} (h : Sel c p k r prm m net b
         d.used.val + usedOf (paramList ⟨c, p, k, r, prm⟩ 1) ≤ 548 → b = true) :=
   params_loop_spec h _ 1#u32 d rfl (by simp) hd
 
+theorem u8of_self (code : U8) : u8of code.val = code :=
+  UScalar.eq_of_val_eq (by rw [u8of_val]; have := code.hBounds; simp at this; omega)
+
+/-- What each option of `paramList` is. -/
+theorem paramList_mem (ctx : server.select.Context) :
+    ∀ n lo, 255 - lo = n → ∀ x ∈ paramList ctx lo,
+      lo ≤ x.1.val ∧ x.1.val < 255 ∧ selected x.1 = true ∧
+        pickBytes ctx.config ctx.binding (pickOf ctx x.1) = some x.2 := by
+  intro n
+  induction n with
+  | zero =>
+    intro lo hn x hx
+    rw [show paramList ctx lo = [] by simp [paramList]; omega] at hx
+    cases hx
+  | succ n ih =>
+    intro lo hn x hx
+    have hlo : lo < 255 := by omega
+    rw [paramList_ge ctx lo hlo, List.mem_append] at hx
+    rcases hx with hx | hx
+    · split at hx
+      · rename_i hs
+        cases hp : pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo)) with
+        | none => rw [hp] at hx; cases hx
+        | some v =>
+          rw [hp] at hx
+          simp only [Option.map_some, Option.toList_some, List.mem_singleton] at hx
+          subst hx
+          refine ⟨?_, ?_, hs, hp⟩ <;> rw [u8of_val] <;> omega
+      · cases hx
+    · have := ih (lo + 1) (by omega) x hx
+      exact ⟨by omega, this.2.1, this.2.2.1, this.2.2.2⟩
+
+theorem paramList_nodup (ctx : server.select.Context) :
+    ∀ n lo, 255 - lo = n → ((paramList ctx lo).map Prod.fst).Nodup := by
+  intro n
+  induction n with
+  | zero =>
+    intro lo hn
+    rw [show paramList ctx lo = [] by simp [paramList]; omega]
+    simp
+  | succ n ih =>
+    intro lo hn
+    have hlo : lo < 255 := by omega
+    rw [paramList_ge ctx lo hlo, List.map_append, List.nodup_append]
+    refine ⟨?_, ih (lo + 1) (by omega), ?_⟩
+    · split
+      · cases pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo)) <;> simp
+      · simp
+    · intro a ha b hb hab
+      subst hab
+      have hb' := List.mem_map.mp hb
+      obtain ⟨y, hy, hya⟩ := hb'
+      have := (paramList_mem ctx _ (lo + 1) rfl y hy).1
+      split at ha
+      · cases hp : pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo)) with
+        | none => rw [hp] at ha; simp at ha
+        | some v =>
+          rw [hp] at ha
+          simp only [Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+            List.mem_singleton] at ha
+          rw [hya, ha, u8of_val] at this
+          omega
+      · simp at ha
+
+/-- The value `paramList` holds for a code. -/
+theorem paramList_opts (ctx : server.select.Context) (code : U8) (hc : 1 ≤ code.val)
+    (hc2 : code.val < 255) :
+    optsOf (paramList ctx 1) (oct code) =
+      if selected code then (pickBytes ctx.config ctx.binding (pickOf ctx code)).map octs
+      else none := by
+  have hnd := paramList_nodup ctx _ 1 rfl
+  by_cases hs : selected code = true
+  · rw [ite_t _ _ hs]
+    cases hp : pickBytes ctx.config ctx.binding (pickOf ctx code) with
+    | none =>
+      apply optsOf_none
+      intro x hx hxc
+      have hm := paramList_mem ctx _ 1 rfl x hx
+      rw [oct_inj hxc, hp] at hm
+      cases hm.2.2.2
+    | some v =>
+      simp only [Option.map_some]
+      apply optsOf_unique _ code v _ hnd
+      -- the option of `code` is in the list
+      have key : ∀ n lo, 255 - lo = n → lo ≤ code.val → (code, v) ∈ paramList ctx lo := by
+        intro n
+        induction n with
+        | zero => intro lo hn hlo; omega
+        | succ n ih =>
+          intro lo hn hlo
+          have hlo' : lo < 255 := by omega
+          rw [paramList_ge ctx lo hlo', List.mem_append]
+          by_cases he : lo = code.val
+          · left
+            subst he
+            rw [u8of_self, ite_t _ _ hs, hp]
+            simp
+          · right; exact ih (lo + 1) (by omega) (by omega)
+      exact key _ 1 rfl hc
+  · rw [ite_f _ _ hs]
+    apply optsOf_none
+    intro x hx hxc
+    have hm := paramList_mem ctx _ 1 rfl x hx
+    rw [oct_inj hxc] at hm
+    exact hs hm.2.2.1
+
 end DhcpServerParams
