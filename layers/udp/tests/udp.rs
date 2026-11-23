@@ -369,6 +369,12 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
         u.prepare(0).is_none(),
         "RFC 1122 3.3.4.3: no source address"
     );
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::DoesNotFit
+        )))
+    ));
     assert_eq!(u.rows[0].tx.len, 0);
     u.source4 = ME;
     assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
@@ -379,6 +385,15 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     );
     assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
     assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
+    for _ in 0..3 {
+        assert!(u.prepare(0).is_none());
+        assert!(matches!(
+            u.pull(0),
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::DoesNotFit
+            )))
+        ));
+    }
     let h = u.prepare(0).expect("the last one fits");
     assert_eq!(h.len, 36);
     assert_eq!(u.rows[0].tx.len, 1);
@@ -986,4 +1001,139 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
     let mut tcp_err = error(&quoted_pkt);
     tcp_err.protocol = 6;
     assert!(matches!(u.arrive(0, below_error(tcp_err)), Arrival::Done));
+}
+
+#[test]
+fn round3_audit_net0_overlaps_and_pmtu_update() {
+    let rows = vec![row(0), row(0)];
+    let mut u = Udp::<Heap>::new(&CONFIG, Arenas { rows }).expect("the arenas fit");
+    u.source4 = ME;
+    u.source6 = 1;
+    u.size4_max = 200;
+    u.size6_max = 1460;
+    let mut out = [0u8; 64];
+
+    // R3-M3: source 0.0.0.5 ({0, <Host-number>}) must not elicit ICMP Port Unreachable.
+    let net0 = Address::V4([0, 0, 0, 5]);
+    let dgram = udp(net0, Address::v4(ME), 1234, 9999, b"hi", Checksum::Computed);
+    let pkt = packet(net0, Address::v4(ME), &dgram);
+    assert!(matches!(u.arrive(0, below(&pkt)), Arrival::Done));
+
+    // R3-m2: cross-family sockets (v4 local vs wildcard-local + v6 remote) do not overlap.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(ME)),
+                port: 5000,
+                remote: None,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            handle: Some(0)
+        })
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: None,
+                port: 5000,
+                remote: Some((Address::v6(2), 53)),
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            handle: Some(1)
+        })
+    ));
+
+    // R3-C2: queued send invalidated by PathMtu decrease is refused via pull,
+    // Query::MaxSizes reflects the lowered PMTU, and a larger PathMtu never raises MMS_S.
+    let payload = [0xABu8; 100];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 5000,
+                source: Some(Address::v4(ME)),
+                destination: Address::v4(YOU),
+                dst_port: 53,
+                data: &payload,
+                options: &[],
+                ttl: None,
+                tos: None,
+                dont_fragment: true,
+                checksum_off: false,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    let drop_notice = PathNotice {
+        source: Address::v4(ME),
+        destination: Address::v4(YOU),
+        tos: 0,
+        mtu: 68,
+    };
+    assert!(matches!(
+        u.arrive(
+            0,
+            Up::PathMtu {
+                protocol: 17,
+                notice: drop_notice
+            }
+        ),
+        Arrival::Up(FromUdp::PathMtu(n)) if n == drop_notice
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::MaxSizes {
+                local_address: Address::v4(ME),
+                remote: Address::v4(YOU),
+                tos: 0,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::MaxSizes { send: 48, .. }))
+    ));
+    // Queued 100-byte send no longer fits; prepare returns None and pull reports DoesNotFit.
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::DoesNotFit
+        )))
+    ));
+    assert!(matches!(u.pull(0), Pulled::Nothing));
+    // Subsequent 9000-byte PathNotice does not raise MMS_S above 48.
+    let high_notice = PathNotice {
+        source: Address::v4(ME),
+        destination: Address::v4(YOU),
+        tos: 0,
+        mtu: 9000,
+    };
+    let _ = u.arrive(
+        0,
+        Up::PathMtu {
+            protocol: 17,
+            notice: high_notice,
+        },
+    );
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::MaxSizes {
+                local_address: Address::v4(ME),
+                remote: Address::v4(YOU),
+                tos: 0,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::MaxSizes { send: 48, .. }))
+    ));
 }

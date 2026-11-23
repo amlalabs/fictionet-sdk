@@ -33,6 +33,7 @@ namespace fictionet_engine_dhcp
 @[discriminant isize]
 inductive values.Kind where
 | Undefined : values.Kind
+| SubnetMask : values.Kind
 | Addr : values.Kind
 | Addrs : Std.Usize → values.Kind
 | Pairs : values.Kind
@@ -52,7 +53,7 @@ inductive values.Kind where
     Source: 'engines/dhcp/src/values.rs' -/
 def values.kind (code : Std.U8) : Result values.Kind := do
   match code with
-  | 1#uscalar => ok values.Kind.Addr
+  | 1#uscalar => ok values.Kind.SubnetMask
   | 2#uscalar => ok values.Kind.Word
   | 12#uscalar => ok values.Kind.HostName
   | 13#uscalar => ok (values.Kind.U16Min 0#u16)
@@ -194,6 +195,15 @@ def values.valid (code : Std.U8) (value : Slice Std.U8) : Result Bool := do
   let k ← values.kind code
   match k with
   | values.Kind.Undefined => ok false
+  | values.Kind.SubnetMask =>
+    if n = 4#usize
+    then
+      let w ← values.be32 value 0#usize
+      let inv ← lift (~~~ w)
+      let i ← lift (core.num.U32.wrapping_add inv 1#u32)
+      let i1 ← lift (inv &&& i)
+      ok ((w != 0#u32) && (i1 = 0#u32))
+    else ok false
   | values.Kind.Addr => ok (n = 4#usize)
   | values.Kind.Addrs min =>
     let i ← n % 4#usize
@@ -223,10 +233,11 @@ def values.valid (code : Std.U8) (value : Slice Std.U8) : Result Bool := do
          ok (i <= 1#u8)
     else ok false
   | values.Kind.Text nvt =>
-    if n = 0#usize
+    let s ← values.stripped value
+    if s = 0#usize
     then ok false
     else if nvt
-         then values.ascii value n
+         then values.ascii value s
          else ok true
   | values.Kind.Opaque min => ok (n >= min)
   | values.Kind.Plateau =>
@@ -241,10 +252,10 @@ def values.valid (code : Std.U8) (value : Slice Std.U8) : Result Bool := do
       ok ((((t = 1#u8) || (t = 2#u8)) || (t = 4#u8)) || (t = 8#u8))
     else ok false
   | values.Kind.HostName =>
-    if n = 0#usize
+    let s ← values.stripped value
+    if s = 0#usize
     then ok false
-    else let i ← values.stripped value
-         values.host_chars value i
+    else values.host_chars value s
   | values.Kind.Netbios =>
     if n = 0#usize
     then ok false

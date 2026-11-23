@@ -60,7 +60,7 @@ def not_single_host
     let i ← n >>> 24#i32
     let b ← group4 n
     let i1 ← n >>> 28#i32
-    ok (((((n = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
+    ok (((((i = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
       || (i1 = 15#u32))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← lift (core.num.U128.from_be_bytes a)

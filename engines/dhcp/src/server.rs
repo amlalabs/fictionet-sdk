@@ -755,13 +755,16 @@ mod tests {
         ];
         let key = ClientKey::ClientId(vec![7]);
         let ps = reply::select_parameters(&c, &existing, &[19, 22, 28], None, &key, 0);
-        assert!(codes(&ps) == [19, 28]);
-        assert!(matches!(ps[0].value, Value::Flag(false)));
-        assert!(matches!(ps[1].value, Value::Addr(0xc000_02ff)));
+        // 19 and 22 come from existing binding (overriding host default false for 19); 28 is subnet broadcast.
+        assert!(codes(&ps) == [19, 22, 28]);
+        assert!(matches!(ps[0].value, Value::Flag(true)));
+        assert!(matches!(ps[1].value, Value::U16(1500)));
+        assert!(matches!(ps[2].value, Value::Addr(0xc000_02ff)));
 
-        // Unrequested codes: the binding's, then the client's, the class's
-        // and the subnet's, the first value of each code; duplicates in the
-        // request list are taken once; control options never.
+        // Requested codes take client > class > subnet > binding > explicit >
+        // host default, then unrequested codes take binding, client, class,
+        // subnet; duplicates in the request list are taken once; control
+        // options never.
         let mut c = config();
         let p = |code, n| Parameter {
             code,
@@ -784,15 +787,19 @@ mod tests {
                 _ => u32::MAX,
             })
             .collect();
-        assert!(values == [1, 0, 11, 21, 32]);
+        // 42 is requested: existing binding (0) beats explicit default (1).
+        assert!(values == [0, 0, 11, 21, 32]);
         let other = ClientKey::ClientId(vec![8]);
         let ps = reply::select_parameters(&c, &[], &[], Some(&[9]), &other, 1);
         assert!(codes(&ps) == [7]);
 
-        // A code requested again, with or without a default, is decided by
-        // its first request: 3 has none and stays absent, 42 is taken once.
-        let ps = reply::select_parameters(&c, &existing, &[3, 42, 3, 42, 3], None, &key, 0);
-        assert!(codes(&ps) == [42, 4, 5, 6]);
+        // A requested code takes its client-specific value (3 -> 10) over
+        // existing binding (0), and repeated requests are taken once; an
+        // unconfigured requested code (99) stays absent.
+        let ps = reply::select_parameters(&c, &existing, &[3, 42, 99, 3, 42, 3], None, &key, 0);
+        assert!(codes(&ps) == [3, 42, 4, 5, 6]);
+        assert!(matches!(ps[0].value, Value::U32(10)));
+        assert!(matches!(ps[1].value, Value::U32(0)));
     }
 
     #[test]
@@ -851,9 +858,13 @@ mod tests {
         assert!(ack.diagnostic.as_deref() == Some(b"OK".as_slice()));
         assert!(ack.yiaddr == 0 && ack.lease_time.is_none() && ack.parameters.is_empty());
         let nak = reply::reply_base(&c, &q, ReplyType::Nak, 0xc000_0201);
-        assert!(nak.ciaddr == 0 && nak.siaddr == 0);
+        assert!(nak.ciaddr == 0 && nak.siaddr == 0 && !nak.broadcast);
         assert!(nak.server_name.is_empty() && nak.boot_file.is_empty());
         assert!(nak.diagnostic.as_deref() == Some(b"NAK".as_slice()));
+        // RFC 2131 section 4.3.2: relayed DHCPNAK MUST set the broadcast bit.
+        let relayed = request(dhcp::MessageType::Request, 0, 0x0a00_0001);
+        let relayed_nak = reply::reply_base(&c, &relayed, ReplyType::Nak, 0xc000_0201);
+        assert!(relayed_nak.broadcast);
         let inform = request(dhcp::MessageType::Inform, ADDRESS, 0);
         let informed = reply::reply_base(&c, &inform, ReplyType::Ack, 0xc000_0201);
         assert!(informed.ciaddr == 0);

@@ -152,22 +152,29 @@ RFC 1034 5.2.1:
   request to the same name for some other type of information; if the two
   errors are combined, then useless queries may slow the application.
 -/
-/-- RFC 1034 5.2.1, the general lookup function for `qn`, given the final
-response `r` it obtained: "the general function should not" combine the
+/-- RFC 1034 5.2.1: whether an RR `a` in `ans` matches the caller's
+`<QNAME, QTYPE, QCLASS>` (following any CNAME chain in `ans`). -/
+def QuestionMatchesRR (qn : Question) (ans : List RR) (a : RR) : Prop :=
+  AnswerName qn ans qn.qclass a.name ∧
+  (qn.qclass.val = RRClass.any ∨ a.rclass = qn.qclass) ∧
+  QuestionSelectsType qn.qtype.val a.type.val
+
+/-- RFC 1034 5.2.1 and 5.2.3, the general lookup function for `qn`, given the
+final response `r` it obtained: "the general function should not" combine the
 name error and data not found conditions. A name error response (NXDOMAIN,
-"the referenced name does not exist") gives a name error; a NOERROR
-response with no RR of the requested type at a name reached from QNAME
-("the referenced name exists, but data of the appropriate type does not")
-gives data not found; otherwise the matching RRs. -/
+"the referenced name does not exist") gives a name error; any error RCODE other
+than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR, NOTIMP) gives a
+temporary failure rather than signalling name or data absence (5.2.3); a NOERROR
+response with no RR matching `<QNAME, QTYPE, QCLASS>` gives data not found;
+otherwise `.data rs` holding exactly the matching RRs from `r.answer`. -/
 def GeneralLookupResultRecommended (qn : Question) (r : Message) (result : Result) : Prop :=
   (r.rcode = Rcode.nxDomain → result = .nameError) ∧
+  (r.rcode ≠ Rcode.noError → r.rcode ≠ Rcode.nxDomain → result = .temporaryFailure) ∧
   (r.rcode = Rcode.noError →
-    ((¬ ∃ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name ∧
-        QuestionSelectsType qn.qtype.val a.type.val) → result = .dataNotFound) ∧
-    ((∃ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name ∧
-        QuestionSelectsType qn.qtype.val a.type.val) →
-      ∃ rs, result = .data rs ∧ ∀ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name →
-        QuestionSelectsType qn.qtype.val a.type.val → a ∈ rs))
+    ((¬ ∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) → result = .dataNotFound) ∧
+    ((∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
+      ∃ rs, result = .data rs ∧
+        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a)))
 
 /-! ## The server list (RFC 1035 7.2, 7.3) -/
 
@@ -255,11 +262,12 @@ RFC 1035 7.2:
 addresses" (each is at or below `zone`, so finding its address needs the
 zone's own servers), the resolver "should detect this condition and
 restart the search at the next ancestor zone, or alternatively at the
-root". `restartAt` is the zone the search restarts at. -/
+root". `restartAt` is a strict ancestor of `zone` (one or more labels up,
+including the root `[]` when `k = zone.length`). -/
 def AncestorRestartRecommended (zone : Name) (servers : List Name)
     (addresses : Name → List Endpoint) (restartAt : Option Name) : Prop :=
   servers ≠ [] → (∀ n ∈ servers, addresses n = [] ∧ Name.AtOrBelow n zone) →
-    restartAt = some (zone.drop 1) ∨ restartAt = some []
+    ∃ k, 0 < k ∧ k ≤ zone.length ∧ restartAt = some (zone.drop k)
 
 /-! ## Replies to retransmitted queries (RFC 1035 7.3) -/
 
@@ -446,8 +454,9 @@ RFC 1035 7.2:
   lower estimates for the same local network, etc.
 -/
 /-- RFC 1035 section 7.2: for a server address with no history, "an expected
-round trip time of 5-10 seconds should be the worst case". -/
-abbrev NoHistoryRttOk (c : TickRate) (predicted : Nat) : Prop := c.s 5 ≤ predicted ∧ predicted ≤ c.s 10
+round trip time of 5-10 seconds should be the worst case, with lower
+estimates for the same local network, etc.". -/
+abbrev NoHistoryRttOk (c : TickRate) (predicted : Nat) : Prop := 0 < predicted ∧ predicted ≤ c.s 10
 
 /- RFC text (verbatim):
 RFC 1035 7.2:

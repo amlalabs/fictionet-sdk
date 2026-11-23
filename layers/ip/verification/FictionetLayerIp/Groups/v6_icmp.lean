@@ -7,21 +7,19 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.ipv6_Tail
+public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_V6
-public import FictionetLayerIp.Groups.v6_walk_from_loop
-public import FictionetLayerIp.Groups.v6_be16
-public import FictionetLayerIp.Groups.v6_FRAGMENT
+public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_error_kind
+public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_transport
-public import FictionetLayerIp.Groups.v6_NO_NEXT
-public import FictionetLayerIp.Groups.v6_parameter
 public import FictionetLayerIp.Groups.v6_echo
-public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
-public import FictionetLayerIp.Groups.v6_extension_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,40 +55,197 @@ def v6.icmp
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  let w ← v6.walk d
-  match w with
-  | v6.Walked.Packet h =>
-    let message ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) d { start := h.start, «end» := h.end }
-    let i := Slice.len message
-    if i < 8#usize
-    then ok (fictionet_core.layer.Arrival.Done, host)
-    else
-      let i1 ← v6.checksum6 h.source h.destination message
-      if i1 != 0#u16
-      then ok (fictionet_core.layer.Arrival.Done, host)
-      else
-        let kind ← Slice.index_usize message 0#usize
-        if kind = 128#u8
-        then
-          let i2 ← Slice.index_usize message 1#usize
-          let b ← v6.multicast h.destination
-          if (i2 = 0#u8) && (¬ b)
+  let r ← fictionet_proto_ip.ipv6.decode d
+  match r with
+  | core.result.Result.Ok h =>
+    match h.tail with
+    | fictionet_proto_ip.ipv6.Tail.Upper _ «at» =>
+      let o ← v6.message_of h «at» d
+      match o with
+      | none => ok (fictionet_core.layer.Arrival.Done, host)
+      | some message =>
+        match message with
+        | fictionet_proto_ip.icmp.Message.V4EchoReply _ =>
+          let b ← v6.error_kind message
+          if b
           then
-            let host1 ← v6.echo memoryMemoryInst host h d
-            ok (fictionet_core.layer.Arrival.Done, host1)
-          else ok (fictionet_core.layer.Arrival.Done, host)
-        else
-          if (kind = 0#u8) || (kind > 4#u8)
-          then ok (fictionet_core.layer.Arrival.Done, host)
-          else
-            let o ← v6.quoted h fragments d
-            match o with
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-  | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, host)
-  | v6.Walked.Problem _ => ok (fictionet_core.layer.Arrival.Done, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4SourceQuench =>
+          let b ←
+            v6.error_kind fictionet_proto_ip.icmp.Message.V4SourceQuench
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4TimestampReply _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4InformationRequest _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4InformationReply _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let i ← lift (UScalar.cast .Usize mtu)
+            if i < v6.MTU_MIN
+            then ok (fictionet_core.layer.Arrival.Done, host)
+            else
+              let o1 ← v6.quoted h «at» fragments d
+              match o1 with
+              | none => ok (fictionet_core.layer.Arrival.Done, host)
+              | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
+          let b ← v6.multicast h.destination
+          if b
+          then ok (fictionet_core.layer.Arrival.Done, host)
+          else
+            let host1 ← v6.echo memoryMemoryInst host h «at» request d
+            ok (fictionet_core.layer.Arrival.Done, host1)
+        | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V4Unknown _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
+          let b ← v6.error_kind message
+          if b
+          then
+            let o1 ← v6.quoted h «at» fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+      ok (fictionet_core.layer.Arrival.Done, host)
+    | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
+      ok (fictionet_core.layer.Arrival.Done, host)
+    | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
+      ok (fictionet_core.layer.Arrival.Done, host)
+  | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, host)
 
 /-- [fictionet_layer_ip::v6::deliver]:
     Source: 'layers/ip/src/v6.rs' -/
@@ -102,7 +257,8 @@ def v6.deliver
   Clause0_Messages Clause0_MessageBytes)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  (h : v6.V6) (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
+  (h : fictionet_proto_ip.ipv6.Packet)
+  (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
@@ -111,70 +267,22 @@ def v6.deliver
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  if h.protocol = v6.NO_NEXT
-  then ok (fictionet_core.layer.Arrival.Done, host)
-  else
-    if h.protocol = v6.FRAGMENT
+  match h.tail with
+  | fictionet_proto_ip.ipv6.Tail.Upper protocol «at» =>
+    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+    if h.end > i
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
-      if h.protocol = v6.ICMP6
+      if protocol = v6.ICMP6
       then v6.icmp memoryMemoryInst host now fragments d
       else
-        let u ← v6.transport h link d
+        let u ← v6.transport h protocol «at» link d
         ok (fictionet_core.layer.Arrival.Up u, host)
-
-/-- [fictionet_layer_ip::v6::fragment]:
-    Source: 'layers/ip/src/v6.rs' -/
-def v6.fragment
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
-  := do
-  let w ← v6.walk p
-  match w with
-  | v6.Walked.Packet h =>
-    let i ← h.start + 8#usize
-    if i > h.end
-    then ok (fictionet_core.layer.Arrival.Done, ip)
-    else
-      let next ← Slice.index_usize p h.start
-      let i1 ← h.start + 2#usize
-      let word ← v6.be16 p i1
-      let i2 ← word >>> 3#i32
-      let i3 ← lift (UScalar.cast .Usize i2)
-      let start ← i3 * 8#usize
-      let i4 ← lift (word &&& 1#u16)
-      if (start = 0#usize) && (¬ (i4 != 0#u16))
-      then
-        let w1 ← v6.walk_from p h.end next i h.start false
-        match w1 with
-        | v6.Walked.Packet inner =>
-          let (a, h1) ←
-            v6.deliver memoryMemoryInst ip.host now inner cast false p
-          ok (a, { ip with host := h1 })
-        | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
-        | v6.Walked.Problem problem =>
-          let h1 ← v6.parameter memoryMemoryInst ip.host now cast p problem
-          ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
-      else
-        let o ← v6.fragment_problem p h start (i4 != 0#u16) next
-        match o with
-        | none => v6.gather memoryMemoryInst ip now cast p h
-        | some problem =>
-          let h1 ← v6.parameter memoryMemoryInst ip.host now cast p problem
-          ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
-  | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
-  | v6.Walked.Problem _ => ok (fictionet_core.layer.Arrival.Done, ip)
+  | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+    ok (fictionet_core.layer.Arrival.Done, host)
+  | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
+    ok (fictionet_core.layer.Arrival.Done, host)
+  | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
+    ok (fictionet_core.layer.Arrival.Done, host)
 
 end fictionet_layer_ip

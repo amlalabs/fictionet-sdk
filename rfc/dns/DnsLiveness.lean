@@ -263,7 +263,8 @@ is still owed its larger query and work remains. -/
 theorem finish_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
     (hp : ¬ Pending p l ∨ l.transmissions = p.limits.work) : LookupOk p (finish l) := by
   obtain ⟨hs, hu, -, hc, hn, hcach, hw, hr, htc⟩ := h
-  refine ⟨hs, fun i hi => by simp [finish, hu] at hi, ?_, hw, hr, fun _ _ => rfl, ?_,
+  refine ⟨hs, fun i hi => by simp [finish, hu] at hi, ?_, hw, hr, Or.inr rfl, fun _ _ => rfl,
+    fun i _ _ _ hi => by simp [finish, hu] at hi, ?_,
     fun i hi => by simp [finish, hu] at hi, fun _ => ⟨hc, hn⟩, fun hf => ?_⟩
   · intro i j q r ha htr
     have hq : ∃ on qs qd, l.queryAt j = some (on, qs, qd, q) := by

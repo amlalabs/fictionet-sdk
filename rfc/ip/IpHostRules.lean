@@ -780,11 +780,12 @@ RFC 791 3.1:
 /-- RFC 791 section 3.1: framing and interpretation use the protocol's
 validator, including incomplete route entries and misaligned pointers.
 The fuel argument is retained for callers of the earlier interface. -/
-def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat) : Option Nat :=
+def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat)
+    (timestampImplemented : Bool := true) : Option Nat :=
   let framed := FictionetSpec.Ip.frameIpv4Options position area
   let error := match framed.error with
     | some e => some e
-    | none => match FictionetSpec.Ip.interpretAll framed.items with
+    | none => match FictionetSpec.Ip.interpretAll framed.items false timestampImplemented with
       | .error e => some e
       | .ok _ => none
   error.map fun e => match e.report with
@@ -805,22 +806,23 @@ RFC 1122 3.2.2.5:
   incoming Parameter Problem message MUST be passed to the
   transport layer, and it MAY be reported to the user.
 -/
-def optionsFault4 (p : List UInt8) : Option Nat :=
-  optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20
+def optionsFault4 (p : List UInt8) (timestampImplemented : Bool := true) : Option Nat :=
+  optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20 timestampImplemented
 
 /-- Passing the octet check is exactly successful shared framing and
 interpretation; the host rules add no second route-entry or pointer policy. -/
-theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8) :
-    optionFault fuel area position = none ↔
+theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8)
+    (timestampImplemented : Bool := true) :
+    optionFault fuel area position timestampImplemented = none ↔
       (FictionetSpec.Ip.frameIpv4Options position area).error = none ∧
       ∃ opts, FictionetSpec.Ip.interpretAll
-        (FictionetSpec.Ip.frameIpv4Options position area).items = .ok opts := by
+        (FictionetSpec.Ip.frameIpv4Options position area).items false timestampImplemented = .ok opts := by
   unfold optionFault
   cases hf : (FictionetSpec.Ip.frameIpv4Options position area).error with
   | some e => simp [hf]
   | none =>
     cases hi : FictionetSpec.Ip.interpretAll
-        (FictionetSpec.Ip.frameIpv4Options position area).items <;> simp [hf, hi]
+        (FictionetSpec.Ip.frameIpv4Options position area).items false timestampImplemented <;> simp [hf, hi]
 
 example : optionFault 40 [7, 4, 4, 0] 20 = some 21 ∧
     optionFault 40 [7, 7, 5, 0, 0, 0, 0] 20 = some 22 ∧
@@ -912,9 +914,9 @@ recorded route full)". RFC 1122 3.2.1.8(c): only a "completed source route
 destination. The test is the protocol spec's
 (`FictionetSpec.Ip.Ipv4Option.incompleteRoute`) on the options as the
 protocol spec interprets them, so the two cannot differ. -/
-def routeOpen4 (p : List UInt8) : Bool :=
+def routeOpen4 (p : List UInt8) (timestampImplemented : Bool := true) : Bool :=
   match FictionetSpec.Ip.interpretAll
-      (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items with
+      (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items false timestampImplemented with
   | .ok opts => opts.any (fun o => o.2.incompleteRoute)
   | .error _ => false
 
@@ -933,7 +935,8 @@ RFC 1122 3.3.5:
 /-- The options of a received datagram leave nothing for the IP layer to
 report: their structure is sound (RFC 1122 3.2.2.5) and no source route is
 incomplete (RFC 1122 3.3.5). -/
-def Clean4 (p : List UInt8) : Prop := optionsFault4 p = none ∧ routeOpen4 p = false
+def Clean4 (p : List UInt8) (timestampImplemented : Bool := true) : Prop :=
+  optionsFault4 p timestampImplemented = none ∧ routeOpen4 p timestampImplemented = false
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
@@ -970,7 +973,8 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
     if finish ≤ position then none
     else if byteAt p position = 0 then jumboFieldFrom p fuel (position + 1) finish
     else if position + 2 + byteAt p (position + 1) > finish then none
-    else if byteAt p position = 194 then some (be32 p (position + 2))
+    else if byteAt p position = 194 then
+      if byteAt p (position + 1) = 4 then some (be32 p (position + 2)) else none
     else jumboFieldFrom p fuel (position + 2 + byteAt p (position + 1)) finish
 
 /- RFC text (verbatim):
@@ -1424,6 +1428,10 @@ structure Fragment where
   more : Bool
   /-- ECN from this fragment's IP header (RFC 3168 section 5.3). -/
   ecn : Nat := 0
+  /-- Fragment header's Next Header (for offset-0 IPv6 duplicate comparison, RFC 8200 4.5). -/
+  nextHeader : Nat := 0
+  /-- Per-Fragment headers carried by this fragment (for offset-0 IPv6 duplicate comparison). -/
+  headers : List UInt8 := []
   deriving DecidableEq
 
 /- RFC text (verbatim):
@@ -1461,10 +1469,24 @@ RFC 8200 4.5:
   detect this case and drop exact duplicate fragments while
   keeping the other fragments belonging to the same packet.
 -/
-/-- Duplicate fragment identity excludes mutable IP-header ECN metadata.
+/- RFC text (verbatim):
+RFC 8200 4.5:
+  The Per-Fragment headers of the reassembled packet consists of all
+  headers up to, but not including, the Fragment header of the first
+  fragment packet (that is, the packet whose Fragment Offset is
+  zero), with the following two changes:
+
+RFC 8200 4.5:
+  Only the value from the Offset zero fragment packet is used for
+  reassembly.
+-/
+/-- Duplicate fragment identity excludes mutable IP-header ECN/Hop Limit
+metadata, but for offset-0 fragments requires matching `nextHeader` and
+unfragmentable extension headers past the 40-octet IPv6 base header.
 A discarded duplicate does not contribute bytes to the reassembly. -/
 def SameFragment (a b : Fragment) : Prop :=
-  a.start = b.start ∧ a.bytes = b.bytes ∧ a.more = b.more
+  a.start = b.start ∧ a.bytes = b.bytes ∧ a.more = b.more ∧
+  (a.start = 0 → a.nextHeader = b.nextHeader ∧ a.headers.drop 40 = b.headers.drop 40)
 
 /- RFC text (verbatim):
 RFC 5722 4:
@@ -1486,10 +1508,13 @@ RFC 8200 4.5:
      fragments that have been received for that packet must be
      discarded, and no ICMP error messages should be sent.
 -/
-/-- Two fragments overlap when some octet lies in both. Empty fragments hold no
-octet and overlap nothing. -/
+/-- Two fragments overlap when some octet lies in both, or an empty
+non-atomic fragment falls strictly inside another fragment's span (matching
+`IpProtoSpec.Ipv6Overlap` and RFC 5722 section 4). -/
 def Overlap (a b : Fragment) : Prop :=
-  a.start < a.finish ∧ b.start < b.finish ∧ a.start < b.finish ∧ b.start < a.finish
+  (a.start < a.finish ∧ b.start < b.finish ∧ a.start < b.finish ∧ b.start < a.finish) ∨
+  (a.start = a.finish ∧ b.start < a.start ∧ a.start < b.finish) ∨
+  (b.start = b.finish ∧ a.start < b.start ∧ b.start < a.finish)
 
 /- RFC text (verbatim):
 RFC 8200 4.5:
@@ -2012,16 +2037,41 @@ ICMPv6 informational message of unknown type is received, it MUST be silently
 discarded": Echo (128, 129) and the MLD messages are known here (Multicast
 Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
 RFC 3810 4). Neighbor Discovery goes to the link service. -/
+/- RFC text (verbatim):
+RFC 6980 5:
+  Nodes MUST silently ignore the following Neighbor Discovery and
+  SEcure Neighbor Discovery messages if the packets carrying them
+  include an IPv6 Fragmentation Header:
+
+  o  Neighbor Solicitation
+
+  o  Neighbor Advertisement
+
+  o  Router Solicitation
+
+  o  Router Advertisement
+
+  o  Redirect
+
+  o  Certification Path Solicitation
+-/
 def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
   let kind := byteAt c.bytes 0
   if c.ipv6 then
-    kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
-    kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143
+    (c.fragmentHeader = true → FictionetSpec.Ip.icmp6NdNoFragmentType kind = false) ∧
+    (kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
+     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143 ∨
+     (c.fragmentHeader = false ∧ FictionetSpec.Ip.icmp6NdNoFragmentType kind = true))
   else
     (icmpError4 kind = true ∧ kind ≠ 4) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
+
+/-- Whether the IPv6 packet `p` includes a Fragment extension header (including
+an atomic fragment; RFC 6980 section 5). -/
+def hasFragmentHeader6 (p : List UInt8) : Bool :=
+  FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader p) (FictionetSpec.Ip.v6Payload p)
 
 /-! ## ICMP error reports -/
 
@@ -2175,13 +2225,21 @@ RFC 4443 2.4:
         multicast address, or an address known by the ICMP message
         originator to be an IPv6 anycast address.
 -/
-/-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
-destination or link-group packet except the specified exceptions, or a source
-that does not identify a single node. -/
+/- RFC text (verbatim):
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
+-/
+/-- RFC 4443 2.4(e) and RFC 4291 2.7: no error about an ICMPv6 error or
+Redirect, a scope-0 multicast destination (even under an option-10 exception),
+a multicast destination or link-group packet except the specified exceptions,
+or a source that does not identify a single node. -/
 def mayReport6 (cfg : HostConfig) (p : List UInt8) (limit : Nat) (linkMulticast exempt : Bool) : Bool :=
   !icmpErrorPacket cfg p (errorLimit6 p limit) &&
+  !(multicast6 (destination6 p) && byteAt (destination6 p) 1 % 16 == 0) &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
-  !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
+  !unspecified6 (source6 p) && !loopback6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
 /- RFC text (verbatim):
 RFC 792 Parameter Problem Message:
@@ -2601,8 +2659,20 @@ RFC 791 3.2:
   (18)         give up until next fragment or timer expires;
   (19) timer expires: flush all reassembly with this BUFID; DONE.
 -/
+/- RFC text (verbatim):
+RFC 1122 3.2.1.2:
+  A host MUST verify the IP header checksum on every received
+  datagram and silently discard every datagram that has a bad
+  checksum.
+
+RFC 791 3.1:
+  Total Length is the length of the datagram, measured in octets,
+  including internet header and data.  This field allows the length of
+  a datagram to be up to 65,535 octets.
+-/
 /-- The header of a reassembled IPv4 datagram of `n` data octets, from the
-offset-zero fragment's header `h`. RFC 791 3.2 reassembly: step (11) "put
+offset-zero fragment's header `h`, with its IPv4 header checksum recomputed
+over the updated header fields. RFC 791 3.2 reassembly: step (11) "put
 header in header buffer", and on completion step (14) "TL <- TDL+(IHL*4)".
 More Fragments and the Fragment Offset are cleared, so the header describes
 the whole datagram (`FictionetSpec.Ip.Ipv4Reassembly`: "mf := false,
@@ -2611,8 +2681,9 @@ covers Total Length (RFC 4302 3.3.3.1.1.1, immutable) and verifies the
 reassembled datagram (3.4.1), so it sees this length. -/
 def reassembled4 (h : List UInt8) (n : Nat) : List UInt8 :=
   let total := h.length + n
-  (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
+  let raw := (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
     (UInt8.ofNat (byteAt h 6 / 64 * 64))).set 7 0
+  FictionetSpec.Ip.withChecksum raw 10
 
 /- RFC text (verbatim):
 RFC 3168 5.3:
@@ -2627,9 +2698,11 @@ RFC 3168 5.3:
   a fragmented packet MUST NOT change the ECN codepoint when all of the
   fragments carry the same codepoint.
 -/
-/-- Preserve the offset-zero DSCP and use the combined ECN codepoint. -/
+/-- Preserve the offset-zero DSCP, use the combined ECN codepoint, and
+recompute the IPv4 header checksum over the updated header. -/
 def reassembledEcn4 (h : List UInt8) (n code : Nat) : List UInt8 :=
-  (reassembled4 h n).set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + code))
+  FictionetSpec.Ip.withChecksum
+    ((reassembled4 h n).set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + code))) 10
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -2683,7 +2756,8 @@ the IPv6 header and fragment itself; its relative position in Fragmentable Part
 is computed from its Fragment Offset value." -/
 def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
   { start := 8 * fragOffset p position, bytes := slice p (position + 8) (limit - (position + 8)),
-    more := fragMore p position, ecn := byteAt p 1 / 16 % 4 }
+    more := fragMore p position, ecn := byteAt p 1 / 16 % 4,
+    nextHeader := byteAt p position, headers := slice p 0 position }
 
 /- RFC text (verbatim):
 RFC 8200 4.5:
@@ -3238,7 +3312,7 @@ def returnRouteBytes4 (source : List UInt8) (kind : UInt8)
   let sourceAddress := BitVec.ofNat 32 (be32 source 0)
   let gateways := if recorded.head? = some sourceAddress then recorded.drop 1 else recorded
   match gateways.reverse with
-  | [] => (source, [[kind, 3, 4]])
+  | [] => (source, [])
   | first :: rest =>
       let data := (rest ++ [sourceAddress]).flatMap (fun a => natBytes 4 a.toNat)
       (natBytes 4 first.toNat, [[kind, UInt8.ofNat (3 + data.length), 4] ++ data])
@@ -3760,9 +3834,44 @@ RFC 4302 3.4.3:
   additional, heuristic checks for re-synchronization of the receiver's
   sequence number counter MAY be employed, as described in Appendix B.)
 -/
+/- RFC text (verbatim):
+RFC 4302 B2.2:
+  Because only `Seql' will be transmitted with the packet, the receiver
+  must deduce and track the sequence number subspace into which each
+  packet falls, i.e., determine the value of Seqh.  The following
+  equations define how to select Seqh under "normal" conditions; see
+  Appendix B3 for a discussion of how to recover from extreme packet
+  loss.
+
+     + Under Case A (Figure 1):
+       If Seql >= Bl (where Bl = Tl - W + 1), then Seqh = Th
+       If Seql <  Bl (where Bl = Tl - W + 1), then Seqh = Th + 1
+
+     + Under Case B (Figure 2):
+       If Seql >= Bl (where Bl = Tl - W + 1), then Seqh = Th - 1
+       If Seql <  Bl (where Bl = Tl - W + 1), then Seqh = Th
+-/
+/-- RFC 4302 Appendix B2.2 / RFC 4303 Appendix A2.2 deterministic 64-bit ESN
+reconstruction from `highest`, `window`, and the 32-bit wire sequence number
+`wireSeq`. When `window = 0` (no anti-replay window), uses `highest`'s subspace
+(`Th` if `wireSeq ≥ Tl`, else `Th + 1`). -/
+def esnReconstruct (highest window wireSeq : Nat) : Nat :=
+  let th := highest / 2^32
+  let tl := highest % 2^32
+  let w := max 1 window
+  let seqh :=
+    if tl ≥ w - 1 then
+      let bl := tl - (w - 1)
+      if wireSeq ≥ bl then th else th + 1
+    else
+      let bl := tl + 2^32 - (w - 1)
+      if wireSeq ≥ bl then th - 1 else th
+  seqh * 2^32 + wireSeq
+
 def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
+  let wireSeq := be32 d.payload (if d.protocol = 51 then 8 else 4)
   sequence < (if a.esn then 2^64 else 2^32) ∧
-  sequence % 2^32 = be32 d.payload (if d.protocol = 51 then 8 else 4) ∧
+  (if a.esn then sequence = esnReconstruct a.highest a.window wireSeq else sequence = wireSeq) ∧
   (a.replay = true → 0 < sequence ∧ a.highest < sequence + a.window ∧ sequence ∉ a.seen)
 
 /- RFC text (verbatim):
@@ -4790,12 +4899,28 @@ RFC 4861 6.3.4, verbatim:
    its CurHopLimit variable to the received value.
 -/
 
+/- RFC text (verbatim):
+RFC 4861 6.3.4:
+  If the received Cur Hop Limit value is non-zero, the host SHOULD set
+  its CurHopLimit variable to the received value.
+
+RFC 4861 4.2:
+  A value of zero means unspecified (by this router).
+
+RFC 8200 5:
+  IPv6 requires that every link in the Internet have an MTU of 1280
+  octets or greater.
+-/
 /-- The configuration after the link hands up its parameters `l`: the IPv6
-link MTU is `l.linkMtu` and the hop limit of a send that names none is
-`l.curHopLimit`. Nothing else changes. -/
+link MTU is updated only when `l.linkMtu ≥ 1280` (RFC 8200 5 minimum link MTU)
+and the hop limit of a send that names none is updated only when
+`l.curHopLimit ≠ 0` (RFC 4861 4.2, 6.3.4: zero means unspecified). Nothing else
+changes. -/
 def HostConfig.withLinkParameters (cfg : HostConfig) (l : StackBoundary.LinkParameters) :
     HostConfig :=
-  { cfg with mtu6 := l.linkMtu, defaultHopLimit := l.curHopLimit }
+  { cfg with
+    mtu6 := if l.linkMtu ≥ 1280 then l.linkMtu else cfg.mtu6,
+    defaultHopLimit := if l.curHopLimit ≠ 0 then l.curHopLimit else cfg.defaultHopLimit }
 
 /-- IP takes the link's parameters `l` as its current values: from `cfg` to
 `cfg'`. -/

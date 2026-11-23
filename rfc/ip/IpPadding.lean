@@ -215,7 +215,7 @@ theorem encodes6_declares_length :
   exact h.1 e ((hasError_walk hard.2).mpr ⟨by omega, by
     have := h.1 .badVersion
     simp only [Ipv6HasError, not_and, Decidable.not_not] at this
-    exact this (by omega), Or.inr ⟨es, err, he⟩⟩)
+    exact this (by omega), Or.inr ⟨by omega, Or.inr ⟨es, err, he⟩⟩⟩)
 
 theorem jumbo6_pad (special : v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop) :
     v6JumboField (b ++ pad) = v6JumboField b := by
@@ -236,7 +236,7 @@ theorem jumbo6_pad (special : v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopBy
 
 theorem packetLength6_pad : v6PacketPayloadLength (b ++ pad) = v6PacketPayloadLength b := by
   obtain ⟨-, -, -, pl, nh, -⟩ := fields6_pad h pad
-  unfold v6PacketPayloadLength
+  unfold v6PacketPayloadLength v6ValidJumboField
   rw [pl]
   by_cases zero : v6PayloadLength b = 0
   · by_cases hbh : v6NextHeader b = nhHopByHop
@@ -268,21 +268,46 @@ theorem walk6_pad : ipv6Walk cfg (b ++ pad) = ipv6Walk cfg b := by
   unfold v6Payload
   rw [ppl, slice_pad pad (by omega)]
 
+theorem early6_pad : v6EarlyHbhError cfg (b ++ pad) = v6EarlyHbhError cfg b := by
+  obtain ⟨-, -, -, pl, nh, -⟩ := fields6_pad h pad
+  have declared := encodes6_declares_length h
+  unfold v6EarlyHbhError
+  rw [pl, nh]
+  by_cases zero : v6PayloadLength b = 0
+  · by_cases hbh : v6NextHeader b = nhHopByHop
+    · have some : v6ValidJumboField b ≠ none := fun n => declared ⟨zero, hbh, n⟩
+      have field : v6JumboField b ≠ none := by intro n; apply some; simp [v6ValidJumboField, n]
+      unfold v6JumboField at field
+      have hfit : b.length ≥ 48 + 8 * byteAt b 41 := by
+        by_contra hlt
+        exact field (ite_eq_right_of_eq_false _ _ (eq_false fun c => hlt c.2))
+      have hb41 : byteAt (b ++ pad) 41 = byteAt b 41 := byteAt_pad pad (by omega)
+      have hlen_pad : (b ++ pad).length ≥ 48 + 8 * byteAt b 41 := by simp; omega
+      simp only [hb41, zero, hbh, nhHopByHop, hfit, hlen_pad, and_self, ↓reduceIte]
+      rw [slice_pad pad (by omega)]
+    · simp [hbh]
+  · simp [zero]
+
 theorem hasError6_pad (e : Ipv6Error) : Ipv6HasError cfg (b ++ pad) e ↔ Ipv6HasError cfg b e := by
   obtain ⟨ver, -⟩ := fields6_pad h pad
   have ppl := packetLength6_pad h pad
   have walk := walk6_pad h pad
+  have ear := early6_pad h pad
   have total := h.2.1
   cases e with
   | truncated =>
-    simp only [Ipv6HasError, List.length_append, ppl]
-    constructor <;> intro _ <;> omega
+    simp only [Ipv6HasError, List.length_append, ver, ppl, ear]
+    constructor <;> rintro (hl | ⟨_, _, hl⟩) <;> omega
   | badVersion =>
     simp only [Ipv6HasError, List.length_append, ver]
     constructor <;> rintro ⟨_, v⟩ <;> exact ⟨by omega, v⟩
   | _ =>
-    simp only [Ipv6HasError, List.length_append, ver, ppl, walk]
-    constructor <;> rintro ⟨_, v, w⟩ <;> exact ⟨by omega, v, w⟩
+    simp only [Ipv6HasError, List.length_append, ver, ppl, walk, ear]
+    constructor <;> rintro ⟨_, v, h1 | ⟨_, h2⟩⟩
+    · exact ⟨by omega, v, Or.inl h1⟩
+    · exact ⟨by omega, v, Or.inr ⟨by omega, h2⟩⟩
+    · exact ⟨by omega, v, Or.inl h1⟩
+    · exact ⟨by omega, v, Or.inr ⟨by omega, h2⟩⟩
 
 theorem meaning6_pad : ipv6Meaning cfg (b ++ pad) = ipv6Meaning cfg b := by
   obtain ⟨ver, tc, fl, pl, nh, hl, src, dst⟩ := fields6_pad h pad

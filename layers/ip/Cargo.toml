@@ -15,5 +15,6 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
+fictionet-proto-ip = { path = "../../protocols/ip" }
 
 [dev-dependencies]
