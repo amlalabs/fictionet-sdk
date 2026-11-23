@@ -179,6 +179,20 @@ private theorem finish_apply6_owed_le (s0 : ArrayLink) (p : nd.Neighbour6) (pl0 
     · simp only [hpw, has0, decide_eq_false h0, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hd_nf, hd_nF, Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hf
       exact htail_sol _ _ _ _ _ hf
 
+private theorem owe_up_len_le_add1 {s s' : ArrayLink} {item : OwedUp}
+    (hring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+      _root_.Link.Calls.pushOwedUp (some 16)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+        [readOwedUp item]) :
+    s'.owed_up_len.val ≤ s.owed_up_len.val + 1 := by
+  have h1 := congrArg List.length hring
+  simp only [List.length_map, ringElems, List.length_range] at h1
+  have h2 := _root_.Link.Calls.pushOwedUp_length_le_add (some 16)
+    ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+    [readOwedUp item]
+  simp only [List.length_map, ringElems, List.length_range, List.length_singleton] at h2
+  omega
+
 /-- `apply6` on an existing cache slot increases `owed_up_len` by at most 1 and does not increase `owed_len`. -/
 private theorem apply6_owed_le (x x1 : ArrayLink) (hcp : CachePure x) (pl : Usize) (hpl8 : pl.val < 8)
     (n : nd.Neighbour6) (hn_get : x.nd.cache.val[pl.val]? = some n) (hnz : n.address ≠ 0#u128)
@@ -193,8 +207,9 @@ private theorem apply6_owed_le (x x1 : ArrayLink) (hcp : CachePure x) (pl : Usiz
     subst ha_none
     unfold discovery.Link.apply6 at ha_ok
     simp only [hrr, hqq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at ha_ok
-    obtain ⟨b3, s3, hs3, hs3_st, hs3_le16, hs3_mono, hs3_le_add1, hs3_eq, -⟩ :=
+    obtain ⟨b3, s3, hs3, hs3_st, hs3_le16, hs3_mono, hs3_eq, hs3_ring⟩ :=
       owe_up_any_spec x (OwedUp.Unreachable n.address) hcp.2.2.2.2.2.1 hcp.2.2.2.2.2.2.1
+    have hs3_le_add1 : s3.owed_up_len.val ≤ x.owed_up_len.val + 1 := owe_up_len_le_add1 hs3_ring
     have hs3_ow : s3.owed_start = x.owed_start ∧ s3.owed_len = x.owed_len := by rw [hs3_eq]; exact ⟨rfl, rfl⟩
     obtain ⟨s2, hs2, hs2_eq, _, hs2_len, -⟩ := drop_owed_na_to_spec s3 n.address (by rw [hs3_ow.1]; exact hcp.2.2.2.1) (by rw [hs3_ow.2]; exact hcp.2.2.2.2.1)
     simp only [hs3, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at ha_ok; rw [hs2, Std.bind_ok] at ha_ok
@@ -325,11 +340,12 @@ private theorem timers_loop0_owed_up_le {c : _root_.Link.Calls.Config} :
             let t_mid : Std.Array nd.Own 4#usize := arrayMutBack x.nd.own (hb1 { o1 with state := .Assigned })
             obtain ⟨⟨o2, hb2⟩, hm2, -, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_mut_usize_spec t_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice, t_mid.property]; exact hat4))
-            obtain ⟨_, x_up, hxup, -, -, -, hlen', -, -⟩ :=
+            obtain ⟨_, x_up, hxup, -, -, -, -, hxup_ring⟩ :=
               owe_up_any_spec { x with nd := { x.nd with own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }), generation := core.num.U64.wrapping_add x.nd.generation 1#u64 } }
                 (OwedUp.Address (.Assigned o.address)) invx.owed_up_start_lt invx.owed_up_len_le
+            have hlen' : x_up.owed_up_len.val ≤ x.owed_up_len.val + 1 := owe_up_len_le_add1 hxup_ring
             simp only [Std.bind_ok, bind_tc_ok, hm1, uncurry_apply_pair, mem_own_mut, array_as_mut_eq, hm2, hxup, lift, ok.injEq, t_mid] at hdt
-            subst hdt; try dsimp only at hlen'
+            subst hdt
             omega
         rw [hdt, Std.bind_ok, hat1, Std.bind_ok] at hlp
         have hx1_now : x1.now = x.now := by rw [hx1_eq]
@@ -396,7 +412,7 @@ private theorem timers_loop1_owed_up_le :
                 have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some { n.entry with reach := .Stale }, nd.NO_ACTIONS) := by
                   unfold nd.nud_step nd.in_state; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [nd.NO_ACTIONS, Std.bind_ok]
                 simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun h => by cases h) hnt
+                exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun h => by simp [nd.NO_ACTIONS] at h) hnt
               · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact ⟨by omega, le_refl _⟩
             | Delay =>
               have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
@@ -406,7 +422,7 @@ private theorem timers_loop1_owed_up_le :
                 have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some { n.entry with reach := .Probe }, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                   unfold nd.nud_step nd.in_state nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [nd.NO_ACTIONS, Std.bind_ok]
                 simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun h => by cases h) hnt
+                exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun h => by simp [nd.NO_ACTIONS] at h) hnt
               · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact ⟨by omega, le_refl _⟩
             | Incomplete =>
               simp only [hrc, elapsed_spec, Std.bind_ok] at hnt
@@ -416,11 +432,11 @@ private theorem timers_loop1_owed_up_le :
                 · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                     unfold nd.nud_step nd.retrans_timeout nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun h => by cases h) hnt
+                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun h => by simp [nd.NO_ACTIONS] at h) hnt
                 · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                     unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun _ => rfl) hnt
+                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun _ => rfl) hnt
               · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact ⟨by omega, le_refl _⟩
             | Probe =>
               simp only [hrc, elapsed_spec, Std.bind_ok] at hnt
@@ -430,11 +446,11 @@ private theorem timers_loop1_owed_up_le :
                 · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                     unfold nd.nud_step nd.retrans_timeout nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun h => by cases h) hnt
+                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun h => by simp [nd.NO_ACTIONS] at h) hnt
                 · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
                     unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ rfl (fun _ => rfl) hnt
+                  exact apply6_owed_le x x1 hcp pl hpl8 n hn_get hnz _ _ (by simp [nd.NO_ACTIONS]) (fun _ => rfl) hnt
               · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact ⟨by omega, le_refl _⟩
           rw [hnt, Std.bind_ok, hpl1, Std.bind_ok] at hlp
           obtain ⟨hu2, ho2⟩ := ih x1 y hcp1 pl1 (by omega) (by omega) (hx1_now ▸ hlp)

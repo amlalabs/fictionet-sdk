@@ -1079,7 +1079,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       let s_pre_up : ArrayLink := { s with nd := { s.nd with
           own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }),
           generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-      obtain ⟨_, s1, howe, -, -, hulen_mono, -, hs1_eq, -⟩ :=
+      obtain ⟨_, s1, howe, -, -, hulen_mono, hs1_eq, -⟩ :=
         owe_up_any_spec s_pre_up (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt inv.owed_up_len_le
       rw [howe, Std.bind_ok] at hdad_e; simp only [uncurry_apply_pair, ok.injEq] at hdad_e
       have hs'_s1 : s' = s1 := hdad_e.symm
@@ -1685,7 +1685,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
             exact hnt
           unfold discovery.Link.apply6 at happly
-          obtain ⟨_, s2, howe, hs2_ust, -, hs2_umono, -, hs2_eq, -⟩ :=
+          obtain ⟨_, s2, howe, hs2_ust, -, hs2_umono, hs2_eq, -⟩ :=
             owe_up_any_spec s (OwedUp.Unreachable n.address) inv.owed_up_start_lt inv.owed_up_len_le
           obtain ⟨s3, hdrop, hs3_eq, -, -, hs3_ring⟩ :=
             drop_owed_na_to_spec s2 n.address (by rw [hs2_eq]; exact inv.owed_start_lt) (by rw [hs2_eq]; exact inv.owed_len_le)
@@ -5997,7 +5997,7 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at') (y := 1#usize) (usize_add1_bound (by omega)))
     have hat1_val : at1.val = at'.val + 1 := by simpa using hat1v
-    rw [discovery.Link.timers_loop0, ite_eq_left hlt, mem_own_ref, array_as_ref_eq, Std.bind_ok, ho, Std.bind_ok] at hlp
+    rw [discovery.Link.timers_loop0, ite_eq_left hlt, mem_own_ref, Std.bind_ok, ho, Std.bind_ok] at hlp
     cases hst : o.state with
     | Tentative =>
       simp only [hst, Std.bind_ok, Bool.true_and] at hlp
@@ -6017,6 +6017,80 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
       simp only [hst, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1] at hlp
       exact ih inv at1 (by omega) (by omega) hlp
 
+private theorem wp_bind_ok {α β : Type} {x : Result α} {f : α → Result β} {y : β}
+    (h : (do let a ← x; f a) = ok y) : ∃ a, x = ok a ∧ f a = ok y :=
+  LinkLayerReceive.bind_eq_ok_iff h
+
+private theorem owed_len_resolve_owed_na_loop_le :
+    ∀ (m : Nat) (x y : ArrayLink) (now : U64) (dst : U128) (link : Std.Array U8 6#usize)
+      (size k : Usize),
+      x.owed_start.val < 8 → x.owed_len.val ≤ 8 →
+      k.val ≤ x.owed_len.val → 2 * x.owed_len.val - k.val ≤ m →
+      discovery.Link.resolve_owed_na_loop Mem x now dst link size k = ok
+        (y.medium, y.address, y.addresses, y.addresses_len,
+         y.neighbours, y.keep_ms, y.nd, y.owed, y.owed_start,
+         y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.now, y.due, y.unheld_since, y.arp_due) →
+      y.owed_len.val ≤ x.owed_len.val := by
+  intro m; induction m with
+  | zero =>
+    intro x y now dst link size k _ _ hk hm hlp
+    have hge : ¬ (k < x.owed_len) := fun h => by have : k.val < x.owed_len.val := h; omega
+    rw [discovery.Link.resolve_owed_na_loop, ite_eq_right hge, ok.injEq] at hlp
+    cases x; cases y; simp only [Prod.mk.injEq] at hlp
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
+  | succ m ih =>
+    intro x y now dst link size k hst hlen hk hm hlp
+    by_cases hlt : k < x.owed_len
+    · have hk_lt : k.val < x.owed_len.val := hlt
+      rw [discovery.Link.resolve_owed_na_loop, ite_eq_left hlt] at hlp
+      obtain ⟨idx, -, hlp⟩ := wp_bind_ok hlp
+      obtain ⟨_, -, hlp⟩ := wp_bind_ok hlp
+      obtain ⟨item, -, hlp⟩ := wp_bind_ok hlp
+      cases item with
+      | Arp _ =>
+        obtain ⟨k1, hk1, hlp⟩ := wp_bind_ok hlp
+        obtain ⟨k1', hk1', hk1v⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
+        rw [hk1, ok.injEq] at hk1'; subst hk1'
+        have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
+        exact ih x y now dst link size k1 hst hlen (by omega) (by omega) hlp
+      | Nd out =>
+        dsimp only at hlp
+        by_cases hdst : out.destination = dst
+        · rw [ite_eq_left hdst] at hlp
+          obtain ⟨⟨w, exp⟩, -, hlp⟩ := wp_bind_ok hlp
+          simp only [uncurry_apply_pair] at hlp
+          by_cases hexp : exp = true
+          · rw [ite_eq_left hexp] at hlp
+            obtain ⟨⟨_, x1⟩, hpop, hlp⟩ := wp_bind_ok hlp
+            obtain ⟨_, x1', hpop', hst1, hlen1, -, -, -⟩ := pop_owed_spec x k hst hlen hk_lt
+            rw [hpop, ok.injEq, Prod.mk.injEq] at hpop'; obtain ⟨-, rfl⟩ := hpop'
+            have := ih x1 y now dst link size k hst1 (by omega) (by omega) (by omega) hlp
+            omega
+          · rw [ite_eq_right hexp] at hlp
+            obtain ⟨⟨_, ab⟩, -, hlp⟩ := wp_bind_ok hlp
+            obtain ⟨s2, -, hlp⟩ := wp_bind_ok hlp
+            obtain ⟨k1, hk1, hlp⟩ := wp_bind_ok hlp
+            obtain ⟨k1', hk1', hk1v⟩ := LinkStationSend.ok_of_spec
+              (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
+            rw [hk1, ok.injEq] at hk1'; subst hk1'
+            have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
+            let x_u : ArrayLink := { x with owed := ab s2 }
+            have hx_u_ol : x_u.owed_len.val = x.owed_len.val := rfl
+            have := ih x_u y now dst link size k1 hst (by omega) (by omega) (by omega) hlp
+            omega
+        · rw [ite_eq_right hdst] at hlp
+          obtain ⟨k1, hk1, hlp⟩ := wp_bind_ok hlp
+          obtain ⟨k1', hk1', hk1v⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
+          rw [hk1, ok.injEq] at hk1'; subst hk1'
+          have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
+          exact ih x y now dst link size k1 hst hlen (by omega) (by omega) hlp
+    · rw [discovery.Link.resolve_owed_na_loop, ite_eq_right hlt, ok.injEq] at hlp
+      cases x; cases y; simp only [Prod.mk.injEq] at hlp
+      rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
+
 private theorem owed_len_neighbour_timer_le {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
@@ -6024,183 +6098,185 @@ private theorem owed_len_neighbour_timer_le {c : _root_.Link.Calls.Config}
     (hwn : n.want_ns = .Nothing)
     (hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s') :
     s'.owed_len.val ≤ s.owed_len.val := by
-  have hfin_len : ∀ (n_new : nd.Neighbour6),
-      discovery.Link.finish_apply6 Mem s s.now place n_new = ok s' → s'.owed_len.val ≤ s.owed_len.val := by
-    intro n_new hfin
-    obtain ⟨s1, place', asrc, -, hfin1, -, -, -, -, -, hs1_eq, -, -, -, -, -, -, -⟩ :=
-      finish_apply6_rank s place n_new inv.own_len_le (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
-        inv.owed_start_lt inv.owed_len_le hpl
-        (fun hne _ out hout hdst => by
-          -- Even without `hall`, `finish_apply6` only calls `resolve_owed_na`, which never changes `owed_len`!
-          exfalso; exact hne (by
-            -- Actually check `resolve_owed_na_loop_rank` directly!
-            cases hne rfl))
-    rw [hfin1, ok.injEq] at hfin; subst hfin; omega
-  -- Simpler direct check: every branch of `neighbour_timer` either returns `s`, calls `apply6 some` (which calls `resolve_owed_na`, leaving `owed_len` equal), or calls `apply6 none` (which calls `drop_owed_na_to`, leaving `owed_len ≤`)!
-  have hresolve_len : ∀ (x y : ArrayLink) (dst : U128) (en : nd.Entry),
+  have hresolve_len : ∀ (x y : ArrayLink) (now : U64) (dst : U128) (en : nd.Entry),
       x.owed_start.val < 8 → x.owed_len.val ≤ 8 →
-      discovery.Link.resolve_owed_na Mem x x.now dst en = ok y → y.owed_len = x.owed_len := by
-    intro x y dst en hst hlen hr
-    obtain ⟨y1, hy1, hy1_eq, -, -⟩ := resolve_owed_na_rank x dst en hst hlen
-    rw [hy1, ok.injEq] at hr; subst hr; rw [hy1_eq]
-  have hfin_len' : ∀ (x y : ArrayLink) (pl : Usize) (p : nd.Neighbour6),
+      discovery.Link.resolve_owed_na Mem x now dst en = ok y → y.owed_len.val ≤ x.owed_len.val := by
+    intro x y now dst en hst hlen hr
+    unfold discovery.Link.resolve_owed_na at hr
+    obtain ⟨b, -, hr⟩ := wp_bind_ok hr
+    split_ifs at hr
+    · rw [ok.injEq] at hr; subst hr; exact le_refl _
+    · obtain ⟨sl, -, hr⟩ := wp_bind_ok hr
+      obtain ⟨⟨m, a, t0, i0, t1, i1, n0, t2, i2, i3, a1, i4, i5, i6, i7, w, i8⟩, ht, hr⟩ := wp_bind_ok hr
+      simp only [uncurry_apply_pair, ok.injEq] at hr; subst hr
+      exact owed_len_resolve_owed_na_loop_le (2 * x.owed_len.val) x _ now dst en.link (Slice.len sl)
+        0#usize hst hlen (Nat.zero_le _) (by simp) ht
+  have hfin_len' : ∀ (x y : ArrayLink) (now : U64) (pl : Usize) (p : nd.Neighbour6),
       x.owed_start.val < 8 → x.owed_len.val ≤ 8 →
-      discovery.Link.finish_apply6 Mem x x.now pl p = ok y → y.owed_len = x.owed_len := by
-    intro x y pl p hst hlen hfin
+      discovery.Link.finish_apply6 Mem x now pl p = ok y → y.owed_len.val ≤ x.owed_len.val := by
+    intro x y now pl p hst hlen hfin
     unfold discovery.Link.finish_apply6 at hfin
-    obtain ⟨⟨_, _⟩, -, hfin⟩ := result_bind_eq_ok hfin
-    obtain ⟨_, -, hfin⟩ := result_bind_eq_ok hfin
-    obtain ⟨⟨_, _, _, _, _⟩, -, hfin⟩ := result_bind_eq_ok hfin
-    obtain ⟨⟨_, _⟩, -, hfin⟩ := result_bind_eq_ok hfin
-    obtain ⟨_, -, hfin⟩ := result_bind_eq_ok hfin
-    obtain ⟨s2, hs2, hfin⟩ := result_bind_eq_ok hfin
-    have hs2_ow : s2.owed_start = x.owed_start ∧ s2.owed_len = x.owed_len ∧ s2.now = x.now := by
+    obtain ⟨⟨_, _⟩, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨_, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨⟨_, _, _, _, _, _⟩, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨⟨_, _⟩, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨_, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨s1, hs1, hfin⟩ := wp_bind_ok hfin
+    rw [schedule_spec, ok.injEq] at hs1
+    obtain ⟨_, -, hfin⟩ := wp_bind_ok hfin
+    obtain ⟨s2, hs2, hfin⟩ := wp_bind_ok hfin
+    have hs2_ow : s2.owed_start = x.owed_start ∧ s2.owed_len = x.owed_len := by
       split_ifs at hs2
-      · rw [schedule_spec, ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-      · obtain ⟨s1, hs1, hs2⟩ := result_bind_eq_ok hs2
-        rw [schedule_spec, ok.injEq] at hs1
-        obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-        obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
+      · rw [ok.injEq] at hs2; rw [← hs2, ← hs1]; exact ⟨rfl, rfl⟩
+      · obtain ⟨_, -, hs2⟩ := wp_bind_ok hs2
+        obtain ⟨_, -, hs2⟩ := wp_bind_ok hs2
         rw [schedule_spec, ok.injEq] at hs2
-        rw [← hs2, ← hs1]; exact ⟨rfl, rfl, rfl⟩
-    exact (hresolve_len s2 y p.address _ (hs2_ow.1 ▸ hst) (hs2_ow.2.1 ▸ hlen) (hs2_ow.2.2 ▸ hfin)).trans hs2_ow.2.1
+        rw [← hs2, ← hs1]; exact ⟨rfl, rfl⟩
+    have := hresolve_len s2 y now p.address _ (hs2_ow.1 ▸ hst) (hs2_ow.2 ▸ hlen) hfin
+    rw [hs2_ow.2] at this; exact this
+  have hsome_finish : ∀ (s1 : ArrayLink) (addr : U128) (en : nd.Entry) (acts : nd.Actions)
+      (now : U64) (pl0 cl pl : Usize) (last_ns_f : nd.Neighbour6 → Result When),
+      s1.owed_start.val < 8 → s1.owed_len.val ≤ 8 →
+      (do
+        let sl ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache
+        let before ← Slice.index_usize sl pl
+        let self3 ← if (pl0 = cl) && (before.address != 0#u128) then discovery.Link.note_ns_evicted Mem s1 before.last_ns else ok s1
+        let b2 ← discovery.same_reach before.entry.reach en.reach
+        let last_ns ← last_ns_f before
+        let (want_ns, b3) ← match acts.solicit with | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true) | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false) | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+        let want_ns1 ← if b3 then if (pl0 = cl) || (¬ b2) then ok nd.Solicit.Nothing else ok before.want_ns else ok want_ns
+        let b4 ← match discovery.Confirmed.No with | discovery.Confirmed.No => ok false | discovery.Confirmed.Yes => ok true
+        let (r, b5) ← match en.reach with | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false) | nd.Reach.Reachable => ok (nd.Reach.Reachable, true) | nd.Reach.Stale => ok (nd.Reach.Stale, false) | nd.Reach.Delay => ok (nd.Reach.Delay, false) | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+        let b6 ← match want_ns with | nd.Solicit.Nothing => ok true | nd.Solicit.Multicast => ok false | nd.Solicit.Unicast => ok false
+        let (self4, i1, i2, i3) ←
+          if (((pl0 = cl) || (¬ b2)) || (b4 && b5)) || ((¬ ((pl0 = cl) || (¬ b2))) && (¬ b6)) then do
+            let i4 ← if (pl0 = cl) || (¬ b2) then ok 0#u8 else ok before.sent
+            let (l, i5) ← match r with
+              | nd.Reach.Incomplete => ok (self3, core.num.U64.MAX)
+              | nd.Reach.Reachable => do let i6 ← lift (core.num.U64.saturating_add now self3.nd.reachable_ms); let i7 ← discovery.active_at i6; ok (self3, i7)
+              | nd.Reach.Stale => ok (self3, core.num.U64.MAX)
+              | nd.Reach.Delay => do let i6 ← lift (core.num.U64.saturating_add now nd.DELAY_FIRST_PROBE_TIME_MS); let i7 ← discovery.active_at i6; ok (self3, i7)
+              | nd.Reach.Probe => ok (self3, core.num.U64.MAX)
+            ok (l, now, i5, i4)
+          else ok (self3, before.since, before.deadline, before.sent)
+        discovery.Link.finish_apply6 Mem self4 now pl
+          { address := addr, entry := en, since := i1, deadline := i2, sent := i3, want_ns := want_ns1, last_ns }) = ok s' →
+      s'.owed_len.val ≤ s1.owed_len.val := by
+    intro s1 addr en acts now pl0 cl pl last_ns_f hs1_st hs1_le ha
+    obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨bef, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨s2, hs2, ha⟩ := wp_bind_ok ha
+    have hs2_ow : s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len := by
+      split_ifs at hs2
+      · rw [note_ns_evicted_spec, ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl⟩
+      · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl⟩
+    obtain ⟨b2, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨⟨_, _⟩, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨b4, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨⟨r, b5⟩, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨b6, -, ha⟩ := wp_bind_ok ha
+    obtain ⟨⟨s4, _, _, _⟩, hs4, ha⟩ := wp_bind_ok ha
+    have hs4_ow : s4.owed_start = s2.owed_start ∧ s4.owed_len = s2.owed_len := by
+      split_ifs at hs4
+      all_goals
+        first
+        | (rw [ok.injEq, Prod.mk.injEq] at hs4; rw [← hs4.1]; exact ⟨rfl, rfl⟩)
+        | (obtain ⟨_, -, hs4⟩ := wp_bind_ok hs4
+           obtain ⟨⟨s3, _⟩, hs3, hs4⟩ := wp_bind_ok hs4
+           simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hs4
+           have hs3_eq : s3 = s2 := by
+             cases r
+             · rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm
+             · obtain ⟨_, -, hs3⟩ := wp_bind_ok hs3; obtain ⟨_, -, hs3⟩ := wp_bind_ok hs3
+               rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm
+             · rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm
+             · obtain ⟨_, -, hs3⟩ := wp_bind_ok hs3; obtain ⟨_, -, hs3⟩ := wp_bind_ok hs3
+               rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm
+             · rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm
+           rw [← hs4.1, hs3_eq]; exact ⟨rfl, rfl⟩)
+    have hfl := hfin_len' s4 s' now pl _ (by rw [hs4_ow.1, hs2_ow.1]; exact hs1_st)
+      (by rw [hs4_ow.2, hs2_ow.2]; exact hs1_le) ha
+    rw [hs4_ow.2, hs2_ow.2] at hfl; exact hfl
   have happly_len : ∀ (addr : U128) (after : Option nd.Entry) (acts : nd.Actions),
       acts.routers = .Keep →
       discovery.Link.apply6 Mem s s.now addr after acts .No = ok s' → s'.owed_len.val ≤ s.owed_len.val := by
     intro addr after acts hrr ha
     unfold discovery.Link.apply6 at ha
-    rw [hrr] at ha; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at ha
-    obtain ⟨s1, hs1_ow, ha⟩ : ∃ s1 : ArrayLink,
-        s1.owed_start.val < 8 ∧ s1.owed_len.val ≤ s.owed_len.val ∧ s1.now = s.now ∧
-        (match after with
-         | none => do
-             let pl ← nd.Nd.place Mem s1.nd addr
-             let cl ← nd.Nd.cache_len Mem s1.nd
-             if pl < cl then do
-               let sl ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache
-               let ev ← Slice.index_usize sl pl
-               let s2 ← discovery.Link.note_ns_evicted Mem s1 ev.last_ns
-               let (sl2, ab) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut s2.nd.cache
-               let sl3 ← Slice.update sl2 pl nd.NO_NEIGHBOUR6
-               ok { s2 with nd := { s2.nd with cache := ab sl3 } }
-             else ok s1
-         | some en => do
-             let pl0 ← nd.Nd.place Mem s1.nd addr
-             let cl ← nd.Nd.cache_len Mem s1.nd
-             let pl ← if pl0 = cl then nd.Nd.victim Mem s1.nd else ok pl0
-             let sl ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache
-             let bef ← Slice.index_usize sl pl
-             let s2 ← if (pl0 = cl) && (bef.address != 0#u128) then discovery.Link.note_ns_evicted Mem s1 bef.last_ns else ok s1
-             let same ← nd.same_reach bef.entry.reach en.reach
-             let (wns, b3) ← match acts.solicit with | .Nothing => ok (nd.Solicit.Nothing, true) | .Multicast => ok (nd.Solicit.Multicast, false) | .Unicast => ok (nd.Solicit.Unicast, false)
-             let wns1 ← if b3 && ((pl0 != cl) && same) then ok bef.want_ns else ok wns
-             let (r, b5) ← match en.reach with | .Incomplete => ok (nd.Reach.Incomplete, false) | .Reachable => ok (nd.Reach.Reachable, true) | .Stale => ok (nd.Reach.Stale, true) | .Delay => ok (nd.Reach.Delay, true) | .Probe => ok (nd.Reach.Probe, true)
-             let b6 ← match r with | .Incomplete => ok false | .Reachable => ok false | .Stale => ok false | .Delay => ok false | .Probe => ok true
-             let (s4, i1, i2, i3) ←
-               if ((pl0 = cl) || (¬ same)) || (¬ b3) then
-                 if b6 then do
-                   let i4 ← lift (core.num.U64.saturating_add s2.now s2.nd.retrans_ms)
-                   let i5 ← discovery.active_at i4
-                   ok (s2, s2.now, i5, if (pl0 = cl) || (¬ same) then 0#u8 else bef.sent)
-                 else
-                   let (s3, i4) ← match r with
-                     | .Incomplete => do let i5 ← lift (core.num.U64.saturating_add s2.now s2.nd.retrans_ms); let i6 ← discovery.active_at i5; ok (s2, i6)
-                     | .Reachable => do let i5 ← lift (core.num.U64.saturating_add s2.now s2.nd.reachable_ms); let i6 ← discovery.active_at i5; ok (s2, i6)
-                     | .Stale => ok (s2, core.num.U64.MAX)
-                     | .Delay => do let i5 ← lift (core.num.U64.saturating_add s2.now nd.DELAY_FIRST_PROBE_TIME_MS); let i6 ← discovery.active_at i5; ok (s2, i6)
-                     | .Probe => ok (s2, core.num.U64.MAX)
-                   ok (s3, s2.now, i4, if (pl0 = cl) || (¬ same) then 0#u8 else bef.sent)
-               else ok (s2, bef.since, bef.deadline, bef.sent)
-             discovery.Link.finish_apply6 Mem s4 s4.now pl
-               { address := addr, entry := { en with reach := r }, since := i1, deadline := i2, sent := i3, want_ns := wns1, last_ns := if pl0 = cl then .Never else bef.last_ns }) = ok s' := by
+    obtain ⟨b0, hb0, ha⟩ := wp_bind_ok ha
+    rw [hrr, ok.injEq] at hb0; subst hb0
+    obtain ⟨s0, hs0, ha⟩ := wp_bind_ok ha
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs0; subst hs0
+    obtain ⟨b1, hb1, ha⟩ := wp_bind_ok ha
+    obtain ⟨s1, hs1, ha⟩ := wp_bind_ok ha
+    have hs1_ow : s1.owed_start.val < 8 ∧ s1.owed_len.val ≤ s.owed_len.val := by
       cases hqq : acts.queued with
       | Keep | Send =>
-        simp only [hqq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at ha
-        exact ⟨s, inv.owed_start_lt, le_refl _, rfl, ha⟩
+        rw [hqq, ok.injEq] at hb1; subst hb1
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1
+        exact ⟨inv.owed_start_lt, le_refl _⟩
       | Unreachable =>
-        simp only [hqq, Std.bind_ok, ↓reduceIte] at ha
-        obtain ⟨_, sa, hsa, -, -, -, -, hsa_eq, -⟩ :=
+        rw [hqq, ok.injEq] at hb1; subst hb1
+        simp only [↓reduceIte] at hs1
+        obtain ⟨_, sa, hsa, -, -, -, hsa_eq, -⟩ :=
           owe_up_any_spec s (OwedUp.Unreachable addr) inv.owed_up_start_lt inv.owed_up_len_le
-        obtain ⟨sb, hsb, hsb_eq, hsb_st, hsb_len, -⟩ :=
+        obtain ⟨sb, hsb, -, hsb_st, hsb_len, -⟩ :=
           drop_owed_na_to_spec sa addr (by rw [hsa_eq]; exact inv.owed_start_lt) (by rw [hsa_eq]; exact inv.owed_len_le)
-        simp only [hsa, Std.bind_ok, uncurry_apply_pair, hsb] at ha
-        have hsb_now : sb.now = s.now := by rw [hsb_eq, hsa_eq]
+        simp only [hsa, Std.bind_ok, uncurry_apply_pair, hsb, ok.injEq] at hs1; subst hs1
         have hsa_ol : sa.owed_len = s.owed_len := by rw [hsa_eq]
-        exact ⟨sb, hsb_st, by rw [hsa_ol] at hsb_len; exact hsb_len, hsb_now, hsb_now ▸ ha⟩
-    obtain ⟨hs1_st, hs1_ol, hs1_now, ha⟩ := hs1_ow
+        exact ⟨hsb_st, by rw [hsa_ol] at hsb_len; exact hsb_len⟩
+    have hs1_le8 : s1.owed_len.val ≤ 8 := le_trans hs1_ow.2 inv.owed_len_le
+    obtain ⟨pl0, -, ha⟩ := wp_bind_ok ha
     cases after with
     | none =>
-      obtain ⟨pl, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨cl, -, ha⟩ := result_bind_eq_ok ha
+      obtain ⟨cl, -, ha⟩ := wp_bind_ok ha
       split_ifs at ha
-      · obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-        obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-        obtain ⟨s2, hs2, ha⟩ := result_bind_eq_ok ha
+      · obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+        obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+        obtain ⟨s2, hs2, ha⟩ := wp_bind_ok ha
         rw [note_ns_evicted_spec, ok.injEq] at hs2
-        obtain ⟨⟨_, _⟩, -, ha⟩ := result_bind_eq_ok ha
-        obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-        rw [ok.injEq] at ha; subst ha; rw [← hs2]; exact hs1_ol
-      · rw [ok.injEq] at ha; subst ha; exact hs1_ol
+        obtain ⟨⟨_, _⟩, -, ha⟩ := wp_bind_ok ha
+        obtain ⟨_, -, ha⟩ := wp_bind_ok ha
+        rw [ok.injEq] at ha; subst ha; rw [← hs2]; exact hs1_ow.2
+      · rw [ok.injEq] at ha; subst ha; exact hs1_ow.2
     | some en =>
-      obtain ⟨pl0, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨cl, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨pl, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨bef, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨s2, hs2, ha⟩ := result_bind_eq_ok ha
-      have hs2_ow : s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len ∧ s2.now = s1.now := by
-        split_ifs at hs2
-        · rw [note_ns_evicted_spec, ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-        · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-      obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨⟨_, _⟩, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨⟨_, _⟩, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨_, -, ha⟩ := result_bind_eq_ok ha
-      obtain ⟨⟨s4, _, _, _⟩, hs4, ha⟩ := result_bind_eq_ok ha
-      have hs4_ow : s4.owed_start = s2.owed_start ∧ s4.owed_len = s2.owed_len ∧ s4.now = s2.now := by
-        split_ifs at hs4
-        · obtain ⟨_, -, hs4⟩ := result_bind_eq_ok hs4
-          obtain ⟨_, -, hs4⟩ := result_bind_eq_ok hs4
-          rw [ok.injEq, Prod.mk.injEq] at hs4; rw [← hs4.1]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨⟨s3, _⟩, hs3, hs4⟩ := result_bind_eq_ok hs4
-          rw [ok.injEq, Prod.mk.injEq] at hs4
-          have hs3_eq : s3 = s2 := by
-            cases _ : (_ : nd.Reach) <;> try (rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm)
-            all_goals (obtain ⟨_, -, hs3⟩ := result_bind_eq_ok hs3; obtain ⟨_, -, hs3⟩ := result_bind_eq_ok hs3; rw [ok.injEq, Prod.mk.injEq] at hs3; exact hs3.1.symm)
-          rw [← hs4.1, hs3_eq]; exact ⟨rfl, rfl, rfl⟩
-        · rw [ok.injEq, Prod.mk.injEq] at hs4; rw [← hs4.1]; exact ⟨rfl, rfl, rfl⟩
-      have hfl := hfin_len' s4 s' pl _ (by rw [hs4_ow.1, hs2_ow.1]; exact hs1_st)
-        (by rw [hs4_ow.2.1, hs2_ow.2.1]; have := inv.owed_len_le; omega) ha
-      rw [hfl, hs4_ow.2.1, hs2_ow.2.1]; exact hs1_ol
+      obtain ⟨cl, -, ha⟩ := wp_bind_ok ha
+      split_ifs at ha
+      · obtain ⟨at1, -, ha⟩ := wp_bind_ok ha
+        split_ifs at ha
+        · rw [ok.injEq] at ha; subst ha; exact hs1_ow.2
+        · exact le_trans (hsome_finish s1 addr en acts s.now pl0 cl at1 (fun _ => ok When.Never) hs1_ow.1 hs1_le8 ha) hs1_ow.2
+      · exact le_trans (hsome_finish s1 addr en acts s.now pl0 cl pl0 (fun bef => ok bef.last_ns) hs1_ow.1 hs1_le8 ha) hs1_ow.2
   unfold discovery.Link.neighbour_timer at hnt
   cases hrc : n.entry.reach with
   | Stale => rw [hrc, ok.injEq] at hnt; subst hnt; exact le_refl _
   | Reachable =>
-    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := result_bind_eq_ok hnt
+    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := wp_bind_ok hnt
     split_ifs at hnt
-    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := result_bind_eq_ok hnt
+    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := wp_bind_ok hnt
       have hrr : ac.routers = .Keep := by
         unfold nd.nud_step nd.in_state at hnud; cases he : n.entry; rw [he] at hrc hnud; subst hrc
-        simp [nd.NO_ACTIONS, Std.bind_ok] at hnud; rw [← hnud.2]; rfl
+        simp [nd.NO_ACTIONS, Std.bind_ok] at hnud; rw [← hnud.2]
       exact happly_len n.address af ac hrr hnt
     · rw [ok.injEq] at hnt; subst hnt; exact le_refl _
   | Delay =>
-    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := result_bind_eq_ok hnt
+    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := wp_bind_ok hnt
     split_ifs at hnt
-    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := result_bind_eq_ok hnt
+    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := wp_bind_ok hnt
       have hrr : ac.routers = .Keep := by
         unfold nd.nud_step nd.in_state nd.soliciting at hnud; cases he : n.entry; rw [he] at hrc hnud; subst hrc
-        simp [nd.NO_ACTIONS, Std.bind_ok] at hnud; rw [← hnud.2]; rfl
+        simp [nd.NO_ACTIONS, Std.bind_ok] at hnud; rw [← hnud.2]
       exact happly_len n.address af ac hrr hnt
     · rw [ok.injEq] at hnt; subst hnt; exact le_refl _
   | Incomplete | Probe =>
-    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := result_bind_eq_ok hnt
+    rw [hrc] at hnt; obtain ⟨b, -, hnt⟩ := wp_bind_ok hnt
     split_ifs at hnt
-    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := result_bind_eq_ok hnt
+    · obtain ⟨⟨af, ac⟩, hnud, hnt⟩ := wp_bind_ok hnt
       have hrr : ac.routers = .Keep := by
         unfold nd.nud_step nd.retrans_timeout nd.soliciting at hnud; cases he : n.entry; rw [he] at hrc hnud; subst hrc
-        split_ifs at hnud <;> simp [nd.NO_ACTIONS, Std.bind_ok] at hnud <;> rw [← hnud.2] <;> rfl
+        simp [nd.NO_ACTIONS, Std.bind_ok] at hnud
+        split_ifs at hnud <;> (try simp at hnud) <;> rw [← hnud.2]
       exact happly_len n.address af ac hrr hnt
     · rw [ok.injEq] at hnt; subst hnt; exact le_refl _
 
@@ -6232,15 +6308,16 @@ private theorem owed_len_timers_loop1_le {c : _root_.Link.Calls.Config} :
     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
     have hpl1_val : pl1.val = place.val + 1 := by simpa using hpl1v
-    rw [discovery.Link.timers_loop1, cache_len_eq, Std.bind_ok, ite_eq_left hlt, mem_cache_ref, array_as_ref_eq, Std.bind_ok, hn, Std.bind_ok] at hlp
-    obtain ⟨s1, hs1, hlp⟩ := result_bind_eq_ok hlp
+    rw [discovery.Link.timers_loop1, cache_len_eq, Std.bind_ok, ite_eq_left hlt, mem_cache_ref, Std.bind_ok, hn, Std.bind_ok] at hlp
+    obtain ⟨s1, hs1, hlp⟩ := wp_bind_ok hlp
     rw [hpl1, Std.bind_ok] at hlp
     by_cases hnz : n.address = 0#u128
     · simp only [hnz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1
       exact ih inv pl1 (by omega) (by omega) hdue hlp
     · have hnz_b : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
       rw [ite_eq_left_of_eq_true _ _ (eq_true hnz_b)] at hs1
-      obtain ⟨⟨s1_, b⟩, hwb, hs1⟩ := result_bind_eq_ok hs1
+      obtain ⟨⟨s1_, b⟩, hwb, hs1⟩ := wp_bind_ok hs1
+      simp only [uncurry_apply_pair] at hs1
       obtain ⟨asrc, hasrc, -, hasrc_z⟩ := assigned_source_spec s.nd inv.own_len_le
         (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
       rw [hasrc, Std.bind_ok] at hs1
@@ -6248,19 +6325,23 @@ private theorem owed_len_timers_loop1_le {c : _root_.Link.Calls.Config} :
       | Nothing =>
         rw [hwn, ok.injEq, Prod.mk.injEq] at hwb; rcases hwb with ⟨rfl, rfl⟩
         have hrec_n : { n with want_ns := nd.Solicit.Nothing } = n := by cases n; simp at hwn; subst hwn; rfl
-        simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Bool.true_and, hrec_n] at hs1
+        have hd_nt : decide (¬ true = true) = false := by decide
+        have hd_nT : decide (¬ True) = false := by decide
+        simp only [hd_nt, hd_nT, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Bool.true_and, hrec_n] at hs1
         by_cases hdl : n.deadline ≤ s.now
-        · rw [ite_eq_left hdl] at hs1
+        · simp only [decide_eq_true hdl, ↓reduceIte] at hs1
           have hol1 := owed_len_neighbour_timer_le inv place hpl8 n hn_get hnz hwn hs1
           obtain ⟨s1', -, q1, hnt', -, -, hs1'_eq, hdue1, inv1⟩ := neighbour_timer_spec inv place hpl8 n hn_get hnz hwn
           rw [hs1, ok.injEq] at hnt'; subst hnt'
           have hs1_now : s1.now = s.now := by rw [hs1'_eq]
           have hol2 := ih inv1 pl1 (by omega) (by omega) (by rw [hs1_now]; omega) (hs1_now ▸ hlp)
           omega
-        · rw [ite_eq_right hdl, ok.injEq] at hs1; subst hs1
+        · simp only [decide_eq_false hdl, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1
           exact ih inv pl1 (by omega) (by omega) hdue hlp
       | Multicast | Unicast =>
         rw [hwn, ok.injEq, Prod.mk.injEq] at hwb; rcases hwb with ⟨rfl, rfl⟩
+        have hd_nf : decide (¬ false = true) = true := by decide
+        have hd_nF : decide (¬ False) = true := by decide
         by_cases ha0 : asrc = 0#u128
         · have hwn_nz : n.want_ns ≠ .Nothing := by simp [hwn]
           have hno_ass : ¬ ∃ a, q.nd.assigned a = true := by
@@ -6279,17 +6360,18 @@ private theorem owed_len_timers_loop1_le {c : _root_.Link.Calls.Config} :
           have hen0_eq : en0 = n := by
             have h := List.getElem?_eq_getElem (by rw [hcache8]; exact hpl8 : place.val < s.nd.cache.val.length)
             rw [hn_get] at h; simp only [Array.val_to_slice] at hen0v; rw [hen0v]; exact Option.some.inj h.symm
-          simp only [Bool.not_false, ha0, decide_true, Bool.and_self, ↓reduceIte, mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hm0, lift] at hs1
+          have hd_as0 : decide (asrc = 0#u128) = true := decide_eq_true ha0
+          simp only [hd_nf, hd_nF, hd_as0, Bool.true_and, ↓reduceIte, mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hm0, lift] at hs1
           have hs1_eq' : s1 = s1' := by
             rcases hreach_ip with hrc | hrc <;>
               (simp only [hrc, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hdl1, ok.injEq] at hs1; rw [← hs1, hs1'_def, hen0_eq, hb0v])
-          subst hs1_eq'
-          have hs1_now : s1'.now = s.now := by rw [hs1'_def]
-          have hs1_due : s1'.due = s.due := by rw [hs1'_def]
-          have hs1_ol : s1'.owed_len = s.owed_len := by rw [hs1'_def]
+          have hs1_now : s1.now = s.now := by rw [hs1_eq', hs1'_def]
+          have hs1_due : s1.due = s.due := by rw [hs1_eq', hs1'_def]
+          have hs1_ol : s1.owed_len = s.owed_len := by rw [hs1_eq', hs1'_def]
           rw [← hs1_ol]
-          exact ih inv1 pl1 (by omega) (by omega) (by rw [hs1_now, hs1_due]; exact hdue) (hs1_now ▸ hlp)
-        · simp only [Bool.not_false, decide_eq_false ha0, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Bool.false_and, ok.injEq] at hs1
+          exact ih (hs1_eq' ▸ inv1) pl1 (by omega) (by omega) (by rw [hs1_now, hs1_due]; exact hdue) (hs1_now ▸ hlp)
+        · have hd_as0 : decide (asrc = 0#u128) = false := decide_eq_false ha0
+          simp only [hd_nf, hd_nF, hd_as0, Bool.true_and, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Bool.false_and, ok.injEq] at hs1
           subst hs1
           exact ih inv pl1 (by omega) (by omega) hdue hlp
 
@@ -6323,38 +6405,40 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨d4, hd4, -, -⟩ := LinkLayerNdCore.next_due_spec s4_pre (by change n3.own_len.val ≤ 4; exact inv3.own_len_le)
   let s_out : ArrayLink := { s4_pre with due := d4 }
   have ht_exec : discovery.Link.timers Mem s s.now = ok s_out := by
+    have hs1_re : ({
+      medium := s1.medium, address := s1.address, addresses := s1.addresses,
+      addresses_len := s1.addresses_len, neighbours := s1.neighbours, keep_ms := s1.keep_ms,
+      nd := {
+        own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
+        base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
+        retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
+        link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
+        loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
+        solicit_at := s1.nd.solicit_at, seed := s1.nd.seed, generation := s1.nd.generation,
+        dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
+        rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
+        dest_next := s1.nd.dest_next },
+      owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
+      owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
+      now := s1.now, due := s1.due, unheld_since := s1.unheld_since, arp_due := s1.arp_due } : ArrayLink) = s1 := by
+      cases s1 with | mk _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
-    change (do
-      let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
-      let n1 ← discovery.Link.timers_loop2 Mem p.2.2.2.2.2.2.1 s.now 0#usize
-      let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-      let b ← elapsed s.now n1.enabled_at i32
-      let i33 ← if ((n1.solicit_at ≤ s.now) && (n1.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok n1.solicit_at
-      let i34 ← discovery.Link.next_due Mem {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-        neighbours := p.2.2.2.2.1, keep_ms := p.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
-      ok {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-        neighbours := p.2.2.2.2.1, keep_ms := p.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := i34, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }) = ok s_out
-    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only
+    rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]
     rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
     have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
         then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
       dsimp only [sol3]; split_ifs <;> rfl
     rw [hsol_bind, Std.bind_ok, ← hs2_now]
-    change (do let i34 ← discovery.Link.next_due Mem s4_pre; ok { s4_pre with due := i34 }) = ok s_out
-    rw [hd4, Std.bind_ok]
+    have hs4_re : ({
+      medium := s2.medium, address := s2.address, addresses := s2.addresses,
+      addresses_len := s2.addresses_len, neighbours := s2.neighbours, keep_ms := s2.keep_ms,
+      nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
+      owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
+      owed_up_len := s2.owed_up_len, now := s2.now, due := s2.due,
+      unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) = s4_pre := by
+      cases s2; rfl
+    rw [hs4_re, hd4, Std.bind_ok]
   rw [ht_exec, ok.injEq] at htm; subst htm
   have hcore4_le : coreWakeRank s_out ≤ coreWakeRank { s2 with nd := n3 } := by
     have h1 : coreWakeRank s_out =
@@ -6366,10 +6450,12 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         100 * knownNdCount { s2 with nd := n3 } := by
       unfold coreWakeRank unresolvedNoCacheCount knownNdCount; rfl
     rw [h1]; unfold coreWakeRank; dsimp only [sol3]
-    split_ifs <;> simp only [beq_self_eq_true, ↓reduceIte] <;> omega
+    by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
+    · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
+    · simp only [hcond, ↓reduceIte]; exact le_refl _
   have hol_all : s_out.owed_len.val ≤ s.owed_len.val := by
     change s2.owed_len.val ≤ s.owed_len.val
-    have : s1.owed_len = s.owed_len := by rw [hs1_eq]
+    have h1 : s1.owed_len.val = s.owed_len.val := by rw [hs1_eq]
     omega
   have hdu_all : dadUnsentCount s_out ≤ dadUnsentCount s := by
     have h1 : dadUnsentCount s_out = dadUnsentCount s1 := by
@@ -6378,10 +6464,12 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     omega
   have hrs_all : rsBurst s_out ≤ rsBurst s := by
     unfold rsBurst; change (if sol3 == core.num.U64.MAX then 0 else 3 - n3.solicitations.val) ≤ _
-    have h1 : n3.solicit_at = s.nd.solicit_at ∧ n3.solicitations = s.nd.solicitations := by
-      rw [hn3_eq, hs2_eq, hs1_eq]; exact ⟨rfl, rfl⟩
-    dsimp only [sol3]; rw [h1.1, h1.2]
-    split_ifs <;> simp only [beq_self_eq_true, ↓reduceIte] <;> omega
+    have h1 : n3.solicit_at = s.nd.solicit_at := by rw [hn3_eq, hs2_eq, hs1_eq]
+    have h2 : n3.solicitations = s.nd.solicitations := by rw [hn3_eq, hs2_eq, hs1_eq]
+    dsimp only [sol3]
+    by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
+    · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
+    · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; rw [h1, h2]
   have harp_all : arpBurst s_out = arpBurst s := by
     unfold arpBurst; change (s2.neighbours.val.countP _) = _; rw [hs2_eq, hs1_eq]
   exact ⟨by unfold linkBurst; omega, by omega, hol_all⟩
@@ -6409,11 +6497,11 @@ private theorem owed_len_prune_owed_loop1_le :
     · have hj_lt : j.val < s.owed_len.val := hlt
       have hj8 : j.val < 8 := by omega
       obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start j 8#usize hst hj8 (by decide)
-      have hidx8 : idx.val < 8 := by have : idx.val = (s.owed_start.val + j.val) % 8 := by simpa using hidxv; omega
+      have hidx8 : idx.val < 8 := by rw [hidxv]; exact Nat.mod_lt _ (by decide)
       have howed8 : s.owed.val.length = 8 := owed_len_8 s
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
-      rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt, hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, Std.bind_ok, hitem, Std.bind_ok] at hlp
+      rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt, hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok] at hlp
       cases item with
       | Arp _ =>
         obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
@@ -6421,38 +6509,60 @@ private theorem owed_len_prune_owed_loop1_le :
         rw [hj1, Std.bind_ok] at hlp
         exact ih s s' j1 hst hlen (by omega) (by omega) hlp
       | Nd out =>
+        dsimp only at hlp
         by_cases hall : out.destination = nd.ALL_NODES
         · obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
           have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
           rw [ite_eq_left hall, hj1, Std.bind_ok] at hlp
           exact ih s s' j1 hst hlen (by omega) (by omega) hlp
         · rw [ite_eq_right hall] at hlp
-          obtain ⟨ores, hres, hlp⟩ := result_bind_eq_ok hlp
+          obtain ⟨ores, hres, hlp⟩ := wp_bind_ok hlp
           cases ores with
           | some link =>
             dsimp only at hlp
-            obtain ⟨⟨_, _⟩, -, hlp⟩ := result_bind_eq_ok hlp
-            obtain ⟨⟨_, _⟩, -, hlp⟩ := result_bind_eq_ok hlp
+            obtain ⟨⟨_, ab⟩, -, hlp⟩ := wp_bind_ok hlp
+            obtain ⟨s2, -, hlp⟩ := wp_bind_ok hlp
             obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
             have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
             rw [hj1, Std.bind_ok] at hlp
-            exact ih _ s' j1 hst hlen (by omega) (by omega) hlp
+            let s_u : ArrayLink := { s with owed := ab s2 }
+            have hs_u_ol : s_u.owed_len.val = s.owed_len.val := rfl
+            have := ih s_u s' j1 hst (by omega) (by omega) (by omega) hlp
+            omega
           | none =>
             dsimp only at hlp
             cases htl : out.target_link with
             | Resolve =>
-              rw [htl] at hlp
+              rw [htl, Std.bind_ok] at hlp
+              simp only [↓reduceIte] at hlp
               obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
               have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
               rw [hj1, Std.bind_ok] at hlp
               exact ih s s' j1 hst hlen (by omega) (by omega) hlp
             | Known =>
-              rw [htl] at hlp
-              obtain ⟨⟨_, s1⟩, hpop, hlp⟩ := result_bind_eq_ok hlp
-              obtain ⟨_, s1', hpop', hst1, hlen1, -, -, -⟩ := pop_owed_spec s j hst hlen hj_lt
-              rw [hpop, ok.injEq, Prod.mk.injEq] at hpop'; obtain ⟨-, rfl⟩ := hpop'
-              have := ih s1 s' j hst1 (by omega) (by omega) (by omega) hlp
-              omega
+              rw [htl, Std.bind_ok] at hlp
+              simp only [Bool.false_eq_true, ↓reduceIte] at hlp
+              obtain ⟨⟨_, ab⟩, -, hlp⟩ := wp_bind_ok hlp
+              obtain ⟨s2, -, hlp⟩ := wp_bind_ok hlp
+              let s_u : ArrayLink := { s with owed := ab s2 }
+              have hs_u_ol : s_u.owed_len.val = s.owed_len.val := rfl
+              obtain ⟨cnt, hcnt_exec, hcnt_val⟩ := unresolved_owed_count_spec s_u hst hlen
+              rw [hcnt_exec, Std.bind_ok] at hlp
+              by_cases hge8 : cnt ≥ 8#usize
+              · rw [ite_eq_left hge8] at hlp
+                have hpos : 0 < unresolvedCount (ringElems s_u.owed.val s_u.owed_start.val s_u.owed_len.val 8) := by
+                  have : cnt.val ≥ 8 := hge8; rw [← hcnt_val]; omega
+                obtain ⟨s1, _, _, hdrop_exec, -, hs1_st, hs1_len, -⟩ :=
+                  drop_oldest_unresolved_pure s_u hst hlen hpos
+                rw [hdrop_exec, Std.bind_ok] at hlp
+                have := ih s1 s' j hs1_st (by omega) (by omega) (by omega) hlp
+                omega
+              · rw [ite_eq_right hge8] at hlp
+                obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
+                have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
+                rw [hj1, Std.bind_ok] at hlp
+                have := ih s_u s' j1 hst (by omega) (by omega) (by omega) hlp
+                omega
     · rw [discovery.Link.prune_owed_loop1, ite_eq_right hlt, ok.injEq] at hlp
       cases s; cases s'; simp only [Prod.mk.injEq] at hlp
       rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
@@ -6541,6 +6651,7 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     unfold rsBurst; rw [hs4_eq, hsa3, hsols3]
   have harp4 : arpBurst s4 = arpBurst s2 := by
     unfold arpBurst; rw [hs4_eq, hnb3]
+  have holen3_val : s3.owed_len.val = s2.owed_len.val := congrArg UScalar.val holen3
   have hb42 : linkBurst s4 ≤ linkBurst s2 := by unfold linkBurst; omega
   omega
 

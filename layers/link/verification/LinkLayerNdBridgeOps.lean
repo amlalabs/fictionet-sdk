@@ -623,7 +623,7 @@ private theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Con
       rcases hhat1 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
       · omega
       · right; left
-        obtain ⟨nb, hnb_get, hnbz, hnbr⟩ := hs2_act hup_eq j (Nat.zero_le _) hj8 n hn_get hnz hlive
+        obtain ⟨nb, hnb_get, hnbz, hnbr⟩ := hs2_act (by omega) hup_eq j (Nat.zero_le _) hj8 n hn_get hnz hlive
         exact ⟨j, hj8, nb, hnb_get, hnbz, by simpa [hs2_now, hs2_ret] using hnbr⟩
       · exact Or.inr (Or.inr ⟨i, hs2_ownl.symm ▸ hi, o, hs2_own.symm ▸ ho, ht⟩)
   -- Unfold `timers` to match `s'` with `s2` (timers_loop2, RS window, next_due don't touch `owed_up_len`, `cache`, `own`, `own_len`, `now`, `retrans_ms`!)

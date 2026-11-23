@@ -899,6 +899,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | sendRefused _ _ _ => obtain ⟨-, rfl⟩ := hstep; exact hclk
   | deviceRefusedSend _ _ _ => subst hstep; exact hclk
   | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at hstep
     rw [_root_.Link.Calls.stepOwn_iff_step] at hstep
     cases hto : dropped.toEv with
     | none => rw [hto] at hstep; subst hstep; exact hclk
@@ -1148,6 +1149,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       (let n1 := (q.nd.setEntry s.now.val (ip6Of addr) (after.map readEntry)
           (LinkLayerNdCore.readConfirmed confirmed && (after.map readEntry).any (·.reach == .reachable))).act
           (ip6Of addr) (LinkLayerNdCore.readActions actions)
+          (if actions.queued = .Unreachable then some 16 else none)
        ({ q with nd := { n1 with
             since := fun x => if x = ip6Of addr ∧ actions.solicit ≠ .Nothing then s.now.val else n1.since x
             missedDeadline := q.nd.missedDeadline } } : _root_.Link.Calls.State)) = q_app := by
@@ -1155,7 +1157,21 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     rw [hconf_eq, hread_act_eq]
     simp only [hsol_none, ne_eq, not_true_eq_false, and_false, ↓reduceIte]
     cases q with
-    | mk arp a4 dups nd0 => congr 1
+    | mk arp a4 dups nd0 =>
+      cases hq_a : actions.queued
+      · simp only [hq_a, reduceCtorEq, ↓reduceIte]
+        rfl
+      · simp only [hq_a, reduceCtorEq, ↓reduceIte]
+        rfl
+      · simp only [hq_a, ↓reduceIte]
+        congr 1
+        dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+        congr 1
+        have hlt : nd0.owedUp.length < 16 := by
+          have := inv.owed_up_eq; dsimp only at this
+          rw [this, List.length_map]; simp [ringElems]; exact hup_space hq_a
+        simp only [_root_.Link.Calls.pushOwedUp, Option.any_some, Option.any_none,
+          decide_eq_false (show ¬ (16 ≤ nd0.owedUp.length) by omega), Bool.false_eq_true, ↓reduceIte]
   by_cases hgood : addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff
   · obtain ⟨haddr_nz, haddr_nm⟩ := hgood
     have hinc_sol : ∀ en, after = some en → (en.reach = .Incomplete ∨ en.reach = .Probe) →
@@ -1175,7 +1191,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       LinkLayerNdCore.apply6_spec inv addr after actions confirmed q.nd.missedDeadline hm
         haddr_nz haddr_nm hafter_lb
         ⟨(fun h => by rw [hsol_none] at h; cases h), (fun h => by rw [hsol_none] at h; cases h)⟩
-        hinc_sol hup_space hact_b (fun h => absurd hsol_none h)
+        hinc_sol (fun h => Nat.le_of_lt (hup_space h)) hact_b (fun h => absurd hsol_none h)
     rw [hq_base_eq] at hruns
     refine ⟨s', es, q', happ, hs'_eq, ?_, hruns,
       fun e he => (hsil e he).2.elim Or.inl (fun ⟨h, _⟩ => Or.inr h), hinv'⟩
@@ -1563,7 +1579,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             owedUp := q1.nd.owedUp ++ [.unreachable (ip6Of addr).toList] } } := by
           dsimp only [q_app, q1, _root_.Link.Calls.NdState.act, p_sol]
           rw [Option.map_none, hset_id, hsol_nil, hrm_iff, hunr_iff, hqq]
-          cases actions.routers <;> simp
+          cases actions.routers <;> simp [_root_.Link.Calls.pushOwedUp]
         obtain ⟨dr1, lv1, hp1, hd1, hl1⟩ := hinv1.owed_nd_rel
         have hnds_same : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) =
             owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) := by
@@ -4031,6 +4047,11 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
             · exact absurd hmax hne
           refine
             { medium := by rw [hs1_eq]; exact inv.medium
+              bareIp_false := inv.bareIp_false
+              maxAddrs4_eq := inv.maxAddrs4_eq
+              maxAddrs6_eq := inv.maxAddrs6_eq
+              maxOwedUp_eq := inv.maxOwedUp_eq
+              supportsLifetimes_eq := inv.supportsLifetimes_eq
               station_hrd := inv.station_hrd
               station_hw := by rw [hs1_eq]; exact inv.station_hw
               station_mac := by rw [hs1_eq]; exact inv.station_mac
