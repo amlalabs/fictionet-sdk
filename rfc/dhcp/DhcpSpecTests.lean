@@ -3,6 +3,7 @@ import DhcpRun
 import DhcpServerRun
 import DhcpLiveRun
 import DhcpServerImplCounter
+import DhcpServerProofs
 
 /-!
 # Positive and negative spec-fix witnesses (Round 1 RFC Spec Audit)
@@ -60,18 +61,24 @@ theorem c1_neg : ¬ c1Cfg.SelectOk none 0xC0000201 c1Req (fun _ => none) := by
 
 /-! ## C2: CIDR `legalBroadcast` (RFC 1812 §4.2.2.11, RFC 2132 §5.3) -/
 
-/-- C2 positive: `10.0.0.255/24` and `192.168.1.127/25` and `192.168.1.3/30` are legal broadcasts. -/
+/-- C2 positive: `10.0.0.255/24`, `10.255.255.255/24` (directed broadcast of `10.255.255.0/24`),
+`192.168.1.127/25`, and `192.168.1.3/30` are legal broadcasts. -/
 theorem c2_pos :
     legalBroadcast (some 0xFFFFFF00) 0x0A0000FF = true ∧
+    legalBroadcast (some 0xFFFFFF00) 0x0AFFFFFF = true ∧
     legalBroadcast (some 0xFFFFFF80) 0xC0A8017F = true ∧
     legalBroadcast (some 0xFFFFFFFC) 0xC0A80103 = true := by
   decide
 
-/-- C2 negative: `10.0.0.10/24` (host addr) and `10.255.255.255/24` (wrong subnet) and `127.0.0.255/24` are rejected. -/
+/-- C2 negative (D6 fix): each rejected address passes `hostAddress` so it specifically
+exercises `legalBroadcast`'s broadcast/host-field check: `10.0.0.10/24` (unicast host),
+`192.168.1.0/25` (all-zeros host field), `192.168.1.126/25` (non-all-ones host bits),
+and `192.168.1.1/31` (fewer than two host bits). -/
 theorem c2_neg :
-    legalBroadcast (some 0xFFFFFF00) 0x0A00000A = false ∧
-    legalBroadcast (some 0xFFFFFF00) 0x7F0000FF = false ∧
-    legalBroadcast (some 0xFFFFFFFE) 0xC0A80101 = false := by
+    (hostAddress 0x0A00000A = true ∧ legalBroadcast (some 0xFFFFFF00) 0x0A00000A = false) ∧
+    (hostAddress 0xC0A80100 = true ∧ legalBroadcast (some 0xFFFFFF80) 0xC0A80100 = false) ∧
+    (hostAddress 0xC0A8017E = true ∧ legalBroadcast (some 0xFFFFFF80) 0xC0A8017E = false) ∧
+    (hostAddress 0xC0A80101 = true ∧ legalBroadcast (some 0xFFFFFFFE) 0xC0A80101 = false) := by
   decide
 
 /-! ## C3: `ServerStep` for `DHCPDECLINE`/`DHCPRELEASE` checks Option 54 (`serverId`) -/
@@ -87,7 +94,7 @@ theorem c3_pos : ServerStep self cfg 0 iface db0 otherDecline none db0 := by
       show otherDecline.msgType = some .decline by decide +kernel]
   refine ⟨rfl, ?_⟩
   rw [show otherDecline.serverId = some 0xC0000202 by decide +kernel]
-  exact ⟨fun h => absurd h (by unfold self; decide), fun _ => ⟨rfl, rfl⟩⟩
+  exact ⟨fun h => absurd h (by unfold self; decide), fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- C3 negative: a server NOT named in `DHCPDECLINE`'s Option 54 MUST NOT poison its DB. -/
 theorem c3_neg :
@@ -100,7 +107,7 @@ theorem c3_neg :
   have h2 := h.2
   rw [show otherDecline.serverId = some 0xC0000202 by decide +kernel] at h2
   have hsame := h2.2 (by unfold self; decide)
-  have heq := congrFun hsame.2 0xC0000232
+  have heq := congrFun hsame.2.1 0xC0000232
   simp [db0] at heq
 
 /-! ## C4: Relayed `DHCPNAK` (`giaddr ≠ 0`) MUST set broadcast bit regardless of `isInitRebootRequest` -/
@@ -201,23 +208,28 @@ private def offSubnetAck : Message :=
 theorem c7_pos : ServerStep self cfg 0 iface db0 request (some (.ackRequest request, ack)) db1 :=
   server_acks.1
 
-/-- C7 negative: ACKing an unknown client's off-subnet `INIT-REBOOT` for `10.99.99.99` fails `ServerStep`. -/
+/-- C7 negative (D6 fix): ACKing a *known* client's off-subnet `INIT-REBOOT` for
+`10.99.99.99` satisfies the known-client record check (`db1.binding k = some binding`)
+and fails specifically at `AckCommits`'s `cfg.onSubnet` check. -/
 theorem c7_neg :
-    ∀ db', ¬ ServerStep self cfg 0 iface db0 offSubnetInitReboot
+    db1.binding (cfg.key offSubnetInitReboot iface) = some binding ∧
+    ∀ db', ¬ ServerStep self cfg 0 iface db1 offSubnetInitReboot
       (some (.ackRequest offSubnetInitReboot, offSubnetAck)) db' := by
-  intro db' h
+  have hkey : cfg.key offSubnetInitReboot iface = cfg.key request iface := by decide +kernel
+  refine ⟨by simp [db1, hkey], fun db' h => ?_⟩
   unfold ServerStep at h
   rw [show offSubnetInitReboot.op = .bootRequest from rfl,
       show offSubnetInitReboot.msgType = some .request by decide +kernel] at h
   dsimp only at h
   rw [show offSubnetInitReboot.has 54 = false by decide +kernel] at h
   simp only [Bool.false_eq_true, ↓reduceIte] at h
-  rcases h.2 with ⟨h0, _⟩ | ⟨_, h0, _⟩ | ⟨m0, _, hrec, _⟩
+  rcases h.2 with ⟨h0, _⟩ | ⟨_, h0, _⟩ | ⟨m0, hm0, _, hack⟩
   · cases h0
   · cases h0
-  · have hinit : offSubnetInitReboot.isInitRebootRequest = true := by decide +kernel
-    obtain ⟨b, hb⟩ := hrec hinit
-    simp [db0] at hb
+  · simp only [Option.some.injEq, Prod.mk.injEq] at hm0
+    obtain ⟨_, rfl⟩ := hm0
+    have hsub : cfg.onSubnet (netOf offSubnetInitReboot iface) offSubnetAck.yiaddr := hack.1
+    exact absurd hsub (by unfold ServerConfig.onSubnet cfg netOf offSubnetInitReboot offSubnetAck iface; decide +kernel)
 
 /-! ## C8: Malformed Option 54/51 handling & post-1997 IANA options in Option 55 (`Kind.decode .codes`) -/
 
@@ -274,7 +286,7 @@ theorem m1_neg : ¬ ServerSendMust self (.ackInform informMbZ) { informAck with 
 /-! ## M2: `ClientStep.ackDecline` requires a coherent `LeaseOf` (rejects `yiaddr = 0.0.0.0`) -/
 
 private def zeroAck : Message :=
-  { ack with yiaddr := 0, opts := collect [(53, [5]), (54, [192, 0, 2, 1])] }
+  { ack with yiaddr := 0, opts := collect [(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16])] }
 
 /-- M2 positive: a valid matching ACK whose address is in use takes `ClientStep.ackDecline`. -/
 theorem m2_pos :
@@ -284,16 +296,18 @@ theorem m2_pos :
   ClientStep.ackDecline s3 ack 300 0xC0000201 discoverMessage
     (Or.inl rfl) ack_matches (by decide +kernel) ⟨lease, ack_lease⟩ (by decide +kernel)
 
-/-- M2 negative: an ACK with `yiaddr = 0.0.0.0` cannot trigger `DHCPDECLINE`. -/
+/-- M2 negative (D6 fix): an ACK carrying valid option 51 (lease time 3600 s) and
+option 54, whose only defect is `yiaddr = 0.0.0.0`, fails specifically at
+`LeaseFrom`'s `usableAddress` check and cannot trigger `DHCPDECLINE`. -/
 theorem m2_neg :
+    zeroAck.durationOpt 51 = some (.seconds 3600) ∧
     ∀ s' srv d, ¬ ClientStep s3 (.recv zeroAck true 300) s' [(.decline zeroAck.yiaddr srv, d)] := by
-  intro s' srv d h
+  refine ⟨by decide +kernel, fun s' srv d h => ?_⟩
   cases h with
   | ackDecline _ _ _ _ _ _ _ hl _ =>
     obtain ⟨l, hl⟩ := hl
-    have h51 := hl.1.2.2.2.1
-    rw [show zeroAck.durationOpt 51 = none by decide +kernel] at h51
-    exact h51
+    have husable : usableAddress zeroAck.yiaddr (zeroAck.addrOpt 1) = true := hl.1.2.2.1
+    exact absurd husable (by decide +kernel)
 
 /-! ## M3: `ClientSessionMust` allows `DHCPINFORM` to drop lease options, forbids adding Option 61 mid-session -/
 
@@ -411,6 +425,194 @@ theorem m1_minor_witness :
 
 /-- m5 witness: collecting an offer in SELECTING keeps `clientRetryContext = some (0, 0, 0)` (not `none`). -/
 theorem m5_minor_witness : clientRetryContext (run.take 2) = some (0, 0, 0) := ctx2
+
+/-! ## D3: Unrequested configuration parameters with `want c = none` are forbidden (`ServerParamsMust`) -/
+
+private def badRouterOffer : Message :=
+  { offer with opts := collect [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16]),
+    (3, [192, 0, 2, 1])] }
+
+/-- D3 positive: with no configured parameters (`want = fun _ => none`), a DHCPOFFER
+carrying no configuration parameters satisfies `ServerParamsMust`. -/
+theorem d3_pos :
+    cfg.SelectOk none (netOf discoverMessage iface) discoverMessage (fun _ => none) ∧
+    ServerParamsMust self (fun _ => none) (.offer discoverMessage) offer :=
+  ⟨select_none none rfl discoverMessage discover_opts.1 discover_opts.2.1,
+   params_none (.offer discoverMessage) offer (fun h => by cases h) discover_opts.1 offer_no_config⟩
+
+/-- D3 negative (converted from `dhcp-params.lean`): with `want = fun _ => none`, a
+DHCPOFFER inventing an unrequested, unconfigured router (option 3) fails `ServerParamsMust`. -/
+theorem d3_neg :
+    ¬ ServerParamsMust self (fun _ => none) (.offer discoverMessage) badRouterOffer := by
+  intro h
+  have h3 := h.1 3 (by decide) rfl (Or.inl ⟨by decide, by decide⟩)
+  exact absurd h3 (by decide +kernel)
+
+/-! ## D4: Chained server runs (`ServerRunOk`) and active-binding preservation on `ServerTickStep` -/
+
+private def db1Expired : ServerDb :=
+  { db1 with binding := fun k =>
+      if k = cfg.key request iface then some { binding with released := true } else none }
+
+private def d4ValidRun : List ServerRunStep :=
+  [ { now := 0, db := db0,
+      ev := .recv iface discoverMessage (some (.offer discoverMessage, offer, offerBytes, replyDest)),
+      db' := db0 },
+    { now := 0, db := db0,
+      ev := .recv iface request (some (.ackRequest request, ack, ackBytes, replyDest)),
+      db' := db1 },
+    { now := 1800, db := db1, ev := .tick, db' := db1 },
+    { now := 3600, db := db1, ev := .tick, db' := db1Expired } ]
+
+/-- D4 positive: a chained OFFER → ACK → mid-lease tick (preserving active binding) →
+expiry tick (marking expired binding released) satisfies `ServerRunOk`. -/
+theorem d4_pos : ServerRunOk self cfg d4ValidRun := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi
+    have hi' : i < 3 := by simp [d4ValidRun] at hi; omega
+    rcases i with _ | _ | _ | i
+    · rfl
+    · rfl
+    · rfl
+    · omega
+  · intro i hi
+    have hi' : i < 3 := by simp [d4ValidRun] at hi; omega
+    rcases i with _ | _ | _ | i
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+    · change 1800 ≤ 3600; omega
+    · omega
+  · intro r hr
+    simp only [d4ValidRun, List.mem_cons, List.mem_nil_iff, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact server_offers
+    · exact server_acks
+    · exact ⟨fun k b hb => by
+          unfold ServerDb.active at hb
+          cases hbk : db1.binding k with
+          | none => rw [hbk] at hb; cases hb
+          | some b0 => rw [hbk] at hb; split at hb <;> simp_all,
+        fun _ _ => Or.inl rfl, fun _ h => h, fun _ h hn => absurd h hn,
+        fun _ _ => rfl, fun _ _ => rfl, fun _ => Or.inl rfl⟩
+    · refine ⟨?_, ?_, fun _ h => h, fun _ h hn => absurd h hn,
+        fun _ _ => rfl, fun _ _ => rfl, fun _ => Or.inl rfl⟩
+      · intro k b hb
+        unfold ServerDb.active db1 at hb
+        by_cases hk : k = cfg.key request iface
+        · subst hk; simp [binding, ltT] at hb
+        · simp [hk] at hb
+      · intro k _
+        by_cases hk : k = cfg.key request iface
+        · subst hk; right; right; exact ⟨binding, by simp [db1], by simp [db1Expired]⟩
+        · left; simp [db1Expired, db1, db0, hk]
+
+/-- D4 negative: (1) a tick at t = 1800 that drops an active binding fails `ServerRunOk`,
+and (2) a run that fails to chain `db'` to the next step's `db` fails `ServerRunOk`. -/
+theorem d4_neg :
+    ¬ ServerRunOk self cfg
+      [ { now := 0, db := db0,
+          ev := .recv iface request (some (.ackRequest request, ack, ackBytes, replyDest)),
+          db' := db1 },
+        { now := 1800, db := db1, ev := .tick, db' := db0 } ] ∧
+    ¬ ServerRunOk self cfg
+      [ { now := 0, db := db0,
+          ev := .recv iface request (some (.ackRequest request, ack, ackBytes, replyDest)),
+          db' := db1 },
+        { now := 1800, db := db0, ev := .tick, db' := db0 } ] := by
+  constructor
+  · intro h
+    have htick : ServerTickStep cfg 1800 db1 db0 :=
+      h.2.2 { now := 1800, db := db1, ev := .tick, db' := db0 } (by simp)
+    have hact : db1.active 1800 (cfg.key request iface) = some binding := by
+      simp [ServerDb.active, db1, binding, ltT]
+    have hkeep := htick.1 (cfg.key request iface) binding hact
+    simp [db0] at hkeep
+  · intro h
+    have hchain : db1 = db0 := h.1 0 (by decide)
+    have hbind := congrArg (fun d => d.binding (cfg.key request iface)) hchain
+    simp [db1, db0] at hbind
+
+/-! ## D5: Decline probation clearing on `ServerTickStep` (converted from `dhcp-unavail.lean`) -/
+
+private def probCfg : ServerConfig := { cfg with declineProbation := some 600 }
+
+private def dbDeclined100 : ServerDb :=
+  { db0 with
+    unavailable := fun a => a = 0xC000020A
+    declinedAt := fun a => if a = 0xC000020A then some 100 else none }
+
+private theorem decline_step_100 (c : ServerConfig) :
+    ServerStepOk self c 100 iface db0 exDecline none dbDeclined100 := by
+  refine ⟨?_, fun _ hx => by cases hx⟩
+  unfold ServerStep
+  rw [show exDecline.op = .bootRequest from rfl,
+      show exDecline.msgType = some .decline by decide +kernel]
+  refine ⟨rfl, ?_⟩
+  rw [show exDecline.serverId = some 0xC0000201 by decide +kernel]
+  refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+  have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
+  refine ⟨fun a => ?_, fun a => ?_, by simp [db0, dbDeclined100], fun _ _ => rfl⟩
+  · simp [dbDeclined100, db0, hrip, eq_comm]
+  · simp [dbDeclined100, db0, hrip, eq_comm]
+
+/-- D5 positive: with a 600 s probation period, a DHCPDECLINE at t = 100 marks
+`192.0.2.10` unavailable, and a tick at t = 700 (`100 + 600 ≤ 700`) legally clears
+the decline mark in `ServerRunOk`. -/
+theorem d5_pos :
+    ServerRunOk self probCfg
+      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+        { now := 700, db := dbDeclined100, ev := .tick, db' := db0 } ] := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi
+    have : i = 0 := by simp at hi; omega
+    subst this; rfl
+  · intro i hi
+    have : i = 0 := by simp at hi; omega
+    subst this; change 100 ≤ 700; omega
+  · intro r hr
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
+    rcases hr with rfl | rfl
+    · exact decline_step_100 probCfg
+    · refine ⟨fun k b hb => by simp [ServerDb.active, dbDeclined100, db0] at hb,
+        fun _ _ => Or.inl rfl, fun _ h => False.elim h, ?_, fun _ h => False.elim h,
+        fun _ _ => rfl, fun _ => Or.inl rfl⟩
+      intro a ha _
+      simp only [dbDeclined100] at ha
+      subst ha
+      exact ⟨600, 100, rfl, by simp [dbDeclined100], by decide⟩
+
+/-- D5 negative: (1) clearing the decline mark early at t = 699 (`100 + 600 > 699`)
+fails `ServerRunOk` under `probCfg`, and (2) clearing it at t = 10000 fails `ServerRunOk`
+when `declineProbation = none`. -/
+theorem d5_neg :
+    ¬ ServerRunOk self probCfg
+      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+        { now := 699, db := dbDeclined100, ev := .tick, db' := db0 } ] ∧
+    ¬ ServerRunOk self cfg
+      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+        { now := 10000, db := dbDeclined100, ev := .tick, db' := db0 } ] := by
+  constructor
+  · intro h
+    have htick : ServerTickStep probCfg 699 dbDeclined100 db0 :=
+      h.2.2 { now := 699, db := dbDeclined100, ev := .tick, db' := db0 } (by simp)
+    obtain ⟨d, t0, hd, ht0, hle⟩ :=
+      htick.2.2.2.1 0xC000020A (by simp [dbDeclined100]) (by simp [db0])
+    simp only [probCfg, Option.some.injEq] at hd
+    simp only [dbDeclined100, ↓reduceIte, Option.some.injEq] at ht0
+    omega
+  · intro h
+    have htick : ServerTickStep cfg 10000 dbDeclined100 db0 :=
+      h.2.2 { now := 10000, db := dbDeclined100, ev := .tick, db' := db0 } (by simp)
+    obtain ⟨d, t0, hd, _, _⟩ :=
+      htick.2.2.2.1 0xC000020A (by simp [dbDeclined100]) (by simp [db0])
+    simp [cfg] at hd
+
+#print axioms d3_pos
+#print axioms d3_neg
+#print axioms d4_pos
+#print axioms d4_neg
+#print axioms d5_pos
+#print axioms d5_neg
 
 #print axioms c1_pos
 #print axioms c1_neg

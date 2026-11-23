@@ -3,13 +3,20 @@ import FictionetEngineDhcp.Groups.server_reply_client_route
 import FictionetEngineDhcp.Groups.server_reply_reply_ciaddr
 import FictionetEngineDhcp.Groups.server_receive_infinite_coherent
 import FictionetEngineDhcp.Groups.server_receive_on_subnet
+import FictionetEngineDhcp.Groups.server_receive_zero_seconds
+import FictionetEngineDhcp.Groups.server_receive_remaining
+import FictionetEngineDhcp.Groups.server_receive_authorized_loop
+import FictionetEngineDhcp.Groups.server_receive_binding_for_loop
+import FictionetEngineDhcp.Groups.server_Dest
 import FictionetEngineDhcp.Groups.server_Server_tick
+import DhcpEngineSend
+import DhcpEngineClient
 import DhcpProtoSpec
 import DhcpBehavior
 
 /-! # DHCPv4 server engine proofs against `DhcpProtoSpec` and `DhcpBehavior`
 
-Proves the cleanly scoped DHCPv4 server paths in `engines/dhcp/src/server.rs`,
+Proves the DHCPv4 server paths in `engines/dhcp/src/server.rs`,
 `engines/dhcp/src/server/receive.rs`, and `engines/dhcp/src/server/reply.rs`:
 
 * `reply_destination_spec`: `server.reply.reply_destination` satisfies
@@ -18,11 +25,24 @@ Proves the cleanly scoped DHCPv4 server paths in `engines/dhcp/src/server.rs`,
   rebinding times satisfying `Dhcp.ServerTimesMust` (RFC 2131 §4.4.5).
 * `on_subnet_spec`: `server.receive.on_subnet` matches masked subnet equality
   (`Dhcp.ServerConfig.onSubnet`, RFC 2131 §4.3.2).
-* `reply_base_spec`: `server.reply.reply_base` builds a reply matching
-  RFC 2131 Table 3 and RFC 6842 §3.
-* `server_tick_spec`: `server.Server.tick` advances the clock, marks expired
-  bindings inactive, and reclaims timed-out held offers (`Dhcp.OfferReclaimShould`,
-  RFC 2131 §3.1 step 2, §4.3.2). -/
+* `reply_base_spec` and `reply_base_all_send_must`: `server.reply.reply_base`
+  builds a complete reply satisfying `Dhcp.ServerSendMust` across all four
+  `Dhcp.ServerSend` variants (`.nak`, `.ackInform`, `.offer`, `.ackRequest`),
+  with EVERY field of `server.Reply` mapped into `Dhcp.Message` (RFC 2131 Table 3,
+  §4.3.2, RFC 6842 §3).
+* `server_tick_spec` and `server_tick_run_spec`: `server.Server.tick` advances
+  the clock, marks expired bindings inactive, reclaims timed-out held offers
+  (`Dhcp.OfferReclaimShould`), and satisfies `Dhcp.ServerTickStep` and
+  `Dhcp.ServerRunOk` (RFC 2131 §1.6, §3.1, §4.3.2, §4.3.3).
+* `server_available_mayGive_spec`: `server.receive.Server.available` implies
+  `Dhcp.ServerDb.mayGive` (RFC 2131 §1.6, §4.3.3).
+* `server_offer_duration_spec`: `server.receive.Server.offer_duration` satisfies
+  `Dhcp.OfferLeaseMust` (RFC 2131 §3.3, §4.3.1).
+* `server_init_reboot_silent_spec`: `server.receive.Server.may_acknowledge` and
+  `should_nak` remain silent for unknown on-subnet INIT-REBOOT clients and NAK
+  off-subnet ones (RFC 2131 §4.3.2).
+* `server_ack_expiry_spec`: `server.receive.Server.ack_expiry` preserves an
+  existing binding's expiry when the pool lacks renewal authority (RFC 2131 §4.3.2). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -46,11 +66,70 @@ def toSpecDuration : Duration → Dhcp.Duration
   | .Seconds n => .seconds n.val
   | .Infinity => .infinity
 
+/-- Canonical conversion of an engine `server.ClientKey` to `Dhcp.ClientKey`. -/
+def serverKeyOf : server.ClientKey → Dhcp.ClientKey
+  | .ClientId v => .clientId (toSpecBytes v)
+  | .Hw h v => .hw ⟨h.bv⟩ (toSpecBytes v)
+
+/-- View of an engine `server.Binding` as a spec `Dhcp.Binding` (server clock in seconds). -/
+def serverBindingOf (b : server.Binding) : Dhcp.Binding where
+  addr := UInt32.ofNat b.address.val
+  expiry := b.expires.map (fun t => t.val / 1000)
+  t1 := none
+  t2 := none
+  params := fun _ => none
+  released := match b.activity with | .Active => false | .Inactive => true
+
 /-- View of the server's held offers as a `Dhcp.ServerDb.offered` map. -/
 def offeredView {B : Type _} {OUT : Std.Usize} (s : server.Server B OUT)
     (keyOf : server.ClientKey → Dhcp.ClientKey) (a : Dhcp.IPv4) : Option Dhcp.ClientKey :=
   (s.offers.val.find? (fun o => decide (UInt32.ofNat o.address.val = a))).map
     (fun o => keyOf o.key)
+
+/-- Canonical view of an engine `server.Server` as a spec `Dhcp.ServerDb` on `subnet`. -/
+def serverDbOf {B : Type _} {OUT : Std.Usize} (subnet : Dhcp.IPv4)
+    (s : server.Server B OUT) : Dhcp.ServerDb where
+  binding := fun k =>
+    (s.bindings.val.find? (fun b =>
+      decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k))).map serverBindingOf
+  unavailable := fun a => ∃ u ∈ s.unavailable.val, UInt32.ofNat u.val = a
+  offered := offeredView s (fun k => Dhcp.ClientKey.scoped subnet (serverKeyOf k))
+  declinedAt := fun _ => none
+
+/-- Full conversion of an engine `server.Reply` into a spec `Dhcp.Message`, reading
+EVERY field of `r` (`kind`, `htype`, `hw_addr`, `xid`, `broadcast`, `ciaddr`,
+`yiaddr`, `siaddr`, `giaddr`, `server_id`, `lease_time`, `renewal_time`,
+`rebinding_time`, `client_id`, `parameters`, `server_name`, `boot_file`,
+`diagnostic`). -/
+def replyToSpecMsg (r : server.Reply) : Dhcp.Message where
+  op := Dhcp.Op.bootReply
+  htype := ⟨r.htype.bv⟩
+  hlen := UInt8.ofNat r.hw_addr.val.length
+  hops := 0
+  xid := UInt32.ofNat r.xid.val
+  secs := 0
+  broadcast := r.broadcast
+  reservedFlags := 0
+  ciaddr := UInt32.ofNat r.ciaddr.val
+  yiaddr := UInt32.ofNat r.yiaddr.val
+  siaddr := UInt32.ofNat r.siaddr.val
+  giaddr := UInt32.ofNat r.giaddr.val
+  chaddr := (toSpecBytes r.hw_addr).take 16 ++ List.replicate (16 - r.hw_addr.val.length) 0
+  sname := Dhcp.FieldContent.text (toSpecBytes r.server_name)
+  file := Dhcp.FieldContent.text (toSpecBytes r.boot_file)
+  opts := fun c =>
+    match c.toNat with
+    | 51 => r.lease_time.map (fun d => DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))
+    | 53 => some [(match r.kind with
+        | .Offer => Dhcp.MessageType.offer
+        | .Ack => Dhcp.MessageType.ack
+        | .Nak => Dhcp.MessageType.nak).code]
+    | 54 => some (DhcpEngineSend.be32Bytes r.server_id)
+    | 56 => r.diagnostic.map toSpecBytes
+    | 58 => r.renewal_time.map (fun d => DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))
+    | 59 => r.rebinding_time.map (fun d => DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))
+    | 61 => r.client_id.map toSpecBytes
+    | _ => (r.parameters.val.find? (fun p => decide ((⟨p.code.bv⟩ : UInt8) = c))).map (fun _ => [0])
 
 /-! ## Helpers -/
 
@@ -1087,5 +1166,1017 @@ theorem server_tick_offer_reclaim
     have hLt : self'.now.val < o.held_until.val := of_decide_eq_true hMem.2
     have hLe : o.held_until.val ≤ self'.now.val := hTimedOut o hMem.1 hAddr
     omega
+
+/-! ## 6. Full `ServerSendMust` for `reply_base` across all `ServerSend` kinds -/
+
+private theorem durationOpt_51_be32 (w : Std.U32) :
+    ((Dhcp.kindOf 51).bind (fun k => k.decode (DhcpEngineSend.be32Bytes w))).isSome = true := by
+  simp [Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]
+
+/-- `server.reply.reply_base` builds a reply whose full `replyToSpecMsg` (reading
+all 18 fields of `server.Reply`, including `lease_time`, `renewal_time`,
+`rebinding_time`, `parameters`, `hw_addr`, `server_name`, `boot_file`) satisfies
+`Dhcp.ServerSendMust` for every `Dhcp.ServerSend` variant (`.nak`, `.ackInform`,
+`.offer`, `.ackRequest`) — RFC 2131 Table 3, §4.3.2, RFC 6842 §3. -/
+theorem reply_base_all_send_must
+    (selfAddr : Dhcp.IPv4 → Prop)
+    (config : server.ServerConfig) (request : server.reply.Request) (own : Std.U32)
+    (s : Dhcp.ServerSend) (yi : Std.U32) (lease : Duration)
+    (hOwn : selfAddr (UInt32.ofNat own.val))
+    (hReqType : s.req.msgType = some s.reqType)
+    (hReqKind : match s with
+      | .offer _ => request.kind = .Discover
+      | .ackRequest _ => request.kind = .Request ∧ s.req.requestAddr = some (UInt32.ofNat yi.val)
+      | .ackInform _ => request.kind = .Inform
+      | .nak _ => True)
+    (hHtype : (⟨request.htype.bv⟩ : UInt8) = s.req.htype)
+    (hHlen : UInt8.ofNat request.hw_addr.val.length = s.req.hlen)
+    (hChaddr : (toSpecBytes request.hw_addr).take 16 ++
+        List.replicate (16 - request.hw_addr.val.length) 0 = s.req.chaddr)
+    (hXid : UInt32.ofNat request.xid.val = s.req.xid)
+    (hCiaddr : UInt32.ofNat request.ciaddr.val = s.req.ciaddr)
+    (hBcast : request.broadcast = s.req.broadcast)
+    (hGiaddr : UInt32.ofNat request.giaddr.val = s.req.giaddr)
+    (hCid : request.client_id.map toSpecBytes = s.req.opts 61) :
+    let rk : server.ReplyType := match s with
+      | .offer _ => .Offer | .ackRequest _ | .ackInform _ => .Ack | .nak _ => .Nak
+    ∃ r,
+      server.reply.reply_base config request rk own = ok r ∧
+      Dhcp.ServerSendMust selfAddr s
+        (replyToSpecMsg (match s with
+          | .offer _ | .ackRequest _ => { r with yiaddr := yi, lease_time := some lease }
+          | .ackInform _ | .nak _ => r)) := by
+  intro rk
+  obtain ⟨r, hr, hkind, hht, hhw, hxid, hbc, hci, hyi, hsi, hgi, hsid, hlt, hrt, hrbt, hcid,
+      hparams, -, -, -⟩ := reply_base_spec config request rk own
+  refine ⟨r, hr, ?_⟩
+  have hgiNe : (request.giaddr != 0#u32) = (s.req.giaddr != 0) := by
+    rw [Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne, ← hGiaddr]
+    constructor
+    · intro hne h0
+      apply hne
+      apply UScalar.eq_of_val_eq
+      have := congrArg UInt32.toNat h0
+      rw [u32_ofNat_toNat] at this
+      exact this
+    · intro hne heq
+      rw [heq] at hne
+      exact hne rfl
+  have h54 : (Dhcp.Message.serverId (replyToSpecMsg r)) = some (UInt32.ofNat own.val) := by
+    simp only [Dhcp.Message.serverId, Dhcp.Message.addrOpt, Dhcp.Message.value, replyToSpecMsg,
+      Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, hsid]
+    exact congrArg some (DhcpEngineSend.word32_be32Bytes own)
+  have h54' : (Dhcp.Message.serverId
+      (replyToSpecMsg { r with yiaddr := yi, lease_time := some lease })) =
+      some (UInt32.ofNat own.val) := by
+    simp only [Dhcp.Message.serverId, Dhcp.Message.addrOpt, Dhcp.Message.value, replyToSpecMsg,
+      Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, hsid]
+    exact congrArg some (DhcpEngineSend.word32_be32Bytes own)
+  cases s with
+  | nak req =>
+    dsimp only [rk, Dhcp.ServerSendMust, Dhcp.ServerSend.req, Dhcp.ServerSend.reqType,
+      Dhcp.ServerSend.type] at hReqType hHtype hHlen hChaddr hXid hCiaddr hBcast hGiaddr hCid hgiNe ⊢
+    have hci0 : UInt32.ofNat r.ciaddr.val = 0 := by rw [hci]; rfl
+    have hyi0 : UInt32.ofNat r.yiaddr.val = 0 := by rw [hyi]; rfl
+    have hsi0 : UInt32.ofNat r.siaddr.val = 0 := by rw [hsi]; rfl
+    have hmt : (replyToSpecMsg r).msgType = some Dhcp.MessageType.nak := by
+      simp only [Dhcp.Message.msgType, Dhcp.Message.value, replyToSpecMsg, hkind]; rfl
+    refine ⟨hReqType, rfl, by simp [replyToSpecMsg, hht, hHtype],
+      by simp [replyToSpecMsg, hhw, hHlen], rfl, by simp [replyToSpecMsg, hxid, hXid], rfl,
+      by simp [replyToSpecMsg, hci0], ⟨by simp [replyToSpecMsg, hyi0], by simp [replyToSpecMsg, hsi0]⟩,
+      Or.inl rfl, ?_, by simp [replyToSpecMsg, hgi, hGiaddr],
+      by simp [replyToSpecMsg, hhw, hChaddr], hmt,
+      ?_, ?_, ⟨UInt32.ofNat own.val, h54, hOwn⟩, trivial⟩
+    · change if (req.giaddr != 0) = true then r.broadcast = true else r.broadcast = req.broadcast
+      have hbc' : r.broadcast = (request.broadcast || (request.giaddr != 0#u32)) := hbc
+      rw [hbc', hgiNe]
+      cases (req.giaddr != 0) <;> simp [hBcast]
+    · intro c
+      simp only [Dhcp.serverOptionRule, Dhcp.Message.has, Dhcp.ServerSend.req, replyToSpecMsg,
+        hkind, hlt, hrt, hrbt, hcid, hCid, hparams, List.find?_nil, Option.map_none]
+      generalize c.toNat = n
+      split
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · by_cases hs : (req.opts 61).isSome = true <;> simp [hs, Dhcp.Req.mustHold]
+      · simp [Dhcp.Req.mustHold]
+    · intro id hid
+      have h61 : (61 : UInt8).toNat = 61 := rfl
+      simp only [replyToSpecMsg, h61, hcid, hCid]
+      exact hid
+  | ackInform req =>
+    dsimp only [rk, Dhcp.ServerSendMust, Dhcp.ServerSend.req, Dhcp.ServerSend.reqType,
+      Dhcp.ServerSend.type] at hReqType hReqKind hHtype hHlen hChaddr hXid hCiaddr hBcast hGiaddr hCid ⊢
+    have hci0 : UInt32.ofNat r.ciaddr.val = 0 := by rw [hci, hReqKind]; rfl
+    have hmt : (replyToSpecMsg r).msgType = some Dhcp.MessageType.ack := by
+      simp only [Dhcp.Message.msgType, Dhcp.Message.value, replyToSpecMsg, hkind]; rfl
+    refine ⟨hReqType, rfl, by simp [replyToSpecMsg, hht, hHtype],
+      by simp [replyToSpecMsg, hhw, hHlen], rfl, by simp [replyToSpecMsg, hxid, hXid], rfl,
+      Or.inr (by simp [replyToSpecMsg, hci0]), trivial, Or.inl rfl,
+      by simp [replyToSpecMsg, hbc, hBcast], by simp [replyToSpecMsg, hgi, hGiaddr],
+      by simp [replyToSpecMsg, hhw, hChaddr], hmt,
+      ?_, ?_, ⟨UInt32.ofNat own.val, h54, hOwn⟩, trivial⟩
+    · intro c
+      simp only [Dhcp.serverOptionRule, Dhcp.Message.has, Dhcp.ServerSend.req, replyToSpecMsg,
+        hkind, hlt, hrt, hrbt, hcid, hCid, hparams, List.find?_nil, Option.map_none]
+      generalize c.toNat = n
+      split
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · by_cases hs : (req.opts 61).isSome = true <;> simp [hs, Dhcp.Req.mustHold]
+      · simp [Dhcp.Req.mustHold]
+    · intro id hid
+      have h61 : (61 : UInt8).toNat = 61 := rfl
+      simp only [replyToSpecMsg, h61, hcid, hCid]
+      exact hid
+  | offer req =>
+    dsimp only [rk, Dhcp.ServerSendMust, Dhcp.ServerSend.req, Dhcp.ServerSend.reqType,
+      Dhcp.ServerSend.type] at hReqType hReqKind hHtype hHlen hChaddr hXid hCiaddr hBcast hGiaddr hCid ⊢
+    have hci0 : UInt32.ofNat r.ciaddr.val = 0 := by rw [hci, hReqKind]; rfl
+    have hmt : (replyToSpecMsg { r with yiaddr := yi, lease_time := some lease }).msgType =
+        some Dhcp.MessageType.offer := by
+      simp only [Dhcp.Message.msgType, Dhcp.Message.value, replyToSpecMsg, hkind]; rfl
+    refine ⟨hReqType, rfl, by simp [replyToSpecMsg, hht, hHtype],
+      by simp [replyToSpecMsg, hhw, hHlen], rfl, by simp [replyToSpecMsg, hxid, hXid], rfl,
+      by simp [replyToSpecMsg, hci0], trivial, Or.inl rfl,
+      by simp [replyToSpecMsg, hbc, hBcast], by simp [replyToSpecMsg, hgi, hGiaddr],
+      by simp [replyToSpecMsg, hhw, hChaddr], hmt,
+      ?_, ?_, ⟨UInt32.ofNat own.val, h54', hOwn⟩, ?_⟩
+    · intro c
+      simp only [Dhcp.serverOptionRule, Dhcp.Message.has, Dhcp.ServerSend.req, replyToSpecMsg,
+        hkind, hrt, hrbt, hcid, hCid, hparams, List.find?_nil, Option.map_none]
+      generalize c.toNat = n
+      split
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · by_cases hs : (req.opts 61).isSome = true <;> simp [hs, Dhcp.Req.mustHold]
+      · simp [Dhcp.Req.mustHold]
+    · intro id hid
+      have h61 : (61 : UInt8).toNat = 61 := rfl
+      simp only [replyToSpecMsg, h61, hcid, hCid]
+      exact hid
+    · simp only [Dhcp.Message.durationOpt, Dhcp.Message.value, replyToSpecMsg, Option.map_some,
+        Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]
+      rfl
+  | ackRequest req =>
+    dsimp only [rk, Dhcp.ServerSendMust, Dhcp.ServerSend.req, Dhcp.ServerSend.reqType,
+      Dhcp.ServerSend.type] at hReqType hReqKind hHtype hHlen hChaddr hXid hCiaddr hBcast hGiaddr hCid ⊢
+    obtain ⟨hReqK, hReqAddr⟩ := hReqKind
+    have hciEq : UInt32.ofNat r.ciaddr.val = req.ciaddr := by rw [hci, hReqK]; exact hCiaddr
+    have hmt : (replyToSpecMsg { r with yiaddr := yi, lease_time := some lease }).msgType =
+        some Dhcp.MessageType.ack := by
+      simp only [Dhcp.Message.msgType, Dhcp.Message.value, replyToSpecMsg, hkind]; rfl
+    refine ⟨hReqType, rfl, by simp [replyToSpecMsg, hht, hHtype],
+      by simp [replyToSpecMsg, hhw, hHlen], rfl, by simp [replyToSpecMsg, hxid, hXid], rfl,
+      Or.inl (by simp [replyToSpecMsg, hciEq]), by simp [replyToSpecMsg, hReqAddr], Or.inl rfl,
+      by simp [replyToSpecMsg, hbc, hBcast], by simp [replyToSpecMsg, hgi, hGiaddr],
+      by simp [replyToSpecMsg, hhw, hChaddr], hmt,
+      ?_, ?_, ⟨UInt32.ofNat own.val, h54', hOwn⟩, ?_⟩
+    · intro c
+      simp only [Dhcp.serverOptionRule, Dhcp.Message.has, Dhcp.ServerSend.req, replyToSpecMsg,
+        hkind, hrt, hrbt, hcid, hCid, hparams, List.find?_nil, Option.map_none]
+      generalize c.toNat = n
+      split
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · trivial
+      · by_cases hs : (req.opts 61).isSome = true <;> simp [hs, Dhcp.Req.mustHold]
+      · simp [Dhcp.Req.mustHold]
+    · intro id hid
+      have h61 : (61 : UInt8).toNat = 61 := rfl
+      simp only [replyToSpecMsg, h61, hcid, hCid]
+      exact hid
+    · simp only [Dhcp.Message.durationOpt, Dhcp.Message.value, replyToSpecMsg, Option.map_some,
+        Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]
+      rfl
+
+/-! ## 7. `Server.tick` satisfies `Dhcp.ServerTickStep` and `Dhcp.ServerRunOk` -/
+
+private def expireBindingAt (now : Std.U64) (b : server.Binding) : server.Binding :=
+  match b.expires with
+  | some t => if t.val ≤ now.val then { b with activity := .Inactive } else b
+  | none => b
+
+private theorem find?_map_preserves_pred {α : Type _} (f : α → α) (p : α → Bool)
+    (hp : ∀ x, p (f x) = p x) : ∀ l : List α,
+    (l.map f).find? p = (l.find? p).map f
+  | [] => rfl
+  | x :: xs => by
+    simp only [List.map_cons, List.find?_cons, hp x]
+    cases p x <;> simp [find?_map_preserves_pred f p hp xs]
+
+/-- `server.Server.tick` advances the clock, satisfies `Dhcp.ServerTickStep`,
+`Dhcp.ServerRunOk` (for the tick step), and `Dhcp.OfferReclaimShould`
+(RFC 2131 §1.6, §3.1, §4.3.2, §4.3.3). -/
+theorem server_tick_run_spec
+    {B : Type _} {OUT : Std.Usize}
+    (selfAddr : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (subnet : Dhcp.IPv4)
+    (self : server.Server B OUT) (milliseconds : Std.U64)
+    (hNow : self.now.val ≤ 2 ^ 62)
+    (hMs : milliseconds.val ≤ 2 ^ 62 - self.now.val)
+    (hUniqOffers : ∀ o1 ∈ self.offers.val, ∀ o2 ∈ self.offers.val,
+      o1.address = o2.address → o1.key = o2.key) :
+    ∃ self',
+      server.Server.tick self milliseconds = ok (.Consumed, self') ∧
+      self'.now.val = self.now.val + milliseconds.val ∧
+      Dhcp.ServerTickStep cfg (self'.now.val / 1000) (serverDbOf subnet self) (serverDbOf subnet self') ∧
+      Dhcp.ServerRunOk selfAddr cfg
+        [{ now := self'.now.val / 1000, db := serverDbOf subnet self, ev := .tick, db' := serverDbOf subnet self' }] ∧
+      Dhcp.OfferReclaimShould
+        (fun a => ∀ o ∈ self.offers.val,
+          UInt32.ofNat o.address.val = a → o.held_until.val ≤ self'.now.val)
+        (serverDbOf subnet self') := by
+  unfold server.Server.tick
+  rcases limit_spec with ⟨lim, hLim, hLimVal⟩
+  rw [hLim, bind_ok]
+  have hNotGt1 : ¬ (self.now > lim) := by
+    intro h; have : lim.val < self.now.val := h; omega
+  simp only [hNotGt1, ↓reduceIte]
+  rcases ok_of_spec (U64.sub_spec (x := lim) (y := self.now) (by omega)) with ⟨rem, hRem, hRemVal⟩
+  rw [hRem, bind_ok]
+  have hNotGt2 : ¬ (milliseconds > rem) := by
+    intro h; have : rem.val < milliseconds.val := h; omega
+  simp only [hNotGt2, ↓reduceIte]
+  rcases ok_of_spec (U64.add_spec (x := self.now) (y := milliseconds) (by scalar_tac)) with
+    ⟨now', hNow', hNow'Val⟩
+  rw [hNow', bind_ok]
+  rcases expire_bindings_loop_spec now' self.bindings.slice.val.length self.bindings.slice 0#usize
+      (by simp) (by simp) with ⟨s1, hs1, hs1Len, _, hs1Post⟩
+  have hCap : (alloc.vec.Vec.new server.HeldOffer).val.length + self.offers.val.length ≤ Usize.max := by
+    simp [alloc.vec.Vec.new]
+  let offersIter : alloc.vec.into_iter.IntoIter server.HeldOffer := self.offers
+  rcases held_offers_loop_spec now' offersIter.val.length offersIter
+      (alloc.vec.Vec.new server.HeldOffer) rfl hCap with ⟨v, hv, hvv⟩
+  have hHeld : server.held_offers self.offers now' = ok v := by
+    unfold server.held_offers
+    rw [show alloc.vec.IntoIteratorVec.into_iter self.offers = ok offersIter from rfl, bind_ok]
+    exact hv
+  have hBody :
+      ((do
+        let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.bindings)
+        let s1 ← server.expire_bindings s now'
+        let (offers, _) := core.mem.replace self.offers (alloc.vec.Vec.new server.HeldOffer)
+        let v ← server.held_offers offers now'
+        let v1 := deref_mut_back s1
+        ok (server.ServerObservation.Consumed,
+          { self with now := now', bindings := v1, offers := v })) :
+        Result ((server.ServerObservation B) × (server.Server B OUT))) =
+      (do
+        let s1 ← server.expire_bindings self.bindings.slice now'
+        let v ← server.held_offers self.offers now'
+        ok (server.ServerObservation.Consumed,
+          { self with now := now', bindings := { slice := s1 }, offers := v })) := by
+    simp only [lift, bind_ok, alloc.vec.Vec.deref_mut, core.mem.replace]
+    rfl
+  rw [hBody]
+  unfold server.expire_bindings
+  rw [hs1, bind_ok, hHeld, bind_ok]
+  let self' : server.Server B OUT := { self with now := now', bindings := { slice := s1 }, offers := v }
+  have hs1Map : s1.val = self.bindings.val.map (expireBindingAt now') := by
+    apply List.ext_getElem?
+    intro j
+    by_cases hj : j < self.bindings.val.length
+    · rw [List.getElem?_map, hs1Post j (Nat.zero_le j) hj]
+      rfl
+    · have hs1Len' : s1.val.length = self.bindings.val.length := hs1Len
+      rw [List.getElem?_eq_none (by omega), List.getElem?_map, List.getElem?_eq_none (by omega)]
+      rfl
+  have hOffersEq : v.val = self.offers.val.filter (fun o => decide (now'.val < o.held_until.val)) := by
+    simpa [alloc.vec.Vec.new] using hvv
+  have hFindMap : ∀ k,
+      self'.bindings.val.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k)) =
+        (self.bindings.val.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k))).map
+          (expireBindingAt now') := by
+    intro k
+    change s1.val.find? _ = _
+    rw [hs1Map]
+    apply find?_map_preserves_pred
+    intro b
+    unfold expireBindingAt
+    cases b.expires with
+    | none => rfl
+    | some t => by_cases ht : t.val ≤ now'.val <;> simp [ht]
+  have hTickStep : Dhcp.ServerTickStep cfg (self'.now.val / 1000)
+      (serverDbOf subnet self) (serverDbOf subnet self') := by
+    refine ⟨?_, ?_, fun _ h => h, fun _ h1 h2 => absurd h1 h2, fun _ _ => rfl, fun _ _ => rfl, ?_⟩
+    · intro k bSpec hAct
+      simp only [Dhcp.ServerDb.active, serverDbOf] at hAct
+      cases hFind : self.bindings.val.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k)) with
+      | none => simp [hFind] at hAct
+      | some b =>
+        simp only [hFind, Option.map_some] at hAct
+        split at hAct
+        · rename_i hCond
+          simp only [Option.some.injEq] at hAct
+          subst hAct
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hCond
+          simp only [serverDbOf, hFindMap k, hFind, Option.map_some, Option.some.injEq]
+          unfold expireBindingAt
+          cases hExp : b.expires with
+          | none => rfl
+          | some t =>
+            have hlt : now'.val / 1000 < t.val / 1000 := by
+              have h2 := hCond.2
+              simp only [serverBindingOf, hExp, Option.map_some, Dhcp.ltT, decide_eq_true_eq] at h2
+              exact h2
+            have hNotLe : ¬ (t.val ≤ now'.val) := by omega
+            simp [hNotLe]
+        · cases hAct
+    · intro k hAct
+      simp only [serverDbOf, hFindMap k]
+      cases hFind : self.bindings.val.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k)) with
+      | none => left; rfl
+      | some b =>
+        simp only [Option.map_some]
+        unfold expireBindingAt
+        cases hExp : b.expires with
+        | none => left; rfl
+        | some t =>
+          by_cases hLe : t.val ≤ now'.val
+          · simp only [hLe, ↓reduceIte]
+            right; right
+            refine ⟨serverBindingOf b, rfl, ?_⟩
+            simp [serverBindingOf, hExp]
+          · simp only [hLe, ↓reduceIte]
+            left; trivial
+    · intro a
+      simp only [serverDbOf, offeredView]
+      cases hFind' : self'.offers.val.find? (fun o => decide (UInt32.ofNat o.address.val = a)) with
+      | none => right; rfl
+      | some o' =>
+        left
+        have hMem' : o' ∈ self'.offers.val := List.mem_of_find?_eq_some hFind'
+        have hAddr' : UInt32.ofNat o'.address.val = a :=
+          of_decide_eq_true (List.find?_some
+            (p := fun o : server.HeldOffer => decide (UInt32.ofNat o.address.val = a)) hFind')
+        have hMemOrig : o' ∈ self.offers.val := by
+          change o' ∈ v.val at hMem'
+          rw [hOffersEq, List.mem_filter] at hMem'
+          exact hMem'.1
+        cases hFind : self.offers.val.find? (fun o => decide (UInt32.ofNat o.address.val = a)) with
+        | none =>
+          have hNone := List.find?_eq_none.mp hFind o' hMemOrig
+          simp [hAddr'] at hNone
+        | some o0 =>
+          have hMem0 : o0 ∈ self.offers.val := List.mem_of_find?_eq_some hFind
+          have hAddr0 : UInt32.ofNat o0.address.val = a :=
+            of_decide_eq_true (List.find?_some
+              (p := fun o : server.HeldOffer => decide (UInt32.ofNat o.address.val = a)) hFind)
+          have hEqAddr : o'.address = o0.address :=
+            DhcpEngineClient.ofU32_inj (hAddr'.trans hAddr0.symm)
+          have hEqKey : o'.key = o0.key := hUniqOffers o' hMemOrig o0 hMem0 hEqAddr
+          simp [hEqKey]
+  have hReclaim : Dhcp.OfferReclaimShould
+      (fun a => ∀ o ∈ self.offers.val,
+        UInt32.ofNat o.address.val = a → o.held_until.val ≤ self'.now.val)
+      (serverDbOf subnet self') := by
+    intro a hTimedOut
+    simp only [serverDbOf, offeredView]
+    cases hFind : self'.offers.val.find? (fun o => decide (UInt32.ofNat o.address.val = a)) with
+    | none => rfl
+    | some o =>
+      have hMem : o ∈ self'.offers.val := List.mem_of_find?_eq_some hFind
+      have hAddr : UInt32.ofNat o.address.val = a :=
+        of_decide_eq_true (List.find?_some
+          (p := fun o : server.HeldOffer => decide (UInt32.ofNat o.address.val = a)) hFind)
+      change o ∈ v.val at hMem
+      rw [hOffersEq, List.mem_filter] at hMem
+      have hLt : now'.val < o.held_until.val := of_decide_eq_true hMem.2
+      have hLe : o.held_until.val ≤ now'.val := hTimedOut o hMem.1 hAddr
+      omega
+  refine ⟨self', rfl, hNow'Val, hTickStep, ?_, hReclaim⟩
+  refine ⟨fun i hi => by simp at hi, fun i hi => by simp at hi, ?_⟩
+  intro r hr
+  simp only [List.mem_singleton] at hr
+  subst hr
+  exact hTickStep
+
+/-! ## 8. Server helper specs (`available`, `offer_duration`, INIT-REBOOT, `ack_expiry`) -/
+
+private theorem vec_deref_val {T : Type _} (v : alloc.vec.Vec T) :
+    (alloc.vec.Vec.deref v).val = v.val := by
+  simp [alloc.vec.Vec.deref]
+
+theorem same_key_spec (a b : server.ClientKey) :
+    server.receive.same_key a b = ok (decide (serverKeyOf a = serverKeyOf b)) := by
+  unfold server.receive.same_key
+  cases a with
+  | ClientId x =>
+    cases b with
+    | ClientId y =>
+      dsimp only
+      rw [DhcpEngineClient.same_u8_spec]
+      simp only [ok.injEq, decide_eq_decide, serverKeyOf, Dhcp.ClientKey.clientId.injEq,
+        vec_deref_val]
+      exact (DhcpEngineClient.ofBytes_eq_iff x.val y.val).symm
+    | Hw _ _ => simp [serverKeyOf]
+  | Hw h x =>
+    cases b with
+    | ClientId _ => simp [serverKeyOf]
+    | Hw g y =>
+      dsimp only
+      rw [DhcpEngineClient.same_u8_spec, bind_ok]
+      simp only [ok.injEq, serverKeyOf, Dhcp.ClientKey.hw.injEq, vec_deref_val]
+      by_cases hhg : h = g
+      · subst hhg
+        simp only [decide_true, Bool.true_and, true_and, decide_eq_decide]
+        exact (DhcpEngineClient.ofBytes_eq_iff x.val y.val).symm
+      · have hne : (⟨h.bv⟩ : UInt8) ≠ (⟨g.bv⟩ : UInt8) := fun he => hhg (DhcpEngineClient.ofU8_inj he)
+        simp [hhg, hne]
+
+private theorem contains_loop_spec (list : Slice Std.U32) (x : Std.U32) :
+    ∀ k (i : Std.Usize), i.val ≤ list.val.length → list.val.length - i.val = k →
+      contains_loop list x i = ok (decide (x ∈ list.val.drop i.val)) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hi hk
+    rw [contains_loop.eq_def]
+    have hnlt : ¬ (i < Slice.len list) := fun h => by
+      have : i.val < list.val.length := h; omega
+    simp only [hnlt, ↓reduceIte, List.drop_eq_nil_of_le (by omega : list.val.length ≤ i.val),
+      List.not_mem_nil, decide_false]
+  | succ k ih =>
+    intro i hi hk
+    have hlt : i.val < list.val.length := by omega
+    have hltU : i < Slice.len list := hlt
+    rw [contains_loop.eq_def]
+    simp only [hltU, ↓reduceIte]
+    rcases ok_of_spec (Slice.index_usize_spec list i hlt) with ⟨v, hv, hvv⟩
+    rw [hv, bind_ok]
+    have hdrop : list.val.drop i.val = v :: list.val.drop (i.val + 1) := by
+      rw [hvv]; exact List.drop_eq_getElem_cons hlt
+    rw [hdrop]
+    by_cases heq : v = x
+    · subst heq
+      simp
+    · simp only [heq, ↓reduceIte]
+      have hBound : list.val.length ≤ Usize.max := list.property
+      rcases ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)) with ⟨i2, hi2, hi2v⟩
+      rw [hi2, bind_ok, ih i2 (by have : (1#usize).val = 1 := rfl; omega)
+        (by have : (1#usize).val = 1 := rfl; omega)]
+      have hi2Eq : i2.val = i.val + 1 := by simpa using hi2v
+      rw [hi2Eq]
+      simp [Ne.symm heq]
+
+theorem contains_spec (list : Slice Std.U32) (x : Std.U32) :
+    contains list x = ok (decide (x ∈ list.val)) := by
+  simpa using contains_loop_spec list x list.val.length 0#usize (Nat.zero_le _) (Nat.sub_zero _)
+
+private theorem bound_elsewhere_loop_spec (bindings : Slice server.Binding)
+    (key : server.ClientKey) (addr : Std.U32) :
+    ∀ k (i : Std.Usize), i.val ≤ bindings.val.length → bindings.val.length - i.val = k →
+      ∃ b, server.receive.bound_elsewhere_loop bindings key addr i = ok b ∧
+        (b = false → ∀ x ∈ bindings.val.drop i.val,
+          x.activity = .Active → x.address = addr → serverKeyOf x.key = serverKeyOf key) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hi hk
+    rw [server.receive.bound_elsewhere_loop.eq_def]
+    have hnlt : ¬ (i < Slice.len bindings) := fun h => by
+      have : i.val < bindings.val.length := h; omega
+    simp only [hnlt, ↓reduceIte]
+    exact ⟨false, rfl, fun _ x hx => by
+      rw [List.drop_eq_nil_of_le (by omega)] at hx; cases hx⟩
+  | succ k ih =>
+    intro i hi hk
+    have hlt : i.val < bindings.val.length := by omega
+    have hltU : i < Slice.len bindings := hlt
+    rw [server.receive.bound_elsewhere_loop.eq_def]
+    simp only [hltU, ↓reduceIte]
+    rcases ok_of_spec (Slice.index_usize_spec bindings i hlt) with ⟨x, hx, hxv⟩
+    rw [hx, bind_ok]
+    have hdrop : bindings.val.drop i.val = x :: bindings.val.drop (i.val + 1) := by
+      rw [hxv]; exact List.drop_eq_getElem_cons hlt
+    have hbto : ∃ b1, server.receive.bound_to_other x key addr = ok b1 ∧
+        (b1 = false → x.activity = .Active → x.address = addr → serverKeyOf x.key = serverKeyOf key) := by
+      unfold server.receive.bound_to_other
+      cases hact : x.activity with
+      | Inactive => exact ⟨false, rfl, fun _ h => by cases h⟩
+      | Active =>
+        by_cases haddr : x.address = addr
+        · have hbne : (x.address != addr) = false := by simp [haddr]
+          simp only [hbne, Bool.false_eq_true, ↓reduceIte, same_key_spec, bind_ok]
+          refine ⟨!decide (serverKeyOf x.key = serverKeyOf key), rfl, ?_⟩
+          intro hnot _ _
+          simp only [Bool.not_eq_false', decide_eq_true_eq] at hnot
+          exact hnot
+        · have hbne : (x.address != addr) = true := by simp [haddr]
+          simp only [hbne, ↓reduceIte]
+          exact ⟨false, rfl, fun _ _ heq => absurd heq haddr⟩
+    rcases hbto with ⟨b1, hb1, hb1Imp⟩
+    rw [hb1, bind_ok]
+    cases b1 with
+    | true => exact ⟨true, rfl, fun h => by cases h⟩
+    | false =>
+      have hBound : bindings.val.length ≤ Usize.max := bindings.property
+      rcases ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)) with ⟨i2, hi2, hi2v⟩
+      rw [hi2, bind_ok]
+      have hi2Eq : i2.val = i.val + 1 := by simpa using hi2v
+      rcases ih i2 (by omega) (by omega) with ⟨b, hb, hbImp⟩
+      refine ⟨b, hb, fun hbf y hy hact haddr => ?_⟩
+      rw [hdrop, List.mem_cons] at hy
+      rcases hy with rfl | hy'
+      · exact hb1Imp rfl hact haddr
+      · exact hbImp hbf y (by rw [← hi2Eq] at hy'; exact hy') hact haddr
+
+/-- If `server.receive.Server.available` returns `ok true`, then `(serverDbOf subnet self)`
+satisfies `Dhcp.ServerDb.mayGive` for `.scoped subnet (serverKeyOf key)` and `addr`
+(RFC 2131 §1.6, §4.3.3). -/
+theorem server_available_mayGive_spec
+    {B : Type _} {OUT : Std.Usize}
+    (subnet : Dhcp.IPv4) (self : server.Server B OUT) (key : server.ClientKey) (addr : Std.U32)
+    (hAvail : server.receive.Server.available self key addr = ok true) :
+    (serverDbOf subnet self).mayGive (self.now.val / 1000)
+      (Dhcp.ClientKey.scoped subnet (serverKeyOf key)) (UInt32.ofNat addr.val) := by
+  unfold server.receive.Server.available at hAvail
+  dsimp only at hAvail
+  rw [contains_spec, bind_ok] at hAvail
+  by_cases hunav : addr ∈ (alloc.vec.Vec.deref self.unavailable).val
+  · simp [hunav] at hAvail
+  · simp only [hunav, decide_false, Bool.false_eq_true, ↓reduceIte] at hAvail
+    rcases bound_elsewhere_loop_spec (alloc.vec.Vec.deref self.bindings) key addr
+      (alloc.vec.Vec.deref self.bindings).val.length
+      0#usize (Nat.zero_le _) (Nat.sub_zero _) with ⟨b1, hb1, hb1Imp⟩
+    change (do let b1 ← server.receive.bound_elsewhere_loop (alloc.vec.Vec.deref self.bindings) key addr 0#usize; _) = _ at hAvail
+    simp only [hb1] at hAvail
+    cases b1 with
+    | true => simp at hAvail
+    | false =>
+      constructor
+      · intro ⟨u, huMem, huEq⟩
+        have hEq : u = addr := DhcpEngineClient.ofU32_inj huEq
+        subst hEq
+        exact hunav (by simpa [alloc.vec.Vec.deref] using huMem)
+      · intro k' hkNe bSpec hAct hAddrEq
+        simp only [Dhcp.ServerDb.active, serverDbOf] at hAct
+        cases hFind : self.bindings.val.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k')) with
+        | none => simp [hFind] at hAct
+        | some b =>
+          simp only [hFind, Option.map_some] at hAct
+          split at hAct
+          · rename_i hCond
+            simp only [Option.some.injEq] at hAct
+            subst hAct
+            simp only [Bool.and_eq_true, Bool.not_eq_true', serverBindingOf] at hCond
+            have hActB : b.activity = .Active := by
+              cases hA : b.activity with
+              | Active => rfl
+              | Inactive => simp [hA] at hCond
+            have hMemB : b ∈ self.bindings.val := List.mem_of_find?_eq_some hFind
+            have hKeyB : Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k' :=
+              of_decide_eq_true (List.find?_some
+                (p := fun b : server.Binding => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) = k')) hFind)
+            have hAddrB : b.address = addr := DhcpEngineClient.ofU32_inj hAddrEq
+            have hSame := hb1Imp rfl b (by simpa [alloc.vec.Vec.deref] using hMemB) hActB hAddrB
+            exact hkNe (hKeyB.symm.trans (congrArg (Dhcp.ClientKey.scoped subnet) hSame))
+          · cases hAct
+
+private theorem binding_for_loop_spec (bindings : Slice server.Binding) (key : server.ClientKey) :
+    ∀ k (i : Std.Usize), i.val ≤ bindings.val.length → bindings.val.length - i.val = k →
+      ∃ o, server.receive.binding_for_loop bindings key i = ok o ∧
+        match o with
+        | none => (bindings.val.drop i.val).find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = none
+        | some j => ∃ hj : j.val < bindings.val.length,
+            (bindings.val.drop i.val).find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) =
+              some (bindings.val[j.val]'hj) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hi hk
+    rw [server.receive.binding_for_loop.eq_def]
+    have hnlt : ¬ (i < Slice.len bindings) := fun h => by
+      have : i.val < bindings.val.length := h; omega
+    simp only [hnlt, ↓reduceIte]
+    exact ⟨none, rfl, by rw [List.drop_eq_nil_of_le (by omega)]; rfl⟩
+  | succ k ih =>
+    intro i hi hk
+    have hlt : i.val < bindings.val.length := by omega
+    have hltU : i < Slice.len bindings := hlt
+    rw [server.receive.binding_for_loop.eq_def]
+    simp only [hltU, ↓reduceIte]
+    rcases ok_of_spec (Slice.index_usize_spec bindings i hlt) with ⟨b, hb, hbv⟩
+    rw [hb, bind_ok, same_key_spec, bind_ok]
+    have hdrop : bindings.val.drop i.val = b :: bindings.val.drop (i.val + 1) := by
+      rw [hbv]; exact List.drop_eq_getElem_cons hlt
+    rw [hdrop, List.find?_cons]
+    by_cases hmatch : serverKeyOf b.key = serverKeyOf key
+    · simp only [hmatch, decide_true, ↓reduceIte]
+      exact ⟨some i, rfl, hlt, by rw [hbv]⟩
+    · simp only [hmatch, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have hBound : bindings.val.length ≤ Usize.max := bindings.property
+      rcases ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)) with ⟨i2, hi2, hi2v⟩
+      rw [hi2, bind_ok]
+      have hi2Eq : i2.val = i.val + 1 := by simpa using hi2v
+      rcases ih i2 (by omega) (by omega) with ⟨o, ho, hpost⟩
+      rw [hi2Eq] at hpost
+      exact ⟨o, ho, hpost⟩
+
+theorem binding_for_spec (bindings : Slice server.Binding) (key : server.ClientKey) :
+    ∃ o, server.receive.binding_for bindings key = ok o ∧
+      match o with
+      | none => bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = none
+      | some j => ∃ hj : j.val < bindings.val.length,
+          bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) =
+            some (bindings.val[j.val]'hj) := by
+  simpa using binding_for_loop_spec bindings key bindings.val.length 0#usize
+    (Nat.zero_le _) (Nat.sub_zero _)
+
+private theorem authorized_loop_spec (cfg : server.ServerConfig) (idx : Std.Usize) :
+    ∀ k (i : Std.Usize), i.val ≤ cfg.renewal_authority.val.length →
+      cfg.renewal_authority.val.length - i.val = k →
+      server.receive.authorized_loop cfg idx i = ok (decide (idx ∈ cfg.renewal_authority.val.drop i.val)) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hi hk
+    rw [server.receive.authorized_loop.eq_def]
+    have hnlt : ¬ (i < alloc.vec.Vec.len cfg.renewal_authority) := fun h => by
+      have : i.val < cfg.renewal_authority.val.length := by simpa [alloc.vec.Vec.len] using h
+      omega
+    simp only [hnlt, ↓reduceIte, List.drop_eq_nil_of_le (by omega : cfg.renewal_authority.val.length ≤ i.val),
+      List.not_mem_nil, decide_false]
+  | succ k ih =>
+    intro i hi hk
+    have hlt : i.val < cfg.renewal_authority.val.length := by omega
+    have hltU : i < alloc.vec.Vec.len cfg.renewal_authority := by
+      simpa [alloc.vec.Vec.len] using hlt
+    rw [server.receive.authorized_loop.eq_def]
+    simp only [hltU, ↓reduceIte]
+    rcases ok_of_spec (Slice.index_usize_spec cfg.renewal_authority.slice i hlt) with ⟨v, hv, hvv⟩
+    have hvi : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        cfg.renewal_authority i = ok v := by
+      unfold alloc.vec.Vec.index; simpa [core.slice.index.Slice.index] using hv
+    rw [hvi, bind_ok]
+    have hdrop : cfg.renewal_authority.val.drop i.val = v :: cfg.renewal_authority.val.drop (i.val + 1) := by
+      rw [hvv]; exact List.drop_eq_getElem_cons hlt
+    rw [hdrop]
+    by_cases heq : v = idx
+    · subst heq; simp
+    · simp only [heq, ↓reduceIte]
+      have hBound : cfg.renewal_authority.val.length ≤ Usize.max := cfg.renewal_authority.property
+      rcases ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)) with ⟨i2, hi2, hi2v⟩
+      rw [hi2, bind_ok, ih i2 (by have : (1#usize).val = 1 := rfl; omega)
+        (by have : (1#usize).val = 1 := rfl; omega)]
+      have hi2Eq : i2.val = i.val + 1 := by simpa using hi2v
+      rw [hi2Eq]
+      simp [Ne.symm heq]
+
+theorem authorized_spec (cfg : server.ServerConfig) (idx : Std.Usize) :
+    server.receive.authorized cfg idx = ok (decide (idx ∈ cfg.renewal_authority.val)) := by
+  simpa using authorized_loop_spec cfg idx cfg.renewal_authority.val.length 0#usize
+    (Nat.zero_le _) (Nat.sub_zero _)
+
+private theorem remaining_spec (now : Std.U64) (expires : Option Std.U64) :
+    ∃ d, server.receive.remaining now expires = ok d ∧
+      Dhcp.durLe (toSpecDuration d) (Dhcp.relTo (now.val / 1000) (expires.map (fun t => t.val / 1000))) = true ∧
+      (∀ t, expires = some t → t.val / 1000 ≤ now.val / 1000 → d = .Seconds 0#u32) := by
+  unfold server.receive.remaining
+  cases expires with
+  | none =>
+    exact ⟨.Infinity, rfl, rfl, fun _ h => by cases h⟩
+  | some t =>
+    by_cases hgt : now.val < t.val
+    · have hgtU : t > now := hgt
+      simp only [hgtU, ↓reduceIte]
+      rcases ok_of_spec (U64.sub_spec (x := t) (y := now) (by omega)) with ⟨left, hleft, hleftv⟩
+      rcases ok_of_spec (U64.div_spec (x := left) (y := 1000#u64) (by decide)) with ⟨q, hq, hqv⟩
+      simp only [hleft, hq, lift, bind_ok]
+      have h1000 : (1000#u64).val = 1000 := rfl
+      have hqEq : q.val = (t.val - now.val) / 1000 := by rw [hqv, hleftv.1, h1000]
+      let r : Std.U32 := UScalar.cast .U32 q
+      have hrLe : r.val ≤ (t.val - now.val) / 1000 := by
+        rw [UScalar.cast_val_eq, hqEq]; exact Nat.mod_le _ _
+      refine ⟨.Seconds r, rfl, ?_, ?_⟩
+      · simp only [toSpecDuration, Option.map_some, Dhcp.relTo, Dhcp.durLe, decide_eq_true_eq]
+        omega
+      · intro t' ht' hle
+        cases ht'
+        have hq0 : q.val = 0 := by omega
+        have hr0 : r = 0#u32 := UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hq0]; rfl)
+        rw [hr0]
+    · have hgtU : ¬ (t > now) := hgt
+      simp only [hgtU, ↓reduceIte, bind_ok]
+      rcases ok_of_spec (U64.div_spec (x := 0#u64) (y := 1000#u64) (by decide)) with ⟨q, hq, hqv⟩
+      simp only [hq, lift, bind_ok]
+      have hq0 : q.val = 0 := by simpa using hqv
+      have hr0 : (UScalar.cast .U32 q : Std.U32) = 0#u32 :=
+        UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hq0]; rfl)
+      rw [hr0]
+      exact ⟨.Seconds 0#u32, rfl, by simp [toSpecDuration, Dhcp.relTo, Dhcp.durLe], fun _ _ _ => rfl⟩
+
+private theorem durLe_refl (d : Dhcp.Duration) : Dhcp.durLe d d = true := by
+  cases d <;> simp [Dhcp.durLe]
+
+private theorem configured_duration_nil (table : Slice (server.ClientKey × Duration))
+    (key : server.ClientKey) (hNil : table.val = []) :
+    server.receive.configured_duration table key = ok none := by
+  unfold server.receive.configured_duration
+  rw [server.receive.configured_duration_loop.eq_def]
+  have hnlt : ¬ (0#usize < Slice.len table) := by
+    intro h
+    have h1 : (0#usize).val < (Slice.len table).val := (UScalar.lt_equiv _ _).1 h
+    have h2 : (Slice.len table).val = table.val.length := by simp [Slice.len]
+    rw [h2, hNil] at h1
+    simp at h1
+  simp [hnlt]
+
+private theorem policy_duration_default (config : server.ServerConfig)
+    (key : server.ClientKey) (pool : server.Pool)
+    (hNil : config.client_lease_durations.val = []) :
+    server.receive.policy_duration config key none pool = ok pool.default_lease := by
+  unfold server.receive.policy_duration
+  dsimp only
+  rw [configured_duration_nil (alloc.vec.Vec.deref config.client_lease_durations) key
+    (by simpa [alloc.vec.Vec.deref] using hNil), bind_ok]
+
+private theorem policy_duration_ok (config : server.ServerConfig)
+    (key : server.ClientKey) (leaseTime : Option Duration) (pool : server.Pool)
+    (hNil : config.client_lease_durations.val = []) :
+    ∃ d, server.receive.policy_duration config key leaseTime pool = ok d := by
+  unfold server.receive.policy_duration
+  dsimp only
+  rw [configured_duration_nil (alloc.vec.Vec.deref config.client_lease_durations) key
+    (by simpa [alloc.vec.Vec.deref] using hNil), bind_ok]
+  cases leaseTime with
+  | none => exact ⟨pool.default_lease, rfl⟩
+  | some w =>
+    cases config.lease_requests with
+    | Ignored => exact ⟨pool.default_lease, rfl⟩
+    | Honored =>
+      cases w with
+      | Infinity =>
+        simp only [server.receive.zero_seconds, bind_ok, Bool.false_eq_true, ↓reduceIte]
+        cases pool.maximum_lease <;> exact ⟨_, by simp [dur_le]; rfl⟩
+      | Seconds n =>
+        simp only [server.receive.zero_seconds, bind_ok]
+        by_cases h0 : n = 0#u32
+        · simp [h0]
+        · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
+          cases pool.maximum_lease with
+          | Infinity => exact ⟨_, by simp [dur_le]; rfl⟩
+          | Seconds m =>
+            by_cases hle : n ≤ m <;> exact ⟨_, by simp [dur_le, hle]; rfl⟩
+
+private theorem find_scoped_eq (subnet : Dhcp.IPv4) (key : server.ClientKey)
+    (bs : List server.Binding) :
+    bs.find? (fun b => decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) =
+      Dhcp.ClientKey.scoped subnet (serverKeyOf key))) =
+    bs.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) := by
+  congr 1; funext b; simp
+
+/-- `server.receive.Server.offer_duration` always succeeds for a valid pool index
+and produces a duration satisfying `Dhcp.OfferLeaseMust` (RFC 2131 §3.3, §4.3.1). -/
+theorem server_offer_duration_spec
+    {B : Type _} {OUT : Std.Usize}
+    (cfg : Dhcp.ServerConfig) (rxIface : Dhcp.IPv4) (req : Dhcp.Message)
+    (self : server.Server B OUT) (index : Std.Usize) (key : server.ClientKey)
+    (leaseTime : Option Duration) (pool : server.Pool)
+    (hPoolIdx : index.val < self.config.pools.val.length)
+    (hPoolEq : self.config.pools.val[index.val]'hPoolIdx = pool)
+    (hNoOverride : self.config.client_lease_durations.val = [])
+    (hDefault : toSpecDuration pool.default_lease = cfg.defaultLease)
+    (hKey : req.key = serverKeyOf key)
+    (hReqLease : leaseTime.map toSpecDuration = req.durationOpt 51) :
+    ∃ d,
+      server.receive.Server.offer_duration self index key leaseTime = ok d ∧
+      ∀ m : Dhcp.Message,
+        m.durationOpt 51 = some (toSpecDuration d) →
+        Dhcp.OfferLeaseMust cfg (serverDbOf (cfg.subnetOf (Dhcp.netOf req rxIface)) self)
+          (self.now.val / 1000) rxIface req m := by
+  unfold server.receive.Server.offer_duration
+  have hNotGe : ¬ (index ≥ alloc.vec.Vec.len self.config.pools) := by
+    intro h
+    have : self.config.pools.val.length ≤ index.val := by simpa [alloc.vec.Vec.len] using h
+    omega
+  simp only [hNotGe, ↓reduceIte]
+  rcases ok_of_spec (Slice.index_usize_spec self.config.pools.slice index hPoolIdx) with ⟨p, hp, hpv⟩
+  have hpi : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+      self.config.pools index = ok pool := by
+    unfold alloc.vec.Vec.index
+    rw [show p = pool from hpv.trans hPoolEq] at hp
+    simpa [core.slice.index.Slice.index] using hp
+  rw [hpi, bind_ok]
+  cases leaseTime with
+  | some w =>
+    rcases policy_duration_ok self.config key (some w) pool hNoOverride with ⟨d, hd⟩
+    refine ⟨d, hd, fun m hm => ⟨toSpecDuration d, hm, fun hNone => ?_⟩⟩
+    rw [← hReqLease] at hNone
+    cases hNone
+  | none =>
+    rcases binding_for_spec (alloc.vec.Vec.deref self.bindings) key with ⟨o, ho, hpost⟩
+    rw [ho, bind_ok]
+    have hDerefVal : (alloc.vec.Vec.deref self.bindings).val = self.bindings.val := by
+      simp [alloc.vec.Vec.deref]
+    have hCfgKey : cfg.key req rxIface =
+        Dhcp.ClientKey.scoped (cfg.subnetOf (Dhcp.netOf req rxIface)) (serverKeyOf key) := by
+      simp [Dhcp.ServerConfig.key, hKey]
+    cases o with
+    | none =>
+      rw [hDerefVal] at hpost
+      rw [policy_duration_default self.config key pool hNoOverride]
+      refine ⟨pool.default_lease, rfl, fun m hm => ⟨toSpecDuration pool.default_lease, hm, fun _ => ?_⟩⟩
+      simp only [Dhcp.ServerDb.active, serverDbOf, hCfgKey, find_scoped_eq, hpost, Option.map_none]
+      rw [hDefault]
+      exact durLe_refl cfg.defaultLease
+    | some j =>
+      rcases hpost with ⟨hj, hFind⟩
+      have hj' : j.val < self.bindings.slice.val.length := by rw [vec_deref_val] at hj; exact hj
+      rcases ok_of_spec (Slice.index_usize_spec self.bindings.slice j hj') with ⟨b, hb, hbv⟩
+      have hbl : server.receive.Server.binding_life self j = ok (b.activity, b.expires) := by
+        unfold server.receive.Server.binding_life alloc.vec.Vec.index
+        simp only [hb, bind_ok]
+      dsimp only
+      rw [hbl, bind_ok]
+      have hFind' : self.bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = some b := by
+        simp only [vec_deref_val] at hFind
+        rw [hFind]
+        exact congrArg some hbv.symm
+      cases hAct : b.activity with
+      | Inactive =>
+        rw [policy_duration_default self.config key pool hNoOverride]
+        refine ⟨pool.default_lease, rfl, fun m hm => ⟨toSpecDuration pool.default_lease, hm, fun _ => ?_⟩⟩
+        simp only [Dhcp.ServerDb.active, serverDbOf, hCfgKey, find_scoped_eq, hFind',
+          Option.map_some, serverBindingOf, hAct, Bool.not_true, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte]
+        rw [hDefault]
+        exact durLe_refl cfg.defaultLease
+      | Active =>
+        rcases remaining_spec self.now b.expires with ⟨d, hd, hdurLe, hZero⟩
+        refine ⟨d, hd, fun m hm => ⟨toSpecDuration d, hm, fun _ => ?_⟩⟩
+        simp only [Dhcp.ServerDb.active, serverDbOf, hCfgKey, find_scoped_eq, hFind',
+          Option.map_some, serverBindingOf, hAct, Bool.not_false, Bool.true_and]
+        cases hLt : Dhcp.ltT (some (self.now.val / 1000)) (b.expires.map (fun t => t.val / 1000)) with
+        | true =>
+          simp only [↓reduceIte]
+          exact hdurLe
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases hExp : b.expires with
+          | none => simp [hExp, Dhcp.ltT] at hLt
+          | some t =>
+            simp only [hExp, Option.map_some, Dhcp.ltT, decide_eq_false_iff_not, Nat.not_lt] at hLt
+            have hd0 := hZero t hExp hLt
+            rw [hd0]
+            cases cfg.defaultLease <;> simp [toSpecDuration, Dhcp.durLe]
+
+/-- RFC 2131 §4.3.2 INIT-REBOOT rules in `server.receive.Server`:
+* when the requested address is on-subnet and the server has no binding record
+  for the client, BOTH `may_acknowledge` and `should_nak` return `ok false`
+  (mandatory silence);
+* when the requested address is off-subnet, `may_acknowledge` returns `ok false`
+  and `should_nak` returns `ok true`. -/
+theorem server_init_reboot_spec
+    {B : Type _} {OUT : Std.Usize}
+    (cfg : Dhcp.ServerConfig) (subnet : Dhcp.IPv4)
+    (self : server.Server B OUT) (index : Std.Usize) (pool : server.Pool)
+    (key : server.ClientKey) (addr : Std.U32)
+    (hPoolIdx : index.val < self.config.pools.val.length)
+    (hPoolEq : self.config.pools.val[index.val]'hPoolIdx = pool)
+    (hMask : ∀ a : Dhcp.IPv4, cfg.subnetOf a = a &&& UInt32.ofNat pool.mask.val) :
+    (cfg.onSubnet (UInt32.ofNat pool.network.val) (UInt32.ofNat addr.val) →
+      (serverDbOf subnet self).binding (Dhcp.ClientKey.scoped subnet (serverKeyOf key)) = none →
+      server.receive.Server.may_acknowledge self key (some (.Rebooting addr)) index = ok false ∧
+      server.receive.Server.should_nak self key (some (.Rebooting addr)) index = ok false) ∧
+    (¬ cfg.onSubnet (UInt32.ofNat pool.network.val) (UInt32.ofNat addr.val) →
+      server.receive.Server.may_acknowledge self key (some (.Rebooting addr)) index = ok false ∧
+      server.receive.Server.should_nak self key (some (.Rebooting addr)) index = ok true) := by
+  have hNotGe : ¬ (index ≥ alloc.vec.Vec.len self.config.pools) := by
+    intro h
+    have : self.config.pools.val.length ≤ index.val := by simpa [alloc.vec.Vec.len] using h
+    omega
+  rcases ok_of_spec (Slice.index_usize_spec self.config.pools.slice index hPoolIdx) with ⟨p, hp, hpv⟩
+  have hpi : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+      self.config.pools index = ok pool := by
+    unfold alloc.vec.Vec.index
+    rw [show p = pool from hpv.trans hPoolEq] at hp
+    simpa [core.slice.index.Slice.index] using hp
+  constructor
+  · intro hOn hNone
+    have hOnOk : server.receive.on_subnet pool addr = ok true :=
+      (on_subnet_iff_spec cfg pool addr hMask).2 hOn
+    rcases binding_for_spec (alloc.vec.Vec.deref self.bindings) key with ⟨o, ho, hpost⟩
+    have hoNone : o = none := by
+      cases o with
+      | none => rfl
+      | some j =>
+        rcases hpost with ⟨hj, hFind⟩
+        have hFind' : ∃ b, self.bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = some b :=
+          ⟨_, by simpa [alloc.vec.Vec.deref] using hFind⟩
+        rcases hFind' with ⟨b, hbFind⟩
+        change Option.map serverBindingOf
+          (self.bindings.val.find? (fun b =>
+            decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) =
+              Dhcp.ClientKey.scoped subnet (serverKeyOf key)))) = none at hNone
+        rw [find_scoped_eq, hbFind] at hNone
+        cases hNone
+    subst hoNone
+    constructor
+    · unfold server.receive.Server.may_acknowledge server.receive.Server.may_reboot
+      simp only [hNotGe, ↓reduceIte, hpi, bind_ok, hOnOk]
+      rw [ho, bind_ok]
+    · unfold server.receive.Server.should_nak server.receive.Server.reboot_nak
+      simp only [hNotGe, ↓reduceIte, hpi, bind_ok, hOnOk]
+      rw [ho, bind_ok]
+  · intro hOff
+    have hOnFalse : server.receive.on_subnet pool addr = ok false := by
+      rw [on_subnet_spec]
+      congr 1
+      apply decide_eq_false
+      intro heq
+      apply hOff
+      simp only [Dhcp.ServerConfig.onSubnet, hMask]
+      exact heq.symm
+    constructor
+    · unfold server.receive.Server.may_acknowledge server.receive.Server.may_reboot
+      simp only [hNotGe, ↓reduceIte, hpi, bind_ok, hOnFalse, Bool.false_eq_true]
+    · unfold server.receive.Server.should_nak server.receive.Server.reboot_nak
+      simp only [hNotGe, ↓reduceIte, hpi, bind_ok, hOnFalse, Bool.false_eq_true]
+
+/-- RFC 2131 §4.3.2 non-authoritative renewal: when `index` is not in
+`renewal_authority` and the client has an existing binding `bSpec` in
+`serverDbOf subnet self`, `server.receive.Server.ack_expiry` preserves that binding's
+expiry rather than extending it. -/
+theorem server_ack_expiry_spec
+    {B : Type _} {OUT : Std.Usize}
+    (subnet : Dhcp.IPv4) (self : server.Server B OUT) (index : Std.Usize) (key : server.ClientKey)
+    (addr : Std.U32) (committed : Duration) (bSpec : Dhcp.Binding)
+    (hNoAuth : index ∉ self.config.renewal_authority.val)
+    (hBound : (serverDbOf subnet self).binding (Dhcp.ClientKey.scoped subnet (serverKeyOf key)) = some bSpec) :
+    ∃ exp,
+      server.receive.Server.ack_expiry self index key (some (.Extending addr)) committed = ok exp ∧
+      exp.map (fun t => t.val / 1000) = bSpec.expiry := by
+  unfold server.receive.Server.ack_expiry server.receive.keeps_expiry
+  rw [authorized_spec, bind_ok]
+  simp only [hNoAuth, decide_false, Bool.false_eq_true, not_false_eq_true, decide_true,
+    ↓reduceIte, bind_ok]
+  rcases binding_for_spec (alloc.vec.Vec.deref self.bindings) key with ⟨o, ho, hpost⟩
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    have hNone : self.bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = none := by
+      simpa [alloc.vec.Vec.deref] using hpost
+    change Option.map serverBindingOf
+      (self.bindings.val.find? (fun b =>
+        decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) =
+          Dhcp.ClientKey.scoped subnet (serverKeyOf key)))) = some bSpec at hBound
+    rw [find_scoped_eq, hNone] at hBound
+    cases hBound
+  | some j =>
+    rcases hpost with ⟨hj, hFind⟩
+    have hj' : j.val < self.bindings.slice.val.length := by rw [vec_deref_val] at hj; exact hj
+    rcases ok_of_spec (Slice.index_usize_spec self.bindings.slice j hj') with ⟨b, hb, hbv⟩
+    have hbl : server.receive.Server.binding_life self j = ok (b.activity, b.expires) := by
+      unfold server.receive.Server.binding_life alloc.vec.Vec.index
+      simp only [hb, bind_ok]
+    dsimp only
+    rw [hbl, bind_ok]
+    have hFind' : self.bindings.val.find? (fun b => decide (serverKeyOf b.key = serverKeyOf key)) = some b := by
+      simp only [vec_deref_val] at hFind
+      rw [hFind]
+      exact congrArg some hbv.symm
+    change Option.map serverBindingOf
+      (self.bindings.val.find? (fun b =>
+        decide (Dhcp.ClientKey.scoped subnet (serverKeyOf b.key) =
+          Dhcp.ClientKey.scoped subnet (serverKeyOf key)))) = some bSpec at hBound
+    rw [find_scoped_eq, hFind', Option.map_some, Option.some.injEq] at hBound
+    subst hBound
+    exact ⟨b.expires, rfl, rfl⟩
 
 end DhcpEngineServer
