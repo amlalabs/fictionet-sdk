@@ -50,3 +50,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerParams
 
 @[default_target] lean_lib DhcpEngineServerInformFacts
+
+@[default_target] lean_lib DhcpEngineServerInformReply
