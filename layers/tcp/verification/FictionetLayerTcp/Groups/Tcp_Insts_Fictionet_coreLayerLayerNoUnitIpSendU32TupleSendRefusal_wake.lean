@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_DEFER_RETRY_MS
+public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

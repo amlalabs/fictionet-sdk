@@ -87,6 +87,11 @@ pub trait Layer {
     /// instead.
     fn deferred(&mut self, _now: u64) {}
 
+    /// A lower layer handled a control arrival internally (`Arrival::Done`,
+    /// such as ARP or Neighbor Discovery) that may have resolved an earlier
+    /// `Sending::Later`: this layer may clear any outputs it marked deferred.
+    fn unblocked(&mut self) {}
+
     /// Writes this layer's header for `request` into the front of `out`,
     /// whose rest holds the unit the layer above wrote; `out` is as long as
     /// `header`'s length and that unit together.
@@ -316,7 +321,10 @@ where
             Arrival::Done
         }
         Arrival::Refused(why) => Arrival::Refused(why),
-        Arrival::Done => Arrival::Done,
+        Arrival::Done => {
+            upper.unblocked();
+            Arrival::Done
+        }
     }
 }
 
@@ -647,6 +655,11 @@ where
     }
 
     #[inline(always)]
+    fn unblocked(&mut self) {
+        self.upper.unblocked();
+    }
+
+    #[inline(always)]
     fn wrap(&mut self, now: u64, request: &U::Request, out: &mut [u8]) {
         wrap_through(&mut self.lower, &mut self.upper, now, request, out);
     }
@@ -898,6 +911,12 @@ where
             self.second.deferred(now);
             self.turn = Turn::First;
         }
+    }
+
+    #[inline(always)]
+    fn unblocked(&mut self) {
+        self.first.unblocked();
+        self.second.unblocked();
     }
 
     #[inline(always)]

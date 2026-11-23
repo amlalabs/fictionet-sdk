@@ -179,7 +179,7 @@ def output.Conn.sent
   let (s1, b2, b3, b4, n, i4, r2, ka, i5, i6, i7, i8, i9, i10, e, i11, i12, a,
     i13, i14, i15, i16, i17, i18, s2, r3, c, t, tc, o, i19, i20, a1, b5, r4,
     i21, i22, i23, i24, i25, i26, i27, o1, i28, rl, kr, i29, o2, r5, cl, rs,
-    es, sc, rc, c1, b6, b7, timer_changed1) ←
+    es, sc, rc, c1, b6, timer_changed1) ←
     if (built.plan.text > 0#u64) || ((«end» != built.plan.seq) &&
       (self4.timers.retransmit = seq.FAR))
     then
@@ -187,11 +187,10 @@ def output.Conn.sent
       let rto ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self4
-      let (s3, b8, b9, b10, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+      let (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
         i37, i38, a2, i39, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
-        i45, i46, a3, b11, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
-        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b12, b13,
-        timer_changed2) ←
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b11, timer_changed2) ←
         if built.plan.text > 0#u64
         then
           do
@@ -211,7 +210,7 @@ def output.Conn.sent
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst self5 i58 rto
             else ok self5
-          let (i58, b14) ←
+          let (i58, b12) ←
             if self6.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self6.timers.persist, timer_changed)
@@ -230,7 +229,7 @@ def output.Conn.sent
             self6.generation, self6.retrans, self6.karn, self6.tos,
             self6.hop_limit, self6.reports, self6.challenge, self6.reopen,
             self6.ecn, self6.send_cold, self6.recv_cold, self6.cc,
-            self6.offer_timestamps, self6.deferred, b14)
+            self6.offer_timestamps, b12)
         else
           ok (self4.state, self4.owes, self4.ack_owed, self4.changed,
             self4.nagle, self4.idle, self4.resend, self4.keep_alive_owed,
@@ -248,18 +247,18 @@ def output.Conn.sent
             self4.retrans, self4.karn, self4.tos, self4.hop_limit,
             self4.reports, self4.challenge, self4.reopen, self4.ecn,
             self4.send_cold, self4.recv_cold, self4.cc, self4.offer_timestamps,
-            self4.deferred, timer_changed)
-      let (i56, rl2, b14) ←
+            timer_changed)
+      let (i56, rl2, b12) ←
         if («end» != built.plan.seq) && (i39 = seq.FAR)
         then
           do
           let i57 ← lift (core.num.U64.saturating_add now rto)
           ok (i57, { rl1 with una_since := now, r1_advised := false }, true)
         else ok (i39, rl1, timer_changed2)
-      ok (s3, b8, b9, b10, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+      ok (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
         i37, i38, a2, i56, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
-        i45, i46, a3, b11, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
-        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b12, b13, b14)
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, rc1, c3, b11, b12)
     else
       ok (self4.state, self4.owes, self4.ack_owed, self4.changed, self4.nagle,
         self4.idle, self4.resend, self4.keep_alive_owed, self4.ts_recent,
@@ -276,7 +275,7 @@ def output.Conn.sent
         self4.generation, self4.retrans, self4.karn, self4.tos,
         self4.hop_limit, self4.reports, self4.challenge, self4.reopen,
         self4.ecn, self4.send_cold, self4.recv_cold, self4.cc,
-        self4.offer_timestamps, self4.deferred, timer_changed)
+        self4.offer_timestamps, timer_changed)
   let unsent ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       {
@@ -338,8 +337,7 @@ def output.Conn.sent
         send_cold := sc,
         recv_cold := rc,
         cc := c1,
-        offer_timestamps := b6,
-        deferred := b7
+        offer_timestamps := b6
       }
   let (i30, timer_changed2) ←
     if (unsent = 0#u64) || (s2.next != s2.una)
@@ -413,8 +411,7 @@ def output.Conn.sent
               send_cold := sc,
               recv_cold := rc,
               cc := c1,
-              offer_timestamps := b6,
-              deferred := b7
+              offer_timestamps := b6
             }
         let i32 ← lift (core.num.U64.saturating_add now i31)
         ok (i32, true)
@@ -483,8 +480,7 @@ def output.Conn.sent
           send_cold := sc,
           recv_cold := rc,
           cc := c1,
-          offer_timestamps := b6,
-          deferred := b7
+          offer_timestamps := b6
         }
     else
       ok
@@ -547,8 +543,7 @@ def output.Conn.sent
            send_cold := sc,
            recv_cold := rc,
            cc := c1,
-           offer_timestamps := b6,
-           deferred := b7
+           offer_timestamps := b6
          } : conn.Conn B)
   let self6 ←
     if timer_changed2
@@ -561,34 +556,34 @@ def output.Conn.sent
     if unsent > 0#u64
     then
       do
-      let (n1, b8) ←
+      let (n1, b7) ←
         match self6.nagle with
         | conn.Nagle.On => ok (conn.Nagle.On, false)
         | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-      let b9 ← seq.reached self6.timers.persist self6.now
+      let b8 ← seq.reached self6.timers.persist self6.now
       ok ({ self6 with nagle := n1 }, (((unsent >= self6.agreed.send_mss) ||
-        b8) || (self6.send.next = self6.send.una)) || b9)
+        b7) || (self6.send.next = self6.send.una)) || b8)
     else ok (self6, false)
-  let (f, b8) ←
+  let (f, b7) ←
     match self7.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, true)
     | conn.Fin.Queued => ok (conn.Fin.Queued, false)
     | conn.Fin.Sent _ => ok (self7.send.fin, false)
-  let (r6, b9) ←
+  let (r6, b8) ←
     match self7.resend with
     | conn.Resend.No => ok (conn.Resend.No, true)
     | conn.Resend.First => ok (conn.Resend.First, false)
-  let (ka1, b10) ←
+  let (ka1, b9) ←
     match self7.keep_alive_owed with
     | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
     | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-  let (r7, b11) ←
+  let (r7, b10) ←
     match self7.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ => ok (self7.reset, false)
-  let b12 ←
-    if ((((((¬ self7.ack_owed) && (¬ more_text)) && b8) && b9) && (¬ b10))
-      && b11) && (self7.send.next != self7.send.iss)
+  let b11 ←
+    if ((((((¬ self7.ack_owed) && (¬ more_text)) && b7) && b8) && (¬ b9)) &&
+      b10) && (self7.send.next != self7.send.iss)
     then ok false
     else ok self7.owes
   if self7.send.next >= seq.LIMIT
@@ -598,7 +593,7 @@ def output.Conn.sent
       {
         self7
           with
-          owes := b12,
+          owes := b11,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self7.send with fin := f },
@@ -609,7 +604,7 @@ def output.Conn.sent
       {
         self7
           with
-          owes := b12,
+          owes := b11,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self7.send with fin := f },

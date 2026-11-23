@@ -2076,3 +2076,15 @@ fn items_are_under_128_bytes() {
     assert!(size_of::<StreamCommand<Buf>>() < 128);
     assert!(size_of::<crate::Wire<Buf>>() < 128);
 }
+
+/// Content the decoder reports while no body is being read is not carried:
+/// it cannot reach the application as part of a later message (RFC 9112 6.3
+/// item 6 counts each body's own octets).
+#[test]
+fn content_outside_a_body_is_not_carried() {
+    let mut server = engine(config(), true);
+    assert!(matches!(server.read, crate::Read::Head));
+    server.decoded(proto::Event::Content(Span { start: 0, end: 3 }), 0);
+    assert!(server.carry.is_none());
+    assert!(server.user.is_empty());
+}

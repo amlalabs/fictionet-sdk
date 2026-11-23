@@ -149,8 +149,7 @@ def user.Conn.start_sending
           ecn := { conn.EcnState.OFF with enabled := self1.ecn.enabled },
           send_cold := conn.SendCold.EMPTY,
           recv_cold := conn.RecvCold.EMPTY,
-          cc := { self1.cc with cubic := congestion.Cubic.INITIAL },
-          deferred := false
+          cc := { self1.cc with cubic := congestion.Cubic.INITIAL }
       }
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst self2

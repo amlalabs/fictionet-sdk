@@ -1064,8 +1064,247 @@ theorem broken_keeps_not (p₀ : pipe.Pipe 4#usize) (h : pipe.Pipe.new 4#usize =
   rw [hready] at this
   simp [atEnd, received, sent, w, side] at this
 
+/-! ## After CLOSE or ABORT nothing more is sent
+
+A SEND the pipe refuses, or answers that the stream is gone, comes only after
+its end's CLOSE or some end's ABORT; after either, no SEND of that end is
+taken. -/
+
+/-- The life after a call the pipe took: it was open, and only ABORT ends it. -/
+theorem life_taken {p p' : pipe.Pipe N} {log : List (Side × Op)} (ih : Inv p log)
+    {now : fictionet_core.Time} {s : pipe.End} {c : Call Unit}
+    (hc : (calls N).call p now s c = ok (.Taken, p')) :
+    p.life = .Open ∧ (c = .Abort → p'.life = .Aborted) ∧ (c ≠ .Abort → p'.life = .Open) := by
+  obtain ⟨-, hl | ⟨hl, hdir⟩⟩ := ih
+  · rw [call_gone p hl] at hc
+    simp at hc
+  refine ⟨hl, ?_⟩
+  cases c with
+  | Send n x =>
+    obtain ⟨res, r', hrs, -⟩ := ring_send (ring p s) (hdir s).wf n
+    rw [call_eq p hl now s _ _ _ (serve_send p s n x _ _ hrs)] at hc
+    simp only [ok.injEq, Prod.mk.injEq] at hc
+    obtain ⟨-, rfl⟩ := hc
+    exact ⟨(fun h => nomatch h), fun _ => hl⟩
+  | Receive n =>
+    obtain ⟨res, r', hrc, -⟩ := ring_receive (ring p (flip s)) (hdir (flip s)).wf n
+    rw [call_eq p hl now s _ _ _ (serve_receive p s n _ _ hrc)] at hc
+    simp only [ok.injEq, Prod.mk.injEq] at hc
+    obtain ⟨-, rfl⟩ := hc
+    exact ⟨(fun h => nomatch h), fun _ => hl⟩
+  | Close =>
+    obtain ⟨res, r', hrc, -⟩ := ring_close (ring p s)
+    rw [call_eq p hl now s _ _ _ (serve_close p s _ _ hrc)] at hc
+    simp only [ok.injEq, Prod.mk.injEq] at hc
+    obtain ⟨-, rfl⟩ := hc
+    exact ⟨(fun h => nomatch h), fun _ => hl⟩
+  | Abort =>
+    obtain ⟨p1, hs1, hl1⟩ := serve_abort p s
+    rw [call_eq p hl now s _ _ _ hs1] at hc
+    simp only [ok.injEq, Prod.mk.injEq] at hc
+    obtain ⟨-, rfl⟩ := hc
+    exact ⟨fun _ => hl1, fun h => absurd rfl h⟩
+
+/-- Writing in the free room leaves the pipe's life as it was. -/
+theorem life_write {p : pipe.Pipe N} {log : List (Side × Op)} (ih : Inv p log) {s : pipe.End}
+    {o : Option (Slice U8)} {back : Option (Slice U8) → pipe.Pipe N}
+    (hwm : (inPlace N).writable_front_mut p s = ok (o, back)) (o' : Option (Slice U8)) :
+    (back o').life = p.life := by
+  obtain ⟨-, hl | ⟨hl, hdir⟩⟩ := ih
+  · rw [writable_gone p hl] at hwm
+    simp only [ok.injEq, Prod.mk.injEq] at hwm
+    obtain ⟨-, rfl⟩ := hwm
+    rfl
+  obtain ⟨o0, bk, hrw, -⟩ := ring_writable (ring p s) (hdir s).wf
+  rw [writable_eq p hl s o0 bk hrw] at hwm
+  simp only [ok.injEq, Prod.mk.injEq] at hwm
+  obtain ⟨-, rfl⟩ := hwm
+  rfl
+
+/-- No SEND follows an ABORT in the log. -/
+def AbortLog (log : List (Side × Op)) : Prop :=
+  ∀ pre post, log = pre ++ post → (∃ y, (y, Op.abort) ∈ pre) → ∀ e o, (e, Op.send o) ∉ post
+
+theorem AbortLog.snoc {log : List (Side × Op)} {x : Side × Op} (h : AbortLog log)
+    (hx : (∃ y, (y, Op.abort) ∈ log) → ∀ e o, x ≠ (e, Op.send o)) : AbortLog (log ++ [x]) := by
+  intro pre post e ha e' o hm
+  rcases List.append_eq_append_iff.mp e with ⟨a', rfl, hb⟩ | ⟨c', rfl, rfl⟩
+  · -- `post` is a suffix of `[x]`.
+    obtain ⟨y, hy⟩ := ha
+    rcases a' with _ | ⟨z, a'⟩
+    · simp only [List.nil_append] at hb
+      subst hb
+      simp only [List.mem_singleton] at hm
+      exact hx ⟨y, by simpa using hy⟩ e' o hm.symm
+    · have hl := congrArg List.length hb
+      simp only [List.cons_append, List.length_cons, List.length_append, List.length_nil] at hl
+      have : post = [] := List.eq_nil_of_length_eq_zero (by omega)
+      subst this
+      simp at hm
+  · rcases List.mem_append.mp hm with hm | hm
+    · exact h pre c' rfl ha e' o hm
+    · simp only [List.mem_singleton] at hm
+      exact hx (by obtain ⟨y, hy⟩ := ha; exact ⟨y, by simp [hy]⟩) e' o hm.symm
+
+/-- In every reached state the pipe is gone exactly when some end's ABORT was
+taken, and no SEND is taken after an ABORT. -/
+theorem abort_reached {p₀ : pipe.Pipe N} (h₀ : pipe.Pipe.new N = ok p₀) {p : pipe.Pipe N}
+    {log : List (Side × Op)} (hr : Reached (inPlace N) (calls N) side Ends p₀ p log) :
+    (p.life = .Aborted ↔ ∃ y, (y, Op.abort) ∈ log) ∧ AbortLog log := by
+  -- With the pipe open, no ABORT is in the log.
+  have quiet : ∀ {q : pipe.Pipe N} {l : List (Side × Op)},
+      ((q.life = .Aborted ↔ ∃ y, (y, Op.abort) ∈ l) ∧ AbortLog l) → q.life = .Open →
+      ∀ x : Side × Op, (∀ y, x ≠ (y, .abort)) → ∀ {q' : pipe.Pipe N}, q'.life = .Open →
+      (q'.life = .Aborted ↔ ∃ y, (y, Op.abort) ∈ l ++ [x]) ∧ AbortLog (l ++ [x]) := by
+    intro q l ih hl x hx q' hl'
+    have hno : ¬ ∃ y, (y, Op.abort) ∈ l := fun h => by
+      have := ih.1.mpr h
+      rw [hl] at this
+      cases this
+    refine ⟨?_, ih.2.snoc fun h => absurd h hno⟩
+    rw [hl']
+    simp only [reduceCtorEq, false_iff, not_exists, List.mem_append, List.mem_singleton, not_or]
+    intro y
+    exact ⟨fun h => hno ⟨y, h⟩, fun h => hx y h.symm⟩
+  induction hr with
+  | start =>
+    obtain ⟨hl, -⟩ := start_dir p₀ h₀
+    refine ⟨by simp [hl], fun pre post e ha => ?_⟩
+    obtain ⟨y, hy⟩ := ha
+    simp [List.append_eq_nil_iff.mp e.symm] at hy
+  | receive hr' _ _ hc ih =>
+    obtain ⟨hl, -, hl'⟩ := life_taken (inv_reached h₀ hr') hc
+    exact quiet ih hl _ (by simp) (hl' (by simp))
+  | send hr' hwm hlen _ hp₁ hc ih =>
+    have hI := inv_reached h₀ hr'
+    rw [hp₁] at hc
+    have hI' := inv_write hI hwm (fun rm hrm => by cases hrm; exact ⟨_, rfl, hlen⟩) (by simp)
+    obtain ⟨hl₁, -, hl'⟩ := life_taken hI' hc
+    have hl := (life_write hI hwm _).symm.trans hl₁
+    exact quiet ih hl _ (by simp) (hl' (by simp))
+  | close hr' hc ih =>
+    obtain ⟨hl, -, hl'⟩ := life_taken (inv_reached h₀ hr') hc
+    exact quiet ih hl _ (by simp) (hl' (by simp))
+  | abort hr' hc ih =>
+    obtain ⟨-, hl', -⟩ := life_taken (inv_reached h₀ hr') hc
+    refine ⟨by simp [hl' rfl], ih.2.snoc fun _ e o h => by cases h⟩
+  | ended hr' _ _ _ _ ih =>
+    rename_i p _ _ _ _ _ _
+    refine ⟨?_, ih.2.snoc fun _ e o h => by cases h⟩
+    rw [ih.1]
+    simp
+  | untaken hr' hc hne ih =>
+    rw [untaken_same (inv_reached h₀ hr') hc hne]
+    exact ih
+  | write hr' hwm _ _ ih =>
+    rw [life_write (inv_reached h₀ hr') hwm]
+    exact ih
+  | set _ hs ih => rw [set_same _ _ _ _ _ _ hs]; exact ih
+  | status _ hs ih => rw [status_same _ _ _ _ _ hs]; exact ih
+
+/-- After its CLOSE, an end sends nothing. -/
+theorem sent_after_close {w r : Side} {L M : List (Side × Op)} (d : Delivers (L ++ M) w r)
+    (hc : Closed (atEnd w L)) : sent (atEnd w M) = [] := by
+  induction M generalizing L with
+  | nil => rfl
+  | cons x M ih =>
+    have d' : Delivers ((L ++ [x]) ++ M) w r := by simpa using d
+    have hc' : Closed (atEnd w (L ++ [x])) := by
+      simp only [Closed, atEnd_append, List.mem_append]; exact Or.inl hc
+    have := ih d' hc'
+    obtain ⟨e, op⟩ := x
+    have hx : atEnd w ((e, op) :: M) = atEnd w [(e, op)] ++ atEnd w M := by
+      rw [← atEnd_append]; rfl
+    rw [hx, sent_append, this, List.append_nil, atEnd_single]
+    split
+    · rename_i he
+      subst he
+      cases op with
+      | send o => simpa using d.closed L o M rfl hc
+      | _ => rfl
+    · rfl
+
+/-- After an ABORT, no end sends anything. -/
+theorem sent_after_abort {L M : List (Side × Op)} (h : AbortLog (L ++ M))
+    (ha : ∃ y, (y, Op.abort) ∈ L) (w : Side) : sent (atEnd w M) = [] := by
+  simp only [sent, List.flatMap_eq_nil_iff]
+  intro op hop
+  simp only [atEnd, List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq] at hop
+  obtain ⟨⟨e, op'⟩, hm, -, rfl⟩ := hop
+  cases op' with
+  | send o => exact absurd hm (h L M rfl ha e o)
+  | _ => rfl
+
+/-- An end is stopped: it gave CLOSE, or some end gave ABORT. -/
+theorem stopped_sent {p₀ : pipe.Pipe N} (h₀ : pipe.Pipe.new N = ok p₀) {p : pipe.Pipe N}
+    {L M : List (Side × Op)} (hr : Reached (inPlace N) (calls N) side Ends p₀ p (L ++ M))
+    {e : pipe.End} (hs : Closed (atEnd (side e) L) ∨ ∃ y, (y, Op.abort) ∈ L) :
+    sent (atEnd (side e) M) = [] := by
+  rcases hs with hc | ha
+  · exact sent_after_close ((inv_reached h₀ hr).1 e) hc
+  · exact sent_after_abort (abort_reached h₀ hr).2 ha _
+
+/-- A SEND of at most the free room the pipe showed is refused, or answered
+gone, only after its end's CLOSE or some end's ABORT. -/
+theorem refused_stopped {p₀ : pipe.Pipe N} (h₀ : pipe.Pipe.new N = ok p₀) {q₀ : pipe.Pipe N}
+    {log : List (Side × Op)} (hr : Reached (inPlace N) (calls N) side Ends p₀ q₀ log)
+    {s : pipe.End} {fr fr' : Slice U8} {back : Option (Slice U8) → pipe.Pipe N}
+    (hw : (inPlace N).writable_front_mut q₀ s = ok (some fr, back))
+    (hlen : fr'.length = fr.length) {n : U64} (hn : n.val ≤ fr'.length)
+    {now : fictionet_core.Time} {x : Unit} {c : Called (Call Unit) pipe.Error} {q' : pipe.Pipe N}
+    (hc : (calls N).call (back (some fr')) now s (.Send n x) = ok (c, q'))
+    (hrg : (∃ e, c = .Refused e) ∨ (∃ e, c = .Gone e)) :
+    Closed (atEnd (side s) log) ∨ ∃ y, (y, Op.abort) ∈ log := by
+  obtain ⟨-, hl | ⟨hl, hdir⟩⟩ := inv_reached h₀ hr
+  · exact Or.inr ((abort_reached h₀ hr).1.mp hl)
+  refine Or.inl ?_
+  have hS := hdir s
+  obtain ⟨o0, bk, hrw, hcase⟩ := ring_writable (ring q₀ s) hS.wf
+  rw [writable_eq q₀ hl s o0 bk hrw] at hw
+  simp only [ok.injEq, Prod.mk.injEq] at hw
+  obtain ⟨rfl, rfl⟩ := hw
+  rcases hcase with ⟨h0, -⟩ | ⟨rm, hrm, hrml, hheld, hprops⟩
+  · cases h0
+  cases hrm
+  obtain ⟨hst, hhe, hwrt, hoct⟩ := hprops fr' (by simpa [Slice.length] using hlen)
+  have hreset := reset_wf (ring q₀ s) hS.wf
+  have hoct' : (bk (some fr')).octets.val =
+      (reset (ring q₀ s)).octets.val.setSlice! (tail (reset (ring q₀ s))) fr'.val := by
+    rw [reset_octets]; exact hoct
+  have hheld' : (bk (some fr')).held = (reset (ring q₀ s)).held := hhe.trans (reset_held _).symm
+  obtain ⟨hwf1, -⟩ := content_write (reset (ring q₀ s)) (bk (some fr')) hreset hst hheld' fr'.val
+    (by rw [← hrml]; simpa [Slice.length] using hlen) hoct'
+  have hroom1 : room (bk (some fr')) = room (reset (ring q₀ s)) := by
+    simp only [room, hst, hhe, reset_held]
+  -- The pipe after the write in the free room.
+  let q : pipe.Pipe N := { rings := Std.Array.set q₀.rings (idx s) (bk (some fr')), life := q₀.life }
+  have hq : ring q s = bk (some fr') := ring_set_same q₀.rings s _ _
+  have hlq : q.life = .Open := hl
+  obtain ⟨res, r2, hrs, hres⟩ := ring_send (ring q s) (by rw [hq]; exact hwf1) n
+  rw [call_eq q hlq now s _ _ _ (serve_send q s n x _ _ hrs)] at hc
+  simp only [ok.injEq, Prod.mk.injEq] at hc
+  obtain ⟨hcr, -⟩ := hc
+  rcases hres with ⟨rfl, -⟩ | ⟨-, -, hnot⟩
+  · rcases hrg with ⟨e, he⟩ | ⟨e, he⟩ <;> rw [he] at hcr <;> cases hcr
+  -- The SEND fit the room and the ring had room: it was refused for the CLOSE.
+  rw [hq] at hnot
+  have hwr : (bk (some fr')).writing = .Closed := by
+    cases hb : (bk (some fr')).writing
+    · exfalso
+      apply hnot
+      refine ⟨hb, by rw [hhe]; rw [reset_held] at hheld; exact hheld, ?_⟩
+      rw [hroom1]
+      have : fr'.val.length = fr.val.length := by simpa [Slice.length] using hlen
+      simp only [Slice.length] at hn
+      omega
+    · rfl
+  rw [hwrt] at hwr
+  exact hS.closed.mp hwr
+
 end Streams.Pipe
 
 #print axioms Streams.Pipe.pipe_keeps
 #print axioms Streams.Pipe.pipe_run
 #print axioms Streams.Pipe.broken_keeps_not
+#print axioms Streams.Pipe.stopped_sent
+#print axioms Streams.Pipe.refused_stopped

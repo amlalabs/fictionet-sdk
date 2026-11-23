@@ -2616,8 +2616,8 @@ theorem pair_quiet_finished
       | Nothing => exact ⟨rfl, rfl⟩
   obtain ⟨rfl, rfl⟩ := hpboth
   refine ⟨es₃, es₄, hf ▸ r₃', hs ▸ r₄', ?_, ?_⟩
-  · exact ((hn₃ rfl).2 ⟨t₃, epu₃⟩).2.2 w₃ ew₃ hwboth.1
-  · exact ((hn₄ rfl).2 ⟨t₄, epu₄⟩).2.2 w₄ ew₄ hwboth.2
+  · exact ((hn₃ rfl).2 ⟨t₃, epu₃⟩).2 w₃ ew₃ hwboth.1
+  · exact ((hn₄ rfl).2 ⟨t₄, epu₄⟩).2 w₄ ew₄ hwboth.2
 
 /-- A pair preserves well-founded `pull = .Taken` progress from its two layers,
 directly from `MeetsRfc.progress` with no extra hypotheses. -/
@@ -2769,8 +2769,8 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
           | Taken => simp at hpull
           | Nothing => exact ⟨rfl, rfl⟩
       obtain ⟨rfl, rfl⟩ := hpboth
-      exact ⟨es₁, es₂, r₁', r₂', ((hn₁ rfl).2 ⟨u₁, epu₁⟩).2.2 w₁ ew₁ hwboth.1,
-        ((hn₂ rfl).2 ⟨u₂, epu₂⟩).2.2 w₂ ew₂ hwboth.2⟩
+      exact ⟨es₁, es₂, r₁', r₂', ((hn₁ rfl).2 ⟨u₁, epu₁⟩).2 w₁ ew₁ hwboth.1,
+        ((hn₂ rfl).2 ⟨u₂, epu₂⟩).2 w₂ ew₂ hwboth.2⟩
 
 end Whole
 

@@ -96,7 +96,6 @@ def Tcp.new
               built := output.Built.NONE,
               reports_owed := false,
               any_deferred := false,
-              owed_deferred := false,
               deferred_at := seq.FAR
             })
         else ok none
