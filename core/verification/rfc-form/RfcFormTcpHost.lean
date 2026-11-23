@@ -22,12 +22,12 @@ The host's events (`HostEv`):
 * `listen`: a segment a record in LISTEN took and ignored or answered with
   a reset. It is the record's, but no connection's: a connection is "defined
   by a pair of sockets" (RFC 9293 §3.4.1), and a record in LISTEN has none
-  until the SYN it takes fills it in (§3.10.7.2: "If the listen was not fully
-  specified (i.e., the remote socket was not fully specified), then the
-  unspecified fields should be filled in now"; §3.9.1.1: "a passive OPEN
-  will await an incoming connection request to any local IP address and
-  then bind the local IP address of the connection to the particular
-  address that is used"). So it never enters the record's connection log,
+  until the SYN it takes fills it in ("If the listen was not fully specified
+  (i.e., the remote socket was not fully specified), then the unspecified
+  fields should be filled in now", RFC 9293 §3.10.7.2; "a passive OPEN will
+  await an incoming connection request to any local IP address and then bind
+  the local IP address of the connection to the particular address that is
+  used", RFC 9293 §3.9.1.1). So it never enters the record's connection log,
   whose ports (`ConnectionPortsOk`) and local address (MUST-45,
   `LocalAddressOk`) are the connection's. Only the segment a record in
   LISTEN takes to open a connection is an event of that record: "A
@@ -295,8 +295,8 @@ def OpensOk (p : Pair Address) : Option Opens → Option UserCall → Prop
   | _, _ => False
 
 /-- An event fits the pair `p`: a segment it takes or gives is for the
-pair's ports (RFC 9293 §3.4.1, "A connection is defined by a pair of sockets"; RFC
-793 §2.7, "A pair of sockets uniquely identifies each connection") and its local address, and what an OPEN names fits. -/
+pair's ports ("A connection is defined by a pair of sockets", RFC 9293 §3.4.1;
+"A pair of sockets uniquely identifies each connection", RFC 793 §1.5) and its local address, and what an OPEN names fits. -/
 def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
   (∀ lp rp la, x.ev.ends = some (lp, rp, la) →
     lp = p.localSocket.port ∧ rp = p.remoteSocket.port ∧
@@ -564,7 +564,7 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
           ∃ aw, awaitsAt nm pre = some aw ∧ aw.port = l.port) ∨
        (phase c.agreed (proj (entries evs)) ≠ .start ∧ c.pair.localSocket.port = l.port)))
 
-/- RFC 793 §2.7, verbatim:
+/- RFC 793 §1.5, verbatim:
 
     A pair of sockets uniquely identifies each connection.
     That is, a socket may be simultaneously used in multiple

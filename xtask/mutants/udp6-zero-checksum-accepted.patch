@@ -1,0 +1,20 @@
+rule: RFC 8200 section 8.1: an IPv6 UDP datagram with a zero checksum is discarded; the mutant accepts it
+counterexample: an IPv6 datagram with checksum 0 to an open port, with no tunnel ports (take_rfc fixes the settings to none): the spec requires a discard, the mutant delivers
+crate: layer-udp
+package: layers/udp/verification
+theorem: UdpLayerRfc.take_rfc
+theorem: UdpLayerTop.udp_meets_rfc
+
+diff --git a/layers/udp/src/lib.rs b/layers/udp/src/lib.rs
+index a380af5cdc..da0996c1b7 100644
+--- a/layers/udp/src/lib.rs
++++ b/layers/udp/src/lib.rs
+@@ -666,7 +666,7 @@ const fn resolved(local: Address, source4: u32, source6: u128) -> Address {
+ fn checksum_ok(source: &Address, destination: &Address, octets: &[u8]) -> bool {
+     let field = (u16::from(octets[6]) << 8) | u16::from(octets[7]);
+     if field == 0 {
+-        return matches!(destination, Address::V4(_));
++        return true;
+     }
+     match udp_addresses(source, destination) {
+         Some(a) => datagram::verify(&a, octets),

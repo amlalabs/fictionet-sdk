@@ -309,7 +309,7 @@ theorem listen_valid :
     exact listen_ev
 
 /-- **Do nothing on a SYN.** RFC 9293 §3.10.7.2: on a <SYN> in LISTEN,
-"ISS should be selected and a SYN segment sent of the form
+"ISS should be selected and a SYN segment sent of the form:
 <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>". A listener that takes the SYN and
 sends nothing leaves the <SYN,ACK> owed, so its log is not finished. -/
 theorem listen_silent_not_finished :

@@ -102,16 +102,15 @@ RFC 6891 6.1.3:
      implementation level of a responder as a side effect of every
      response, including error responses and including RCODE=BADVERS.
 
-RFC 2181 4.1:
+RFC 2181 4:
   Most, if not all, DNS clients, expect the address from which a reply
   is received to be the same address as that to which the query
   eliciting the reply was sent.  This is true for servers acting as
-  clients for the purposes of recursion, resolvers, and other clients.
-  This is an important part of the clients' defence against forged
-  responses: Where the source address of a reply differs from the
-  destination address of the query, the reply is rejected or the
-  reply is processed as if it came from a different server than the
-  query was sent to.
+  clients for the purposes of recursive query resolution, as well as
+  simple resolver clients.  The address, along with the identifier (ID)
+  in the reply is used for disambiguating replies, and filtering
+  spurious responses.  This may, or may not, have been intended when
+  the DNS was designed, but is now a fact of life.
 
 RFC 9619 4:
   A DNS message with OPCODE = 0 and QDCOUNT > 1 MUST be treated as an
@@ -127,9 +126,9 @@ RFC 6891 6.2.3:
   Values lower than 512 MUST be treated as equal to 512.
 
 RFC 4035 3.1.6:
-  The name server MUST NOT set the AD bit in a response unless the name
-  server considers all RRsets in the Answer and Authority sections of
-  the response to be authentic.
+  A security-aware name server MUST NOT set the AD bit in a response
+  unless the name server considers all RRsets in the Answer and
+  Authority sections of the response to be authentic.
 
 RFC 7766 5:
   In addition, it is noted that all recursive and authoritative servers
@@ -165,7 +164,7 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
 * RFC 6891 6.1.1 and 7: when the received octets carry more than one OPT
   record, or an OPT record with a problem in itself (`MustReplyFormErr`), "a
-  FORMERR MUST be returned": a reply is sent.
+  FORMERR MUST be returned" (RFC 6891 7): a reply is sent.
 * RFC 6891 6.1.3: a decoded query whose OPT asks for a VERSION this
   responder does not implement (anything but 0) gets a reply: "it MUST
   respond with RCODE=BADVERS". Which RCODE that reply carries is
@@ -275,7 +274,7 @@ RFC 1035 4.1.1:
                   the corresponding reply and can be used by the requester
                   to match up replies to outstanding queries.
 
-RFC 2181 4.1:
+RFC 2181 4:
   Most, if not all, DNS clients, expect the address from which a reply
   is received to be the same address as that to which the query
   eliciting the reply was sent.
@@ -582,9 +581,9 @@ RFC 2308 8:
 * RFC 1035 7.1 and RFC 1123 6.1.3.3 (1): every transmission is an action
   that uses work, and the work is bounded (`RequestLimits.work`); "local
   limits on the number of times a resolver will retransmit a particular
-  query to a particular name server address": each query goes to each
+  query to a particular name server address" (RFC 1035 7.1): each query goes to each
   address at most the original time and the retries of `RequestLimits`
-  (RFC 1123 (2): "retransmitted several times").
+  (RFC 1123 6.1.3.3 (2): "retransmitted several times").
 * RFC 1123 6.1.3.3 (2) and RFC 1035 7.1: a lookup that sent a query and used
   no reply ends with a soft error (`Result.temporaryFailure`), and RFC 1034
   5.2.3: what it returns never presents that failure as absent data

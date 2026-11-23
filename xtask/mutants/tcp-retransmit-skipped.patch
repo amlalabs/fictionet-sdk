@@ -1,0 +1,18 @@
+rule: RFC 6298 section 5.4: on the retransmission timeout, retransmit the earliest segment not acknowledged; the mutant leaves SND.NXT where it was, so nothing is sent again
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerSegmentOut.segment_out_rfc
+
+diff --git a/layers/tcp/src/output.rs b/layers/tcp/src/output.rs
+index 7bd109df0b..fa945da5c7 100644
+--- a/layers/tcp/src/output.rs
++++ b/layers/tcp/src/output.rs
+@@ -608,7 +608,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+         let flight = congestion::flight(self.send.una, self.send.max);
+         self.congestion = congestion::timeout(self.congestion, flight);
+         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
+-        self.send.next = if syn { self.send.iss } else { self.send.una };
++        self.send.next = if syn { self.send.iss } else { self.send.next };
+         self.resend = Resend::No;
+         if self.send.window == 0 {
+             // Nothing fits a zero window: the octet at SND.UNA goes again as

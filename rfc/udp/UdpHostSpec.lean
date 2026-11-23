@@ -67,21 +67,22 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 
 * RFC 1122 4.1.3.1, "UDP well-known ports follow the same rules as TCP
   well-known ports; see Section 4.2.2.1 below." Section 4.2.2.1 states no
-  requirement: "DISCUSSION: TCP reserves port numbers in the range 0-255
+  requirement: “DISCUSSION: TCP reserves port numbers in the range 0-255
   for "well-known" ports, used to access services that are standardized
   across the Internet. The remainder of the port space can be freely
-  allocated to application processes."
-* The 3.2.2 cases that cannot reach UDP: "an ICMP error message" (UDP
-  receives none as a datagram) and "a non-initial fragment" (IP hands UDP
-  reassembled datagrams, RFC 1122 3.2.1.4). ICMP rate limits (RFC 1122
-  3.2.2, RFC 4443 2.4 (f)) are IP's: IP sends the message.
-* Sentences addressed to applications, not to UDP: RFC 1122 4.1.3.5
-  DISCUSSION ("A request/response application that uses UDP should use a
-  source address for the response that is the same as the specific
-  destination address of the request"); RFC 8085 3.2 (path MTU, which
-  GET_MAXSIZES serves); RFC 8085 3.1.7 (ECN, which the received TOS
-  serves); RFC 8085 5.1 on source port randomization ("UDP applications
-  should follow the same technique").
+  allocated to application processes.” (RFC 1122 4.2.2.1).
+* The 3.2.2 cases that cannot reach UDP: "an ICMP error message" (RFC 1122
+  3.2.2; UDP receives none as a datagram) and "a non-initial fragment" (RFC
+  1122 3.2.2; IP hands UDP reassembled datagrams, RFC 1122 3.2.1.4). ICMP
+  rate limits (RFC 1122 3.2.2, RFC 4443 2.4 (f)) are IP's: IP sends the
+  message.
+* Sentences addressed to applications, not to UDP: "A request/response
+  application that uses UDP should use a source address for the response that
+  is the same as the specific destination address of the request" (RFC 1122
+  4.1.3.5 DISCUSSION). RFC 8085 3.2 (path MTU, which GET_MAXSIZES serves);
+  RFC 8085 3.1.7 (ECN, which the received TOS serves); RFC 8085 5.1 on
+  source port randomization ("UDP applications should follow the same
+  technique").
 * The ICMP error that IP finds no UDP datagram in (RFC 4443 2.4 (d): "In
   cases where it is not possible to retrieve the upper-layer protocol type
   from the ICMPv6 message, the ICMPv6 message is silently dropped after any
@@ -148,15 +149,15 @@ def Address.limitedBroadcast : Address → Bool
 recognize from the address alone. -/
 def Address.groupAddress (a : Address) : Bool := a.multicast || a.limitedBroadcast
 
-/-- RFC 1122 3.2.1.3 (g): "{ 127, <any> } Internal host loopback address.
-Addresses of this form MUST NOT appear outside a host." RFC 4291 2.5.3: the
-loopback address is 0:0:0:0:0:0:0:1. -/
+/-- "{ 127, <any> } Internal host loopback address. Addresses of this form
+MUST NOT appear outside a host." (RFC 1122 3.2.1.3 (g)). RFC 4291 2.5.3:
+the loopback address is 0:0:0:0:0:0:0:1. -/
 def Address.loopback : Address → Bool
   | .v4 o _ => o.head? == some 127
   | .v6 o _ => o == List.replicate 15 0 ++ [1]
 
-/-- The all-zero address: RFC 1122 3.2.1.3 (a) { 0, 0 } "This host on this
-network"; RFC 4291 2.5.2, the IPv6 unspecified address. -/
+/-- The all-zero address: { 0, 0 } "This host on this network" (RFC 1122
+3.2.1.3 (a)); RFC 4291 2.5.2, the IPv6 unspecified address. -/
 def Address.zero (a : Address) : Bool := a.octets.all (fun x => x.toNat == 0)
 
 /-- RFC 1122 3.2.1.3: "Class E addresses are reserved for experimental use".
@@ -229,11 +230,11 @@ addr" and "Applic layer specify wild Local IP addr" as MUSTs of 4.1.3.5.
 
 A receive port may also name the one remote address and port it takes
 datagrams from (`remote`), when the application asks the host to filter.
-RFC 8085 5: "Many operating systems also allow a UDP socket to be connected,
-i.e., to bind a UDP socket to a specific pair of addresses and ports. This is
-similar to the corresponding TCP sockets API functionality. However, for UDP,
-this is only a local operation that serves to simplify the local send/receive
-functions and to filter the traffic for the specified addresses and ports."
+"Many operating systems also allow a UDP socket to be connected, i.e., to bind
+a UDP socket to a specific pair of addresses and ports. This is similar to the
+corresponding TCP sockets API functionality. However, for UDP, this is only a
+local operation that serves to simplify the local send/receive functions and
+to filter the traffic for the specified addresses and ports." (RFC 8085 5).
 RFC 8085 5.1: "Applications SHOULD implement receiver port and address checks
 at the application layer or explicitly request that the operating system
 filter the received packets to prevent receiving packets with an arbitrary
@@ -359,12 +360,12 @@ the addresses of its IP header; none when the two are not of one IP version,
 which no IP header has. -/
 def Arrival.ctx (a : Arrival) (s : ReceiveSettings) : Option RecvCtx := a.addrs.map (a.ctxAt s)
 
-/-- The source "does not define a single host" (RFC 1122 3.2.2: "e.g., a
-zero address, a loopback address, a broadcast address, a multicast address,
-or a Class E address"; RFC 4443 2.4 (e.6): "A packet whose source address
-does not uniquely identify a single node -- e.g., the IPv6 Unspecified
-Address, an IPv6 multicast address, or an address known by the ICMP message
-originator to be an IPv6 anycast address").
+/-- The source "does not define a single host" ("e.g., a zero address, a
+loopback address, a broadcast address, a multicast address, or a Class E
+address", RFC 1122 3.2.2; "A packet whose source address does not uniquely
+identify a single node -- e.g., the IPv6 Unspecified Address, an IPv6
+multicast address, or an address known by the ICMP message originator to be
+an IPv6 anycast address", RFC 4443 2.4 (e.6)).
 
 For IPv4, `{ 0, <Host-number> }` (`0.x.y.z`, first octet 0) is also forbidden
 as a destination address of any reply/ICMP message:
@@ -417,9 +418,9 @@ structure Held where
 destination, TOS (zero for IPv6) and the PMTU estimate, the shared boundary
 record `PathNotice` (`interfaces/datagrams`).
 
-RFC 1191 6.2: "In general, the IP layer should associate each PMTU value that
-it has learned with a specific path.  A path is identified by a source
-address, a destination address and an IP type-of-service."
+"In general, the IP layer should associate each PMTU value that it has learned
+with a specific path.  A path is identified by a source address, a
+destination address and an IP type-of-service." (RFC 1191 6.2).
 RFC 8201 5.2: "When a Packet Too Big message is received, the node determines
 which path the message applies to based on the contents of the Packet Too Big
 message.  For example, if the destination address is used as the local
@@ -449,13 +450,15 @@ inductive PathScope where
 estimate recorded in `pmtus`, floored at the IPv4/IPv6 minimum PMTU (68 octets
 for IPv4, 1280 octets for IPv6) and never exceeding the first-hop link `mmsS`.
 
-RFC 1122 3.3.3: "A host that does not implement local fragmentation MUST ensure
-that the transport layer (for TCP) or the application layer (for UDP) obtains
-MMS_S from the IP layer and does not send a datagram exceeding MMS_S in size."
-RFC 1191 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets."
-RFC 1191 6.3: "When a PMTU value has not been decreased for a while (on the
-order of 10 minutes), the PMTU estimate should be set to the first-hop
-data-link MTU, and the packetization layers should be notified of the change."
+"A host that does not implement local fragmentation MUST ensure that the
+transport layer (for TCP) or the application layer (for UDP) obtains MMS_S
+from the IP layer and does not send a datagram exceeding MMS_S in size."
+(RFC 1122 3.3.3).
+"A host MUST never reduce its estimate of the Path MTU below 68 octets."
+(RFC 1191 3).
+"When a PMTU value has not been decreased for a while (on the order of 10
+minutes), the PMTU estimate should be set to the first-hop data-link MTU, and
+the packetization layers should be notified of the change." (RFC 1191 6.3).
 RFC 8201 5.2: "The node then uses the value in the MTU field in the Packet Too
 Big message as a tentative PMTU value or the IPv6 minimum link MTU if that is
 larger, and compares the tentative PMTU to the existing PMTU.  If the tentative
@@ -535,11 +538,11 @@ inductive ArrivalResult where
 data so an empty receive buffer never drops a mandatory minimum-size
 datagram:
 * IPv4: `548 = 576 - 20 - 8` octets.
-  RFC 1122 3.3.2: "We designate the largest datagram size that can be
-  reassembled by EMTU_R (\"Effective MTU to receive\"); this is sometimes
-  called the \"reassembly buffer size\".  EMTU_R MUST be greater than or
+  RFC 1122 3.3.2: “We designate the largest datagram size that can be
+  reassembled by EMTU_R ("Effective MTU to receive"); this is sometimes
+  called the "reassembly buffer size".  EMTU_R MUST be greater than or
   equal to 576, SHOULD be either configurable or indefinite, and SHOULD be
-  greater than or equal to the MTU of the connected network(s)."
+  greater than or equal to the MTU of the connected network(s).”
 * IPv6: `1452 = 1500 - 40 - 8` octets.
   RFC 8200 5: "A node must be able to accept a fragmented packet that,
   after reassembly, is as large as 1500 octets.  A node is permitted to
@@ -551,8 +554,8 @@ capacity (`s.receiveBuffer = some cap`), with `cap` at least the RFC minimum
 for its IP family (`minReceiveBuffer`), so even an empty receive buffer of
 `cap` octets overflows on this single datagram.
 
-RFC 768 Introduction: "The protocol is transaction oriented, and delivery
-and duplicate protection are not guaranteed."
+"The protocol is transaction oriented, and delivery and duplicate protection
+are not guaranteed." (RFC 768 Introduction).
 RFC 8085 5: "It can also occur at the destination, where receive calls fail
 to return all the data that was sent when the application issues them too
 infrequently (i.e., such that the receive buffer overflows)."
@@ -615,10 +618,10 @@ RFC 1122 4.1.3.5: "When a UDP datagram is received, its specific-destination
 address MUST be passed up to the application layer."
 
 The delivery that is not guaranteed is that of the IP datagram service UDP
-gives applications access to (RFC 768 Introduction: "delivery and duplicate
-protection are not guaranteed"; RFC 1122 4.1.1: "non-guaranteed datagram
-delivery -- and gives applications direct access to the datagram service of
-the IP layer"): a datagram IP never hands up is no arrival here.
+gives applications access to ("delivery and duplicate protection are not
+guaranteed", RFC 768 Introduction; "non-guaranteed datagram delivery -- and
+gives applications direct access to the datagram service of the IP layer",
+RFC 1122 4.1.1): a datagram IP never hands up is no arrival here.
 
 Each is stated in `ctx`, the wire rules' context for the datagram's IP header
 (`ArrivalAllowed`). -/
@@ -641,9 +644,9 @@ def ArrivalAllowed (st : State) (s : ReceiveSettings) (a : Arrival) (r : Arrival
   ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st s ctx a r
 
 /-- The allowed outcomes with the SHOULDs added.
-* RFC 1122 4.1.3.1: "If a datagram arrives addressed to a UDP port for which
-  there is no pending LISTEN call, UDP SHOULD send an ICMP Port Unreachable
-  message."
+* "If a datagram arrives addressed to a UDP port for which there is no
+  pending LISTEN call, UDP SHOULD send an ICMP Port Unreachable message."
+  (RFC 1122 4.1.3.1).
 * RFC 8200 8.1 and RFC 6936 section 4, items 8 and 9: the zero-checksum
   logging of `Udp.ReceiveRecommended`. -/
 def ArrivalRecommended (st : State) (s : ReceiveSettings) (a : Arrival)
@@ -732,13 +735,13 @@ is one of this host's addresses and matches the port's bound local address
 (when specified), and when the receive port filters on a remote address and
 port, the quoted destination matches that remote.
 
-RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the original
-header and used to select the appropriate transport protocol entity to handle
-the error."
-RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
-messages that it receives from the IP layer."
-RFC 1122 4.1.3.6: "When a host sends a UDP datagram, the source address MUST
-be (one of) the IP address(es) of the host."
+"the IP protocol number MUST be extracted from the original header and used to
+select the appropriate transport protocol entity to handle the error." (RFC
+1122 3.2.2).
+"UDP MUST pass to the application layer all ICMP error messages that it
+receives from the IP layer." (RFC 1122 4.1.3.3).
+"When a host sends a UDP datagram, the source address MUST be (one of) the IP
+address(es) of the host." (RFC 1122 4.1.3.6).
 RFC 4443 2.4 (a): an error "MUST be passed to the upper-layer process that
 originated the packet that caused the error, where this can be identified".
 RFC 8085 5: a connected/filtered UDP socket communicates with its specified
@@ -770,15 +773,15 @@ RFC 6936 section 4, item 3:
       socket API call when the socket is established, or by a similar
       mechanism.  It may also be implemented by enabling the method for a
       pre-assigned static port used by a specific tunnel protocol."
-RFC 6936 section 4, item 10:
 "10.  IPv6 nodes that receive ICMPv6 messages that refer to packets
       with a zero UDP checksum MUST provide appropriate checks
       concerning the consistency of the reported packet to verify that
       the reported packet actually originated from the node, before
       acting upon the information (e.g., validating the address and
-      port numbers in the ICMPv6 message body)."
-RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
-messages that it receives from the IP layer."
+      port numbers in the ICMPv6 message body)." (RFC 6936 section 4, item
+      10).
+"UDP MUST pass to the application layer all ICMP error messages that it
+receives from the IP layer." (RFC 1122 4.1.3.3).
 RFC 4443 2.4 (a): "If an ICMPv6 error message of unknown type is received at
 its destination, it MUST be passed to the upper-layer process that originated
 the packet that caused the error, where this can be identified (see Section
@@ -869,27 +872,27 @@ specifying the data, source and destination ports and addresses to be sent."
 * `ttl`, `tos`: RFC 1122 4.1.4: "An application-layer program MUST be able
   to set the TTL and TOS values as well as IP options for sending a UDP
   datagram". `none` leaves IP's default.
-* `dontFragment`: RFC 1122 4.1.4: "The application interface to UDP MUST
-  provide the full services of the IP/transport interface described in Section
-  3.4 of this document." RFC 1122 3.4: "SEND(src, dst, prot, TOS, TTL, BufPTR,
-  len, Id, DF, opt => result )".
+* `dontFragment`: "The application interface to UDP MUST provide the full
+  services of the IP/transport interface described in Section 3.4 of this
+  document." (RFC 1122 4.1.4). RFC 1122 3.4: "SEND(src, dst, prot, TOS, TTL,
+  BufPTR, len, Id, DF, opt => result )".
 * `checksumOff`: RFC 1122 4.1.3.4: "An application MAY optionally be able to
   control whether a UDP checksum will be generated, but it MUST default to
   checksumming on."
 * `requireChecksum`: per-datagram override requiring a calculated UDP checksum
   even on a port enabled for IPv6 zero-checksum mode.
   RFC 6936 section 4, item 4:
-  "4.   IPv6 nodes MUST provide a method to allow an application/protocol to
-        indicate that a particular UDP datagram is required to be sent with a
-        UDP checksum.  This needs to be allowed by the operating system at any
-        time (e.g., to send keepalive datagrams), not just when a socket is
-        established in zero checksum mode."
+  "4.   IPv6 nodes MUST provide a method to allow an application/
+        protocol to indicate that a particular UDP datagram is required to be
+        sent with a UDP checksum.  This needs to be allowed by the operating
+        system at any time (e.g., to send keepalive datagrams), not just when
+        a socket is established in zero checksum mode."
 * `receiverLimit`: explicit receiver reassembly assurance from the application,
   or `none` to keep IP's conservative limit (576 octets IPv4 / 1500 octets
   IPv6).
-  RFC 1191 3.1: "A host doing PMTU Discovery must obey the rule that it not
-  send IP datagrams larger than 576 octets unless it has permission from the
-  receiver."
+  "A host doing PMTU Discovery must obey the rule that it not send IP
+  datagrams larger than 576 octets unless it has permission from the
+  receiver." (RFC 1191 3.1).
   RFC 8200 5: "An upper-layer protocol or application that depends on IPv6
   fragmentation to send packets larger than the MTU of a path should not send
   packets larger than 1500 octets unless it has assurance that the destination
@@ -1028,8 +1031,8 @@ def paddedOptionLen (v4 : Bool) (optionOctets : Nat) : Nat :=
 fixed header plus 16 octets per 128-bit address), or 0 for IPv4 or an empty
 route.
 
-RFC 8200 4: "Each extension header is an integer multiple of 8 octets long, in
-order to retain 8-octet alignment for subsequent headers."
+"Each extension header is an integer multiple of 8 octets long, in order to
+retain 8-octet alignment for subsequent headers." (RFC 8200 4).
 RFC 8085 3.2: "To determine an appropriate UDP payload size, applications MUST
 subtract the size of the IP header (which includes any IPv4 optional headers or
 IPv6 extension headers) as well as the length of the UDP header (8 bytes) from
@@ -1145,23 +1148,23 @@ A sent datagram:
   Protocol");
 * carries the application's options, TTL, TOS, and DF flag unchanged, and the
   initialization flag of `f`:
-  RFC 1122 4.1.3.2: "UDP MUST pass these options to the IP layer."
-  RFC 1122 4.1.4: "The application interface to UDP MUST provide the full
-  services of the IP/transport interface described in Section 3.4 of this
-  document." "An application-layer program MUST be able to set the TTL and
+  "UDP MUST pass these options to the IP layer." (RFC 1122 4.1.3.2).
+  "The application interface to UDP MUST provide the full services of the
+  IP/transport interface described in Section 3.4 of this document." (RFC
+  1122 4.1.4). "An application-layer program MUST be able to set the TTL and
   TOS values as well as IP options for sending a UDP datagram, and these
-  values must be passed transparently to the IP layer."
-  RFC 1122 3.4: "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt
-  => result ) where the parameters are defined in RFC-791."
+  values must be passed transparently to the IP layer." (RFC 1122 4.1.4).
+  "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt => result ) where
+  the parameters are defined in RFC-791." (RFC 1122 3.4).
   RFC 1122 3.2.1.6: "the default is all zero bits."
 * uses `sendSource f req` — the source the application named, or IP's
   `GET_SRCADDR` choice (`f.chosenSource`) when unspecified — and that source
   is valid (`SourceOk`). When `reportedSource` is given, it equals that source.
-  RFC 1122 4.1.3.5: "An application program MUST be able to specify the IP
-  source address to be used for sending a UDP datagram or to leave it
-  unspecified (in which case the networking software will choose an
-  appropriate source address).  There SHOULD be a way to communicate the
-  chosen source address up to the application layer"
+  "An application program MUST be able to specify the IP source address to be
+  used for sending a UDP datagram or to leave it unspecified (in which case
+  the networking software will choose an appropriate source address).  There
+  SHOULD be a way to communicate the chosen source address up to the
+  application layer" (RFC 1122 4.1.3.5).
   RFC 1122 3.3.4.3: "If the application does not specify it, the transport
   layer must ask the IP layer to perform the conceptual mapping".
 * is from a source port of the sending process (RFC 768 Fields);
@@ -1170,9 +1173,9 @@ A sent datagram:
 
 * carries `o.receiverLimit = req.receiverLimit` (UDP never fabricates receiver
   reassembly assurance beyond what the application supplied):
-  RFC 1191 3.1: "A host doing PMTU Discovery must obey the rule that it not
-  send IP datagrams larger than 576 octets unless it has permission from the
-  receiver."
+  "A host doing PMTU Discovery must obey the rule that it not send IP
+  datagrams larger than 576 octets unless it has permission from the
+  receiver." (RFC 1191 3.1).
   RFC 8200 5: "An upper-layer protocol or application that depends on IPv6
   fragmentation to send packets larger than the MTU of a path should not send
   packets larger than 1500 octets unless it has assurance that the destination
@@ -1194,9 +1197,9 @@ def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
   | .refused r => RefusalAllowed f req r
 
 /-- The allowed outcomes with the SHOULDs added.
-* RFC 1122 4.1.3.5: "There SHOULD be a way to communicate the chosen source
-  address up to the application layer (e.g, so that the application can
-  later receive a reply datagram only from the corresponding interface)."
+* "There SHOULD be a way to communicate the chosen source address up to the
+  application layer (e.g, so that the application can later receive a reply
+  datagram only from the corresponding interface)." (RFC 1122 4.1.3.5).
 * RFC 8085 5.1: "A UDP sender SHOULD NOT use a source port value of zero"
   (`Udp.EncodesRecommended`). -/
 def SendRecommended (f : SendFacts) (req : SendRequest) (r : SendOutcome) : Prop :=
@@ -1225,8 +1228,8 @@ abbrev HostView := StackBoundary.HostView Address IpCalls
 assigned addresses are unicast and nonzero, and GET_SRCADDR answers one of
 them, of the remote's family (so every GET_SRCADDR answer satisfies `SourceOk`).
 
-RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address MUST
-be one of its own IP addresses (but not a broadcast or multicast address)."
+"When a host sends any datagram, the IP source address MUST be one of its own
+IP addresses (but not a broadcast or multicast address)." (RFC 1122 3.2.1.3).
 RFC 4291 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the unspecified address.
 It must never be assigned to any node." -/
 def HostView.SourceSound (host : HostView) : Prop :=
@@ -1279,9 +1282,9 @@ address and port to filter on, if the application asks for that
 
 `port = 0` names no port: RFC 6056 3.5's "bind(s, IP_address, port = *)",
 for which "In some BSD-derived systems, the call to bind() will result in the
-selection of an ephemeral port number." Zero is the value RFC 768 gives a
-port field that is not used (RFC 768 Fields: "If not used, a value of zero is
-inserted"). -/
+selection of an ephemeral port number." (RFC 6056 3.5). Zero is the value
+RFC 768 gives a port field that is not used (RFC 768 Fields: "If not used,
+a value of zero is inserted"). -/
 structure BindRequest where
   address : Option Address
   port : Nat
@@ -1311,8 +1314,8 @@ def BindRequest.withPort (req : BindRequest) (port : Nat) : ReceivePort :=
   may refuse; no RFC requires the refusal, and when both are open a datagram
   goes to one receive port that takes it (`ArrivalAllowed`). No RFC sentence
   names this refusal; it is a reading of two.
-  RFC 768 Fields: "Destination Port has a meaning within the context of a
-  particular internet destination address." RFC 7605 5, which RFC 8085 5.1
+  "Destination Port has a meaning within the context of a particular internet
+  destination address." (RFC 768 Fields). RFC 7605 5, which RFC 8085 5.1
   gives for the use of UDP ports ("Recommendations for use of UDP ports are
   provided in [RFC7605]"): "The first purpose requires that each transport
   endpoint association (e.g., TCP connection or UDP pairwise association)
@@ -1381,8 +1384,8 @@ request would make on each port (`ReceivePort.Unique`) and the ports in use
 hash-based Algorithms 3 and 4 cannot compute `F(local_IP, remote_IP,
 remote_port, secret_key)`.
 
-RFC 6056 3.3.3: "The remote IP address is the primary separator and must be
-included in the offset calculation."
+"The remote IP address is the primary separator and must be included in the
+offset calculation." (RFC 6056 3.3.3).
 RFC 6056 3.5: "However, as neither the remote IP address nor the remote port
 will be available to the ephemeral port selection function, the hash function
 F() used in Algorithm 3 and Algorithm 4 will not have all the required
@@ -1395,10 +1398,10 @@ def EphemeralSelects (f : Ephemeral.Facts) (d : Ephemeral.Draw) (ports : List Re
     (ReceivePort.InUse ports) result
 
 /-- The refusal's rule applies to this request.
-RFC 768 Fields: "Source Port is an optional field, when meaningful, it indicates
-the port of the sending process, and may be assumed to be the port to which a
-reply should be addressed in the absence of any other information.  If not
-used, a value of zero is inserted."
+"Source Port is an optional field, when meaningful, it indicates the port of
+the sending process, and may be assumed to be the port to which a reply
+should be addressed in the absence of any other information.  If not used, a
+value of zero is inserted." (RFC 768 Fields).
 RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRefusalAllowed (hostAddresses : List Address) (ports : List ReceivePort)
     (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest) : BindRefusal → Prop
@@ -1480,14 +1483,15 @@ RFC 1191 6.2: "The packetization layers must be notified about decreases in
 the PMTU.  Any packetization layer instance (for example, a TCP connection)
 that is actively using the path must be notified if the PMTU estimate is
 decreased."
-"Alternatively, an implementation can avoid the use of an asynchronous
+“Alternatively, an implementation can avoid the use of an asynchronous
 notification mechanism for PMTU decreases by postponing notification until
 the next attempt to send a datagram larger than the PMTU estimate.  In this
 approach, when an attempt is made to SEND a datagram with the DF bit set, and
 the datagram is larger than the PMTU estimate, the SEND function should fail
 and return a suitable error indication.  This approach may be more suitable
 to a connectionless packetization layer (such as one using UDP), which (in
-some implementations) may be hard to "notify" from the ICMP layer."
+some implementations) may be hard to "notify" from the ICMP layer.” (RFC
+1191 6.2).
 RFC 8201 5.2 states the same for ICMPv6.
 
 * `notified n`: UDP passes the PMTU notice up to the application immediately.
@@ -1499,8 +1503,8 @@ inductive PathResult where
 
 /-- What UDP does with IP's notice that a path's estimate may be probed for
 a larger one.
-RFC 1191 3: "Hosts MAY detect increases in Path MTU";
-RFC 8201 4: "Nodes may detect increases in PMTU";
+"Hosts MAY detect increases in Path MTU" (RFC 1191 3);
+"Nodes may detect increases in PMTU" (RFC 8201 4);
 RFC 8201 5.4: "A packetization layer (e.g., TCP) must use the PMTU for the
 path(s) in use by a connection".
 UDP holds no connection and sends no datagram of its own, so it may either
@@ -1530,13 +1534,12 @@ ICMP type of the errors IP hands up (`IcmpError`). -/
 
 /-- What UDP does when IP answers a SEND with an error indication.
 
-RFC 1122 4.1.4: "The application interface to UDP MUST provide the full
-services of the IP/transport interface described in Section 3.4 of this
-document."
-RFC 1122 3.4:
+"The application interface to UDP MUST provide the full services of the
+IP/transport interface described in Section 3.4 of this document." (RFC 1122
+4.1.4).
 "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt
      => result )
-where the parameters are defined in RFC-791."
+where the parameters are defined in RFC-791." (RFC 1122 3.4).
 RFC 791 3.3: "result = response OK = datagram sent ok Error = error in
 arguments or local network error".
 
