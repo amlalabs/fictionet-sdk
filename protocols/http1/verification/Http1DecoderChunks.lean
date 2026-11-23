@@ -111,24 +111,60 @@ theorem frame_more {d : Decoder HEAD LINES} {R C0 C : List U8} (h : FrameAt b d 
 
 /-! ## The calls that stop -/
 
-/-- What a call that stops reports, for the reference `chunkedRun` on every
-stream that starts with the octets `P` taken before it and the octets `x` it
-was given: a broken body and its error, as an event; for a client, a body
-over its limits given up on with no event; or (`Done`) the end of the body. -/
+/-- The octets `P ++ x` are ruled out at the octet `z`: the reference reads
+the octets before it as a body that can still end, and the octets up to it
+as a broken body with content `C` and the error `e`. -/
+def Settles (server : Bool) (P x C : List U8) (e : RequestError) : Prop :=
+  ∃ q z y, P ++ x = q ++ z :: y ∧ (∃ c', chunkedRun server b (specBytes q) = .more c') ∧
+    chunkedRun server b (specBytes (q ++ [z])) = .broken (specBytes C) e
+
+/-- What a call that stops reports, against the reference `chunkedRun` on the
+octets `P` taken before it and the octets `x` it was given: a broken body,
+ruled out at an octet of `x`, and its error, as an event; for a client, a
+body over its limits given up on with no event; or (`Done`) the end of the
+body. -/
 def StopOk (server : Bool) (Done : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop)
     (P C x : List U8) (o : Step) (d1 : Decoder HEAD LINES) : Prop :=
   o.stop.isSome = true ∧
-  ((∃ e, o.event = some (.BrokenBody e) ∧ ∀ y, chunkedRun server b (specBytes (P ++ x) ++ y) =
-      .broken (specBytes C) (Http1Bridge.Head.requestErr e)) ∨
+  ((∃ e, o.event = some (.BrokenBody e) ∧ Settles b server P x C (Http1Bridge.Head.requestErr e)) ∨
     (server = false ∧ o.event = none ∧ ∃ e, (e = .contentTooLarge ∨ e = .trailerTooLarge) ∧
-      ∀ y, chunkedRun server b (specBytes (P ++ x) ++ y) = .broken (specBytes C) e) ∨
+      Settles b server P x C e) ∨
     Done P C x o d1)
 
-/-- A broken run of chunks is a broken body. -/
-theorem run_broken (server : Bool) {s c : Bytes} {e : RequestError}
-    (h : fr (some b) [] s = .broken c e) : chunkedRun server b s = .broken c e := by
-  rw [chunkedRun_frame, h]
-  rfl
+/-- Settled within the chunks. -/
+theorem settles_of_fr (server : Bool) {P x C q y : List U8} {z : U8} {c' : Bytes} {e : RequestError}
+    (hx : P ++ x = q ++ z :: y) (h1 : fr (some b) [] (specBytes q) = .more c')
+    (h2 : fr (some b) [] (specBytes (q ++ [z])) = .broken (specBytes C) e) :
+    Settles b server P x C e :=
+  ⟨q, z, y, hx, ⟨c', by rw [chunkedRun_frame, h1]; rfl⟩, by rw [chunkedRun_frame, h2]; rfl⟩
+
+/-- Octets a line can still start with, that hold no line, hold no LF. -/
+theorem no_lf_of_viable {S : Bytes} (hv : Http1ChunkFrame.Viable S)
+    (hno : ∀ j ≤ S.length, ∀ w, ¬ Http1ChunkFrame.LineOk (S.take j) w) : bLF ∉ S := by
+  intro hmem
+  obtain ⟨ext, size, hl⟩ := hv
+  obtain ⟨m, e, hS, hm, hp⟩ := Http1ChunkFrame.lineOk_strict hl
+  obtain ⟨i, hi, hiv⟩ := List.mem_iff_getElem.mp hmem
+  have hlen := congrArg List.length hS
+  simp only [List.length_append, List.length_cons, List.length_nil] at hlen
+  have hget : (m ++ [bCR, bLF])[i]'(by simp; omega) = bLF := by
+    rw [← List.getElem_of_eq hS (by simp; omega), List.getElem_append_left hi, hiv]
+  have him : ¬ i < m.length := by
+    intro h
+    rw [List.getElem_append_left h] at hget
+    exact (clean_iff.mp hm).2 (hget ▸ List.getElem_mem h)
+  have hi1 : i = m.length + 1 := by
+    by_contra hne
+    have : i = m.length := by omega
+    subst this
+    simp at hget
+    exact absurd hget (by decide)
+  have htake : S.take (m.length + 2) = m ++ [bCR, bLF] := by
+    have := congrArg (List.take (m.length + 2)) hS
+    rw [List.take_append_of_le_length (by omega)] at this
+    rw [this]
+    simp
+  exact hno (m.length + 2) (by omega) size (by rw [htake]; exact Http1ChunkFrame.lineOk_of hm hp)
 
 /-! ## One move -/
 
@@ -142,6 +178,17 @@ def FrameEnd (server : Bool) (Done : List U8 → List U8 → List U8 → Step �
       FrameAt b d1 R C0 (C ++ contentOf x.val o)) ∧
     (again o = true → 0 < took o) ∧ (again o = false → took o = x.length))
 
+/-- Two states of the decoder agree on what no move in a body changes: the
+configuration, the side, what follows the message, the trailer bounds. -/
+def Same (d d1 : Decoder HEAD LINES) : Prop :=
+  d1.config = d.config ∧ d1.server = d.server ∧ d1.after = d.after ∧
+    d1.trailer_bounds = d.trailer_bounds
+
+theorem Same.trans {d d1 d2 : Decoder HEAD LINES} (h1 : Same d d1) (h2 : Same d1 d2) : Same d d2 :=
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.trans h1.2.2.2⟩
+
+theorem Same.refl (d : Decoder HEAD LINES) : Same d d := ⟨rfl, rfl, rfl, rfl⟩
+
 /-- What a move in the chunks promises: the decoder's `after` and side are
 kept; a move that asks for another has taken an octet more and is still in
 the chunks, or at the start of the trailer section; a move that ends the call
@@ -149,7 +196,7 @@ is `FrameEnd`. -/
 def MoveOk (server : Bool) (Done : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop)
     (P C : List U8) (x : Slice U8) (d : Decoder HEAD LINES) (out : Step) (g : Bool)
     (d1 : Decoder HEAD LINES) (o1 : Step) : Prop :=
-  d1.after = d.after ∧ d1.server = d.server ∧
+  Same d d1 ∧
   (g = true → out.consumed.val < o1.consumed.val ∧ o1.consumed.val ≤ x.length ∧
     o1.event = none ∧ o1.stop = none ∧
     ((∃ C0' R', (∀ y, fr (some b) [] (specBytes (P ++ x.val.take o1.consumed.val) ++ y) =
@@ -211,6 +258,28 @@ theorem no_line_before {R : List U8} {l : Bytes} {k' : Nat} {g : Http1ChunkLineF
     simp only [List.length_append] at hj
     exact hb (j - (specBytes R).length) (by omega) w hl
 
+/-- The octets a move took, as all but the last and the last. -/
+theorem last_split (x : List U8) (c k : Nat) (hk : 0 < k) (hl : k ≤ x.length - c) :
+    ∃ u' z, (x.drop c).take k = u' ++ [z] := by
+  have hne : (x.drop c).take k ≠ [] := by
+    intro h0
+    have := congrArg List.length h0
+    simp only [List.length_take, List.length_drop, List.length_nil] at this
+    omega
+  exact ⟨_, _, (List.dropLast_append_getLast hne).symm⟩
+
+theorem split_last (x : List U8) (c k : Nat) (i : Usize) {P u' : List U8} {z : U8} (hi : i.val = c + k)
+    (hu : (x.drop c).take k = u' ++ [z]) :
+    P ++ x = P ++ x.take c ++ u' ++ z :: x.drop i.val := by
+  conv => lhs; rw [← List.take_append_drop i.val x]
+  rw [hi, take_take_drop, hu]
+  simp
+
+theorem split_at_get (x : List U8) (k : Nat) (h : k < x.length) {P : List U8} :
+    P ++ x = P ++ x.take k ++ x[k] :: x.drop (k + 1) := by
+  conv => lhs; rw [← List.take_append_drop k x, drop_get x k h]
+  simp
+
 theorem arith_within {bud c m v : Nat} (hb : bud + c = m) (hle : v ≤ bud) : c + v ≤ m := by omega
 
 theorem arith_over {bud c m v : Nat} (hb : bud + c = m) (hlt : bud < v) : c + v > m := by omega
@@ -249,13 +318,13 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
       simp only [Http1BridgeDecoder.SizeStep, Prod.mk.injEq] at hss
       obtain ⟨rfl, rfl, rfl⟩ := hss
       obtain ⟨-, hinv'⟩ := htr
-      refine ⟨rfl, rfl, fun _ => ⟨hlt, hle', hev, hstop,
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨hlt, hle', hev, hstop,
         Or.inl ⟨C, R ++ (x.val.drop out.consumed.val).take k, hfr', Or.inl ⟨hs, rfl, hb, g', cr',
           v', hrel', by rw [sb_append]; exact hinv'⟩⟩⟩, nofun⟩
     | failed =>
       simp only [Http1BridgeDecoder.SizeStep, Prod.mk.injEq] at hss
       obtain ⟨rfl, rfl, rfl⟩ := hss
-      obtain ⟨k', hk'0, hk'l, hdrop, -, hnv, hbefore⟩ := htr
+      obtain ⟨k', hk'0, hk'l, hdrop, hvp, hnv, hbefore⟩ := htr
       have hk' : k' = (specBytes ((x.val.drop out.consumed.val).take k)).length := by
         have := congrArg List.length hdrop
         simp only [List.length_nil, List.length_drop] at this
@@ -263,13 +332,33 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
       have htk : (specBytes ((x.val.drop out.consumed.val).take k)).take k' =
           specBytes ((x.val.drop out.consumed.val).take k) := List.take_of_length_le (by omega)
       rw [htk] at hnv
-      have hbr := Http1ChunkFrame.broken_of_not_viable (some b) (specBytes C)
-        (no_line_before hinv hk' hbefore) hnv
-      refine ⟨rfl, rfl, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl, fun y => ?_⟩⟩,
+      have hnol := no_line_before hinv hk' hbefore
+      have hbr := Http1ChunkFrame.broken_of_not_viable (some b) (specBytes C) hnol hnv
+      obtain ⟨u', z, hu⟩ := last_split x.val out.consumed.val k hk0 (by simp [Slice.length] at hkle ⊢; omega)
+      rw [hu, sb_append] at hvp hk' hnol hbr
+      have hvp' : Http1ChunkFrame.Viable (specBytes R ++ specBytes u') := by
+        have e1 : (specBytes u' ++ specBytes [z]).take (k' - 1) = specBytes u' := by
+          rw [hk']; simp
+        rw [e1] at hvp
+        exact hvp
+      have hlf : bLF ∉ specBytes R ++ specBytes u' := by
+        apply no_lf_of_viable hvp'
+        intro j hj w hl
+        apply hnol j (by simp at hj ⊢; omega) w
+        rw [← List.append_assoc, List.take_append_of_le_length (by simpa using hj)]
+        exact hl
+      have h1 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++ u')) =
+          .more (specBytes C) := by
+        rw [sb_append, ← List.append_nil (specBytes u'), hfr, List.append_nil]
+        exact Http1ChunkFrame.more_of_viable _ _ hvp' hlf
+      have h2 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++ u' ++ [z])) =
+          .broken (specBytes C) .badChunked := by
+        rw [List.append_assoc, sb_append, ← List.append_nil (specBytes (u' ++ [z])), hfr,
+          List.append_nil, sb_append]
+        exact hbr
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+        settles_of_fr b server (split_last x.val out.consumed.val k i hi hu) h1 h2⟩⟩,
         fun h => by simp [stopped] at h⟩⟩
-      apply run_broken
-      rw [fr_all_octets b hfr', sb_append, Http1ChunkFrame.broken_append _ _ hbr]
-      rfl
     | done v =>
       obtain ⟨k', hk'l, hdrop, hline, -⟩ := htr
       have hk' : k' = (specBytes ((x.val.drop out.consumed.val).take k)).length := by
@@ -289,7 +378,7 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
         obtain ⟨S, hS', hr⟩ := h0 rfl
         simp only [Prod.mk.injEq] at hr
         obtain ⟨rfl, rfl, rfl⟩ := hr
-        refine ⟨rfl, rfl, fun _ => ⟨hlt, hle', hev, hstop,
+        refine ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨hlt, hle', hev, hstop,
           Or.inr ⟨⟨rfl, hS', rfl, by simp, by simp, rfl⟩, fun y => ?_⟩⟩, nofun⟩
         rw [hfr', hRm, fr_last (some b) _ hm hp]
       · by_cases hle : v ≤ d.budget.val
@@ -306,35 +395,49 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
             rw [← List.append_nil (specBytes _), hRm]; rfl
           have h4 : ([] : List U8).length + size.val = v := by simp [hsz]
           have h5 : 0 < size.val := by rw [hsz]; exact Nat.pos_of_ne_zero hv0
-          refine ⟨rfl, rfl, fun _ => ⟨hlt, hle', hev, hstop,
+          refine ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨hlt, hle', hev, hstop,
             Or.inl ⟨C, R ++ (x.val.drop out.consumed.val).take k, hfr',
               Or.inr ⟨m, [], v, e, hm, hp, hv0, h1, h2, (List.append_nil C).symm,
                 Or.inl ⟨size, rfl, h5, h4, h3⟩⟩⟩⟩, nofun⟩
         · have hover : over (some b) (specBytes C).length v = true := by
             simp only [over, sb_length, decide_eq_true_eq]
             exact arith_over hb (Nat.lt_of_not_le hle)
-          have hbr : ∀ y, chunkedRun server b (specBytes (P ++ x.val) ++ y) =
+          obtain ⟨u', z, hu⟩ := last_split x.val out.consumed.val k hk0
+            (by simp [Slice.length] at hkle ⊢; omega)
+          have hS2 : specBytes R ++ specBytes u' ++ [specByte z] = m ++ [bCR] ++ [bLF] := by
+            have := hS
+            rw [hu] at this
+            simpa using this
+          obtain ⟨hS3, hz3⟩ := List.append_inj' hS2 rfl
+          have h1 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++ u')) =
+              .more (specBytes C) := by
+            rw [sb_append, ← List.append_nil (specBytes u'), hfr, List.append_nil, hS3,
+              fr_unfcr (some b) _ hm, hp]
+            rfl
+          have h2 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++ u' ++ [z])) =
               .broken (specBytes C) .contentTooLarge := by
-            intro y
-            apply run_broken
-            rw [fr_all_octets b hfr', hRm, fr_over (some b) _ hm hp hv0 hover]
+            rw [List.append_assoc, sb_append, ← List.append_nil (specBytes (u' ++ [z])), hfr,
+              List.append_nil, ← hu, ← sb_append, ← List.append_nil (specBytes (R ++ _)), hRm,
+              fr_over (some b) _ hm hp hv0 hover]
+          have hbr : Settles b server P x.val C .contentTooLarge :=
+            settles_of_fr b server (split_last x.val out.consumed.val k i hi hu) h1 h2
           obtain ⟨hsrv, hcli⟩ := hbig (Nat.lt_of_not_le hle)
           cases hsd : d.server with
           | true =>
             have hr := hsrv hsd
             simp only [Prod.mk.injEq] at hr
             obtain ⟨rfl, rfl, rfl⟩ := hr
-            exact ⟨rfl, rfl, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.ContentTooLarge, rfl, hbr⟩⟩,
+            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.ContentTooLarge, rfl, hbr⟩⟩,
               fun h => by simp [stopped] at h⟩⟩
           | false =>
             have hr := hcli hsd
             simp only [Prod.mk.injEq] at hr
             obtain ⟨rfl, rfl, rfl⟩ := hr
-            exact ⟨rfl, rfl, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inr (Or.inl ⟨by rw [← hsv, hsd],
+            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inr (Or.inl ⟨by rw [← hsv, hsd],
               hev, .contentTooLarge, Or.inl rfl, hbr⟩)⟩, fun h => by simp [stopped] at h⟩⟩
   · have hke : out.consumed.val = x.length := by omega
     rw [hpast hke.symm]
-    exact ⟨false, d, out, rfl, rfl, rfl, nofun, fun _ =>
+    exact ⟨false, d, out, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
       end_past b server Done P C x d out C R hke hev hstop hfr
         (Or.inl ⟨hs, rfl, hb, g0, cr0, v0, hrel, hinv⟩)⟩
 
@@ -365,7 +468,7 @@ theorem adv_data (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
     ∃ g d1 o1, http1.decoder.Decoder.advance d x out = ok (g, d1, o1) ∧
       MoveOk b server Done P C x d out g d1 o1 := by
   obtain ⟨left', out', ha, h1, h2, h3⟩ := Http1BridgeDecoder.advance_chunk_data d x out left hs hk
-  refine ⟨false, _, out', ha, rfl, rfl, nofun, fun _ => ?_⟩
+  refine ⟨false, _, out', ha, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ?_⟩
   unfold Http1BridgeDecoder.takes at h1 h2 h3
   by_cases ht : min (x.length - out.consumed.val) left.val = 0
   · have ho := h2 ht
@@ -436,30 +539,24 @@ theorem adv_cr (server : Bool) (Done : List U8 → List U8 → List U8 → Step 
         rw [hsucc]; omega
       have hle1 : (core.num.Usize.wrapping_add out.consumed 1#usize).val ≤ x.length := by
         rw [hsucc]; omega
-      refine ⟨true, _, _, rfl, rfl, rfl, fun _ => ⟨hlt1, hle1,
+      refine ⟨true, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨hlt1, hle1,
         hev, hstop, Or.inl ⟨C0, _, hfr1, Or.inr ⟨m, D, size, e, hA.hm, hA.hp, hA.hz, hA.hle,
           hA.hbud, hA.hC, Or.inr (Or.inr ⟨rfl, hD, by simp [hR, hcr]⟩)⟩⟩⟩, nofun⟩
     · rw [ite_eq_right hcr]
-      refine ⟨false, _, _, rfl, rfl, rfl, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
-        fun y => ?_⟩⟩, fun h => by simp [stopped] at h⟩⟩
-      apply run_broken
-      rw [fr_all_octets b hfr, drop_get _ _ hin, sb_cons, hR, hA.hC, sb_append]
-      simp only [List.append_assoc, List.cons_append]
-      generalize specBytes (x.val.drop (out.consumed.val + 1)) ++ y = z
-      cases z with
-      | nil =>
-        have := fr_cr (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b) (d := specBytes D) (by simp [hD])
-          (specByte (x.val[out.consumed.val]'hin))
+      have h2 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++
+          [x.val[out.consumed.val]'hin])) = .broken (specBytes C) .badChunked := by
+        rw [sb_append, hfr, hR, hA.hC, sb_append, sb_cons, sb_nil]
+        have := fr_cr (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b) (d := specBytes D)
+          (by simp [hD]) (specByte (x.val[out.consumed.val]'hin))
         rw [ite_eq_right (by simpa using hcr)] at this
-        simpa [Http1Bridge.Head.requestErr] using this
-      | cons w z =>
-        have hxy : (specByte (x.val[out.consumed.val]'hin) == bCR && w == bLF) = false := by
-          simp [hcr]
-        exact fr_bad_end (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b) (d := specBytes D) (by simp [hD])
-          hxy z
+        simpa using this
+      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+        settles_of_fr b server (split_at_get x.val out.consumed.val hin)
+          (by rw [← List.append_nil (specBytes _), hfr, List.append_nil]; exact frame_more b hFA)
+          h2⟩⟩, fun h => by simp [stopped] at h⟩⟩
   · have hke : out.consumed.val = x.length := by omega
     rw [Http1BridgeDecoder.chunk_end_past d x out false (by omega)]
-    exact ⟨false, d, out, rfl, rfl, rfl, nofun, fun _ =>
+    exact ⟨false, d, out, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
       end_past b server Done P C x d out C0 R hke hev hstop hfr hFA⟩
 
 theorem adv_lf (server : Bool) (Done : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop)
@@ -500,25 +597,28 @@ theorem adv_lf (server : Bool) (Done : List U8 → List U8 → List U8 → Step 
         rw [hsucc]; omega
       have hle1 : (core.num.Usize.wrapping_add out.consumed 1#usize).val ≤ x.length := by
         rw [hsucc]; omega
-      refine ⟨true, _, _, rfl, rfl, rfl, fun _ => ⟨hlt1, hle1, hev, hstop,
+      refine ⟨true, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨hlt1, hle1, hev, hstop,
         Or.inl ⟨C0 ++ D, [], hnext, Or.inl ⟨rfl, hA.hC, ?_, _, _, _, hrel,
           Http1ChunkLineFacts.inv_init strictChoices⟩⟩⟩, nofun⟩
       have := hA.hbud
       simp only [List.length_append]
       omega
     · rw [ite_eq_right hlf]
-      refine ⟨false, _, _, rfl, rfl, rfl, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
-        fun y => ?_⟩⟩, fun h => by simp [stopped] at h⟩⟩
-      apply run_broken
-      rw [fr_all_octets b hfr, drop_get _ _ hin, sb_cons, hR, hA.hC, sb_append]
-      simp only [List.append_assoc, List.cons_append]
-      have hxy : (bCR == bCR && specByte (x.val[out.consumed.val]'hin) == bLF) = false := by
-        simp [hlf]
-      exact fr_bad_end (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b) (d := specBytes D) (by simp [hD])
-        hxy _
+      have h2 : fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val ++
+          [x.val[out.consumed.val]'hin])) = .broken (specBytes C) .badChunked := by
+        rw [sb_append, hfr, hR, hA.hC, sb_append, sb_cons, sb_nil]
+        simp only [List.append_assoc, List.cons_append]
+        have hxy : (bCR == bCR && specByte (x.val[out.consumed.val]'hin) == bLF) = false := by
+          simp [hlf]
+        exact fr_bad_end (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b)
+          (d := specBytes D) (by simp [hD]) hxy []
+      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+        settles_of_fr b server (split_at_get x.val out.consumed.val hin)
+          (by rw [← List.append_nil (specBytes _), hfr, List.append_nil]; exact frame_more b hFA)
+          h2⟩⟩, fun h => by simp [stopped] at h⟩⟩
   · have hke : out.consumed.val = x.length := by omega
     rw [Http1BridgeDecoder.chunk_end_past d x out true (by omega)]
-    exact ⟨false, d, out, rfl, rfl, rfl, nofun, fun _ =>
+    exact ⟨false, d, out, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
       end_past b server Done P C x d out C0 R hke hev hstop hfr hFA⟩
 
 /-- One move of `step` in the chunks. -/
