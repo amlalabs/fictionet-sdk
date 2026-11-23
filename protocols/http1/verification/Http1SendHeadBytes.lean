@@ -161,17 +161,45 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
     unfold http1.encoder.Encoder.head at h
     simp [hs, http1.encoder.Encoder.refuse] at h
 
+/-- `status_line` takes a line only between messages, for HTTP/1.1 or
+HTTP/1.0, and for a status code from 100 to 599 (RFC 9110 6.2, 15). -/
+theorem status_line_ok_args (inst : http1.send.Knowledge K) {e e1 : http1.encoder.Encoder K LINES}
+    {r0 o1 : Slice U8} {v : http1.start.Version} {status : U16} {reason : Slice U8}
+    (h : http1.encoder.Encoder.status_line inst e r0 v status reason = ok (.Ok (), e1, o1)) :
+    e.state = .Idle ∧ (v.major.val = 1 ∧ (v.minor.val = 1 ∨ v.minor.val = 0)) ∧
+      (100 ≤ status.val ∧ status.val ≤ 599) := by
+  have hsv := Http1Bridge.Encoder.sendable_spec v
+  cases hst : e.state
+  case Idle =>
+    unfold http1.encoder.Encoder.status_line at h
+    simp only [hst, bind_ok, hsv] at h
+    by_cases hA : (Http1Bridge.Encoder.versionOf v == http11 ||
+        Http1Bridge.Encoder.versionOf v == http10) = true
+    swap
+    · simp [hA, http1.encoder.Encoder.refuse] at h
+    by_cases hB : 100#u16 ≤ status ∧ status ≤ 599#u16
+    swap
+    · have hB3 : status.val < 100 ∨ 599 < status.val := by
+        by_contra hn
+        exact hB ⟨by scalar_tac, by scalar_tac⟩
+      simp [hA, hB3, http1.encoder.Encoder.refuse] at h
+    obtain ⟨h1, h2⟩ := hB
+    refine ⟨rfl, ?_, by scalar_tac, by scalar_tac⟩
+    simp only [Bool.or_eq_true, beq_iff_eq, Http1Bridge.Encoder.versionOf, http11, http10,
+      Version.mk.injEq] at hA
+    omega
+  all_goals
+    unfold http1.encoder.Encoder.status_line at h
+    simp [hst, hsv, http1.encoder.Encoder.refuse] at h
+
 /-- RFC 9112 4, 5, 2.1: a response head the encoder takes (`status_line`
-between messages, for HTTP/1.1 or HTTP/1.0 and a status from 100 to 599, then
-field lines, then `head`): the octets `head` gives to send are the spec's
+then field lines, then `head`): the octets `head` gives to send are the spec's
 status-line, CRLF, each field line as a sender writes it with CRLF, and the
 empty line; the status-line is valid, and the field lines are field-lines of
 the fields as written. -/
 theorem response_head_bytes (inst : http1.send.Knowledge K)
-    (e0 e1 : http1.encoder.Encoder K LINES) (r0 o1 : Slice U8) (hidle : e0.state = .Idle)
+    (e0 e1 : http1.encoder.Encoder K LINES) (r0 o1 : Slice U8)
     (v : http1.start.Version) (status : U16) (reason : Slice U8)
-    (hv : v.major.val = 1 ∧ (v.minor.val = 1 ∨ v.minor.val = 0))
-    (hs : 100 ≤ status.val ∧ status.val ≤ 599)
     (hstart : http1.encoder.Encoder.status_line inst e0 r0 v status reason = ok (.Ok (), e1, o1))
     (fields : List (http1.encoder.Encoder K LINES × Slice U8 × Slice U8 × Slice U8))
     (hfields : ∀ x ∈ ((e1, o1) :: fields.map (fun f => (f.1, f.2.1))).zip fields,
@@ -189,6 +217,7 @@ theorem response_head_bytes (inst : http1.send.Knowledge K)
       specBytes (ob.val.take w.val) =
         sl.render ++ CRLF ++ joinLines (Ref.fieldLinesOf (fields.map fieldOf)) ++ CRLF := by
   intro sl
+  obtain ⟨hidle, hv, hs⟩ := status_line_ok_args inst hstart
   obtain ⟨hvalid, -, hb1⟩ :=
     status_line_encode inst e0 hidle r0 v status reason hv hs e1 o1 hstart
   have hw1 : Written e1 o1 [] := by
