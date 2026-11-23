@@ -20,14 +20,14 @@ public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_encoder_HeadFacts
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
-public import FictionetProtoHttp1.Groups.http1_send_MAX_OPTIONS
+public import FictionetProtoHttp1.Groups.http1_send_Headers_new
 public import FictionetProtoHttp1.Groups.http1_send_Kept_keep
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_head_written_section_loop

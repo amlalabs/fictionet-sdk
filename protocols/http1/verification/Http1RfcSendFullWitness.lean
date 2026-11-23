@@ -37,8 +37,7 @@ theorem list_zero {M : Type} (inst : http1.field.Member M) (sec : Slice U8)
 
 /-- The headers of a head with no field lines. -/
 def h0 (bytes : Slice U8) (rows : Slice http1.lines.Row) : http1.send.Headers :=
-  { bytes, rows, count := 0#usize, «section» := http1.head.Section.EMPTY, options_valid := true,
-    options := http1.send.Options.NONE }
+  { bytes, rows, count := 0#usize, «section» := http1.head.Section.EMPTY }
 
 theorem first_empty (known : U8) (hk : known.val < 8) :
     http1.head.first_of http1.head.Section.EMPTY known = ok 0#usize := by
@@ -65,8 +64,7 @@ theorem lines_empty (known : U8) (hk : known.val < 8) :
 theorem headers_new_empty (bytes : Slice U8) (rows : Slice http1.lines.Row) :
     http1.send.Headers.new bytes rows 0#usize http1.head.Section.EMPTY = ok (h0 bytes rows) := by
   unfold http1.send.Headers.new
-  rw [first_empty _ (by rw [Http1Rfc.CONNECTION_val]; decide), bind_ok, list_zero]
-  simp [h0]
+  rfl
 
 theorem build_empty {L : Usize} (names : http1.send.Names L) (bytes : Slice U8)
     (rows : Slice http1.lines.Row) : ∃ n, http1.send.Names.build names (h0 bytes rows) = ok n := by
@@ -119,6 +117,8 @@ theorem response_ok_empty {K : Type} {LINES : Usize} (inst : http1.send.Knowledg
 
 variable (bytes : Slice U8) (rows : Slice http1.lines.Row)
 
+theorem h0_section : (h0 bytes rows).section = http1.head.Section.EMPTY := rfl
+
 theorem fields_ok_empty : http1.send.fields_ok (h0 bytes rows) = ok true := by
   unfold http1.send.fields_ok
   rw [http1.send.fields_ok_loop]
@@ -145,8 +145,8 @@ theorem count_of_empty (nm : Slice U8) :
 theorem option_empty (nm : Slice U8) :
     http1.send.Headers.option (h0 bytes rows) nm = ok false := by
   unfold http1.send.Headers.option
-  rw [http1.send.Headers.option_loop]
-  simp [h0, http1.send.Options.NONE]
+  rw [h0_section, first_empty _ (by rw [Http1Rfc.CONNECTION_val]; decide)]
+  simp
 
 
 /-- `GET` -/
@@ -176,8 +176,6 @@ theorem lines_up : http1.head.lines_of http1.head.Section.EMPTY http1.field.UPGR
     ok 0#usize := lines_empty _ (by rw [Http1Rfc.UPGRADE_val]; decide)
 theorem lines_te : http1.head.lines_of http1.head.Section.EMPTY http1.field.TRANSFER_ENCODING =
     ok 0#usize := lines_empty _ (by rw [Http1Rfc.TRANSFER_ENCODING_val]; decide)
-
-theorem h0_section : (h0 bytes rows).section = http1.head.Section.EMPTY := rfl
 
 theorem response_codings_empty :
     http1.send.response_codings ctxGET (h0 bytes rows) v11 200#u16 = ok true := by
@@ -213,8 +211,9 @@ theorem connection_options_empty {K : Type} (inst : http1.send.Knowledge K) (k :
     http1.send.connection_options inst k (h0 bytes rows) = ok true := by
   unfold http1.send.connection_options http1.send.connection_fields
     http1.send.Headers.option_end_to_end
-  rw [http1.send.connection_fields_loop, http1.send.Headers.option_end_to_end_loop]
-  simp [h0, http1.send.Options.NONE]
+  rw [http1.send.connection_fields_loop, h0_section,
+    first_empty _ (by rw [Http1Rfc.CONNECTION_val]; decide)]
+  simp [h0]
 
 theorem response_connection_empty {K : Type} (inst : http1.send.Knowledge K) (k : K) :
     http1.send.response_connection inst k ctxGET (h0 bytes rows) 200#u16 = ok true := by

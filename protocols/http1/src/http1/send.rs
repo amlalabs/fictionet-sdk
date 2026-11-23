@@ -114,19 +114,15 @@ pub enum SendContext<'a> {
 }
 
 /// A sender field section as the encoder wrote it: its octets, the rows of
-/// its lines, the lines of each field the reader knows by name (`Section`),
-/// and its Connection options. It borrows what the encoder has; nothing is
-/// copied to check a head.
+/// its lines, and the lines of each field the reader knows by name
+/// (`Section`). It borrows what the encoder has; nothing is copied to check
+/// a head.
 #[derive(Clone, Copy)]
 pub(super) struct Headers<'a> {
     pub bytes: &'a [u8],
     pub rows: &'a [Row],
     pub count: usize,
     pub section: Section,
-    /// The Connection lines are, combined, a recipient's list of tokens.
-    pub options_valid: bool,
-    /// Its tokens, as far as `Options` keeps them.
-    pub options: Options,
 }
 
 /// A copy of the head of a chunked message, kept for its trailer section.
@@ -136,45 +132,37 @@ pub(super) struct Kept {
     rows: Vec<Row>,
     count: usize,
     section: Section,
-    options_valid: bool,
-    options: Options,
 }
 
-/// The connection options of a Connection field: the first `MAX_OPTIONS`
-/// tokens of the list, where each starts and ends in the section.
-#[derive(Clone, Copy)]
-pub(super) struct Options {
-    starts: [u32; MAX_OPTIONS],
-    ends: [u32; MAX_OPTIONS],
-    count: usize,
-    /// The list has more tokens than are kept.
-    more: bool,
+/// The Connection member that looks for one connection option: whether a
+/// token of the list is `name`, without regard to case (RFC 9110 7.6.1).
+struct Find<'n> {
+    name: &'n [u8],
+    found: bool,
 }
 
-const MAX_OPTIONS: usize = 8;
-
-impl Options {
-    const NONE: Options = Options {
-        starts: [0; MAX_OPTIONS],
-        ends: [0; MAX_OPTIONS],
-        count: 0,
-        more: false,
-    };
-}
-
-impl Member for Options {
+impl Member for Find<'_> {
     fn member(&mut self, bytes: &[u8], _: &[Row], cursor: &mut super::field::Cursor) -> bool {
         let (start, end) = cursor.token(bytes);
-        if self.count < MAX_OPTIONS {
-            if let Some(slot) = self.starts.get_mut(self.count) {
-                *slot = start as u32;
-            }
-            if let Some(slot) = self.ends.get_mut(self.count) {
-                *slot = end as u32;
-            }
-            self.count = self.count.wrapping_add(1);
-        } else {
-            self.more = true;
+        if same(part(bytes, start, end), self.name) {
+            self.found = true;
+        }
+        end != start
+    }
+}
+
+/// The Connection member that looks for a connection option naming a
+/// field the specification or the application defines as end-to-end.
+struct EndToEnd<'k, K: Knowledge> {
+    k: &'k K,
+    found: bool,
+}
+
+impl<K: Knowledge> Member for EndToEnd<'_, K> {
+    fn member(&mut self, bytes: &[u8], _: &[Row], cursor: &mut super::field::Cursor) -> bool {
+        let (start, end) = cursor.token(bytes);
+        if end_to_end(self.k, part(bytes, start, end)) {
+            self.found = true;
         }
         end != start
     }
@@ -188,8 +176,6 @@ impl Kept {
             rows: Vec::new(),
             count: 0,
             section: Section::EMPTY,
-            options_valid: true,
-            options: Options::NONE,
         }
     }
 
@@ -206,8 +192,6 @@ impl Kept {
         }
         self.count = h.count;
         self.section = h.section;
-        self.options_valid = h.options_valid;
-        self.options = h.options;
     }
 
     /// The head kept.
@@ -217,8 +201,6 @@ impl Kept {
             rows: &self.rows,
             count: self.count,
             section: self.section,
-            options_valid: self.options_valid,
-            options: self.options,
         }
     }
 }
@@ -227,16 +209,11 @@ impl<'a> Headers<'a> {
     /// The section `bytes` and the first `count` of `rows` hold, whose
     /// known fields are `section`.
     pub fn new(bytes: &'a [u8], rows: &'a [Row], count: usize, section: Section) -> Self {
-        let mut options = Options::NONE;
-        let first = first_of(&section, CONNECTION);
-        let options_valid = (first == 0) | list(bytes, rows, first, &mut options, false);
         Self {
             bytes,
             rows,
             count,
             section,
-            options_valid,
-            options,
         }
     }
 
@@ -306,85 +283,28 @@ impl<'a> Headers<'a> {
         }
         self.combined(name)
     }
-    /// Connection option `i` of those kept.
-    fn option_at(self, i: usize) -> &'a [u8] {
-        let start = entry(&self.options.starts, i);
-        let end = entry(&self.options.ends, i);
-        part(self.bytes, start, end)
-    }
     /// Whether `name` is a connection option of the Connection field
     /// (`hasConnectionOption`): the Connection lines, as one combined
     /// value, are a recipient's list of tokens and one of them is `name`.
     pub fn option(self, name: &[u8]) -> bool {
-        if !self.options_valid {
+        let first = first_of(&self.section, CONNECTION);
+        if first == 0 {
             return false;
         }
-        if self.options.more {
-            return self.option_listed(name);
-        }
-        let mut i = 0;
-        let mut found = false;
-        while (i < self.options.count) & !found {
-            found = same(self.option_at(i), name);
-            i += 1;
-        }
-        found
-    }
-    /// `option` for a Connection field with more tokens than are kept.
-    fn option_listed(self, name: &[u8]) -> bool {
-        let v = match self.combined(b"Connection") {
-            Some(v) => v,
-            None => return false,
-        };
-        let opts = match tokens(&v, false, true) {
-            Some(v) => v,
-            None => return false,
-        };
-        let mut i = 0;
-        let mut found = false;
-        while i < opts.len() {
-            if let Some(r) = opts.get(i) {
-                found |= same(part(&v, r.start, r.end), name);
-            }
-            i += 1;
-        }
-        found
+        let mut find = Find { name, found: false };
+        let valid = list(self.bytes, self.rows, first, &mut find, false);
+        valid & find.found
     }
     /// Whether a connection option names a field the specification or the
     /// application defines as end-to-end.
     fn option_end_to_end<K: Knowledge>(self, k: &K) -> bool {
-        if !self.options_valid {
+        let first = first_of(&self.section, CONNECTION);
+        if first == 0 {
             return false;
         }
-        if self.options.more {
-            return self.options_listed_end_to_end(k);
-        }
-        let mut i = 0;
-        let mut found = false;
-        while (i < self.options.count) & !found {
-            found = end_to_end(k, self.option_at(i));
-            i += 1;
-        }
-        found
-    }
-    fn options_listed_end_to_end<K: Knowledge>(self, k: &K) -> bool {
-        let v = match self.combined(b"Connection") {
-            Some(v) => v,
-            None => return false,
-        };
-        let opts = match tokens(&v, false, true) {
-            Some(v) => v,
-            None => return false,
-        };
-        let mut i = 0;
-        let mut found = false;
-        while (i < opts.len()) & !found {
-            if let Some(r) = opts.get(i) {
-                found = end_to_end(k, part(&v, r.start, r.end));
-            }
-            i += 1;
-        }
-        found
+        let mut find = EndToEnd { k, found: false };
+        let valid = list(self.bytes, self.rows, first, &mut find, false);
+        valid & find.found
     }
 }
 
@@ -1280,13 +1200,14 @@ fn response_connection<K: Knowledge>(
     if !connection_options(k, h) {
         return false;
     }
-    if !ctx.persistent & !info & !h.option(b"close") {
+    let close = h.option(b"close");
+    if !ctx.persistent & !info & !close {
         return false;
     }
-    if h.option(b"close") & !ctx.closes {
+    if close & !ctx.closes {
         return false;
     }
-    !ctx.before_content_read | info | !ctx.closes | h.option(b"close")
+    !ctx.before_content_read | info | !ctx.closes | close
 }
 
 fn response_dates(ctx: ServerSendCtx<'_>, h: Headers<'_>, status: u16) -> bool {
