@@ -68,3 +68,6 @@ package protoDns where
 -- Fields read with no table of prior occurrences are written in full
 -- (Name.flat, flatRData, Encode.option): the encoder's input lemmas.
 @[default_target] lean_lib DnsEncFlat
+
+-- The encoder's pass over RDATA written in full: Opaque.
+@[default_target] lean_lib DnsEncWalkOpaque
