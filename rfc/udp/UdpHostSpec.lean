@@ -36,14 +36,15 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 1122 4.1.3.6; 3.2.1.3 | The source of a sent datagram is one of the host's addresses, not a broadcast or multicast address, except during an initialization procedure | `SourceOk`, `SendAllowed`, `SourceAnswerOk` |
 | 1122 4.1.4; 3.4 | The full IP/transport interface: GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB, RECV_ICMP, with IP's answers | `Query`, `Reply`, `QueryAllowed`, `IcmpAllowed` |
 | 1122 4.1.3.5 (summary table) | "Applic layer can specify Local IP addr", "Applic layer specify wild Local IP addr" | `ReceivePort.address`, `BindRequest`, `BindAllowed`, `SendRequest.source` |
-| 6056 2.2, 3.5 | A request that names no port gets an ephemeral port that gives unique five-tuples, selected by the host's algorithm, or ERROR | `BindRequest.port`, `BindAllowed`, `BindRefusal.noEphemeralPort`, `ReceivePort.Unique` (`Udp.Ephemeral.Selects`) |
+| 6056 2.2, 3.5 | A request that names no port gets an ephemeral port that gives unique five-tuples, selected by the host's algorithm, or ERROR | `BindRequest.port`, `BindAllowed`, `BindRefusal.noEphemeralPort`, `ReceivePort.Unique` (`Udp.Ephemeral.SelectsFor`) |
 | 6056 5 | "Systems that support numerous applications resulting in large lists of unavailable ports, or that use the IANA Registered Ports without modification, MUST NOT use Algorithm 1." | `BindAllowed` (`Udp.Ephemeral.Facts.Permitted`) |
 | 768 User Interface; 1122 4.1.1, 4.1.3.2, 4.1.3.5; 8085 5 | An acceptable datagram that a receive port takes is delivered to one, with its options and specific destination, unless that port's receive buffer overflows: it still holds data the application has not received | `ArrivalAllowed` (`lost` needs `State.Waiting`) |
 | 768 User Interface; 1122 4.1.4, 3.4 RECV | Receive operations on the receive ports return the data octets UDP gave them, with what RECV returns | `ReceiveAllowed`, `Step` |
 | 768 User Interface; 8085 5 | The receive ports change only by the application creating or closing one | `Step` |
 | 1122 3.3.3 | Without local fragmentation, no datagram larger than MMS_S is sent | `SendFacts.mmsS`, `SendAllowed` |
 | 1122 3.2.2; 4443 2.4 (e) | No ICMP error for a datagram to a broadcast or multicast address, sent as a link-layer broadcast, or from a source that is not a single host | `IcmpErrorForbidden`, `ArrivalAllowed` (`unclaimed`) |
-| 1191 6.2; 8201 5.2 | The packetization layers must be notified about decreases in the PMTU; a connectionless one may postpone the notification to its next SEND (recording the lowered PMTU for subsequent sends) | `PathResult`, `pmtuBound`, `Step` (`pathMtu`, `send`) |
+| 1191 6.2; 8201 5.2 | The packetization layers must be notified about decreases in the PMTU; a connectionless one may postpone the notification to its next SEND (recording the lowered PMTU for subsequent sends and `GET_MAXSIZES`) | `PathResult`, `pmtuBound`, `effectivePmtuBound`, `QueryAllowed`, `Step` (`pathMtu`, `send`, `query`) |
+| 6936 4 item 4 | IPv6 nodes MUST provide a per-datagram method to require a UDP checksum at any time | `SendRequest.requireChecksum`, `sendCtx`, `Udp.MayOmitChecksum` |
 | 1122 4.1.4; 1122 3.4; 791 3.3 | The application interface to UDP MUST provide the full services of the IP/transport interface, including `SEND => result` error indications | `SendErrorResult`, `Step` (`sendError`) |
 
 ## SHOULD and MAY index
@@ -356,12 +357,21 @@ zero address, a loopback address, a broadcast address, a multicast address,
 or a Class E address"; RFC 4443 2.4 (e.6): "A packet whose source address
 does not uniquely identify a single node -- e.g., the IPv6 Unspecified
 Address, an IPv6 multicast address, or an address known by the ICMP message
-originator to be an IPv6 anycast address"). -/
+originator to be an IPv6 anycast address").
+
+For IPv4, `{ 0, <Host-number> }` (`0.x.y.z`, first octet 0) is also forbidden
+as a destination address of any reply/ICMP message:
+RFC 1122 3.2.1.3 (b):
+"(b)  { 0, <Host-number> }
+      Specified host on this network.  It MUST NOT be sent, except as a
+      source address as part of an initialization procedure by which the
+      host learns its full IP address." -/
 def NotSingleHost (f : SourceFacts) (a : Address) : Prop :=
   match a with
   | .v4 .. =>
-      a.zero = true ∨ a.loopback = true ∨ a.limitedBroadcast = true ∨
-        f.directedBroadcast = true ∨ a.multicast = true ∨ a.classE = true
+      a.zero = true ∨ a.octets.head? = some 0 ∨ a.loopback = true ∨
+        a.limitedBroadcast = true ∨ f.directedBroadcast = true ∨
+        a.multicast = true ∨ a.classE = true
   | .v6 .. => a.zero = true ∨ a.multicast = true ∨ f.anycast = true
 
 /-- An ICMP error must not be sent about this datagram.
@@ -414,6 +424,74 @@ structure PathNotice where
   tos : Nat
   mtu : Nat
   deriving DecidableEq
+
+/-- How the host represents a path for PMTU storage (RFC 1191 6.2; RFC 8201 5.2).
+
+RFC 8201 5.2: "Rather, a node must associate a PMTU value with some local
+representation of a path.  It is left to the implementation to select the
+local representation of a path."
+"Minimally, an implementation could maintain a single PMTU value to be used
+for all packets originated from the node.  This PMTU value would be the
+minimum PMTU learned across the set of all paths in use by the node." -/
+inductive PathScope where
+  | perPath
+  | perFamilyMin
+  deriving DecidableEq
+
+/-- Effective `MMS_S` for `(src, dst, tos)` reflecting the most recent PMTU
+estimate recorded in `pmtus`, floored at the IPv4/IPv6 minimum PMTU (68 octets
+for IPv4, 1280 octets for IPv6) and never exceeding the first-hop link `mmsS`.
+
+RFC 1122 3.3.3: "A host that does not implement local fragmentation MUST ensure
+that the transport layer (for TCP) or the application layer (for UDP) obtains
+MMS_S from the IP layer and does not send a datagram exceeding MMS_S in size."
+RFC 1191 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets."
+RFC 1191 6.3: "When a PMTU value has not been decreased for a while (on the
+order of 10 minutes), the PMTU estimate should be set to the first-hop
+data-link MTU, and the packetization layers should be notified of the change."
+RFC 8201 5.2: "The node then uses the value in the MTU field in the Packet Too
+Big message as a tentative PMTU value or the IPv6 minimum link MTU if that is
+larger, and compares the tentative PMTU to the existing PMTU.  If the tentative
+PMTU is less than the existing PMTU estimate, the tentative PMTU replaces the
+existing PMTU as the PMTU value for the path."
+
+Because newer notices are prepended to `pmtus`, looking up the first matching
+notice allows a later PMTU increase (up to `mmsS`) to supersede an earlier
+decrease rather than monotonically trapping `MMS_S` at the all-time minimum,
+while `Nat.min mmsS` guarantees no notice ever raises `MMS_S` above the
+first-hop link `mmsS`. When `pmtus` has no matching notice, this is `mmsS`
+unchanged. -/
+def pmtuBound (pmtus : List PathNotice) (src dst : Address) (tos : Nat) (mmsS : Nat) : Nat :=
+  match pmtus.find? (fun n =>
+    decide (n.destination = dst ∧ (dst.isV4 = false ∨ (n.source = src ∧ n.tos = tos)))) with
+  | some n =>
+      let minMtu := if dst.isV4 then 68 else 1280
+      let hdr := if dst.isV4 then 20 else 40
+      Nat.min mmsS (Nat.max n.mtu minMtu - hdr)
+  | none => mmsS
+
+/-- Effective `MMS_S` under RFC 8201 5.2's minimal per-family single-PMTU
+representation: the minimum PMTU learned across all paths of the same IP
+family, floored at 68 (IPv4) / 1280 (IPv6) and capped at the first-hop link
+`mmsS`.
+
+RFC 8201 5.2: "Minimally, an implementation could maintain a single PMTU value
+to be used for all packets originated from the node.  This PMTU value would be
+the minimum PMTU learned across the set of all paths in use by the node." -/
+def pmtuBoundFamily (pmtus : List PathNotice) (isV4 : Bool) (mmsS : Nat) : Nat :=
+  pmtus.foldl (fun acc n =>
+    if n.destination.isV4 = isV4 then
+      let minMtu := if isV4 then 68 else 1280
+      let hdr := if isV4 then 20 else 40
+      Nat.min acc (Nat.max n.mtu minMtu - hdr)
+    else acc) mmsS
+
+/-- Effective `MMS_S` under the host's configured `PathScope`. -/
+def effectivePmtuBound (scope : PathScope) (pmtus : List PathNotice) (src dst : Address)
+    (tos : Nat) (mmsS : Nat) : Nat :=
+  match scope with
+  | .perPath => pmtuBound pmtus src dst tos mmsS
+  | .perFamilyMin => pmtuBoundFamily pmtus dst.isV4 mmsS
 
 /-- The host's state that the rules read: its receive ports, the datagrams
 held for them that the application has not yet received (oldest first), any
@@ -752,6 +830,14 @@ specifying the data, source and destination ports and addresses to be sent."
 * `checksumOff`: RFC 1122 4.1.3.4: "An application MAY optionally be able to
   control whether a UDP checksum will be generated, but it MUST default to
   checksumming on."
+* `requireChecksum`: per-datagram override requiring a calculated UDP checksum
+  even on a port enabled for IPv6 zero-checksum mode.
+  RFC 6936 section 4, item 4:
+  "4.   IPv6 nodes MUST provide a method to allow an application/protocol to
+        indicate that a particular UDP datagram is required to be sent with a
+        UDP checksum.  This needs to be allowed by the operating system at any
+        time (e.g., to send keepalive datagrams), not just when a socket is
+        established in zero checksum mode."
 * `receiverLimit`: explicit receiver reassembly assurance from the application,
   or `none` to keep IP's conservative limit (576 octets IPv4 / 1500 octets
   IPv6).
@@ -773,6 +859,7 @@ structure SendRequest where
   tos : Option UInt8 := none
   dontFragment : Bool := false
   checksumOff : Bool := false
+  requireChecksum : Bool := false
   receiverLimit : Option Nat := none
 
 /-- The facts a send depends on that are not in the request.
@@ -790,10 +877,12 @@ structure SendRequest where
 * `route`: the IPv6 Routing header addresses IP puts on the send (RFC 8200
   4.4, 8.1); `routeSegmentsLeft`: its `Segments Left` field (defaulting to
   `route.length`).
-* `tunnelPorts`, `receiverTunnelPorts`, `requireChecksum`: the zero-checksum
-  settings of RFC 6936 (`Udp.SendCtx`).
+* `tunnelPorts`, `receiverTunnelPorts`: the zero-checksum port settings of
+  RFC 6936 (`Udp.SendCtx`).
 * `mmsS`: GET_MAXSIZES's MMS_S for the source, destination and TOS;
-  `localFragmentation`: IP fragments outgoing datagrams (RFC 1122 3.3.3). -/
+  `localFragmentation`: IP fragments outgoing datagrams (RFC 1122 3.3.3);
+  `pathScope`: the host's local path representation for PMTU notices
+  (RFC 1191 6.2; RFC 8201 5.2). -/
 structure SendFacts where
   hostAddresses : List Address
   initialization : Bool := false
@@ -804,9 +893,9 @@ structure SendFacts where
   routeSegmentsLeft : Nat := route.length
   tunnelPorts : TunnelPorts := noTunnelPorts
   receiverTunnelPorts : TunnelPorts := noTunnelPorts
-  requireChecksum : Bool := false
   mmsS : Nat
   localFragmentation : Bool := false
+  pathScope : PathScope := .perPath
 
 /-- What UDP gives IP: the shared boundary record `StackBoundary.IpSend`.
 RFC 1122 3.4 "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
@@ -878,16 +967,50 @@ are considered part of the payload, i.e., included in the length count.)" -/
 def lengthLimit (v4 : Bool) (optionOctets : Nat) : Nat :=
   (if v4 then 65535 - 20 else 65535) - optionOctets
 
+/-- Option octet length rounded up to a 32-bit boundary for IPv4 (RFC 791 3.1),
+or raw extension-header octet length for IPv6.
+
+RFC 791 3.1:
+"Internet Header Length is the length of the internet header in 32 bit words,
+and thus points to the beginning of the data."
+"The internet header padding is used to ensure that the internet header ends
+on a 32 bit boundary.  The padding is zero." -/
+def paddedOptionLen (v4 : Bool) (optionOctets : Nat) : Nat :=
+  if v4 then ((optionOctets + 3) / 4) * 4 else optionOctets
+
+/-- Octet length of an IPv6 Routing header added by IP for `route` (8-octet
+fixed header plus 16 octets per 128-bit address), or 0 for IPv4 or an empty
+route.
+
+RFC 8200 4: "Each extension header is an integer multiple of 8 octets long, in
+order to retain 8-octet alignment for subsequent headers."
+RFC 8085 3.2: "To determine an appropriate UDP payload size, applications MUST
+subtract the size of the IP header (which includes any IPv4 optional headers or
+IPv6 extension headers) as well as the length of the UDP header (8 bytes) from
+the PMTU size." -/
+def routingHeaderLen (v4 : Bool) (route : List Ipv6Address) : Nat :=
+  if v4 || route.isEmpty then 0 else 8 + 16 * route.length
+
+/-- Effective IP option / extension-header octet overhead for a send: IPv4
+options padded to a 32-bit boundary plus any IPv6 Routing header added by IP. -/
+def effectiveOptionLen (f : SendFacts) (req : SendRequest) : Nat :=
+  paddedOptionLen req.destination.isV4 req.options.length +
+    routingHeaderLen req.destination.isV4 f.route
+
 /-- The send's datagram fits: header plus data fit the UDP Length field and
-the IP length field (`lengthLimit`), IPv4 options fit the 4-bit IHL field
-(at most 40 octets), and, without local fragmentation, header plus data plus
-options fit MMS_S.
+the IP length field (`lengthLimit`, accounting for 32-bit-padded IPv4 options
+and any IPv6 Routing header), IPv4 options fit the 4-bit IHL field (at most
+40 octets), and, without local fragmentation or when DF is set
+(`req.dontFragment = true`), header plus data plus effective option/extension
+length fit MMS_S.
 
 RFC 791 3.1 (Internet Header Format):
 "IHL:  4 bits
   Internet Header Length is the length of the internet header in 32
   bit words, and thus points to the beginning of the data.  Note that
   the minimum value for a correct header is 5."
+"The internet header padding is used to ensure that the internet header ends
+on a 32 bit boundary.  The padding is zero."
 With a 4-bit IHL the maximum IPv4 header length is 15 × 4 = 60 octets, leaving
 at most 40 octets for IPv4 options beyond the 20-octet fixed header.
 
@@ -900,13 +1023,19 @@ to any options inserted by the transport layer."
 
 RFC 1191 6.2: "In this approach, when an attempt is made to SEND a datagram
 with the DF bit set, and the datagram is larger than the PMTU estimate, the
-SEND function should fail and return a suitable error indication." -/
+SEND function should fail and return a suitable error indication."
+
+RFC 8085 3.2: "To determine an appropriate UDP payload size, applications MUST
+subtract the size of the IP header (which includes any IPv4 optional headers or
+IPv6 extension headers) as well as the length of the UDP header (8 bytes) from
+the PMTU size." -/
 def SendFits (f : SendFacts) (req : SendRequest) : Prop :=
+  let optLen := effectiveOptionLen f req
   (Datagram.mk req.srcPort req.dstPort req.data).Fits ∧
     (req.destination.isV4 = true → req.options.length ≤ 40) ∧
-    headerLen + req.data.length ≤ lengthLimit req.destination.isV4 req.options.length ∧
+    headerLen + req.data.length ≤ lengthLimit req.destination.isV4 optLen ∧
     ((f.localFragmentation = false ∨ req.dontFragment = true) →
-      headerLen + req.data.length + req.options.length ≤ f.mmsS)
+      headerLen + req.data.length + optLen ≤ f.mmsS)
 
 /-- Why UDP may refuse a send: sending it would break the rule named. No RFC
 requires UDP to send a datagram that breaks one of these rules, and none
@@ -946,7 +1075,7 @@ def sendSource (f : SendFacts) (req : SendRequest) : Option Address :=
 def sendCtx (f : SendFacts) (req : SendRequest) (addrs : IpAddrs) : SendCtx :=
   { addrs, checksumOff := req.checksumOff, route := f.route,
     routeSegmentsLeft := f.routeSegmentsLeft, tunnelPorts := f.tunnelPorts,
-    receiverTunnelPorts := f.receiverTunnelPorts, requireChecksum := f.requireChecksum }
+    receiverTunnelPorts := f.receiverTunnelPorts, requireChecksum := req.requireChecksum }
 
 /-- What UDP does with a send: give IP `o`, reporting `reportedSource` to the
 application, or refuse it. -/
@@ -1040,6 +1169,7 @@ def SendRecommended (f : SendFacts) (req : SendRequest) (r : SendOutcome) : Prop
 structure IpCalls where
   getSrcAddr : Address → UInt8 → Option Address
   getMaxSizes : Address → Address → UInt8 → Nat × Nat
+  pathScope : PathScope := .perPath
 
 /-- The host's current addresses and the IP calls that answer for them: the
 shared boundary record `StackBoundary.HostView`, over this file's addresses. -/
@@ -1073,15 +1203,18 @@ the advice as UDP passes it to IP: the shared boundary record
 `StackBoundary.Reply`. -/
 abbrev Reply := StackBoundary.Reply Address
 
-/-- Each call gives IP's answer, and advice goes to IP as the application
-gave it: the application has "the full services of the IP/transport
-interface" (RFC 1122 4.1.4), so UDP hands on what IP answers. RFC 1122 4.1.4:
-"For example, GET_MAXSIZES() can be used to learn the effective maximum UDP
-maximum datagram size for a particular {interface,remote host,TOS}
+/-- Each call gives IP's answer (with `GET_MAXSIZES` reflecting any PMTU
+notices in `pmtus` under the host's configured `pathScope`), and advice goes to
+IP as the application gave it: the application has "the full services of the
+IP/transport interface" (RFC 1122 4.1.4), so UDP hands on what IP answers.
+RFC 1122 4.1.4: "For example, GET_MAXSIZES() can be used to learn the effective
+maximum UDP maximum datagram size for a particular {interface,remote host,TOS}
 triplet." -/
-def QueryAllowed (host : HostView) : Query → Reply → Prop
+def QueryAllowed (pmtus : List PathNotice) (host : HostView) : Query → Reply → Prop
   | .srcAddr remote tos, .srcAddr l => l = host.services.getSrcAddr remote tos
-  | .maxSizes l remote tos, .maxSizes r s => (r, s) = host.services.getMaxSizes l remote tos
+  | .maxSizes l remote tos, .maxSizes r s =>
+      let (r0, s0) := host.services.getMaxSizes l remote tos
+      r = r0 ∧ s = effectivePmtuBound host.services.pathScope pmtus l remote tos.toNat s0
   | .advise p l r t, .advise p' l' r' t' => p' = p ∧ l' = l ∧ r' = r ∧ t' = t
   | _, _ => False
 
@@ -1143,7 +1276,7 @@ def BindRequest.withPort (req : BindRequest) (port : Nat) : ReceivePort :=
   meanings at one address.
 * `noEphemeralPort`: the request names no port, and the selection of an
   ephemeral port ends in the pseudocode's "return ERROR" (RFC 6056 2.2,
-  3.3; `Udp.Ephemeral.Selects`). -/
+  3.3; `Udp.Ephemeral.SelectsFor`). -/
 inductive BindRefusal where
   | portRange
   | portZero
@@ -1159,11 +1292,23 @@ inductive BindOutcome where
   | bound (p : ReceivePort)
   | refused (r : BindRefusal)
 
-/-- Two receive ports overlap: the same port, an address both cover, and a
-remote both accept. -/
+/-- The IP address family a receive port constrains datagrams to, if any: its
+local address's family when bound to a specific address, otherwise its remote
+filter's family when connected, otherwise `none` (dual-stack wildcard). -/
+def ReceivePort.family (p : ReceivePort) : Option Bool :=
+  match p.address, p.remote with
+  | some a, _ => some a.isV4
+  | none, some (ra, _) => some ra.isV4
+  | none, none => none
+
+/-- Two receive ports overlap: the same port, an address both cover, a remote
+both accept, and compatible IP address families (a socket bound to an IPv4
+address and a wildcard-local socket connected to an IPv6 remote can never
+match a common datagram). -/
 def ReceivePort.Overlaps (p q : ReceivePort) : Prop :=
   p.port = q.port ∧ (p.address = none ∨ q.address = none ∨ p.address = q.address) ∧
-    (p.remote = none ∨ q.remote = none ∨ p.remote = q.remote)
+    (p.remote = none ∨ q.remote = none ∨ p.remote = q.remote) ∧
+    (p.family = none ∨ q.family = none ∨ p.family = q.family)
 
 /-- The five-tuples of receive port `q` are unique among `ports`: no receive
 port already takes a datagram `q` would take.
@@ -1283,31 +1428,6 @@ def effectiveDestination (f : SendFacts) (dst : Address) : Address :=
         | none => .v6 d hd
       else .v6 d hd
 
-/-- Effective `MMS_S` for `(src, dst, tos)` reflecting the most recent
-postponed PMTU estimate recorded in `pmtus`, floored at the IPv4/IPv6 minimum
-PMTU (68 octets for IPv4, 1280 octets for IPv6).
-
-RFC 1191 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets."
-RFC 1191 6.3: "When a PMTU value has not been decreased for a while (on the
-order of 10 minutes), the PMTU estimate should be set to the first-hop
-data-link MTU, and the packetization layers should be notified of the change."
-RFC 8201 5.2: "The node then uses the value in the MTU field in the Packet Too
-Big message as a tentative PMTU value or the IPv6 minimum link MTU if that is
-larger, and compares the tentative PMTU to the existing PMTU."
-
-Because newer notices are prepended to `pmtus`, looking up the first matching
-notice allows a later PMTU increase to supersede an earlier decrease rather
-than monotonically trapping `MMS_S` at the all-time minimum. When `pmtus` has
-no matching notice, this is `mmsS` unchanged. -/
-def pmtuBound (pmtus : List PathNotice) (src dst : Address) (tos : Nat) (mmsS : Nat) : Nat :=
-  match pmtus.find? (fun n =>
-    decide (n.destination = dst ∧ (dst.isV4 = false ∨ (n.source = src ∧ n.tos = tos)))) with
-  | some n =>
-      let minMtu := if dst.isV4 then 68 else 1280
-      let hdr := if dst.isV4 then 20 else 40
-      Nat.max n.mtu minMtu - hdr
-  | none => mmsS
-
 /-- What UDP does with IP's notice that a path's PMTU estimate changed.
 
 RFC 1191 6.2: "The packetization layers must be notified about decreases in
@@ -1411,24 +1531,30 @@ def State.afterArrival (st : State) : ArrivalResult → State
   | .deliver p d o t => { st with held := st.held ++ [⟨p, d, o, t⟩] }
   | _ => st
 
-/-- Effective `SendFacts` after applying any postponed PMTU notice recorded
-in `st.pmtus` for the effective destination (RFC 1191 6.2; RFC 8201 5.2). -/
+/-- Effective `SendFacts` after applying any PMTU notice recorded in `st.pmtus`
+for the effective destination under `f.pathScope` (RFC 1191 6.2; RFC 8201 5.2). -/
 def State.effectiveSendFacts (st : State) (f : SendFacts) (req : SendRequest) : SendFacts :=
-  match sendSource f req with
-  | some src =>
+  match f.pathScope with
+  | .perFamilyMin =>
       let dst := effectiveDestination f req.destination
-      { f with mmsS := pmtuBound st.pmtus src dst (sendTos req.tos) f.mmsS }
-  | none => f
+      { f with mmsS := pmtuBoundFamily st.pmtus dst.isV4 f.mmsS }
+  | .perPath =>
+      match sendSource f req with
+      | some src =>
+          let dst := effectiveDestination f req.destination
+          { f with mmsS := pmtuBound st.pmtus src dst (sendTos req.tos) f.mmsS }
+      | none => f
 
 /-- One step of the host: from state `st`, event `e` gets result `r` and
 leaves state `st'`.
 
 RFC 1122 4.1.4: "For example, GET_MAXSIZES() can be used to learn the effective
 maximum UDP maximum datagram size for a particular {interface,remote host,TOS}
-triplet." Accordingly, `.query host (.maxSizes l remote tos)` reflects any
-postponed PMTU estimate in `st.pmtus` via `pmtuBound`. When a `.pathMtu n`
-notice is passed up immediately (`.notified`), any stale postponed entries for
-that path are cleared from `st.pmtus`. -/
+triplet." Accordingly, `.query host q` uses `QueryAllowed st.pmtus host q r`,
+reflecting any PMTU estimate in `st.pmtus`. Both `.notified` and `.postponed`
+outcomes of `.pathMtu n` record `n` in `st.pmtus` so subsequent sends and
+`GET_MAXSIZES` queries always reflect the updated PMTU (RFC 1191 3, 6.2;
+RFC 8201 5.2). -/
 def Step {Message : Type} (st : State) : Event Message → Result Message → State → Prop
   | .arrival s a, .arrival r, st' => ArrivalAllowed st s a r ∧ st' = st.afterArrival r
   | .icmp h tp e, .icmp r, st' => IcmpAllowed st.ports h tp e r ∧ st' = st
@@ -1437,12 +1563,7 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       st' = match r with
         | .sent _ _ => { st with sent := st.sent + 1 }
         | .refused _ => st
-  | .query host q, .reply r, st' =>
-      (match q, r with
-       | .maxSizes l remote tos, .maxSizes mmsR mmsS =>
-           let (r0, s0) := host.services.getMaxSizes l remote tos
-           mmsR = r0 ∧ mmsS = pmtuBound st.pmtus l remote tos.toNat s0
-       | _, _ => QueryAllowed host q r) ∧ st' = st
+  | .query host q, .reply r, st' => QueryAllowed st.pmtus host q r ∧ st' = st
   | .bind h f d req, .bind r, st' => BindAllowed h st.ports f d req r ∧
       st' = { st with ports := match r with
         | .bound p => p :: st.ports
@@ -1451,11 +1572,7 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       st' = { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) }
   | .receive p, .received r, st' =>
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
-  | .pathMtu n, .path (.notified n'), st' =>
-      n' = n ∧
-      st' = { st with pmtus := st.pmtus.filter (fun m =>
-        !(decide (m.destination = n.destination ∧
-          (n.destination.isV4 = false ∨ (m.source = n.source ∧ m.tos = n.tos))))) }
+  | .pathMtu n, .path (.notified n'), st' => n' = n ∧ st' = { st with pmtus := n :: st.pmtus }
   | .pathMtu n, .path .postponed, st' => st' = { st with pmtus := n :: st.pmtus }
   | .probeDue n, .probe (.notified n'), st' => n' = n ∧ st' = st
   | .probeDue _, .probe .declined, st' => st' = st

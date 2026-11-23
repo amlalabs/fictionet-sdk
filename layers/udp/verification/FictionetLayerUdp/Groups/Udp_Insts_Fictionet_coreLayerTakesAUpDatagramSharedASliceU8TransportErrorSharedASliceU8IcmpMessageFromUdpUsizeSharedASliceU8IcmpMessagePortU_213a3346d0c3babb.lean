@@ -5,8 +5,14 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp_next_sender_loop
+public import FictionetLayerUdp.Groups.Udp_first
+public import FictionetLayerUdp.Groups.Udp_sendable
+public import FictionetLayerUdp.Groups.Udp_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +45,25 @@ def
     Clause0_Payload Clause0_Rows))
   := do
   match self.send_error with
-  | none => ok (fictionet_core.layer.Pulled.Nothing, self)
+  | none =>
+    let o ← Udp.next_sender memoryMemoryInst self
+    match o with
+    | none => ok (fictionet_core.layer.Pulled.Nothing, self)
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self «at»
+      match o1 with
+      | none => ok (fictionet_core.layer.Pulled.Nothing, self)
+      | some m =>
+        let b ← Udp.sendable memoryMemoryInst self m
+        if b
+        then ok (fictionet_core.layer.Pulled.Nothing, self)
+        else
+          let self1 ← Udp.refuse memoryMemoryInst self «at»
+          ok (fictionet_core.layer.Pulled.Up
+            (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+            fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
+            self1)
   | some why =>
     ok (fictionet_core.layer.Pulled.Up
       (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some

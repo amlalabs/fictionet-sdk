@@ -34,6 +34,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
+/-- [fictionet_layer_udp::port_family]:
+    Source: 'layers/udp/src/lib.rs' -/
+def port_family
+  (address : Option fictionet_core.addresses.Address)
+  (remote : Option (fictionet_core.addresses.Address × Std.U16)) :
+  Result (Option Bool)
+  := do
+  match address with
+  | none =>
+    match remote with
+    | none => ok none
+    | some p =>
+      let (a, _) := p
+      match a with
+      | fictionet_core.addresses.Address.V4 _ => ok (some true)
+      | fictionet_core.addresses.Address.V6 _ => ok (some false)
+  | some a =>
+    match a with
+    | fictionet_core.addresses.Address.V4 _ => ok (some true)
+    | fictionet_core.addresses.Address.V6 _ => ok (some false)
+
 /-- [fictionet_layer_udp::overlaps]:
     Source: 'layers/udp/src/lib.rs' -/
 def overlaps
@@ -60,7 +81,15 @@ def overlaps
         let (asked, asked_port) := p1
         let b ← bound_to (some mine) asked
         ok ((mine_port = asked_port) && b)
-  ok (((port.port = req.port) && address) && remote)
+  let o ← port_family port.address port.remote
+  let o1 ← port_family req.address req.remote
+  let family ←
+    match o with
+    | none => ok true
+    | some a => match o1 with
+                | none => ok true
+                | some b => ok (a = b)
+  ok ((((port.port = req.port) && address) && remote) && family)
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::bind]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
