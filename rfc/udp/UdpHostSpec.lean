@@ -669,16 +669,16 @@ def IcmpError.ports (e : IcmpError Message) : Option (Nat × Nat) :=
   | a :: b :: c :: d :: _ => some (be16 a b, be16 c d)
   | _ => none
 
-/-- The reported datagram had a zero Checksum field, or the quote is too short
-(fewer than 8 octets) to inspect the Checksum field (RFC 768: "An all zero
+/-- The reported datagram had a zero Checksum field (RFC 768: "An all zero
 transmitted checksum value means that the transmitter generated no checksum").
-Conservatively returning `true` on quotes shorter than 8 octets prevents a
-truncated ICMPv6 quote (4–7 octets) from bypassing RFC 6936 section 4, item 10's
-origination check. -/
+When fewer than 8 UDP octets are quoted, the Checksum field is not present in
+the quote, so ordinary non-tunnel ports can still receive the ICMP error by
+port identification (RFC 1122 4.1.3.3; RFC 4443 2.4 (a)) without falsely
+triggering RFC 6936 section 4, item 10. -/
 def IcmpError.zeroChecksum (e : IcmpError Message) : Bool :=
   match e.quoted with
   | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-  | _ => true
+  | _ => false
 
 /-- The receive port sent the reported datagram: the original IP header's
 protocol is UDP (17), the quoted Source Port is its port, the original source

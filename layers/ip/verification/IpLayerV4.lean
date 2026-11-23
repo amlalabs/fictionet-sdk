@@ -255,20 +255,6 @@ private theorem interpretAll_ts_false (items : List (Nat × RawOption))
         rw [ih rest h2]
         exact h
 
-private theorem ipv4OptionErrors_sending_eq_ts_false (pos : Nat) (r : RawOption) :
-    ipv4OptionErrors pos r true true = ipv4OptionErrors pos r false false := by
-  cases r with
-  | single _ => rfl
-  | tlv t len d => simp [ipv4OptionErrors]
-
-private theorem interpretAll_sending_eq_ts_false (items : List (Nat × RawOption)) :
-    interpretAll items true true = interpretAll items false false := by
-  induction items with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨pos, r⟩
-    simp only [interpretAll, interpretIpv4Option, ipv4OptionErrors_sending_eq_ts_false, ih]
-
 private theorem ipv4Meaning_sending_eq_recv_no_opts (b : Bytes) (hhl : v4HeaderLen b = 20) :
     ipv4Meaning b true true = ipv4Meaning b false true := by
   unfold ipv4Meaning

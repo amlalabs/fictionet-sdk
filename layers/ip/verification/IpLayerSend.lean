@@ -556,7 +556,7 @@ private theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
       (rq.hop_limit.map (·.val)).getD (hostOf c e4 e6).defaultTtl := by
     cases rq.hop_limit <;> simp [hostOf]
   have hmay : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6)) rq.initializing
-      (!loopback4 (wire d.val)) false dg := by
+      true false dg := by
     refine ⟨by omega, ?_, ?_, ?_, fun h => Bool.noConfusion h⟩
     · rcases hsrc_ok with ⟨hs0, hinit⟩ | ⟨hsnz, hheld⟩
       · right
@@ -859,17 +859,17 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
       · simp only [hlt8, ↓reduceDIte] at hw; cases hw
       simp only [hlt8, ↓reduceDIte] at hw
       by_cases hf1 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
-      · simp only [hf1, ↓reduceIte] at hw; cases hw
+      · simp only [hf1] at hw; cases hw
       simp only [hf1, ↓reduceIte] at hw
       by_cases hf2 : be16 l 2 / 8 = 0 ∧ ¬ be16 l 2 % 2 = 1
-      · simp only [hf2, ↓reduceIte] at hw
+      · simp only [hf2] at hw
         have hrec := ih (l.drop 8) (by simp [List.length_drop]; omega)
           (byteAt l 0) pos false (pos + 8) u off hw
         omega
       · simp only [hf2, ↓reduceIte] at hw
         by_cases herrs :
             ((if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-              if (if be16 l 2 / 8 = 0 then pos - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535 then
+              if (pos - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535 then
                 [Ipv6Error.fragmentTooLong (pos + 2)]
               else []) = []
         · simp only [herrs, ↓reduceIte] at hw; cases hw

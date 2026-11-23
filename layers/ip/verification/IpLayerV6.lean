@@ -929,7 +929,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   · exact ⟨_, rfl⟩
                 · rw [if_f hatom]
                   by_cases herrs : ((if be16 p (pos + 2) % 2 = 1 ∧ ((Ipv6Walk.seg p pos (limit6 p)).length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-                      (if (if be16 p (pos + 2) / 8 = 0 then pos - 40 else 0) + 8 * (be16 p (pos + 2) / 8) + ((Ipv6Walk.seg p pos (limit6 p)).length - 8) > 65535 then [Ipv6Error.fragmentTooLong (pos + 2)] else [])) = []
+                      (if (pos - 40) + 8 * (be16 p (pos + 2) / 8) + ((Ipv6Walk.seg p pos (limit6 p)).length - 8) > 65535 then [Ipv6Error.fragmentTooLong (pos + 2)] else [])) = []
                   · rw [if_t herrs]
                     refine ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h),
                       fun _ h => (by cases h), fun _ _ => ⟨pos, nhPos, rfl⟩, fun _ h => (by cases h)⟩
@@ -1713,7 +1713,7 @@ private theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) 
       rw [hb, bind_ok] at hg
       split at hg
       · simp at hg
-      · cases hbef : (if offset = 0#usize then a - ipv6.HEADER else ok 0#usize) with
+      · cases hbef : a - ipv6.HEADER with
         | div => rw [hbef] at hg; simp at hg
         | vis _ _ => rw [hbef] at hg; simp at hg
         | ret bef =>
@@ -1802,7 +1802,7 @@ private theorem frag_never_end_upper (p : Slice U8) (bd : ipv6.Bounds) (a f : Us
                           rw [hb, bind_ok] at hg
                           split at hg
                           · simp at hg
-                          · cases hbef : (if UScalar.cast .Usize i2 = 0#usize then a - ipv6.HEADER else ok 0#usize) with
+                          · cases hbef : a - ipv6.HEADER with
                             | div => rw [hbef] at hg; simp at hg
                             | vis _ _ => rw [hbef] at hg; simp at hg
                             | ret bef =>
@@ -3339,7 +3339,7 @@ private theorem walkChain_unrec_action (cfg : Ipv6Config) (pl basePl : Nat) :
     · rw [if_f hatom]
       dsimp only
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos + 2)] else [])
       by_cases herrs : errs = []
       · simp only [herrs, ↓reduceIte]
@@ -5622,7 +5622,7 @@ private theorem walkChain_pos_bounds (pl basePl : Nat) :
     · rw [if_f hatom]
       dsimp only
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos + 2)] else [])
       by_cases herrs : errs = []
       · simp only [herrs, ↓reduceIte]
@@ -5765,7 +5765,7 @@ private theorem walkChain_soft_only (pl basePl : Nat) :
       exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ he
     · rw [if_f hatom] at he; dsimp only at he
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos0 - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos0 - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos0 + 2)] else [])
       by_cases herrs : errs = [] <;> simp only [herrs, ↓reduceIte] at he <;>
         (split_ifs at he <;> simp at he; exact Or.inr (Or.inr he))
@@ -5966,7 +5966,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ _ _ _ _ hok_u he
           · rw [if_f hatom] at hok_u; dsimp only at hok_u
             set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-              (if (if be16 l 2 / 8 = 0 then pos0 - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+              (if (pos0 - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
                then [Ipv6Error.fragmentTooLong (pos0 + 2)] else [])
             by_cases herrs : errs = [] <;> simp only [herrs, ↓reduceIte] at hok_u <;> cases hok_u
         rw [if_f c4] at he hok_u
