@@ -658,7 +658,7 @@ private theorem syn_ignored_clean (dgram : fictionet_interface_datagrams.Datagra
   | V4 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V4 ns nd) f seg hf
   | V6 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V6 ns nd) f seg hf
 
-private theorem matches_peer_eq_matches_row {B : Type} (row : conn.Conn B)
+private theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) :
     matches_peer row network sp dp = matches_row row ends := by
@@ -685,7 +685,7 @@ private theorem matches_peer_eq_matches_row {B : Type} (row : conn.Conn B)
   cases row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hb_eq, hdp]
   all_goals exact hs_eq
 
-private theorem matches_row_ok {B : Type} (row : conn.Conn B) (ends : conn.Ends) :
+private theorem matches_row_ok {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m := by
   unfold matches_row bound_to same_ends
   cases row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
@@ -898,12 +898,12 @@ private theorem holds_value_iff_checksumOk (net : fictionet_proto_tcp.segment.Ne
   rw [hvv', ← hbeq, hbe]
   simp
 
-private theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (r r' : ring.Ring B)
+private theorem copy_into_free_facts {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (r r' : ring.Ring B)
     (sum sum' : fictionet_codec.checksum.Internet) (data st : Slice U8)
     (hst : iR.as_ref r.storage = ok st) (hcap : 0 < st.length) (hcnt : 0 < data.length)
     (hsz : data.length + 8 ≤ Usize.max)
-    (h : ring.Ring.copy_into_free iR iM r sum data = ok (r', sum')) :
+    (h : ring.Ring.copy_into_free iR iM eR eM r sum data = ok (r', sum')) :
     (∃ st', r' = { r with storage := st' }) ∧ sum' = data.val.foldl CodecMeaning.ibyte sum := by
   unfold ring.Ring.copy_into_free at h
   rw [hst, bind_ok] at h
@@ -1954,7 +1954,7 @@ theorem take_dispatch_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
               cases network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
             omega
           obtain ⟨⟨st', hr_buf⟩, hsum1⟩ := copy_into_free_facts
-            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             row.recv.buffer r_buf sum sum1 s2' st_buf hst_buf hst_cap
             (by rw [hs2l]; omega) (by rw [hs2l]; omega) hcopy
           have hholds_all : CodecMeaning.Holds sum1 (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by

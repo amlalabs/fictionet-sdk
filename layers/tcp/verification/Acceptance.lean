@@ -259,25 +259,25 @@ def row : conn.Conn (Slice U8) where
   offer_timestamps := false
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
-theorem time_wait_again_est {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (flags : U8) (seq : U32) (text : Usize)
+theorem time_wait_again_est {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (flags : U8) (seq : U32) (text : Usize)
     (hst : c.state = .Established) :
-    arrive.Conn.time_wait_again iR iM c flags seq text = ok c := by
+    arrive.Conn.time_wait_again iR iM eR eM c flags seq text = ok c := by
   unfold arrive.Conn.time_wait_again
   rw [hst]
   simp only [bind_ok, TcpLayerArrive.has_fin, TcpLayerArrive.has_syn, uncurry_apply_pair,
     Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rw [← hst]
 
-theorem arrive_open_refuses {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (sg : arrive.Seg) (bytes : Slice U8)
+theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (L W : U64) (hL : arrive.segment_length sg = ok L)
-    (hW : conn.Conn.receive_window iR iM c = ok W)
+    (hW : conn.Conn.receive_window iR iM eR eM c = ok W)
     (hacc : arrive.acceptable c.recv.next W sg.seq L = ok false)
     (hseq_ne : ∀ w, seq.wire c.recv.next = ok w → sg.seq ≠ w)
     (hst : c.state = .Established) :
-    ∃ r c', arrive.Conn.arrive_open iR iM c sg bytes = ok (r, c') := by
-  have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM c sg bytes = ok (r, c') := by
+    ∃ r c', arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (r, c') := by
+  have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (r, c') := by
     unfold arrive.Conn.arrive_open_general
     rw [hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok]
     simp only [TcpLayerArrive.has_rst, bind_ok]
@@ -286,7 +286,7 @@ theorem arrive_open_refuses {B : Type} (iR : core.convert.AsRef B (Slice U8))
     repeat' split
     all_goals first
       | exact ⟨_, _, rfl⟩
-      | (rw [time_wait_again_est iR iM { c with ack_owed := true, owes := true } sg.flags sg.seq sg.text hst, bind_ok]
+      | (rw [time_wait_again_est iR iM eR eM { c with ack_owed := true, owes := true } sg.flags sg.seq sg.text hst, bind_ok]
          exact ⟨_, _, rfl⟩)
   unfold arrive.Conn.arrive_open
   rw [hst]
@@ -475,12 +475,12 @@ theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val 
   rw [← TcpLayerArrive.ok_inj hr] at hv
   exact hv
 
-theorem window_field_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (f : U8) (st : Slice U8)
+theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (st : Slice U8)
     (hst : iR.as_ref c.recv.buffer.storage = ok st) (hl : c.recv.buffer.len.val ≤ st.length)
     (hsh : c.agreed.receive_shift.val < 64)
     (hk : c.recv.edge.val - c.recv.next.val + c.agreed.send_mss.val ≤ U64.max) :
-    output.Conn.window_field iR iM c f ⦃ _ => True ⦄ := by
+    output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered conn.Conn.receive_window
     conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0 seq.min64
   simp only [hst, bind_ok, lift]
@@ -502,10 +502,10 @@ theorem window_field_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
                  try step*
                  all_goals (try (split <;> simp)))
 
-theorem options_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (f : U8)
+theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8)
     (hs : c.agreed.stamps = .Off) (hsk : c.agreed.sack = .Off) (hf : f &&& arrive.SYN = 0#u8) :
-    output.Conn.options iR iM c f = fictionet_proto_tcp.segment.Summary.absent := by
+    output.Conn.options iR iM eR eM c f = fictionet_proto_tcp.segment.Summary.absent := by
   unfold output.Conn.options
   simp [hs, hsk, hf, lift]
 
@@ -1952,10 +1952,10 @@ theorem options_row_ack_wit :
   unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent
   simp [row, arrive.SYN, emptySummary, zeroSack, lift]
 
-theorem refresh_cold_mask_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) :
-    ∃ m, conn.Conn.refresh_cold_mask iR iM c = ok { c with cold_mask := m } :=
-  TcpLayerTier1.refresh_cold_mask_eq iR iM c
+theorem refresh_cold_mask_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
+    ∃ m, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with cold_mask := m } :=
+  TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM c
 
 theorem outgoing_row_reports_wit (rep : conn.Reports) :
     ∃ out, output.Conn.outgoing asRef asMut { row with reports := rep } ackPlan 0#u16 = ok out := by
@@ -3020,9 +3020,9 @@ def twSavedRow : conn.Conn (Slice U8) :=
 theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
   unfold seq.min64; by_cases h : a < b <;> simp [h]
 
-theorem restore_tw_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) :
-    ∃ c', arrive.Conn.restore_time_wait iR iM c = ok c' := by
+theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
+    ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
   unfold arrive.Conn.restore_time_wait conn.Timers.settle ring.Ring.clear assemble.Early.clear
   obtain ⟨m1, hm1⟩ := min64_ok _ _
   rw [hm1, bind_ok]
@@ -3033,7 +3033,7 @@ theorem restore_tw_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨m4, hm4⟩ := min64_ok _ _
   rw [hm4, bind_ok]
   simp only [bind_ok]
-  obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM _
+  obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM eR eM _
   rw [hm, bind_ok]
   exact ⟨_, rfl⟩
 
