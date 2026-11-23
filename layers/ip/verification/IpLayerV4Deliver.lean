@@ -1,0 +1,1088 @@
+import IpLayerV4Echo
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+set_option linter.unusedSimpArgs false
+
+namespace IpLayerV4
+
+open scoped Classical
+
+theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
+    (link : StackBoundary.LinkCast)
+    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link)
+    (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
+    (sender : U32) (hsender : sender.val = v4Src w)
+    (msg : Slice U8) (hmsg : wire msg.val = payload4 w)
+    (h8 : 8 ≤ msg.length) (hcv : ChecksumVerifies (payload4 w))
+    (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) :
+    ∃ h', v4.handle_redirect mem s.host sender msg = ok h' ∧
+      ((0 < s.host.icmp.len.val ∧ h' = s.host) ∨
+       (∃ act st',
+          Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act [] st' ∧
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st' } ∧
+          h'.limit.last = s.host.limit.last ∧
+          h'.now = s.host.now)) := by
+  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
+  obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
+    specDest_choice c e4 e6 g4 g6 hinv.cfgOk w hw.1 link haddr d_m hdm
+  have hmlen : (payload4 w).length = msg.length := by rw [← hmsg, wire_length]
+  have hbyte : ∀ i (hi : i < msg.length), byteAt (payload4 w) i = (msg.val[i]'(by simpa [Slice.length] using hi)).val := by
+    intro i hi
+    rw [← hmsg, byteAt_wire msg.val i (by simpa [Slice.length] using hi)]
+  have hdm_src : d_m.header.src = addr4 (source4 w) := by
+    obtain ⟨d', _, hdm', _, _, _, hsrc'⟩ := meaning4 w hw hclean.1
+    have : d' = d_m := Option.some.inj (hdm'.symm.trans hdm)
+    rw [← this, hsrc']
+  have hsrc_nb : source4 w = natBytes 4 sender.val := by
+    have h4 : (source4 w).length = 4 := by simp [source4, slice]; have := hw.1; omega
+    rw [← natBytes_addr4 (source4 w) h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
+    have hbe : beNat (source4 w) 0 4 = sender.val := by
+      rw [hsender]; unfold source4 v4Src be32
+      simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      simp [List.getElem?_take, List.getElem?_drop]
+    rw [hbe, Nat.mod_eq_of_lt (u32_lt sender)]
+  have hdisc : ((∀ e, ¬ Icmp4HasError d_m.payload e) →
+      ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act [] q.paths) →
+      ∃ act st', Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act [] st' ∧
+        IpInv mem c e4 e6 g4 g6 { s with host := s.host } { q with paths := st' } ∧
+        s.host.limit.last = s.host.limit.last ∧ s.host.now = s.host.now := by
+    intro hok_noerr
+    by_cases herr : ∃ e, Icmp4HasError d_m.payload e
+    · refine ⟨.discard, q.paths, ⟨fun _ => ⟨d_m, hdm, fun hno => False.elim (by obtain ⟨e, he⟩ := herr; exact hno e he),
+        fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩, hinv, rfl, rfl⟩
+    · push Not at herr
+      obtain ⟨act, hans⟩ := hok_noerr (fun e => herr e)
+      exact ⟨act, q.paths, hans, hinv, rfl, rfl⟩
+  -- Helper to produce `Icmp4HasError` witness directly:
+  have herr_disc : (∃ e, Icmp4HasError (payload4 w) e) →
+      ∃ act st', Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act [] st' ∧
+        IpInv mem c e4 e6 g4 g6 { s with host := s.host } { q with paths := st' } ∧
+        s.host.limit.last = s.host.limit.last ∧ s.host.now = s.host.now := by
+    intro ⟨e, he⟩
+    refine ⟨.discard, q.paths, ⟨fun _ => ⟨d_m, hdm, fun hno => False.elim (hno e (by rw [hdm_pay]; exact he)),
+      fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩, hinv, rfl, rfl⟩
+  by_cases hicmp : s.host.icmp.len > 0#usize
+  · refine ⟨s.host, by unfold v4.handle_redirect; simp [hicmp], Or.inl ⟨by scalar_tac, rfl⟩⟩
+  have hicmp0 : s.host.icmp.len.val = 0 := by scalar_tac
+  have howed_nil : q.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hinv.owed.2.2.2.2.2.1, hicmp0])
+  by_cases hlt28 : Slice.len msg < 28#usize
+  · refine ⟨s.host, by unfold v4.handle_redirect; simp [hicmp, hlt28], Or.inr ?_⟩
+    apply herr_disc
+    refine ⟨.shortQuote, ?_⟩
+    unfold Icmp4HasError icmpType; dsimp only
+    have hlt28_m : msg.length < 28 := by scalar_tac
+    have h8_p : 8 ≤ (payload4 w).length := by omega
+    have hq_len : ((payload4 w).drop 8).length = msg.length - 8 := by rw [List.length_drop, hmlen]
+    rw [ht5]
+    refine ⟨by decide, h8_p, ?_⟩
+    simp only [show ¬ (5 = 12 ∧ icmpCode (payload4 w) = 0 ∧ byteAt (payload4 w) 4 = 0 ∧ v4Ihl ((payload4 w).drop 8) = 4) by omega,
+      ↓reduceIte]
+    rw [hq_len]; exact lt_of_lt_of_le (by omega) (le_max_left 20 _)
+  have hge28 : 28 ≤ msg.length := by scalar_tac
+  obtain ⟨code, hcode, hcodev⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
+  have hcode_b : byteAt (payload4 w) 1 = code.val := by rw [hbyte 1 (by omega), hcodev]
+  by_cases hcode3 : code > 3#u8
+  · refine ⟨s.host, by unfold v4.handle_redirect; simp only [hicmp, hlt28, hcode, hcode3, ↓reduceIte, bind_ok], Or.inr ?_⟩
+    have hcgt3 : 3 < code.val := by scalar_tac
+    have hmean5_gt : icmp4Meaning d_m.payload = some (.redirect code.bv (BitVec.ofNat 32 (be32 (payload4 w) 4)) ((payload4 w).drop 8)) := by
+      rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType icmpCode
+      rw [ht5, hcode_b]
+      have hc_bv : BitVec.ofNat 8 code.val = code.bv :=
+        BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt code)]; rfl)
+      rw [hc_bv]
+      simp [show ¬ (payload4 w).length < 8 by omega]
+    exact hdisc (fun hnoerr => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+      ⟨.redirect code.bv (BitVec.ofNat 32 (be32 (payload4 w) 4)) ((payload4 w).drop 8), spec_c, hmean5_gt, hspec_c, false, none, none, 0, 0,
+        ⟨hown_c, hdst_c, hmean5_gt, Or.inr (Or.inr ⟨Or.inr (by simp; omega), rfl⟩)⟩, rfl, rfl⟩,
+      fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+  have hcode_le3 : code.val ≤ 3 := by scalar_tac
+  obtain ⟨g0, hg0, hg0v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
+  obtain ⟨g1, hg1, hg1v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
+  obtain ⟨g2, hg2, hg2v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
+  obtain ⟨g3, hg3, hg3v⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
+  let gw : U32 := core.num.U32.from_be_bytes (Array.make 4#usize [g0, g1, g2, g3])
+  have hgw_val : gw.val = be32 (payload4 w) 4 := by
+    have h1 := u32_from_be_bytes_val (Array.make 4#usize [g0, g1, g2, g3])
+    change gw.val = _ at h1
+    rw [h1, Array.make_val]; unfold be32 beNat
+    rw [show List.range 4 = [0, 1, 2, 3] from rfl]
+    simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero, Nat.reduceAdd]
+    rw [hbyte 4 (by omega), hbyte 5 (by omega), hbyte 6 (by omega), hbyte 7 (by omega),
+      hg0v, hg1v, hg2v, hg3v]
+    simp [byteAt, wire]
+  obtain ⟨qs, hqs, hqs_eq, hqs_len⟩ := ok_of_spec (show
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) msg { start := 8#usize } ⦃ sl =>
+        sl.val = msg.val.drop 8 ∧ sl.length = msg.length - 8 ⦄ by
+    step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
+  have hqs_w : wire qs.val = (payload4 w).drop 8 := by rw [hqs_eq, ← hmsg, wire_drop]
+  have hqs_20 : 20 ≤ qs.length := by omega
+  have hqs_byte : ∀ i (hi : i < qs.length), byteAt ((payload4 w).drop 8) i =
+      (qs.val[i]'(by simpa [Slice.length] using hi)).val := by
+    intro i hi
+    rw [← hqs_w, byteAt_wire qs.val i (by simpa [Slice.length] using hi)]
+  obtain ⟨qb0, hqb0, hqb0v⟩ := slice_idx_ok qs 0#usize 0 rfl (by omega)
+  obtain ⟨qver, hqver, hqverv⟩ := ok_of_spec (show qb0 >>> 4#i32 ⦃ v => v.val = qb0.val >>> 4 ⦄ by
+    step as ⟨v, hv, _⟩; exact hv)
+  have hqver_w : qver.val = v4Version ((payload4 w).drop 8) := by
+    rw [hqverv, Nat.shiftRight_eq_div_pow]; unfold v4Version; rw [hqs_byte 0 (by omega), hqb0v]
+  have hqihl_w : (qb0 &&& 15#u8).val = v4Ihl ((payload4 w).drop 8) := by
+    rw [UScalar.val_and, show (15#u8 : U8).val = 2 ^ 4 - 1 by rfl, Nat.and_two_pow_sub_one_eq_mod]
+    unfold v4Ihl; rw [hqs_byte 0 (by omega), hqb0v]
+  have hqihl_lt16 : (UScalar.cast .Usize (qb0 &&& 15#u8) : Usize).val < 16 := by
+    rw [U8.cast_Usize_val_eq, hqihl_w]; unfold v4Ihl; have := Ipv4Decode.byteAt_lt ((payload4 w).drop 8) 0; omega
+  obtain ⟨qhl, hqhl, hqhlv⟩ := ok_of_spec (Usize.mul_spec (x := UScalar.cast .Usize (qb0 &&& 15#u8)) (y := 4#usize) (by scalar_tac))
+  have hqhl_w : qhl.val = v4HeaderLen ((payload4 w).drop 8) := by
+    rw [hqhlv, U8.cast_Usize_val_eq, hqihl_w]; rfl
+  have hq_len_w : ((payload4 w).drop 8).length = qs.length := by rw [← hqs_w, wire_length]
+  have hmean5 : icmp4Meaning d_m.payload = some (.redirect code.bv gw.bv ((payload4 w).drop 8)) := by
+    rw [hdm_pay]
+    unfold icmp4Meaning icmp4MinLength icmpType icmpCode
+    rw [ht5, hcode_b, ← hgw_val]
+    have hc_bv : BitVec.ofNat 8 code.val = code.bv :=
+      BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt code)]; rfl)
+    have hgw_bv : BitVec.ofNat 32 gw.val = gw.bv :=
+      BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt gw)]; rfl)
+    rw [hc_bv, hgw_bv]
+    simp [show ¬ (payload4 w).length < 8 by omega]
+  -- Helper step to unwrap `v4.handle_redirect` down to the quote check:
+  have hpre_eq : v4.handle_redirect mem s.host sender msg =
+      (if (((Slice.len qs < 20#usize) || (qver != 4#u8)) || ((qb0 &&& 15#u8) < 5#u8)) || (Slice.len qs < qhl)
+       then ok s.host
+       else do
+         let b ← v4.on_arrival_net mem s.host gw
+         if b then
+           let q_tos ← Slice.index_usize qs 1#usize
+           let i13 ← Slice.index_usize qs 12#usize
+           let i14 ← Slice.index_usize qs 13#usize
+           let i15 ← Slice.index_usize qs 14#usize
+           let i16 ← Slice.index_usize qs 15#usize
+           let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
+           let i17 ← Slice.index_usize qs 16#usize
+           let i18 ← Slice.index_usize qs 17#usize
+           let i19 ← Slice.index_usize qs 18#usize
+           let i20 ← Slice.index_usize qs 19#usize
+           let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
+           let b1 ← Host.is_direct4 mem s.host q_src q_dst
+           if b1 then ok s.host
+           else
+             let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
+             match o with
+             | none => ok s.host
+             | some hop =>
+               if hop != sender then ok s.host
+               else ok { s.host with
+                 last4 := (0#u32, none), last4_until := core.num.U64.MAX,
+                 redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
+                 redirect4_set := true, redirect4_gw := gw }
+         else ok s.host) := by
+    unfold v4.handle_redirect
+    simp only [hicmp, hlt28, hcode, hcode3, hg0, hg1, hg2, hg3, hqs, hqb0, hqver, hqhl, lift, bind_ok, ↓reduceIte, gw]
+    rfl
+  by_cases hbadq : ((((Slice.len qs < 20#usize) || (qver != 4#u8)) || ((qb0 &&& 15#u8) < 5#u8)) || (Slice.len qs < qhl)) = true
+  · refine ⟨s.host, by rw [hpre_eq]; simp only [hbadq, ↓reduceIte], Or.inr ?_⟩
+    simp only [Bool.or_eq_true] at hbadq
+    rcases hbadq with ((h1 | h2) | h3) | h4
+    · exfalso; have : qs.length < 20 := by scalar_tac
+      omega
+    · -- `qver ≠ 4` -> `quotedProtocol = none`!
+      have hne4 : v4Version ((payload4 w).drop 8) ≠ 4 := fun h => by
+        have : qver = 4#u8 := UScalar.eq_of_val_eq (by rw [hqver_w, h]; rfl)
+        simp [this] at h2
+      have hqp_none : quotedProtocol ((payload4 w).drop 8) = none := by unfold quotedProtocol; simp [hne4]
+      exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+        ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+          ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩, rfl, rfl⟩,
+        fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+    · -- `qihl < 5` -> `quotedProtocol = none`!
+      have hlt5 : v4Ihl ((payload4 w).drop 8) < 5 := by
+        have : (qb0 &&& 15#u8).val < 5 := by scalar_tac
+        omega
+      have hqp_none : quotedProtocol ((payload4 w).drop 8) = none := by
+        unfold quotedProtocol; simp [show ¬ v4Ihl ((payload4 w).drop 8) ≥ 5 by omega]
+      exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+        ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+          ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩, rfl, rfl⟩,
+        fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+    · -- `qs.length < qhl` -> `Icmp4HasError .shortQuote`!
+      apply herr_disc
+      refine ⟨.shortQuote, ?_⟩
+      unfold Icmp4HasError icmpType; dsimp only
+      have hlt_hl : ((payload4 w).drop 8).length < v4HeaderLen ((payload4 w).drop 8) := by
+        have : qs.length < qhl.val := by scalar_tac
+        omega
+      rw [ht5]
+      refine ⟨by decide, by omega, ?_⟩
+      simp only [show ¬ (5 = 12 ∧ icmpCode (payload4 w) = 0 ∧ byteAt (payload4 w) 4 = 0 ∧ v4Ihl ((payload4 w).drop 8) = 4) by omega,
+        ↓reduceIte]
+      exact lt_of_lt_of_le hlt_hl (le_max_right 20 _)
+  -- Valid quote header: `qs.length ≥ 20`, `qver = 4`, `qihl ≥ 5`, `qs.length ≥ qhl`!
+  have hbadq_f : ((((Slice.len qs < 20#usize) || (qver != 4#u8)) || ((qb0 &&& 15#u8) < 5#u8)) || (Slice.len qs < qhl)) = false :=
+    Bool.eq_false_iff.mpr hbadq
+  simp only [Bool.or_eq_true, not_or] at hbadq
+  have hv4_q : v4Version ((payload4 w).drop 8) = 4 := by
+    have : qver = 4#u8 := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hbadq.1.1.2)
+    rw [← hqver_w, this]; rfl
+  have hihl5_q : 5 ≤ v4Ihl ((payload4 w).drop 8) := by
+    have : ¬ (qb0 &&& 15#u8).val < 5 := fun h => hbadq.1.2 (by scalar_tac)
+    omega
+  have hqp_some : quotedProtocol ((payload4 w).drop 8) ≠ none := by
+    unfold quotedProtocol
+    have hc1 : ((payload4 w).drop 8).length ≥ 20 := by omega
+    simp only [hc1, hv4_q, hihl5_q, and_self, ↓reduceIte]
+    intro h; cases h
+  obtain ⟨bon, hbon, hbon_spec⟩ := ok_of_spec
+    (on_arrival_net_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq gw)
+  cases bon with
+  | false =>
+    refine ⟨s.host, by rw [hpre_eq, hbadq_f]; simp [hbon], Or.inr ?_⟩
+    have hnot_arr := hbon_spec rfl
+    exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+      ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+        ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inl (by
+          dsimp only; rw [UScalar.bv_toNat]; exact hnot_arr), rfl⟩)⟩, rfl, rfl⟩,
+      fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+  | true =>
+    obtain ⟨qtos, hqtos, hqtosv⟩ := slice_idx_ok qs 1#usize 1 rfl (by omega)
+    obtain ⟨s0, hs0, hs0v⟩ := slice_idx_ok qs 12#usize 12 rfl (by omega)
+    obtain ⟨s1, hs1, hs1v⟩ := slice_idx_ok qs 13#usize 13 rfl (by omega)
+    obtain ⟨s2, hs2, hs2v⟩ := slice_idx_ok qs 14#usize 14 rfl (by omega)
+    obtain ⟨s3, hs3, hs3v⟩ := slice_idx_ok qs 15#usize 15 rfl (by omega)
+    obtain ⟨d0, hd0, hd0v⟩ := slice_idx_ok qs 16#usize 16 rfl (by omega)
+    obtain ⟨d1, hd1, hd1v⟩ := slice_idx_ok qs 17#usize 17 rfl (by omega)
+    obtain ⟨d2, hd2, hd2v⟩ := slice_idx_ok qs 18#usize 18 rfl (by omega)
+    obtain ⟨d3, hd3, hd3v⟩ := slice_idx_ok qs 19#usize 19 rfl (by omega)
+    let qsrc : U32 := core.num.U32.from_be_bytes (Array.make 4#usize [s0, s1, s2, s3])
+    let qdst : U32 := core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3])
+    have hqtos_w : v4Tos ((payload4 w).drop 8) = qtos.val := by
+      unfold v4Tos; rw [hqs_byte 1 (by omega), hqtosv]
+    have hqsrc_w : source4 ((payload4 w).drop 8) = natBytes 4 qsrc.val := by
+      have hqsv : qsrc.val = be32 ((payload4 w).drop 8) 12 := by
+        have h1 := u32_from_be_bytes_val (Array.make 4#usize [s0, s1, s2, s3])
+        change qsrc.val = _ at h1; rw [h1, Array.make_val]; unfold be32 beNat
+        rw [show List.range 4 = [0, 1, 2, 3] from rfl]
+        simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero, Nat.reduceAdd]
+        rw [hqs_byte 12 (by omega), hqs_byte 13 (by omega), hqs_byte 14 (by omega), hqs_byte 15 (by omega),
+          hs0v, hs1v, hs2v, hs3v]
+        simp [byteAt, wire]
+      have h4 : (source4 ((payload4 w).drop 8)).length = 4 := by simp [source4, slice]; omega
+      rw [← natBytes_addr4 _ h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
+      have hbe : beNat (source4 ((payload4 w).drop 8)) 0 4 = qsrc.val := by
+        rw [hqsv]; unfold source4 be32
+        simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        simp [List.getElem?_take, List.getElem?_drop]
+      rw [hbe, Nat.mod_eq_of_lt (u32_lt qsrc)]
+    have hqdst_v : v4Dst ((payload4 w).drop 8) = qdst.val := by
+      have hqdv : qdst.val = be32 ((payload4 w).drop 8) 16 := by
+        have h1 := u32_from_be_bytes_val (Array.make 4#usize [d0, d1, d2, d3])
+        change qdst.val = _ at h1; rw [h1, Array.make_val]; unfold be32 beNat
+        rw [show List.range 4 = [0, 1, 2, 3] from rfl]
+        simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero, Nat.reduceAdd]
+        rw [hqs_byte 16 (by omega), hqs_byte 17 (by omega), hqs_byte 18 (by omega), hqs_byte 19 (by omega),
+          hd0v, hd1v, hd2v, hd3v]
+        simp [byteAt, wire]
+      exact hqdv.symm
+    have hqdst_bv : (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat = qdst.val := by
+      rw [hqdst_v, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt qdst)]
+    let kq : PathKey := ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+    obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec
+      (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst)
+    rw [hinv.cfgEq, hs4eq] at hbdir_eq
+    have hstep_dir : v4.handle_redirect mem s.host sender msg =
+        (if bdir then ok s.host
+         else do
+           let o ← Host.next_hop4_for_at mem s.host qsrc qdst qtos s.host.now
+           match o with
+           | none => ok s.host
+           | some hop =>
+             if hop != sender then ok s.host
+             else ok { s.host with
+               last4 := (0#u32, none), last4_until := core.num.U64.MAX,
+               redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
+               redirect4_set := true, redirect4_gw := gw }) := by
+      rw [hpre_eq, hbadq_f]
+      simp only [Bool.false_eq_true, ↓reduceIte, hbon, hqtos, hs0, hs1, hs2, hs3,
+        hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
+    cases bdir with
+    | true =>
+      -- Direct destination: `¬ RedirectAcceptable4`, so `.updateRoute` with `st' = q.paths` satisfies `Answer4`!
+      refine ⟨s.host, by rw [hstep_dir]; rfl, Or.inr ?_⟩
+      exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
+          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
+        ⟨fun _ => ⟨d_m, hdm, fun _ =>
+          ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+            rfl, ⟨fun hacc => (by
+              exfalso
+              have hdt := hacc.2.2.1
+              dsimp only at hdt
+              rw [hqsrc_w, hqdst_bv] at hdt
+              change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
+              rw [← hbdir_eq] at hdt; cases hdt),
+              fun _ => Or.inl rfl⟩⟩,
+          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
+          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
+            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+    | false =>
+      obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
+        (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 qsrc qdst qtos s.host.now)
+      rw [hinv.cfgEq, hs4eq] at hohop_eq
+      cases ohop with
+      | none =>
+        refine ⟨s.host, by rw [hstep_dir]; simp [hohop], Or.inr ?_⟩
+        have hnofh : ¬ FirstHop (hostOf c e4 e6 g4 g6) q.paths kq (natBytes 4 sender.val) := by
+          rw [firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths]
+          rintro ⟨y, hy, _⟩; rw [← hohop_eq] at hy; cases hy
+        exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+          ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
+              dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, hdm_src, hsrc_nb, addr4_natBytes sender, UScalar.bv_toNat]
+              exact hnofh), rfl⟩)⟩, rfl, rfl⟩,
+          fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+      | some hop =>
+        by_cases hne : hop != sender
+        · refine ⟨s.host, by rw [hstep_dir]; simp only [hohop, bind_ok, hne, Bool.false_eq_true, ↓reduceIte], Or.inr ?_⟩
+          have hhop_ne : hop ≠ sender := bne_iff_ne.mp hne
+          have hnofh : ¬ FirstHop (hostOf c e4 e6 g4 g6) q.paths kq (natBytes 4 sender.val) := by
+            rw [firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths]
+            rintro ⟨y, hy, hnb⟩
+            rw [← hohop_eq] at hy; injection hy with hy; subst hy
+            exact hhop_ne (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) hnb.symm))
+          exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+            ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
+                dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, hdm_src, hsrc_nb, addr4_natBytes sender, UScalar.bv_toNat]
+                exact hnofh), rfl⟩)⟩, rfl, rfl⟩,
+            fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
+        · -- Matching sender AND `icmp.len = 0`: update Redirect cache!
+          let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+            { s.host with
+              last4 := (0#u32, none), last4_until := core.num.U64.MAX,
+              redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
+              redirect4_set := true, redirect4_gw := gw }
+          let st' : HostPaths := { q.paths with routes := [⟨kq, natBytes 4 gw.val⟩] }
+          have hp' : PathsInv c (redirOf h') st' := by
+            refine ⟨hinv.paths.1, hinv.paths.2.1, ?_, ?_⟩
+            · intro e he
+              simp only [st', List.mem_singleton] at he; subst he
+              exact ⟨fun hc => (by cases hc), fun _ => Or.inl ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩⟩
+            · intro rs rd rt rg hro
+              simp only [redirOf, h', ↓reduceIte, Option.some.injEq] at hro
+              have hrs : qsrc = rs := congrArg Prod.fst hro
+              have hrd : qdst = rd := congrArg (fun x => x.2.1) hro
+              have hrt : qtos = rt := congrArg (fun x => x.2.2.1) hro
+              have hrg : gw = rg := congrArg (fun x => x.2.2.2) hro
+              subst hrs; subst hrd; subst hrt; subst hrg
+              have hgw4_ne0 : c.gateway4 ≠ 0#u32 := by
+                intro hgw0
+                have hdir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
+                  rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
+                unfold hop4For at hohop_eq
+                rw [hdir_f] at hohop_eq
+                cases hro0 : redirOf s.host with
+                | none => rw [hro0] at hohop_eq; simp [hgw0] at hohop_eq
+                | some q0 => rcases q0 with ⟨a, b, d, g⟩; exact (hinv.paths.2.2.2 a b d g hro0).1 hgw0
+              exact ⟨hgw4_ne0, by simp [HostPaths.route, st', kq]⟩
+          have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st' } :=
+            { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
+              pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+              groups4 := hinv.groups4, groups6 := hinv.groups6,
+              last4 := fun _ _ hc => by simp [h'] at hc,
+              last4Redir := fun _ => rfl,
+              last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
+              owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
+              owedOk := fun f hf => (by rw [howed_nil] at hf; cases hf),
+              limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hp',
+              sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+          have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
+            ⟨by simp [HostPaths.route, st'], fun e he => Or.inr (by simpa [st'] using he), rfl, rfl, Or.inl rfl⟩
+          refine ⟨h', by rw [hstep_dir]; simp only [Bool.false_eq_true, ↓reduceIte, hohop, hne, bind_ok, h'], Or.inr ?_⟩
+          have hno_err : ∀ e, ¬ Icmp4HasError d_m.payload e := by
+            intro e he
+            rw [hdm_pay] at he
+            have hhl_le_q : v4HeaderLen ((payload4 w).drop 8) ≤ ((payload4 w).drop 8).length := by
+              have : ¬ qs.length < qhl.val := fun h => hbadq.2 (by scalar_tac)
+              omega
+            cases e with
+            | truncated =>
+              unfold Icmp4HasError icmpType at he; rw [ht5, hmlen] at he
+              rw [show icmp4MinLength 5 = 8 by decide] at he
+              omega
+            | badChecksum => exact he.2 hcv
+            | trailingOctets => unfold Icmp4HasError icmp4FixedLength icmpType at he; rw [ht5] at he; simp at he
+            | undefinedCode => unfold Icmp4HasError icmp4CodeZeroTypes icmpType at he; rw [ht5] at he; simp at he
+            | shortQuote =>
+              unfold Icmp4HasError icmpType at he
+              simp only [ht5, show ¬ (5 = 12 ∧ icmpCode (payload4 w) = 0 ∧ byteAt (payload4 w) 4 = 0 ∧ v4Ihl ((payload4 w).drop 8) = 4) by omega, ↓reduceIte] at he
+              omega
+          refine ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
+              (code.bv.toNat = 1 ∨ code.bv.toNat = 3), st',
+            ⟨fun _ => ⟨d_m, hdm, fun _ =>
+              ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+                rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
+                  fun _ => Or.inr (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)⟩⟩,
+              fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
+             fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
+               unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩,
+            hinv', rfl, rfl⟩
+
+
+theorem valid_icmp4_meaning (m : List UInt8) (h8 : 8 ≤ m.length)
+    (hk : (icmpError4 (byteAt m 0) = true ∧ byteAt m 0 ≠ 4) ∨ byteAt m 0 = 0 ∨ byteAt m 0 = 8 ∨
+      ((byteAt m 0 = 13 ∨ byteAt m 0 = 14) ∧ 20 ≤ m.length) ∨
+      ((byteAt m 0 = 17 ∨ byteAt m 0 = 18) ∧ 12 ≤ m.length)) :
+    ∃ x, icmp4Meaning m = some x := by
+  have hmin : ¬ m.length < icmp4MinLength (icmpType m) := by
+    unfold icmp4MinLength icmpType
+    split
+    · rename_i h13
+      rcases hk with ⟨he, _⟩ | h | h | ⟨_, h20⟩ | ⟨h, _⟩
+      · simp [icmpError4] at he; omega
+      · omega
+      · omega
+      · omega
+      · omega
+    · split
+      · rename_i h17
+        rcases hk with ⟨he, _⟩ | h | h | ⟨h, _⟩ | ⟨_, h12⟩
+        · simp [icmpError4] at he; omega
+        · omega
+        · omega
+        · omega
+        · omega
+      · omega
+  unfold icmp4Meaning
+  simp only [hmin, ↓reduceIte]
+  by_cases h0 : icmpType m = 0; · simp [h0]
+  simp only [h0, ↓reduceIte]
+  by_cases h3 : icmpType m = 3; · simp [h3]
+  simp only [h3, ↓reduceIte]
+  by_cases h4 : icmpType m = 4; · simp [h4]
+  simp only [h4, ↓reduceIte]
+  by_cases h5 : icmpType m = 5; · simp [h5]
+  simp only [h5, ↓reduceIte]
+  by_cases h8' : icmpType m = 8; · simp [h8']
+  simp only [h8', ↓reduceIte]
+  by_cases h11 : icmpType m = 11; · simp [h11]
+  simp only [h11, ↓reduceIte]
+  by_cases h12 : icmpType m = 12; · simp [h12]
+  simp only [h12, ↓reduceIte]
+  by_cases h13 : icmpType m = 13; · simp [h13]
+  simp only [h13, ↓reduceIte]
+  by_cases h14 : icmpType m = 14; · simp [h14]
+  simp only [h14, ↓reduceIte]
+  by_cases h15 : icmpType m = 15; · simp [h15]
+  simp only [h15, ↓reduceIte]
+  by_cases h16 : icmpType m = 16; · simp [h16]
+  simp only [h16, ↓reduceIte]; exact ⟨_, rfl⟩
+
+theorem match_cast_not : ∀ (c : v4.Cast4), c ≠ .Not →
+    (match c with
+     | .Ours => ok false
+     | .Broadcast => ok false
+     | .Multicast => ok false
+     | .Not => ok true) = ok false
+  | .Ours, _ => rfl
+  | .Broadcast, _ => rfl
+  | .Multicast, _ => rfl
+  | .Not, h => absurd rfl h
+
+theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val) :
+    IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
+  { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
+    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+    groups4 := hinv.groups4, groups6 := hinv.groups6,
+    last4 := hinv.last4, last4Redir := hinv.last4Redir,
+    last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
+    owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
+    owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
+    limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
+    sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+
+theorem v4_is_icmp_error_spec (m : Slice U8) :
+    v4.is_icmp_error m =
+      ok (decide (0 < m.length ∧
+        (byteAt (wire m.val) 0 = 3 ∨ byteAt (wire m.val) 0 = 4 ∨
+         byteAt (wire m.val) 0 = 5 ∨ byteAt (wire m.val) 0 = 11 ∨ byteAt (wire m.val) 0 = 12))) := by
+  unfold v4.is_icmp_error
+  obtain ⟨emp, hemp, hemp_iff⟩ := ok_of_spec (show core.slice.Slice.is_empty m ⦃ b => b = true ↔ m.length = 0 ⦄ by
+    unfold core.slice.Slice.is_empty; simp [Slice.len, Slice.length, WP.spec_ok])
+  rw [hemp, bind_ok]
+  cases emp with
+  | true =>
+    have h0 : m.length = 0 := hemp_iff.mp rfl
+    simp [h0]
+  | false =>
+    have hpos : 0 < m.length := by
+      have : m.length ≠ 0 := fun e => by have := hemp_iff.mpr e; cases this
+      omega
+    obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (show Slice.index_usize m 0#usize ⦃ b => b = m.val[0]'(by simpa [Slice.length] using hpos) ⦄ by
+      step as ⟨b, hb⟩; exact hb)
+    have hba0 : byteAt (wire m.val) 0 = b0.val := by
+      rw [hb0v]; unfold byteAt wire
+      simp [List.getElem?_eq_getElem (show 0 < m.val.length by simpa [Slice.length] using hpos)]
+    simp only [Bool.false_eq_true, ↓reduceIte, hb0, bind_ok, hpos, true_and, hba0]
+    cases hb : b0 with
+    | mk bv =>
+      have hbv : b0.val = bv.toNat := by rw [hb]; rfl
+      by_cases h3 : bv = 3#8
+      · subst h3; simp [show (3#8#uscalar : U8).val = 3 from rfl]
+      by_cases h4 : bv = 4#8
+      · subst h4; simp [show (4#8#uscalar : U8).val = 4 from rfl]
+      by_cases h5 : bv = 5#8
+      · subst h5; simp [show (5#8#uscalar : U8).val = 5 from rfl]
+      by_cases h11 : bv = 11#8
+      · subst h11; simp [show (11#8#uscalar : U8).val = 11 from rfl]
+      by_cases h12 : bv = 12#8
+      · subst h12; simp [show (12#8#uscalar : U8).val = 12 from rfl]
+      have hne : bv.toNat ≠ 3 ∧ bv.toNat ≠ 4 ∧ bv.toNat ≠ 5 ∧ bv.toNat ≠ 11 ∧ bv.toNat ≠ 12 :=
+        ⟨fun e => h3 (BitVec.eq_of_toNat_eq e), fun e => h4 (BitVec.eq_of_toNat_eq e),
+         fun e => h5 (BitVec.eq_of_toNat_eq e), fun e => h11 (BitVec.eq_of_toNat_eq e),
+         fun e => h12 (BitVec.eq_of_toNat_eq e)⟩
+      have hbv_eq : (bv#uscalar : U8).val = bv.toNat := rfl
+      rw [hbv_eq, show decide (bv.toNat = 3 ∨ bv.toNat = 4 ∨ bv.toNat = 5 ∨ bv.toNat = 11 ∨ bv.toNat = 12) = false by
+        simp [hne]]
+      split <;> (try rfl) <;>
+        (rename_i heq; have hbv := congrArg UScalar.bv heq;
+         first | exact absurd hbv h3 | exact absurd hbv h4 | exact absurd hbv h5 | exact absurd hbv h11 | exact absurd hbv h12)
+
+/-- Helper for `Answer4` on an accepted ICMPv4 message with `kind ∈ {3, 11, 12}`
+(unconditional, handling `Icmp4HasError .shortQuote`, `quotedProtocol = none`,
+and `quotedProtocol = some pr` including `pr = 1`). -/
+theorem answer4_of_error_kind
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (t : Nat) (st : HostPaths) (w : List UInt8) (link : StackBoundary.LinkCast)
+    (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
+    (spec_c : Option (List UInt8)) (hspec_c : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec_c)
+    (hown_c : (∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →
+      (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress (addr4 (spec_c.getD [])))
+    (hdst_c : ¬ (v4IsLimitedBroadcast d_m.header.dst ∨ v4IsZeroBroadcast d_m.header.dst ∨
+      (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast d_m.header.dst ∨
+      v4IsMulticast d_m.header.dst) ∧ ¬ v4IsThisNetwork d_m.header.dst →
+      addr4 (spec_c.getD []) = d_m.header.dst)
+    (h8 : 8 ≤ (payload4 w).length)
+    (htk : byteAt (payload4 w) 0 = 3 ∨ byteAt (payload4 w) 0 = 11 ∨ byteAt (payload4 w) 0 = 12) :
+    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st w link act [] st := by
+  by_cases hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) w link
+  · by_cases herr : ∃ e, Icmp4HasError d_m.payload e
+    · exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun hne => False.elim (let ⟨e, he⟩ := herr; hne e he),
+        fun _ => ⟨rfl, rfl, rfl⟩⟩, fun h => absurd hia h⟩⟩
+    · let q0 := (payload4 w).drop 8
+      cases hqp : quotedProtocol q0 with
+      | none =>
+        rcases htk with h3 | h11 | h12
+        · have hmn : icmp4Meaning d_m.payload = some (.destinationUnreachable
+              (BitVec.ofNat 8 (icmpCode (payload4 w)))
+              (if icmpCode (payload4 w) = 4 then some (BitVec.ofNat 16 (be16 (payload4 w) 6)) else none) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h3, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+            ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
+            fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+        · have hmn : icmp4Meaning d_m.payload = some (.timeExceeded
+              (BitVec.ofNat 8 (icmpCode (payload4 w))) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h11, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+            ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
+            fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+        · have hmn : icmp4Meaning d_m.payload = some (.parameterProblem
+              (BitVec.ofNat 8 (icmpCode (payload4 w))) (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h12, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+            ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
+            fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+      | some pr =>
+        rcases htk with h3 | h11 | h12
+        · have hmn : icmp4Meaning d_m.payload = some (.destinationUnreachable
+              (BitVec.ofNat 8 (icmpCode (payload4 w)))
+              (if icmpCode (payload4 w) = 4 then some (BitVec.ofNat 16 (be16 (payload4 w) 6)) else none) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h3, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.toTransport pr (.destinationUnreachable (BitVec.ofNat 8 (icmpCode (payload4 w)))
+              (if icmpCode (payload4 w) = 4 then some (BitVec.ofNat 16 (be16 (payload4 w) 6)) else none) q0),
+            ⟨fun _ => ⟨d_m, hdm, fun _ =>
+              ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, ?_⟩,
+              fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          split_ifs <;> simp [TooBigReceived4, hostOf, RfcFormIpReading.ipHostOf]
+        · have hmn : icmp4Meaning d_m.payload = some (.timeExceeded
+              (BitVec.ofNat 8 (icmpCode (payload4 w))) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h11, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.toTransport pr (.timeExceeded (BitVec.ofNat 8 (icmpCode (payload4 w))) q0),
+            ⟨fun _ => ⟨d_m, hdm, fun _ =>
+              ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
+              fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+        · have hmn : icmp4Meaning d_m.payload = some (.parameterProblem
+              (BitVec.ofNat 8 (icmpCode (payload4 w))) (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0) := by
+            rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
+            simp [q0, h12, show ¬ (payload4 w).length < 8 by omega]
+          refine ⟨.toTransport pr (.parameterProblem (BitVec.ofNat 8 (icmpCode (payload4 w)))
+              (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0),
+            ⟨fun _ => ⟨d_m, hdm, fun _ =>
+              ⟨_, spec_c, hmn, hspec_c, false, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
+              fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+  · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
+
+/-- Unconditional IPv4 whole-datagram delivery (`v4.deliver`): non-ICMP transport
+datagrams and ICMP errors ALWAYS refine `Whole.Step.recv4`/`Whole.Step.icmp4`
+(never bailing out on `icmp.len > 0`); only Echo Request and Redirect can hit
+the `0 < s.host.icmp.len.val` bail-out disjunct (both have `v4Protocol = 1`,
+matching Form 2 `controlOnly`). -/
+theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hcnt_pos : 0 < s.host.icmp.count.val)
+    (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+    (hot : v4.taken p = ok (some h))
+    (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val))
+    (hwh : Whole4 (wire p.val))
+    (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
+    (hhl : h.header_len.val = v4HeaderLen (wire p.val))
+    (htl : h.total_len.val = v4TotalLength (wire p.val))
+    (httl : h.ttl.val = v4Ttl (wire p.val))
+    (hpr : h.protocol.val = v4Protocol (wire p.val))
+    (hsrc : h.source.val = v4Src (wire p.val))
+    (hdst : h.destination.val = v4Dst (wire p.val))
+    (hcast_ne : cast ≠ .Not)
+    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
+    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
+    (hmc : cast = .Multicast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ h.destination.val / 2 ^ 28 = 14 ∧ IsGroup4 g4 h.destination ∧ ¬ IsLocal4 e4 h.destination ∧ ¬ IsBcast4 e4 h.destination) :
+    ∃ a h', v4.deliver mem s.host now h { cast := cast, link := link } p = ok (a, h') ∧
+      (match a with | .Refused _ | .Held => False | _ => True) ∧
+      ((∃ e q',
+          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))] ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
+          (match a with
+           | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = []
+           | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [u'] ∧ ReadUp4 u u'
+           | _ => False) ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
+          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none ∨
+           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
+          h'.limit.last = s.host.limit.last ∧
+          q'.sent4 = q.sent4 ∧
+          q'.errors6 = q.errors6) ∨
+       (a = .Done ∧ 0 < s.host.icmp.len.val ∧ v4Protocol (wire p.val) = 1 ∧
+        IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ h'.limit.last = s.host.limit.last)) := by
+  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
+  have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
+  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+  have hlen : (wire p.val).length = p.length := by simp [Slice.length]
+  by_cases hp1 : h.protocol = 1#u8
+  · -- ICMPv4 path (`v4.icmp`)!
+    have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, hp1]; rfl
+    obtain ⟨eff, host1, htick, heff_val, hhost1_eq⟩ := host_tick_val mem s.host now
+    have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact Nat.le_max_left _ _
+    have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q := by
+      rw [hhost1_eq]; exact ipInv_with_now hinv eff heff_ge
+    have hr4z : host1.routes4_len = 0#usize := by rw [hhost1_eq]; exact hinv.defaults.2.1
+    have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.2.2.2.1
+    have htl_le : v4TotalLength (wire p.val) ≤ p.length := by rw [← hlen]; exact hwf.2.2.2.2.1
+    obtain ⟨msg, hmsg_op, hmsg_eq, hmsg_len⟩ := ok_of_spec (show
+        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p
+          { start := h.header_len, «end» := h.total_len } ⦃ sl =>
+          sl.val = p.val.slice h.header_len.val h.total_len.val ∧
+          sl.length = h.total_len.val - h.header_len.val ⦄ by
+      step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
+    have hmsg_w : wire msg.val = payload4 (wire p.val) := by
+      rw [hmsg_eq, hhl, htl]; unfold payload4 slice v4HeaderLen
+      simp only [List.slice, wire_take, wire_drop]
+    have hmsg_wlen : (payload4 (wire p.val)).length = msg.length := by
+      rw [← hmsg_w, wire_length]
+    obtain ⟨csum, hcsum_op, hcsum_iff⟩ := ok_of_spec (IpCodecWire.checksum_verifies msg)
+    have hcsum_cv : csum.val = 0 ↔ ChecksumVerifies (payload4 (wire p.val)) := by
+      rw [← hmsg_w]; exact hcsum_iff
+    have hdeliv_prefix : v4.deliver mem s.host now h { cast := cast, link := link } p =
+        (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
+         else do
+           let kind ← Slice.index_usize msg 0#usize
+           let code ← Slice.index_usize msg 1#usize
+           if kind = 8#u8 then do
+             let b ← match cast with | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false
+             if (code = 0#u8) && b then do
+               let i2 ← Slice.index_usize msg 4#usize
+               let i3 ← Slice.index_usize msg 5#usize
+               let i4 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3]))
+               let i5 ← Slice.index_usize msg 6#usize
+               let i6 ← Slice.index_usize msg 7#usize
+               let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
+               let host3 ← v4.echo mem host1 h { identifier := i4, sequence := i7 } p
+               ok (fictionet_core.layer.Arrival.Done, host3)
+             else ok (fictionet_core.layer.Arrival.Done, host1)
+           else if kind = 5#u8 then do
+             let host3 ← v4.handle_redirect mem host1 h.source msg
+             ok (fictionet_core.layer.Arrival.Done, host3)
+           else if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8) then ok (fictionet_core.layer.Arrival.Done, host1)
+           else do
+             let o1 ← v4.quoted mem host1 h { cast := cast, link := link } p
+             match o1 with
+             | none => ok (fictionet_core.layer.Arrival.Done, host1)
+             | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) := by
+      have step_bind : ∀ {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β},
+          x = ok a → f a = r → (do let y ← x; f y) = r := by
+        intro _ _ x a f r hx hf; rw [hx, bind_ok, hf]
+      unfold v4.deliver v4.icmp
+      simp only [hicmp_n, hp1, ↓reduceIte, hot, bind_ok]
+      refine step_bind htick ?_
+      refine step_bind (a := host1) (by rw [hr4z]; rfl) ?_
+      simp only [hmsg_op, hcsum_op, bind_ok]
+      rfl
+    by_cases hbad : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
+    · -- Short message or bad checksum → `¬ IcmpAccepted4`!
+      have hnia : ¬ IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := by
+        intro hia
+        obtain ⟨hcv, h8, _⟩ := hia.2.2 none
+        unfold control4 at hcv h8; rw [hmsg_wlen] at h8
+        have hlt8_f : ¬ (Slice.len msg < 8#usize) := by
+          change ¬ (msg.length < 8); omega
+        have hcs0 : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
+        simp [hlt8_f, hcs0] at hbad
+      refine ⟨.Done, host1, by rw [hdeliv_prefix, hbad]; simp only [↓reduceIte], trivial, Or.inl ?_⟩
+      refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q,
+        ⟨hp1v, hacc, fun h => hnia h.1, q.paths,
+          ⟨fun h => absurd h hnia, fun _ => ⟨rfl, rfl, rfl⟩⟩, by cases q; simp⟩,
+        rfl, rfl, rfl, rfl, Or.inr rfl, hinv1, by rw [hhost1_eq], rfl, rfl⟩
+    · -- Valid length ≥ 8 and valid checksum!
+      have hbad_f' : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = false :=
+        Bool.eq_false_iff.mpr hbad
+      have hbad_f := hbad_f'
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, bne_eq_false_iff_eq] at hbad_f
+      have h8m : 8 ≤ msg.length := by
+        have : ¬ (msg.length < 8) := hbad_f.1; omega
+      have h8 : 8 ≤ (payload4 (wire p.val)).length := by omega
+      have hcv : ChecksumVerifies (payload4 (wire p.val)) :=
+        hcsum_cv.mp (by rw [hbad_f.2]; rfl)
+      obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
+      obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
+      have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
+        rw [← hmsg_w, hkind_eq]; unfold byteAt wire
+        simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
+      have hbt1 : byteAt (payload4 (wire p.val)) 1 = code.val := by
+        rw [← hmsg_w, hcode_eq]; unfold byteAt wire
+        simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
+      obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
+      obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
+        specDest_choice c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 (castOf link) haddr d_m hdm
+      have hlim1_eq : host1.limit.last = s.host.limit.last := by rw [hhost1_eq]
+      by_cases hk8 : kind = 8#u8
+      · have ht8 : byteAt (payload4 (wire p.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
+        have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+          rintro ⟨_, q0, pr0, heq4, _, _⟩
+          rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
+        by_cases hcond8 : (code = 0#u8) ∧ cast = .Ours
+        · obtain ⟨hc0_u, hcast_ours⟩ := hcond8
+          have hc0 : byteAt (payload4 (wire p.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
+          obtain ⟨_, hloc_d, hnl_b⟩ := hours.mp hcast_ours
+          have hnl_c : castOf link ≠ .broadcast := by cases link <;> simp [castOf] at hnl_b ⊢
+          obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
+          obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
+          obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
+          obtain ⟨i6, hi6, hi6v⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
+          let idU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3])
+          let sqU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6])
+          have hid_eq : idU.bv = BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 4) := by
+            apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
+            have hval : idU.val = i2.val * 256 + i3.val := by
+              dsimp only [idU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]
+              simp [Wire.beNat]
+            have hbe : be16 (payload4 (wire p.val)) 4 = i2.val * 256 + i3.val := by
+              rw [← hmsg_w]; unfold be16 beNat byteAt wire
+              simp [List.range_succ, hi2v, hi3v,
+                List.getElem?_eq_getElem (show 4 < msg.val.length by simpa [Slice.length] using (show 4 < msg.length by omega)),
+                List.getElem?_eq_getElem (show 5 < msg.val.length by simpa [Slice.length] using (show 5 < msg.length by omega))]
+            rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i2; have := u8_lt i3; omega)]
+          have hsq_eq : sqU.bv = BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 6) := by
+            apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
+            have hval : sqU.val = i5.val * 256 + i6.val := by
+              dsimp only [sqU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]
+              simp [Wire.beNat]
+            have hbe : be16 (payload4 (wire p.val)) 6 = i5.val * 256 + i6.val := by
+              rw [← hmsg_w]; unfold be16 beNat byteAt wire
+              simp [List.range_succ, hi5v, hi6v,
+                List.getElem?_eq_getElem (show 6 < msg.val.length by simpa [Slice.length] using (show 6 < msg.length by omega)),
+                List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
+            rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i5; have := u8_lt i6; omega)]
+          have hmean_echo : icmp4Meaning (payload4 (wire p.val)) =
+              some (.echo 0 idU.bv sqU.bv ((payload4 (wire p.val)).drop 8)) := by
+            unfold icmp4Meaning icmp4MinLength icmpType icmpCode
+            rw [ht8, hc0, ← hid_eq, ← hsq_eq]
+            simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
+          obtain ⟨h', hecho, hlim', _, hres⟩ :=
+            v4_echo_spec mem c e4 e6 g4 g6 { s with host := host1 } q hinv1
+              (by rw [hhost1_eq]; exact hcnt_pos) h { identifier := idU, sequence := sqU } p
+              (wire p.val) rfl hwf hwh hclean hp1v (castOf link) hnl_c haddr hloc_d
+              hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+          have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, h') := by
+            rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
+            simp only [hk8, ↓reduceIte, bind_ok, hc0_u, Bool.and_self, decide_true, Bool.true_and,
+              hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
+          rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
+          · refine ⟨.Done, h', hdeliv_ok, trivial, Or.inr ⟨rfl, ?_, hp1v, hinv', hlim'.trans hlim1_eq⟩⟩
+            rw [hhost1_eq] at hpos; exact hpos
+          · refine ⟨.Done, h', hdeliv_ok, trivial, Or.inl ?_⟩
+            refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q with owed := q.owed ++ owe },
+              ⟨hp1v, hacc, hri_none, q.paths, hans, rfl⟩,
+              rfl, rfl, rfl, rfl, Or.inr rfl, hinv', hlim'.trans hlim1_eq, rfl, rfl⟩
+        · -- `kind = 8` but `code ≠ 0` or `cast ≠ .Ours` → discard!
+          have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
+            rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hkind_op, bind_ok, hcode_op, bind_ok]
+            cases hcc : cast with
+            | Not => exact absurd hcc hcast_ne
+            | Broadcast | Multicast => simp [hk8]
+            | Ours =>
+              have hcne : code ≠ 0#u8 := fun e => hcond8 ⟨e, hcc⟩
+              simp [hk8, hcne]
+          have hans : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire p.val) (castOf link) .discard [] q.paths := by
+            refine ⟨fun hia => ⟨d_m, hdm, fun hnoerr => ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+            by_cases hc0_u : code = 0#u8
+            · have hcast_no : cast ≠ .Ours := fun e => hcond8 ⟨hc0_u, e⟩
+              have hc0 : byteAt (payload4 (wire p.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
+              have hme : icmp4Meaning d_m.payload = some (.echo 0
+                  (BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 4))
+                  (BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 6))
+                  ((payload4 (wire p.val)).drop 8)) := by
+                rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType icmpCode
+                rw [ht8, hc0]; simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
+              have hdm_dst : d_m.header.dst = h.destination.bv := by
+                unfold ipv4Meaning at hdm; dsimp only at hdm
+                split at hdm
+                · split at hdm
+                  · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst, Nat.mod_eq_of_lt (u32_lt h.destination)])
+                  · cases hdm
+                · cases hdm
+              refine ⟨_, spec_c, hme, hspec_c, false, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩, rfl, rfl⟩
+              rw [hdm_dst]
+              cases hcc : cast with
+              | Not => exact absurd hcc hcast_ne
+              | Ours => exact absurd hcc hcast_no
+              | Broadcast =>
+                obtain ⟨_, hbi, _⟩ := hbc.mp hcc
+                rcases hbi with h1 | h2 | ⟨e, he, hp, hd⟩
+                · left; unfold v4IsLimitedBroadcast; simpa using h1
+                · right; left; unfold v4IsZeroBroadcast; simpa using h2
+                · right; right; left
+                  show (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h.destination.val) = true
+                  rw [broadcast4_hostOf_iff]; exact ⟨e, he, hp, hd⟩
+              | Multicast =>
+                obtain ⟨_, hmc_d, _, _, _⟩ := hmc.mp hcc
+                right; right; right; unfold v4IsMulticast
+                simp only [UScalar.bv_toNat, hmc_d]
+            · exfalso
+              apply hnoerr .undefinedCode
+              rw [hdm_pay]; unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes
+              rw [ht8, hbt1]
+              refine ⟨by omega, by decide, fun e => hc0_u (UScalar.eq_of_val_eq e)⟩
+          refine ⟨.Done, host1, hdeliv_ok, trivial, Or.inl ?_⟩
+          refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q,
+            ⟨hp1v, hacc, hri_none, q.paths, hans, by cases q; simp⟩,
+            rfl, rfl, rfl, rfl, Or.inr rfl, hinv1, hlim1_eq, rfl, rfl⟩
+      · by_cases hk5 : kind = 5#u8
+        · have ht5 : byteAt (payload4 (wire p.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
+          have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+            rintro ⟨_, q0, pr0, heq4, _, _⟩
+            rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
+          obtain ⟨h', hred_run, hred_res⟩ :=
+            handle_redirect_spec mem c e4 e6 g4 g6 { s with host := host1 } q hinv1
+              (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay
+              h.source hsrc msg hmsg_w h8m hcv ht5 t
+          have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, h') := by
+            rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hkind_op, bind_ok, hcode_op, bind_ok]
+            simp only [hk8, ↓reduceIte]
+            simp only [hk5, ↓reduceIte, hred_run, bind_ok]
+          rcases hred_res with ⟨hpos, hh'_eq⟩ | ⟨act, st', hans, hinv', hlim', _⟩
+          · refine ⟨.Done, h', hdeliv_ok, trivial, Or.inr ⟨rfl, ?_, hp1v, by rw [hh'_eq]; exact hinv1, by rw [hh'_eq]; exact hlim1_eq⟩⟩
+            rw [hhost1_eq] at hpos; exact hpos
+          · refine ⟨.Done, h', hdeliv_ok, trivial, Or.inl ?_⟩
+            refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], { q with paths := st' },
+              ⟨hp1v, hacc, hri_none, st', hans, by cases q; simp⟩,
+              rfl, rfl, rfl, rfl, Or.inr rfl, hinv', hlim'.trans hlim1_eq, rfl, rfl⟩
+        · by_cases hkerr : kind = 3#u8 ∨ kind = 11#u8 ∨ kind = 12#u8
+          · -- ICMPv4 error (types 3, 11, 12) → `v4.quoted`! NEVER bails out on `icmp.len > 0`!
+            have htk : byteAt (payload4 (wire p.val)) 0 = 3 ∨
+                byteAt (payload4 (wire p.val)) 0 = 11 ∨ byteAt (payload4 (wire p.val)) 0 = 12 := by
+              rcases hkerr with e | e | e <;> [left; (right; left); (right; right)] <;> rw [hbt0, e] <;> rfl
+            have hcond_f : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = false := by
+              rcases hkerr with rfl | rfl | rfl <;> decide
+            have heq4_some : errorQuote4 (icmp4Message (payload4 (wire p.val))) = some ((payload4 (wire p.val)).drop 8) := by
+              unfold icmp4Message errorQuote4
+              rcases htk with h | h | h <;> simp [h]
+            obtain ⟨act, hans⟩ := answer4_of_error_kind c e4 e6 g4 g6 t q.paths (wire p.val) (castOf link)
+              d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk
+            obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
+              (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host1 s4 (by rw [hhost1_eq]; exact hs4)
+                (by rw [hhost1_eq]; exact hs4le) (by rw [hhost1_eq]; exact hs4eq) h
+                { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hsrc hdst
+                h8 hcast_ne haddr hours hbc)
+            cases ou with
+            | none =>
+              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
+                rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+                rw [hkind_op, bind_ok, hcode_op, bind_ok]
+                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true, hou, bind_ok]
+              have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+                rintro ⟨_, q0, pr0, heq4, hqp0, hup0⟩
+                rw [heq4_some, Option.some.injEq] at heq4; subst heq4
+                have hpr1 : pr0 = 1 := hq_out pr0 hqp0
+                simp [hostOf, RfcFormIpReading.ipHostOf, hpr1] at hup0
+              refine ⟨.Done, host1, hdeliv_ok, trivial, Or.inl ?_⟩
+              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q,
+                ⟨hp1v, hacc, hri_none, q.paths, hans, by cases q; simp⟩,
+                rfl, rfl, rfl, rfl, Or.inr rfl, hinv1, hlim1_eq, rfl, rfl⟩
+            | some u =>
+              obtain ⟨pr, spec_e, te, hqp, hpr_ne1, hsp_e, _, hrup⟩ := hq_out
+              have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Up u, host1) := by
+                rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+                rw [hkind_op, bind_ok, hcode_op, bind_ok]
+                simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true, hou, bind_ok]
+              have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := by
+                refine ⟨hacc, hp1v, fun _ => ⟨hcv, h8, Or.inl ⟨?_, ?_⟩⟩⟩
+                · change icmpError4 (byteAt (payload4 (wire p.val)) 0) = true
+                  rcases htk with e | e | e <;> simp [icmpError4, e]
+                · change byteAt (payload4 (wire p.val)) 0 ≠ 4; omega
+              have hri_err : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+                  (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) :=
+                ⟨hia, by simp [hostOf, RfcFormIpReading.ipHostOf, hpr_ne1], (payload4 (wire p.val)).drop 8,
+                  heq4_some, hqp, spec_e, hsp_e, rfl⟩
+              refine ⟨.Up u, host1, hdeliv_ok, trivial, Or.inl ?_⟩
+              refine ⟨.icmp4 t (wire p.val) (castOf link)
+                  (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q,
+                ⟨hp1v, hacc, hri_err, q.paths, hans, by cases q; simp⟩,
+                rfl, rfl, ⟨_, rfl, hrup⟩, rfl, Or.inr rfl, hinv1, hlim1_eq, rfl, rfl⟩
+          · -- All other ICMPv4 kinds (`∉ {8, 5, 3, 11, 12}`): quiet!
+            have hne3 : kind ≠ 3#u8 := fun e => hkerr (Or.inl e)
+            have hne11 : kind ≠ 11#u8 := fun e => hkerr (Or.inr (Or.inl e))
+            have hne12 : kind ≠ 12#u8 := fun e => hkerr (Or.inr (Or.inr e))
+            have hcond_t : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true := by
+              simp [hne3, hne11, hne12]
+            have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
+              rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
+              rw [hkind_op, bind_ok, hcode_op, bind_ok]
+              simp only [hk8, ↓reduceIte, hk5, hcond_t]
+            have hne3v : byteAt (payload4 (wire p.val)) 0 ≠ 3 := fun e => hne3 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
+            have hne5v : byteAt (payload4 (wire p.val)) 0 ≠ 5 := fun e => hk5 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
+            have hne8v : byteAt (payload4 (wire p.val)) 0 ≠ 8 := fun e => hk8 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
+            have hne11v : byteAt (payload4 (wire p.val)) 0 ≠ 11 := fun e => hne11 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
+            have hne12v : byteAt (payload4 (wire p.val)) 0 ≠ 12 := fun e => hne12 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
+            have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+              rintro ⟨_, q0, pr0, heq4, _, _⟩
+              rw [errorQuote4_icmp4Message_ne _ hne3v hne11v hne12v] at heq4; cases heq4
+            have hans : ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire p.val) (castOf link) act [] q.paths := by
+              by_cases hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+              · by_cases herr : ∃ e, Icmp4HasError d_m.payload e
+                · exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun hne => False.elim (let ⟨e, he⟩ := herr; hne e he),
+                    fun _ => ⟨rfl, rfl, rfl⟩⟩, fun h => absurd hia h⟩⟩
+                · obtain ⟨_, _, hkind⟩ := hia.2.2 none
+                  obtain ⟨x, hx⟩ := valid_icmp4_meaning (payload4 (wire p.val)) h8 hkind
+                  rw [← hdm_pay] at hx
+                  cases hx_case : x with
+                  | echo _ _ _ _ =>
+                    rw [hx_case, hdm_pay] at hx
+                    exact absurd (icmp4Meaning_cases _ _ hx).2.2.1 hne8v
+                  | destinationUnreachable _ _ _ =>
+                    rw [hx_case, hdm_pay] at hx
+                    exact absurd (icmp4Meaning_cases _ _ hx).2.2.1 hne3v
+                  | timeExceeded _ _ =>
+                    rw [hx_case, hdm_pay] at hx
+                    exact absurd (icmp4Meaning_cases _ _ hx).2.2.1 hne11v
+                  | parameterProblem _ _ _ =>
+                    rw [hx_case, hdm_pay] at hx
+                    exact absurd (icmp4Meaning_cases _ _ hx).2.2.1 hne12v
+                  | redirect _ _ _ =>
+                    rw [hx_case, hdm_pay] at hx
+                    exact absurd (icmp4Meaning_cases _ _ hx).2.2.1 hne5v
+                  | echoReply c0 id0 sq0 data0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.toIcmpUser (.echoReply c0 id0 sq0 data0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | sourceQuench c0 q0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | timestamp c0 id0 sq0 o0 r0 t0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | timestampReply c0 id0 sq0 o0 r0 t0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.toIcmpUser (.timestampReply c0 id0 sq0 o0 r0 t0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | informationRequest c0 id0 sq0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | informationReply c0 id0 sq0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+                  | unknown t0 c0 rest0 =>
+                    rw [hx_case] at hx
+                    exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
+                      ⟨_, spec_c, hx, hspec_c, false, none, none, 0, 0,
+                        ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
+            obtain ⟨act, hans⟩ := hans
+            refine ⟨.Done, host1, hdeliv_ok, trivial, Or.inl ?_⟩
+            refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q,
+              ⟨hp1v, hacc, hri_none, q.paths, hans, by cases q; simp⟩,
+              rfl, rfl, rfl, rfl, Or.inr rfl, hinv1, hlim1_eq, rfl, rfl⟩
+  · -- Non-ICMPv4 transport delivery (`v4.datagram`): NEVER bails out on `icmp.len > 0`!
+    have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; rfl))
+    obtain ⟨pkt, hpkt_op, hpkt_eq, _⟩ := ok_of_spec (show
+        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
+          { «end» := h.total_len } ⦃ sl => sl.val = p.val.slice 0 h.total_len.val ∧ sl.length = h.total_len.val ⦄ by
+      step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
+    have hpkt_w : wire pkt.val = datagram4 (wire p.val) := by
+      rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
+    obtain ⟨dg, hdg, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
+      datagram_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h cast link pkt
+        (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hcast_ne haddr hours hbc
+    have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p =
+        ok (.Up (.Upward (.Transport h.protocol dg)), s.host) := by
+      unfold v4.deliver; simp only [hicmp_n, hp1, ↓reduceIte, hpkt_op, bind_ok, hdg]
+    refine ⟨.Up (.Upward (.Transport h.protocol dg)), s.host, hdeliv_ok, trivial, Or.inl ?_⟩
+    refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
+        (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q,
+      ⟨⟨hacc, rfl, hp1v, by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], spec_d, ifaces, hsp_d, hif_d, rfl⟩,
+        fun h => hp1v h.1, fun h => h.1 hinv.noIpsec, rfl⟩,
+      rfl, rfl, ⟨_, rfl, hpr, hrdg⟩, rfl, Or.inl rfl, hinv, rfl, rfl, rfl⟩
+
+
+end IpLayerV4
