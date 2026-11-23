@@ -22,7 +22,7 @@ namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Specific]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-@[discriminant isize]
+@[discriminant u32]
 inductive Specific where
 | Destination : Specific
 | Own4 : Array Std.U8 4#usize → Specific

@@ -22,8 +22,8 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 structure output.Plan where
-  flags : Std.U8
   seq : Std.U64
   text : Std.U64
+  flags : Std.U8
 
 end fictionet_layer_tcp

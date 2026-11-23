@@ -5,7 +5,6 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -107,9 +106,12 @@ def v4.slot_for
   let found ← reasm.Reassembly.find memoryMemoryInst gathered key
   if found < gathered.count
   then
-    let s ← reasm.Reassembly.slot memoryMemoryInst gathered found
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+        gathered.slots
+    let s1 ← Slice.index_usize s found
     let b ←
-      match s.phase with
+      match s1.phase with
       | reasm.Phase.Free => ok false
       | reasm.Phase.Gathering => ok false
       | reasm.Phase.Abandoned => ok true

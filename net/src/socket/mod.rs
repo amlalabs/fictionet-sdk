@@ -2,8 +2,13 @@
 
 pub mod tcp;
 pub mod udp;
+#[cfg(feature = "async")]
+mod waker;
 
-/// A socket of either kind, as a socket set holds one and gives one back.
+#[cfg(feature = "async")]
+pub use waker::WakerRegistration;
+
+/// A socket of any kind held in a [`crate::iface::SocketSet`].
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,
@@ -19,7 +24,7 @@ pub enum Socket<'a> {
 
 /// A kind of socket a set holds.
 pub trait AnySocket<'a>: Sized {
-    /// The socket as one of either kind.
+    /// The socket as one of any kind.
     fn upcast(self) -> Socket<'a>;
     /// The socket of this kind `socket` is, if it is one.
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self>;

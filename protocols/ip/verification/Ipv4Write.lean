@@ -176,6 +176,64 @@ theorem ip_beNat4 (S : List U8) (v : Nat) (hS : S = Wire.beBytes 4 v) (hv : v < 
   simp [FictionetSpec.Ip.beNat, List.range_succ, byteAt, Wire.beBytes, Wire.byte_val]
   omega
 
+theorem u64_to_be_bytes (x : U64) :
+    (core.num.U64.to_be_bytes x).val = Wire.beBytes 8 x.val := by
+  have number : Wire.beNat (core.num.U64.to_be_bytes x).val = x.val := by
+    have digits := core.num.U64.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 64) (by decide)]
+    rfl
+  have bytes := Wire.beBytes_beNat (core.num.U64.to_be_bytes x).val
+  have size : (core.num.U64.to_be_bytes x).val.length = 8 := by simp
+  rw [size, number] at bytes
+  exact bytes.symm
+
+theorem put64_spec (bytes : Slice U8) (at' : Usize) (v : U64) (h : at'.val + 8 ≤ bytes.length) :
+    ipv4.put64 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 8 v.val) ∧
+      b.length = bytes.length ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold ipv4.put64
+  simp only [lift, bind_ok]
+  step as ⟨i, hi⟩
+  step as ⟨s, back, hs, hsl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s (Array.to_slice (core.num.U64.to_be_bytes v))
+    (by simp [hsl, hi, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
+  have e : (back s2).val = wr bytes.val at'.val (Wire.beBytes 8 v.val) := by
+    rw [hback, hs2, Slice.setSlice!_val]
+    simp only [Array.to_slice, Slice.from_val]
+    rw [u64_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
+  refine ⟨e, ?_⟩
+  show (back s2).val.length = bytes.val.length
+  rw [e, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+
+theorem lor_eq_add (a b k : Nat) (ha : a % 2 ^ k = 0) (hb : b < 2 ^ k) : a ||| b = a + b := by
+  have e : a = (a / 2 ^ k) <<< k := by
+    rw [Nat.shiftLeft_eq]; exact (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero ha)).symm
+  rw [e, Nat.shiftLeft_add_eq_or_of_lt hb]
+
+theorem be8_len (x : Nat) : (Wire.beBytes 8 x).length = 8 := by simp [Wire.beBytes]
+
+theorem beNat_be2 (x : Nat) (hx : x < 65536) : Wire.beNat (Wire.beBytes 2 x) = x := by
+  simp only [Wire.beBytes, Wire.beNat, List.foldl_cons, List.foldl_nil, Wire.byte_val]
+  omega
+
+theorem beNat_be4 (x : Nat) (hx : x < 2 ^ 32) : Wire.beNat (Wire.beBytes 4 x) = x := by
+  simp only [Wire.beBytes, Wire.beNat, List.foldl_cons, List.foldl_nil, Wire.byte_val]
+  omega
+
+theorem words16_be4_sum (x : Nat) (hx : x < 2 ^ 32) :
+    (Wire.words16 (Wire.beBytes 4 x)).sum = x / 65536 + x % 65536 := by
+  simp only [Wire.beBytes, Wire.words16, List.sum_cons, List.sum_nil, Wire.byte_val]
+  omega
+
+theorem u8_lt (x : U8) : x.val < 256 := by
+  have := x.hBounds; simpa using this
+
 /-- What `write` leaves, for octets that hold a header and that Total
 Length can count: the header, its fields, and the octets after it. -/
 theorem write_spec (out : Slice U8) (o : ipv4.Outgoing) (h20 : 20 ≤ out.length)
@@ -203,97 +261,166 @@ theorem write_spec (out : Slice U8) (o : ipv4.Outgoing) (h20 : 20 ≤ out.length
   step as ⟨total, htotal⟩
   have tv : total.val = out.length := by
     rw [htotal, UScalar.cast_val_eq, Slice.len_val]; simp; omega
+  simp only [lift, bind_ok]
+  set ver_tos : U16 := 17664#u16 ||| core.convert.num.FromU16U8.from o.tos
+  have htos_lt := u8_lt o.tos
+  have hver_tos_val : ver_tos.val = 69 * 256 + o.tos.val := by
+    show (17664#u16 ||| core.convert.num.FromU16U8.from o.tos).val = _
+    rw [UScalar.val_or, core.convert.num.FromU16U8.from_val_eq]
+    exact lor_eq_add 17664 o.tos.val 8 (by decide) (by omega)
   obtain ⟨flags, hfl, vfl⟩ : ∃ flags : U16,
       (if o.dont_fragment then ok 16384#u16 else ok 0#u16) = ok flags ∧
         flags.val = (if o.dont_fragment then 16384 else 0) := by
     cases o.dont_fragment <;> simp
   rw [hfl]
   simp only [bind_ok]
-  step as ⟨o1, ho1⟩
-  have v1 : o1.val = wr out.val 0 [69#u8] := by
-    rw [ho1, Slice.set_val_eq]; exact set_wr _ _ _ (by simp; omega)
-  have l1 : o1.length = out.length := by
-    show o1.val.length = out.val.length; rw [v1, wr_length _ _ _ (by simp; omega)]
-  step as ⟨o2, ho2⟩
-  have v2 : o2.val = wr out.val 0 [69#u8, o.tos] := by
-    rw [ho2, Slice.set_val_eq, v1]; exact set_wr' _ _ _ _ _ (by simp) (by simp; omega)
-  have l2 : o2.length = out.length := by
-    show o2.val.length = out.val.length; rw [v2, wr_length _ _ _ (by simp; omega)]
-  step with put16_spec o2 2#usize total (by scalar_tac) as ⟨o3, v3, l3⟩
-  rw [v2, wr_wr' _ _ _ _ _ (by simp) (by simp [be2_len]; omega)] at v3
-  step with put16_spec o3 4#usize o.identification (by scalar_tac) as ⟨o4, v4, l4⟩
-  rw [v3, wr_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len]; omega)] at v4
-  step with put16_spec o4 6#usize flags (by scalar_tac) as ⟨o5, v5, l5⟩
-  rw [v4, wr_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len]; omega)] at v5
-  step as ⟨o6, ho6⟩
-  have v6 : o6.val = wr out.val 0 ([69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
-      Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val ++ [o.ttl]) := by
-    rw [ho6, Slice.set_val_eq, v5]
-    exact set_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len]; omega)
-  have l6 : o6.length = out.length := by
-    show o6.val.length = out.val.length; rw [v6, wr_length _ _ _ (by simp [be2_len]; omega)]
-  step as ⟨o7, ho7⟩
-  have v7 : o7.val = wr out.val 0 ([69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
-      Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val ++ [o.ttl] ++ [o.protocol]) := by
-    rw [ho7, Slice.set_val_eq, v6]
-    exact set_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len]; omega)
-  have l7 : o7.length = out.length := by
-    show o7.val.length = out.val.length; rw [v7, wr_length _ _ _ (by simp [be2_len]; omega)]
-  step with put16_spec o7 10#usize 0#u16 (by scalar_tac) as ⟨o8, v8, l8⟩
-  rw [v7, wr_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len]; omega)] at v8
-  step with put32_spec o8 12#usize o.source (by scalar_tac) as ⟨o9, v9, l9⟩
-  rw [v8, wr_wr' _ _ _ _ _ (by simp [be2_len]) (by simp [be2_len, be4_len]; omega)] at v9
-  step with put32_spec o9 16#usize o.destination (by scalar_tac) as ⟨o10, v10, l10⟩
-  rw [v9, wr_wr' _ _ _ _ _ (by simp [be2_len, be4_len]) (by simp [be2_len, be4_len]; omega)] at v10
-  rw [be2_eq total.val, be2_eq o.identification.val, be2_eq flags.val, be2_eq 0, byte_zero] at v10
-  have hW : ([69#u8, o.tos] ++ [Wire.byte (total.val / 256), Wire.byte total.val] ++
-      [Wire.byte (o.identification.val / 256), Wire.byte o.identification.val] ++
-      [Wire.byte (flags.val / 256), Wire.byte flags.val] ++ [o.ttl] ++ [o.protocol] ++
-      [0#u8, 0#u8] ++ Wire.beBytes 4 o.source.val ++
-      Wire.beBytes 4 o.destination.val) =
-      Ipv4Encode.hdrList 69#u8 o.tos (Wire.byte (total.val / 256)) (Wire.byte total.val)
-        (Wire.byte (o.identification.val / 256)) (Wire.byte o.identification.val)
-        (Wire.byte (flags.val / 256)) (Wire.byte flags.val) o.ttl o.protocol 0#u8 0#u8
-        (Wire.beBytes 4 o.source.val) (Wire.beBytes 4 o.destination.val) [] := by
-    simp [Ipv4Encode.hdrList]
-  rw [hW] at v10
-  have hdrlen : (Ipv4Encode.hdrList 69#u8 o.tos (Wire.byte (total.val / 256)) (Wire.byte total.val)
-        (Wire.byte (o.identification.val / 256)) (Wire.byte o.identification.val)
-        (Wire.byte (flags.val / 256)) (Wire.byte flags.val) o.ttl o.protocol 0#u8 0#u8
-        (Wire.beBytes 4 o.source.val) (Wire.beBytes 4 o.destination.val) []).length = 20 := by
-    simp [Ipv4Encode.hdrList, be4_len]
-  step as ⟨hdr, hhdr, hhdrlen⟩
-  have hdrv : hdr.val = Ipv4Encode.hdrList 69#u8 o.tos (Wire.byte (total.val / 256)) (Wire.byte total.val)
-        (Wire.byte (o.identification.val / 256)) (Wire.byte o.identification.val)
-        (Wire.byte (flags.val / 256)) (Wire.byte flags.val) o.ttl o.protocol 0#u8 0#u8
-        (Wire.beBytes 4 o.source.val) (Wire.beBytes 4 o.destination.val) [] := by
-    rw [hhdr, v10, wr_zero, hdrlen]
-    simp [List.slice, List.take_left' hdrlen]
-  step with internet_spec as ⟨sum, hsum⟩
-  have l10' : o10.length = out.length := by rw [l10, l9, l8, l7]
-  have b10 : (10#usize : Usize).val + 2 ≤ o10.length := by
-    rw [l10']; simp only [show (10#usize : Usize).val = 10 from rfl]; omega
-  step with put16_spec o10 10#usize sum b10 as ⟨o11, v11, l11⟩
-  refine ⟨by rw [l11, l10'], Wire.byte (total.val / 256), Wire.byte total.val,
+  step as ⟨i5, hi5, _⟩
+  set ttl_proto : U16 := i5 ||| core.convert.num.FromU16U8.from o.protocol
+  have httl_lt := u8_lt o.ttl
+  have hproto_lt := u8_lt o.protocol
+  have httl_proto_val : ttl_proto.val = o.ttl.val * 256 + o.protocol.val := by
+    have hu16 : U16.size = 65536 := by simp [U16.size, U16.numBits]
+    show (i5 ||| core.convert.num.FromU16U8.from o.protocol).val = _
+    rw [UScalar.val_or, hi5, core.convert.num.FromU16U8.from_val_eq,
+      core.convert.num.FromU16U8.from_val_eq,
+      Nat.shiftLeft_eq, hu16, Nat.mod_eq_of_lt (by omega)]
+    exact lor_eq_add _ _ 8 (by omega) (by omega)
+  have hv_lt := u16_lt ver_tos
+  have ht_lt := u16_lt total
+  have hid_lt := u16_lt o.identification
+  have hfl_lt := u16_lt flags
+  have htp_lt := u16_lt ttl_proto
+  have hsrc_lt := u32_lt o.source
+  have hdst_lt := u32_lt o.destination
+  have f_vt := core.convert.num.FromU64U16.from_val_eq ver_tos
+  have f_tot := core.convert.num.FromU64U16.from_val_eq total
+  have f_id := core.convert.num.FromU64U16.from_val_eq o.identification
+  have f_fl := core.convert.num.FromU64U16.from_val_eq flags
+  have f_tp := core.convert.num.FromU64U16.from_val_eq ttl_proto
+  have f_src := core.convert.num.FromU64U32.from_val_eq o.source
+  have f_dst := core.convert.num.FromU64U32.from_val_eq o.destination
+  step as ⟨i9, hi9⟩
+  step as ⟨i11, hi11⟩
+  step as ⟨i13, hi13⟩
+  step as ⟨i15, hi15⟩
+  step as ⟨i17, hi17⟩
+  step as ⟨i19, hi19⟩
+  have hi19_val : i19.val = ver_tos.val + total.val + o.identification.val + flags.val +
+      ttl_proto.val + o.source.val + o.destination.val := by omega
+  step with of_total_spec i19 as ⟨st, hst_odd, hst_sum⟩
+  step with value_spec st as ⟨sum, hsum⟩
+  have hsum_lt := u16_lt sum
+  have f_sum := core.convert.num.FromU64U16.from_val_eq sum
+  step as ⟨i22, hi22, _⟩
+  step as ⟨i24, hi24, _⟩
+  step as ⟨i27, hi27, _⟩
+  have hu64 : U64.size = 2 ^ 64 := by simp [U64.size, U64.numBits]
+  have hi22_val : i22.val = ver_tos.val * 2 ^ 48 := by
+    rw [hi22, f_vt, Nat.shiftLeft_eq, hu64, Nat.mod_eq_of_lt (by omega)]
+  have hi24_val : i24.val = total.val * 2 ^ 32 := by
+    rw [hi24, f_tot, Nat.shiftLeft_eq, hu64, Nat.mod_eq_of_lt (by omega)]
+  have hi27_val : i27.val = o.identification.val * 2 ^ 16 := by
+    rw [hi27, f_id, Nat.shiftLeft_eq, hu64, Nat.mod_eq_of_lt (by omega)]
+  have hw0_val : (((i22 ||| i24) ||| i27) ||| core.convert.num.FromU64U16.from flags).val =
+      ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 + flags.val := by
+    rw [UScalar.val_or, UScalar.val_or, UScalar.val_or, hi22_val, hi24_val, hi27_val, f_fl]
+    have e1 : ver_tos.val * 2 ^ 48 ||| total.val * 2 ^ 32 =
+        ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 :=
+      lor_eq_add _ _ 48 (by rw [Nat.mul_mod_left]) (by omega)
+    have e2 : ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 ||| o.identification.val * 2 ^ 16 =
+        ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 :=
+      lor_eq_add _ _ 32 (by omega) (by omega)
+    have e3 : ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 ||| flags.val =
+        ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 + flags.val :=
+      lor_eq_add _ _ 16 (by omega) (by omega)
+    rw [e1, e2, e3]
+  step with put64_spec out 0#usize _ (by scalar_tac) as ⟨out1, v1, l1⟩
+  step as ⟨i32, hi32, _⟩
+  step as ⟨i34, hi34, _⟩
+  have hi32_val : i32.val = ttl_proto.val * 2 ^ 48 := by
+    rw [hi32, f_tp, Nat.shiftLeft_eq, hu64, Nat.mod_eq_of_lt (by omega)]
+  have hi34_val : i34.val = sum.val * 2 ^ 32 := by
+    rw [hi34, f_sum, Nat.shiftLeft_eq, hu64, Nat.mod_eq_of_lt (by omega)]
+  have hw1_val : ((i32 ||| i34) ||| core.convert.num.FromU64U32.from o.source).val =
+      ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 + o.source.val := by
+    rw [UScalar.val_or, UScalar.val_or, hi32_val, hi34_val, f_src]
+    have e1 : ttl_proto.val * 2 ^ 48 ||| sum.val * 2 ^ 32 =
+        ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 :=
+      lor_eq_add _ _ 48 (by rw [Nat.mul_mod_left]) (by omega)
+    have e2 : ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 ||| o.source.val =
+        ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 + o.source.val :=
+      lor_eq_add _ _ 32 (by omega) (by omega)
+    rw [e1, e2]
+  step with put64_spec out1 8#usize _ (by scalar_tac) as ⟨out2, v2, l2⟩
+  rw [v1, wr_wr' _ _ _ _ _ (by simp [be8_len]) (by simp [be8_len]; omega)] at v2
+  step with put32_spec out2 16#usize o.destination (by scalar_tac) as ⟨out3, v3, l3⟩
+  rw [v2, wr_wr' _ _ _ _ _ (by simp [be8_len]) (by simp [be8_len, be4_len]; omega)] at v3
+  have hbe0 : Wire.beBytes 8 (((i22 ||| i24) ||| i27) ||| core.convert.num.FromU64U16.from flags).val =
+      [69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
+        Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val := by
+    let L1 : List U8 := [69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
+      Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val
+    have hL1_len : L1.length = 8 := by simp [L1, be2_len]
+    have hL1_nat : Wire.beNat L1 =
+        ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 + flags.val := by
+      simp only [L1, Wire.beNat_append, be2_len, beNat_be2 _ ht_lt, beNat_be2 _ hid_lt,
+        beNat_be2 _ hfl_lt]
+      have hpair : Wire.beNat [69#u8, o.tos] = ver_tos.val := by
+        simp only [Wire.beNat, List.foldl_cons, List.foldl_nil, hver_tos_val]
+        rfl
+      rw [hpair]
+      ring
+    rw [hw0_val, ← hL1_nat, ← hL1_len, Wire.beBytes_beNat]
+  have hbe1 : Wire.beBytes 8 ((i32 ||| i34) ||| core.convert.num.FromU64U32.from o.source).val =
+      [o.ttl, o.protocol] ++ Wire.beBytes 2 sum.val ++ Wire.beBytes 4 o.source.val := by
+    let L2 : List U8 := [o.ttl, o.protocol] ++ Wire.beBytes 2 sum.val ++ Wire.beBytes 4 o.source.val
+    have hL2_len : L2.length = 8 := by simp [L2, be2_len, be4_len]
+    have hL2_nat : Wire.beNat L2 =
+        ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 + o.source.val := by
+      simp only [L2, Wire.beNat_append, be2_len, be4_len, beNat_be2 _ hsum_lt, beNat_be4 _ hsrc_lt]
+      have hpair : Wire.beNat [o.ttl, o.protocol] = ttl_proto.val := by
+        simp only [Wire.beNat, List.foldl_cons, List.foldl_nil, httl_proto_val]
+        ring
+      rw [hpair]
+      ring
+    rw [hw1_val, ← hL2_nat, ← hL2_len, Wire.beBytes_beNat]
+  rw [hbe0, hbe1, be2_eq total.val, be2_eq o.identification.val, be2_eq flags.val,
+    be2_eq sum.val] at v3
+  refine ⟨by rw [l3, l2, l1], Wire.byte (total.val / 256), Wire.byte total.val,
     Wire.byte (o.identification.val / 256), Wire.byte o.identification.val,
     Wire.byte (flags.val / 256), Wire.byte flags.val, Wire.byte (sum.val / 256), Wire.byte sum.val,
     Wire.beBytes 4 o.source.val, Wire.beBytes 4 o.destination.val, ?_, ?_, ?_, ?_, be4_len _,
     be4_len _, ip_beNat4 _ _ rfl (u32_lt _), ip_beNat4 _ _ rfl (u32_lt _), ?_⟩
-  · rw [v11, v10, be2_eq]
-    have := wr_over out.val
-      [69#u8, o.tos, Wire.byte (total.val / 256), Wire.byte total.val,
-        Wire.byte (o.identification.val / 256), Wire.byte o.identification.val,
-        Wire.byte (flags.val / 256), Wire.byte flags.val, o.ttl, o.protocol]
-      [0#u8, 0#u8] [Wire.byte (sum.val / 256), Wire.byte sum.val]
-      (Wire.beBytes 4 o.source.val ++ Wire.beBytes 4 o.destination.val) rfl rfl rfl
-    simp only [Ipv4Encode.hdrList, List.append_nil] at this ⊢
-    simp only [List.cons_append, List.nil_append, List.append_assoc] at this ⊢
-    rw [this, wr_zero]
-    simp [be4_len]
-  · rw [be2_val _ (u16_lt _), tv]
-  · rw [be2_val _ (u16_lt _)]
-  · rw [be2_val _ (u16_lt _), vfl]
-  · rw [be2_val _ (u16_lt _), hsum, hdrv]
+  · rw [v3, wr_zero]
+    simp only [Ipv4Encode.hdrList, List.append_nil, List.cons_append, List.nil_append,
+      List.append_assoc, List.length_cons, List.length_append, be4_len]
+  · rw [be2_val _ ht_lt, tv]
+  · rw [be2_val _ hid_lt]
+  · rw [be2_val _ hfl_lt, vfl]
+  · rw [be2_val _ hsum_lt, hsum, pendingSum, hst_odd, hst_sum]
+    unfold Wire.internetChecksum Wire.onesSum
+    congr 1
+    have hw_hdr : (Wire.words16 (Ipv4Encode.hdrList 69#u8 o.tos
+        (Wire.byte (total.val / 256)) (Wire.byte total.val)
+        (Wire.byte (o.identification.val / 256)) (Wire.byte o.identification.val)
+        (Wire.byte (flags.val / 256)) (Wire.byte flags.val)
+        o.ttl o.protocol 0#u8 0#u8
+        (Wire.beBytes 4 o.source.val) (Wire.beBytes 4 o.destination.val) [])).sum =
+        ver_tos.val + total.val + o.identification.val + flags.val + ttl_proto.val +
+          (o.source.val / 65536 + o.source.val % 65536) +
+          (o.destination.val / 65536 + o.destination.val % 65536) := by
+      simp only [Ipv4Encode.hdrList, List.append_nil, List.cons_append, List.nil_append,
+        Wire.words16, List.sum_cons]
+      have hwa := Wire.words16_sum_append (Wire.beBytes 4 o.source.val)
+        (Wire.beBytes 4 o.destination.val) (by simp [be4_len])
+      rw [hwa, words16_be4_sum _ hsrc_lt, words16_be4_sum _ hdst_lt,
+        be2_val _ ht_lt, be2_val _ hid_lt, be2_val _ hfl_lt, hver_tos_val, httl_proto_val]
+      simp only [show (69#u8 : U8).val = 69 from rfl, show (0#u8 : U8).val = 0 from rfl]
+      ring
+    rw [hw_hdr, hi19_val]
+    have hs := Nat.div_add_mod o.source.val 65536
+    have hd := Nat.div_add_mod o.destination.val 65536
+    exact foldCarries_congr (by omega) (by omega)
 
 /-- The header fields of the datagram `ipv4Meaning` gives that the sender's
 encoding fixes by its octets alone. -/

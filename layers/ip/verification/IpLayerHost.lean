@@ -77,10 +77,12 @@ def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) : HostConfig where
   discover6 := false
 
 /-- The host choices fixed by `layers/ip`: no ICMP Timestamp (RFC 1122 3.2.2.8),
+IPv4 Timestamp option validation (RFC 1122 3.2.1.8 (e)),
 no extra ICMPv6 type handlers, and `BURST = 10`, `PER_SECOND = 10` (RFC 4443
 2.4 (f)). -/
 def ipChoices : Whole.Choices where
   timestamps := false
+  timestampOption := true
   recognizes6 := fun _ => false
   burst := 10
   perSecond := 10
@@ -453,31 +455,29 @@ def hop4Of (gw : U32) (e4 : List Cidr4) (dst : U32) : Option U32 :=
   else if dst.val / 2 ^ 28 = 14 then some dst
   else hop4Loop gw dst e4
 
-theorem next_hop4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem next_hop4_v4_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (len : Usize) (rt4 : R4) (dst : U32) (now : U64) (s : Slice Cidr4)
+    (c : Config) (len : Usize) (r4 : R4) (dst : U32) (now : U64) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.next_hop4_at_loop mem c len rt4 0#usize dst now s k ⦃ r =>
-        r = (hop4Loop c.gateway4 dst ((s.val.take len.val).drop k.val)).map
-          (fun y => .V4 (core.num.U32.to_be_bytes y)) ⦄ := by
+      Host.next_hop4_v4_at_loop mem c len r4 0#usize dst now s k ⦃ r =>
+        r = hop4Loop c.gateway4 dst ((s.val.take len.val).drop k.val) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro k hk
-    rw [Host.next_hop4_at_loop]
+    rw [Host.next_hop4_v4_at_loop]
     have hge : ¬ k < len := by scalar_tac
+    have hr0 : ¬ (0#usize > 0#usize) := by scalar_tac
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    simp only [hge, ↓reduceIte, hnil, hop4Loop]
-    have h0 : ¬ (0#usize > 0#usize) := by scalar_tac
-    simp only [h0, ↓reduceIte]
+    simp only [hge, hr0, ↓reduceIte, hnil, hop4Loop]
     by_cases hg : c.gateway4 = 0#u32
     · simp [hg, WP.spec_ok]
-    · simp only [hg, ↓reduceIte, (addrOf_v4 c.gateway4).1, bind_ok, WP.spec_ok, Option.map_some]
+    · simp only [hg, ↓reduceIte, WP.spec_ok]
   | succ n ih =>
     intro k hk
-    rw [Host.next_hop4_at_loop]
+    rw [Host.next_hop4_v4_at_loop]
     by_cases hlt : k < len
     · simp only [hlt, ↓reduceIte]
       have hklt : k.val < s.length := by scalar_tac
@@ -510,11 +510,10 @@ theorem next_hop4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
         by_cases hbc : (dst ||| mask) = core.num.U32.MAX
         · have hbc' := hmax_iff.mp hbc
-          simp only [hbc, hbc', ↓reduceIte, (addrOf_v4 core.num.U32.MAX).1, bind_ok, WP.spec_ok,
-            Option.map_some]
+          simp only [hbc, hbc', ↓reduceIte, WP.spec_ok]
         · have hbc' : ¬ (dst.bv ||| maskOf cidr.«prefix».val) = BitVec.allOnes 32 :=
             fun e => hbc (hmax_iff.mpr e)
-          simp only [hbc, hbc', ↓reduceIte, (addrOf_v4 dst).1, bind_ok, WP.spec_ok, Option.map_some]
+          simp only [hbc, hbc', ↓reduceIte, WP.spec_ok]
       · have hm' : ¬ (cidr.address.bv &&& maskOf cidr.«prefix».val) =
             (dst.bv &&& maskOf cidr.«prefix».val) := fun e => hm (heq_iff.mpr e)
         simp only [hm, hm', ↓reduceIte]
@@ -522,11 +521,42 @@ theorem next_hop4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         simpa [hat1] using ih at1 (by omega)
     · have hnil : (s.val.take len.val).drop k.val = [] := by
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      have h0 : ¬ (0#usize > 0#usize) := by scalar_tac
-      simp only [hlt, h0, ↓reduceIte, hnil, hop4Loop]
+      have hr0 : ¬ (0#usize > 0#usize) := by scalar_tac
+      simp only [hlt, hr0, ↓reduceIte, hnil, hop4Loop]
       by_cases hg : c.gateway4 = 0#u32
       · simp [hg, WP.spec_ok]
-      · simp only [hg, ↓reduceIte, (addrOf_v4 c.gateway4).1, bind_ok, WP.spec_ok, Option.map_some]
+      · simp only [hg, ↓reduceIte, WP.spec_ok]
+
+theorem next_hop4_v4_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize) (dst : U32) (now : U64) :
+    Host.next_hop4_v4_at mem h dst now ⦃ r =>
+      r = hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) dst ⦄ := by
+  unfold Host.next_hop4_v4_at hop4Of
+  by_cases hm : dst = core.num.U32.MAX
+  · simp only [hm, ↓reduceIte, WP.spec_ok]
+  · simp only [hm, ↓reduceIte]
+    step as ⟨sh, hsh⟩
+    have hshv : sh.val = dst.val / 2 ^ 28 := by rw [hsh, Nat.shiftRight_eq_div_pow]
+    by_cases h14 : sh = 14#u32
+    · have h14' : dst.val / 2 ^ 28 = 14 := by rw [← hshv, h14]; rfl
+      simp only [h14, h14', ↓reduceIte, WP.spec_ok]
+    · have h14' : dst.val / 2 ^ 28 ≠ 14 := fun e =>
+        h14 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
+      simp only [h14, h14', ↓reduceIte, href, bind_ok, hr4]
+      have := next_hop4_v4_at_loop_spec mem h.config h.v4_len h.routes4 dst now s4 hle h.v4_len.val 0#usize (by simp)
+      simpa using this
+
+theorem next_hop4_v4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize) (dst : U32) :
+    Host.next_hop4_v4 mem h dst ⦃ r =>
+      r = hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) dst ⦄ :=
+  next_hop4_v4_at_spec mem h s4 href hle hr4 dst h.now
 
 theorem next_hop4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -536,20 +566,12 @@ theorem next_hop4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     Host.next_hop4 mem h dst ⦃ r =>
       r = (hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) dst).map
         (fun y => .V4 (core.num.U32.to_be_bytes y)) ⦄ := by
-  unfold Host.next_hop4 Host.next_hop4_at hop4Of
-  by_cases hm : dst = core.num.U32.MAX
-  · simp only [hm, ↓reduceIte, (addrOf_v4 core.num.U32.MAX).1, bind_ok, WP.spec_ok, Option.map_some]
-  · simp only [hm, ↓reduceIte]
-    step as ⟨sh, hsh⟩
-    have hshv : sh.val = dst.val / 2 ^ 28 := by rw [hsh, Nat.shiftRight_eq_div_pow]
-    by_cases h14 : sh = 14#u32
-    · have h14' : dst.val / 2 ^ 28 = 14 := by rw [← hshv, h14]; rfl
-      simp only [h14, h14', ↓reduceIte, (addrOf_v4 dst).1, bind_ok, WP.spec_ok, Option.map_some]
-    · have h14' : dst.val / 2 ^ 28 ≠ 14 := fun e =>
-        h14 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
-      simp only [h14, h14', ↓reduceIte, href, bind_ok, hr4]
-      have := next_hop4_loop_spec mem h.config h.v4_len h.routes4 dst h.now s4 hle h.v4_len.val 0#usize (by simp)
-      simpa using this
+  unfold Host.next_hop4
+  step with next_hop4_v4_spec mem h s4 href hle hr4 dst as ⟨o, ho⟩
+  rw [← ho]
+  cases o with
+  | none => simp [WP.spec_ok]
+  | some hop => simp only [(addrOf_v4 hop).1, bind_ok, WP.spec_ok, Option.map_some]
 
 /-- Pure model of `Host.next_hop6`. -/
 def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
@@ -558,12 +580,12 @@ def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
   then some dst
   else if gw = 0#u128 then none else some gw
 
-theorem next_hop6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem next_hop6_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (len : Usize) (rt6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
+    (c : Config) (len : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.next_hop6_at_loop mem c len rt6 0#usize dst now s k ⦃ r =>
+      Host.next_hop6_at_loop mem c len r6 0#usize dst now s k ⦃ r =>
         r = (if ((s.val.take len.val).drop k.val).any
             (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
               (dst.bv &&& mask6Of cidr.«prefix».val))
@@ -576,10 +598,10 @@ theorem next_hop6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     intro k hk
     rw [Host.next_hop6_at_loop]
     have hge : ¬ k < len := by scalar_tac
+    have hr0 : ¬ (0#usize > 0#usize) := by scalar_tac
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    have h0 : ¬ (0#usize > 0#usize) := by scalar_tac
-    simp only [hge, h0, ↓reduceIte, hnil, List.any_nil, Bool.false_eq_true]
+    simp only [hge, hr0, ↓reduceIte, hnil, List.any_nil, Bool.false_eq_true]
     by_cases hg : c.gateway6 = 0#u128
     · simp [hg, WP.spec_ok]
     · simp only [hg, ↓reduceIte, (addrOf_v6 c.gateway6).1, bind_ok, WP.spec_ok, Option.map_some]
@@ -619,21 +641,21 @@ theorem next_hop6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         simpa [hat1] using ih at1 (by omega)
     · have hnil : (s.val.take len.val).drop k.val = [] := by
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      have h0 : ¬ (0#usize > 0#usize) := by scalar_tac
-      simp only [hlt, h0, ↓reduceIte, hnil, List.any_nil, Bool.false_eq_true]
+      have hr0 : ¬ (0#usize > 0#usize) := by scalar_tac
+      simp only [hlt, hr0, ↓reduceIte, hnil, List.any_nil, Bool.false_eq_true]
       by_cases hg : c.gateway6 = 0#u128
       · simp [hg, WP.spec_ok]
       · simp only [hg, ↓reduceIte, (addrOf_v6 c.gateway6).1, bind_ok, WP.spec_ok, Option.map_some]
 
-theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem next_hop6_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
-    (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) :
-    Host.next_hop6 mem h dst ⦃ r =>
+    (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) (now : U64) :
+    Host.next_hop6_at mem h dst now ⦃ r =>
       r = (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst).map
         (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ := by
-  unfold Host.next_hop6 Host.next_hop6_at hop6Of
+  unfold Host.next_hop6_at hop6Of
   step as ⟨sh1, hsh1⟩
   have h1v : sh1.val = dst.val / 2 ^ 120 := by rw [hsh1, Nat.shiftRight_eq_div_pow]
   by_cases hm : sh1 = 255#u128
@@ -651,8 +673,18 @@ theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · have hll' : dst.val / 2 ^ 118 ≠ 1018 := fun e =>
         hll (UScalar.eq_of_val_eq (by rw [h2v, e]; rfl))
       simp only [hll, hll', false_or, ↓reduceIte, href, bind_ok, hr6]
-      have := next_hop6_loop_spec mem h.config h.v6_len h.routes6 dst h.now s6 hle h.v6_len.val 0#usize (by simp)
+      have := next_hop6_at_loop_spec mem h.config h.v6_len h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
       simpa using this
+
+theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
+    (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) :
+    Host.next_hop6 mem h dst ⦃ r =>
+      r = (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst).map
+        (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ :=
+  next_hop6_at_spec mem h s6 href hle hr6 dst h.now
 
 /-! ## `direct6` matches `hop6Of` exactly; `HostPaths` invariant -/
 
@@ -781,61 +813,78 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (st :
 
 /-! ## `Host.route4` and IPv4 `FirstHop` (single-prefix / non-link-local / non-directed-broadcast) -/
 
+theorem next_hop6_v6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
+    (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (src dst : U128) :
+    Host.next_hop6_v6 mem h src dst ⦃ r =>
+      r = if (s6.val.take h.v6_len.val).any (fun c => decide (c.address = src))
+          then hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst
+          else none ⦄ := by
+  unfold Host.next_hop6_v6
+  step with holds6_spec mem h s6 href hle src as ⟨b, hb⟩
+  rw [← hb]
+  cases b with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+  | true =>
+    simp only [↓reduceIte]
+    step with next_hop6_spec mem h s6 href hle hr6 dst as ⟨o, ho⟩
+    cases h6 : hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst with
+    | none =>
+      rw [h6, Option.map_none] at ho
+      subst ho; simp only [WP.spec_ok]
+    | some y =>
+      rw [h6, Option.map_some] at ho
+      subst ho
+      simp only [lift, bind_ok, WP.spec_ok, Option.some.injEq]
+      apply UScalar.eq_of_val_eq
+      rw [u128_from_be_bytes_val, u128_to_be_bytes_wire, beNat_natBytes]
+      have hlt : y.val < 256 ^ 16 := by have := u128_lt y; norm_num at *; omega
+      exact Nat.mod_eq_of_lt hlt
+
+theorem route4_v4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
+    (hlast : ∀ d nh, h.last4 = (d, some nh) →
+      hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) d = some nh)
+    (dst : U32) :
+    Host.route4_v4 mem h dst ⦃ r =>
+      r = hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) dst ⦄ := by
+  unfold Host.route4_v4
+  rcases hlast_eq : h.last4 with ⟨last, hop⟩
+  cases hop with
+  | none => exact next_hop4_v4_spec mem h s4 href hle hr4 dst
+  | some nh =>
+    change (if ((last = dst) && ((h.routes4_len = 0#usize) || (h.now < h.last4_until))) = true
+      then ok (some nh) else Host.next_hop4_v4 mem h dst) ⦃ _ ⦄
+    simp only [hr4, decide_true, Bool.true_or, Bool.and_true]
+    by_cases heq : last = dst
+    · subst heq
+      simp only [decide_true, ↓reduceIte, WP.spec_ok]
+      exact (hlast last nh hlast_eq).symm
+    · simp only [heq, decide_false, Bool.false_eq_true, ↓reduceIte]
+      exact next_hop4_v4_spec mem h s4 href hle hr4 dst
+
 theorem route4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
     (hlast : ∀ d nh, h.last4 = (d, some nh) →
-      (hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) d).map
-        (fun y => .V4 (core.num.U32.to_be_bytes y)) = some nh)
+      hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) d = some nh)
     (dst : U32) :
     Host.route4 mem h dst ⦃ r =>
       r = (hop4Of h.config.gateway4 (s4.val.take h.v4_len.val) dst).map
         (fun y => .V4 (core.num.U32.to_be_bytes y)) ⦄ := by
   unfold Host.route4
-  rcases hlast_eq : h.last4 with ⟨last, hop⟩
-  cases hop with
-  | none =>
-    change (if ((decide (last = dst) && false) && (decide (h.routes4_len = 0#usize) || decide (h.now < h.last4_until))) = true then ok none else Host.next_hop4 mem h dst) ⦃ _ ⦄
-    simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact next_hop4_spec mem h s4 href hle hr4 dst
-  | some nh =>
-    change (if ((decide (last = dst) && true) && (decide (h.routes4_len = 0#usize) || decide (h.now < h.last4_until))) = true then ok (some nh) else Host.next_hop4 mem h dst) ⦃ _ ⦄
-    by_cases heq : last = dst
-    · subst heq
-      simp only [hr4, decide_true, Bool.and_true, Bool.true_or, ↓reduceIte, WP.spec_ok]
-      exact (hlast last nh hlast_eq).symm
-    · simp only [heq, decide_false, Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact next_hop4_spec mem h s4 href hle hr4 dst
-
-theorem route6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
-    (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
-    (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize)
-    (hlast : ∀ d nh, h.last6 = (d, some nh) →
-      (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) d).map
-        (fun y => .V6 (core.num.U128.to_be_bytes y)) = some nh)
-    (dst : U128) :
-    Host.route6 mem h dst ⦃ r =>
-      r = (hop6Of h.config.gateway6 (s6.val.take h.v6_len.val) dst).map
-        (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ := by
-  unfold Host.route6
-  rcases hlast_eq : h.last6 with ⟨last, hop⟩
-  cases hop with
-  | none =>
-    change (if ((decide (last = dst) && false) && (decide (h.routes6_len = 0#usize) || decide (h.now < h.last6_until))) = true then ok none else Host.next_hop6 mem h dst) ⦃ _ ⦄
-    simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact next_hop6_spec mem h s6 href hle hr6 dst
-  | some nh =>
-    change (if ((decide (last = dst) && true) && (decide (h.routes6_len = 0#usize) || decide (h.now < h.last6_until))) = true then ok (some nh) else Host.next_hop6 mem h dst) ⦃ _ ⦄
-    by_cases heq : last = dst
-    · subst heq
-      simp only [hr6, decide_true, Bool.and_true, Bool.true_or, ↓reduceIte, WP.spec_ok]
-      exact (hlast last nh hlast_eq).symm
-    · simp only [heq, decide_false, Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact next_hop6_spec mem h s6 href hle hr6 dst
+  step with route4_v4_spec mem h s4 href hle hr4 hlast dst as ⟨o, ho⟩
+  rw [← ho]
+  cases o with
+  | none => simp [WP.spec_ok]
+  | some hop => simp only [(addrOf_v4 hop).1, bind_ok, WP.spec_ok, Option.map_some]
 
 /-- When `e4` is empty or a singleton `[a]` (or every `e ∈ e4` agrees on the
 same network mask with `src`), and neither `src` nor `dst` is IPv4 link-local

@@ -31,6 +31,7 @@ structure SendRequest (B : Type _) where
   options : B
   ttl : Option Std.U8
   tos : Option Std.U8
+  dont_fragment : Bool
   checksum_off : Bool
 
 end fictionet_interface_datagrams_with_ports

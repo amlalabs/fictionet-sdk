@@ -23,7 +23,9 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[discriminant isize]
 inductive Arrived where
+| Untaken : Arrived
 | Dropped : Arrived
+| Ignored : Arrived
 | Row : Std.Usize → Arrived
 | Closed : Arrived
 
@@ -64,10 +66,14 @@ def Arrived.Insts.CoreCmpPartialEqArrived.eq
   if self1 = other1
   then
     match self with
+    | Arrived.Untaken => ok true
     | Arrived.Dropped => ok true
+    | Arrived.Ignored => ok true
     | Arrived.Row __self_0 =>
       match other with
+      | Arrived.Untaken => ok true
       | Arrived.Dropped => ok true
+      | Arrived.Ignored => ok true
       | Arrived.Row __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | Arrived.Closed => ok true

@@ -237,26 +237,27 @@ pub struct Sending<B> {
 /// The receiving side: IRS, RCV.NXT, the right edge of the window last
 /// offered, the urgent pointer, and the receive buffer, whose octets are
 /// those up to RCV.NXT not yet read.
+#[repr(C)]
 #[derive(Debug)]
 pub struct Receiving<B> {
-    /// IRS, lifted.
-    pub irs: u64,
     /// RCV.NXT, lifted.
     pub next: u64,
     /// RCV.NXT + RCV.WND as last offered: the window never shrinks
     /// (section 3.8.6.2.2).
     pub edge: u64,
-    /// RCV.UP, lifted (section 3.8.5).
-    pub urgent: u64,
-    /// The peer's FIN came: RCV.NXT is past it.
-    pub fin: bool,
     /// The text up to RCV.NXT, not yet read, and early text past it.
     pub buffer: Ring<B>,
-    /// The runs of early text held in the buffer's room.
-    pub early: Early,
+    /// IRS, lifted.
+    pub irs: u64,
+    /// RCV.UP, lifted (section 3.8.5).
+    pub urgent: u64,
     /// Segments of text taken since the last acknowledgment sent (RFC 9293
     /// section 3.8.6.3: an ACK for at least every second one).
     pub unacknowledged: u8,
+    /// The peer's FIN came: RCV.NXT is past it.
+    pub fin: bool,
+    /// The runs of early text held in the buffer's room.
+    pub early: Early,
 }
 
 /// Whether window scaling was agreed (RFC 7323 section 2.2): both sides
@@ -288,54 +289,75 @@ pub struct Agreed {
 
 /// One connection, or a row of the host holding none (CLOSED) or waiting
 /// for one (LISTEN).
+///
+/// Hot established-connection fields sit together in the opening cache
+/// lines; cold handshake, idle-timer and error fields sit at the tail.
+#[repr(C)]
 pub struct Conn<B> {
     /// The state.
     pub state: State,
-    /// How it was opened.
-    pub opened: Opened,
-    /// Whether its ISS is still to be chosen.
-    pub isn: Isn,
-    /// The ends; the local port alone in LISTEN.
-    pub ends: Ends,
-    /// The local address a row in LISTEN takes connections for.
-    pub bound: Bound,
-    /// The reset an ABORT owes.
-    pub reset: Reset,
-    /// The sending side.
-    pub send: Sending<B>,
-    /// The receiving side.
-    pub recv: Receiving<B>,
-    /// The agreed options.
-    pub agreed: Agreed,
-    /// TS.Recent (RFC 7323 section 4.3).
-    pub ts_recent: u32,
-    /// Last.ACK.sent (RFC 7323 section 4.3), lifted.
-    pub last_ack_sent: u64,
-    /// The timers.
-    pub timers: Timers,
-    /// RTT (RFC 6298).
-    pub rtt: Estimator,
-    /// Its settings.
-    pub rtt_config: TcpConfig,
-    /// RFC 5681's state.
-    pub congestion: Congestion,
-    /// An acknowledgment is owed now.
-    pub ack_owed: bool,
-    /// The delayed-ACK time in milliseconds; zero acknowledges at once.
-    pub ack_delay_ms: u64,
-    /// Nagle.
-    pub nagle: Nagle,
-    /// When this end last sent text, for the restart after idle.
-    pub last_send: u64,
-    /// The connection's clock, in milliseconds: the latest time it was
-    /// stepped at.
-    pub now: u64,
-    /// Something happened the socket layer reads (data, state).
-    pub changed: bool,
     /// The row may owe a segment: set by every call that can make one owed
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
     pub owes: bool,
+    /// An acknowledgment is owed now.
+    pub ack_owed: bool,
+    /// Something happened the socket layer reads (data, state).
+    pub changed: bool,
+    /// Nagle.
+    pub nagle: Nagle,
+    /// Whether keep-alives or the user timeout are on.
+    pub idle: Idle,
+    /// The first unacknowledged segment is owed again now: fast
+    /// retransmit (RFC 5681 section 3.2, step 3).
+    pub resend: Resend,
+    /// A keep-alive is owed now.
+    pub keep_alive_owed: KeepAlive,
+    /// TS.Recent (RFC 7323 section 4.3).
+    pub ts_recent: u32,
+    /// The connection's clock, in milliseconds: the latest time it was
+    /// stepped at.
+    pub now: u64,
+    /// Last.ACK.sent (RFC 7323 section 4.3), lifted.
+    pub last_ack_sent: u64,
+    /// When this end last sent text, for the restart after idle.
+    pub last_send: u64,
+    /// The delayed-ACK time in milliseconds; zero acknowledges at once.
+    pub ack_delay_ms: u64,
+    /// The ends; the local port alone in LISTEN.
+    pub ends: Ends,
+    /// Precomputed constant pseudo-header + ports sum for RFC 1624
+    /// incremental checksums on established segments (both TX and RX).
+    pub tx_base_sum: u64,
+    /// Cached `segment::max_segment_len(&ends.network)`.
+    pub tx_max_len: usize,
+    /// The agreed options.
+    pub agreed: Agreed,
+    /// The timers.
+    pub timers: Timers,
+    /// The sending side.
+    pub send: Sending<B>,
+    /// The receiving side.
+    pub recv: Receiving<B>,
+    /// RFC 5681's state.
+    pub congestion: Congestion,
+    /// RTT (RFC 6298).
+    pub rtt: Estimator,
+    /// Its settings.
+    pub rtt_config: TcpConfig,
+    /// How it was opened.
+    pub opened: Opened,
+    /// Whether its ISS is still to be chosen.
+    pub isn: Isn,
+    /// Keep-alives sent since a segment last arrived.
+    pub probes_unanswered: u8,
+    /// An acknowledgment arrived since the last zero-window probe went
+    /// (section 3.8.6.1, MUST-37).
+    pub probe_answered: Answered,
+    /// The local address a row in LISTEN takes connections for.
+    pub bound: Bound,
+    /// The reset an ABORT owes.
+    pub reset: Reset,
     /// The keep-alive interval in milliseconds (section 3.8.4, MUST-24 and
     /// MUST-27); `FAR` while keep-alives are off, as they are by default
     /// (MUST-25).
@@ -350,21 +372,9 @@ pub struct Conn<B> {
     /// The later of `last_heard` and when the last keep-alive went: the
     /// next keep-alive is due an interval after it.
     pub keep_alive_from: u64,
-    /// Keep-alives sent since a segment last arrived.
-    pub probes_unanswered: u8,
-    /// A keep-alive is owed now.
-    pub keep_alive_owed: KeepAlive,
     /// A time no earlier than the first transmission of the oldest
     /// position outstanding: the user timeout runs from it.
     pub outstanding_since: u64,
-    /// An acknowledgment arrived since the last zero-window probe went
-    /// (section 3.8.6.1, MUST-37).
-    pub probe_answered: Answered,
-    /// Whether keep-alives or the user timeout are on.
-    pub idle: Idle,
-    /// The first unacknowledged segment is owed again now: fast
-    /// retransmit (RFC 5681 section 3.2, step 3).
-    pub resend: Resend,
     /// When the next keep-alive is due.
     pub keep_alive_at: u64,
     /// When the user timeout expires.
@@ -372,6 +382,11 @@ pub struct Conn<B> {
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
     pub soft_error: Option<IcmpMessage>,
+    /// How many OPENs the row has carried out: with the row's place, the
+    /// local connection name an OPEN returns (`Name`; RFC 9293 section
+    /// 3.9.1.1). Every OPEN makes a new connection record (MUST-41), so a
+    /// name from before it names no connection.
+    pub generation: u64,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
@@ -406,6 +421,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             opened: Opened::Active,
             isn: Isn::Seated,
             ends: NO_ENDS,
+            tx_base_sum: 0,
+            tx_max_len: 0,
             bound: Bound::Any,
             reset: Reset::None,
             send: Sending {
@@ -464,6 +481,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             keep_alive_at: FAR,
             user_timeout_at: FAR,
             soft_error: None,
+            generation: 0,
         }
     }
 
@@ -543,6 +561,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// Sets the 2 MSL deadline and stops the others (section 3.10.7.4,
     /// eighth check: "turn off the other timers").
+    #[cold]
+    #[inline(never)]
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;

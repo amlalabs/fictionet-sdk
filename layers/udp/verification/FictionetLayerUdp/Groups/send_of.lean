@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.PROTOCOL
+public import FictionetLayerUdp.Groups.Checksummed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,22 +27,40 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def send_of
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (len : Std.Usize) :
+  (remote : fictionet_core.addresses.Address) (entry : Entry) (len : Std.Usize)
+  :
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
-  let i ← fictionet_interface_datagrams.length len
-  ok
-    {
-      source := «local»,
-      destination := remote,
-      protocol := PROTOCOL,
-      tos := 0#u8,
-      hop_limit := none,
-      dont_fragment := false,
-      options := (),
-      payload := i,
-      receiver_limit := none,
-      initializing := false
-    }
+  match entry with
+  | Entry.Outbound _ tos hop_limit dont_fragment =>
+    let i ← fictionet_interface_datagrams.length len
+    ok
+      {
+        source := «local»,
+        destination := remote,
+        protocol := PROTOCOL,
+        tos,
+        hop_limit,
+        dont_fragment,
+        options := (),
+        payload := i,
+        receiver_limit := none,
+        initializing := false
+      }
+  | Entry.Datagram _ _ _ =>
+    let i ← fictionet_interface_datagrams.length len
+    ok
+      {
+        source := «local»,
+        destination := remote,
+        protocol := PROTOCOL,
+        tos := 0#u8,
+        hop_limit := none,
+        dont_fragment := false,
+        options := (),
+        payload := i,
+        receiver_limit := none,
+        initializing := false
+      }
 
 end fictionet_layer_udp

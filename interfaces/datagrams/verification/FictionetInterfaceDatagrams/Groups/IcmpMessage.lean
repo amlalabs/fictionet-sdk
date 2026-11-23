@@ -28,27 +28,23 @@ structure IcmpMessage where
   code : Std.U8
   rest : Array Std.U8 4#usize
 
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<P>}::message]:
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::message]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-def Errored.message
-  {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice
-  Std.U8)) (self : Errored P) :
-  Result IcmpMessage
-  := do
-  let p ← coreconvertAsRefPSliceU8Inst.as_ref self.packet
+def ErroredSharedASliceU8.message
+  (self : Errored (Slice Std.U8)) : Result IcmpMessage := do
   let «at» ← lift (UScalar.cast .Usize self.start)
-  let i ← octet p «at»
-  let i1 ← «at» + 1#usize
-  let i2 ← octet p i1
-  let i3 ← «at» + 4#usize
-  let i4 ← octet p i3
-  let i5 ← «at» + 5#usize
-  let i6 ← octet p i5
-  let i7 ← «at» + 6#usize
-  let i8 ← octet p i7
-  let i9 ← «at» + 7#usize
-  let i10 ← octet p i9
+  let i ← octet self.packet «at»
+  let i1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+  let i2 ← octet self.packet i1
+  let i3 ← lift (core.num.Usize.saturating_add «at» 4#usize)
+  let i4 ← octet self.packet i3
+  let i5 ← lift (core.num.Usize.saturating_add «at» 5#usize)
+  let i6 ← octet self.packet i5
+  let i7 ← lift (core.num.Usize.saturating_add «at» 6#usize)
+  let i8 ← octet self.packet i7
+  let i9 ← lift (core.num.Usize.saturating_add «at» 7#usize)
+  let i10 ← octet self.packet i9
   ok
     { kind := i, code := i2, rest := (Array.make 4#usize [ i4, i6, i8, i10 ]) }
 

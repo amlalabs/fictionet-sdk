@@ -369,7 +369,7 @@ theorem encode_encodes (net : Network) (s : Segment) (ho : OptionsEncodable s.op
     rw [hph, computed_encode]
     simp only [frame, checksumOf]
     exact UInt16.toNat_ofNat_of_lt' (computedChecksum_lt net (raw s))
-  refine ⟨?_, rfl, hck⟩
+  refine ⟨?_, rfl, by rw [hck]; simp [onesEq]⟩
   apply (Wire.decode_ok_iff net (encode net s) (sent net s)).2
   have hl := encode_length net s
   refine ⟨by unfold fixedHeaderLen; omega, by omega, by rw [hph]; simp [frame], by rw [hph]; simp [frame]; omega,

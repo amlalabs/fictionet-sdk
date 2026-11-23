@@ -7,6 +7,12 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +42,38 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
     Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
   := do
   ok fictionet_core.layer.Sending.Later
+
+/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
+  Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) : fictionet_core.layer.Layer (Udp M Clause0_Meta
+  Clause0_Payload Clause0_Rows) fictionet_core.layer.NoUnit
+  (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  fictionet_interface_datagrams.SendRefusal := {
+  header :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
+    memoryMemoryInst
+  want :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.want
+    memoryMemoryInst
+  prepare :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    memoryMemoryInst
+  emit :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    memoryMemoryInst
+  unsent :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    memoryMemoryInst
+  wrap :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wrap
+    memoryMemoryInst
+  wake :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    memoryMemoryInst
+}
 
 end fictionet_layer_udp

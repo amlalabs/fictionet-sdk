@@ -43,24 +43,24 @@ def alive.Conn.start_keeping
         {
           self
             with
+            keep_alive_owed := conn.KeepAlive.No,
+            probes_unanswered := 0#u8,
+            probe_answered := conn.Answered.Yes,
             last_heard := self.now,
             keep_alive_from := self.now,
-            probes_unanswered := 0#u8,
-            keep_alive_owed := conn.KeepAlive.No,
-            outstanding_since := self.now,
-            probe_answered := conn.Answered.Yes
+            outstanding_since := self.now
         }
     else
       ok
         {
           self
             with
+            keep_alive_owed := conn.KeepAlive.No,
+            probes_unanswered := 0#u8,
+            probe_answered := conn.Answered.No,
             last_heard := self.now,
             keep_alive_from := self.now,
-            probes_unanswered := 0#u8,
-            keep_alive_owed := conn.KeepAlive.No,
-            outstanding_since := self.now,
-            probe_answered := conn.Answered.No
+            outstanding_since := self.now
         }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::set_keep_alive]:
@@ -82,8 +82,8 @@ def alive.Conn.set_keep_alive
         self1
           with
           owes := true,
-          keep_alive_ms := interval_ms,
-          keep_alive_owed := conn.KeepAlive.No
+          keep_alive_owed := conn.KeepAlive.No,
+          keep_alive_ms := interval_ms
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     self2

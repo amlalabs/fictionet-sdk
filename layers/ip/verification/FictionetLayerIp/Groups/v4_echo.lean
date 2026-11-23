@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
@@ -28,14 +27,14 @@ public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_error_kind
 public import FictionetLayerIp.Groups.v4_message_of
-public import FictionetLayerIp.Groups.v4_specific
+public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
-public import FictionetLayerIp.Groups.reasm_all_marked_loop
+public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
@@ -156,8 +155,7 @@ def v4.reassembled
   Clause0_MessageBytes) (now : Std.U64) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
@@ -222,8 +220,7 @@ def v4.fragment
   (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
@@ -253,11 +250,11 @@ def v4.fragment
         let («at», r) ←
           v4.slot_for memoryMemoryInst ip.reasm
             {
-              version := reasm.Version.V4,
               source := i3,
               destination := i4,
-              protocol := h.protocol,
-              id := i5
+              id := i5,
+              version := reasm.Version.V4,
+              protocol := h.protocol
             } now ip.host.config.reassembly_timeout_ms
         if «at» = r.count
         then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
@@ -325,8 +322,7 @@ def v4.icmp
   (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
@@ -530,8 +526,7 @@ def v4.deliver
   (arrived : v4.Arrived) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))

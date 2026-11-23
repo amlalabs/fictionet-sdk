@@ -62,6 +62,7 @@ public import FictionetProtoIp.Groups.ipv4_options_checked
 public import FictionetProtoIp.Groups.ipv4_Outgoing
 public import FictionetProtoIp.Groups.ipv4_put16
 public import FictionetProtoIp.Groups.ipv4_put32
+public import FictionetProtoIp.Groups.ipv4_put64
 public import FictionetProtoIp.Groups.ipv4_Quoted
 public import FictionetProtoIp.Groups.ipv4_ecn
 public import FictionetProtoIp.Groups.ipv4_rejoin

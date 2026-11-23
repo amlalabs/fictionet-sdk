@@ -126,10 +126,7 @@ def icmp.reading
       let i11 ← lift (UScalar.cast .U32 i10)
       let i12 ← lift (mtu ||| i11)
       ok (icmp.Reading.TooBig i12)
-    else
-      if (message.kind = 1#u8) && (message.code = 4#u8)
-      then ok icmp.Reading.Hard
-      else ok icmp.Reading.Soft
+    else ok icmp.Reading.Soft
   else
     if message.kind = 4#u8
     then ok icmp.Reading.Quench

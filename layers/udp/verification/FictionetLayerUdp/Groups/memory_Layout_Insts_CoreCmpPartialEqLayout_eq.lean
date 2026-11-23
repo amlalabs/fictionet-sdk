@@ -37,4 +37,12 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
     else ok false
   else ok false
 
+/-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Layout> for fictionet_layer_udp::memory::Layout}]
+    Source: 'layers/udp/src/memory.rs' -/
+@[reducible]
+def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
+  memory.Layout memory.Layout := {
+  eq := memory.Layout.Insts.CoreCmpPartialEqLayout.eq
+}
+
 end fictionet_layer_udp

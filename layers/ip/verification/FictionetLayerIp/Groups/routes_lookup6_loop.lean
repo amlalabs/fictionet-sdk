@@ -176,26 +176,4 @@ def Host.next_hop6
   := do
   Host.next_hop6_at memoryMemoryInst self destination self.now
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::route6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.route6
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U128) :
-  Result (Option fictionet_core.addresses.Address)
-  := do
-  let (last, hop) := self.last6
-  let b := core.option.Option.is_some hop
-  if ((last = destination) && b) && ((self.routes6_len = 0#usize) || (
-    self.now < self.last6_until))
-  then ok hop
-  else Host.next_hop6 memoryMemoryInst self destination
-
 end fictionet_layer_ip

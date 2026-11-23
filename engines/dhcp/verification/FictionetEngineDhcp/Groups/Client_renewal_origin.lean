@@ -49,8 +49,12 @@ def Client.retry_request_at
   match self.phase with
   | Phase.Init => ok self.request_at
   | Phase.InitReboot => ok self.request_at
-  | Phase.Selecting => ok self.request_at
-  | Phase.Requesting => ok self.request_at
+  | Phase.Selecting =>
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      old_xid
+  | Phase.Requesting =>
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      old_xid
   | Phase.Bound => ok self.request_at
   | Phase.Renewing =>
     Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
@@ -58,7 +62,9 @@ def Client.retry_request_at
   | Phase.Rebinding =>
     Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
       old_xid
-  | Phase.Rebooting => ok self.request_at
+  | Phase.Rebooting =>
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      old_xid
   | Phase.Informing => ok self.request_at
   | Phase.Informed => ok self.request_at
   | Phase.Stopped => ok self.request_at

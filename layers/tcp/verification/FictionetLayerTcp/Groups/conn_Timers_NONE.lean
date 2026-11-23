@@ -51,10 +51,10 @@ def arrive.Conn.close_row
       self
         with
         state := conn.State.Closed,
-        send := { self.send with fin := conn.Fin.None },
-        timers := conn.Timers.NONE,
         ack_owed := false,
-        changed := true
+        changed := true,
+        timers := conn.Timers.NONE,
+        send := { self.send with fin := conn.Fin.None }
     }
 
 end fictionet_layer_tcp

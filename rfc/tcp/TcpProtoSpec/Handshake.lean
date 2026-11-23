@@ -214,7 +214,9 @@ theorem iss_step (st : SndState) (pe : List Event × Event) {s : UInt32} (h : st
   · split
     · exact h
     · rw [h]
-  · split <;> exact h
+  · split
+    · exact h
+    · split <;> exact h
   · exact h
 
 omit hv in

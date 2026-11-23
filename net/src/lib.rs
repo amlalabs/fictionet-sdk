@@ -1,3 +1,4 @@
+#![no_std]
 //! Fictionet's stack behind smoltcp's interface.
 //!
 //! A program written against smoltcp 0.14 (`iface::{Interface, Config,
@@ -77,6 +78,11 @@
 //! type Datagrams = Udp<Heap>;
 //! fn stack(_: Chain<Datagrams, Ip<Packets>>) {}
 //! ```
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 pub mod iface;
 pub mod phy;

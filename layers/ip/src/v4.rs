@@ -2,11 +2,8 @@
 //! headers read and written by `fictionet_proto_ip`'s IPv4 and ICMP codecs.
 
 use fictionet_codec::checksum::internet;
-use fictionet_core::Address;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, Family, NextHopMtu};
 use fictionet_proto_ip::ip::Direction;
@@ -35,6 +32,7 @@ fn taken(p: &[u8]) -> Option<V4> {
 
 /// Whether the datagram `h` describes is a fragment: More Fragments, or a
 /// nonzero Fragment Offset.
+#[inline(always)]
 const fn is_fragment(h: &V4) -> bool {
     h.more_fragments | (h.fragment_offset != 0)
 }
@@ -54,6 +52,7 @@ pub enum Cast4 {
 
 /// The directed broadcast address of `cidr`, when its prefix has one
 /// (prefixes shorter than 31 bits; RFC 3021 /31 has none).
+#[inline(always)]
 const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
     if cidr.prefix >= 31 {
         return None;
@@ -65,6 +64,7 @@ const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
 /// How `destination` stands to this host after the interface address
 /// `cidr`, given how it stood before it (`cast`): one of the host's
 /// addresses, or the broadcast address of its prefix.
+#[inline(always)]
 const fn classify4(cast: Cast4, cidr: Cidr4, destination: u32) -> Cast4 {
     if !matches!(cast, Cast4::Not) {
         return cast;
@@ -120,6 +120,7 @@ impl<M: Memory> Host<M> {
     /// directed broadcast of one of the host's prefixes, a multicast group,
     /// a loopback address or class E; {0, 0} stays valid, the source of a
     /// host learning its address.
+    #[inline(always)]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
         if (source >> 28 >= 14) | (source >> 24 == 127) | (destination >> 24 == 127) {
@@ -161,6 +162,7 @@ impl<M: Memory> Host<M> {
 /// destination, sent as a link-layer broadcast, or from a source that does
 /// not define a single host; `addressed4` has refused the other such
 /// sources).
+#[inline(always)]
 #[must_use]
 const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
     matches!(cast, Cast4::Ours) & !matches!(link, LinkCast::Broadcast) & (source >> 24 != 0)
@@ -171,6 +173,11 @@ const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
 /// reassembled, the whole datagram handed up with IP's facts about it
 /// (`interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
 /// answered here.
+#[allow(
+    clippy::inline_always,
+    reason = "fusing IPv4 arrival with Chain::arrive lets LLVM thread Transport straight to TCP/UDP"
+)]
+#[inline(always)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -232,6 +239,7 @@ fn deliver<'a, M: Memory>(
 
 /// IP's facts about a datagram for this host (RFC 1122 3.4: `SpecDest`;
 /// 3.2.2: whether an ICMP error may answer it; 3.2.1.3: broadcasts).
+#[inline(always)]
 fn datagram<'a, M: Memory>(
     host: &Host<M>,
     h: &V4,
@@ -259,6 +267,7 @@ fn datagram<'a, M: Memory>(
 /// The specific destination of a datagram to this host (RFC 1122
 /// 3.2.1.3): its destination when that is one of the host's addresses,
 /// else the host's first address.
+#[inline(always)]
 fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
     if ours {
         Specific::Destination
@@ -307,6 +316,7 @@ const fn error_kind(message: icmp::Message) -> bool {
 /// entity"), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
+#[cold]
 #[inline(never)]
 fn icmp<'a, M: Memory>(
     host: &mut Host<M>,
@@ -355,35 +365,17 @@ fn quoted<'a, M: Memory>(
     };
     let header = original.header_len;
     let protocol = original.protocol;
-    let message = &d[h.header_len..h.total_len];
-    let destination = Address::v4(h.destination);
-    let spec_dest = if matches!(arrived.cast, Cast4::Ours) {
-        Some(destination)
-    } else if host.v4_len > 0 {
-        Some(Address::v4(host.v4.as_ref()[0].address))
-    } else {
-        None
-    };
     Some(Up::Upward(Upward::Error {
         protocol,
-        e: TransportError {
-            control: Control {
-                source: Address::v4(h.source),
-                destination,
-                hop_limit: h.ttl,
-                fragment_header: arrived.fragments,
-                header: &d[..h.header_len],
-                spec_dest,
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.total_len],
+            start: h.header_len as u32,
+            upper: (h.header_len + 8 + header) as u32,
+            end: h.total_len as u32,
             protocol,
-            original_header: &quote[..header],
-            quoted: &quote[header..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: h.ttl,
+            fragment_header: arrived.fragments,
+            specific: specific(host, matches!(arrived.cast, Cast4::Ours)),
         },
     }))
 }
@@ -473,8 +465,8 @@ fn fragment<'a, M: Memory>(
     link: LinkCast,
     p: &[u8],
 ) -> Arrival<Above<'a>, Taken> {
-    // Read again here rather than handed over: the datagram path keeps its
-    // header in registers.
+    // Read again here rather than handed over: taking `&h` would spill V4
+    // to the stack on the non-fragmented datagram hot path.
     let Some(h) = taken(p) else {
         return Arrival::Done;
     };
@@ -535,7 +527,7 @@ fn fragment<'a, M: Memory>(
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
-        if matches!(gathered.slot(found).phase, Phase::Abandoned) {
+        if matches!(gathered.slots.as_ref()[found].phase, Phase::Abandoned) {
             return gathered.count;
         }
         return found;

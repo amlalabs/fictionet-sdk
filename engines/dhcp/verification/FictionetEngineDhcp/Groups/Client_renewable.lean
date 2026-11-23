@@ -12,6 +12,7 @@ public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_boot
 public import FictionetEngineDhcp.Groups.Client_start_inform
 public import FictionetEngineDhcp.Groups.Client_release
@@ -111,13 +112,14 @@ def Client.apply
     | Phase.Informing => ok (Answer.Refused, self)
     | Phase.Informed => ok (Answer.Refused, self)
     | Phase.Stopped =>
-      if address = 0#u32
-      then ok (Answer.Refused, self)
-      else
+      let b ← host_address address
+      if b
+      then
         let self1 ←
           Client.start_inform coreconvertAsRefBSliceU8Inst corecloneCloneInst
             EntropyInst self entropy address
         ok (Answer.Consumed, self1)
+      else ok (Answer.Refused, self)
   | Command.RenewEarly =>
     let b ←
       Client.renewable coreconvertAsRefBSliceU8Inst corecloneCloneInst self

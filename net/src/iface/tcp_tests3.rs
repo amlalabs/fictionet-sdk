@@ -21,6 +21,8 @@
     clippy::cloned_ref_to_slice_refs
 )]
 
+use std::vec;
+
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_ADDR, LOCAL_END, LOCAL_PORT, LOCAL_SEQ, OTHER_ADDR,
     RECV_TEMPL, REMOTE_ADDR, REMOTE_END, REMOTE_PORT, REMOTE_SEQ, Repr, SEND_TEMPL, TestSocket,

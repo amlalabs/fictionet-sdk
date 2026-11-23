@@ -53,21 +53,27 @@ def ring.Ring.write_at
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
         { «end» := first }
     let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
-    let s5 := index_mut_back s4
-    let t := as_mut_back s5
-    let (s6, as_mut_back1) ← coreconvertAsMutBSliceU8Inst.as_mut t
-    let i4 ← count - first
-    let (s7, index_mut_back1) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s6
-        { «end» := i4 }
-    let s8 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) data
-        { start := first }
-    let s9 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s7 s8
-    let s10 := index_mut_back1 s9
-    let t1 := as_mut_back1 s10
-    ok { self with storage := t1 }
+    if first < count
+    then
+      let s5 := index_mut_back s4
+      let t := as_mut_back s5
+      let (s6, as_mut_back1) ← coreconvertAsMutBSliceU8Inst.as_mut t
+      let i4 ← count - first
+      let (s7, index_mut_back1) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s6
+          { «end» := i4 }
+      let s8 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) data
+          { start := first }
+      let s9 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s7 s8
+      let s10 := index_mut_back1 s9
+      let t1 := as_mut_back1 s10
+      ok { self with storage := t1 }
+    else
+      let s5 := index_mut_back s4
+      let t := as_mut_back s5
+      ok { self with storage := t }
 
 end fictionet_layer_tcp

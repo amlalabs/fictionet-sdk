@@ -42,7 +42,7 @@ def Host.clear_routes6
       self
         with
         routes6_len := 0#usize,
-        last6 := (0#u128, none),
+        last6 := (0#u128, 0#u128, none),
         last6_until := core.num.U64.MAX
     }
 

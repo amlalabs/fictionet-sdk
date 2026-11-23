@@ -1,11 +1,8 @@
 //! IPv6 (RFC 8200, RFC 4291) and `ICMPv6` (RFC 4443), its headers read and
 //! written by `fictionet_proto_ip`'s IPv6 and ICMP codecs.
 
-use fictionet_core::Address;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, Family};
 use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
@@ -174,6 +171,8 @@ const fn ends(decoded: &Result<V6, Refusal>, p: &[u8]) -> Option<(u128, u128)> {
 /// headers walked by the IPv6 codec, a fragment reassembled, the whole
 /// packet handed up with IP's facts about it (`interfaces/datagrams`'
 /// `Datagram`, its octets read in place), `ICMPv6` answered here.
+#[cold]
+#[inline(never)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -355,28 +354,20 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     let Some(fixed) = ipv6::fixed(d) else {
         return None;
     };
-    let message = &d[at..h.end];
-    let destination = Address::v6(h.destination);
+    if h.end > u32::MAX as usize {
+        return None;
+    }
     Some(Up::Upward(Upward::Error {
         protocol,
-        e: TransportError {
-            control: Control {
-                source: Address::v6(h.source),
-                destination,
-                hop_limit: fixed.hop_limit,
-                fragment_header: fragments,
-                header: &d[..at],
-                spec_dest: Some(destination),
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.end],
+            start: at as u32,
+            upper: (at + 8 + upper) as u32,
+            end: h.end as u32,
             protocol,
-            original_header: &q[..upper],
-            quoted: &q[upper..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: fixed.hop_limit,
+            fragment_header: fragments,
+            specific: Specific::Destination,
         },
     }))
 }
@@ -570,6 +561,8 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
 /// what `deliver` handed up when it completed (`reassembled`), read again.
 /// An Echo Request is answered when it completes and goes no further, so
 /// what is read here is a packet for a transport or an `ICMPv6` error.
+#[cold]
+#[inline(never)]
 pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
     let Ok(h) = ipv6::decode(unit) else {
         return None;
@@ -597,6 +590,8 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
 /// section 4.5: "an ICMP Time Exceeded -- Fragment Reassembly Time
 /// Exceeded message should be sent to the source of that fragment"): its
 /// headers, its Fragment header (offset zero, more to come) and its data.
+#[cold]
+#[inline(never)]
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
@@ -620,6 +615,8 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
 /// Problem, code 1 (unrecognized Next Header) pointing to the Next Header
 /// field that named it, when no transport takes it (RFC 4443 sections 3.1
 /// and 3.4, RFC 8200 section 4).
+#[cold]
+#[inline(never)]
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
     let Ok(h) = ipv6::decode(p) else {
         return;
