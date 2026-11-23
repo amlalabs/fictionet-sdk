@@ -176,6 +176,7 @@ impl<'a> Socket<'a> {
         Self {
             row: Row {
                 port: 0,
+                deferred: false,
                 address: None,
                 remote: None,
                 rx: Queue::new(rx_buffer.meta, rx_buffer.payload),

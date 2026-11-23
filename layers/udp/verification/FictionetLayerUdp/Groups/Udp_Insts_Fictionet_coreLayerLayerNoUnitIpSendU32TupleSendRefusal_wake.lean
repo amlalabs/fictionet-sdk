@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
+public import FictionetLayerUdp.Groups.Udp_wake_deferred_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,9 +31,12 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
   Result Std.U64
   := do
-  let o ← Udp.next_sender memoryMemoryInst self
-  match o with
-  | none => ok core.num.U64.MAX
-  | some _ => ok 0#u64
+  if self.deferred_at != core.num.U64.MAX
+  then Udp.wake_deferred memoryMemoryInst self
+  else
+    let o ← Udp.next_sender memoryMemoryInst self
+    match o with
+    | none => ok core.num.U64.MAX
+    | some _ => ok 0#u64
 
 end fictionet_layer_udp
