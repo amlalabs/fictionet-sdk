@@ -3057,22 +3057,19 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hstep : Whole.Step (hostOf c e4 e6) ipChoices q ev q :=
         ⟨q.paths, Or.inl rfl, by cases q; rfl⟩
       have hrun' := Machines.Rfc.Runs.snoc hrun hstep
-      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev]) (h ++ [.below _]) :=
-        kept_snoc hkept hrun' rfl rfl .nil .nil
-      have hrel' : IpRel mem c e4 e6 s (l ++ [ev]) (h ++ [.below _]) :=
-        ⟨q, hrun', hinv, hsz1280, hkept',
-         fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
-         fun p0 hp0 => by
-           rcases hs4l p0 hp0 with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f0, hm, ht1, hmn⟩
-           · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
-           · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
-         by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
-      refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[ev], hrel',
+      refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[ev], ?_,
         (fun e0 he0 _ ht' => by
           simp only [List.mem_singleton] at he0; subst he0; cases ht'),
         (fun _ => recoverable_always mem c e4 e6 s (l ++ [ev]) q hrun' hinv clk
           (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)),
         (fun hc => by cases hc), (fun _ h => by cases h)⟩⟩
+      exact ⟨q, hrun', hinv, hsz1280, kept_snoc hkept hrun' rfl rfl .nil .nil,
+        fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
+        fun p0 hp0 => by
+          rcases hs4l p0 hp0 with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f0, hm, ht1, hmn⟩
+          · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
+          · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
+        by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
   -- (3) Pull
   · intro s l h now hrel
     obtain ⟨q, hrun, hinv, hsz1280, hkept, hs4t, hs4l, herr6⟩ := hrel
