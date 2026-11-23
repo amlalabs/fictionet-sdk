@@ -1016,10 +1016,13 @@ impl<M: Memory> Link<M> {
     /// layer below a frame and has no room for a reply, and the packet is
     /// lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
+        let now = self.now;
+        if self.owed_len == self.owed.as_ref().len() {
+            self.prune_owed(now);
+        }
         if self.owed_len == self.owed.as_ref().len() {
             return;
         }
-        let now = self.now;
         self.arp(now, p);
     }
 

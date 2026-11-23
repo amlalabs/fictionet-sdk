@@ -38,6 +38,9 @@ impl<M: Memory> Link<M> {
         // While the queue of frames owed or upward records is full, the
         // message is not read: the link owes an output and has no room for
         // an answer, and the message is lost as one lost on the wire.
+        if self.owed_len == self.owed.as_ref().len() {
+            self.prune_owed(now);
+        }
         if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
             return true;
         }
@@ -45,11 +48,17 @@ impl<M: Memory> Link<M> {
         // read (RFC 4862 section 5.4).
         if now >= self.due {
             self.timers(now);
+            if self.owed_len == self.owed.as_ref().len() {
+                self.prune_owed(now);
+            }
             if (self.owed_len == self.owed.as_ref().len()) | (self.owed_up_len == crate::OWED_UP) {
                 return true;
             }
         }
-        if !self.nd.listens(envelope.destination) {
+        if !self.nd.listens(envelope.destination)
+            | (envelope.source == 1)
+            | nd::is_multicast(envelope.source)
+        {
             return true;
         }
         let Some(read) = ndwire::read(
@@ -290,7 +299,7 @@ impl<M: Memory> Link<M> {
             if at < self.nd.routers_len() {
                 self.nd.routers.as_mut()[at] = NO_ROUTER6;
                 self.nd.drop_router(router);
-                self.nd.generation += 1;
+                self.nd.generation = self.nd.generation.wrapping_add(1);
             }
             return;
         }
@@ -303,7 +312,7 @@ impl<M: Memory> Link<M> {
             if evicted != 0 {
                 self.nd.drop_router(evicted);
             }
-            self.nd.generation += 1;
+            self.nd.generation = self.nd.generation.wrapping_add(1);
         }
         self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
@@ -366,7 +375,7 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         self.nd.drop_router(router);
-        self.nd.generation += removed;
+        self.nd.generation = self.nd.generation.wrapping_add(removed);
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC
@@ -375,7 +384,7 @@ impl<M: Memory> Link<M> {
         let address = self.nd.own.as_ref()[at].address;
         self.nd.own.as_mut()[at].state = OwnState::Duplicate;
         self.nd.own.as_mut()[at].deadline = u64::MAX;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
         let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Duplicate {
             address,
             ipv6_disabled: false,
@@ -671,7 +680,7 @@ impl<M: Memory> Link<M> {
         let assigned_now = matches!(own.state, OwnState::Assigned);
         self.nd.own.as_mut()[self.nd.own_len] = own;
         self.nd.own_len += 1;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
         if assigned_now {
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(address)));
         }
@@ -692,7 +701,7 @@ impl<M: Memory> Link<M> {
         }
         self.nd.own_len -= 1;
         self.nd.own.as_mut()[self.nd.own_len] = NO_OWN;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
         self.due = self.next_due();
     }
 
@@ -875,7 +884,7 @@ impl<M: Memory> Link<M> {
             if (router.address != 0) & crate::elapsed(now, router.since, router.lifetime_ms) {
                 self.nd.routers.as_mut()[r] = NO_ROUTER6;
                 self.nd.drop_router(router.address);
-                self.nd.generation += 1;
+                self.nd.generation = self.nd.generation.wrapping_add(1);
             }
             r += 1;
         }
@@ -897,7 +906,7 @@ impl<M: Memory> Link<M> {
         if matches!(verdict, Verdict::Unique) & (self.owed_up_len < crate::OWED_UP) {
             self.nd.own.as_mut()[at].state = OwnState::Assigned;
             self.nd.own.as_mut()[at].deadline = u64::MAX;
-            self.nd.generation += 1;
+            self.nd.generation = self.nd.generation.wrapping_add(1);
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(own.address)));
         }
     }

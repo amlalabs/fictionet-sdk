@@ -8,13 +8,13 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
-public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_loop
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
@@ -146,7 +146,7 @@ def discovery.Link.install
           self3.nd.own
       let (_, index_mut_back) ← Slice.index_mut_usize s self3.nd.own_len
       let i1 ← self3.nd.own_len + 1#usize
-      let i2 ← self3.nd.generation + 1#u64
+      let i2 ← lift (core.num.U64.wrapping_add self3.nd.generation 1#u64)
       if assigned_now
       then
         let s1 := index_mut_back { own with state := os }

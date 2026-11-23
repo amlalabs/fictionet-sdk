@@ -98,7 +98,7 @@ def discovery.Link.router_lifetime
       let t := as_mut_back s1
       let n ←
         nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-      let i1 ← n.generation + 1#u64
+      let i1 ← lift (core.num.U64.wrapping_add n.generation 1#u64)
       ok { self with nd := { n with generation := i1 } }
     else ok self
   else
@@ -120,7 +120,7 @@ def discovery.Link.router_lifetime
           if r.address != 0#u128
           then nd.Nd.drop_router memoryMemoryInst self.nd r.address
           else ok self.nd
-        let i3 ← n1.generation + 1#u64
+        let i3 ← lift (core.num.U64.wrapping_add n1.generation 1#u64)
         ok ({ n1 with generation := i3 }, at2)
       else ok (self.nd, «at»)
     let (s, as_mut_back) ←

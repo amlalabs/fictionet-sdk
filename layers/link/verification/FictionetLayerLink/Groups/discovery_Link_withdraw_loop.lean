@@ -74,7 +74,7 @@ def discovery.Link.withdraw
     let (s, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
     let s1 ← Slice.update s i nd.NO_OWN
-    let i1 ← self1.nd.generation + 1#u64
+    let i1 ← lift (core.num.U64.wrapping_add self1.nd.generation 1#u64)
     let t1 := as_mut_back s1
     let i2 ←
       discovery.Link.next_due memoryMemoryInst

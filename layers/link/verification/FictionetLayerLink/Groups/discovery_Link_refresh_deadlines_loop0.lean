@@ -13,14 +13,14 @@ public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
-public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.discovery_Link_parameters

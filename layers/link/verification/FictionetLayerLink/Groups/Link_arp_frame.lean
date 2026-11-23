@@ -7,6 +7,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.ARP
@@ -45,9 +46,16 @@ def Link.arp_frame
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let i := Slice.len s
-  if self.owed_len = i
-  then ok self
-  else Link.arp memoryMemoryInst self self.now p
+  let self1 ←
+    if self.owed_len = i
+    then discovery.Link.prune_owed memoryMemoryInst self self.now
+    else ok self
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
+  let i1 := Slice.len s1
+  if self1.owed_len = i1
+  then ok self1
+  else Link.arp memoryMemoryInst self1 self.now p
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::client]:
     Source: 'layers/link/src/lib.rs' -/

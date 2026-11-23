@@ -3972,7 +3972,10 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     (hrec : _root_.Link.Eth.Receives b (.ok f))
     (hrecog : c.station.recog.Recognizes f.dst)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire)) :
-    (s.owed_len.val = 8 ∧ fictionet_layer_link.Link.arp_frame Mem s p = ok s) ∨
+    (s.owed_len.val = 8 ∧ fictionet_layer_link.Link.arp_frame Mem s p =
+      (do
+        let s1 ← fictionet_layer_link.discovery.Link.prune_owed Mem s s.now
+        if s1.owed_len = 8#usize then ok s1 else fictionet_layer_link.Link.arp Mem s1 s.now p)) ∨
     (s.owed_len.val < 8 ∧ ∃ s' es q',
       fictionet_layer_link.Link.arp_frame Mem s p = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -3984,18 +3987,23 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       StateInv c s' q') := by
   unfold fictionet_layer_link.Link.arp_frame
   simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
-  have hlen8 : s.owed.to_slice.len = 8#usize := by
+  have hlen8 : ∀ x : ArrayLink, x.owed.to_slice.len = 8#usize := fun x => by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-  rw [hlen8]
+  rw [hlen8 s]
   by_cases hfull : s.owed_len = 8#usize
   · left
-    refine ⟨by rw [hfull]; rfl, by simp [hfull]⟩
+    refine ⟨by rw [hfull]; rfl, ?_⟩
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hfull)]
+    congr 1; funext s1
+    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8 s1]
   · right
     have hlt8 : s.owed_len.val < 8 := by
       have hle := inv.owed_len_le
       have hne : s.owed_len.val ≠ 8 := fun e => hfull (UScalar.eq_of_val_eq e)
       omega
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hfull)]
+    simp only [Std.bind_ok, mem_owed_ref, array_as_ref_eq, hlen8 s]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hfull)]
     exact ⟨hlt8, arp_spec inv b f p hrec hrecog hpay hlt8⟩
 

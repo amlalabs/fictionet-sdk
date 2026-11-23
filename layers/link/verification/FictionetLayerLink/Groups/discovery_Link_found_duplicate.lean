@@ -7,9 +7,9 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_router_of
 @[expose] public section
@@ -53,7 +53,7 @@ def discovery.Link.found_duplicate
   let (s3, as_mut_back1) ←
     memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
   let (o2, index_mut_back1) ← Slice.index_mut_usize s3 «at»
-  let i ← self.nd.generation + 1#u64
+  let i ← lift (core.num.U64.wrapping_add self.nd.generation 1#u64)
   let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
   let t1 := as_mut_back1 s4
   let (_, self1) ←

@@ -10,21 +10,20 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
-public import FictionetLayerLink.Groups.nd_DESTS6
-public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.discovery_active_at
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_Routers
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_Event
+public import FictionetLayerLink.Groups.nd_DESTS6
+public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
-public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_same_reach
-public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 @[expose] public section
@@ -92,7 +91,7 @@ def discovery.Link.remove_router
     let t := as_mut_back routers1
     let n ←
       nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-    let i ← n.generation + removed
+    let i ← lift (core.num.U64.wrapping_add n.generation removed)
     ok { self with nd := { n with generation := i } }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::apply6]:

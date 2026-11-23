@@ -416,12 +416,13 @@ inductive Ev where
   | ipv6DisabledDrop (b : Bytes) (f : Frame)
   /-- Time passes to `t`. -/
   | tick (t : Nat)
-  /-- A frame carrying a Neighbor Discovery message, at `t`, and its
-  outcome. -/
+  /-- A frame carrying a Neighbor Discovery message, at `t`, its outcome, and
+  whether a hardware link-local duplicate disables IPv6 (RFC 4862 section 5.4.5). -/
   | nd (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome)
-  /-- The advertisement answering an owed solicitation, at `t`. -/
-  | na (t : Nat) (reply : Reply) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
-      (r : Request) (w : Bytes)
+      (disableIpv6 : Bool := false)
+  /-- The advertisement answering the owed solicitation `s`, at `t`. -/
+  | na (t : Nat) (s : Solicited) (reply : Reply) (opts : List RawOption) (ip : IpFields)
+      (icmp : Bytes) (r : Request) (w : Bytes)
   /-
   RFC 4861, verbatim:
 
@@ -610,15 +611,34 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with missedDeadline := m } }
-  | .nd b f t ip icmp out, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
+  /-
+  RFC 4291, verbatim:
+
+  2.5.3.  The Loopback Address
+
+     The loopback address must not be used as the source address in IPv6
+     packets that are sent outside of a single node.  An IPv6 packet with
+     a destination address of loopback must never be sent outside of a
+     single node and must never be forwarded by an IPv6 router.  A packet
+     received on an interface with a destination address of loopback must
+     be dropped.
+
+  2.7.  Multicast Addresses
+
+     Multicast addresses must not be used as source addresses in IPv6
+     packets or appear in any Routing header.
+  -/
+  | .nd b f t ip icmp out disableIpv6, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
       c.station.recog.Recognizes f.dst ∧
-      (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst then
+      (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
+          isLoopback ip.src = false ∧ isMulticast ip.src = false then
           Nd.Receives (q.nd.rx t) ip icmp out
         else out = .discard) ∧
       ∃ m, missedAt c q.nd t m ∧
       match out with
-      | .discard => q' = { q.at t with nd := { q.nd with missedDeadline := m } }
+      | .discard => disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
       | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' ∧
+          n'.ipv6Disabled = (q.nd.ipv6Disabled || disableIpv6) ∧
           let newDups := match body with
             | .ns target | .na _ _ _ target =>
               if q.nd.tentative target && !n'.tentative target && !n'.assigned target then
@@ -628,8 +648,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             | _ => q.dups
           q' = { q.at t with nd := { n' with missedDeadline := n'.missedDeadline || m }, dups := newDups }
       | .routerRedirect => False
-  | .na t reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
-      ∃ pre s post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
       EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
@@ -863,13 +883,13 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | _ => [])
     (fun
       | .station (.reply _ w) | .station (.request _ _ _ _ w) | .station (.send _ w) => [.frame w]
-      | .na _ _ _ _ _ _ w | .ns _ _ _ _ _ _ _ w | .dadNs _ _ _ _ _ _ w | .rs _ _ _ _ _ w
+      | .na _ _ _ _ _ _ _ w | .ns _ _ _ _ _ _ _ w | .dadNs _ _ _ _ _ _ w | .rs _ _ _ _ _ w
       | .send6 _ _ _ _ w => [.frame w]
       | .deviceRefusedSend .. | .deviceRefusedOwn _ => [.deviceRequest]
       | _ => [])
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
-      | .tick t | .nd _ _ t _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
+      | .tick t | .nd _ _ t _ _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
       | .ns t .. | .nsUnsendable t .. | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
       | .collect t _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
@@ -1063,7 +1083,7 @@ def answered : State :=
 
 /-- Sending the advertisement is a step of the reading. -/
 theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
-    (.na 1 reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
+    (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩⟩
     · simp [n1, n0, NdState.setEntry, NdState.test, xOwn] at h
@@ -1075,7 +1095,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
       · simp [n0, State.initial] at h
     · simp [n1, n0, NdState.setEntry, State.initial] at h
     · simp [n1, n0, NdState.setEntry, xOwn] at hany
-  refine ⟨by decide, rfl, [], ⟨0, nsIp, nsWire, xLl⟩, [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
+  refine ⟨by decide, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setEntry, State.initial]
   · refine ⟨id, Function.injective_id, fun i => ?_⟩
