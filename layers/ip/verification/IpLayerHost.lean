@@ -77,10 +77,12 @@ def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) : HostConfig where
   discover6 := false
 
 /-- The host choices fixed by `layers/ip`: no ICMP Timestamp (RFC 1122 3.2.2.8),
+IPv4 Timestamp option validation (RFC 1122 3.2.1.8 (e)),
 no extra ICMPv6 type handlers, and `BURST = 10`, `PER_SECOND = 10` (RFC 4443
 2.4 (f)). -/
 def ipChoices : Whole.Choices where
   timestamps := false
+  timestampOption := true
   recognizes6 := fun _ => false
   burst := 10
   perSecond := 10

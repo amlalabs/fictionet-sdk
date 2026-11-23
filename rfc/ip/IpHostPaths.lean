@@ -1181,20 +1181,26 @@ RFC 3542 11.2:
 RFC 3542 11.2:
   When the data size is larger than the MTU of the outgoing interface,
   the packet will be discarded.
+
+RFC 791 3.3:
+      result = response
+        OK = datagram sent ok
+        Error = error in arguments or local network error
 -/
 /-- An IPv6 SEND `req` that asks IP not to fragment (`Send.dontFragment`, the DF
-of RFC 1122 3.4's SEND) is sent as packets with no Fragment header, or, when its
-packet is too large to send whole, refused as too large with nothing handed to
-the link, or refused for a local network error (RFC 791 3.3) with nothing
-handed to the link. Only the source fragments in IPv6 (RFC 8200 4.5), so the request is to
-IP itself. `frames` are the frames IP hands the link for it and `u` the result
-it hands back. -/
+of RFC 1122 3.4's SEND) is sent as packets with no Fragment header, or, when
+refused (bad arguments, no route, too large to send whole, or a local network
+error, RFC 791 3.3), refused with nothing handed to the link. Only the source
+fragments in IPv6 (RFC 8200 4.5), so the request is to IP itself. `frames` are
+the frames IP hands the link for it and `u` the result it hands back. -/
 def Ipv6DontFragmentHonored (req : Send) (frames : List StackBoundary.Frame)
     (u : StackBoundary.SendResult) : Prop :=
   req.ipv6 = true → req.dontFragment = true →
     (u = .sent ∧ frames ≠ [] ∧ ∀ f ∈ frames,
       FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader f.bytes)
         (FictionetSpec.Ip.v6Payload f.bytes) = false) ∨
+    (u = .refused .arguments ∧ frames = []) ∨
+    (u = .refused .noRoute ∧ frames = []) ∨
     (u = .refused .tooLarge ∧ frames = []) ∨
     (u = .refused .localNetwork ∧ frames = [])
 
@@ -1220,17 +1226,26 @@ RFC 4291 2.7:
   Nodes must not originate a packet to a multicast address whose scop
   field contains the reserved value 0; if such a packet is received, it
   must be silently dropped.
+
+RFC 8200 4:
+  In IPv6, optional internet-layer information is encoded in separate
+  headers that may be placed between the IPv6 header and the upper-
+  layer header in a packet.
 -/
 /-- An IPv6 packet a host builds for SEND request `req`, meeting the wire
-encoding rules (`Ipv6Encodes`) and node send address rules (`Ipv6NodeMaySend`,
-RFC 4291 2.5.2, 2.5.3, 2.7; the unspecified source `::` is allowed only during
-address initialization). -/
+encoding rules (`Ipv6Encodes`), extension-header fidelity (`slice f.bytes 40
+(off - 40) = req.options`, so supplied extension headers are neither dropped
+nor forged), and node send address rules (`Ipv6NodeMaySend`, RFC 4291 2.5.2,
+2.5.3, 2.7; the unspecified source `::` is allowed only during address
+initialization). -/
 def Ipv6Built (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (unspecified6 req.source = true → req.initializing = true) ∧
   ∃ pk off, FictionetSpec.Ip.Ipv6Encodes (protocolConfig6 cfg) pk f.bytes ∧
     FictionetSpec.Ip.Ipv6NodeMaySend (nodeAddresses cfg) true pk.header ∧
     pk.tail = .upper req.protocol off ∧
+    slice f.bytes 40 (off - 40) = req.options ∧
+    (req.options = [] → pk.exts = [] ∧ off = 40) ∧
     pk.header.src = addr6 req.source ∧ pk.header.dst = addr6 req.destination ∧
     pk.header.trafficClass.toNat = req.tos ∧
     pk.header.hopLimit.toNat = req.hopLimit.getD cfg.defaultHopLimit ∧
@@ -1268,7 +1283,8 @@ request:
 * `arguments`: no packet for `req` meets `Ipv6Built` (RFC 4291 / RFC 8200);
 * `noRoute`: the path has no first hop (`FirstHop`);
 * `tooLarge`: a valid packet and first hop exist, and every built packet exceeds
-  `st.sendLimit cfg (sendKey req)`;
+  `min cfg.mtu6 (st.sendLimit cfg (sendKey req))` (the effective link/path
+  limit);
 * `localNetwork`: a local network error from the link below. -/
 def SendResultUp6 (cfg : HostConfig) (st : HostPaths) (req : Send)
     (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult) : Prop :=
@@ -1278,7 +1294,7 @@ def SendResultUp6 (cfg : HostConfig) (st : HostPaths) (req : Send)
      (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
      (u = .refused .tooLarge ∧ (∃ f, Ipv6Built cfg req f) ∧
        (∃ hop, FirstHop cfg st (sendKey req) hop) ∧
-       ∀ f, Ipv6Built cfg req f → st.sendLimit cfg (sendKey req) < f.bytes.length) ∨
+       ∀ f, Ipv6Built cfg req f → min cfg.mtu6 (st.sendLimit cfg (sendKey req)) < f.bytes.length) ∨
      u = .refused .localNetwork))
 
 /- RFC text (verbatim):

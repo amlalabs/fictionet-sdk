@@ -108,9 +108,10 @@ theorem dfReport_sent :
 /-- The router that says nothing breaks the rule: the datagram's header is
 trusted and nothing forbids the report. -/
 theorem dfReport_none_breaks : ¬ Ipv4DfDiscardReport router bigArrival 68 none := by
-  rintro (untrusted | suppressed)
+  rintro (untrusted | suppressed | dirBcast)
   · exact untrusted router_trusted
   · exact router_not_suppressed suppressed
+  · unfold router bigArrival bigDatagram at dirBcast; revert dirBcast; decide +kernel
 
 /-! ## Time Exceeded on a reassembly timeout (RFC 1122 3.3.2) -/
 
@@ -185,8 +186,10 @@ theorem timeoutReport_sent :
 /-- The host that says nothing breaks the rule. -/
 theorem timeoutReport_none_breaks : ¬ Ipv4ReassemblyTimeoutReport host2 [zeroArrival] none := by
   intro h
-  exact zero_not_suppressed (h zeroArrival (List.mem_singleton_self _) zero_trusted
-    (by decide +kernel) (by decide +kernel))
+  rcases h zeroArrival (List.mem_singleton_self _) zero_trusted
+      (by decide +kernel) (by decide +kernel) with suppressed | dirBcast
+  · exact zero_not_suppressed suppressed
+  · unfold host2 host4 zeroArrival fragment1 at dirBcast; revert dirBcast; decide +kernel
 
 /-! ## Timestamp Reply (RFC 792, RFC 1122 3.2.2.8) -/
 
