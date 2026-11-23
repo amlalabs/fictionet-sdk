@@ -483,6 +483,14 @@ impl Interface {
                             self.stack.emit_udp_ip(&mut udp, &plan, buf);
                         });
                         sent = true;
+                        if udp.rows.0.len() == 1
+                            && matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            )
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -507,6 +515,14 @@ impl Interface {
                             self.stack.emit_udp_eth(&mut udp, &plan, buf);
                         });
                         sent = true;
+                        if udp.rows.0.len() == 1
+                            && matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            )
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -1061,6 +1077,7 @@ struct UdpState {
     send_error_at: usize,
     ephemeral_seed: u32,
     ephemeral_binds: u32,
+    deferred_at: u64,
 }
 
 impl UdpState {
@@ -1076,6 +1093,7 @@ impl UdpState {
             send_error_at: 0,
             ephemeral_seed: 0,
             ephemeral_binds: 0,
+            deferred_at: u64::MAX,
         }
     }
 
@@ -1101,6 +1119,7 @@ impl UdpState {
             send_error_at: 0,
             ephemeral_seed: 0,
             ephemeral_binds: 0,
+            deferred_at: self.deferred_at,
         }
     }
 
@@ -1113,6 +1132,7 @@ impl UdpState {
         self.turn = udp.turn;
         self.send_error = udp.send_error;
         self.send_error_at = udp.send_error_at;
+        self.deferred_at = udp.deferred_at;
     }
 
     #[inline(always)]
@@ -1136,6 +1156,7 @@ impl UdpState {
             send_error_at: self.send_error_at,
             ephemeral_seed: self.ephemeral_seed,
             ephemeral_binds: self.ephemeral_binds,
+            deferred_at: self.deferred_at,
         }
     }
 
@@ -1152,6 +1173,7 @@ impl UdpState {
         self.send_error = udp.send_error;
         self.send_error_at = udp.send_error_at;
         self.ephemeral_binds = udp.ephemeral_binds;
+        self.deferred_at = udp.deferred_at;
     }
 
     #[inline]
@@ -1171,6 +1193,7 @@ impl UdpState {
             send_error_at: self.send_error_at,
             ephemeral_seed: self.ephemeral_seed,
             ephemeral_binds: self.ephemeral_binds,
+            deferred_at: self.deferred_at,
         }
     }
 }
@@ -1662,6 +1685,30 @@ impl<'a> SocketSet<'a> {
         f(&self.tcp)
     }
 
+    /// Clears deferred UDP sockets once a lower-layer arrival may have
+    /// resolved an earlier `Sending::Later` (e.g., ARP/ND completion).
+    #[inline]
+    fn unblock_udp(&mut self) {
+        if self.udp.deferred_at != u64::MAX {
+            self.unblock_udp_cold();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn unblock_udp_cold(&mut self) {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        if self.bounds.is_udp_reverse() {
+            let mut udp = self.udp.make_full_view::<true>(slice);
+            udp.unblocked();
+            self.udp.save_full_view(&udp);
+        } else {
+            let mut udp = self.udp.make_full_view::<false>(slice);
+            udp.unblocked();
+            self.udp.save_full_view(&udp);
+        }
+    }
+
     /// Clears `changed` on all TCP sockets before a single-packet ingress check.
     #[inline]
     fn clear_tcp_changed(&mut self) {
@@ -1973,6 +2020,7 @@ impl Upper for DirectSockets<'_, '_> {
 
     fn link_resolved(&mut self) {
         self.0.tcp.unblocked();
+        self.0.unblock_udp();
     }
 }
 
@@ -1989,6 +2037,7 @@ impl Upper for SocketSet<'_> {
 
     fn link_resolved(&mut self) {
         self.tcp.unblocked();
+        self.unblock_udp();
     }
 }
 
