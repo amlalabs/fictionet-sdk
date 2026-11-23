@@ -1,4 +1,5 @@
 import Http1DecoderChunks
+import Http1TrailerRef
 
 /-! # A chunked body over every cut of the stream, given its trailer section
 
@@ -164,5 +165,29 @@ theorem chunked_runs (d : Decoder HEAD LINES) (TP : TrailerPart b d) (hs : d.sta
       rw [List.append_nil, List.append_nil] at this
       rw [this]
       exact TP.more d' T hS hT _
+
+/-- A stream ruled out at an octet is a broken body for the reference, with the
+content before that octet; every prefix that stops before the octet is a body
+that can still end. -/
+theorem settles_broken {server : Bool} {t C : List U8} {e : RequestError}
+    (h : Settles b server [] t C e) :
+    (∃ e', chunkedRun server b (specBytes t) = .broken (specBytes C) e') ∧
+    ∃ k, k ≤ t.length ∧ chunkedRun server b (specBytes (t.take k)) = .broken (specBytes C) e ∧
+      ∀ j < k, ∃ c', chunkedRun server b (specBytes (t.take j)) = .more c' := by
+  obtain ⟨q, z, y, ht, ⟨c', hq⟩, hz⟩ := h
+  simp only [List.nil_append] at ht
+  subst ht
+  have e1 : q ++ z :: y = q ++ [z] ++ y := by simp
+  refine ⟨?_, q.length + 1, by simp, ?_, fun j hj => ?_⟩
+  · rw [e1, sb_append]
+    exact Http1Rfc.TrailerRef.chunkedRun_broken_append hz _
+  · rw [e1, List.take_left' (by simp)]
+    exact hz
+  · have hpre : (q ++ z :: y).take j = q.take j := by
+      rw [List.take_append_of_le_length (by omega)]
+    rw [hpre]
+    have hq' : chunkedRun server b (specBytes (q.take j) ++ specBytes (q.drop j)) = .more c' := by
+      rw [← sb_append, List.take_append_drop]; exact hq
+    exact Http1Rfc.TrailerRef.chunkedRun_more_prefix hq'
 
 end Http1DecoderChunked
