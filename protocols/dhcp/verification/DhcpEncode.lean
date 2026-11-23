@@ -1835,7 +1835,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
         obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
           (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
         rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨-, rfl, rfl⟩ := hok
+        obtain ⟨-, hs', ha'⟩ := hok
+        subst seen' acc'
         obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
         have h52_dec := hkind_e .overload (by rw [hc52]; rfl)
         have h52_len : (entryBytes e values).length = 1 := by
@@ -1902,7 +1903,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
           | some mt =>
             have hfc : dhcp.MessageType.from_client mt = ok (Dhcp.MessageType.fromClient (typeOf mt)) := by
               cases mt <;> rfl
-            rw [hfc, bind_ok] at hok
+            simp only [hfc, bind_ok] at hok
             by_cases hdir : (fixed.header.op = 1#u8) != Dhcp.MessageType.fromClient (typeOf mt)
             · simp only [hdir, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
             have hdir_eq : decide (fixed.header.op = 1#u8) = Dhcp.MessageType.fromClient (typeOf mt) := by
@@ -1917,7 +1918,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
             rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hok
-            obtain ⟨-, rfl, rfl⟩ := hok
+            obtain ⟨-, hs', ha'⟩ := hok
+            subst seen' acc'
             obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
             have h53_dec := hkind_e .messageType (by rw [hc53]; rfl)
             have h53_len : (entryBytes e values).length = 1 := by
@@ -2011,7 +2013,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
             rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hrest
-            obtain ⟨-, rfl, rfl⟩ := hrest
+            obtain ⟨-, hs', ha'⟩ := hrest
+            subst seen' acc'
             obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
             refine ⟨hseen1_inv, ?_, hnodup1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, htot_sum, htot_le⟩
             · intro j hj hlt
@@ -2289,12 +2292,13 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
     rw [hvalv, DhcpValues.slice_length _ _ _ (by omega)]; omega
   have hval_wire : wire val = entryBytes e values := by simp [wire, entryBytes, hvalv, hendpv']
   rw [option_valid_spec e.code val (by have := usize_max_ge_2_32; omega), bind_ok, hval_wire]
-  have hvalid_true : (match Dhcp.kindOf (ofW e.code) with
-      | some k => (k.decode (entryBytes e values)).isSome | none => true) = true := by
-    cases hko : Dhcp.kindOf (ofW e.code) with
-    | none => rfl
-    | some k => exact hv.kind_ok i.val hi k hko
-  rw [hvalid_true]; simp only [↓reduceIte]
+  split
+  swap
+  · rename_i hc
+    exact (hc (by
+      cases hko : Dhcp.kindOf (ofW e.code) with
+      | none => rfl
+      | some k => exact hv.kind_ok i.val hi k hko)).elim
   have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
   obtain ⟨cost, hcost, hcostv⟩ := min_tlv_cost_spec e.len (by have := usize_max_ge_2_32; omega)
   obtain ⟨remc, hremc, hremcv⟩ := Library.ok_of_spec
