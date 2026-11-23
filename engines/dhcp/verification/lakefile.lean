@@ -38,3 +38,9 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerReplyMsg
 
 @[default_target] lean_lib DhcpEngineServerNak
+
+@[default_target] lean_lib DhcpEngineServerReplyCfg
+
+@[default_target] lean_lib DhcpEngineServerPicks
+
+@[default_target] lean_lib DhcpEngineServerHostReq

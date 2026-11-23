@@ -208,7 +208,7 @@ theorem oct_eq_ofNat (c : U8) (n : Nat) (h : c.val = n % 256) : oct c = UInt8.of
   change c.val = (UInt8.ofNat n).toNat
   rw [h]; simp
 
-private theorem shr_spec (a : U32) (y : I32) (k : Nat) (hy : y.toNat = k) (h0 : 0 ≤ y.val)
+theorem shr_spec (a : U32) (y : I32) (k : Nat) (hy : y.toNat = k) (h0 : 0 ≤ y.val)
     (hk : y.val < 32) : ∃ r, a >>> y = ok r ∧ r.val = a.val / 2 ^ k := by
   obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (x := a) (y := y) h0 (by simpa using hk))
