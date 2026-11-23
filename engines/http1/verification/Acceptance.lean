@@ -27,7 +27,7 @@ def mutStep {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
   match s.read with
   | .Head =>
     (true, { s with
-      read := .Body ⟨0#u64, 0#usize, false, false, false, ⟨false, false, false⟩⟩,
+      read := .Body ⟨0#u64, false, false, false, ⟨false, false, false⟩⟩,
       decoder := { s.decoder with request := { s.decoder.request with kind := .Length 3#u64 } },
       user := ⟨s.user.slots.set 0#usize (some (Event.RequestHead 0#u64)), 0#usize, 1#usize⟩,
       connection := { s.connection with live := false } })
@@ -138,13 +138,13 @@ theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#us
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
     s0.read = .Head ∧ s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu]
+  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, by simp, by simp⟩
 
 end Http1EngineAcceptance
@@ -253,26 +253,26 @@ theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usiz
     Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu]
+  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize,
     Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg false () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := client_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
 abbrev E := Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize

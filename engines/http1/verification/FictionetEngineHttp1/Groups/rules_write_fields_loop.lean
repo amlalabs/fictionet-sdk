@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_last_chunk
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
 public import FictionetProtoHttp1.Groups.http1_send_Kept_view
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Options
-public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.Clock

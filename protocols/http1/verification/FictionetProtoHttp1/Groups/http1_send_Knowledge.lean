@@ -6,6 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_class_all_loop
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_start_http_version
@@ -54,7 +55,7 @@ structure http1.send.Knowledge (Self : Type _) where
     Visibility: public -/
 def http1.encoder.Encoder.new
   {K : Type _} (LINES : Std.Usize) (sendKnowledgeInst : http1.send.Knowledge K)
-  (knowledge : K) :
+  (knowledge : K) (limits : http1.head.Limits) :
   Result (http1.encoder.Encoder K LINES)
   := do
   let a := Array.repeat LINES http1.lines.Row.EMPTY
@@ -63,6 +64,7 @@ def http1.encoder.Encoder.new
   ok
     {
       knowledge,
+      limits,
       state := http1.encoder.Sending.Idle,
       request := true,
       connect := false,

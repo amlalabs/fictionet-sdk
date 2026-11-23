@@ -14,11 +14,12 @@ namespace Http1Bridge.Encoder
 
 variable {K : Type} {LINES : Usize}
 
-/-- `Encoder::new`: between messages, nothing written, no field lines, and
-the facts of the last head cleared: no head kept for trailers. -/
-theorem new_spec (inst : http1.send.Knowledge K) (k : K) :
-    ∃ enc, http1.encoder.Encoder.new LINES inst k = ok enc ∧
-      enc.knowledge = k ∧ enc.state = .Idle ∧ enc.filled.val = 0 ∧ enc.count.val = 0 ∧
+/-- `Encoder::new`: between messages, nothing written, no field lines, the
+facts of the last head cleared (no head kept for trailers), and the limits it
+was given as its own. -/
+theorem new_spec (inst : http1.send.Knowledge K) (k : K) (lim : http1.head.Limits) :
+    ∃ enc, http1.encoder.Encoder.new LINES inst k lim = ok enc ∧
+      enc.knowledge = k ∧ enc.limits = lim ∧ enc.state = .Idle ∧ enc.filled.val = 0 ∧ enc.count.val = 0 ∧
       enc.rows = Std.Array.repeat LINES http1.lines.Row.EMPTY ∧
       enc.allow_content = false ∧ enc.need_content = false ∧ enc.saw_content = false ∧
       enc.trace = false ∧ enc.has_clock = false ∧
