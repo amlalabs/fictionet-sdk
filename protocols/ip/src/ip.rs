@@ -69,364 +69,6 @@ pub struct Ipv4 {
     pub options: Span,
 }
 
-/// The IPv4 header parser. It keeps the header's bytes as they come and
-/// checks the fields that can refuse them (the version, the header length,
-/// the reserved flag, the options) byte by byte. The header it gives is
-/// read from the kept bytes when it is taken (`next`), so it is written
-/// once, where the caller takes it.
-pub struct ReadIpv4 {
-    at: usize,
-    length: usize,
-    payload_length: u16,
-    header: [u8; 60],
-    option_left: usize,
-    option_length: bool,
-    padding: bool,
-    done: bool,
-    out: Option<Result<(), Error>>,
-}
-impl ReadIpv4 {
-    pub const fn new() -> Self {
-        Self {
-            at: 0,
-            length: 20,
-            payload_length: 0,
-            header: [0; 60],
-            option_left: 0,
-            option_length: false,
-            padding: false,
-            done: false,
-            out: None,
-        }
-    }
-    #[inline]
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        let Some(slot) = self.header.get_mut(self.at) else {
-            return Err(Error::Length);
-        };
-        *slot = byte;
-        self.header_byte(byte)?;
-        self.finish_byte()
-    }
-    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.at {
-            0 => {
-                if byte >> 4 != 4 {
-                    return Err(Error::Version);
-                }
-                self.length = usize::from(byte & 15).checked_mul(4).ok_or(Error::Length)?;
-                if self.length < 20 {
-                    return Err(Error::Length);
-                }
-            }
-            6 => {
-                if byte & 0x80 != 0 {
-                    return Err(Error::Reserved);
-                }
-            }
-            1..=19 => {}
-            _ => {
-                if self.padding {
-                    if byte != 0 {
-                        return Err(Error::Option);
-                    }
-                } else if self.option_length {
-                    self.option_left = usize::from(byte).checked_sub(2).ok_or(Error::Option)?;
-                    let left = self.length.checked_sub(self.at).ok_or(Error::Option)?;
-                    let left = left.checked_sub(1).ok_or(Error::Option)?;
-                    if self.option_left > left {
-                        return Err(Error::Option);
-                    }
-                    self.option_length = false;
-                } else if self.option_left > 0 {
-                    self.option_left = self.option_left.checked_sub(1).ok_or(Error::Option)?;
-                } else {
-                    match byte {
-                        0 => self.padding = true,
-                        1 => {}
-                        _ => self.option_length = true,
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-    fn finish_byte(&mut self) -> Result<(), Error> {
-        self.at = self.at.checked_add(1).ok_or(Error::Length)?;
-        if self.at != self.length {
-            return Ok(());
-        }
-        if self.option_length || self.option_left != 0 {
-            return Err(Error::Option);
-        }
-        check_v4_option_contents(&self.header, self.length, Direction::Receive)?;
-        let total = (u16::from(self.header[2]) << 8) | u16::from(self.header[3]);
-        self.payload_length = usize::from(total)
-            .checked_sub(self.length)
-            .ok_or(Error::Length)? as u16;
-        if internet(self.header.get(..self.length).ok_or(Error::Length)?) != 0 {
-            return Err(Error::Checksum);
-        }
-        self.done = true;
-        self.out = Some(Ok(()));
-        Ok(())
-    }
-    /// The header the kept bytes hold.
-    #[inline]
-    fn header(&self) -> Ipv4 {
-        let h = &self.header;
-        Ipv4 {
-            traffic_class: h[1],
-            payload_length: self.payload_length,
-            identification: (u16::from(h[4]) << 8) | u16::from(h[5]),
-            dont_fragment: h[6] & 0x40 != 0,
-            more_fragments: h[6] & 0x20 != 0,
-            fragment_offset: (u16::from(h[6] & 31) << 8) | u16::from(h[7]),
-            ttl: h[8],
-            protocol: h[9],
-            source: [h[12], h[13], h[14], h[15]],
-            destination: [h[16], h[17], h[18], h[19]],
-            options: Span {
-                start: 20,
-                end: self.length,
-            },
-        }
-    }
-}
-impl ReadIpv4 {
-    /// The fixed header's first nineteen bytes, taken from the start of
-    /// `bytes` at once, leaving the state that taking them one at a time
-    /// leaves. Gives 19, or 0 to leave the bytes to `byte`: when the parser
-    /// is full or not at its start, `bytes` are fewer than nineteen, or
-    /// `byte` would refuse one of them (the version, the header length,
-    /// the reserved flag).
-    fn fixed_run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
-        }
-        if self.at != 0 {
-            return 0;
-        }
-        let Some(head) = bytes.get(..FIXED_RUN) else {
-            return 0;
-        };
-        let first = head[0];
-        if first >> 4 != 4 {
-            return 0;
-        }
-        let Some(length) = usize::from(first & 15).checked_mul(4) else {
-            return 0;
-        };
-        if length < 20 {
-            return 0;
-        }
-        if head[6] & 0x80 != 0 {
-            return 0;
-        }
-        let Some(fixed) = self.header.get_mut(..FIXED_RUN) else {
-            return 0;
-        };
-        fixed.copy_from_slice(head);
-        self.length = length;
-        self.at = FIXED_RUN;
-        FIXED_RUN
-    }
-}
-
-/// The bytes `fixed_run` takes: all of the fixed header but its last,
-/// which ends the header when there are no options.
-const FIXED_RUN: usize = 19;
-
-impl ReadIpv4 {
-    /// A whole header without options, taken from the start of `bytes` at
-    /// once, leaving the state that taking its twenty bytes one at a time
-    /// leaves: the parser finished, the header given. Gives 20, or 0 to
-    /// leave the bytes to `fixed_run`: when the parser is full or not at
-    /// its start, `bytes` are fewer than twenty, or `byte` would not finish
-    /// with the header they start (a version other than 4, options, the
-    /// reserved flag, a Total Length below the header, a checksum that
-    /// fails, or an option still open).
-    ///
-    /// The checksum is taken over `bytes`, not over the copy in `header`,
-    /// so nothing just written is read back.
-    fn whole_run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
-        }
-        if self.at != 0 {
-            return 0;
-        }
-        if self.option_length {
-            return 0;
-        }
-        if self.option_left != 0 {
-            return 0;
-        }
-        let Some(head) = bytes.get(..WHOLE_RUN) else {
-            return 0;
-        };
-        if head[0] != 0x45 {
-            return 0;
-        }
-        if head[6] & 0x80 != 0 {
-            return 0;
-        }
-        let total = (u16::from(head[2]) << 8) | u16::from(head[3]);
-        let Some(payload_length) = usize::from(total).checked_sub(WHOLE_RUN) else {
-            return 0;
-        };
-        if internet(head) != 0 {
-            return 0;
-        }
-        // Two sixteen-octet copies, the second over octets 4 to 19, so that
-        // each field `header` reads lies inside one of them and its load
-        // forwards from that store.
-        let Some(front) = self.header.get_mut(..16) else {
-            return 0;
-        };
-        front.copy_from_slice(&head[..16]);
-        let Some(back) = self.header.get_mut(4..WHOLE_RUN) else {
-            return 0;
-        };
-        back.copy_from_slice(&head[4..]);
-        self.length = WHOLE_RUN;
-        self.payload_length = payload_length as u16;
-        self.at = WHOLE_RUN;
-        self.done = true;
-        self.out = Some(Ok(()));
-        WHOLE_RUN
-    }
-}
-
-/// The bytes `whole_run` takes: a header without options.
-const WHOLE_RUN: usize = 20;
-impl Default for ReadIpv4 {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-impl Bytewise for ReadIpv4 {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    #[inline]
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-        if let Err(error) = self.advance_byte(byte) {
-            self.done = true;
-            self.out = Some(Err(error));
-        }
-    }
-
-    /// A whole header without options at once when it is all there
-    /// (`whole_run`), else the fixed header's first nineteen bytes at once
-    /// (`fixed_run`). The bytes after them go to `byte`.
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        let whole = self.whole_run(bytes);
-        if whole != 0 {
-            return whole;
-        }
-        self.fixed_run(bytes)
-    }
-}
-impl SM<u8> for ReadIpv4 {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Ipv4>, Error>> for ReadIpv4 {
-    fn next(&mut self) -> Option<Result<Fed<Ipv4>, Error>> {
-        match self.out.take() {
-            Some(Ok(())) => Some(Ok(Fed::Last(self.header()))),
-            Some(Err(error)) => Some(Err(error)),
-            None => None,
-        }
-    }
-}
-impl Parse for ReadIpv4 {
-    type Out = Ipv4;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.at == 0 {
-            Ok(())
-        } else {
-            Err(Error::Cut)
-        }
-    }
-    fn reset(&mut self) {
-        *self = Self::new();
-    }
-    fn show<V: View>(&self, found: &Ipv4, place: Place<'_>, view: &mut V) {
-        let traffic_class = u128::from(found.traffic_class);
-        let payload_length = u128::from(found.payload_length);
-        let identification = u128::from(found.identification);
-        let fragment_offset = u128::from(found.fragment_offset);
-        let dont_fragment = found.dont_fragment;
-        let more_fragments = found.more_fragments;
-        let ttl = u128::from(found.ttl);
-        let protocol = u128::from(found.protocol);
-        let source = &found.source;
-        let destination = &found.destination;
-        let options = found.options;
-        view.open(Name::Is("ipv4"), place.at);
-        view.field(
-            Name::Is("traffic_class"),
-            place.span(Span { start: 1, end: 2 }),
-            ViewValue::Number(traffic_class),
-        );
-        view.field(
-            Name::Is("payload_length"),
-            place.span(Span { start: 2, end: 4 }),
-            ViewValue::Number(payload_length),
-        );
-        view.field(
-            Name::Is("identification"),
-            place.span(Span { start: 4, end: 6 }),
-            ViewValue::Number(identification),
-        );
-        view.field(
-            Name::Is("fragment_offset"),
-            place.span(Span { start: 6, end: 8 }),
-            ViewValue::Number(fragment_offset),
-        );
-        view.field(
-            Name::Is("dont_fragment"),
-            place.span(Span { start: 6, end: 8 }),
-            ViewValue::Flag(dont_fragment),
-        );
-        view.field(
-            Name::Is("more_fragments"),
-            place.span(Span { start: 6, end: 8 }),
-            ViewValue::Flag(more_fragments),
-        );
-        view.field(
-            Name::Is("ttl"),
-            place.span(Span { start: 8, end: 9 }),
-            ViewValue::Number(ttl),
-        );
-        view.field(
-            Name::Is("protocol"),
-            place.span(Span { start: 9, end: 10 }),
-            ViewValue::Number(protocol),
-        );
-        view.field(
-            Name::Is("source"),
-            place.span(Span { start: 12, end: 16 }),
-            ViewValue::Bytes(source),
-        );
-        view.field(
-            Name::Is("destination"),
-            place.span(Span { start: 16, end: 20 }),
-            ViewValue::Bytes(destination),
-        );
-        let span = place.span(options);
-        view.field(Name::Is("options"), span, place.bytes(span));
-        view.close();
-    }
-}
 fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     let mut at = 0usize;
     let mut left = 0usize;
@@ -469,19 +111,34 @@ fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
 }
 
 /// Which end of a datagram reads its options: the receiver of one that
-/// arrived, or the sender about to send it.
-#[derive(Clone, Copy)]
-enum Direction {
+/// arrived, a host taking one that arrived for itself, or the sender about
+/// to send it.
+#[derive(Clone, Copy, Debug)]
+pub enum Direction {
+    /// A datagram that arrived, read where it is going (a router, or a
+    /// reader of the header alone).
     Receive,
+    /// A datagram that arrived at the host it is for: also refused when it
+    /// carries a source route that is not complete, since it has not
+    /// reached its final destination and a host does not forward it (RFC
+    /// 1122 3.2.1.8 (c), 3.3.5).
+    Deliver,
+    /// A datagram about to be sent.
     Send,
 }
 
-/// RFC 791 3.1, the contents of the options of a header of `length` octets
-/// whose options are framed: `Option` for an option that breaks a rule of
-/// its definition (`option_breaks`) and, before sending, for an option that
-/// appears twice or a second source route (`check_once`). Options after End
-/// of Option List are padding.
-fn check_v4_option_contents(
+/// RFC 791 3.1, the options of a header of `length` octets, at most sixty,
+/// held in `header`: `Option` for an option that does not frame (a
+/// multi-octet type with no length octet, a length below two or past the
+/// header, Case 2), for an option that breaks a rule of its definition
+/// (`option_breaks`) and, before sending, for an option that appears twice
+/// or a second source route (`check_once`). Options after End of Option
+/// List are padding, whatever their octets.
+///
+/// # Errors
+///
+/// `Option` for the first option that breaks a rule.
+pub fn check_v4_option_contents(
     header: &[u8; 60],
     length: usize,
     direction: Direction,
@@ -511,16 +168,25 @@ fn next_v4_option(
     if kind == 1 {
         return Ok(at + 1);
     }
+    // Case 2: the length octet, which counts the type and length octets and
+    // the data, and all of them within the header.
+    if at + 1 >= length {
+        return Err(Error::Option);
+    }
     let size = octet(header, at + 1);
     let pointer = octet(header, at + 2);
     let flags = octet(header, at + 3);
     if size < 2 {
         return Err(Error::Option);
     }
+    let end = at + usize::from(size);
+    if end > length {
+        return Err(Error::Option);
+    }
     if option_breaks(kind, size, pointer, flags, direction) {
         return Err(Error::Option);
     }
-    Ok(at + usize::from(size))
+    Ok(end)
 }
 
 /// The bit of an option of type `kind` and length `size` that "appears at
@@ -556,7 +222,7 @@ const fn once_bit(kind: u8, size: u8) -> u8 {
 /// both source routes are there (RFC 1122 3.2.1.8 (c): "MUST NOT be
 /// sent"). A receiver may accept either (RFC 791 3.2), so it keeps none.
 const fn check_once(direction: Direction, seen: u8, bit: u8) -> Result<u8, Error> {
-    if matches!(direction, Direction::Receive) {
+    if !matches!(direction, Direction::Send) {
         return Ok(seen);
     }
     if seen & bit != 0 {
@@ -579,12 +245,14 @@ const fn octet(header: &[u8; 60], at: usize) -> u8 {
 /// (RFC 791 3.1): Internet Timestamp, the route options, and Router Alert
 /// (RFC 2113 2.1, length four). Every such rule is one a receiver must
 /// reject for. Before sending, Security must also have length 11 and one of
-/// the sixteen levels (`security_level`). Other types have no rule on their
+/// the sixteen levels (`security_level`). On delivery, a source route must
+/// be complete (`source_route_breaks`). Other types have no rule on their
 /// contents (RFC 1122 3.2.1.8).
 const fn option_breaks(kind: u8, size: u8, pointer: u8, flags: u8, direction: Direction) -> bool {
     match kind {
         68 => timestamp_breaks(size, pointer, flags, direction),
-        7 | 131 | 137 => route_breaks(size, pointer),
+        7 => route_breaks(size, pointer),
+        131 | 137 => source_route_breaks(size, pointer, direction),
         148 => size != 4,
         130 => security_breaks(size, pointer, flags, direction),
         _ => false,
@@ -595,7 +263,7 @@ const fn option_breaks(kind: u8, size: u8, pointer: u8, flags: u8, direction: Di
 /// other lengths is not sent) and a Security field, the third and fourth
 /// octets, that is one of the sixteen levels. A receiver reads any.
 const fn security_breaks(size: u8, high: u8, low: u8, direction: Direction) -> bool {
-    if matches!(direction, Direction::Receive) {
+    if !matches!(direction, Direction::Send) {
         return false;
     }
     if size != 11 {
@@ -649,6 +317,19 @@ const fn route_breaks(size: u8, pointer: u8) -> bool {
         return true;
     }
     pointer > size - 3
+}
+
+/// Loose and Strict Source Route (RFC 791 3.1): the rules of a route option
+/// (`route_breaks`) and, on delivery to this host, a route that is complete,
+/// its pointer past its length: "If the pointer is greater than the length,
+/// the source route is empty", and only a datagram with "a completed source
+/// route" has "reached its final destination" (RFC 1122 3.2.1.8 (c)). A
+/// host does not forward the others (RFC 1122 3.3.5).
+const fn source_route_breaks(size: u8, pointer: u8, direction: Direction) -> bool {
+    if route_breaks(size, pointer) {
+        return true;
+    }
+    matches!(direction, Direction::Deliver) & (pointer <= size)
 }
 
 /// Internet Timestamp (RFC 791 3.1): length at least four, a pointer of at
@@ -1528,10 +1209,10 @@ mod tests {
     /// a whole word.
     fn read_with_options(options: &[u8]) -> Result<bool, Error> {
         let bytes = raw_ipv4(&padded(options));
-        match same_however_cut(ReadIpv4::new, &bytes) {
+        match crate::ipv4::decode(&bytes, Direction::Receive) {
             Ok(_) => Ok(true),
-            Err(Error::Option) => Ok(false),
-            Err(error) => Err(error),
+            Err(crate::ipv4::Error::Option) => Ok(false),
+            Err(_) => Err(Error::Length),
         }
     }
 
@@ -1573,6 +1254,61 @@ mod tests {
             assert!(read_with_options(options)? == valid, "{options:?}");
         }
         Ok(())
+    }
+
+    /// The options `options` in a header of `length` octets, read with
+    /// `direction`.
+    fn contents(options: &[u8], length: usize, direction: Direction) -> Result<(), Error> {
+        let mut header = [0; 60];
+        header[20..20 + options.len()].copy_from_slice(options);
+        check_v4_option_contents(&header, length, direction)
+    }
+
+    #[test]
+    fn ipv4_option_contents_frame_their_options() {
+        // A type with no length octet, or a length past the header.
+        assert_eq!(
+            contents(&[1, 1, 1, 7], 24, Direction::Receive),
+            Err(Error::Option)
+        );
+        assert_eq!(
+            contents(&[1, 7, 7, 4], 24, Direction::Receive),
+            Err(Error::Option)
+        );
+        assert_eq!(
+            contents(&[200, 5, 0, 0], 24, Direction::Receive),
+            Err(Error::Option)
+        );
+        assert_eq!(
+            contents(&[200, 1, 0, 0], 24, Direction::Receive),
+            Err(Error::Option)
+        );
+        // Within it, and padding after End of Option List of any octets.
+        assert_eq!(contents(&[200, 4, 0, 0], 24, Direction::Receive), Ok(()));
+        assert_eq!(contents(&[1, 0, 9, 9], 24, Direction::Receive), Ok(()));
+        assert_eq!(contents(&[1, 0, 9, 9], 24, Direction::Deliver), Ok(()));
+    }
+
+    #[test]
+    fn ipv4_option_contents_on_delivery_refuse_an_open_source_route() {
+        for kind in [131, 137] {
+            // Pointer at the first or the last address: not complete.
+            let open = [kind, 11, 4, 1, 2, 3, 4, 5, 6, 7, 8, 1];
+            let last = [kind, 11, 8, 1, 2, 3, 4, 5, 6, 7, 8, 1];
+            let done = [kind, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 1];
+            assert_eq!(contents(&open, 32, Direction::Receive), Ok(()));
+            assert_eq!(contents(&open, 32, Direction::Deliver), Err(Error::Option));
+            assert_eq!(contents(&last, 32, Direction::Deliver), Err(Error::Option));
+            assert_eq!(contents(&done, 32, Direction::Deliver), Ok(()));
+        }
+        // Record Route is no source route.
+        let record = [7, 7, 4, 0, 0, 0, 0, 1];
+        assert_eq!(contents(&record, 28, Direction::Deliver), Ok(()));
+        // Delivery checks every rule a receiver does.
+        assert_eq!(
+            contents(&[148, 6, 0, 0, 0, 0, 1, 1], 28, Direction::Deliver),
+            Err(Error::Option)
+        );
     }
 
     #[test]
@@ -1637,42 +1373,39 @@ mod tests {
                 },
             };
             let bytes = emit_in(PutIpv4::new(header, &backing)?, 1);
-            let mut tree = crate::drive::Tree::default();
-            assert!(
-                fictionet_codec::view::read(&mut ReadIpv4::new(), &bytes, 0, &mut tree)?
-                    == bytes.len()
-            );
-            tree.closed();
             let theirs =
                 etherparse::Ipv4HeaderSlice::from_slice(&bytes).map_err(|_| Error::Length)?;
             assert!(
                 theirs.source() == header.source
                     && theirs.payload_len().map_err(|_| Error::Length)? == header.payload_length
             );
+            // The datagram: the header and its thirteen octets of data.
+            let mut datagram = bytes.clone();
+            datagram.extend([7; 13]);
+            let read =
+                crate::ipv4::decode(&datagram, Direction::Receive).map_err(|_| Error::Length)?;
+            assert!(read.header_len == bytes.len() && read.total_len == datagram.len());
             assert!(
-                same_however_cut(ReadIpv4::new, &bytes)?
-                    .into_iter()
-                    .all(|fed| fed.found() == header)
+                read.tos == header.traffic_class && read.identification == header.identification
             );
-            for cut in 1..bytes.len() {
-                let mut parser = ReadIpv4::new();
-                parser.step(
-                    Time(0),
-                    &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
-                );
-                assert!(parser.end().is_err());
+            assert!(
+                read.dont_fragment == header.dont_fragment
+                    && read.more_fragments == header.more_fragments
+            );
+            assert!(read.fragment_offset == header.fragment_offset && read.ttl == header.ttl);
+            assert!(read.protocol == header.protocol);
+            assert!(
+                read.source.to_be_bytes() == header.source
+                    && read.destination.to_be_bytes() == header.destination
+            );
+            for cut in 0..datagram.len() {
+                assert!(crate::ipv4::decode(&datagram[..cut], Direction::Receive).is_err());
             }
             for at in 0..bytes.len() {
-                let mut damaged = bytes.clone();
+                let mut damaged = datagram.clone();
                 *damaged.get_mut(at).ok_or(Error::Length)? ^= 1;
-                assert!(same_however_cut(ReadIpv4::new, &damaged).is_err());
+                assert!(crate::ipv4::decode(&damaged, Direction::Receive).is_err());
             }
-            let mut joined = bytes.clone();
-            joined.extend([7; 13]);
-            let mut piece = Piece::new(joined);
-            let mut parser = ReadIpv4::new();
-            parser.step(Time(0), &mut piece);
-            assert!(piece.len() == usize::from(header.payload_length));
         }
         Ok(())
     }
@@ -1697,7 +1430,7 @@ mod tests {
         }
         for good in [[2, 4, 0, 0], [1, 1, 0, 0], [0, 0, 0, 0]] {
             let bytes = emit_in(PutIpv4::new(header, &good)?, 1);
-            assert!(same_however_cut(ReadIpv4::new, &bytes).is_ok());
+            assert!(crate::ipv4::decode(&bytes, Direction::Receive).is_ok());
         }
         Ok(())
     }

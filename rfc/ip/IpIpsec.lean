@@ -440,9 +440,8 @@ theorem receive_round_trip :
     have one : sequence = 1 := by
       have : be32 espDelivery.payload (if espDelivery.protocol = 51 then 8 else 4) = 1 := by
         decide +kernel
-      simp only [saIn, saOut, Bool.false_eq_true, ↓reduceIte] at small low
-      rw [this, Nat.mod_eq_of_lt small] at low
-      exact low
+      simp only [saIn, saOut, Bool.false_eq_true, ↓reduceIte] at low
+      rw [low, this]
     subst one
     have opened : crypto.openPacket saIn 1 espDelivery = some (17, udpData) := by decide +kernel
     rw [opened] at verified
