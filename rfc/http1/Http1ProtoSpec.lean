@@ -48,7 +48,7 @@ requirements are indexed in `Http1Connection` (rfc/http1/Http1Connection.lean).
 | 9112 7.4 | Do not name chunked in TE; accompany TE with a TE connection option. | `RequestSendOk` |
 | 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
-| 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | `SectionWithin`, `ChunkedSend`, `ClientSendCtx.ownLimits`, `ServerSendCtx.ownLimits`, `RequestSendOk`, `ResponseSendOk`: a field line, header section or trailer section is generated only within the endpoint's own `Limits`. A server's received-element limits are at least those (`ServerHoldsOwnLengths`, required by `ServerConforms`), and it holds everything within its limits (`RequestErrorAt`). A user agent generates within the limits its recipient holds (`ClientAllowed`'s `lim`); it processes received field lines at least as long as the ones it generates (`ClientHoldsOwnLengths`, required by `ClientConforms`), and does not drop by closing (RFC 9112 9.5) a complete valid response whose header section, field lines and trailer section are within them (`ResponseWithin`, the `abort` alternative of `ClientAllowedUnder`). |
+| 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | `SectionWithin`, `ChunkedSend`, `ClientSendCtx.ownLimits`, `ServerSendCtx.ownLimits`, `RequestSendOk`, `ResponseSendOk`: a field line, header section or trailer section is generated only within the endpoint's own `Limits`. A server's received-element limits are at least those (`ServerHoldsOwnLengths`, required by `ServerConforms`), and it holds everything within its limits (`RequestErrorAt`). A user agent generates within the limits its recipient holds (`ClientAllowed`'s `lim`); it processes received field lines at least as long as the ones it generates (`ClientHoldsOwnLengths`, required by `ClientConforms`), and does not drop by closing (RFC 9112 9.5) a complete valid response whose header section, field lines and trailer section are within them and whose status-line is within its `maxStatusLine` (a client generates no status-line, and 2.3 lets a recipient expect an element to fit a reasonable buffer) (`ResponseWithin`, the `abort` alternative of `ClientAllowedUnder`). |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
 | 9110 4.2.2 | A client secures its requests for an https resource before they are communicated, and accepts only secured responses to them. | `ClientSendCtx.secured`, `RequestSendOk` |
 | 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
@@ -4103,10 +4103,35 @@ def Choices.foldAllowed (ch : Choices) : Bool := ch.obsFold == .replaceWithSP
       |  multiple instances combined into a list).
 -/
 
+/- RFC 9110 §2.3, verbatim:
+
+   A recipient SHOULD parse a received protocol element defensively,
+   with only marginal expectations that the element will conform to its
+   ABNF grammar and fit within a reasonable buffer size.
+
+   HTTP does not have specific length limitations for many of its
+   protocol elements because the lengths that might be appropriate will
+   vary widely, depending on the deployment context and purpose of the
+   implementation.  Hence, interoperability between senders and
+   recipients depends on shared expectations regarding what is a
+   reasonable length for each protocol element.  Furthermore, what is
+   commonly understood to be a reasonable length for some protocol
+   elements has changed over the course of the past three decades of
+   HTTP use and is expected to continue changing in the future.
+
+   At a minimum, a recipient MUST be able to parse and process protocol
+   element lengths that are at least as long as the values that it
+   generates for those same protocol elements in other messages.  For
+   example, an origin server that publishes very long URI references to
+   its own resources needs to be able to parse and process those same
+   references when received as a target URI.
+-/
+
 /-- Size limits a recipient is configured with (fixed for the endpoint, not per
 message). A server holds all of them; a client's are the header section, trailer
 section and field line limits it generates its requests within (RFC 9110 2.3,
-`ClientSendCtx.ownLimits`, `ResponseWithin`). -/
+`ClientSendCtx.ownLimits`, `ResponseWithin`), and the status-line length it
+reads (`maxStatusLine`). -/
 structure Limits where
   /-- Longest request-target the server parses; beyond it the server MUST answer
   414 (RFC 9112 3). -/
@@ -4125,6 +4150,13 @@ structure Limits where
   /-- Most octets of chunk extensions the server takes in one request, over all its
   chunks; beyond it the server answers with a 4xx (RFC 9112 7.1.1). -/
   maxChunkExt : Nat
+  /-- Longest status-line, without its CRLF, a client parses and processes. RFC
+  9110 2.3 lets a recipient expect an element to "fit within a reasonable buffer
+  size", as for the request-line (`maxMethod`, `maxTarget`); its MUST is for
+  "lengths that are at least as long as the values that it generates for those
+  same protocol elements in other messages", and a client generates no
+  status-line. -/
+  maxStatusLine : Nat
 deriving DecidableEq, Repr
 
 /-! ## Recipient line handling (RFC 9112 2.2, 5.2; RFC 9110 5.5) -/
@@ -11385,8 +11417,8 @@ inductive ClientOutcome where
   client, server, or proxy MAY close the transport connection at any time"). A
   response not yet complete is then incomplete (RFC 9112 8). A complete valid
   response is not processed: RFC 9110 2.3 leaves that only for a response with
-  an element longer than the client's own (`ResponseWithin`,
-  `ClientAllowedUnder`). -/
+  an element longer than the client's own, or a status-line longer than the
+  client reads (`ResponseWithin`, `ClientAllowedUnder`). -/
   | abort
   | wait
 deriving DecidableEq, Repr
@@ -12145,13 +12177,15 @@ def SectionWithin (maxSection maxLine : Nat) (sect : Bytes) (lines : List Bytes)
   sect.length ≤ maxSection ∧ ∀ l ∈ lines, l.length ≤ maxLine
 
 /-- The response at the front of `input`, answering a request with method
-`method`, has its header section (with the empty line that ends it), its field
-lines and, for a chunked body, its trailer section within `lim`: the lengths
-the client generates its own requests within (`SectionWithin` in
-`RequestSendWith` and `ChunkedSend`), so the lengths RFC 9110 2.3 requires it
-to parse and process. -/
+`method`, has its status-line within the client's `maxStatusLine` (RFC 9110 2.3:
+"fit within a reasonable buffer size"), and its header section (with the empty
+line that ends it), its field lines and, for a chunked body, its trailer section
+within `lim`: the lengths the client generates its own requests within
+(`SectionWithin` in `RequestSendWith` and `ChunkedSend`), so the lengths RFC
+9110 2.3 requires it to parse and process. -/
 def ResponseWithin (lim : Limits) (ch : Choices) (method input : Bytes) : Prop :=
   ∃ start fls ah, HeadSplit ch false input start fls ah ∧
+    start.length ≤ lim.maxStatusLine ∧
     SectionWithin lim.maxHeader lim.maxFieldLine (joinLines fls ++ CRLF) fls ∧
     ∀ sl fs others tlines, RecvStatusLine ch start sl → RecvFieldSection ch true true fls fs →
       Framing ch ⟨false, method, sl.code, fs⟩ (.ok (.chunked others)) →
@@ -16021,7 +16055,7 @@ theorem connect_no_content_tunnels :
   simp [Framing, isInformational, isSuccessful, str, chr]
 
 
-def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192, 65536⟩
+def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192, 65536, 8074⟩
 
 def exInput : Bytes := str "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
 

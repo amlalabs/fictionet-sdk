@@ -34,7 +34,7 @@ def v11 : http1.start.Version := ⟨1#u8, 1#u8⟩
 
 /-- The limits of the witnesses' encoders: 64 octets of trailer section and
 of field line. -/
-def limits64 : http1.head.Limits := ⟨64#usize, 64#usize, 16#usize, 64#usize, 64#usize⟩
+def limits64 : http1.head.Limits := ⟨64#usize, 64#usize, 16#usize, 64#usize, 64#usize, 90#usize⟩
 
 theorem fresh_encoder :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize,

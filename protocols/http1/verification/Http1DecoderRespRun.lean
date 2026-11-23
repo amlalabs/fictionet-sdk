@@ -290,8 +290,7 @@ theorem run_response_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Cho
     (hbnd : http1.decoder.bounds d0.config.limits false true = ok d0.head_bounds)
     (hfits : Http1BridgeDecoder.Fits d0.config.limits false HEAD.val LINES.val)
     (hHU : HEAD.val + 2 ≤ Usize.max)
-    (hT : d0.config.limits.max_target.val = lim.maxTarget)
-    (hM : d0.config.limits.max_method.val = lim.maxMethod)
+    (hS : d0.config.limits.max_status_line.val = lim.maxStatusLine)
     (hH : d0.config.limits.max_header.val = lim.maxHeader)
     {segs : List (List U8)} (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     {outs : List (List U8 × http1.decoder.Step × http1.decoder.Decoder HEAD LINES)}
@@ -315,11 +314,12 @@ theorem run_response_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Cho
       ∀ st fls ah, headOf ch false w ≠ .complete st fls ah) := by
   have hL := bounds_capacity d0.config.limits false true d0.head_bounds HEAD.val LINES.val
     hfits hbnd
-  obtain ⟨h1, -, h3, -, -, -⟩ := hfits
+  obtain ⟨-, h1, -, h3, -, -, -⟩ := hfits
+  simp only [Http1BridgeDecoder.respNeed, Bool.false_eq_true, ↓reduceIte] at h1
   have hU : 4294967295 ≤ Usize.max := by
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
   have hB := bounds_shape d0.config.limits false true d0.head_bounds hbnd
-  have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hT hM hH
+  have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hS hH
   have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨hd, hs, -, hak⟩ := response_headAt S d0 d asked rfl hresp

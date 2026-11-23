@@ -63,7 +63,8 @@ def kKU : fictionet_proto_http1.http1.send.Knowledge Unit :=
 def cfg : Config where
   decoder :=
     { limits := { max_target := 256#usize, max_header := 512#usize, max_method := 16#usize,
-                  max_trailer := 256#usize, max_field_line := 256#usize },
+                  max_trailer := 256#usize, max_field_line := 256#usize,
+                  max_status_line := 282#usize },
       max_content := 1048576#u64 }
   idle_timeout := none
   continue_wait := 1000#u64
@@ -125,7 +126,7 @@ theorem server_ok :
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits cfg.decoder.limits true 1024 270 := by
-    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, cfg]
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed, cfg]
     scalar_tac
   simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
@@ -224,7 +225,8 @@ theorem client_ok :
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits cfg.decoder.limits false 1024 270 := by
-    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respLimit, cfg]
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respLimit,
+      Http1BridgeDecoder.respNeed, cfg]
     scalar_tac
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec cfg.decoder.limits
   simp [this, hr, fictionet_proto_http1.http1.lines.Scanner.new,
