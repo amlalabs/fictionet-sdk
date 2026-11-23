@@ -89,3 +89,6 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: Tails.
 @[default_target] lean_lib DnsEncWalkTails
+
+-- The encoder's pass over RDATA written in full: NaptrA6.
+@[default_target] lean_lib DnsEncWalkNaptrA6
