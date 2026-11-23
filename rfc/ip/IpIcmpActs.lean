@@ -248,15 +248,15 @@ theorem timestampRequest_payload :
 
 /-- A host that implements Timestamp meets the rule by replying. -/
 theorem timestamp_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) :
-    Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 emtuS (some 1000) (some 1001)
+    Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 emtuS (some 1000) (some 1001)
       1000 1001 true ipEchoRequests timestampRequest (.timestamp 0 1 1 100 0 0)
       (.reply timestampReply) := by
   have src : timestampReply.header.src = 0xC0000202 := by unfold timestampReply sentAs; decide +kernel
   have dst : timestampReply.header.dst = 0xC0000201 := by unfold timestampReply sentAs; decide +kernel
   have ttl : timestampReply.header.ttl = 64 := by unfold timestampReply sentAs; decide +kernel
-  refine ⟨rfl, fun _ => ?_, timestampRequest_payload,
+  refine ⟨fun _ => rfl, fun _ => ?_, timestampRequest_payload,
     Or.inl ⟨rfl, _, rfl, ?_, by unfold host4; rw [dst]; decide, timestampReply_for⟩⟩
   · unfold timestampRequest meaningOf specific4; decide +kernel
   · unfold Ipv4HostMaySend
@@ -265,9 +265,9 @@ theorem timestamp_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
 
 /-- It does not meet it by discarding. -/
 theorem timestamp_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) (r t : Option Nat) (rc tc : Nat) :
-    ¬ Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 emtuS r t rc tc true
+    ¬ Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 emtuS r t rc tc true
       ipEchoRequests timestampRequest (.timestamp 0 1 1 100 0 0) .discard := by
   rintro ⟨-, -, -, ⟨-, out, eq, -⟩ | ⟨-, impl | group | thisNet | forb⟩⟩
   · cases eq

@@ -780,11 +780,12 @@ RFC 791 3.1:
 /-- RFC 791 section 3.1: framing and interpretation use the protocol's
 validator, including incomplete route entries and misaligned pointers.
 The fuel argument is retained for callers of the earlier interface. -/
-def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat) : Option Nat :=
+def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat)
+    (timestampImplemented : Bool := true) : Option Nat :=
   let framed := FictionetSpec.Ip.frameIpv4Options position area
   let error := match framed.error with
     | some e => some e
-    | none => match FictionetSpec.Ip.interpretAll framed.items with
+    | none => match FictionetSpec.Ip.interpretAll framed.items false timestampImplemented with
       | .error e => some e
       | .ok _ => none
   error.map fun e => match e.report with
@@ -805,22 +806,23 @@ RFC 1122 3.2.2.5:
   incoming Parameter Problem message MUST be passed to the
   transport layer, and it MAY be reported to the user.
 -/
-def optionsFault4 (p : List UInt8) : Option Nat :=
-  optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20
+def optionsFault4 (p : List UInt8) (timestampImplemented : Bool := true) : Option Nat :=
+  optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20 timestampImplemented
 
 /-- Passing the octet check is exactly successful shared framing and
 interpretation; the host rules add no second route-entry or pointer policy. -/
-theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8) :
-    optionFault fuel area position = none ↔
+theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8)
+    (timestampImplemented : Bool := true) :
+    optionFault fuel area position timestampImplemented = none ↔
       (FictionetSpec.Ip.frameIpv4Options position area).error = none ∧
       ∃ opts, FictionetSpec.Ip.interpretAll
-        (FictionetSpec.Ip.frameIpv4Options position area).items = .ok opts := by
+        (FictionetSpec.Ip.frameIpv4Options position area).items false timestampImplemented = .ok opts := by
   unfold optionFault
   cases hf : (FictionetSpec.Ip.frameIpv4Options position area).error with
   | some e => simp [hf]
   | none =>
     cases hi : FictionetSpec.Ip.interpretAll
-        (FictionetSpec.Ip.frameIpv4Options position area).items <;> simp [hf, hi]
+        (FictionetSpec.Ip.frameIpv4Options position area).items false timestampImplemented <;> simp [hf, hi]
 
 example : optionFault 40 [7, 4, 4, 0] 20 = some 21 ∧
     optionFault 40 [7, 7, 5, 0, 0, 0, 0] 20 = some 22 ∧
@@ -933,7 +935,8 @@ RFC 1122 3.3.5:
 /-- The options of a received datagram leave nothing for the IP layer to
 report: their structure is sound (RFC 1122 3.2.2.5) and no source route is
 incomplete (RFC 1122 3.3.5). -/
-def Clean4 (p : List UInt8) : Prop := optionsFault4 p = none ∧ routeOpen4 p = false
+def Clean4 (p : List UInt8) (timestampImplemented : Bool := true) : Prop :=
+  optionsFault4 p timestampImplemented = none ∧ routeOpen4 p = false
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
@@ -1470,7 +1473,8 @@ RFC 8200 4.5:
 RFC 8200 4.5:
   The Per-Fragment headers of the reassembled packet consists of all
   headers up to, but not including, the Fragment header of the first
-  fragment packet (that is, the packet whose Fragment Offset is zero).
+  fragment packet (that is, the packet whose Fragment Offset is
+  zero), with the following two changes:
 
 RFC 8200 4.5:
   Only the value from the Offset zero fragment packet is used for
@@ -1504,10 +1508,13 @@ RFC 8200 4.5:
      fragments that have been received for that packet must be
      discarded, and no ICMP error messages should be sent.
 -/
-/-- Two fragments overlap when some octet lies in both. Empty fragments hold no
-octet and overlap nothing. -/
+/-- Two fragments overlap when some octet lies in both, or an empty
+non-atomic fragment falls strictly inside another fragment's span (matching
+`IpProtoSpec.Ipv6Overlap` and RFC 5722 section 4). -/
 def Overlap (a b : Fragment) : Prop :=
-  a.start < a.finish ∧ b.start < b.finish ∧ a.start < b.finish ∧ b.start < a.finish
+  (a.start < a.finish ∧ b.start < b.finish ∧ a.start < b.finish ∧ b.start < a.finish) ∨
+  (a.start = a.finish ∧ b.start < a.start ∧ a.start < b.finish) ∨
+  (b.start = b.finish ∧ a.start < b.start ∧ b.start < a.finish)
 
 /- RFC text (verbatim):
 RFC 8200 4.5:
@@ -2054,11 +2061,17 @@ def ValidIcmp (c : Control) : Prop :=
   if c.ipv6 then
     (c.fragmentHeader = true → FictionetSpec.Ip.icmp6NdNoFragmentType kind = false) ∧
     (kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
-     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143)
+     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143 ∨
+     (c.fragmentHeader = false ∧ FictionetSpec.Ip.icmp6NdNoFragmentType kind = true))
   else
     (icmpError4 kind = true ∧ kind ≠ 4) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
+
+/-- Whether the IPv6 packet `p` includes a Fragment extension header (including
+an atomic fragment; RFC 6980 section 5). -/
+def hasFragmentHeader6 (p : List UInt8) : Bool :=
+  FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader p) (FictionetSpec.Ip.v6Payload p)
 
 /-! ## ICMP error reports -/
 
@@ -2226,7 +2239,7 @@ def mayReport6 (cfg : HostConfig) (p : List UInt8) (limit : Nat) (linkMulticast 
   !icmpErrorPacket cfg p (errorLimit6 p limit) &&
   !(multicast6 (destination6 p) && byteAt (destination6 p) 1 % 16 == 0) &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
-  !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
+  !unspecified6 (source6 p) && !loopback6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
 /- RFC text (verbatim):
 RFC 792 Parameter Problem Message:
@@ -2728,7 +2741,8 @@ the IPv6 header and fragment itself; its relative position in Fragmentable Part
 is computed from its Fragment Offset value." -/
 def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
   { start := 8 * fragOffset p position, bytes := slice p (position + 8) (limit - (position + 8)),
-    more := fragMore p position, ecn := byteAt p 1 / 16 % 4 }
+    more := fragMore p position, ecn := byteAt p 1 / 16 % 4,
+    nextHeader := byteAt p position, headers := slice p 0 position }
 
 /- RFC text (verbatim):
 RFC 8200 4.5:

@@ -918,12 +918,12 @@ address leaving the host). The Identification is the host's choice, under
 `Ipv4IdentificationUnique`. -/
 /- RFC text (verbatim):
 RFC 1122 3.3.6:
-  A host MUST NOT send a datagram to a link-layer broadcast
-  address unless its IP destination address is an IP broadcast or
-  IP multicast address.
+  When a host sends a datagram to a link-layer broadcast address,
+  the IP destination address MUST be a legal IP broadcast or IP
+  multicast address.
 -/
 def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
-    (toLinkBroadcast : Bool := false) : Prop :=
+    (toLinkBroadcast : Bool := req.toLinkBroadcast) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
     d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
     d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧

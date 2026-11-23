@@ -111,7 +111,7 @@ def v4Example : Slice U8 :=
     simp [v4Example, Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 4575999412120802285)
+  (pin := 17050581941289512127)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
@@ -131,7 +131,7 @@ def h0 : ip.Ipv4 :=
     obtain ⟨-, -, enc⟩ := hc _ rfl
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
-  (pin := 9270775389627438827)
+  (pin := 10790992676274766950)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -149,7 +149,7 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
     have h := claim twenty v4Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
-  (pin := 17416992236818991460)
+  (pin := 1683704387988897509)
 
 /-- `rfc/ip`'s `example6` (RFC 3849 documentation addresses): forty octets of
 header, Payload Length 10, Next Header 58, Hop Limit 64, from 2001:db8::1 to

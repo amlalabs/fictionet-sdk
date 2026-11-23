@@ -213,6 +213,76 @@ private theorem interpretAll_any_incompleteRoute (items : List (Nat × RawOption
         congr 1
         exact ih rest h2 (fun p t len d hm => htlv p t len d (List.mem_cons_of_mem _ hm))
 
+private theorem ipv4OptionErrors_ts_false (pos : Nat) (r : RawOption)
+    (h : ipv4OptionErrors pos r false true = []) :
+    ipv4OptionErrors pos r false false = [] := by
+  unfold ipv4OptionErrors at h ⊢
+  cases r with
+  | single _ => rfl
+  | tlv t len d =>
+    dsimp only at h ⊢
+    split_ifs at h ⊢
+    all_goals simp_all
+
+private theorem interpretAll_ts_false (items : List (Nat × RawOption))
+    (os : List (Nat × Ipv4Option)) (h : interpretAll items false true = .ok os) :
+    interpretAll items false false = .ok os := by
+  induction items generalizing os with
+  | nil => exact h
+  | cons hd tl ih =>
+    rcases hd with ⟨pos, r⟩
+    unfold interpretAll at h ⊢
+    simp only [Bind.bind, Except.bind] at h ⊢
+    cases h1 : interpretIpv4Option pos r false true with
+    | error e => rw [h1] at h; cases h
+    | ok o =>
+      rw [h1] at h
+      have h1' : interpretIpv4Option pos r false false = .ok o := by
+        unfold interpretIpv4Option at h1 ⊢
+        cases he : ipv4OptionErrors pos r false true with
+        | cons _ _ => rw [he] at h1; cases h1
+        | nil =>
+          rw [he] at h1
+          rw [ipv4OptionErrors_ts_false pos r he]
+          exact h1
+      rw [h1']
+      cases h2 : interpretAll tl false true with
+      | error e => rw [h2] at h; cases h
+      | ok rest =>
+        rw [h2] at h
+        rw [ih rest h2]
+        exact h
+
+private theorem ipv4OptionErrors_sending_eq_ts_false (pos : Nat) (r : RawOption) :
+    ipv4OptionErrors pos r true true = ipv4OptionErrors pos r false false := by
+  cases r with
+  | single _ => rfl
+  | tlv t len d => simp [ipv4OptionErrors]
+
+private theorem interpretAll_sending_eq_ts_false (items : List (Nat × RawOption)) :
+    interpretAll items true true = interpretAll items false false := by
+  induction items with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨pos, r⟩
+    simp only [interpretAll, interpretIpv4Option, ipv4OptionErrors_sending_eq_ts_false, ih]
+
+private theorem ipv4Meaning_sending_eq_ts_false (b : Bytes) :
+    ipv4Meaning b true true = ipv4Meaning b false false := by
+  simp only [ipv4Meaning, interpretAll_sending_eq_ts_false]
+
+private theorem ipv4Meaning_ts_false (b : Bytes) (d : Ipv4Datagram)
+    (h : ipv4Meaning b = some d) : ipv4Meaning b false false = some d := by
+  unfold ipv4Meaning at h ⊢
+  dsimp only at h ⊢
+  split_ifs at h ⊢ with hcond
+  cases hi : interpretAll (frameIpv4Options 20 (slice b 20 (v4HeaderLen b - 20))).items false true with
+  | error e => rw [hi] at h; cases h
+  | ok os =>
+    rw [hi] at h
+    rw [interpretAll_ts_false _ os hi]
+    exact h
+
 private theorem options_fault_none_iff (w : List UInt8) (hw : WellFormed4 w) :
     Clean4 w ↔
       (frameIpv4Options 20 (slice w 20 (v4HeaderLen w - 20))).error = none ∧
@@ -1566,9 +1636,9 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
           simp [Whole.key4, hsrc_f, hdst_f, htos_f]
         have howed_f : OwedFrameOk c e4 e6 f := by
           unfold OwedFrameOk
-          refine ⟨by omega, rfl, fun st hst => ?_⟩
           have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
             decide_eq_false hnot6
+          refine ⟨by omega, rfl, fun _ => ⟨dg, by rw [← ipv4Meaning_sending_eq_ts_false]; exact henc4.2.2.2.2, hmf4, hfo4⟩, fun st hst => ?_⟩
           rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
           have hfh := firstHop4_of_hop4 c e4 e6 st hst from_ to_ 0
             hfh_ok.1 hfh_ok.2.1 hfh_ok.2.2.1 hfh_ok.2.2.2.1 hfh_ok.2.2.2.2.1 hfh_ok.2.2.2.2.2
@@ -1676,8 +1746,8 @@ def Arrive4Ok (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (st : HostPaths)
     (kind = 5 →
       code > 3 ∨ quotedProtocol q = none ∨
       ¬ (∃ l, (hostOf c e4 e6).local4 l = true ∧ sameNet4 (hostOf c e4 e6) l (slice m 4 4) = true) ∨
-      (st.route ⟨false, source4 q, natBytes 4 (v4Dst q), v4Tos q⟩).map (fun e => addr4 e.gateway) ≠
-        some (addr4 (source4 w))))
+      ¬ FirstHop (hostOf c e4 e6) st ⟨false, source4 q, natBytes 4 (v4Dst q), v4Tos q⟩
+        (natBytes 4 (addr4 (source4 w)).toNat)))
 
 /-- Honest routing condition on `v4.refused` when an ICMPv4 Destination Unreachable
 reply is actually queued (for `OwedFrameOk`). -/
@@ -2895,13 +2965,15 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
             obtain ⟨_, h8, hkind⟩ := hvi none
             obtain ⟨x, hx⟩ := valid_icmp4_meaning (payload4 (wire p.val)) h8 hkind
             rw [← hdm_pay] at hx
+            have hdm_ts : ipv4Meaning (wire p.val) false false = some d_m :=
+              ipv4Meaning_ts_false (wire p.val) d_m hdm
             -- Build `(act, paths)` with `owe = none, paths = q.paths`:
             have hact : ∃ act, Answer4 (hostOf c e4 e6) ipChoices t q.paths (wire p.val) (castOf link) act none q.paths := by
               cases hx_case : x with
               | echo c0 id0 sq0 data0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, Or.inr ⟨rfl, ?_⟩⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inr ⟨rfl, ?_⟩⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
                 rcases hecho_dis c0 id0 sq0 data0 hx with hd | hs
                 · exact Or.inl hd
@@ -2909,8 +2981,8 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
               | echoReply c0 id0 sq0 data0 =>
                 rw [hx_case] at hx
                 refine ⟨.toIcmpUser (.echoReply c0 id0 sq0 data0), fun _ =>
-                  ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                    ⟨hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
+                  ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                    ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | destinationUnreachable c0 m0 q0 =>
                 rw [hx_case] at hx
@@ -2925,8 +2997,8 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                     have heq4 : errorQuote4 (icmp4Message (payload4 (wire p.val))) = some q0 := by
                       unfold icmp4Message errorQuote4; simp [ht3, hqeq]
                     exact hri ⟨hia, q0, pr, heq4, hqp, by simp [hostOf, hpr_ne1]⟩
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | timeExceeded c0 q0 =>
                 rw [hx_case] at hx
@@ -2941,8 +3013,8 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                     have heq4 : errorQuote4 (icmp4Message (payload4 (wire p.val))) = some q0 := by
                       unfold icmp4Message errorQuote4; simp [ht11, hqeq]
                     exact hri ⟨hia, q0, pr, heq4, hqp, by simp [hostOf, hpr_ne1]⟩
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | parameterProblem c0 ptr0 q0 =>
                 rw [hx_case] at hx
@@ -2957,13 +3029,13 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                     have heq4 : errorQuote4 (icmp4Message (payload4 (wire p.val))) = some q0 := by
                       unfold icmp4Message errorQuote4; simp [ht12, hqeq]
                     exact hri ⟨hia, q0, pr, heq4, hqp, by simp [hostOf, hpr_ne1]⟩
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, by simp [hq_none]⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | sourceQuench c0 q0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | redirect c0 g0 q0 =>
                 rw [hx_case] at hx
@@ -2980,8 +3052,8 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                   have : d' = d_m := Option.some.inj (hdm'.symm.trans hdm)
                   rw [← this, hsrc']
                 have hred := (hok_arr.2 hia).2.2.2.2.2.2 ht5
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, ?_⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, ?_⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
                 rcases hred with hc3 | hqnone | hnotarr | hgwne
                 · exact Or.inr (Or.inr ⟨Or.inr (by omega), rfl⟩)
@@ -2996,29 +3068,29 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                   exact hgwne
               | timestamp c0 id0 sq0 o0 r0 t0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | timestampReply c0 id0 sq0 o0 r0 t0 =>
                 rw [hx_case] at hx
                 refine ⟨.toIcmpUser (.timestampReply c0 id0 sq0 o0 r0 t0), fun _ =>
-                  ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                    ⟨hown_c hne4, hdst_c, hx, rfl⟩, rfl, rfl⟩,
+                  ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                    ⟨fun _ => hown_c hne4, hdst_c, hx, rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | informationRequest c0 id0 sq0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | informationReply c0 id0 sq0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
               | unknown t0 c0 rest0 =>
                 rw [hx_case] at hx
-                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm, hx, hspec_c, none, none, 0, 0,
-                  ⟨hown_c hne4, hdst_c, hx, rfl⟩, rfl, rfl⟩,
+                refine ⟨.discard, fun _ => ⟨d_m, _, spec_c, hdm_ts, hx, hspec_c, none, none, 0, 0,
+                  ⟨fun _ => hown_c hne4, hdst_c, hx, rfl⟩, rfl, rfl⟩,
                   fun h => absurd hia h⟩
             obtain ⟨act, hans⟩ := hact
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act none, q,
@@ -3366,8 +3438,8 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                     rw [broadcast4_hostOf_iff]; intro h1; exact hvs (Or.inr (Or.inr h1))
                   have hans : Answer4 (hostOf c e4 e6) ipChoices t q.paths (wire p.val) (castOf link) (.reply out) (some f) q.paths :=
                     ⟨fun _ => ⟨d_m, .echo 0 req.identifier.bv req.sequence.bv ((payload4 (wire p.val)).drop 8),
-                      spec_c, hdm, by rw [hdm_pay]; exact hmean_echo, hspec_c, none, none, 0, 0,
-                      ⟨hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmean_echo,
+                      spec_c, ipv4Meaning_ts_false (wire p.val) d_m hdm, by rw [hdm_pay]; exact hmean_echo, hspec_c, none, none, 0, 0,
+                      ⟨fun _ => hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmean_echo,
                         Or.inl ⟨out, rfl, hmay_send_echo, hndir_echo, hrep⟩⟩,
                       ⟨f, rfl, hcar⟩, rfl⟩, fun h => absurd hia h⟩
                   refine ⟨.Done, { s with host := h' }, harr_final, trivial, Or.inl ?_⟩
@@ -3436,12 +3508,13 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                   spec_e, hsp_e, rfl⟩
               -- `Answer4` with `.toTransport pr x` (and `TooBigReceived4` has `st' = st` since `discover4 = false`):
               have hans : ∃ act, Answer4 (hostOf c e4 e6) ipChoices t q.paths (wire p.val) (castOf link) act none q.paths := by
+                have hdm_ts := ipv4Meaning_ts_false (wire p.val) d_m hdm
                 first
                 | (obtain ⟨_, ht3, _, _, mtu', hmn⟩ := hmsg_info
                    have _ : byteAt (payload4 (wire p.val)) 0 = 3 := ht3
                    refine ⟨.toTransport pr (.destinationUnreachable cd.bv mtu' ((payload4 (wire p.val)).drop 8)),
-                     fun _ => ⟨d_m, _, spec_c, hdm, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
-                       ⟨hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, ?_⟩,
+                     fun _ => ⟨d_m, _, spec_c, hdm_ts, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
+                       ⟨fun _ => hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, ?_⟩,
                      fun h => absurd hia h⟩
                    split_ifs
                    · unfold TooBigReceived4; simp [hostOf]
@@ -3449,14 +3522,14 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                 | (obtain ⟨_, ht11, _, _, hmn⟩ := hmsg_info
                    have _ : byteAt (payload4 (wire p.val)) 0 = 11 := ht11
                    refine ⟨.toTransport pr (.timeExceeded cd.bv ((payload4 (wire p.val)).drop 8)),
-                     fun _ => ⟨d_m, _, spec_c, hdm, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
-                       ⟨hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, rfl⟩,
+                     fun _ => ⟨d_m, _, spec_c, hdm_ts, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
+                       ⟨fun _ => hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, rfl⟩,
                      fun h => absurd hia h⟩)
                 | (obtain ⟨_, ht12, _, _, hmn⟩ := hmsg_info
                    have _ : byteAt (payload4 (wire p.val)) 0 = 12 := ht12
                    refine ⟨.toTransport pr (.parameterProblem cd.bv ptr.bv ((payload4 (wire p.val)).drop 8)),
-                     fun _ => ⟨d_m, _, spec_c, hdm, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
-                       ⟨hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, rfl⟩,
+                     fun _ => ⟨d_m, _, spec_c, hdm_ts, by rw [hdm_pay]; exact hmn, hspec_c, none, none, 0, 0,
+                       ⟨fun _ => hown_c hne4, hdst_c, by rw [hdm_pay]; exact hmn, by simp [hqp]⟩, rfl, rfl⟩,
                      fun h => absurd hia h⟩)
               obtain ⟨act, hans⟩ := hans
               refine ⟨.Up up, s, hv_res, trivial, Or.inl ?_⟩

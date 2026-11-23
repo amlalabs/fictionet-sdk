@@ -431,8 +431,8 @@ def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Upward →
 `position`: the headers before it and the message up to the end of the
 packet. -/
 def control6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8)) : Control :=
-  ⟨true, source6 p, destination6 p, FictionetSpec.Ip.v6HopLimit p, false, p.take position, spec,
-    slice p position (limit6 p - position)⟩
+  ⟨true, source6 p, destination6 p, FictionetSpec.Ip.v6HopLimit p, hasFragmentHeader6 p,
+    p.take position, spec, slice p position (limit6 p - position)⟩
 
 /- RFC text (verbatim):
 RFC 4443 2.4:
