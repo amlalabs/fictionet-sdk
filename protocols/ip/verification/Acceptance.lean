@@ -15,6 +15,7 @@ import IcmpChecksum
 import IcmpWrite
 import IcmpMessage
 import IcmpEncoder
+import IpAddress
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -594,6 +595,75 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
     cases hb)
   (pin := 13104073749665010865)
 
+/-! ## The forms of an address
+
+Each mutant answers "no" for every address; it is refuted on an address of
+the form: 224.0.0.1, 255.255.255.255, 127.0.0.1, 240.0.0.0, 0.0.0.0 and
+ff02::1. -/
+
+#rfc_acceptance IpAddress.multicast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_multicast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 3758096385#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsMulticast; decide)) (by simp))
+  (pin := 2369424542313859123)
+
+#rfc_acceptance IpAddress.limited_broadcast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_limited_broadcast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 4294967295#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsLimitedBroadcast; decide)) (by simp))
+  (pin := 4301139619599833022)
+
+#rfc_acceptance IpAddress.loopback4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_loopback4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 2130706433#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsLoopback; decide)) (by simp))
+  (pin := 14818378604935563132)
+
+#rfc_acceptance IpAddress.class_e4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_class_e4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 4026531840#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsClassE v4IsLimitedBroadcast; decide)) (by simp))
+  (pin := 12373750501616665881)
+
+#rfc_acceptance IpAddress.this_network4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_this_network4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 0#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsThisNetwork; decide)) (by simp))
+  (pin := 3000191601683327511)
+
+#rfc_acceptance IpAddress.zero_broadcast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_zero_broadcast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 0#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsZeroBroadcast; decide)) (by simp))
+  (pin := 13172736717414976416)
+
+#rfc_acceptance IpAddress.all_nodes6_rfc
+  (witness := ⟨0#u128, trivial⟩)
+  (mutant address.is_all_nodes6 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 338963523518870617245727861364146307073#u128
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v6IsAllNodes; decide)) (by simp))
+  (pin := 1867685288858684544)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -737,14 +807,14 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
   FictionetSpec.Ip.TimestampValue => not covered
   FictionetSpec.Ip.TunnelIngress => not covered
   FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect => not covered
-  FictionetSpec.Ip.v4IsClassE => not covered
-  FictionetSpec.Ip.v4IsLimitedBroadcast => not covered
-  FictionetSpec.Ip.v4IsLoopback => not covered
-  FictionetSpec.Ip.v4IsMulticast => not covered
-  FictionetSpec.Ip.v4IsThisNetwork => not covered
-  FictionetSpec.Ip.v4IsZeroBroadcast => not covered
+  FictionetSpec.Ip.v4IsClassE => IpAddress.class_e4_rfc
+  FictionetSpec.Ip.v4IsLimitedBroadcast => IpAddress.limited_broadcast4_rfc
+  FictionetSpec.Ip.v4IsLoopback => IpAddress.loopback4_rfc
+  FictionetSpec.Ip.v4IsMulticast => IpAddress.multicast4_rfc
+  FictionetSpec.Ip.v4IsThisNetwork => IpAddress.this_network4_rfc
+  FictionetSpec.Ip.v4IsZeroBroadcast => IpAddress.zero_broadcast4_rfc
   FictionetSpec.Ip.v4ReplyTargetForbidden => not covered
-  FictionetSpec.Ip.v6IsAllNodes => not covered
+  FictionetSpec.Ip.v6IsAllNodes => IpAddress.all_nodes6_rfc
   FictionetSpec.Ip.Icmp4ErrorContext.arrivalNetwork => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.requiredOptionAbsent => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.srcIsBroadcast => not covered
