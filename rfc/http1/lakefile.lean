@@ -16,6 +16,10 @@ package http1Spec where
 -- spec's own predicate.
 @[default_target] lean_lib Http1Reference
 
+-- A message read from a whole octet stream: the readers of Http1Reference put
+-- together, each answer proved against the spec's message rules.
+@[default_target] lean_lib Http1Decode
+
 @[default_target] lean_lib Http1Connection
 
 -- RFC 9112 9.7, 9.8 over rfc/tls's runtime steps.
