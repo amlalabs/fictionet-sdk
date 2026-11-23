@@ -26,4 +26,18 @@ def udp.Header.Insts.CoreCloneClone.clone
   (self : udp.Header) : Result udp.Header := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
+  clone := udp.Header.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Header}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
+  cloneInst := udp.Header.Insts.CoreCloneClone
+}
+
 end fictionet_proto_udp
