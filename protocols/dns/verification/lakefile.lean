@@ -77,3 +77,9 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: Rest.
 @[default_target] lean_lib DnsEncWalkRest
+
+-- What WriteMessage writes: pieces, pieceOcts, Adv.
+@[default_target] lean_lib DnsEncEmitDefs
+
+-- WriteMessage: Header.
+@[default_target] lean_lib DnsEncEmitHeader
