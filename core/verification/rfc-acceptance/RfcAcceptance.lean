@@ -722,7 +722,16 @@ a notation, a local `def` or `abbrev` is checked as written out.
 * **B1, the hypotheses.** Of the statement's binders, the only
   propositions, and the only data whose type carries a proof about its
   arguments (`{s // P s}`, `Fin n`, a structure with a proof field over its
-  parameters), are:
+  parameters), are listed below. A data type of Aeneas's library is a
+  Rust type, not an assumption: `UScalar`, `IScalar`, `Array`, `Slice`
+  and `Vec` carry only their own representation invariant (`Slice`'s
+  bound on its own length), and the proof in a value written in a type
+  (`6#usize` in `Std.Array U8 6#usize`, `UScalar.ofNat 6 h`) is that
+  invariant: a proof given to a library function whose result is such a
+  type, of a proposition about the data that value is built from. So a
+  binder of such a type, or of a translated structure or enum applied to
+  them, is data. Any other proof in a binder's type counts, and the
+  binders that are hypotheses are:
   - exactly one constructor answer, `new a₁ … aₙ = ok (some s₀)` or
     `new a₁ … aₙ = ok s₀`, where `new` is a function of an Aeneas
     translation and `a₁ … aₙ` (the configuration) and `s₀` (the start
@@ -855,9 +864,94 @@ def carriesField (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
     if found then return true
   return false
 
+/-- Whether `t` is the type of a type or a family of types (not of a
+proposition or a predicate). -/
+def isTypeFamily (t : Expr) : MetaM Bool :=
+  forallTelescope t fun _ b => return b.isSort && !b.isProp
+
+/-- Whether `c` is a constant Aeneas wrote: in a module of a translation
+that Aeneas generated, or in Aeneas's library. -/
+def byAeneas (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  if (← getEnv).find? c |>.isNone then return false
+  return (← constSource ctx c) matches .translation true _ | .library
+
+mutual
+
+/-- Whether the structure `c` is a trait as Aeneas translates one: a
+structure Aeneas wrote, with an explicit parameter that is a type (the
+trait's `Self`), whose every field is a method or an associated constant
+(a function, or a `Result`, as Aeneas translates a function of no
+arguments) or the dictionary of another trait (a supertrait or a bound).
+A structure translated from a Rust `struct` has a field of data, so it is
+not one. -/
+partial def traitStructure (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  let env ← getEnv
+  unless isStructure env c do return false
+  unless ← byAeneas ctx c do return false
+  let some (.inductInfo i) := env.find? c | return false
+  let [k] := i.ctors | return false
+  let some info := env.find? k | return false
+  -- The structure's own type says which parameters are explicit (its
+  -- constructor takes them all implicitly).
+  let self ← forallBoundedTelescope i.type i.numParams fun ps _ =>
+    ps.anyM fun p => do
+      return (← p.fvarId!.getBinderInfo).isExplicit && (← isTypeFamily (← inferType p))
+  unless self do return false
+  forallTelescope info.type fun ys _ => do
+    for y in ys.extract i.numParams ys.size do
+      unless ← traitField ctx (← inferType y) do return false
+    return true
+
+/-- Whether a field of type `t` is one a trait has: a method, an associated
+constant, or another trait's dictionary. -/
+partial def traitField (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
+  let t ← whnfR t
+  if t.isForall then return true
+  match t.getAppFn with
+  | .const c _ => return c == `Aeneas.Std.Result || (← traitStructure ctx c)
+  | _ => return false
+
+end
+
+/-- Whether the structure `c` is a data type of Aeneas's library: a
+structure of the library, not a trait, whose values carry no proof about
+its parameters (`carriesField`). `UScalar` and `IScalar` (a bit vector),
+`Array` (a `ListN` of length `n.val`), `Slice` (a `ListN` and the bound
+`leng ≤ Usize.max` on its own length) and `Vec` (a `Slice`) are. -/
+def libraryData (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  unless isStructure (← getEnv) c do return false
+  unless (← constSource ctx c) == .library do return false
+  if ← traitStructure ctx c then return false
+  return !(← carriesField ctx c)
+
+/-- Whether the `i`-th argument of an application of `f` is the proof of a
+representation invariant: `f` is a constant of Aeneas's library whose
+declared result is a library data type (`libraryData`), and its `i`-th
+parameter is a proposition about the parameters before it that are data,
+the condition for those to be a value of that type (`UScalar.ofNat x h`
+in `6#usize`, `h : x ≤ UScalar.cMax ty`; `Array.from l h`,
+`h : l.length = n.val`; `Slice.mk leng list bound`). A proof given to any
+other function, or to a parameter that states nothing about the data the
+value is built from, is not one. -/
+def invariantArgument (ctx : RfcAcceptance.Context) (f : Expr) (i : Nat) : MetaM Bool := do
+  let .const c ls := f | return false
+  unless (← constSource ctx c) == .library do return false
+  let some info := (← getEnv).find? c | return false
+  forallTelescope (info.instantiateTypeLevelParams ls) fun ps r => do
+    let some p := ps[i]? | return false
+    let pt ← inferType p
+    unless ← isProp pt do return false
+    let .const result _ := (← whnfR r).getAppFn | return false
+    unless ← libraryData ctx result do return false
+    (ps.extract 0 i).anyM fun q => do
+      return pt.containsFVar q.fvarId! && !(← isTypeFamily (← inferType q))
+
 /-- Whether the type `t` carries a proposition: it has a proposition or a
 predicate as an argument somewhere, or a type whose values carry a proof
-(`carriesField`). -/
+(`carriesField`). A proof inside `t` is checked as written, except the
+proof of a representation invariant of a library data type
+(`invariantArgument`, the bound in `Std.Array U8 6#usize`): it is how the
+library writes a value of that type, not an assumption. -/
 partial def carriesProof (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
   match t with
   | .mdata _ b => carriesProof ctx b
@@ -868,19 +962,17 @@ partial def carriesProof (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool :
   | .app .. =>
     if let .const c _ := t.getAppFn then
       if ← carriesField ctx c then return true
-    for a in t.getAppArgs do
+    let args := t.getAppArgs
+    for i in [0:args.size] do
+      let a := args[i]!
       let ta ← inferType a
       if ← isProp a then return true
       if ← forallTelescope ta fun _ r => return r.isProp then return true
+      if (← isProp ta) && (← invariantArgument ctx t.getAppFn i) then continue
       if ← carriesProof ctx a then return true
     return false
   | .const c _ => carriesField ctx c
   | _ => return false
-
-/-- Whether `t` is the type of a type or a family of types (not of a
-proposition or a predicate). -/
-def isTypeFamily (t : Expr) : MetaM Bool :=
-  forallTelescope t fun _ b => return b.isSort && !b.isProp
 
 /-- Whether `e` is a type, an instance or a proof: not a value. A
 proposition or a relation is a value. -/
@@ -974,50 +1066,6 @@ def noValue (t : Expr) : MetaM Bool := do
     | some (.inductInfo i) => return i.ctors.isEmpty
     | _ => return false
   | _ => return false
-
-/-- Whether `c` is a constant Aeneas wrote: in a module of a translation
-that Aeneas generated, or in Aeneas's library. -/
-def byAeneas (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
-  if (← getEnv).find? c |>.isNone then return false
-  return (← constSource ctx c) matches .translation true _ | .library
-
-mutual
-
-/-- Whether the structure `c` is a trait as Aeneas translates one: a
-structure Aeneas wrote, with an explicit parameter that is a type (the
-trait's `Self`), whose every field is a method or an associated constant
-(a function, or a `Result`, as Aeneas translates a function of no
-arguments) or the dictionary of another trait (a supertrait or a bound).
-A structure translated from a Rust `struct` has a field of data, so it is
-not one. -/
-partial def traitStructure (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
-  let env ← getEnv
-  unless isStructure env c do return false
-  unless ← byAeneas ctx c do return false
-  let some (.inductInfo i) := env.find? c | return false
-  let [k] := i.ctors | return false
-  let some info := env.find? k | return false
-  -- The structure's own type says which parameters are explicit (its
-  -- constructor takes them all implicitly).
-  let self ← forallBoundedTelescope i.type i.numParams fun ps _ =>
-    ps.anyM fun p => do
-      return (← p.fvarId!.getBinderInfo).isExplicit && (← isTypeFamily (← inferType p))
-  unless self do return false
-  forallTelescope info.type fun ys _ => do
-    for y in ys.extract i.numParams ys.size do
-      unless ← traitField ctx (← inferType y) do return false
-    return true
-
-/-- Whether a field of type `t` is one a trait has: a method, an associated
-constant, or another trait's dictionary. -/
-partial def traitField (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
-  let t ← whnfR t
-  if t.isForall then return true
-  match t.getAppFn with
-  | .const c _ => return c == `Aeneas.Std.Result || (← traitStructure ctx c)
-  | _ => return false
-
-end
 
 /-- Whether `a` is a trait-impl dictionary: its type is an application of a
 trait (`traitStructure`), and it is closed (no free variable) and built from
