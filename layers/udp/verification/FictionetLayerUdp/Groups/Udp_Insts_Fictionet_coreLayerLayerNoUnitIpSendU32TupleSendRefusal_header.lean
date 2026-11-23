@@ -68,6 +68,12 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   unsent :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     memoryMemoryInst
+  deferred := fictionet_core.layer.Layer.deferred.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit) fictionet_interface_datagrams.SendRefusal
+  unblocked := fictionet_core.layer.Layer.unblocked.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit) fictionet_interface_datagrams.SendRefusal
   wrap :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wrap
     memoryMemoryInst

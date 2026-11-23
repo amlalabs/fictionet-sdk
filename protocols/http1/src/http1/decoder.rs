@@ -516,10 +516,15 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         } else {
             rest
         };
+        // A field line over its limit is judged when it ends (lines.rs). An
+        // LF with no CR before it that ends one which passed the limit
+        // earlier is one more octet that rules the section out after the
+        // limit was passed: which came first decides, below.
         let over = matches!(
             found,
             Found::TooLarge | Found::EndOver(_) | Found::BareLfOver
-        );
+        ) | (matches!(found, Found::BareLf)
+            & (self.scanner.over_at(bytes, &bounds) != usize::MAX));
         let known = over | matches!(found, Found::More | Found::End(_));
         let mut flaw = true;
         if known {
@@ -936,6 +941,11 @@ fn line_ruled_out(bytes: &[u8], start: usize, end: usize, ended: bool, prev: boo
             return usize::MAX;
         }
         if (at(line, colon) != b':' as u16) | (colon == start) {
+            if (colon == start) & (first == b'\r' as u16) {
+                // A CR that starts a line can begin the CRLF that ends the
+                // section: the octet after it, no LF, rules it out.
+                return start.wrapping_add(2);
+            }
             return colon.wrapping_add(1);
         }
         value = colon.wrapping_add(1);

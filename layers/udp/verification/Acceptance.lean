@@ -1065,7 +1065,7 @@ theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 15087301029750554693)
+  (pin := 5340625066295734896)
 
 end UdpLayerAcceptance
 
@@ -1084,3 +1084,34 @@ starts: UdpLayerAcceptance.udp_starts_net_default
 -/
 #guard_msgs in
 #stack_shape UdpLayerTop.udp_meets_rfc (starts := UdpLayerAcceptance.udp_starts_net_default)
+
+/-! B3 on this theorem: the same statement for one closed configuration,
+a `Config` written in place, is refused: the theorem is for every
+configuration the constructor accepts. The memory dictionary `mem` stays a
+binder. `#guard_msgs` fails this file if the refusal changes. -/
+
+namespace UdpLayerAcceptance
+
+theorem udp_fixed_config {X M P R : Type} (mem : memory.Memory X M P R)
+    (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (host : memory.HostConfig) (arenas : memory.Arenas X M P R) (s₀ : Udp X M P R)
+    (start : Udp.new mem ⟨1#usize, 8#usize, 8192#usize⟩ host arenas = ok (some s₀)) :
+    type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows ⟨1#usize, 8#usize, 8192#usize⟩ host
+      arenas s₀ start) :=
+  UdpLayerTop.udp_meets_rfc mem hM hP hRows _ host arenas s₀ start
+
+/--
+error: #stack_shape UdpLayerAcceptance.udp_fixed_config refused:
+B3 (every configuration): the constructor's argument { sockets := 1#usize, entries := 8#usize, payload_bytes := 8192#usize } is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts
+B3 (every configuration): the form's argument r fixes the value 1#usize; a literal stands only as a bound
+B3 (every configuration): the form's argument r fixes the value 8#usize; a literal stands only as a bound
+B3 (every configuration): the form's argument r fixes the value 8192#usize; a literal stands only as a bound
+-/
+#guard_msgs in
+#stack_shape udp_fixed_config (starts := udp_starts_net_default)
+
+end UdpLayerAcceptance

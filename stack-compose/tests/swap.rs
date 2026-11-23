@@ -9,7 +9,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{
     Arrival, Chain, Header, Holds, Layer, NoUnit, Pair, Pulled, Sending, Takes,
 };
-use fictionet_core_examples::discard::{Call, Discard};
+use fictionet_core_examples::discard::{Call, Discard, Rfc6335};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific, Up, Upward,
 };
@@ -478,7 +478,7 @@ fn with_discard(last: u8) -> WithDiscard {
             tcp(last),
             fictionet_layer_tcp::PROTOCOL,
             DiscardOverIp {
-                service: Discard::new(DISCARD_PORT).expect("port 9"),
+                service: Discard::new::<Rfc6335>(DISCARD_PORT).expect("port 9"),
             },
             fictionet_layer_udp::PROTOCOL,
         ),

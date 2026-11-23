@@ -21,6 +21,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::conn::COLD_DEFERRED]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def conn.COLD_DEFERRED : Std.U8 := 4#u8
+
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::refresh_cold_mask]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
@@ -65,11 +70,13 @@ def conn.Conn.refresh_cold_mask
       self.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
+  let i4 ← lift (self.cold_mask &&& conn.COLD_DEFERRED)
+  let i5 ← lift (i3 ||| i4)
   ok
     {
       self
         with
-        cold_mask := i3,
+        cold_mask := i5,
         agreed := { self.agreed with ecn := e1 },
         hop_limit := o,
         ecn := { self.ecn with enabled := e },
