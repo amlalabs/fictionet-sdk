@@ -60,7 +60,7 @@ namespace TcpProtoSpec.Cubic
 /-- RFC 9438 §4.6 multiplicative decrease factor `β_cubic = 0.7`. -/
 noncomputable def betaCubic : ℝ := (7 : ℝ) / 10
 
-/- RFC 9438 §4.1.1 and §5.1, verbatim:
+/- RFC 9438 §4.1.1, verbatim:
 
    *  _C_: Constant that determines the aggressiveness of CUBIC in
       competing with other congestion control algorithms in high-BDP
@@ -71,6 +71,9 @@ noncomputable def betaCubic : ℝ := (7 : ℝ) / 10
                                   ───────
                                         3
                                   second
+-/
+
+/- RFC 9438 §5.1, verbatim:
 
    Based on these observations and extensive
    deployment experience, _C_=0.4 seems to provide a good balance
@@ -166,6 +169,12 @@ noncomputable def initialWindowBytes (smss : ℝ) : ℝ :=
       avoidance stage started.
    *  _cwnd_epoch_: The _cwnd_ at the beginning of the current
       congestion avoidance stage, i.e., at time _t_epoch_.
+   *  W_cubic(_t_): The congestion window in segments at time _t_ in
+      seconds based on the cubic increase function, as described in
+      Section 4.2.
+   *  _target_: Target value of the congestion window in segments after
+      the next RTT -- that is, W_cubic(_t_ + _RTT_), as described in
+      Section 4.2.
    *  _W_est_: An estimate for the congestion window in segments in the
       Reno-friendly region -- that is, an estimate for the congestion
       window of Reno.
@@ -531,7 +540,7 @@ theorem wEstStep_eq_segs {wEst cwndPrior cwnd smss segsAcked : ℝ}
   · simp only [mt hge.mp h, h, ↓reduceIte]
     field_simp [hsmss_ne, hcwnd]
 
-/- RFC 9438 §4.2 and §4.3, verbatim:
+/- RFC 9438 §4.2, verbatim:
 
    Depending on the value of the current congestion window size _cwnd_,
    CUBIC runs in three different regions:
@@ -545,6 +554,9 @@ theorem wEstStep_eq_segs {wEst cwndPrior cwnd smss segsAcked : ℝ}
    To summarize, CUBIC computes both W_cubic(_t_) and _W_est_ (see
    Section 4.3) on receiving a new ACK in congestion avoidance and
    chooses the larger of the two values.
+-/
+
+/- RFC 9438 §4.3, verbatim:
 
    When receiving a new ACK in congestion avoidance (where
    _cwnd_ could be greater than or less than _W_max_), CUBIC checks
