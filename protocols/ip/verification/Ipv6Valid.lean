@@ -49,8 +49,9 @@ breaks only a rule a node may reject for (a first fragment without the
 whole header chain, RFC 7112 5) it may refuse. -/
 theorem ipv6_datagram_decode (p : Slice U8) :
     ipv6.decode p ⦃ r =>
-      (Ipv6MustReject Ipv6Walk.C (wire p.val) → ∃ e, r = .Err e) ∧
-      (Ipv6Valid Ipv6Walk.C (wire p.val) → ∃ k, r = .Ok k) ⦄ := by
+      (Ipv6MustReject ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) →
+        ∃ e, r = .Err e) ∧
+      (Ipv6Valid ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) → ∃ k, r = .Ok k) ⦄ := by
   apply WP.spec_mono (Ipv6Walk.decode_spec p)
   intro r hr
   cases r with
