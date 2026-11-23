@@ -572,12 +572,12 @@ def PreferredAddressScoped (fromConnection : Address → Nat → Prop) (connecti
    linkability with a previously used flow label, as a stable flow label
    would enable correlating activity on multiple paths; see Section 9.5.
 -/
-/-- 9.7: "Endpoints that send data using IPv6 SHOULD apply an IPv6 flow label
+/-- RFC 9000 9.7: "Endpoints that send data using IPv6 SHOULD apply an IPv6 flow label
 in compliance with [RFC6437], unless the local API does not allow setting
 IPv6 flow labels." The flow label of a datagram sent over IPv6; RFC 6437 2:
-a zero label marks an unlabeled packet. "The flow label generation MUST be
-designed to minimize the chances of linkability with a previously used flow
-label": a property of the generator, not stated over one datagram. -/
+a zero label marks an unlabeled packet. RFC 9000 9.7: "The flow label
+generation MUST be designed to minimize the chances of linkability with a
+previously used flow label": a property of the generator, not stated over one datagram. -/
 def FlowLabelRecommended (apiAllows : Bool) (label : Nat) : Prop :=
   apiAllows = true → 0 < label ∧ label < 2 ^ 20
 

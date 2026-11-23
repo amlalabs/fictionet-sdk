@@ -679,7 +679,7 @@ def ParametersRecommendedError (ps : ParameterList) : Prop :=
 -/
 /-- An endpoint may proceed with the peer's transport parameters only when
 no required error applies; on an error it closes with one of the codes that
-error allows, or with a code RFC 9000 11 lets replace it. 18.1: "Transport
+error allows, or with a code RFC 9000 11 lets replace it. RFC 9000 18.1: "Transport
 parameters with an identifier of the form "31 * N + 27" for integer values
 of N are reserved to exercise the requirement that unknown transport
 parameters be ignored": parameters this document does not define impose
@@ -1319,7 +1319,9 @@ structure OneRttSent where
       acknowledged.
 -/
 /-- RFC 9001 4.1.2: "The server MUST send a HANDSHAKE_DONE frame as soon as
-the handshake is complete." RFC 9000 13.3: "The HANDSHAKE_DONE frame MUST be
+the handshake is complete."
+
+RFC 9000 13.3: "The HANDSHAKE_DONE frame MUST be
 retransmitted until it is acknowledged." `after` is every 1-RTT packet the
 server sends from when its handshake completes, in order. When the frame is
 due (`HandshakeDoneDue`), the first of them carries it, and while every packet
@@ -1352,7 +1354,9 @@ def HandshakeDoneSent (role : Role) (handshakeComplete : Bool) (after : List One
 /-- RFC 9001 4.9.1: "a client MUST discard Initial keys when it first sends a
 Handshake packet and a server MUST discard Initial keys when it first
 successfully processes a Handshake packet. Endpoints MUST NOT send Initial
-packets after this point." RFC 9001 4.9.2: "An endpoint MUST discard its
+packets after this point."
+
+RFC 9001 4.9.2: "An endpoint MUST discard its
 Handshake keys when the TLS handshake is confirmed (Section 4.1.2)."
 `handshakeSent`/`handshakeProcessed`: a Handshake packet was sent / was
 successfully processed; `initialKeys`/`handshakeKeys`: the keys are still
@@ -1438,7 +1442,9 @@ def IncompatibleNegotiationOk (supported : Version → Prop) (listed : List Nat)
    round trip.
 -/
 /-- RFC 9368 2.2: "Implementations MUST NOT assume compatibility between
-versions unless explicitly specified." RFC 9369 4: "version 2 meets the
+versions unless explicitly specified."
+
+RFC 9369 4: "version 2 meets the
 definition in [QUIC-VN] of a compatible version with version 1, and version 1
 is compatible with version 2." The compatibility this document's versions
 have: every version with itself, and versions 1 and 2 with each other. -/
