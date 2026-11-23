@@ -138,7 +138,7 @@ theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#us
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
     s0.read = .Head ∧ s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
@@ -253,7 +253,7 @@ theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usiz
     Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
@@ -266,7 +266,7 @@ theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usiz
     Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg false () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := client_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU ()
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
