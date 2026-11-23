@@ -33,14 +33,14 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (self : Stack)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed) × (Slice Std.U8))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (self : Stack)
+  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
+  Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
+    Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if ((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=

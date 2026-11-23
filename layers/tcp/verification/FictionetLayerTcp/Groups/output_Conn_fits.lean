@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 @[expose] public section
@@ -21,12 +22,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::fits]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::fits]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.fits
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (unsent : Std.U64) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result Std.U64
   := do
   let window ← seq.min64 self.send.window self.congestion.cwnd

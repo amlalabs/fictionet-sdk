@@ -36,7 +36,9 @@ inductive Match where
 /-- [fictionet_layer_tcp::matches_row]:
     Source: 'layers/tcp/src/lib.rs' -/
 def matches_row
-  {B : Type _} (row : conn.Conn B) (ends : conn.Ends) : Result Match := do
+  {B : Type _} {E : Type _} (row : conn.Conn B E) (ends : conn.Ends) :
+  Result Match
+  := do
   let (state, b) ←
     match row.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
@@ -78,15 +80,16 @@ def matches_row
       then ok Match.Connection
       else ok Match.No
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Tcp.find_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (ends : conn.Ends) (count : Std.Usize)
-  (listener : Std.Usize) («at» : Std.Usize) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
+  (ends : conn.Ends) (count : Std.Usize) (listener : Std.Usize)
+  («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
@@ -115,13 +118,14 @@ def Tcp.find_loop
        else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.find
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (ends : conn.Ends) :
   Result (Option Std.Usize)
   := do

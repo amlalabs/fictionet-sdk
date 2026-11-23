@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,13 +26,15 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[global_simps, irreducible] def seq.FAR : Std.U64 := core.num.U64.MAX
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::settle_idle]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::settle_idle]:
     Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.settle_idle
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let i ← lift (self.keep_alive_ms &&& self.user_timeout_ms)
   if i = seq.FAR

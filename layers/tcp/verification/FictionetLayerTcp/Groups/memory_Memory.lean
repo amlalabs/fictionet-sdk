@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.Owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,14 +25,18 @@ namespace fictionet_layer_tcp
 /-- Trait declaration: [fictionet_layer_tcp::memory::Memory]
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
-structure memory.Memory (Self : Type _) (Self_Buffer : Type _) (Self_Rows :
-  Type _) (Self_Owed : Type _) where
+structure memory.Memory (Self : Type _) (Self_Buffer : Type _) (Self_Runs :
+  Type _) (Self_Rows : Type _) (Self_Owed : Type _) where
   coreconvertAsRefSelf_BufferSliceU8Inst : core.convert.AsRef Self_Buffer
     (Slice Std.U8)
   coreconvertAsMutSelf_BufferSliceU8Inst : core.convert.AsMut Self_Buffer
     (Slice Std.U8)
+  coreconvertAsRefSelf_RunsSliceRunInst : core.convert.AsRef Self_Runs (Slice
+    assemble.Run)
+  coreconvertAsMutSelf_RunsSliceRunInst : core.convert.AsMut Self_Runs (Slice
+    assemble.Run)
   fictionet_corelayerRowsSelf_RowsConnInst : fictionet_core.layer.Rows
-    Self_Rows (conn.Conn Self_Buffer)
+    Self_Rows (conn.Conn Self_Buffer Self_Runs)
   coreconvertAsRefSelf_OwedSliceOwedInst : core.convert.AsRef Self_Owed (Slice
     Owed)
   coreconvertAsMutSelf_OwedSliceOwedInst : core.convert.AsMut Self_Owed (Slice

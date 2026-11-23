@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_PSH
@@ -35,12 +36,14 @@ inductive output.Planned where
 | Held : output.Planned
 | Nothing : output.Planned
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_ecn_hold]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_ecn_hold]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.plan_ecn_hold
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (unsent : Std.U64) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result output.Planned
   := do
   let b ← seq.reached self.timers.persist self.now
@@ -48,7 +51,8 @@ def output.Conn.plan_ecn_hold
   then
     let fits ←
       output.Conn.fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self unsent
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self unsent
     let i ← lift (arrive.ACK ||| arrive.PSH)
     if fits > 0#u64
     then
@@ -70,7 +74,8 @@ def output.Conn.plan_ecn_hold
     else
       let o ←
         output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
       match o with
       | none =>
         if unsent > 0#u64

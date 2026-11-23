@@ -6,12 +6,13 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.congestion_flight
-public import FictionetLayerTcp.Groups.assemble_Early_first_hole_loop
+public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import FictionetLayerTcp.Groups.congestion_covers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -96,15 +97,17 @@ def congestion.duplicate_ack
         ok (c1, conn.Resend.No)
     else ok ({ c with duplicate_acks := i }, conn.Resend.No)
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::duplicate]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::duplicate]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.duplicate
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (window : Std.U16) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) :
+  Result (conn.Conn B E)
   := do
-  let i ← lift (UScalar.cast .U64 window)
+  let i ← lift (core.convert.num.FromU64U16.from window)
   let advertised ← i <<< self.agreed.send_shift
   if advertised != self.send.window
   then ok self
@@ -142,7 +145,8 @@ def arrive.Conn.duplicate
               }
           else ok self.ecn
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -167,7 +171,8 @@ def arrive.Conn.duplicate
     if b1 && b2
     then
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self1
             with

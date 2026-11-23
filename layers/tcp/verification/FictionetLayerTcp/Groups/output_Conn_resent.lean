@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -46,14 +47,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::resent]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::resent]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.resent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (start : Std.U64) (text : Std.U64) (prev_max : Std.U64)
-  :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (start : Std.U64) (text : Std.U64)
+  (prev_max : Std.U64) :
+  Result (conn.Conn B E)
   := do
   if start >= prev_max
   then ok { self with resend := conn.Resend.No }
@@ -104,14 +107,17 @@ def output.Conn.resent
               send_cold := { self.send_cold with rxt := i, room := i2 }
           }
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sent]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Conn.sent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (built : output.Built) (now : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (built : output.Built) (now : Std.U64)
+  :
+  Result (conn.Conn B E)
   := do
   let (r, b) ←
     match self.resend with
@@ -125,19 +131,22 @@ def output.Conn.sent
       do
       let self2 ←
         output.Conn.resent coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with resend := r } built.plan.seq
-          built.plan.text self.send.max
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self with resend := r }
+          built.plan.seq built.plan.text self.send.max
       ok (self2, built.plan)
   let i ← lift (arrive.SYN ||| arrive.FIN)
   let syn_fin ← lift (plan.flags &&& i)
   let idle ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self1
   let self2 ←
     if idle
     then
       alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self1 plan now
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1 plan now
     else ok self1
   let (self3, «end») ←
     if syn_fin = 0#u8
@@ -156,7 +165,8 @@ def output.Conn.sent
           do
           let i3 ← plan.seq + plan.text
           output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             { self2 with send := { self2.send with fin := (conn.Fin.Sent i3) }
             }
         else ok self2
@@ -172,7 +182,8 @@ def output.Conn.sent
     if («end» != plan.seq) && b1
     then
       output.Conn.sent_karn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         { self3 with agreed := { self3.agreed with stamps := s } } plan.seq
         «end» self.send.max now
     else ok { self3 with agreed := { self3.agreed with stamps := s } }
@@ -197,7 +208,8 @@ def output.Conn.sent
         if i5 != 0#u8
         then
           arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self4
                 with
@@ -209,7 +221,8 @@ def output.Conn.sent
             }
         else
           arrive.Conn.offered coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self4
                 with
@@ -226,18 +239,20 @@ def output.Conn.sent
   let (s1, b2, b3, b4, n, i4, r1, ka, i5, i6, i7, i8, i9, i10, e, i11, i12, a,
     i13, i14, i15, i16, i17, i18, s2, r2, c, t, tc, o, i19, i20, a1, b5, r3,
     i21, i22, i23, i24, i25, i26, i27, o1, i28, rl, kr, i29, o2, r4, cl, rs,
-    es, sc, rc, c1, b6, timer_changed1) ←
+    es, sc, r5, rc, c1, b6, timer_changed1) ←
     if (plan.text > 0#u64) || ((«end» != plan.seq) &&
       (self5.timers.retransmit = seq.FAR))
     then
       do
       let rto ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self5
-      let (s3, b7, b8, b9, n1, i30, r5, ka1, i31, i32, i33, i34, i35, i36, e1,
-        i37, i38, a2, i39, i40, i41, i42, i43, i44, s4, r6, c2, t1, tc1, o3,
-        i45, i46, a3, b10, r7, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
-        kr1, i55, o5, r8, cl1, rs1, es1, sc1, rc1, c3, b11, timer_changed2) ←
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self5
+      let (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+        i37, i38, a2, i39, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, r10, rc1, c3, b11,
+        timer_changed2) ←
         if plan.text > 0#u64
         then
           do
@@ -246,7 +261,8 @@ def output.Conn.sent
             if i56 != 0#u8
             then
               output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self5 plan self.send.max
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self5 plan self.send.max
             else ok self5
           let i57 ← seq.sub0 now self6.last_send
           let self7 ←
@@ -255,7 +271,8 @@ def output.Conn.sent
               do
               let i58 ← now - self6.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self6 i58 rto
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self6 i58 rto
             else ok self6
           let (i58, b12) ←
             if self7.timers.persist != seq.FAR
@@ -275,8 +292,8 @@ def output.Conn.sent
             self7.keep_alive_at, self7.user_timeout_at, self7.soft_error,
             self7.generation, self7.retrans, self7.karn, self7.tos,
             self7.hop_limit, self7.reports, self7.challenge, self7.reopen,
-            self7.ecn, self7.send_cold, self7.recv_cold, self7.cc,
-            self7.offer_timestamps, b12)
+            self7.ecn, self7.send_cold, self7.sacked, self7.recv_cold,
+            self7.cc, self7.offer_timestamps, b12)
         else
           ok (self5.state, self5.owes, self5.ack_owed, self5.changed,
             self5.nagle, self5.idle, self5.resend, self5.keep_alive_owed,
@@ -293,8 +310,8 @@ def output.Conn.sent
             self5.user_timeout_at, self5.soft_error, self5.generation,
             self5.retrans, self5.karn, self5.tos, self5.hop_limit,
             self5.reports, self5.challenge, self5.reopen, self5.ecn,
-            self5.send_cold, self5.recv_cold, self5.cc, self5.offer_timestamps,
-            timer_changed)
+            self5.send_cold, self5.sacked, self5.recv_cold, self5.cc,
+            self5.offer_timestamps, timer_changed)
       let (i56, rl2, b12) ←
         if («end» != plan.seq) && (i39 = seq.FAR)
         then
@@ -302,10 +319,10 @@ def output.Conn.sent
           let i57 ← lift (core.num.U64.saturating_add now rto)
           ok (i57, { rl1 with una_since := now, r1_advised := false }, true)
         else ok (i39, rl1, timer_changed2)
-      ok (s3, b7, b8, b9, n1, i30, r5, ka1, i31, i32, i33, i34, i35, i36, e1,
-        i37, i38, a2, i56, i40, i41, i42, i43, i44, s4, r6, c2, t1, tc1, o3,
-        i45, i46, a3, b10, r7, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
-        kr1, i55, o5, r8, cl1, rs1, es1, sc1, rc1, c3, b11, b12)
+      ok (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+        i37, i38, a2, i56, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
+        i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
+        kr1, i55, o5, r9, cl1, rs1, es1, sc1, r10, rc1, c3, b11, b12)
     else
       ok (self5.state, self5.owes, self5.ack_owed, self5.changed, self5.nagle,
         self5.idle, self5.resend, self5.keep_alive_owed, self5.ts_recent,
@@ -321,10 +338,11 @@ def output.Conn.sent
         self5.keep_alive_at, self5.user_timeout_at, self5.soft_error,
         self5.generation, self5.retrans, self5.karn, self5.tos,
         self5.hop_limit, self5.reports, self5.challenge, self5.reopen,
-        self5.ecn, self5.send_cold, self5.recv_cold, self5.cc,
+        self5.ecn, self5.send_cold, self5.sacked, self5.recv_cold, self5.cc,
         self5.offer_timestamps, timer_changed)
   let unsent ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
       {
         state := s1,
         owes := b2,
@@ -382,6 +400,7 @@ def output.Conn.sent
         reopen := rs,
         ecn := es,
         send_cold := sc,
+        sacked := r5,
         recv_cold := rc,
         cc := c1,
         offer_timestamps := b6
@@ -398,7 +417,8 @@ def output.Conn.sent
         do
         let i31 ←
           conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               state := s1,
               owes := b2,
@@ -456,6 +476,7 @@ def output.Conn.sent
               reopen := rs,
               ecn := es,
               send_cold := sc,
+              sacked := r5,
               recv_cold := rc,
               cc := c1,
               offer_timestamps := b6
@@ -467,7 +488,8 @@ def output.Conn.sent
     if idle
     then
       alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           state := s1,
           owes := b2,
@@ -525,6 +547,7 @@ def output.Conn.sent
           reopen := rs,
           ecn := es,
           send_cold := sc,
+          sacked := r5,
           recv_cold := rc,
           cc := c1,
           offer_timestamps := b6
@@ -588,10 +611,11 @@ def output.Conn.sent
            reopen := rs,
            ecn := es,
            send_cold := sc,
+           sacked := r5,
            recv_cold := rc,
            cc := c1,
            offer_timestamps := b6
-         } : conn.Conn B)
+         } : conn.Conn B E)
   let self7 ←
     if timer_changed2
     then
@@ -616,7 +640,7 @@ def output.Conn.sent
     | conn.Fin.None => ok (conn.Fin.None, true)
     | conn.Fin.Queued => ok (conn.Fin.Queued, false)
     | conn.Fin.Sent _ => ok (self8.send.fin, false)
-  let (r5, b8) ←
+  let (r6, b8) ←
     match self8.resend with
     | conn.Resend.No => ok (conn.Resend.No, true)
     | conn.Resend.First => ok (conn.Resend.First, false)
@@ -625,7 +649,7 @@ def output.Conn.sent
     match self8.keep_alive_owed with
     | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
     | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-  let (r6, b10) ←
+  let (r7, b10) ←
     match self8.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ => ok (self8.reset, false)
@@ -637,15 +661,16 @@ def output.Conn.sent
   if self8.send.next >= seq.LIMIT
   then
     arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self8
           with
           owes := b11,
-          resend := r5,
+          resend := r6,
           keep_alive_owed := ka1,
           send := { self8.send with fin := f },
-          reset := r6
+          reset := r7
       }
   else
     ok
@@ -653,10 +678,10 @@ def output.Conn.sent
         self8
           with
           owes := b11,
-          resend := r5,
+          resend := r6,
           keep_alive_owed := ka1,
           send := { self8.send with fin := f },
-          reset := r6
+          reset := r7
       }
 
 end fictionet_layer_tcp

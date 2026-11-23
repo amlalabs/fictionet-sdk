@@ -47,7 +47,7 @@ def bound_to_peer
 /-- [fictionet_layer_tcp::matches_peer]:
     Source: 'layers/tcp/src/lib.rs' -/
 def matches_peer
-  {B : Type _} (row : conn.Conn B)
+  {B : Type _} {E : Type _} (row : conn.Conn B E)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) :
   Result Match
@@ -108,13 +108,13 @@ def matches_peer
             then ok Match.Connection
             else ok Match.No
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.find_for_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) (count : Std.Usize) (listener : Std.Usize)
   («at» : Std.Usize) :
@@ -149,12 +149,13 @@ def Tcp.find_for_loop
        else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find_for]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.find_for
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) :
   Result (Option Std.Usize)
