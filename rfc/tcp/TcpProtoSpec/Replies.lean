@@ -343,8 +343,7 @@ theorem silentListener_time (t : Nat) : ∃ n, t ≤ (silentListener n).time :=
 
 /-- **The do-nothing listener breaks `RepliesSent`.** It owes the
 <SYN,ACK> from the first entry on (RFC 9293 §3.10.7.2: "ISS should be
-selected and a SYN segment sent of the form <SEQ=ISS><ACK=RCV.NXT>
-<CTL=SYN,ACK>"), never sends, and its connection never ends, though every
+selected and a SYN segment sent of the form: <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"), never sends, and its connection never ends, though every
 prefix of its run is a correct log. -/
 theorem silentListener_not_repliesSent : ¬RepliesSent listenAgreed silentListener := by
   intro h

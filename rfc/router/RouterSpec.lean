@@ -143,9 +143,9 @@ own index; this index lists what the router rules add.
   router runs beside forwarding, each with its own specification. The routes
   here are static configuration (RFC 1812 5.2.4: the FIB). RFC 1812 4.3.3.10
   requires the router part of Router Discovery on networks where the router
-  supports IP multicast or broadcast; its advertisements list "the sending
-  router's IP address(es) on the interface", which unnumbered interfaces do
-  not have.
+  supports IP multicast or broadcast; its advertisements list "The sending
+  router's IP address(es)" (RFC 1256 section 3) on the interface, which
+  unnumbered interfaces do not have.
 * Multicast forwarding (RFC 1812 5.2.1.3: "not mandatory, and is provided as
   an example only"; 5.3.10 SHOULD). This router runs no multicast routing
   protocol, so it is not a multicast router and forwards no IP multicast.

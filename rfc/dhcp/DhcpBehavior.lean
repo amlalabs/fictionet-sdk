@@ -450,7 +450,7 @@ client", "Any parameters specific to this client's class", "Parameters
 with non-default values on the client's subnet"; the first rule that
 supplies a value for `c`. `binding` is the client's existing binding
 (`none` for DHCPINFORM, where the server "MUST NOT check for an existing
-lease", §3.4). -/
+lease" per RFC 2131 §3.4). -/
 def ServerConfig.later (cfg : ServerConfig) (binding : Option Binding) (net : IPv4)
     (req : Message) (c : UInt8) : Option Bytes :=
   let differs : Option Bytes → Option Bytes := fun v =>
@@ -633,8 +633,8 @@ RFC 2131 4.3.1:
 requested and a current address, "the lease expiration time previously
 assigned to that address"; with no lease requested and no address, "a
 locally configured default lease time"; with a lease requested, the
-server's choice. §3.3: "the server may return a shorter lease duration to
-the client than the server commits". -/
+server's choice. RFC 2131 §3.3: "the server may return a shorter lease
+duration to the client than the server commits". -/
 def OfferLeaseMust (cfg : ServerConfig) (db : ServerDb) (now : Nat) (rxIface : IPv4)
     (req m : Message) : Prop :=
   ∃ d, m.durationOpt 51 = some d ∧
@@ -1185,10 +1185,10 @@ RFC 2131 1.6:
     use by more than one DHCP client at a time,
 
 RFC 2131 3.1:
-  4. The server selected in the DHCPREQUEST message commits the
-     binding for the client to persistent storage and responds with a
-     DHCPACK message containing the configuration parameters for the
-     requesting client.
+  The server selected in the DHCPREQUEST message commits the
+  binding for the client to persistent storage and responds with a
+  DHCPACK message containing the configuration parameters for the
+  requesting client.
 
 RFC 2131 4.3.2:
   Because the servers have not committed any network address assignments on
@@ -1258,10 +1258,10 @@ RFC 2131 1.6:
     use by more than one DHCP client at a time,
 
 RFC 2131 3.1:
-  4. The server selected in the DHCPREQUEST message commits the
-     binding for the client to persistent storage and responds with a
-     DHCPACK message containing the configuration parameters for the
-     requesting client.
+  The server selected in the DHCPREQUEST message commits the
+  binding for the client to persistent storage and responds with a
+  DHCPACK message containing the configuration parameters for the
+  requesting client.
 
 RFC 2131 4.3.3:
   If the server receives a DHCPDECLINE message, the client has
@@ -1806,11 +1806,11 @@ provided T1 and T2 are the intervals specified by RFC 2132 §9.11 and
 §9.12, measured from that send time. Unspecified timers obey
 `LeaseTimesOk`, with the defaults and random fuzz in `LeaseTimesShould`.
 The ACK names its server (Table 3: 'server identifier' MUST), which the
-client keeps for RENEWING and DHCPRELEASE (§4.1 "DHCP clients MUST use the
+client keeps for RENEWING and DHCPRELEASE ("DHCP clients MUST use the
 IP address provided in the 'server identifier' option for any unicast
-requests to the DHCP server"), and its 'yiaddr' is an address a host may
-have (RFC 1122 §3.2.1.3, `usableAddress`): the client sends its renewals
-from it (§4.4.5). -/
+requests to the DHCP server", RFC 2131 §4.1), and its 'yiaddr' is an
+address a host may have (RFC 1122 §3.2.1.3, `usableAddress`): the client
+sends its renewals from it (RFC 2131 §4.4.5). -/
 def LeaseFrom (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   l.addr = ack.yiaddr ∧
   ack.serverId = some l.server ∧
@@ -1910,11 +1910,11 @@ RFC 2131 4.4.1:
   ARP cache entries in hosts on the client's subnet.
 -/
 /-- A DHCPOFFER the client can select: it names its server (Table 3:
-'server identifier' MUST; §4.4.1, the client "records the address of the
-server that supplied the parameters from the 'server identifier' field")
-and offers an address a host may have (RFC 1122 §3.2.1.3, `hostAddress`;
-the client would put it in the 'requested IP address' option, §3.1 step
-3). -/
+'server identifier' MUST; in RFC 2131 §4.4.1, the client "records the address
+of the server that supplied the parameters from the 'server identifier'
+field") and offers an address a host may have (RFC 1122 §3.2.1.3,
+`hostAddress`; the client would put it in the 'requested IP address'
+option, §3.1 step 3). -/
 def selectableOffer (m : Message) : Prop :=
   m.msgType = some .offer ∧ m.serverId.isSome = true ∧ hostAddress m.yiaddr = true
 
