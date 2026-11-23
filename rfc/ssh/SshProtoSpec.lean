@@ -280,15 +280,17 @@ Readings of the RFC text that the spec fixes (each is cited where it is used)
 * A fixed-format message is exactly its listed fields: bytes after the last
   field are `DecodeError.trailing`. Messages whose format ends in "...."
   (type-specific data) keep those bytes as data.
-* The KEXINIT reserved uint32 is "0 (reserved for future extension)": a sender
+* The KEXINIT reserved uint32 is (RFC 4253 §7.1) "0 (reserved for future
+  extension)": a sender
   MUST send 0; a receiver accepts any value and keeps it.
 * Message number 0 lies outside the allocated range 1-255 (RFC 4251 §7); it is
   treated like any unrecognized number (RFC 4253 §11.4: UNIMPLEMENTED).
-* The empty language tag is allowed in language-tag fields: RFC 4253 §7.1 and
-  RFC 4251 §5 use the empty name-list for "no language preference".
+* The empty language tag is allowed in language-tag fields: RFC 4253 §7.1,
+  "If there are no language preferences, this name-list SHOULD be empty as
+  defined in Section 5 of [SSH-ARCH]".
 * A receiver delivers a packet only if its MAC matches (RFC 4253 §6.4: "Data
   integrity is protected by including with each packet a MAC") and its
-  alignment satisfies §6 ("This constraint MUST be enforced"). Other sender
+  alignment satisfies RFC 4253 §6 ("This constraint MUST be enforced"). Other sender
   padding and minimum-size rules may also be checked by the receiver.
 * Key exchange method messages (30-49) and the packet after a guessing
   KEXINIT are processed only after this party has sent its own KEXINIT for
@@ -304,8 +306,8 @@ Readings of the RFC text that the spec fixes (each is cited where it is used)
   breaks one of these rules is not "2.0" of this protocol, so the party reads
   no binary packet after it (`PeerIdentOk`).
 * "MUST be able to process packets with an uncompressed payload length of
-  32768 bytes or less and a total packet size of 35000 bytes or less" (RFC
-  4253 §6.1) means the receiver delivers every packet a conforming sender
+  32768 bytes or less and a total packet size of 35000 bytes or less"
+  (RFC 4253 §6.1) means the receiver delivers every packet a conforming sender
   produces within the receiver's limits, until it stops reading the
   connection: after it sends or receives DISCONNECT, after it refuses a
   received message for a reason `RefusalJustified` allows, or after a payload
@@ -329,6 +331,10 @@ namespace Ssh
 
 /- RFC text (verbatim):
 RFC 4251 5:
+      A byte represents an arbitrary 8-bit value (octet).  Fixed length
+      data is sometimes represented as an array of bytes, written
+      byte[n], where n is the number of bytes in the array.
+
       Arbitrary length binary string.  Strings are allowed to contain
       arbitrary binary data, including null characters and 8-bit
       characters.  They are stored as a uint32 containing its length
@@ -342,10 +348,6 @@ RFC 4251 5:
       NOT normally be stored in the string.  For example: the US-ASCII
       string "testing" is represented as 00 00 00 07 t e s t i n g.  The
       UTF-8 mapping does not alter the encoding of US-ASCII characters.
-
-      A byte represents an arbitrary 8-bit value (octet).  Fixed length
-      data is sometimes represented as an array of bytes, written
-      byte[n], where n is the number of bytes in the array.
 -/
 /-- RFC 4251 §5 bytes, viewed as `UInt8` at the SSH boundary of `Wire.Bytes`. -/
 abbrev Bytes := List UInt8
@@ -599,7 +601,7 @@ RFC 1123 2:
 RFC 1034 3.5:
   <label> ::= <letter> [ [ <ldh-str> ] <let-dig> ]
 -/
-/-- A host name label, RFC 1123 §2.1: as RFC 1034 §3.5, except that "the
+/-- A host name label: as RFC 1034 §3.5, changed by RFC 1123 §2.1, where "the
 restriction on the first character is relaxed to allow either a letter or a
 digit". -/
 def validHostLabel (l : Bytes) : Bool :=
@@ -631,14 +633,14 @@ RFC 1034 3.1:
   for nodes which are not brothers.  One label is reserved, and that is
   the null (i.e., zero length) label used for the root.
 
-  To simplify implementations, the total number of octets that represent a
-  domain name (i.e., the sum of all label octets and label lengths) is
-  limited to 255.
-
   When a user needs to type a domain name, the length of each label is
   omitted and the labels are separated by dots (".").  Since a complete
   domain name ends with the root label, this leads to a printed form which
   ends in a dot.  We use this property to distinguish between:
+
+  To simplify implementations, the total number of octets that represent a
+  domain name (i.e., the sum of all label octets and label lengths) is
+  limited to 255.
 
 RFC 1123 2:
       The syntax of a legal Internet host name was specified in RFC-952
@@ -669,14 +671,14 @@ RFC 4252 9:
       string    signature
 
 RFC 1034 3.1:
-  To simplify implementations, the total number of octets that represent a
-  domain name (i.e., the sum of all label octets and label lengths) is
-  limited to 255.
-
   When a user needs to type a domain name, the length of each label is
   omitted and the labels are separated by dots (".").  Since a complete
   domain name ends with the root label, this leads to a printed form which
   ends in a dot.  We use this property to distinguish between:
+
+  To simplify implementations, the total number of octets that represent a
+  domain name (i.e., the sum of all label octets and label lengths) is
+  limited to 255.
 
 RFC 1123 2:
       The syntax of a legal Internet host name was specified in RFC-952
@@ -687,8 +689,8 @@ RFC 1123 2:
 -/
 /-- RFC 4252 §9 "client host name expressed as the FQDN in US-ASCII": a fully
 qualified host name, labels per RFC 1123 §2.1 separated by dots, optionally
-written in absolute form with one final dot (RFC 1034 §3.1: a name "which
-ends with a dot" is absolute), and at most 255 octets in DNS wire form
+written in absolute form with one final dot (RFC 1034 §3.1: a complete
+domain name has "a printed form which ends in a dot", called absolute), and at most 255 octets in DNS wire form
 (RFC 1034 §3.1: one length octet per label plus the root octet). -/
 def validHostFqdn (d : Bytes) : Bool :=
   let body := if d.getLast? = some 46 then d.dropLast else d
@@ -1382,9 +1384,8 @@ RFC 4253 8:
 RFC 4253 12:
    Note that numbers 30-49 are used for kex packets.  Different kex
    methods may reuse message numbers in this range.
-
-Note (not RFC text): RFC 4250 section 4.1.2 (the initial Message ID assignments), RFC 4253 section 8 (the message format) and RFC 4253 section 12 (the summary of numbers) give this message no number; section 12 says "numbers 30-49 are used for kex packets". 30 is the number deployed implementations use.
 -/
+/- Note (not RFC text): RFC 4250 section 4.1.2 (the initial Message ID assignments), RFC 4253 section 8 (the message format) and RFC 4253 section 12 (the summary of numbers) give this message no number; section 12 says "numbers 30-49 are used for kex packets". 30 is the number deployed implementations use. -/
 def SSH_MSG_KEXDH_INIT : UInt8 := 30
 /- RFC text (verbatim):
 RFC 4253 8:
@@ -1398,9 +1399,8 @@ RFC 4253 8:
 RFC 4253 12:
    Note that numbers 30-49 are used for kex packets.  Different kex
    methods may reuse message numbers in this range.
-
-Note (not RFC text): RFC 4250 section 4.1.2 (the initial Message ID assignments), RFC 4253 section 8 (the message format) and RFC 4253 section 12 (the summary of numbers) give this message no number; section 12 says "numbers 30-49 are used for kex packets". 31 is the number deployed implementations use.
 -/
+/- Note (not RFC text): RFC 4250 section 4.1.2 (the initial Message ID assignments), RFC 4253 section 8 (the message format) and RFC 4253 section 12 (the summary of numbers) give this message no number; section 12 says "numbers 30-49 are used for kex packets". 31 is the number deployed implementations use. -/
 def SSH_MSG_KEXDH_REPLY : UInt8 := 31
 /- RFC text (verbatim):
 RFC 4252 6:
@@ -1921,13 +1921,13 @@ RFC 4253 7.1:
    information in [SSH-NUMBERS]).  Each supported (allowed) algorithm
    MUST be listed in order of preference, from most to least.
 
+   The first algorithm in each name-list MUST be the preferred (guessed)
+   algorithm.  Each name-list MUST contain at least one algorithm name.
+
       cookie
          The 'cookie' MUST be a random value generated by the sender.
          Its purpose is to make it impossible for either side to fully
          determine the keys and the session identifier.
-
-   The first algorithm in each name-list MUST be the preferred (guessed)
-   algorithm.  Each name-list MUST contain at least one algorithm name.
 
       kex_algorithms
          Key exchange algorithms were defined above.  The first
@@ -2483,28 +2483,28 @@ inductive Msg where
   | newkeys
   | kexdhInit (e : Int)
   | kexdhReply (hostKey : Bytes) (f : Int) (sig : Bytes)
-  /-- RFC 5656 §4: "byte SSH_MSG_KEX_ECDH_INIT; string Q_C, client's
+  /-- RFC 5656 §4: "byte SSH_MSG_KEX_ECDH_INIT string Q_C, client's
   ephemeral public key octet string" (also RFC 8731 §3). -/
   | kexEcdhInit (q : Bytes)
-  /-- RFC 5656 §4: "byte SSH_MSG_KEX_ECDH_REPLY; string K_S, server's public
-  host key; string Q_S, server's ephemeral public key octet string; string
+  /-- RFC 5656 §4: "byte SSH_MSG_KEX_ECDH_REPLY string K_S, server's public
+  host key string Q_S, server's ephemeral public key octet string string
   the signature on the exchange hash". -/
   | kexEcdhReply (hostKey q sig : Bytes)
   /-- RFC 4419 §5: SSH_MSG_KEX_DH_GEX_REQUEST_OLD (30), "the client only
   sends "n"". -/
   | kexGexRequestOld (n : UInt32)
-  /-- RFC 4419 §3: "byte SSH_MSG_KEY_DH_GEX_REQUEST; uint32 min, minimal size
-  in bits of an acceptable group; uint32 n, preferred size in bits of the
-  group the server will send; uint32 max, maximal size in bits of an
+  /-- RFC 4419 §3: "byte SSH_MSG_KEY_DH_GEX_REQUEST uint32 min, minimal size
+  in bits of an acceptable group uint32 n, preferred size in bits of the
+  group the server will send uint32 max, maximal size in bits of an
   acceptable group" (34, §5). -/
   | kexGexRequest (min n max : UInt32)
-  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_GROUP; mpint p, safe prime; mpint
+  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_GROUP mpint p, safe prime mpint
   g, generator for subgroup in GF(p)" (31). -/
   | kexGexGroup (p g : Int)
-  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_INIT; mpint e" (32). -/
+  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_INIT mpint e" (32). -/
   | kexGexInit (e : Int)
-  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_REPLY; string server public host
-  key and certificates (K_S); mpint f; string signature of H" (33). -/
+  /-- RFC 4419 §3: "byte SSH_MSG_KEX_DH_GEX_REPLY string server public host
+  key and certificates (K_S) mpint f string signature of H" (33). -/
   | kexGexReply (hostKey : Bytes) (f : Int) (sig : Bytes)
   | userauthRequest (user service : Bytes) (method : AuthMethod)
   | userauthFailure (canContinue : List Bytes) (partialSuccess : Bool)
@@ -3727,13 +3727,13 @@ RFC 4253 7.1:
    information in [SSH-NUMBERS]).  Each supported (allowed) algorithm
    MUST be listed in order of preference, from most to least.
 
+   The first algorithm in each name-list MUST be the preferred (guessed)
+   algorithm.  Each name-list MUST contain at least one algorithm name.
+
       cookie
          The 'cookie' MUST be a random value generated by the sender.
          Its purpose is to make it impossible for either side to fully
          determine the keys and the session identifier.
-
-   The first algorithm in each name-list MUST be the preferred (guessed)
-   algorithm.  Each name-list MUST contain at least one algorithm name.
 
       kex_algorithms
          Key exchange algorithms were defined above.  The first
@@ -4069,15 +4069,15 @@ RFC 4253 10:
    defining new names are defined in [SSH-ARCH] and [SSH-NUMBERS].
 
 RFC 4252 6:
+   All message numbers used by this authentication protocol are in the
+   range from 50 to 79, which is part of the range reserved for
+   protocols running on top of the SSH transport layer protocol.
+
    In addition to the above, there is a range of message numbers (60 to
    79) reserved for method-specific messages.  These messages are only
    sent by the server (client sends only SSH_MSG_USERAUTH_REQUEST
    messages).  Different authentication methods reuse the same message
    numbers.
-
-   All message numbers used by this authentication protocol are in the
-   range from 50 to 79, which is part of the range reserved for
-   protocols running on top of the SSH transport layer protocol.
 -/
 /-- Which side may send a message. `none` means either side.
 RFC 4253 §8 (KEXDH_INIT from C, KEXDH_REPLY from S), §10 (service request
@@ -5031,13 +5031,13 @@ RFC 4253 7.1:
    information in [SSH-NUMBERS]).  Each supported (allowed) algorithm
    MUST be listed in order of preference, from most to least.
 
+   The first algorithm in each name-list MUST be the preferred (guessed)
+   algorithm.  Each name-list MUST contain at least one algorithm name.
+
       cookie
          The 'cookie' MUST be a random value generated by the sender.
          Its purpose is to make it impossible for either side to fully
          determine the keys and the session identifier.
-
-   The first algorithm in each name-list MUST be the preferred (guessed)
-   algorithm.  Each name-list MUST contain at least one algorithm name.
 
       kex_algorithms
          Key exchange algorithms were defined above.  The first
@@ -6133,10 +6133,12 @@ RFC 8709 6:
 inductive HostKey where
   | dss (p q g y : Int)
   | rsa (e n : Int)
-  /-- RFC 8709 §4: "string "ssh-ed25519", string key", the key being the
+  /-- RFC 8709 §4: the encoding is the string "ssh-ed25519" then the string
+  key, the key being the
   32-octet public key of RFC 8032 §5.1.5. -/
   | ed25519 (key : Bytes)
-  /-- RFC 8709 §4: "string "ssh-ed448", string key", the key being the
+  /-- RFC 8709 §4: the encoding is the string "ssh-ed448" then the string key,
+  the key being the
   57-octet public key of RFC 8032 §5.2.5. -/
   | ed448 (key : Bytes)
   deriving DecidableEq, Repr
@@ -6866,7 +6868,7 @@ RFC 4252 7:
    it MUST simply reject the request.
 -/
 /-- A signature in authentication (RFC 4252 §7 "a signature by the
-corresponding private key", §9 "a valid signature on the appropriate value by
+corresponding private key", and in RFC 4252 §9 "a valid signature on the appropriate value by
 the given host key"): for the algorithms of `signingKeyAlgs` it is exactly
 `SignatureVerifies`; for any other algorithm, its own spec's verification
 (`Prims.otherSigVerify`). -/
@@ -6940,13 +6942,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- An identification line `SSH-protoversion-softwareversion SP comments`. -/
 structure Ident where
@@ -6976,13 +6978,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- The line without CR LF (the part that goes into the exchange hash). -/
 def identBody (i : Ident) : Bytes :=
@@ -7012,13 +7014,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 def identLine (i : Ident) : Bytes := identBody i ++ [13, 10]
 
@@ -7058,13 +7060,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- RFC 4253 §4.2 sender rules: protoversion "2.0"; version strings of version
 characters; the null character MUST NOT be sent; at most 255 characters
@@ -7096,10 +7098,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7113,6 +7111,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- Why an identification exchange fails. -/
 inductive IdentError where
@@ -7157,13 +7159,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- RFC 4253 §4.2, §5: whether a receiver requires CR before LF. The RFC
 allows both: the line MUST end in CR LF, and implementers "may want to
@@ -7195,13 +7197,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- The first line: its content up to the first LF, and the rest. -/
 def splitLine : Bytes → Option (Bytes × Bytes)
@@ -7233,13 +7235,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- Strip the CR before LF. -/
 def stripCR (mode : IdentMode) (l : Bytes) : Except IdentError Bytes :=
@@ -7282,13 +7284,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- Parse an identification line body (no CR LF). `accepted` is the set of
 protoversions this side accepts. -/
@@ -7351,13 +7353,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7391,13 +7393,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- One identification line from the front of the stream: body and the rest
 of the stream. "The maximum length of the string is 255 characters, including
@@ -7433,10 +7435,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7450,6 +7448,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- What a server receives from a client: the identification line first
 (only the server may send other lines), then binary packets. -/
@@ -7483,10 +7485,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7500,6 +7498,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7560,10 +7562,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7577,6 +7575,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7617,10 +7619,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7634,6 +7632,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7685,13 +7687,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 def ClientGreetingSendValid (i : Ident) (wire : Bytes) : Prop :=
   i.SendValid ∧ wire = identLine i
@@ -7717,10 +7719,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7734,6 +7732,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7778,10 +7780,6 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
@@ -7795,6 +7793,10 @@ RFC 4253 4.2:
    displayed, control character filtering, as discussed in [SSH-ARCH],
    SHOULD be used.  The primary use of this feature is to allow TCP-
    wrappers to display an error message before disconnecting.
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 
 RFC 4253 5.1:
    Server implementations MAY support a configurable compatibility flag
@@ -7877,13 +7879,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 /-- A bare LF ends the line only for a lenient receiver. -/
 example : (match recvClientIdent .strict (nm "SSH-2.0-x\n") with
@@ -7909,13 +7911,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 example : (match recvClientIdent .lenient (nm "SSH-2.0-x\n") with
     | .ok (i, _) => decide (i = ⟨nm "2.0", nm "x", none⟩) | _ => false) = true := by decide
@@ -7940,13 +7942,13 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 
-   Key exchange will begin immediately after sending this identifier.
-   All packets following the identification string SHALL use the binary
-   packet protocol, which is described in Section 6.
-
    The part of the identification string preceding the Carriage Return
    and Line Feed is used in the Diffie-Hellman key exchange (see Section
    8).
+
+   Key exchange will begin immediately after sending this identifier.
+   All packets following the identification string SHALL use the binary
+   packet protocol, which is described in Section 6.
 -/
 example : (match recvClientIdent .strict (nm "SSH-1.5-x\r\n") with
     | .error (.versionNotSupported _) => true | _ => false) = true := by decide
@@ -8057,16 +8059,16 @@ RFC 4253 6.4:
    is computed from a shared secret, packet sequence number, and the
    contents of the packet.
 
-   The MAC algorithms for each direction MUST run independently, and
-   implementations MUST allow choosing the algorithm independently for
-   both directions.  In practice however, it is RECOMMENDED that the
-   same algorithm be used in both directions.
-
    The message authentication algorithm and key are negotiated during
    key exchange.  Initially, no MAC will be in effect, and its length
    MUST be zero.  After key exchange, the 'mac' for the selected MAC
    algorithm will be computed before encryption from the concatenation
    of packet data:
+
+   The MAC algorithms for each direction MUST run independently, and
+   implementations MUST allow choosing the algorithm independently for
+   both directions.  In practice however, it is RECOMMENDED that the
+   same algorithm be used in both directions.
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -8608,13 +8610,13 @@ RFC 9142 3.4:
    specified as SHOULD NOT be implemented by [RFC8732].
 
 RFC 8268 3:
+   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
+
    The method of key exchange used for the name "diffie-hellman-
    group14-sha256" is the same as that for "diffie-hellman-group14-sha1"
    except that the SHA256 hash algorithm is used.  It is recommended
    that "diffie-hellman-group14-sha256" SHOULD be supported to smooth
    the transition to newer group sizes.
-
-   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
 
 RFC 9142 3.2.2:
    The diffie-hellman-group14-sha256 key exchange method is defined in
@@ -8680,13 +8682,13 @@ RFC 9142 3.4:
    specified as SHOULD NOT be implemented by [RFC8732].
 
 RFC 8268 3:
+   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
+
    The method of key exchange used for the name "diffie-hellman-
    group14-sha256" is the same as that for "diffie-hellman-group14-sha1"
    except that the SHA256 hash algorithm is used.  It is recommended
    that "diffie-hellman-group14-sha256" SHOULD be supported to smooth
    the transition to newer group sizes.
-
-   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
 
 RFC 9142 3.2.2:
    The diffie-hellman-group14-sha256 key exchange method is defined in
@@ -8869,13 +8871,13 @@ RFC 3526 3:
 def group14 : DhGroup := ⟨oakleyGroup14Prime, 2, (oakleyGroup14Prime - 1) / 2, .sha1⟩
 /- RFC text (verbatim):
 RFC 8268 3:
+   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
+
    The method of key exchange used for the name "diffie-hellman-
    group14-sha256" is the same as that for "diffie-hellman-group14-sha1"
    except that the SHA256 hash algorithm is used.  It is recommended
    that "diffie-hellman-group14-sha256" SHOULD be supported to smooth
    the transition to newer group sizes.
-
-   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
 
 RFC 9142 3.2.2:
    The diffie-hellman-group14-sha256 key exchange method is defined in
@@ -8919,13 +8921,13 @@ RFC 9142 3.4:
    specified as SHOULD NOT be implemented by [RFC8732].
 
 RFC 8268 3:
+   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
+
    The method of key exchange used for the name "diffie-hellman-
    group14-sha256" is the same as that for "diffie-hellman-group14-sha1"
    except that the SHA256 hash algorithm is used.  It is recommended
    that "diffie-hellman-group14-sha256" SHOULD be supported to smooth
    the transition to newer group sizes.
-
-   The SHA-2 family of secure hash algorithms is defined in [RFC6234].
 
 RFC 9142 3.2.2:
    The diffie-hellman-group14-sha256 key exchange method is defined in
@@ -9218,12 +9220,20 @@ RFC 4253 8:
    called HASH.  The public key algorithm for signing is negotiated with
    the SSH_MSG_KEXINIT messages.
 -/
-/-- RFC 8268 section 4, which amends RFC 4253 section 8: "DH Public Key
-values MUST be checked and both conditions: 1 < e < p-1, 1 < f < p-1 MUST be
-true. Values not within these bounds MUST NOT be sent or accepted by either
-side. If either one of these conditions is violated, then the key exchange
-fails." (RFC 4253's own text, "the range [1, p-1]", included the endpoints in
-error.) -/
+/- RFC text (verbatim):
+RFC 8268 4:
+      DH Public Key values MUST be checked and both conditions:
+
+         1 < e < p-1
+
+         1 < f < p-1
+
+      MUST be true.  Values not within these bounds MUST NOT be sent or
+      accepted by either side.  If either one of these conditions is
+      violated, then the key exchange fails.
+-/
+/-- RFC 4253 section 8 as amended by RFC 8268 section 4 (the text above).
+RFC 4253's own text, "the range [1, p-1]", included the endpoints in error. -/
 def dhValueOk (G : DhGroup) (v : Int) : Bool := 1 < v && v < (G.p : Int) - 1
 
 /- RFC text (verbatim):
@@ -9589,8 +9599,8 @@ hash(V_C || V_S || I_C || I_S || K_S || e || f || K) ..., and signature s on
 H with its private host key. S sends (K_S || f || s)". K_S is "S's public
 host key", here `ownHostKey`, in the format of the negotiated host key
 algorithm `hostKeyAlg`, and s is a §6.6 signature in that algorithm's format
-which verifies under K_S ("The signature algorithm MUST be applied over H,
-not the original data"), whichever group equation of RFC 8032 the verifier
+which verifies under K_S (RFC 4253 §8: "The signature algorithm MUST be
+applied over H, not the original data"), whichever group equation of RFC 8032 the verifier
 checks (`SignatureSendOk`). HASH is the method's hash (`DhGroup.hash`).
 `iC` and `iS` are the KEXINIT payloads exactly as exchanged, message number
 byte included ("I_C, the payload of the client's SSH_MSG_KEXINIT"). `e` is
@@ -10145,8 +10155,8 @@ RFC 4253 8:
      with SHA-1 as part of the signing operation.
 -/
 /-- The server's KEX_ECDH_REPLY to Q_C, with its ephemeral private key d:
-Q_C passed validation and gives a shared secret K ("Verify received key is
-valid", "Compute shared secret"); K_S is its host key for the negotiated
+Q_C passed validation and gives a shared secret K (RFC 5656 §4: "Verify
+received key is valid", "Compute shared secret"); K_S is its host key for the negotiated
 algorithm; Q_S encodes the public key of d; the signature is on
 H = hash(V_C || V_S || I_C || I_S || K_S || Q_C || Q_S || K), at the length
 RFC 8332 §3 requires. -/
@@ -10523,11 +10533,16 @@ inductive CipherAlg where
      idea-ctr         OPTIONAL          IDEA in SDCTR mode
      cast128-ctr      OPTIONAL          CAST-128 in SDCTR mode,
                                         with 128-bit key
-   "The "aes128-ctr" method uses AES (the Advanced Encryption Standard,
-   formerly Rijndael) with 128-bit keys [AES].  The block size is 16 bytes."
-   "The "blowfish-ctr" method uses Blowfish with 256-bit keys [SCHNEIER].
-   The block size is 8 bytes.  (Note that "blowfish-cbc" from [RFC4253] uses
-   128-bit keys.)" IDEA's key is 128 bits by its definition. -/
+
+   The "aes128-ctr" method uses AES (the Advanced Encryption Standard,
+   formerly Rijndael) with 128-bit keys [AES].  The block size is 16
+   bytes.
+
+   The "blowfish-ctr" method uses Blowfish with 256-bit keys [SCHNEIER].
+   The block size is 8 bytes.  (Note that "blowfish-cbc" from [RFC4253]
+   uses 128-bit keys.)
+-/
+/- IDEA's key is 128 bits by its definition. -/
 /- RFC text (verbatim):
 RFC 4344 4:
    This document describes the following new methods:
@@ -11318,16 +11333,16 @@ def blocksOf (n : Nat) (d : Bytes) : List Bytes := chunks n d.length d
 
 /- RFC text (verbatim):
 RFC 4253 6.3:
+   An encryption algorithm and a key will be negotiated during the key
+   exchange.  When encryption is in effect, the packet length, padding
+   length, payload, and padding fields of each packet MUST be encrypted
+   with the given algorithm.
+
    The encrypted data in all packets sent in one direction SHOULD be
    considered a single data stream.  For example, initialization vectors
    SHOULD be passed from the end of one packet to the beginning of the
    next packet.  All ciphers SHOULD use keys with an effective key
    length of 128 bits or more.
-
-   An encryption algorithm and a key will be negotiated during the key
-   exchange.  When encryption is in effect, the packet length, padding
-   length, payload, and padding fields of each packet MUST be encrypted
-   with the given algorithm.
 
    The following ciphers are currently defined:
 
@@ -11424,16 +11439,16 @@ def cbcEncBlocks (E : Bytes → Bytes) : Bytes → List Bytes → Bytes
 
 /- RFC text (verbatim):
 RFC 4253 6.3:
+   An encryption algorithm and a key will be negotiated during the key
+   exchange.  When encryption is in effect, the packet length, padding
+   length, payload, and padding fields of each packet MUST be encrypted
+   with the given algorithm.
+
    The encrypted data in all packets sent in one direction SHOULD be
    considered a single data stream.  For example, initialization vectors
    SHOULD be passed from the end of one packet to the beginning of the
    next packet.  All ciphers SHOULD use keys with an effective key
    length of 128 bits or more.
-
-   An encryption algorithm and a key will be negotiated during the key
-   exchange.  When encryption is in effect, the packet length, padding
-   length, payload, and padding fields of each packet MUST be encrypted
-   with the given algorithm.
 
    The following ciphers are currently defined:
 
@@ -11675,17 +11690,17 @@ RFC 4253 6.3:
    length, payload, and padding fields of each packet MUST be encrypted
    with the given algorithm.
 
-   The ciphers in each direction MUST run independently of each other.
-   Implementations MUST allow the algorithm for each direction to be
-   independently selected, if multiple algorithms are allowed by local
-   policy.  In practice however, it is RECOMMENDED that the same
-   algorithm be used in both directions.
-
    The encrypted data in all packets sent in one direction SHOULD be
    considered a single data stream.  For example, initialization vectors
    SHOULD be passed from the end of one packet to the beginning of the
    next packet.  All ciphers SHOULD use keys with an effective key
    length of 128 bits or more.
+
+   The ciphers in each direction MUST run independently of each other.
+   Implementations MUST allow the algorithm for each direction to be
+   independently selected, if multiple algorithms are allowed by local
+   policy.  In practice however, it is RECOMMENDED that the same
+   algorithm be used in both directions.
 
    The following ciphers are currently defined:
 
@@ -11875,16 +11890,16 @@ RFC 4253 6.4:
    is computed from a shared secret, packet sequence number, and the
    contents of the packet.
 
-   The MAC algorithms for each direction MUST run independently, and
-   implementations MUST allow choosing the algorithm independently for
-   both directions.  In practice however, it is RECOMMENDED that the
-   same algorithm be used in both directions.
-
    The message authentication algorithm and key are negotiated during
    key exchange.  Initially, no MAC will be in effect, and its length
    MUST be zero.  After key exchange, the 'mac' for the selected MAC
    algorithm will be computed before encryption from the concatenation
    of packet data:
+
+   The MAC algorithms for each direction MUST run independently, and
+   implementations MUST allow choosing the algorithm independently for
+   both directions.  In practice however, it is RECOMMENDED that the
+   same algorithm be used in both directions.
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -11918,16 +11933,16 @@ RFC 4253 6.4:
    is computed from a shared secret, packet sequence number, and the
    contents of the packet.
 
-   The MAC algorithms for each direction MUST run independently, and
-   implementations MUST allow choosing the algorithm independently for
-   both directions.  In practice however, it is RECOMMENDED that the
-   same algorithm be used in both directions.
-
    The message authentication algorithm and key are negotiated during
    key exchange.  Initially, no MAC will be in effect, and its length
    MUST be zero.  After key exchange, the 'mac' for the selected MAC
    algorithm will be computed before encryption from the concatenation
    of packet data:
+
+   The MAC algorithms for each direction MUST run independently, and
+   implementations MUST allow choosing the algorithm independently for
+   both directions.  In practice however, it is RECOMMENDED that the
+   same algorithm be used in both directions.
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -11964,16 +11979,16 @@ RFC 4253 6.4:
    is computed from a shared secret, packet sequence number, and the
    contents of the packet.
 
-   The MAC algorithms for each direction MUST run independently, and
-   implementations MUST allow choosing the algorithm independently for
-   both directions.  In practice however, it is RECOMMENDED that the
-   same algorithm be used in both directions.
-
    The message authentication algorithm and key are negotiated during
    key exchange.  Initially, no MAC will be in effect, and its length
    MUST be zero.  After key exchange, the 'mac' for the selected MAC
    algorithm will be computed before encryption from the concatenation
    of packet data:
+
+   The MAC algorithms for each direction MUST run independently, and
+   implementations MUST allow choosing the algorithm independently for
+   both directions.  In practice however, it is RECOMMENDED that the
+   same algorithm be used in both directions.
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -12019,16 +12034,16 @@ RFC 4253 6.4:
    is computed from a shared secret, packet sequence number, and the
    contents of the packet.
 
-   The MAC algorithms for each direction MUST run independently, and
-   implementations MUST allow choosing the algorithm independently for
-   both directions.  In practice however, it is RECOMMENDED that the
-   same algorithm be used in both directions.
-
    The message authentication algorithm and key are negotiated during
    key exchange.  Initially, no MAC will be in effect, and its length
    MUST be zero.  After key exchange, the 'mac' for the selected MAC
    algorithm will be computed before encryption from the concatenation
    of packet data:
+
+   The MAC algorithms for each direction MUST run independently, and
+   implementations MUST allow choosing the algorithm independently for
+   both directions.  In practice however, it is RECOMMENDED that the
+   same algorithm be used in both directions.
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -12085,6 +12100,16 @@ def hmac (H : Bytes → Bytes) (B : Nat) (key text : Bytes) : Bytes :=
 
 /- RFC text (verbatim):
 RFC 4253 6.4:
+   Data integrity is protected by including with each packet a MAC that
+   is computed from a shared secret, packet sequence number, and the
+   contents of the packet.
+
+   The message authentication algorithm and key are negotiated during
+   key exchange.  Initially, no MAC will be in effect, and its length
+   MUST be zero.  After key exchange, the 'mac' for the selected MAC
+   algorithm will be computed before encryption from the concatenation
+   of packet data:
+
       mac = MAC(key, sequence_number || unencrypted_packet)
 
    where unencrypted_packet is the entire packet without 'mac' (the
@@ -12097,20 +12122,10 @@ RFC 4253 6.4:
    packets.  The packet sequence_number itself is not included in the
    packet sent over the wire.
 
-   Data integrity is protected by including with each packet a MAC that
-   is computed from a shared secret, packet sequence number, and the
-   contents of the packet.
-
    The MAC algorithms for each direction MUST run independently, and
    implementations MUST allow choosing the algorithm independently for
    both directions.  In practice however, it is RECOMMENDED that the
    same algorithm be used in both directions.
-
-   The message authentication algorithm and key are negotiated during
-   key exchange.  Initially, no MAC will be in effect, and its length
-   MUST be zero.  After key exchange, the 'mac' for the selected MAC
-   algorithm will be computed before encryption from the concatenation
-   of packet data:
 
    The value of 'mac' resulting from the MAC algorithm MUST be
    transmitted without encryption as the last part of the packet.  The
@@ -12283,10 +12298,11 @@ RFC 4252 7:
       string    public key algorithm name
       string    public key to be used for authentication
 -/
-/-- RFC 4252 §7: the data signed for "publickey": "string session identifier,
-byte SSH_MSG_USERAUTH_REQUEST, string user name, string service name,
-string 'publickey', boolean TRUE, string public key algorithm name, string
-public key to be used for authentication". -/
+/-- RFC 4252 §7: the data signed for "publickey", in the order of the block
+above: the session identifier (a string), the byte SSH_MSG_USERAUTH_REQUEST,
+the strings user name, service name and "publickey", the boolean TRUE, and
+the strings public key algorithm name and public key to be used for
+authentication. -/
 def publickeySignedData (sid user service alg key : Bytes) : Bytes :=
   encStr sid ++ [50] ++ encStr user ++ encStr service ++ encStr (nm "publickey") ++
   encBool true ++ encStr alg ++ encStr key

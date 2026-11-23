@@ -41,14 +41,15 @@ structure v4.Arrived where
     Source: 'layers/ip/src/v4.rs' -/
 def v4.quoted
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived)
-  (d : Slice Std.U8) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv4.Header)
+  (arrived : v4.Arrived) (d : Slice Std.U8) :
   Result (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))

@@ -4,12 +4,15 @@ import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
 import Ipv4Write
+import Ipv4WriteFrag
 import Ipv4Rejoin
 import Ipv6Walk
 import Ipv6Upper
 import Ipv6Write
 import IcmpChecksum
 import IcmpWrite
+import IcmpMessage
+import IcmpEncoder
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -44,7 +47,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 8904484351615927781)
+  (pin := 15800507081815154334)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -111,7 +114,7 @@ def v4Example : Slice U8 :=
     simp [v4Example, Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 17050581941289512127)
+  (pin := 16024411350253032480)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
@@ -131,7 +134,7 @@ def h0 : ip.Ipv4 :=
     obtain ⟨-, -, enc⟩ := hc _ rfl
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
-  (pin := 10790992676274766950)
+  (pin := 14053132128359481121)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -149,7 +152,7 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
     have h := claim twenty v4Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
-  (pin := 1683704387988897509)
+  (pin := 3500291548864011038)
 
 /-- `rfc/ip`'s `example6` (RFC 3849 documentation addresses): forty octets of
 header, Payload Length 10, Next Header 58, Hop Limit 64, from 2001:db8::1 to
@@ -171,7 +174,7 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 17331768959908751905)
+  (pin := 3923961574100288230)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
@@ -246,7 +249,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 10964459327557341526)
+  (pin := 17675536941425582145)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -259,7 +262,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 16238653202309603352)
+  (pin := 11651535677558490379)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -404,6 +407,33 @@ def echo6Hd : icmp.Header :=
     simp [icmpType, hb0, icmp6IsKnown] at hmean)
   (pin := 4707640659528861087)
 
+/-- Twenty-eight octets (20-byte header + 8-byte fragment payload). -/
+def twentyEight : Slice U8 := sl (List.replicate 28 0#u8) (by simp)
+
+-- Behavioral mutant: uses the unfragmented `ipv4.write` header writer, which
+-- always writes `MF = false` and `fragment_offset = 0`, dropping the MF bit
+-- when `more_fragments = true`.
+#rfc_acceptance Ipv4WriteFrag.ipv4_fragment_write
+  (witness := ⟨twentyEight, v4Out, true, 0#u16, trivial⟩)
+  (mutant ipv4.write_fragment := fun out o _ _ => ipv4.write out o)
+  (refutes := fun claim => by
+    have h := claim twentyEight v4Out true 0#u16
+    dsimp only at h
+    obtain ⟨⟨b, out'⟩, hw, hb_spec⟩ := Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write twentyEight v4Out)
+    rw [hw, WP.spec_ok] at h
+    cases b with
+    | false =>
+      exact hb_spec.2 ⟨by simp [twentyEight, Slice.length], by simp [twentyEight, Slice.length]⟩
+    | true =>
+      obtain ⟨_, _, _, _, _, _, _, d, henc, _, _, _, _, _, _, hmf_true, _⟩ := h
+      obtain ⟨_, _, _, _, d', henc', _, _, _, _, _, _, hmf_false, _⟩ := hb_spec
+      have hm1 := henc.2.2.2.2
+      have hm2 := henc'.2.2.2.2
+      rw [hm1, Option.some.injEq] at hm2
+      rw [hm2, hmf_false] at hmf_true
+      exact Bool.noConfusion hmf_true)
+  (pin := 9731935956458386723)
+
 /-- A header `ipv4.decode` could give: every field zero. -/
 def hz : ipv4.Header :=
   { header_len := 0#usize, total_len := 0#usize, tos := 0#u8, identification := 0#u16,
@@ -419,7 +449,119 @@ def hz : ipv4.Header :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 365586955794370891)
+  (pin := 10407253245507881188)
+
+/-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
+sequence number 1. -/
+def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+#rfc_acceptance IcmpMessage.icmp4_message_decode
+  (witness := ⟨echo4Sealed, trivial⟩)
+  (mutant icmp.read_v4 := fun _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim echo4Sealed
+    rw [WP.spec_ok] at h
+    have hbad := h.2.2
+    revert hbad
+    simp [echo4Sealed, Icmp4HasError, ChecksumVerifies, toWire]
+    decide +kernel)
+  (pin := 560540126458295487)
+
+/-- RFC 3849 documentation addresses `2001:db8::1` and `2001:db8::2`. -/
+def doc6Src : U128 := 42540766411282592856903984951653826561#u128
+def doc6Dst : U128 := 42540766411282592856903984951653826562#u128
+
+/-- The sealed ICMPv6 Echo Request from `v6Example` (identifier 1, sequence 1,
+data "hi"). -/
+def echo6Sealed : Slice U8 :=
+  sl [128#u8, 0#u8, 187#u8, 218#u8, 0#u8, 1#u8, 0#u8, 1#u8, 104#u8, 105#u8]
+
+#rfc_acceptance IcmpMessage.icmp6_message_decode
+  (witness := ⟨doc6Src, doc6Dst, echo6Sealed, trivial⟩)
+  (mutant icmp.read_v6 := fun _ _ _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim doc6Src doc6Dst echo6Sealed
+    rw [WP.spec_ok] at h
+    have hbad := h.2.2
+    revert hbad
+    simp [doc6Src, doc6Dst, echo6Sealed, Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies,
+      pseudoHeader6, natBytes, toWire, nhIcmpv6, List.range_succ]
+    decide +kernel)
+  (pin := 5933813553105744008)
+
+/-- A 16-octet IPv4 header with version 4, IHL 4, Total Length 16, and a valid
+16-octet header checksum (RFC 1812 5.2.2). -/
+def badIhl16 : Slice U8 :=
+  sl [68#u8, 0#u8, 0#u8, 16#u8, 0#u8, 1#u8, 0#u8, 0#u8, 64#u8, 17#u8, 185#u8, 219#u8,
+    192#u8, 0#u8, 2#u8, 1#u8]
+
+#rfc_acceptance IcmpEncoder.icmp4_bad_ihl_reportable
+  (witness := ⟨badIhl16, trivial⟩)
+  (mutant icmp.reportable_v4_bad_ihl := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim badIhl16
+    rw [WP.spec_ok] at h
+    have hrep : V4BadIhlReportable
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) badIhl16.val) := by
+      simp [badIhl16, V4BadIhlReportable, v4Version, v4Ihl, v4TotalLength, ChecksumVerifies,
+        be16, beNat, byteAt, toWire, List.range_succ]
+      decide +kernel
+    exact Bool.false_ne_true (h.mpr hrep))
+  (pin := 6900246141097244441)
+
+private theorem wp_bind_ok {α β : Type} {x : α} {f : α → Result β} {P : β → Prop}
+    (h : (ok x >>= f) ⦃ P ⦄) : f x ⦃ P ⦄ := by
+  exact Eq.mp (congrArg (fun t => t ⦃ P ⦄) (bind_ok x f)) h
+
+private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P ⦄) : P x := by
+  rw [WP.spec_ok] at h; exact h
+
+#rfc_acceptance IcmpEncoder.icmp4_encoder_contract
+  (witness := trivial)
+  (mutant icmp.write := fun _ o => ok (.Err .Type, o))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    have henc : Icmp4Encodes (.echo 0 1 1 [])
+        [8, 0, 247, 253, 0, 1, 0, 1] := by
+      unfold Icmp4Encodes
+      refine ⟨fun e => by cases e <;> simp [Icmp4HasError, ChecksumVerifies, icmpType, icmpCode,
+        icmp4MinLength, icmp4FixedLength, icmp4CodeZeroTypes, toWire, byteAt]; decide +kernel,
+        by decide +kernel, by decide +kernel,
+        fun k hk => by simp [icmp4UnusedOctets, icmpType, byteAt] at hk,
+        trivial, trivial⟩
+    have h0 := wp_bind_ok (hrun (.echo 0 1 1 []))
+    have h1 := wp_bind_ok h0
+    have hspec : none = enc (.echo 0 1 1 []) := wp_ok_val (x := none) h1
+    obtain ⟨b, hb⟩ := hcon.2 (.echo 0 1 1 []) ⟨_, henc⟩
+    rw [← hspec] at hb
+    cases hb)
+  (pin := 5767726371928773613)
+
+#rfc_acceptance IcmpEncoder.icmp6_encoder_contract
+  (witness := trivial)
+  (mutant icmp.write := fun _ o => ok (.Err .Type, o))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    have henc : Icmp6Encodes doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105])
+        [128, 0, 187, 218, 0, 1, 0, 1, 104, 105] := by
+      unfold Icmp6Encodes
+      refine ⟨fun e => by cases e <;> simp [doc6Src, doc6Dst, Icmp6HasError, Icmp6ChecksumVerifies,
+        ChecksumVerifies, pseudoHeader6, natBytes, toWire, nhIcmpv6, icmpType, icmpCode,
+        icmp6IsKnown, byteAt, List.range_succ]; decide +kernel,
+        by decide +kernel, by simp [doc6Src, doc6Dst, withChecksum, overwrite, pseudoHeader6,
+          natBytes, toWire, nhIcmpv6, List.range_succ]; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel⟩
+    have h1 := wp_bind_ok (hrun doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]))
+    have hspec : none = enc doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]) :=
+      wp_ok_val (x := none) h1
+    obtain ⟨b, hb⟩ := hcon.2 doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]) ⟨_, henc⟩
+    rw [← hspec] at hb
+    cases hb)
+  (pin := 13104073749665010865)
 
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
@@ -437,8 +579,8 @@ def hz : ipv4.Header :=
   -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
-  FictionetSpec.Ip.V4BadIhlReportable => not covered
+  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
+  FictionetSpec.Ip.V4BadIhlReportable => IcmpEncoder.icmp4_bad_ihl_reportable
   FictionetSpec.Ip.Ipv4Valid => Ipv4Decode.ipv4_datagram_decode
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
@@ -448,14 +590,14 @@ def hz : ipv4.Header :=
   FictionetSpec.Ip.Ipv6Valid => not covered
   FictionetSpec.Ip.Ipv6Encodes => Ipv6Write.ipv6_header_write
   FictionetSpec.Ip.Ipv6EncoderContract => not covered
-  -- ICMP and ICMPv6: the readers cover `.truncated` and `.undefinedCode`; `checksum6` covers `Icmp6ChecksumVerifies`; `write` followed by `seal4`/`seal6` covers `Icmp4Encodes` and `Icmp6Encodes`.
-  FictionetSpec.Ip.Icmp4HasError => IcmpWrite.icmp4_write_seal
+  -- ICMP and ICMPv6: `read_v4` and `read_v6` cover whole-message decoding (`Icmp4HasError`, `Icmp6HasError`, `Icmp6ChecksumVerifies`); `write` + `put16` + quote checks + `Internet` / `pseudo6` cover `Icmp4Encodes`, `Icmp6Encodes`, `Icmp4EncoderContract` and `Icmp6EncoderContract`.
+  FictionetSpec.Ip.Icmp4HasError => IcmpMessage.icmp4_message_decode
   FictionetSpec.Ip.Icmp4Encodes => IcmpWrite.icmp4_write_seal
-  FictionetSpec.Ip.Icmp4EncoderContract => not covered
-  FictionetSpec.Ip.Icmp6ChecksumVerifies => IcmpChecksum.icmp6_checksum
-  FictionetSpec.Ip.Icmp6HasError => IcmpWrite.icmp6_write_seal
+  FictionetSpec.Ip.Icmp4EncoderContract => IcmpEncoder.icmp4_encoder_contract
+  FictionetSpec.Ip.Icmp6ChecksumVerifies => IcmpMessage.icmp6_message_decode
+  FictionetSpec.Ip.Icmp6HasError => IcmpMessage.icmp6_message_decode
   FictionetSpec.Ip.Icmp6Encodes => IcmpWrite.icmp6_write_seal
-  FictionetSpec.Ip.Icmp6EncoderContract => not covered
+  FictionetSpec.Ip.Icmp6EncoderContract => IcmpEncoder.icmp6_encoder_contract
   -- AH and ESP: the crate reads the Authentication header's fixed fields as an extension header and has no ESP codec; no theorem yet. RFC 4884 extension objects: no code in the crate.
   FictionetSpec.Ip.AhEncodes => not covered
   FictionetSpec.Ip.EspEncodes => not covered

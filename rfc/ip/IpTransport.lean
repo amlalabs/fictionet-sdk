@@ -59,8 +59,8 @@ and processing the Timestamp option is OPTIONAL" (RFC 1122 3.2.1.8 (e)), and
 these rules are those of a host that does not process it. A host that does
 adds a timestamp before passing the option up (`Ipv4DestinationOptions`).
 
-Fragments are not handed up: "the IP layer hands UDP reassembled datagrams"
-(RFC 1122 3.2.1.4: "The IP layer MUST implement reassembly of IP
+Fragments are not handed up: the IP layer hands UDP reassembled datagrams
+(RFC 1122 3.3.2: "The IP layer MUST implement reassembly of IP
 datagrams"). `Recv4` is stated on a whole datagram, one that arrived whole or
 the result of reassembly (`reassembled4`); `Recv6` likewise on a packet with no
 Fragment header.
@@ -338,8 +338,8 @@ header is at `position`, that arrived as a link-layer multicast or broadcast
 * `tos`: the Traffic Class;
 * `replyAllowed`: `mayReport6`, for an error that is not one of RFC 4443 2.4
   (e.3)'s exceptions;
-* `link`: `multicast` for a link-layer multicast or broadcast ("IPv6 treats
-  link multicast and link broadcast alike", `StackBoundary.IpInput`);
+* `link`: `multicast` for a link-layer multicast or broadcast (IPv6 treats
+  link multicast and link broadcast alike, `StackBoundary.IpInput`);
 * `sourceAnycast`: the source is an address the node knows to be anycast
   (`HostConfig.anycast6`, RFC 4443 2.4 (e.6));
 * IPv6 has no broadcast addresses, so neither broadcast fact holds. -/

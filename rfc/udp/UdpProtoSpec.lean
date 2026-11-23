@@ -354,8 +354,8 @@ def beBytes (w n : Nat) : Bytes := (Wire.beBytes w n).map (fun x => ⟨x.bv⟩)
 /-! ## IP context -/
 
 /-- UDP's protocol number in IPv4 and its Next Header value in IPv6
-(RFC 768, "Protocol Number": "This is protocol 17"; RFC 8200 8.1:
-"17 for UDP"). -/
+("This is protocol 17", RFC 768, "Protocol Number"; "17 for UDP", RFC 8200
+8.1). -/
 def protocolNumber : UInt8 := 17
 
 /-- Source and Destination Address fields of the IP header (RFC 768,
@@ -563,7 +563,7 @@ structure TunnelAssessment where
 * Item 5: a non-IP payload "MUST have a CRC or other mechanism for
   checking packet integrity, unless the non-IP packet is specifically
   designed for transmission over a lower layer that does not provide a
-  packet integrity guarantee".
+  packet integrity guarantee" (RFC 6936 section 5, item 5).
 * RFC 8085 3.4.1: "applications that may be deployed in the general
   Internet MUST provide a mechanism to safely fall back to using a
   checksum".
@@ -607,12 +607,12 @@ structure TunnelMode where
 /-- One enablement of zero-checksum mode: a transported protocol and the
 port or port range it is enabled for.
 
-RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
-UDP checksum MUST enable this only for a specific port or port range."
-RFC 6936 section 3.5: "Therefore, a zero UDP checksum needs to be enabled only
-for individual ports using an explicit request by the application.  In this
-case, applications using other ports would maintain the current IPv6 behavior,
-discarding incoming datagrams with a zero UDP checksum."
+"Transported protocols that enable the use of zero UDP checksum MUST enable
+this only for a specific port or port range." (RFC 6936 section 5, item 1).
+"Therefore, a zero UDP checksum needs to be enabled only for individual ports
+using an explicit request by the application.  In this case, applications
+using other ports would maintain the current IPv6 behavior, discarding
+incoming datagrams with a zero UDP checksum." (RFC 6936 section 3.5).
 RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
 
 A single port is the range with `low = high`. `specific`: the range leaves some
@@ -1017,7 +1017,7 @@ similar mechanism.  It may also be implemented by enabling the method for a
 pre-assigned static port used by a specific tunnel protocol."
 
 RFC 6936 section 4, item 4: "IPv6 nodes MUST provide a method to allow an
-application/protocol to indicate that a particular UDP datagram is required to
+application/ protocol to indicate that a particular UDP datagram is required to
 be sent with a UDP checksum.  This needs to be allowed by the operating system
 at any time (e.g., to send keepalive datagrams), not just when a socket is
 established in zero checksum mode."
@@ -1054,9 +1054,9 @@ def Encodes (ctx : SendCtx) (d : Datagram) (out : Bytes) : Prop :=
      (x = noChecksum ∧ MayOmitChecksum ctx d.srcPort d.dstPort))
 
 /-- An encoding with the SHOULD NOT of RFC 8085 5.1 added: "A UDP sender
-SHOULD NOT use a source port value of zero." RFC 768 allows the zero
-("If not used, a value of zero is inserted"), so `Encodes` alone permits
-it; this is the recommended behavior. -/
+SHOULD NOT use a source port value of zero." (RFC 8085 5.1). RFC 768 allows
+the zero ("If not used, a value of zero is inserted"), so `Encodes` alone
+permits it; this is the recommended behavior. -/
 def EncodesRecommended (ctx : SendCtx) (d : Datagram) (out : Bytes) : Prop :=
   Encodes ctx d out ∧ d.srcPort ≠ 0
 
@@ -1389,8 +1389,8 @@ example (port peer : Nat) : ¬ MayOmitChecksum { addrs := exAddrs } port peer :=
   rintro ⟨_, (⟨_, h⟩ | ⟨h, _⟩)⟩ <;> cases h
 
 /-- No tunnel configuration covers every usable nonzero 16-bit port (RFC 6936
-section 3.5; section 5, item 1: "only for a specific port or port range";
-RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."). -/
+section 3.5; "only for a specific port or port range", RFC 6936 section 5,
+item 1; RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."). -/
 example (ports : TunnelPorts) : ∃ port, 1 ≤ port ∧ port < 65536 ∧ ¬ TunnelEnabled ports port := by
   obtain ⟨port, hge, hlt, hnone⟩ := ports.notGlobal
   exact ⟨port, hge, hlt, fun h => by rw [TunnelEnabled, TunnelPorts.modeAt, hnone] at h; cases h⟩

@@ -1,0 +1,20 @@
+rule: RFC 768: the datagram is the first Length octets; octets past Length are not part of it (nor of its checksum); the mutant uses the IP payload length in place of Length
+counterexample: a datagram with octets past Length and a correct nonzero checksum over the first Length octets: the spec accepts it, the mutant checks the checksum over all the octets and refuses it
+crate: layer-udp
+package: layers/udp/verification
+theorem: UdpLayerRfc.take_rfc
+theorem: UdpLayerTop.udp_meets_rfc
+
+diff --git a/layers/udp/src/lib.rs b/layers/udp/src/lib.rs
+index a380af5cdc..baec5656dd 100644
+--- a/layers/udp/src/lib.rs
++++ b/layers/udp/src/lib.rs
+@@ -998,7 +998,7 @@ impl<M: Memory> Udp<M> {
+         let Ok(u) = datagram::read(bytes) else {
+             return Arrival::Done;
+         };
+-        let length = u.octets.len();
++        let length = bytes.len();
+         if !checksum_ok(&source, &destination, &bytes[..length]) {
+             return Arrival::Done;
+         }

@@ -1,0 +1,19 @@
+rule: RFC 1982 / RFC 9293 section 3.4: sequence-number comparison modulo 2^32; the mutant computes "after" for "before" (used by the PAWS test of RFC 7323 section 5.3)
+counterexample: timestamps agreed, an in-window segment without RST with TSval = TS.Recent + 1: the mutant rejects it by PAWS where arrive_rfc requires it to be accepted
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerArrive.arrive_rfc
+
+diff --git a/layers/tcp/src/seq.rs b/layers/tcp/src/seq.rs
+index aaecffc4ea..14e9df56e3 100644
+--- a/layers/tcp/src/seq.rs
++++ b/layers/tcp/src/seq.rs
+@@ -64,7 +64,7 @@ pub const fn lift_seq(base: u64, s: u32) -> u64 {
+ #[inline]
+ #[must_use]
+ pub const fn lt32(s: u32, t: u32) -> bool {
+-    let d = t.wrapping_sub(s);
++    let d = s.wrapping_sub(t);
+     (0 < d) & (d < 0x8000_0000)
+ }
+ 

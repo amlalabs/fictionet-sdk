@@ -7,7 +7,8 @@ import Charsets.Data.Normalization
 RFC 4518 2.3: "The input string is to be normalized to Unicode Form KC
 (compatibility composed) as described in [UAX15]", where [UAX15] is Unicode
 Standard Annex #15, Unicode Normalization Forms, Version 3.2.0 (revision 22),
-and RFC 4518 2: "The character repertoire of this process is Unicode 3.2."
+and RFC 4518 2: "The character repertoire of this process is Unicode 3.2
+[Unicode]."
 
 This file states that form: `nfkc`. References "UAX #15" are to revision 22;
 its rule R2 defines Form KC as the compatibility decomposition followed by

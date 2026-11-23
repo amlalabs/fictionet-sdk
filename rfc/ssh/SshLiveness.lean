@@ -16,8 +16,8 @@ closed the connection takes its next step after a finite time (`Acts`), and a
 message sent is received after a finite time unless the receiver has closed
 the connection (`Delivers`). Nothing more is assumed: a party may still close
 the connection at any point, as RFC 4253 §11.1 allows ("This message causes
-immediate termination of the connection"), so every conclusion reads "... or
-the connection is closed".
+immediate termination of the connection"), so every conclusion ends with
+the alternative that the connection is closed.
 
 What is proved:
 * `Behaviour.discharges`: for each party and each of its obligations

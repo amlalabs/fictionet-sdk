@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Early
-public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.ring_Ring_extend
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,63 +47,5 @@ def assemble.Early.remove
   let (a, a1, i1) ← assemble.Early.remove_loop self count i
   let i2 ← i1 - count
   ok { starts := a, ends := a1, len := i2 }
-
-/-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Early}::reached]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
-def assemble.Early.reached
-  (self : assemble.Early) (next : Std.U64) :
-  Result (Std.U64 × assemble.Early)
-  := do
-  if self.len = 0#usize
-  then ok (next, self)
-  else
-    let start ← Array.index_usize self.starts 0#usize
-    let «end» ← Array.index_usize self.ends 0#usize
-    if start > next
-    then ok (next, self)
-    else
-      let self1 ← assemble.Early.remove self 0#usize 1#usize
-      if «end» > next
-      then ok («end», self1)
-      else ok (next, self1)
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::join_early_held]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.join_early_held
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
-  := do
-  let («end», e) ← assemble.Early.reached self.recv.early self.recv.next
-  if «end» > self.recv.next
-  then
-    let i ← «end» - self.recv.next
-    let i1 ← lift (UScalar.cast .Usize i)
-    let r ←
-      ring.Ring.extend coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self.recv.buffer i1
-    ok
-      {
-        self
-          with
-          recv := { self.recv with next := «end», buffer := r, early := e }
-      }
-  else ok { self with recv := { self.recv with early := e } }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::join_early]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.join_early
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
-  := do
-  if self.recv.early.len = 0#usize
-  then ok self
-  else
-    arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
 
 end fictionet_layer_tcp

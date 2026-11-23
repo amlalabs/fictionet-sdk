@@ -351,8 +351,8 @@ RFC 4861 5.2:
 * Otherwise the gateway of the path's route cache entry (RFC 1122 3.3.1.2),
   unless that gateway has failed and a working default is known (RFC 1122
   3.3.1.4, 3.3.1.5).
-* Otherwise a default gateway (RFC 1122 3.3.1.2: "MUST pick a gateway from its
-  list of 'default' gateways"; RFC 4861 5.2: "selects a router from the Default
+* Otherwise a default gateway (RFC 1122 3.3.1.2: “MUST pick a gateway from its
+  list of "default" gateways”, RFC 1122 3.3.1.2; RFC 4861 5.2: "selects a router from the Default
   Router List"), one that has not failed when a working one is known (RFC 1122
   3.3.1.5). Which one is the host's choice (RFC 1122 3.3.1.5 IMPLEMENTATION:
   round robin or priority order).
@@ -390,7 +390,7 @@ RFC 1122 3.3.1.3:
 /-- The route cache after a datagram on path `k` went to first hop `hop`: a
 destination off the connected networks has an entry for the path with that
 gateway (RFC 1122 3.3.1.2 (a): "It also builds a corresponding Route Cache
-entry"; 3.3.1.5: the new default is selected "for the failed route"). Entries
+entry" (RFC 1122 3.3.1.2); RFC 1122 3.3.1.5: the new default is selected "for the failed route"). Entries
 may be replaced (RFC 1122 3.3.1.3 IMPLEMENTATION), so the cache after holds
 only entries it held before and this one. Nothing else changes. -/
 def CacheAfterSend (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8)
@@ -933,7 +933,7 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
     (∃ b, Ipv4Encodes d b) ∧
-    Ipv4HostMaySend (hostAddresses cfg) req.initializing (!loopback4 req.destination)
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing true
       toLinkBroadcast d
 
 /- RFC text (verbatim):
