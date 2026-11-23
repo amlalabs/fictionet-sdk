@@ -37,7 +37,10 @@ shows: `board⟦lw.view c.sacked.rows, c.sacked.len⟧`, a notation.
   `max`.
 * `plan_owed_rfc`: `plan_owed` answers `plan_lost`'s segment when lost
   segments are owed, `plan_first`'s otherwise, and `plan_new` when
-  `plan_lost` has none to give. -/
+  `plan_lost` has none to give.
+
+The `Witnesses` section runs each function on a connection over the
+example table of `TcpLayerScoreboard` and checks every hypothesis there. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -668,6 +671,214 @@ theorem plan_owed_rfc (c : conn.Conn B E) :
       unfold output.Conn.plan_owed output.Conn.plan_resend
       simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf]
     · exact absurd h1 hr
+
+/-! ## Witnesses
+
+A connection in loss recovery over the example table of
+`TcpLayerScoreboard` (one run, `[12, 20)`): `una = 10`, `max = 24`,
+nothing sent again (`rxt = 10`), SMSS and `send_mss` 2, ssthresh 6, a send
+buffer of 14 octets, SACK agreed. Every field the functions do not read is
+that of any connection `c0`, so each witness holds from any connection.
+The octets 10 and 11 are lost, pipe is 4, and the room is `6 - 4 = 2`: one
+segment. -/
+
+section Witnesses
+
+/-- Storage that is a slice of runs: `AsRef` shows it as it is. -/
+@[expose] def runsRef : core.convert.AsRef (Slice assemble.Run) (Slice assemble.Run) :=
+  ⟨fun s => ok s⟩
+
+/-- Storage that is a slice of runs: `AsMut` shows it as it is. -/
+@[expose] def runsMut : core.convert.AsMut (Slice assemble.Run) (Slice assemble.Run) :=
+  ⟨fun s => ok (s, fun y => y)⟩
+
+/-- A slice of runs keeps the storage law. -/
+@[expose] def runsLawful : PoolProofs.Lawful runsRef runsMut where
+  view := fun s => s
+  as_ref := fun _ => rfl
+  as_mut := fun _ => ⟨fun y => y, rfl, fun _ _ => rfl⟩
+
+/-- A send buffer on a slice of octets. -/
+@[expose] def bufRef : core.convert.AsRef (Slice U8) (Slice U8) := ⟨fun s => ok s⟩
+
+/-- A send buffer on a slice of octets. -/
+@[expose] def bufMut : core.convert.AsMut (Slice U8) (Slice U8) := ⟨fun s => ok (s, fun y => y)⟩
+
+/-- The example connection: `c0` with the loss recovery state above, the
+segment owed `r` and the congestion window `cwnd`. -/
+@[expose] def exConn (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend)
+    (cwnd : U64) : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { c0 with
+    resend := r
+    send :=
+      { c0.send with
+        una := 10#u64, max := 24#u64, fin := conn.Fin.None,
+        buffer := { c0.send.buffer with len := 14#usize } }
+    send_cold := { c0.send_cold with rxt := 10#u64, room := 2#u64 }
+    congestion :=
+      { c0.congestion with
+        cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
+    agreed := { c0.agreed with send_mss := 2#u64 }
+    sacked := { rows := exRows, len := 1#usize } }
+
+variable (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend) (w : U64)
+
+/-- The example's scoreboard is `Apart`. -/
+theorem ex_apart :
+    Apart board⟦runsLawful.view (exConn c0 r w).sacked.rows, (exConn c0 r w).sacked.len⟧ :=
+  witness_apart
+
+/-- The example's run lies in `una ≤ start` and `stop ≤ max`. -/
+theorem ex_within :
+    ∀ q ∈ board⟦runsLawful.view (exConn c0 r w).sacked.rows, (exConn c0 r w).sacked.len⟧,
+      (exConn c0 r w).send.una.val ≤ q.1 ∧ q.2 ≤ (exConn c0 r w).send.max.val :=
+  witness_within
+
+/-- The example's send buffer holds the 14 octets from `una` to `max`. -/
+theorem ex_buffer :
+    (exConn c0 r w).send.max.val - (exConn c0 r w).send.una.val ≤
+      (exConn c0 r w).send.buffer.len.val + 1 := by
+  simp [exConn]
+
+theorem ex_send_mss_pos : 0 < (exConn c0 r w).agreed.send_mss.val := by
+  simp [exConn]
+
+theorem ex_send_mss_le :
+    (exConn c0 r w).agreed.send_mss.val ≤ (exConn c0 r w).congestion.mss.val := by
+  simp [exConn]
+
+theorem ex_mss_pos : 0 < (exConn c0 r w).congestion.mss.val := by
+  simp [exConn]
+
+theorem ex_una_le_max : (exConn c0 r w).send.una.val ≤ (exConn c0 r w).send.max.val := by
+  simp [exConn]
+
+/-- `plan_lost` on the example with cwnd 8: it answers a segment. -/
+theorem witness_plan_lost :
+    ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
+  simp [output.Conn.plan_lost, output.Conn.plan_again, assemble.Runs.lost_edge,
+    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_first_hole,
+    seq.max64, seq.min64, seq.sub0, lift,
+    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
+    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
+    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+    add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
+
+/-- `plan_lost_rfc` on the example: its hypotheses hold together. -/
+example (pl : output.Plan)
+    (h : output.Conn.plan_lost bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl)) :=
+  plan_lost_rfc bufRef bufMut runsRef runsMut runsLawful _ pl h (ex_apart c0 _ _)
+    (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _) (ex_send_mss_le c0 _ _)
+
+/-- `plan_lost` on the example with cwnd 0: the segment rule (1) names,
+`[10, 12)`, does not lie in cwnd, and it answers none. -/
+theorem witness_plan_lost_none :
+    output.Conn.plan_lost bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
+  simp [output.Conn.plan_lost, output.Conn.plan_again, assemble.Runs.lost_edge,
+    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_first_hole,
+    seq.max64, seq.min64, seq.sub0, lift,
+    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
+    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
+    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+    add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
+
+/-- `plan_lost_none_rfc` on the example: its hypotheses hold together. -/
+example :=
+  plan_lost_none_rfc bufRef bufMut runsRef runsMut runsLawful _ (witness_plan_lost_none c0)
+    (ex_apart c0 _ _) (ex_within c0 _ _)
+
+/-- `sack_recovery` on the example with nothing owed: pipe 4 leaves one
+segment of room under ssthresh 6, and the lost segments are owed. -/
+theorem witness_sack_recovery :
+    ∃ c', arrive.Conn.sack_recovery bufRef bufMut runsRef runsMut
+        (exConn c0 conn.Resend.No 8#u64) = ok c' ∧
+      c'.resend = conn.Resend.Lost := by
+  simp [arrive.Conn.sack_recovery, assemble.Runs.lost_edge, assemble.Runs.pipe,
+    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_pipe,
+    witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, seq.min64,
+    seq.max64,
+    sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
+    sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),
+    add_lit (x := 6#u64) (y := 10#u64) (z := 16#u64) (by simp),
+    add_lit (x := 4#u64) (y := 2#u64) (z := 6#u64) (by simp),
+    sub_lit (x := 6#u64) (y := 4#u64) (z := 2#u64) (by simp)]
+
+/-- `sack_recovery_rfc` on the example: its hypotheses hold together. -/
+example (c' : conn.Conn (Slice U8) (Slice assemble.Run))
+    (h : arrive.Conn.sack_recovery bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.No 8#u64) = ok c') :=
+  sack_recovery_rfc bufRef bufMut runsRef runsMut runsLawful _ c' h (ex_apart c0 _ _)
+    (ex_within c0 _ _) (ex_mss_pos c0 _ _)
+
+/-- `resent` on the example for the segment `[10, 12)` sent again while
+lost segments are owed: the room of 2 is used up, and none is owed. -/
+theorem witness_resent :
+    ∃ c', output.Conn.resent bufRef bufMut runsRef runsMut
+        (exConn c0 conn.Resend.Lost 8#u64) 10#u64 2#u64 24#u64 = ok c' ∧
+      c'.resend = conn.Resend.No := by
+  simp [output.Conn.resent, exConn, seq.sub0,
+    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+    sat_lit (x := 8#u64) (y := 2#u64) (z := 6#u64) (by simp),
+    sat_lit (x := 2#u64) (y := 2#u64) (z := 0#u64) (by simp)]
+
+/-- `assemble.first_hole` on the example table from 10 up to `max = 24`:
+the hole `[10, 12)`. -/
+theorem witness_first_hole_max :
+    assemble.first_hole exRows 1#usize 10#u64 24#u64 = ok (10#u64, 12#u64) := by
+  unfold assemble.first_hole
+  rw [assemble.first_hole_loop]
+  simp [exRows_index, seq.min64]
+
+/-- `plan_first` on the example with a fast retransmit owed: it answers a
+segment. -/
+theorem witness_plan_first :
+    ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.First 8#u64) = ok pl := by
+  simp [output.Conn.plan_first, output.Conn.plan_again, assemble.Runs.first_hole, runsRef,
+    exConn, witness_first_hole_max, seq.max64, seq.min64, seq.sub0, lift,
+    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
+    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)]
+
+/-- `plan_first_rfc` on the example: its hypotheses hold together. -/
+example (pl : output.Plan)
+    (h : output.Conn.plan_first bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.First 8#u64) = ok pl) :=
+  plan_first_rfc bufRef bufMut runsRef runsMut runsLawful _ pl h (ex_apart c0 _ _)
+    (ex_una_le_max c0 _ _)
+
+/-- `plan_owed_rfc` on the example: with lost segments owed and a segment
+from `plan_lost`, `plan_owed` answers that segment. -/
+theorem witness_plan_owed_lost :
+    ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.Lost 8#u64) = ok (output.Planned.Segment pl) := by
+  obtain ⟨pl, hpl⟩ := witness_plan_lost c0
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).1 rfl pl hpl⟩
+
+/-- `plan_owed_rfc` on the example: with lost segments owed and none in
+cwnd, `plan_owed` answers what `plan_new` answers. -/
+theorem witness_plan_owed_new :
+    output.Conn.plan_owed bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) =
+      output.Conn.plan_new bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) :=
+  (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.1 rfl (witness_plan_lost_none c0)
+
+/-- `plan_owed_rfc` on the example: with a fast retransmit owed,
+`plan_owed` answers the segment of `plan_first`. -/
+theorem witness_plan_owed_first :
+    ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
+      (exConn c0 conn.Resend.First 8#u64) = ok (output.Planned.Segment pl) := by
+  obtain ⟨pl, hpl⟩ := witness_plan_first c0
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.2 (by simp [exConn]) pl hpl⟩
+
+end Witnesses
 
 end TcpLayerSackRecovery
 
