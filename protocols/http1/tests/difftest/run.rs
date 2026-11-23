@@ -14,11 +14,12 @@ pub const CONFIG: Config = Config {
         max_method: 64,
         max_trailer: 4096,
         max_field_line: 8192,
+        max_status_line: 4170,
     },
     max_content: 1 << 32,
 };
 
-pub type Roomy = Decoder<24576, 6000>;
+pub type Roomy = Decoder<24576, 7000>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Msg {

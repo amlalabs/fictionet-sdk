@@ -28,4 +28,54 @@ structure tx.IpOnlyPlan where
   frame_len : Std.Usize
   request : fictionet_interface_packets.Frame Std.U32
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpOnlyPlan}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.IpOnlyPlan.Insts.CoreCloneClone.clone
+  (self : tx.IpOnlyPlan) : Result tx.IpOnlyPlan := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpOnlyPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpOnlyPlan.Insts.CoreCloneClone : core.clone.Clone tx.IpOnlyPlan := {
+  clone := tx.IpOnlyPlan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpOnlyPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpOnlyPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.IpOnlyPlan := {
+  cloneInst := tx.IpOnlyPlan.Insts.CoreCloneClone
+}
+
+/-- [fictionet_stack::tx::IpStep]
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive tx.IpStep where
+| Emit : tx.IpOnlyPlan → tx.IpStep
+| DrainLink : tx.IpStep
+
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpStep}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.IpStep.Insts.CoreCloneClone.clone
+  (self : tx.IpStep) : Result tx.IpStep := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpStep.Insts.CoreCloneClone : core.clone.Clone tx.IpStep := {
+  clone := tx.IpStep.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpStep}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpStep.Insts.CoreMarkerCopy : core.marker.Copy tx.IpStep := {
+  cloneInst := tx.IpStep.Insts.CoreCloneClone
+}
+
 end fictionet_stack

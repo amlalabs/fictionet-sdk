@@ -28,6 +28,15 @@ package protoTcpSpec where
 @[default_target] lean_lib TcpLookup where
   roots := #[`TcpProtoSpec.Lookup]
 
+-- RFC 6582 NewReno fast recovery and RFC 5681 equation (2), with witnesses.
+@[default_target] lean_lib TcpNewReno where
+  roots := #[`TcpProtoSpec.NewReno]
+
+-- RFC 6675 loss recovery from the SACK scoreboard (IsLost, SetPipe, NextSeg
+-- rule 1, step C), with witnesses.
+@[default_target] lean_lib TcpSackRecovery where
+  roots := #[`TcpProtoSpec.SackRecovery]
+
 -- RFC 9438 CUBIC congestion control specification and witnesses.
 @[default_target] lean_lib TcpCubic where
   roots := #[`TcpProtoSpec.Cubic]

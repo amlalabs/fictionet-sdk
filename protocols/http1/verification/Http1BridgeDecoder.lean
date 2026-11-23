@@ -100,19 +100,81 @@ theorem max_start_spec (l : Limits) :
       cases hs'
       omega
 
+/-- The limit a client reads a response head within (`max_response`): a
+status-line of `max_status_line` octets, its CRLF, a header section of
+`max_header` octets, less one. -/
+def respLimit (l : Limits) : Nat := l.max_status_line.val + l.max_header.val + 1
+
+/-- The limit on the octets a head's field lines can take: its field section
+on a server, the whole head on a client. -/
+def headLimit (l : Limits) (server : Bool) : Nat := if server then l.max_header.val else respLimit l
+
+/-- The head buffer a side needs beside the request head (`client_head`): none
+on a server; on a client a response head within `respLimit` and the octets
+the scanner reads past it. -/
+def respNeed (l : Limits) (server : Bool) : Nat :=
+  if server then 0 else l.max_status_line.val + l.max_header.val + 9
+
 /-- What `fits` checks, as natural numbers: a head buffer of `head` octets
 holds the longest head a server reads to its end (an ignored empty line, a
 start-line at its limits with its CRLF, one octet past it, the field
-section and two octets past its limit) and a trailer section with two octets
-past its limit; offsets into it fit a `u32`; and a table of `lines` rows
-holds every line of either section, a line being at least three octets. -/
-def Fits (l : Limits) (head lines : Nat) : Prop :=
+section and two octets past its limit), on a client the longest response head
+it reads (`respNeed`), and a trailer section with two octets past its limit;
+offsets into it fit a `u32`; and a table of `lines` rows holds every line of
+either section of this side, a line being at least three octets. -/
+def Fits (l : Limits) (server : Bool) (head lines : Nat) : Prop :=
   l.max_method.val + l.max_target.val + l.max_header.val + 19 ≤ head ∧
+  respNeed l server ≤ head ∧
   l.max_trailer.val + 2 ≤ head ∧ head ≤ 4294967295 ∧
-  l.max_header.val < 3 * lines ∧ l.max_trailer.val < 3 * lines ∧ 3 * lines ≤ Usize.max
+  headLimit l server < 3 * lines ∧ l.max_trailer.val < 3 * lines ∧ 3 * lines ≤ Usize.max
 
-instance (l : Limits) (head lines : Nat) : Decidable (Fits l head lines) := by
+instance (l : Limits) (server : Bool) (head lines : Nat) : Decidable (Fits l server head lines) := by
   unfold Fits; infer_instance
+
+/-- `max_response`: `respLimit`, when it fits a `usize`. -/
+theorem max_response_spec (l : Limits) :
+    ∃ r, http1.decoder.max_response l = ok r ∧ (respLimit l ≤ Usize.max → r.val = respLimit l) := by
+  unfold http1.decoder.max_response respLimit
+  simp only [lift, bind_ok]
+  refine ⟨_, rfl, fun h => ?_⟩
+  have h1 : (1#usize : Usize).val = 1 := by simp
+  have e1 := Http1Bridge.wadd_val l.max_status_line l.max_header (by omega)
+  have e2 := Http1Bridge.wadd_val (core.num.Usize.wrapping_add l.max_status_line l.max_header)
+    1#usize (by rw [e1, h1]; omega)
+  rw [e2, e1, h1]
+
+/-- `client_head`: the head buffer a client needs, none when it does not fit
+a `usize`. -/
+theorem client_head_spec (l : Limits) :
+    ∃ r, http1.decoder.client_head l = ok r ∧
+      (∀ s, r = some s → s.val = l.max_status_line.val + l.max_header.val + 9) ∧
+      (r = none → Usize.max < l.max_status_line.val + l.max_header.val + 9) := by
+  have hnine : (9#usize : Usize).val = 9 := by simp
+  unfold http1.decoder.client_head
+  simp only [lift, bind_ok]
+  have h1 := Usize.checked_add_bv_spec l.max_status_line l.max_header
+  cases e1 : Usize.checked_add l.max_status_line l.max_header with
+  | none =>
+    rw [e1] at h1
+    simp only at h1
+    exact ⟨none, rfl, by simp, fun _ => by omega⟩
+  | some sum =>
+    rw [e1] at h1
+    simp only at h1
+    dsimp only
+    have h2 := Usize.checked_add_bv_spec sum 9#usize
+    cases e2 : Usize.checked_add sum 9#usize with
+    | none =>
+      rw [e2] at h2
+      simp only at h2
+      exact ⟨none, rfl, by simp, fun _ => by omega⟩
+    | some s =>
+      rw [e2] at h2
+      simp only at h2
+      refine ⟨some s, rfl, ?_, by simp⟩
+      intro s' hs'
+      cases hs'
+      omega
 
 theorem u32_max_usize : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = 4294967295 := by
   have h : (core.num.U32.MAX : U32).val = 4294967295 := by
@@ -122,14 +184,33 @@ theorem u32_max_usize : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = 429
     cases System.Platform.numBits_eq <;> simp_all), h]
 
 /-- `fits` is `Fits`. -/
-theorem fits_spec (l : Limits) (head lines : Usize) :
-    http1.decoder.fits l head lines = ok (decide (Fits l head.val lines.val)) := by
+theorem fits_spec (l : Limits) (server : Bool) (head lines : Usize) :
+    http1.decoder.fits l head lines server = ok (decide (Fits l server head.val lines.val)) := by
   have hhead : head.val ≤ Usize.max := by scalar_tac
   have hnine : (9#usize : Usize).val = 9 := by simp
   have htwo : (2#usize : Usize).val = 2 := by simp
   have hthree : (3#usize : Usize).val = 3 := by simp
   have hu := u32_max_usize
   obtain ⟨r, hr, hsome, hnone⟩ := max_start_spec l
+  obtain ⟨sec, hsec, hsecv⟩ : ∃ sec : Usize, (if server then ok (l, l.max_header) else do
+      let section1 ← http1.decoder.max_response l
+      ok (l, section1)) = ok (l, sec) ∧
+      (respNeed l server ≤ Usize.max → sec.val = headLimit l server) := by
+    cases server
+    · obtain ⟨x, hx, hxv⟩ := max_response_spec l
+      refine ⟨x, by simp [hx], fun h => ?_⟩
+      simp only [headLimit, respNeed, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      exact hxv (by unfold respLimit; omega)
+    · exact ⟨l.max_header, by simp, fun _ => by simp [headLimit]⟩
+  obtain ⟨resp, hresp, hrsome, hrnone⟩ : ∃ resp : Option Usize,
+      (if server then ok (some 0#usize) else http1.decoder.client_head l) = ok resp ∧
+      (∀ s, resp = some s → s.val = respNeed l server) ∧
+      (resp = none → Usize.max < respNeed l server) := by
+    cases server
+    · obtain ⟨x, hx, hxs, hxn⟩ := client_head_spec l
+      exact ⟨x, by simp [hx], fun s hs => by simpa [respNeed] using hxs s hs,
+        fun hn => by simpa [respNeed] using hxn hn⟩
+    · exact ⟨some 0#usize, by simp, fun s hs => by cases hs; simp [respNeed], by simp⟩
   unfold http1.decoder.fits
   rw [hr]
   simp only [lift, bind_ok]
@@ -147,6 +228,10 @@ theorem fits_spec (l : Limits) (head lines : Usize) :
   | some start =>
     have hs := hsome start rfl
     simp only
+    rw [hsec]
+    simp only [bind_ok, Aeneas.Std.uncurry_apply_pair]
+    rw [hresp]
+    simp only [bind_ok]
     have ha := Usize.checked_add_bv_spec start l.max_header
     cases ea : Usize.checked_add start l.max_header with
     | none =>
@@ -174,46 +259,58 @@ theorem fits_spec (l : Limits) (head lines : Usize) :
       | some whole =>
         rw [ew] at hw
         simp only at hw
-        cases et : Usize.checked_add l.max_trailer 2#usize with
+        cases resp with
         | none =>
-          rw [et] at ht
-          simp only at ht
+          have := hrnone rfl
           simp only
           congr 1
           symm
           simp only [decide_eq_false_iff_not, Fits]
           omega
-        | some trailer =>
-          rw [et] at ht
-          simp only at ht
-          cases em : Usize.checked_mul lines 3#usize with
+        | some need =>
+          have hneed := hrsome need rfl
+          cases et : Usize.checked_add l.max_trailer 2#usize with
           | none =>
-            rw [em] at hm
-            simp only at hm
+            rw [et] at ht
+            simp only at ht
             simp only
             congr 1
             symm
             simp only [decide_eq_false_iff_not, Fits]
             omega
-          | some rows =>
-            rw [em] at hm
-            simp only at hm
-            obtain ⟨ha1, ha2, -⟩ := ha
-            obtain ⟨hw1, hw2, -⟩ := hw
-            obtain ⟨ht1, ht2, -⟩ := ht
-            obtain ⟨hm1, hm2, -⟩ := hm
-            simp only
-            congr 1
-            have e1 : (whole ≤ head) ↔ whole.val ≤ head.val := Iff.rfl
-            have e2 : (trailer ≤ head) ↔ trailer.val ≤ head.val := Iff.rfl
-            have e3 : (head ≤ (UScalar.cast .Usize core.num.U32.MAX : Usize)) ↔
-                head.val ≤ (UScalar.cast .Usize core.num.U32.MAX : Usize).val := Iff.rfl
-            have e4 : (l.max_header < rows) ↔ l.max_header.val < rows.val := Iff.rfl
-            have e5 : (l.max_trailer < rows) ↔ l.max_trailer.val < rows.val := Iff.rfl
-            apply Bool.eq_iff_iff.mpr
-            simp only [Bool.and_eq_true, decide_eq_true_eq, e1, e2, e3, e4,
-              e5, Fits]
-            omega
+          | some trailer =>
+            rw [et] at ht
+            simp only at ht
+            cases em : Usize.checked_mul lines 3#usize with
+            | none =>
+              rw [em] at hm
+              simp only at hm
+              simp only
+              congr 1
+              symm
+              simp only [decide_eq_false_iff_not, Fits]
+              omega
+            | some rows =>
+              rw [em] at hm
+              simp only at hm
+              obtain ⟨ha1, ha2, -⟩ := ha
+              obtain ⟨hw1, hw2, -⟩ := hw
+              obtain ⟨ht1, ht2, -⟩ := ht
+              obtain ⟨hm1, hm2, -⟩ := hm
+              simp only
+              congr 1
+              have e1 : (whole ≤ head) ↔ whole.val ≤ head.val := Iff.rfl
+              have e0 : (need ≤ head) ↔ need.val ≤ head.val := Iff.rfl
+              have e2 : (trailer ≤ head) ↔ trailer.val ≤ head.val := Iff.rfl
+              have e3 : (head ≤ (UScalar.cast .Usize core.num.U32.MAX : Usize)) ↔
+                  head.val ≤ (UScalar.cast .Usize core.num.U32.MAX : Usize).val := Iff.rfl
+              have e4 : (sec < rows) ↔ sec.val < rows.val := Iff.rfl
+              have e5 : (l.max_trailer < rows) ↔ l.max_trailer.val < rows.val := Iff.rfl
+              have hsv := hsecv (by rw [← hneed]; scalar_tac)
+              apply Bool.eq_iff_iff.mpr
+              simp only [Bool.and_eq_true, decide_eq_true_eq, e1, e0, e2, e3, e4,
+                e5, Fits, hsv]
+              omega
 
 /-! ## Moves between states -/
 

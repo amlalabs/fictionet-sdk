@@ -104,7 +104,7 @@ impl Head for Shared {
 }
 
 const HEAD: usize = 32768;
-const LINES: usize = 5500;
+const LINES: usize = 8200;
 const PIECE: usize = 16384;
 
 type Engine = Http1<Buf, Shared, HEAD, LINES, 16, 32, 16, proto::Known, NoClock>;
@@ -119,6 +119,7 @@ const fn config() -> Config {
                 max_method: 32,
                 max_trailer: 4096,
                 max_field_line: 8192,
+                max_status_line: 8042,
             },
             max_content: u64::MAX,
         },
@@ -165,6 +166,10 @@ struct World {
     octets: u64,
 }
 
+// `Http1::new` returns the engine by value, so it is on the stack before it
+// is boxed: with the bench's limits its row tables hold the field lines of
+// any response head a client reads (`LINES`), past clippy's frame limit.
+#[allow(clippy::large_stack_frames)]
 fn new_engine(config: Config, server: bool) -> Box<Engine> {
     Engine::new(config, server, proto::Known, NoClock)
         .map(Box::new)

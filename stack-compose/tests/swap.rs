@@ -26,7 +26,7 @@ use fictionet_layer_link::{
 };
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Bound, Config as TcpConfig, Conn, Ends, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, State as TcpState, Tcp,
+    Owed as TcpOwed, RESETS, Run, State as TcpState, Tcp, runs_for,
 };
 use fictionet_layer_udp::{
     Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
@@ -61,7 +61,8 @@ impl IpMemory for IpArena {
 struct Streams;
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
-    type Rows = Vec<Conn<Vec<u8>>>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = [TcpOwed; RESETS];
 }
 
@@ -121,12 +122,18 @@ fn ip(last: u8) -> Ip<IpArena> {
 }
 
 fn tcp(last: u8) -> Tcp<Streams> {
-    let mut conn = Conn::closed(vec![0; TCP_BUF], vec![0; TCP_BUF]);
+    let mut conn = Conn::closed(
+        vec![0; TCP_BUF],
+        vec![0; TCP_BUF],
+        vec![Run::EMPTY; runs_for(TCP_BUF)],
+        vec![Run::EMPTY; runs_for(TCP_BUF)],
+    );
     conn.ack_delay_ms = 0;
     let config = TcpConfig {
         connections: 1,
         receive_bytes: TCP_BUF,
         send_bytes: TCP_BUF,
+        runs: runs_for(TCP_BUF),
         resets: RESETS,
     };
     let mut key = [0u8; 32];
@@ -145,6 +152,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
 fn udp(last: u8, port: u16) -> Udp<Datagrams> {
     let row = UdpRow {
         port: 0,
+        deferred: false,
         address: None,
         remote: None,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
@@ -248,7 +256,7 @@ where
 
 // ------------------------------------------------------------ the exchanges
 
-fn read_all(conn: &mut Conn<Vec<u8>>) -> Vec<u8> {
+fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
     let n = conn.recv.buffer.len;
     let mut out = vec![0; n];
     if n > 0 {
@@ -261,8 +269,8 @@ fn read_all(conn: &mut Conn<Vec<u8>>) -> Vec<u8> {
 /// A TCP connection from A to B, data each way, then both close.
 fn tcp_exchange<A, B>(
     world: &mut World<A, B>,
-    row_a: fn(&mut A) -> &mut Conn<Vec<u8>>,
-    row_b: fn(&mut B) -> &mut Conn<Vec<u8>>,
+    row_a: fn(&mut A) -> &mut Conn<Vec<u8>, Vec<Run>>,
+    row_b: fn(&mut B) -> &mut Conn<Vec<u8>, Vec<Run>>,
 ) where
     A: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
     B: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
@@ -346,7 +354,7 @@ fn real(last: u8) -> Real {
     Chain::new(Chain::new(ethernet_link(last), ip(last)), transports(last))
 }
 
-fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>> {
+fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 
@@ -485,7 +493,7 @@ fn with_discard(last: u8) -> WithDiscard {
     )
 }
 
-fn discard_tcp(s: &mut WithDiscard) -> &mut Conn<Vec<u8>> {
+fn discard_tcp(s: &mut WithDiscard) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 
@@ -618,7 +626,7 @@ fn over_raw(last: u8) -> OverRaw {
     Chain::new(Chain::new(RawIp::default(), ip(last)), transports(last))
 }
 
-fn raw_tcp(s: &mut OverRaw) -> &mut Conn<Vec<u8>> {
+fn raw_tcp(s: &mut OverRaw) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 

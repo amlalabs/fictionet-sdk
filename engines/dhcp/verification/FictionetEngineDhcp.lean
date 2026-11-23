@@ -127,6 +127,9 @@ public import FictionetEngineDhcp.Groups.Client_probe
 public import FictionetEngineDhcp.Groups.Client_tick
 public import FictionetEngineDhcp.Groups.Client_receive
 public import FictionetEngineDhcp.Groups.Client_drain
+public import FictionetEngineDhcp.Groups.u32_bytes
+public import FictionetEngineDhcp.Groups.u16_bytes
+public import FictionetEngineDhcp.Groups.write_filtered_prl_loop
 public import FictionetEngineDhcp.Groups.server_ClientKey
 public import FictionetEngineDhcp.Groups.server_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_Pool

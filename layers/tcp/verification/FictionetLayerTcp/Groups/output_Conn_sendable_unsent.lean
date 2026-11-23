@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.output_Conn_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,12 +23,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sendable_unsent]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sendable_unsent]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.sendable_unsent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (unsent : Std.U64) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result Std.U64
   := do
   if (self.send.next = self.send.una) && (unsent <= self.send.window)
@@ -36,20 +38,19 @@ def output.Conn.sendable_unsent
     let i ← seq.min64 self.congestion.cwnd unsent
     seq.min64 i self.agreed.send_mss
   else
-    let i ← self.send.una + self.send.window
+    let window ← seq.min64 self.send.window self.congestion.cwnd
+    let i ← self.send.una + window
     let usable ← seq.sub0 i self.send.next
     let both ← seq.min64 unsent usable
-    let (n, b) ←
+    let b ←
       match self.nagle with
-      | conn.Nagle.On => ok (conn.Nagle.On, false)
-      | conn.Nagle.Off => ok (conn.Nagle.Off, true)
+      | conn.Nagle.On => ok false
+      | conn.Nagle.Off => ok true
     let i1 ← 2#u64 * both
     if ((both >= self.agreed.send_mss) || ((b || (self.send.next =
       self.send.una)) && (unsent <= usable))) || ((b || (self.send.next =
       self.send.una)) && (i1 >= self.send.max_window))
-    then
-      output.Conn.fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with nagle := n } unsent
+    then seq.min64 both self.agreed.send_mss
     else ok 0#u64
 
 end fictionet_layer_tcp

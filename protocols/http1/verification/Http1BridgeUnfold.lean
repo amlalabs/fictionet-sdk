@@ -236,11 +236,17 @@ def Start (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (bytes : List
   bytes = B0 ∧ rows = R0 ∧ kept = 0 ∧
     (0 < count → ∃ r0, R0[0]? = some r0 ∧ next = r0.start.val ∧ floor = r0.start.val)
 
+/-- Where the first row starts. -/
+def firstStart (R0 : List http1.lines.Row) : Nat :=
+  (R0[0]?.getD http1.lines.Row.EMPTY).start.val
+
 /-- After `i ≥ 1` lines: the built lines `b` are those of the first `i` lines;
 the rows before the last one hold the finished logical lines; the last row
 holds `acc` then `cur`, `floor` between them; the next line goes two octets
 after the last row; the octets from two after the end of line `i - 1` on are
-the section's own, and the rows from `i` on are the scanner's. -/
+the section's own, and the rows from `i` on are the scanner's; the last row
+starts no earlier than the first line, and the octets before the first line
+are as they were. -/
 def Inv (B0 : List U8) (R0 : List http1.lines.Row) (fls : List Bytes) (i : Nat)
     (bytes : List U8) (rows : List http1.lines.Row) (kept next floor : Nat) (b : Built) :
     Prop :=
@@ -256,17 +262,25 @@ def Inv (B0 : List U8) (R0 : List http1.lines.Row) (fls : List Bytes) (i : Nat)
     (∀ k, k < b.done.length → ∃ r, rows[k]? = some r ∧ r.start.val ≤ r.end.val ∧
       r.end.val ≤ lr.start.val ∧ b.done[k]? = some (seg bytes r.start.val r.end.val) ∧
       r.next.val = 0 ∧ r.clean = (seg bytes r.start.val r.end.val).all valueOctet) ∧
-    (∀ j, ri.end.val + 2 ≤ j → bytes[j]? = B0[j]?)
+    (∀ j, ri.end.val + 2 ≤ j → bytes[j]? = B0[j]?) ∧
+    firstStart R0 ≤ lr.start.val ∧ (∀ j, j < firstStart R0 → bytes[j]? = B0[j]?)
 
-/-- What `unfold` leaves: the octets keep their number, and the first `kept`
-rows hold the logical lines `unfoldLines fls`. -/
+/-- Where the last of the first `count` rows ends. -/
+def lastEnd (R0 : List http1.lines.Row) (count : Nat) : Nat :=
+  (R0[count - 1]?.getD http1.lines.Row.EMPTY).end.val
+
+/-- What `unfold` leaves: the octets and the rows keep their number (`rlen`
+rows), the first `kept` rows hold the logical lines `unfoldLines fls`, none
+ending after `top`, and the octets before `bot` are as they were. -/
 def Done (B0 : List U8) (fls : List Bytes) (kept : Nat) (bytes : List U8)
-    (rows : List http1.lines.Row) : Prop :=
+    (rows : List http1.lines.Row) (top bot rlen : Nat) : Prop :=
   bytes.length = B0.length ∧ kept = (unfoldLines fls).length ∧
-  ∀ k, k < kept → ∃ r, rows[k]? = some r ∧ r.start.val ≤ r.end.val ∧
+  (∀ k, k < kept → ∃ r, rows[k]? = some r ∧ r.start.val ≤ r.end.val ∧
     r.end.val ≤ bytes.length ∧ r.next.val = 0 ∧
     (unfoldLines fls)[k]? = some (seg bytes r.start.val r.end.val) ∧
-    r.clean = (seg bytes r.start.val r.end.val).all valueOctet
+    r.clean = (seg bytes r.start.val r.end.val).all valueOctet) ∧
+  (∀ k, k < kept → ∃ r, rows[k]? = some r ∧ r.end.val ≤ top) ∧
+  (∀ j, j < bot → bytes[j]? = B0[j]?) ∧ rows.length = rlen
 
 theorem then_spec {α β : Type} {m : Result α} {P : α → Prop} (hm : ∃ x, m = ok x ∧ P x)
     {k : α → Result β} {Q : β → Prop} (h : ∀ x, P x → ∃ res, k x = ok res ∧ Q res) :
@@ -300,7 +314,7 @@ theorem state_common {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat}
       bytes.length = B0.length ∧ rows.length = R0.length ∧ kept ≤ i ∧
       (kept = 0 ↔ i = 0) := by
   rcases hst with ⟨hi0, hb, hrw, hk, h0⟩ | ⟨hi1, hb, hbl, hrl, hkept, hkle, hragree, lr, ri, hlr,
-      hri, hfl, hel, hle, hnext, -, -, -, -, -, hagree⟩
+      hri, hfl, hel, hle, hnext, -, -, -, -, -, hagree, -, -⟩
   · subst hb hrw hi0
     obtain ⟨r0, hr0, hn, -⟩ := h0 (by omega)
     rw [hr0] at hr
@@ -335,7 +349,7 @@ theorem plain_inv0 {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls
   have hn : (seg B0 r.start.val r.end.val).length = r.end.val - r.start.val :=
     seg_length B0 hse hrel.le
   refine ⟨by simp [hrfl], hl2, by simp, rfl, le_rfl, ?_, row', r, ?_, hr, ?_, ?_, ?_, rfl, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j hj
     rw [List.getElem?_set_ne (by omega)]
   · exact List.getElem?_set_self hR
@@ -353,6 +367,10 @@ theorem plain_inv0 {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls
     simp at hk
   · intro j hj
     exact hf2 j (Or.inr (by omega))
+  · simp [firstStart, hr, hs', hnext]
+  · intro j hj
+    simp only [firstStart, hr, Option.getD_some] at hj
+    exact hf2 j (Or.inl (by omega))
 
 /-- A line that does not start with whitespace ends the last logical line and
 starts a new one, moved down to two octets after the last row. -/
@@ -371,7 +389,7 @@ theorem plain_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls 
     Inv B0 R0 fls (i + 1) bytes2 (rows.set kept row') (kept + 1) (row'.end.val + 2) next
       (b.step (seg B0 r.start.val r.end.val)) := by
   obtain ⟨hb, hbl, hrl, hkept, hkle, hragree, lr, ri, hlr, hri, hfl, hel, hle, hnext, hacc, hcur,
-    hlrn, hlrc, hdone, hagree⟩ := hinv
+    hlrn, hlrc, hdone, hagree, hfs, hpre⟩ := hinv
   obtain ⟨r1, hr1, hse, hrel, -, hrn, hrfl, hrc⟩ := hL.row i hi
   rw [hr] at hr1
   cases hr1
@@ -391,7 +409,7 @@ theorem plain_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls 
   have hlrb : lr.end.val < bytes.length := by omega
   rw [hstep]
   refine ⟨?_, by rw [hl2, hbl], by rw [List.length_set, hrl], by simp [hkept], by omega, ?_, row',
-    r, ?_, by simpa using hr, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    r, ?_, by simpa using hr, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← hstep]
     exact built_succ h1 hb hrfl
   · intro j hj
@@ -429,6 +447,9 @@ theorem plain_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls 
       rfl
   · intro j hj
     rw [hf2 j (Or.inr (by omega)), hagree j (by omega)]
+  · rw [hs']; omega
+  · intro j hj
+    rw [hf2 j (Or.inl (by omega)), hpre j hj]
 
 /-- A line that starts with whitespace is joined onto the last logical line:
 its closing whitespace trimmed back to `floor`, one SP, and the line without
@@ -453,7 +474,7 @@ theorem fold_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls :
     Inv B0 R0 fls (i + 1) bytes3 (rows.set b.done.length row') kept (row'.end.val + 2) (join + 1)
       (b.step (seg B0 r.start.val r.end.val)) := by
   obtain ⟨hb, hbl, hrl, hkept, hkle, hragree, lr0, ri, hlr0, hri, hfl, hel, hle, hnext, hacc,
-    hcur, hlrn, hlrc, hdone, hagree⟩ := hinv
+    hcur, hlrn, hlrc, hdone, hagree, hfs, hpre⟩ := hinv
   rw [hlr] at hlr0
   cases hlr0
   obtain ⟨r1, hr1, hse, hrel, -, -, hrfl, hrc⟩ := hL.row i hi
@@ -483,7 +504,7 @@ theorem fold_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls :
     seg_congr hse (by omega) (by omega) (fun p hp _ => hagree p (by omega))
   rw [hstep]
   refine ⟨?_, by rw [hl3, hbl], by rw [List.length_set, hrl], hkept, by omega, ?_, row', r,
-    List.getElem?_set_self hlrl, by simpa using hr, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    List.getElem?_set_self hlrl, by simpa using hr, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← hstep]
     exact built_succ h1 hb hrfl
   · intro j hj
@@ -533,15 +554,18 @@ theorem fold_inv {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls :
     refine ⟨rk, hrk, h1', by rw [hs']; exact h2', by rw [hseg]; exact h3', h4', by rw [hseg]; exact h5'⟩
   · intro j hj
     rw [hf3 j (Or.inr (by omega)), hb' j (by omega), hagree j (by omega)]
+  · rw [hs']; exact hfs
+  · intro j hj
+    rw [hf3 j (Or.inl (by omega)), hb' j (by omega), hpre j hj]
 
 /-- After the last line, the rows hold the logical lines. -/
 theorem inv_done {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls : List Bytes}
     (hL : Lines B0 R0 count fls) (h1 : 1 ≤ count)
     {bytes : List U8} {rows : List http1.lines.Row} {kept next floor : Nat} {b : Built}
     (hinv : Inv B0 R0 fls count bytes rows kept next floor b) :
-    Done B0 fls kept bytes rows := by
+    Done B0 fls kept bytes rows (lastEnd R0 count) (firstStart R0) R0.length := by
   obtain ⟨hb, hbl, hrl, hkept, hkle, hragree, lr, ri, hlr, hri, hfl, hel, hle, hnext, hacc, hcur,
-    hlrn, hlrc, hdone, hagree⟩ := hinv
+    hlrn, hlrc, hdone, hagree, -, hpre⟩ := hinv
   obtain ⟨ri2, hri2, -, hriel, -⟩ := hL.row (count - 1) (by omega)
   rw [hri] at hri2
   cases hri2
@@ -555,9 +579,19 @@ theorem inv_done {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls :
     rw [hb]
     simp [List.take_of_length_le (by omega : t.length ≤ count - 1)]
   have hlines : unfoldLines (f :: t) = b.lines := by rw [unfoldLines_built, hb']
+  have htop : lastEnd R0 count = ri.end.val := by
+    simp [lastEnd, hri]
   unfold Done
-  rw [hlines]
-  refine ⟨hbl, by simp [Built.lines, hkept], ?_⟩
+  rw [hlines, htop]
+  refine ⟨hbl, by simp [Built.lines, hkept], ?_, ?_, hpre, hrl⟩
+  rotate_left
+  · intro k hk
+    by_cases hkd : k < b.done.length
+    · obtain ⟨rk, hrk, -, h2', -⟩ := hdone k hkd
+      exact ⟨rk, hrk, by omega⟩
+    · have hk' : k = b.done.length := by omega
+      subst hk'
+      exact ⟨lr, hlr, hle⟩
   intro k hk
   by_cases hkd : k < b.done.length
   · obtain ⟨rk, hrk, h1', h2', h3', h4', h5'⟩ := hdone k hkd
@@ -587,7 +621,8 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
       ((i.val = 0 ∧ Start B0 R0 count.val bytes.val rows.val kept.val next.val floor.val) ∨
         (1 ≤ i.val ∧ Inv B0 R0 fls i.val bytes.val rows.val kept.val next.val floor.val b)) →
       ∃ res, http1.head.unfold_loop bytes rows count kept next floor i = ok res ∧
-        Done B0 fls res.1.val res.2.1.val res.2.2.val := by
+        Done B0 fls res.1.val res.2.1.val res.2.2.val (lastEnd R0 count.val) (firstStart R0)
+          R0.length := by
   intro n
   induction n with
   | zero =>
@@ -599,11 +634,12 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
     rw [http1.head.unfold_loop]
     simp only [hc, ↓reduceIte]
     refine ⟨_, rfl, ?_⟩
-    rcases hst with ⟨hi0, hb, -, hk, -⟩ | ⟨hi1, hinv⟩
+    rcases hst with ⟨hi0, hb, hrw, hk, -⟩ | ⟨hi1, hinv⟩
     · have hc0 : count.val = 0 := by omega
       have hf : fls = [] := List.eq_nil_of_length_eq_zero (by rw [hL.len, hc0])
       subst hf
-      exact ⟨by rw [hb], by rw [hk]; rfl, fun k hk' => by simp [hk] at hk'⟩
+      exact ⟨by rw [hb], by rw [hk]; rfl, fun k hk' => by simp [hk] at hk',
+        fun k hk' => by simp [hk] at hk', fun j _ => by rw [hb], by rw [hrw]⟩
     · rw [show i.val = count.val by omega] at hinv
       exact inv_done hL (by omega) hinv
   | succ n ih =>
@@ -758,7 +794,8 @@ reference's `unfoldLines`, each obs-fold replaced by one SP (RFC 9112 5.2). -/
 theorem unfold_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
     (fls : List Bytes) (hL : Lines bytes.val rows.val count.val fls) :
     ∃ kept bytes' rows', http1.head.unfold bytes rows count = ok (kept, bytes', rows') ∧
-      Done bytes.val fls kept.val bytes'.val rows'.val := by
+      Done bytes.val fls kept.val bytes'.val rows'.val (lastEnd rows.val count.val)
+        (firstStart rows.val) rows.val.length := by
   unfold http1.head.unfold
   simp only [Head.row_eq, lift, bind_ok]
   have h00 : (0#usize : Usize).val = 0 := by simp

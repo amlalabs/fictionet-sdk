@@ -377,14 +377,15 @@ section and the scanner is ready after `w`. -/
 def ScanOk (B : LB) (q w : Bytes) (r : Out × MS) : Prop :=
   foundOf B r = refRows B w ∧ q.length ≤ r.2.pos ∧ r.2.pos ≤ w.length ∧
     (∀ m, (r.1 = .done m ∨ r.1 = .doneOver m) → r.2.pos = m) ∧
-    (r.1 = .more → first B w = none ∧ Ready B w r.2 ∧ r.2.pos = w.length)
+    (r.1 = .more → first B w = none ∧ Ready B w r.2 ∧ r.2.pos = w.length) ∧
+    (r.1 ≠ .more → Halt B w r)
 
 theorem scanOk_of_lines (B : LB) (q w : Bytes) (s : MS) (r : Out × MS) (hq : q.length ≤ s.pos)
     (hqw : q.length ≤ w.length) (h : LinesOut B w s r) : ScanOk B q w r := by
-  rcases h with ⟨⟨h1, h2, h3⟩, h4, h5⟩ | ⟨h1, h2, h3, h4, h5⟩
-  · exact ⟨h2, by omega, h5, h3, fun h => absurd h h1⟩
+  rcases h with ⟨⟨h1, h2, h3, h6⟩, h4, h5⟩ | ⟨h1, h2, h3, h4, h5⟩
+  · exact ⟨h2, by omega, h5, h3, fun h => absurd h h1, fun _ => h6⟩
   · exact ⟨h5, by omega, by omega, fun m hm => by rw [h1] at hm; simp at hm,
-      fun _ => ⟨h2, h3, h4⟩⟩
+      fun _ => ⟨h2, h3, h4⟩, fun h => absurd h1 h⟩
 
 theorem muM_le (w : Bytes) (s : MS) : muM w s ≤ 2 * w.length + 1 := by
   unfold muM; split <;> omega
@@ -469,7 +470,7 @@ theorem scan_ref (B : LB) (hB : Shape B) (L : Nat) (hL : B.maxSection < 3 * L)
             rw [hpw'] at hpy; unfold wordByte at hpy; simp at hpy
         · intro h; simp [hph] at h
       refine ⟨?_, by simp; omega, by simp; omega, fun m hm => by simp at hm, fun _ =>
-        ⟨hfn, hready, by simp; omega⟩⟩
+        ⟨hfn, hready, by simp; omega⟩, fun h => absurd rfl h⟩
       rw [found_eq B ls _ _ hlso', refRows_of_none B w hfn]
       have hend : endVerdict B w = .more := by
         unfold endVerdict

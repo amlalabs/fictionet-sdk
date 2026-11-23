@@ -963,6 +963,11 @@ impl<'a> PutExtension<'a> {
                 sequence,
                 icv,
             } => {
+                // RFC 4302 2.4: SPI 0 "MUST NOT be sent on the wire", and 1
+                // to 255 are reserved by IANA (`rfc/ip`'s `AhEncodes`).
+                if spi < 256 {
+                    return Err(Error::Reserved);
+                }
                 fixed[0] = next_header;
                 fixed[4..8].copy_from_slice(&spi.to_be_bytes());
                 fixed[8..12].copy_from_slice(&sequence.to_be_bytes());
@@ -1134,7 +1139,7 @@ mod tests {
                 ExtensionKind::Authentication,
                 Extension::Authentication {
                     next_header,
-                    spi: 123,
+                    spi: 0x1234,
                     sequence: 456,
                     icv: Span { start: 12, end: 28 },
                 },
@@ -1480,6 +1485,30 @@ mod tests {
             Err(Error::Length)
         );
         Ok(())
+    }
+
+    #[test]
+    fn authentication_is_not_sent_with_a_reserved_spi() {
+        let backing = [0; 16];
+        for (spi, sent) in [
+            (0, false),
+            (1, false),
+            (255, false),
+            (256, true),
+            (u32::MAX, true),
+        ] {
+            let header = Extension::Authentication {
+                next_header: protocol::UDP,
+                spi,
+                sequence: 1,
+                icv: Span { start: 4, end: 16 },
+            };
+            let encoded = PutExtension::new(header, &backing, Family::V6);
+            assert_eq!(encoded.is_ok(), sent, "spi {spi}");
+            if !sent {
+                assert!(matches!(encoded, Err(Error::Reserved)));
+            }
+        }
     }
 
     #[test]

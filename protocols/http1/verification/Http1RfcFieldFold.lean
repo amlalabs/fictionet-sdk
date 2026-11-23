@@ -336,7 +336,7 @@ theorem field_section_fold_recv (sec : Slice U8) (rows : Slice http1.lines.Row) 
       exact h5
     · rw [seg_map _ h1 h2.le]
       exact h6
-  obtain ⟨kept, sec', rows', hres, hbl, hkept, hdone⟩ :=
+  obtain ⟨kept, sec', rows', hres, hbl, hkept, hdone, -, -, -⟩ :=
     Http1Bridge.Unfold.unfold_spec sec rows count fls hL
   have hkle : kept.val ≤ count.val := by
     rw [hkept, ← hn]

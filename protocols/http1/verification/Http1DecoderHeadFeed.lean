@@ -28,14 +28,19 @@ otherwise gives `ref B`'s verdict and lines, having read up to where it
 settled. -/
 structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
   Inv : Bytes → http1.lines.Scanner → Std.Array http1.lines.Row LINES → Prop
-  fresh : ∀ st rows, http1.lines.Scanner.new true = ok st → Inv [] st rows
+  /-- What else holds of a scan that settled the octets, with the scanner and
+  rows it left (a trailer section's reader needs where the scanner stopped). -/
+  Stop : Bytes → Bytes → http1.lines.Found → http1.lines.Scanner →
+    Std.Array http1.lines.Row LINES → Prop
+  fresh : ∀ st rows, http1.lines.Scanner.new B.startLine = ok st → Inv [] st rows
   scan : ∀ q st rows (bytes : Slice U8), Inv q st rows → q <+: sb bytes →
     (sb bytes).length < Usize.max →
     ∃ found st' rows', http1.lines.Scanner.scan st bytes rows bd = ok (found, st', rows') ∧
       ((ref B (sb bytes)).out = .more → found = .More ∧ Inv (sb bytes) st' rows') ∧
       ((ref B (sb bytes)).out ≠ .more → outOf found = (ref B (sb bytes)).out ∧
         HeadScanned B (sb bytes) st' (Array.to_slice rows') ∧
-        ∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → st'.at.val = m)
+        (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → st'.at.val = m) ∧
+        Stop q (sb bytes) found st' rows')
 
 /-! ## The reference on prefixes -/
 
@@ -119,7 +124,8 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         d'.buffer.val.take rest.val.length = rest.val ∧ S.Inv (sb rest) d'.scanner d'.rows) ∧
       ((ref B (sb rest)).out ≠ .more → outOf found = (ref B (sb rest)).out ∧
         HeadScanned B (sb rest) d'.scanner (Array.to_slice d'.rows) ∧ d'.buffered = false ∧
-        ∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) := by
+        (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) ∧
+        S.Stop [] (sb rest) found d'.scanner d'.rows) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
     S.scan [] d.scanner d.rows rest hinv (List.nil_prefix) (by rw [sb_length]; exact hmaxlen)
   unfold http1.decoder.Decoder.scan
@@ -167,12 +173,12 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     show (Array.from_slice d.buffer s3).val.take rest.val.length = rest.val
     rw [ha1, hs3v']
     simp
-  · obtain ⟨hout, hhs, hat⟩ := hset hm
+  · obtain ⟨hout, hhs, hat, hstop⟩ := hset hm
     have hne : found ≠ .More := by
       rintro rfl
       exact hm (by rw [← hout]; rfl)
     refine ⟨found, st.at, { d with scanner := st, rows := rows }, ?_, ⟨_, _, _, _, _, rfl⟩,
-      fun h => absurd h hm, fun _ => ⟨hout, hhs, hbuf, hat⟩⟩
+      fun h => absurd h hm, fun _ => ⟨hout, hhs, hbuf, hat, hstop⟩⟩
     cases found <;> first | exact absurd rfl hne | simp [taken_eq, hbuf]
 
 theorem ref_take_ge (B : LB) (w : Bytes) (k m : Nat) (v : Out) (h : first B w = some (k, v))
@@ -244,13 +250,22 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
           q ++ sb rest ∧
         S.Inv (q ++ sb rest) d'.scanner d'.rows) ∧
       ((ref B (q ++ sb rest)).out ≠ .more → outOf found = (ref B (q ++ sb rest)).out ∧
+        (∃ bytes, http1.class.part (Array.to_slice d'.buffer) 0#usize d'.filled = ok bytes ∧
+          outOf found = (ref B (sb bytes)).out ∧
+          HeadScanned B (sb bytes) d'.scanner (Array.to_slice d'.rows)) ∧
         ((∃ n, found = .End n ∨ found = .EndOver n) →
           taken.val + q.length = settledAt B (q ++ sb rest) ∧
           d'.filled.val = settledAt B (q ++ sb rest) ∧
           Http1ChunkLine.specBytes (d'.buffer.val.take d'.filled.val) =
             (q ++ sb rest).take (settledAt B (q ++ sb rest)) ∧
           HeadScanned B ((q ++ sb rest).take (settledAt B (q ++ sb rest))) d'.scanner
-            (Array.to_slice d'.rows))) := by
+            (Array.to_slice d'.rows)) ∧
+        S.Stop q ((q ++ sb rest).take (q.length + min rest.val.length (HEAD.val - q.length)))
+          found d'.scanner d'.rows ∧
+        ((∀ n, found ≠ .End n ∧ found ≠ .EndOver n) →
+          d'.filled.val = q.length + min rest.val.length (HEAD.val - q.length) ∧
+          Http1ChunkLine.specBytes (d'.buffer.val.take d'.filled.val) =
+            (q ++ sb rest).take (q.length + min rest.val.length (HEAD.val - q.length)))) := by
   have hbl : d.buffer.val.length = HEAD.val := d.buffer.property
   have hmax : HEAD.val ≤ Usize.max := by scalar_tac
   generalize hP : q ++ sb rest = P
@@ -333,8 +348,18 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       List.take_of_length_le (by omega : rest.val.length ≤ count.val), ← hP]
     simp only [Http1ChunkLine.specBytes, List.map_append] at hq ⊢
     rw [hq]
-  · obtain ⟨hout, hhs, hat'⟩ := hset (by rw [hsb4, hrefm]; exact hmo)
+  · obtain ⟨hout, hhs, hat', hstop⟩ := hset (by rw [hsb4, hrefm]; exact hmo)
+    have hout0 := hout
     rw [hsb4, hrefm] at hout
+    have hP' : q.length + count.val = q.length + min rest.val.length (HEAD.val - q.length) := by
+      rw [hcv]
+    rw [hsb4, hP'] at hstop
+    have hbuf' : Http1ChunkLine.specBytes ((Array.from_slice d.buffer s2).val.take
+        (q.length + count.val)) = P.take (q.length + count.val) := by
+      have hl : (d.buffer.val.take q.length ++ rest.val.take count.val).length =
+          q.length + count.val := by simp; omega
+      rw [ha, hs2v', List.take_left' hl, ← hsb4]
+      simp only [Http1Bridge.sb, hs4v', Http1ChunkLine.specBytes]
     have hne : found ≠ .More := fun h => by subst h; exact hmo (by rw [← hout]; rfl)
     have hdone : ∀ n, (found = .End n ∨ found = .EndOver n) →
         (core.num.Usize.wrapping_sub s5.at d.filled).val + q.length = settledAt B P ∧
@@ -377,19 +402,58 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       · show RowsOf (ref B (P.take (settledAt B P))) s5 (Array.to_slice a1)
         rw [hkset, hreft, ← hrefm, ← hsb4]
         exact hhs
+    -- the octets of a head read to its end, kept in the buffer
+    have hwhole : ∀ n, (found = .End n ∨ found = .EndOver n) →
+        ∃ bytes, http1.class.part (Array.to_slice (Array.from_slice d.buffer s2)) 0#usize s5.at =
+          ok bytes ∧ outOf found = (ref B (sb bytes)).out ∧
+          HeadScanned B (sb bytes) s5 (Array.to_slice a1) := by
+      intro n hn
+      obtain ⟨-, hat, hsp, hsc⟩ := hdone n hn
+      obtain ⟨b, hb, hbv⟩ := Http1Bridge.part_spec (Array.to_slice (Array.from_slice d.buffer s2))
+        0#usize s5.at
+      have h1 : (Array.to_slice (Array.from_slice d.buffer s2)).val = s2.val := by
+        simp [Array.to_slice, ha]
+      have hle : s5.at.val ≤ s2.val.length := by
+        rw [hs2l, hbl, hat]
+        have hr : (ref B P).out = .done n.val ∨ (ref B P).out = .doneOver n.val := by
+          rcases hn with rfl | rfl
+          · exact Or.inl hout.symm
+          · exact Or.inr hout.symm
+        obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
+        rw [settledAt_some hf]
+        obtain ⟨h1, h2, -, h4⟩ := (first_some_iff B P k v).mp hf
+        have := hHEAD P (k - 1) (by omega) (fun i hi1 hi2 => h4 i hi1 (by omega))
+        omega
+      have hsbb : sb b = P.take (settledAt B P) := by
+        rw [← hsp]
+        simp only [Http1Bridge.sb, hbv, h1, Http1Bridge.range,
+          show (0#usize : Usize).val = 0 from rfl, Nat.zero_le, hle, and_self, ↓reduceIte,
+          List.drop_zero, ha]
+      refine ⟨b, hb, ?_, by rw [hsbb]; exact hsc⟩
+      rw [hsbb, hout]
+      have hr : (ref B P).out = .done n.val ∨ (ref B P).out = .doneOver n.val := by
+        rcases hn with rfl | rfl
+        · exact Or.inl hout.symm
+        · exact Or.inr hout.symm
+      obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
+      rw [settledAt_some hf, (ref_take_ge B P k k v hf (Nat.le_refl _)).1]
     cases found with
     | More => exact absurd rfl hne
     | End n =>
       exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-        fun _ => ⟨hout, fun _ => hdone n (Or.inl rfl)⟩⟩
+        fun _ => ⟨hout, hwhole n (Or.inl rfl), fun _ => hdone n (Or.inl rfl), hstop,
+          fun h => absurd rfl (h n).1⟩⟩
     | EndOver n =>
       exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-        fun _ => ⟨hout, fun _ => hdone n (Or.inr rfl)⟩⟩
+        fun _ => ⟨hout, hwhole n (Or.inr rfl), fun _ => hdone n (Or.inr rfl), hstop,
+          fun h => absurd rfl (h n).2⟩⟩
     | _ =>
       by_cases hc : core.num.Usize.wrapping_sub s5.at d.filled < count <;>
         simp only [hc, ↓reduceIte] <;>
         exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-          fun _ => ⟨hout, fun ⟨n, h⟩ => by rcases h with h | h <;> cases h⟩⟩
+          fun _ => ⟨hout, ⟨s4, hs4, hout0, hhs⟩,
+            (fun ⟨n, h⟩ => by rcases h with h | h <;> cases h), hstop,
+            fun _ => ⟨by rw [hend, hcv], by rw [hend, hbuf', hP']⟩⟩⟩
 
 /-! ## A head the server accepts, and more octets after it -/
 

@@ -118,7 +118,7 @@ impl Head for Parts {
 }
 
 const HEAD: usize = 1024;
-const LINES: usize = 180;
+const LINES: usize = 270;
 const PENDING: usize = 4;
 const USER: usize = 12;
 const WIRE: usize = 6;
@@ -166,6 +166,7 @@ fn config() -> Config {
                 max_method: 16,
                 max_trailer: 256,
                 max_field_line: 256,
+                max_status_line: 282,
             },
             max_content: 1 << 20,
         },

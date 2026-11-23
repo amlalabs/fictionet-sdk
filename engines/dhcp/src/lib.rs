@@ -2779,3 +2779,193 @@ const fn moment(at: Option<u64>) -> Option<Time> {
         None => None,
     }
 }
+
+/// Encodes a 32-bit unsigned integer into 4 big-endian octets.
+const fn u32_bytes(v: u32) -> [u8; 4] {
+    [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8]
+}
+
+/// Encodes a 16-bit unsigned integer into 2 big-endian octets.
+const fn u16_bytes(v: u16) -> [u8; 2] {
+    [(v >> 8) as u8, v as u8]
+}
+
+/// Writes the filtered parameter request list (without codes 51, 58, 59) to `w`.
+fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool {
+    let mut chunk = [0u8; 255];
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < prl.len() {
+        let c = prl[i];
+        if (c != 51) & (c != 58) & (c != 59) {
+            chunk[n] = c;
+            n += 1;
+            if n == 255 {
+                match w.option(55, &chunk, out) {
+                    Ok(()) => n = 0,
+                    Err(_) => return false,
+                }
+            }
+        }
+        i += 1;
+    }
+    if n > 0 {
+        match w.option(55, &chunk[..n], out) {
+            Ok(()) => true,
+            Err(_) => false,
+        }
+    } else {
+        true
+    }
+}
+
+/// Writes the trailing options of a client `Send` (PRL, extras, diagnostic).
+fn write_send_tail(send: &Send, cfg: &ClientConfig, w: &mut dhcp::Writer, out: &mut [u8]) -> bool {
+    match &cfg.prl {
+        Some(prl) => match send.prl {
+            Prl::Omitted => {}
+            Prl::Configured => match w.option(55, prl, out) {
+                Ok(()) => {}
+                Err(_) => return false,
+            },
+            Prl::Filtered => {
+                if !write_filtered_prl(w, prl, out) {
+                    return false;
+                }
+            }
+        },
+        None => {}
+    }
+    if send.extras {
+        let max_bytes = u16_bytes(cfg.maximum_size);
+        match w.option(57, &max_bytes, out) {
+            Ok(()) => {}
+            Err(_) => return false,
+        }
+        match &cfg.vendor_class {
+            Some(v) => match w.option(60, v, out) {
+                Ok(()) => {}
+                Err(_) => return false,
+            },
+            None => {}
+        }
+    }
+    match send.diagnostic {
+        Diagnostic::None => true,
+        Diagnostic::InUse => match w.option(56, b"Address in use", out) {
+            Ok(()) => true,
+            Err(_) => false,
+        },
+        Diagnostic::Released => match w.option(56, b"Released", out) {
+            Ok(()) => true,
+            Err(_) => false,
+        },
+    }
+}
+
+impl Send {
+    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
+    /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
+    /// standard RFC 2131 Table 5 options. Callers may append extra options
+    /// before calling [`dhcp::Writer::finish`].
+    pub fn start_encode(&self, cfg: &ClientConfig, out: &mut [u8]) -> Option<dhcp::Writer> {
+        let hlen = if cfg.hw_addr.len() > 16 {
+            16
+        } else {
+            cfg.hw_addr.len()
+        };
+        let mut chaddr = [0u8; 16];
+        chaddr[..hlen].copy_from_slice(&cfg.hw_addr[..hlen]);
+        let fixed = dhcp::Fixed {
+            header: dhcp::Header {
+                op: 1,
+                htype: cfg.htype,
+                hlen: hlen as u8,
+                hops: 0,
+                xid: self.xid,
+                secs: self.secs,
+                flags: if self.broadcast { 0x8000 } else { 0 },
+                ciaddr: self.ciaddr,
+                yiaddr: 0,
+                siaddr: 0,
+                giaddr: 0,
+            },
+            chaddr,
+            overload: dhcp::Overload::None,
+        };
+        let mut w = match dhcp::Writer::start(&fixed, &[], &[], out) {
+            Ok(w) => w,
+            Err(_) => return None,
+        };
+        let msg_type = match self.kind {
+            SendType::Discover => 1u8,
+            SendType::Request => 3,
+            SendType::Decline => 4,
+            SendType::Release => 7,
+            SendType::Inform => 8,
+        };
+        let kind_bytes = [msg_type];
+        match w.option(53, &kind_bytes, out) {
+            Ok(()) => {}
+            Err(_) => return None,
+        }
+        match &cfg.client_id {
+            Some(id) => match w.option(61, id, out) {
+                Ok(()) => {}
+                Err(_) => return None,
+            },
+            None => {}
+        }
+        match self.requested_ip {
+            Some(a) => {
+                let bytes = u32_bytes(a);
+                match w.option(50, &bytes, out) {
+                    Ok(()) => {}
+                    Err(_) => return None,
+                }
+            }
+            None => {}
+        }
+        match self.server_id {
+            Some(s) => {
+                let bytes = u32_bytes(s);
+                match w.option(54, &bytes, out) {
+                    Ok(()) => {}
+                    Err(_) => return None,
+                }
+            }
+            None => {}
+        }
+        match self.lease_time {
+            Some(d) => {
+                let word = match d {
+                    Duration::Seconds(s) => s,
+                    Duration::Infinity => u32::MAX,
+                };
+                let bytes = u32_bytes(word);
+                match w.option(51, &bytes, out) {
+                    Ok(()) => {}
+                    Err(_) => return None,
+                }
+            }
+            None => {}
+        }
+        if !write_send_tail(self, cfg, &mut w, out) {
+            return None;
+        }
+        Some(w)
+    }
+
+    /// Encodes this client send into `out`, padded to the 300-octet BOOTP
+    /// minimum with zero pad octets after 'end' (RFC 2131 §2, RFC 2132 §3.2).
+    pub fn encode(&self, cfg: &ClientConfig, out: &mut [u8]) -> Option<usize> {
+        let w = match self.start_encode(cfg, out) {
+            Some(w) => w,
+            None => return None,
+        };
+        match w.finish(300, out) {
+            Ok(len) => Some(len),
+            Err(_) => None,
+        }
+    }
+}

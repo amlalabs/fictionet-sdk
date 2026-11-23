@@ -54,3 +54,17 @@ package protoIp where
 @[default_target] lean_lib Ipv4EncodeComplete
 
 @[default_target] lean_lib IpAddress
+
+@[default_target] lean_lib Ipv4Fields
+
+@[default_target] lean_lib Ipv6Valid
+
+@[default_target] lean_lib Ipv4Deliver
+
+@[default_target] lean_lib Ipv6Fragment
+
+@[default_target] lean_lib Ipv4Rows
+
+@[default_target] lean_lib Ipv6Carries
+
+@[default_target] lean_lib IpAcceptanceFacts
