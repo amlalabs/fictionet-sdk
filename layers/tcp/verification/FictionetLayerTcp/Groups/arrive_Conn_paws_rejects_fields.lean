@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -24,7 +25,7 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.assemble_Early_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.seq_LIMIT
@@ -34,7 +35,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
-public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop
+public import FictionetLayerTcp.Groups.assemble_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
@@ -56,13 +57,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects_fields]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::paws_rejects_fields]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.paws_rejects_fields
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) (stamps : Option (Std.U32 × Std.U32))
-  :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8)
+  (stamps : Option (Std.U32 × Std.U32)) :
   Result Bool
   := do
   let b ← arrive.has flags arrive.RST
@@ -81,32 +84,40 @@ def arrive.Conn.paws_rejects_fields
                   seq.lt32 value self.ts_recent
     else ok false
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::paws_rejects]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.paws_rejects
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
   Result Bool
   := do
   arrive.Conn.paws_rejects_fields coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst self seg.flags seg.stamps
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self seg.flags seg.stamps
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::arrive_open_general]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_general]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.arrive_open_general
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) (bytes : Slice Std.U8) :
-  Result (arrive.Reply × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) :
+  Result (arrive.Reply × (conn.Conn B E))
   := do
   let length ← arrive.segment_length seg
   let paws ←
     arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self seg
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self seg
   let i ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   let b ← arrive.acceptable self.recv.next i seg.seq length
   if paws || (¬ b)
   then
@@ -119,7 +130,8 @@ def arrive.Conn.arrive_open_general
       else
         let self1 ←
           arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             { self with owes := true, ack_owed := true } seg.flags seg.seq
             seg.text
         ok (arrive.Reply.None, self1)
@@ -129,7 +141,8 @@ def arrive.Conn.arrive_open_general
     then
       let self1 ←
         arrive.Conn.arrive_reset coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self seg.seq
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self seg.seq
       if self1.ack_owed
       then ok (arrive.Reply.None, { self1 with owes := true })
       else ok (arrive.Reply.None, self1)
@@ -158,13 +171,15 @@ def arrive.Conn.arrive_open_general
         then
           let self1 ←
             arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self with state := s, opened := o }
           ok (arrive.Reply.None, self1)
         else
           let self1 ←
             conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self with state := s, opened := o }
           if self1.ack_owed
           then ok (arrive.Reply.None, { self1 with owes := true })
@@ -184,7 +199,8 @@ def arrive.Conn.arrive_open_general
             else ok self.ecn
           let (reply, self1) ←
             arrive.Conn.arrive_ack coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self with agreed := { self.agreed with ecn := e }, ecn := es }
               seg
           let b6 ←
@@ -196,13 +212,16 @@ def arrive.Conn.arrive_open_general
           then
             let self2 ←
               arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self1 seg
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1 seg
             let self3 ←
               arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self2 seg bytes
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self2 seg bytes
             let i1 ←
               conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self3
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self3
             let (f, b7) ←
               match self3.send.fin with
               | conn.Fin.None => ok (conn.Fin.None, true)
@@ -250,14 +269,17 @@ def arrive.Conn.arrive_open_general
             | arrive.Step.Reset r => ok (r, { self1 with owes := b7 })
         else ok (arrive.Reply.None, self)
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::arrive_open]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.arrive_open
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) (bytes : Slice Std.U8) :
-  Result (arrive.Reply × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) :
+  Result (arrive.Reply × (conn.Conn B E))
   := do
   let (s, b) ←
     match self.state with
@@ -291,7 +313,8 @@ def arrive.Conn.arrive_open
     | conn.Idle.On => ok (conn.Idle.On, false)
   let b3 ←
     arrive.Conn.paws_rejects_fields coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       { self with state := s, idle := i8, send := { self.send with fin := f } }
       seg.flags seg.stamps
   if (((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.recv.early.len =
@@ -303,7 +326,8 @@ def arrive.Conn.arrive_open
       let i9 ← seq.wire self.send.una
       let i10 ←
         conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -311,7 +335,8 @@ def arrive.Conn.arrive_open
           }
       let i11 ←
         conn.Conn.room coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -328,7 +353,8 @@ def arrive.Conn.arrive_open
           else ok self.send.max_window
         let self1 ←
           arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -359,7 +385,8 @@ def arrive.Conn.arrive_open
         let i16 ← self2.recv.next + i15
         let self3 ←
           arrive.Conn.text_taken coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self2
                 with
@@ -370,11 +397,13 @@ def arrive.Conn.arrive_open
           if self3.recv.next >= seq.LIMIT
           then
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self3
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3
           else ok self3
         let i17 ←
           conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self4
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self4
         let (r1, b4) ←
           match self4.resend with
           | conn.Resend.No => ok (conn.Resend.No, true)
@@ -394,7 +423,8 @@ def arrive.Conn.arrive_open
             { self4 with resend := r1, keep_alive_owed := ka })
       else
         arrive.Conn.arrive_open_general coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -412,7 +442,8 @@ def arrive.Conn.arrive_open
           else ok self.send.max_window
         let self1 ←
           arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -422,7 +453,8 @@ def arrive.Conn.arrive_open
             } ack seg.stamps
         let self2 ←
           arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1 self1.recv.next ack seg.window
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 self1.recv.next ack seg.window
         let self3 ←
           match seg.stamps with
           | none => ok self2
@@ -438,11 +470,13 @@ def arrive.Conn.arrive_open
           if self3.recv.next >= seq.LIMIT
           then
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self3
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3
           else ok self3
         let i11 ←
           conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self4
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self4
         let (r, b4) ←
           match self4.resend with
           | conn.Resend.No => ok (conn.Resend.No, true)
@@ -462,7 +496,8 @@ def arrive.Conn.arrive_open
             { self4 with resend := r, keep_alive_owed := ka })
       else
         arrive.Conn.arrive_open_general coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -470,7 +505,8 @@ def arrive.Conn.arrive_open
           } seg bytes
   else
     arrive.Conn.arrive_open_general coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       { self with state := s, idle := i8, send := { self.send with fin := f } }
       seg bytes
 

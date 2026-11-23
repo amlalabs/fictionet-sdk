@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_cubic_idle_restart
 @[expose] public section
@@ -22,13 +23,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sent_idle_restart]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent_idle_restart]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.sent_idle_restart
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (idle : Std.U64) (rto : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (idle : Std.U64) (rto : Std.U64) :
+  Result (conn.Conn B E)
   := do
   match self.cc.algorithm with
   | congestion.Algorithm.Reno =>

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,14 +20,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::take_negative_advice]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::take_negative_advice]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.take_negative_advice
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (Bool × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (Bool × (conn.Conn B E))
   := do
   ok (self.retrans.negative_advice_owed,
     { self with retrans := { self.retrans with negative_advice_owed := false }

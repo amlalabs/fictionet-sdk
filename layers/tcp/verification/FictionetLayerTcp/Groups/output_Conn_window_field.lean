@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -28,12 +29,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::window_field]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::window_field]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.window_field
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) :
   Result Std.U16
   := do
   let i ← lift (flags &&& arrive.SYN)
@@ -41,38 +44,44 @@ def output.Conn.window_field
   then
     let i1 ←
       conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self
+        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
     let i2 ← seq.min64 i1 65535#u64
     ok (UScalar.cast .U16 i2)
   else
     let i1 ←
       conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     let i2 ← i1 >>> self.agreed.receive_shift
     let i3 ← seq.min64 i2 65535#u64
     ok (UScalar.cast .U16 i3)
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::build]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::build]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Conn.build
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) :
   Result (Option output.Built)
   := do
   let window ←
     output.Conn.window_field coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self plan.flags
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self plan.flags
   let text ← lift (UScalar.cast .Usize plan.text)
   let b ←
     output.Conn.needs_full_header coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self plan
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self plan
   if b
   then
     let o ←
       output.Conn.full_header_len coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self plan window text
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self plan window text
     match o with
     | none => ok none
     | some header => ok (some { plan, header, window })
@@ -90,7 +99,8 @@ def output.Conn.build
     else
       let o ←
         output.Conn.full_header_len coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           { self with agreed := { self.agreed with stamps := s } } plan window
           text
       match o with

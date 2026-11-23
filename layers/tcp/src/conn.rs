@@ -5,7 +5,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
-use crate::assemble::Early;
+use crate::assemble::{Run, Runs};
 use crate::congestion::{Algorithm, Congestion, Cubic};
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
@@ -373,9 +373,6 @@ pub struct SendCold {
     pub urgent: u64,
     /// Whether urgent data is outstanding (`SND.UP` active).
     pub urgent_active: bool,
-    /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
-    /// cleared on retransmission timeout (RFC 2018 section 5.1).
-    pub sacked: Early,
     /// One past `HighRxt`, "the highest sequence number which has been
     /// retransmitted during the current loss recovery phase" (RFC 6675
     /// section 2).
@@ -391,7 +388,6 @@ impl SendCold {
     pub const EMPTY: Self = Self {
         urgent: CYCLE,
         urgent_active: false,
-        sacked: Early::EMPTY,
         rxt: 0,
         room: 0,
     };
@@ -402,7 +398,7 @@ impl SendCold {
 /// those up to RCV.NXT not yet read.
 #[repr(C)]
 #[derive(Debug)]
-pub struct Receiving<B> {
+pub struct Receiving<B, E> {
     /// RCV.NXT, lifted.
     pub next: u64,
     /// RCV.NXT + RCV.WND as last offered: the window never shrinks
@@ -420,7 +416,7 @@ pub struct Receiving<B> {
     /// The peer's FIN came: RCV.NXT is past it.
     pub fin: bool,
     /// The runs of early text held in the buffer's room.
-    pub early: Early,
+    pub early: Runs<E>,
 }
 
 /// Cold receiving-side state (urgent signaling and SACK trigger block index),
@@ -643,7 +639,7 @@ impl ReopenState {
 /// Hot established-connection fields sit together in the opening cache
 /// lines; cold handshake, idle-timer and error fields sit at the tail.
 #[repr(C)]
-pub struct Conn<B> {
+pub struct Conn<B, E> {
     /// The state.
     pub state: State,
     /// The row may owe a segment: set by every call that can make one owed
@@ -692,7 +688,7 @@ pub struct Conn<B> {
     /// The sending side.
     pub send: Sending<B>,
     /// The receiving side.
-    pub recv: Receiving<B>,
+    pub recv: Receiving<B, E>,
     /// RFC 5681's state.
     pub congestion: Congestion,
     /// RTT (RFC 6298).
@@ -759,6 +755,9 @@ pub struct Conn<B> {
     pub ecn: EcnState,
     /// Cold send-side urgent and SACK state.
     pub send_cold: SendCold,
+    /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
+    /// cleared on retransmission timeout (RFC 2018 section 5.1).
+    pub sacked: Runs<E>,
     /// Cold receive-side urgent and SACK state.
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
@@ -844,8 +843,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sending<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
-    const fn empty(rx: B) -> Self {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Receiving<B, E> {
+    const fn empty(rx: B, early: E) -> Self {
         Self {
             irs: CYCLE,
             next: CYCLE,
@@ -853,16 +852,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
             urgent: CYCLE,
             fin: false,
             buffer: Ring::new(rx),
-            early: Early::EMPTY,
+            early: Runs::new(early),
             unacknowledged: 0,
         }
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-    /// A closed row on the buffers `rx` and `tx`.
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// A closed row on the buffers `rx` and `tx` and the run tables
+    /// `early` (the early text held) and `sacked` (the scoreboard).
     #[must_use]
-    pub fn closed(rx: B, tx: B) -> Self {
+    pub fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         let rtt_config = TcpConfig::default();
         Self {
             state: State::Closed,
@@ -874,7 +874,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             bound: Bound::Any,
             reset: Reset::None,
             send: Sending::empty(tx),
-            recv: Receiving::empty(rx),
+            recv: Receiving::empty(rx, early),
             agreed: Agreed {
                 send_mss: DEFAULT_MSS_V4,
                 receive_mss: MSS_V4,
@@ -922,6 +922,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             reopen: ReopenState::NONE,
             ecn: EcnState::OFF,
             send_cold: SendCold::EMPTY,
+            sacked: Runs::new(sacked),
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
             offer_timestamps: false,
@@ -945,7 +946,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             | (self.recv.early.len > 0)
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
-            | (self.send_cold.sacked.len > 0)
+            | (self.sacked.len > 0)
             | self.reopen.from_tw
             | self.retrans.r1_advised
             | matches!(self.agreed.ecn, Ecn::On)

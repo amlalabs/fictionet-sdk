@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_reached
@@ -18,7 +19,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Early_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_timeout
@@ -40,13 +41,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::retransmit_timeout]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::retransmit_timeout]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.retransmit_timeout
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (now : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let (s, syn) ←
     match self.state with
@@ -78,23 +81,28 @@ def output.Conn.retransmit_timeout
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self.recv.buffer
-    let e ← assemble.Early.clear self.recv.early
-    let e1 ← assemble.Early.clear self.send_cold.sacked
+    let r3 ←
+      assemble.Runs.clear coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self.recv.early
+    let r4 ←
+      assemble.Runs.clear coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self.sacked
     arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self
           with
           state := s,
           send := { self.send with buffer := r },
-          recv := { self.recv with buffer := r1, early := e },
+          recv := { self.recv with buffer := r1, early := r3 },
           reports :=
             {
               self.reports
                 with
                 close := conn.CloseReport.Aborted, pending := true
             },
-          send_cold := { self.send_cold with sacked := e1 }
+          sacked := r4
       }
   else
     let (b1, b2, r) ←
@@ -113,8 +121,10 @@ def output.Conn.retransmit_timeout
       else
         ok (self.retrans.r1_advised, self.retrans.negative_advice_owed,
           self.reports)
-    let e ← assemble.Early.clear self.send_cold.sacked
-    let (e1, b3) ←
+    let r1 ←
+      assemble.Runs.clear coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self.sacked
+    let (e, b3) ←
       match self.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
       | conn.Ecn.On => ok (conn.Ecn.On, true)
@@ -124,12 +134,13 @@ def output.Conn.retransmit_timeout
       else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
     let self1 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self
             with
             state := s,
-            agreed := { self.agreed with ecn := e1 },
+            agreed := { self.agreed with ecn := e },
             retrans :=
               { self.retrans with r1_advised := b1, negative_advice_owed := b2
               },
@@ -141,7 +152,7 @@ def output.Conn.retransmit_timeout
                   with
                   cwr_owed := b4, reduced_until := i, timer_hold := false
               },
-            send_cold := { self.send_cold with sacked := e }
+            sacked := r1
         }
     let flight ← congestion.flight self1.send.una self1.send.max
     let (c, c1) ←
@@ -163,7 +174,8 @@ def output.Conn.retransmit_timeout
       else ok self1.timers
     let i2 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self1
             with
@@ -187,14 +199,16 @@ def output.Conn.retransmit_timeout
           cc := { self1.cc with cubic := c1 }
       }
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::tick]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::tick]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Conn.tick
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (now : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let i ← if now > self.now
             then ok now
@@ -206,7 +220,8 @@ def output.Conn.tick
     if b1
     then
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self
             with
@@ -222,7 +237,9 @@ def output.Conn.tick
     else
       let (b2, self1) ←
         alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with owes := true, now := i } now
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self with owes := true, now := i }
+          now
       if b2
       then ok self1
       else
@@ -231,7 +248,8 @@ def output.Conn.tick
           if b3
           then
             output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self1 now
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1 now
           else ok self1
         let b4 ← seq.reached self2.timers.ack now
         let (b5, i1) ←
