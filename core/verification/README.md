@@ -30,6 +30,12 @@ and every Lean package that requires it.
   `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
   arrays are). `kept_handle`: a handle kept after `give` names nothing, even
   after its slot is given out again.
+- `StorageLaws.lean`: the laws a top theorem may assume of the storage a
+  user supplies, and the only hypotheses on it `#stack_shape` accepts
+  besides `PoolProofs.Lawful`: `Machines.Storage.SliceLawful` (`AsRef` and
+  `AsMut` show the same slice, and a write back is read back) and
+  `Machines.Storage.RowsLawful` (a row written back is read back, the
+  others unchanged).
 - `RfcRefines.lean`: what it is for an engine spec to refine its RFC spec.
   `Rfc` is an RFC spec read as a set of logs, with what each event takes
   and gives at the part's four sides and when it happened; `Rfc.ofRule` and
@@ -141,8 +147,9 @@ and every Lean package that requires it.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.
-- `rfc-acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`), a
-  package that reads only Lean, and `acceptance.sh`, which runs a package's
+- `rfc-acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`:
+  `#rfc_acceptance`, `#rfc_coverage` and `#stack_shape`), a package that
+  reads only Lean, and `acceptance.sh`, which runs a package's
   `Acceptance.lean`. `Acceptance.lean` here holds its examples on the
   translated `serial.modulus` against `serial-spec`. See "The RFC
   acceptance test" below.
@@ -278,3 +285,82 @@ On success each command prints an info message; put it under
 
 `Acceptance.lean` in this folder shows one theorem that passes and one
 refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes of `#rfc_coverage`.
+
+## The shape of a top theorem
+
+`#rfc_acceptance` checks what a top theorem is made of. `#stack_shape`, in
+the same file (`rfc-acceptance/RfcAcceptance.lean`), checks its form:
+checks B and C of the stack acceptance proposal
+(`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5). A top
+theorem passes both. Write it in the package's `Acceptance.lean`, after the
+`#rfc_acceptance` of the same theorem:
+
+```lean
+#stack_shape x_meets_rfc (starts := x_starts_default x_starts_bench)
+```
+
+It refuses the theorem, listing every check it fails, unless the statement
+has this shape:
+
+```lean
+theorem x_meets_rfc {M …} (storage instances …) (cfg …) (s₀ : X …)
+    (start : X.new cfg = ok (some s₀))           -- the constructor's answer
+    (hM : Machines.Storage.SliceLawful refM mutM) -- storage laws, if any
+    : ∃ Rel, Rel s₀ [] [] ∧
+        Machines.Calls.MeetsRfc layer api spec reading bound back backUp Rel
+```
+
+Before checking, it unfolds every definition the statement uses that is
+written outside an RFC spec, a translation, Aeneas's library, Lean's core
+and `core/verification`, and substitutes every `let`. A notation is gone by
+then. So a hypothesis written in a notation, a local `def` or an `abbrev`
+is checked as written out, and a statement written as a definition is
+checked as its body.
+
+- **B1, the hypotheses.** The only propositions among the binders, and the
+  only data whose type carries a proof about its arguments (`{s // P s}`,
+  `Fin n`, a structure with such a proof field), are: one constructor
+  answer, `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, with `new` a function
+  of an Aeneas translation and `s₀` a binder; storage laws, an application
+  of `Machines.Storage.SliceLawful`, `Machines.Storage.RowsLawful` or
+  `PoolProofs.Lawful` to storage the constructor or the form's layer takes;
+  and liveness, an application of `Machines.Calls.Driven` (the proposal's
+  form, not in core yet) that does not name `s₀`. Nothing on the start
+  state, an input, a call, the configuration or any other parameter: the
+  constructor refuses a configuration the theorem does not cover.
+- **B2, a configuration the constructor accepts.** `(starts := …)` names
+  theorems `∃ s, new c = ok (some s)` for the same `new` and a closed
+  configuration `c`: the default configuration and the bench's. Each rests
+  on the foundations alone.
+- **B3, every configuration.** A literal given as a value to the form, to a
+  translated function (the constructor included) or to an RFC spec, or
+  inside the value built there, fixes the configuration and is refused. A
+  literal stands only as a bound: an operand of `≤`, `<`, `≥` or `>`, or a
+  parameter the form uses only as one (`MeetsRfc`'s `bound`).
+- **C1, the form.** The conclusion is `∃ Rel, Rel s₀ [] [] ∧ F …` with `F`
+  one of the forms of `core/verification` listed in `StackShape.forms`
+  (today `Machines.Calls.MeetsRfc`) and `Rel` its relation: no clauses
+  written by hand, so no antecedent carries a hypothesis into the
+  conclusion. The layer is an instance of an Aeneas translation, the API's
+  call runs a translated function, and only `Rel` names `s₀`: the RFC spec
+  is a function of the configuration, never read off the code's state.
+- **C2, the API.** Every `Api` of the form admits every call: `admits`
+  reduces to `True`. A call the code cannot serve is answered with the
+  RFC's error, which the spec allows.
+- **C3, the reading.** Every `Reading` of the form is a constant of an RFC
+  spec or of `core/verification` (`rfc-form`, `Reading.id`), never one
+  written at the theorem.
+- **C4, nothing ruled out.** No relation of the form (`back`, `backUp`)
+  and no `up` or `down` of a reading reduces to `False`, and the API's
+  calls have a type with a value (not `Api.none`'s `Empty`).
+
+On success it prints the constructor, the storage and liveness hypotheses,
+the form and the start theorems.
+
+`core-examples/verification/DiscardExample.lean` has a theorem in this
+shape: RFC 863's Discard service, translated from
+`core-examples/src/discard.rs`, meets its spec from the state its
+constructor builds on any port it accepts. Its `Acceptance.lean` shows it
+passing, and one variant refused for each way to break the shape. The
+refusals of today's layer theorems are in `layers/udp/verification` and
+`layers/ip/verification`'s `Acceptance.lean`, under `#guard_msgs`.

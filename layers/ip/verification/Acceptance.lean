@@ -944,3 +944,22 @@ private theorem fragOrig_exists :
   FictionetSpec.Ip.ip4PrefixMatches => not covered
 
 end IpLayerAcceptance
+
+/-! The shape of the top theorem (`#stack_shape`, checks B and C of
+`crm/ideas/stack-acceptance-proposal-fable-20261123.md`): refused, with
+every reason. `#guard_msgs` fails this file if a reason changes. -/
+
+/--
+error: #stack_shape IpLayerTop.ip_meets_rfc refused:
+B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
+B1 (hypotheses): hmem names [mem] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: (∀ (a : A4), ∃ s, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s) ∧ (∀ (a : A6), ∃ s, mem.coreconvert …
+B1 (hypotheses): hcfg names [c, e4, e6] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ↑c.mtu = 1280 ∧ 0 < ↑c.hop_limit ∧ (∀ e ∈ e4, ↑e.prefix ≤ 32 ∧ ↑e.address / 16777216 ≠ 0 ∧ ↑e.address / 16777216 ≠ 127 ∧ …
+B1 (hypotheses): hinit names [mem, c, e4, e6, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.host.config = c ∧ s₀.host.payload_max = (1260#u32, 1240#u32) ∧ (∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4In …
+B2 (a configuration the constructor accepts): no theorem is named in `(starts := …)` that the constructor accepts the default configuration
+C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc]: it is written by hand, with 19 antecedents of its own
+   antecedent: fictionet_interface_packets.IpInput.casesOn b (fun a a_1 => (FictionetSpec.Ip.Host.WellFormed4 (List.map (fun x => { toBitVec := x.bv }) ↑a) ∧ Fiction …
+   antecedent: a = fictionet_core.layer.Arrival.Up x
+   antecedent: why = fictionet_core.layer.PairRefusal.Neither x ∨ ∃ pr d, x = fictionet_interface_datagrams.Up.Upward (fictionet_interface_datagrams.Upward.Transport …
+-/
+#guard_msgs in
+#stack_shape IpLayerTop.ip_meets_rfc
