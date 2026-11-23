@@ -1250,6 +1250,14 @@ impl<M: Memory> Layer for Link<M> {
         if request.bytes > mtu {
             return Sending::Never(SendRefusal::TooLarge);
         }
+        // RFC 4291 sections 2.5.2 and 2.5.3: the unspecified and loopback
+        // addresses must never be sent on a link regardless of cache state.
+        if let Address::V6(a) = request.next_hop {
+            let addr = u128::from_be_bytes(a);
+            if (addr == 0) | (addr == 1) {
+                return Sending::Never(SendRefusal::LocalNetwork);
+            }
+        }
         if self.destination(&request.next_hop).is_some() {
             if self.stale_would_fill_active(request.next_hop) {
                 return Sending::Later;
@@ -1266,12 +1274,8 @@ impl<M: Memory> Layer for Link<M> {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }
-            Address::V6(a) => {
-                let addr = u128::from_be_bytes(a);
-                if (addr == 0)
-                    | (addr == 1)
-                    | ((self.nd.assigned_source() == 0) & !self.nd.has_tentative())
-                {
+            Address::V6(_) => {
+                if (self.nd.assigned_source() == 0) & !self.nd.has_tentative() {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }

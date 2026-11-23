@@ -45,8 +45,9 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
+public import FictionetLayerLink.Groups.shift_owed_loop
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_NO_DEST6
