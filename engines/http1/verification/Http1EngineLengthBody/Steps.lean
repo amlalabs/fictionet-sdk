@@ -36,7 +36,7 @@ theorem good_new (config : Config) (server : Bool) (knowledge : K) (clock : C)
     split at h
     · ok_simp h; cases h
     · ok_simp h
-      obtain ⟨e, -, t, -, q, -, q1, -, h⟩ := h
+      obtain ⟨e, -, rl, -, t, -, q, -, q1, -, h⟩ := h
       simp only [Option.some.injEq] at h
       subst h
       exact ⟨fun h => absurd rfl h, fun _ => rfl⟩
