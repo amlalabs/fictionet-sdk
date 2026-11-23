@@ -204,12 +204,77 @@ impl Ede {
         if text.len() > usize::from(u16::MAX).saturating_sub(2) {
             return Err(Error::Length);
         }
-        core::str::from_utf8(text).map_err(|_| Error::Text)?;
+        check_utf8(text)?;
         Ok(Seq::new(
             PutUint::<2, Be>::new(u64::from(value.code.0)),
             PutBytes::new(text),
         ))
     }
+}
+
+struct Utf8Check {
+    left: u8,
+    low: u8,
+    high: u8,
+}
+
+impl Utf8Check {
+    const fn new() -> Self {
+        Self {
+            left: 0,
+            low: 0x80,
+            high: 0xbf,
+        }
+    }
+
+    const fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.left != 0 {
+            if byte < self.low || byte > self.high {
+                return Err(Error::Text);
+            }
+            self.left = self.left.saturating_sub(1);
+            self.low = 0x80;
+            self.high = 0xbf;
+        } else {
+            match byte {
+                0..=0x7f => {}
+                0xc2..=0xdf => self.left = 1,
+                0xe0 => {
+                    self.left = 2;
+                    self.low = 0xa0;
+                }
+                0xe1..=0xec | 0xee..=0xef => self.left = 2,
+                0xed => {
+                    self.left = 2;
+                    self.high = 0x9f;
+                }
+                0xf0 => {
+                    self.left = 3;
+                    self.low = 0x90;
+                }
+                0xf1..=0xf3 => self.left = 3,
+                0xf4 => {
+                    self.left = 3;
+                    self.high = 0x8f;
+                }
+                _ => return Err(Error::Text),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn check_utf8(bytes: &[u8]) -> Result<(), Error> {
+    let mut state = Utf8Check::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        state.byte(bytes[at])?;
+        at += 1;
+    }
+    if state.left != 0 {
+        return Err(Error::Text);
+    }
+    Ok(())
 }
 
 /// Only the numeric code, text length and UTF eight continuation bounds wait.
@@ -343,7 +408,7 @@ impl Parse for ReadEde {
 }
 
 /// Assigned and private extended error codes share the same wire form.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EdeCode(pub u16);
 
 macro_rules! ede_codes {
