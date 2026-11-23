@@ -218,7 +218,7 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 2965144058828526233)
+  (pin := 17943097533482115898)
 
 /-! ## Send -/
 
@@ -314,27 +314,36 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun {X M P R} _ self _ out => ok (self, out))
   (refutes := fun claim => by
-    obtain ⟨o, self1, -, hdrop, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
+    obtain ⟨o, self1, -, hrows1, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
       sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl send_queues
-    obtain ⟨s1, hs1, hp1, -, -, hmet1, hpay1, hl1, hk1⟩ := hdrop 0#usize sock1234 (by decide) rfl
     rcases o with _ | h
-    · have h0 := hm 0#usize s1 (by decide) hs1
-      have hsend := (hk1 (sl [exMeta]) rfl).2 0 (by rw [h0]; simp [sock1234, exTx]) exMeta
-        (by simp [sock1234, exTx, sl])
-      rcases hsend with hs | hs
-      · rw [ex_source_ok] at hs; simp at hs
-      · apply hs { hostAddresses := [], ownsSourcePort := true, chosenSource := none, mmsS := 1500 }
-          { srcPort := 1234, destination := .v4 [198, 51, 100, 2] rfl, dstPort := 53,
-            data := [97, 98, 99] } rfl rfl rfl (by decide) (by decide) rfl rfl
-        simp [Udp.Host.SendFits, Udp.Datagram.Fits, Udp.Host.lengthLimit, Udp.headerLen,
-          Udp.maxLength, Udp.Host.Address.isV4]
+    · rcases hm with hall | ⟨i, s, met, m, hi, hrow, -, hmet, hmm, huns⟩
+      · have h0 := hall 0#usize sock1234 (by decide) (by rw [hrows1]; rfl)
+        cases h0
+      · rw [hrows1] at hrow
+        obtain ⟨-, hs⟩ := oneRow_some hi hrow
+        simp only [sendLayer, Option.some.injEq] at hs
+        subst hs
+        simp only [refS, Result.ok.injEq, sock1234, exTx] at hmet
+        subst hmet
+        have hm1 : m = exMeta := by
+          have := List.mem_of_getElem? hmm
+          simpa [sl] using this
+        subst hm1
+        rcases huns with hs | hs
+        · rw [ex_source_ok] at hs; simp at hs
+        · apply hs { hostAddresses := [], ownsSourcePort := true, chosenSource := none, route := [], mmsS := 1500 }
+            { srcPort := 1234, destination := .v4 [198, 51, 100, 2] rfl, dstPort := 53,
+              data := [97, 98, 99] } rfl rfl rfl (by decide) (by decide) rfl rfl rfl
+          simp [Udp.Host.SendFits, Udp.Datagram.Fits, Udp.Host.lengthLimit,
+            Udp.Host.effectiveOptionLen, Udp.Host.paddedOptionLen, Udp.Host.routingHeaderLen,
+            Udp.headerLen, Udp.maxLength, Udp.Host.Address.isV4]
     · obtain ⟨-, i, s, met, pay, m, sp, tos, hl, df, hi, hrow, -, hmet, -, hmm, hent, -, -, -, -, -,
         -, -, -, -, A, -, hall⟩ := hm
+      rw [hrows1] at hrow
       obtain ⟨-, hs⟩ := oneRow_some hi hrow
-      rw [hs] at hs1
-      simp only [oneRow, ↓reduceIte, Result.ok.injEq, Option.some.injEq] at hs1
-      subst hs1
-      rw [hmet1] at hmet
+      simp only [sendLayer, Option.some.injEq] at hs
+      subst hs
       simp only [refS, Result.ok.injEq, sock1234, exTx] at hmet
       subst hmet
       have hm1 : m = exMeta := by
@@ -350,7 +359,7 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 8185153577309651074)
+  (pin := 2684088483958642515)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -370,6 +379,13 @@ def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
 def ef0 : Udp.Ephemeral.Facts := { range := Udp.Ephemeral.Range.whole, algorithm := .hash }
 
 theorem ef0_perm : ef0.Permitted := fun _ h => by cases h
+
+/-- Valid environment draw for `ef0`. -/
+def draw0 : List Udp.Host.ReceivePort → Udp.Host.BindRequest → Udp.Ephemeral.Draw :=
+  fun _ _ => {}
+
+theorem draw0_valid : ∀ ports req, (draw0 ports req).Valid ef0 :=
+  fun _ _ => ⟨by simp [draw0, ef0], by simp [draw0, ef0]⟩
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨oneRow_law, ?_, ?_⟩
@@ -499,7 +515,7 @@ theorem bound53_not_owes :
     subst hm hp
     exact ⟨by simp [sock53, emptyTx, sl, Slice.length], fun h => absurd rfl h,
       fun k hk => by simp [sock53, emptyTx] at hk⟩
-  obtain ⟨o, self1, hprep, hdrop, hm⟩ :=
+  obtain ⟨o, self1, hprep, hrows1, hm⟩ :=
     send_rfc (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow bound53Layer 0#u64 1#usize
       (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl hq
   rintro ⟨hd, s', hp⟩
@@ -507,17 +523,11 @@ theorem bound53_not_owes :
   rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hp
   obtain ⟨rfl, rfl⟩ := hp
   obtain ⟨-, i, s, -, -, -, -, -, -, -, hi, hrow, hne, -⟩ := hm
-  obtain ⟨s1, hs1, -, -, -, -, -, hle, -⟩ := hdrop i sock53 hi (by
-    have hi0 : i = 0#usize := UScalar.eq_of_val_eq (by
-      rw [show (1#usize).val = 1 from rfl] at hi
-      rw [show (0#usize).val = 0 from rfl]
-      omega)
-    subst hi0; rfl)
-  rw [hrow, Result.ok.injEq, Option.some.injEq] at hs1
-  subst hs1
-  have h0 : sock53.tx.len.val = 0 := rfl
-  rw [h0] at hle
-  exact hne (UScalar.eq_of_val_eq (by rw [show (0#usize).val = 0 from rfl]; omega))
+  rw [hrows1] at hrow
+  obtain ⟨-, hs⟩ := oneRow_some hi hrow
+  simp only [bound53Layer, Option.some.injEq] at hs
+  subst hs
+  exact hne rfl
 
 /-- `Receive 0` on `bound53Layer` returns `Received 0 none` because its receive
 queue is empty. -/
@@ -754,16 +764,16 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
 
 #rfc_acceptance UdpLayerTop.udp_meets_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
-    initLayer, 1#usize, ef0, ef0_perm, lawfulS Meta, lawfulS U8, oneRow_ok, init_hs4, init_hs6,
-    rfl, rfl, init_hsocks, trivial⟩)
+    initLayer, 1#usize, ef0, ef0_perm, draw0, draw0_valid, lawfulS Meta, lawfulS U8, oneRow_ok,
+    init_hs4, init_hs6, rfl, rfl, init_hsocks, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
     fun {X M P R} inst =>
       { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple inst with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by
     obtain ⟨Rel, hRel0, hMeets⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
-      initLayer 1#usize ef0 ef0_perm (lawfulS Meta) (lawfulS U8) oneRow_ok init_hs4 init_hs6
-      rfl rfl init_hsocks
+      initLayer 1#usize ef0 ef0_perm draw0 draw0_valid (lawfulS Meta) (lawfulS U8) oneRow_ok
+      init_hs4 init_hs6 rfl rfl init_hsocks
     -- Step 1: bind port 53 on handle 0.
     let qBind : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
       (.Bind ⟨none, 53#u16, none⟩, emptySl)
@@ -862,7 +872,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
       cases ev1 <;> simp [Udp.Host.Ev.above] at hae1
       cases r1 <;> simp [Udp.Host.Ev.up] at hue1
       subst hue1
-      obtain ⟨-, -, -, ⟨-, hq1host⟩, -, -⟩ := hst1
+      obtain ⟨-, -, ⟨-, hq1host⟩, -, -⟩ := hst1
       -- Step 2: arrival must deliver to port53, putting an entry in q2.host.held.
       cases e2 with
       | step ev2 r2 =>
@@ -871,7 +881,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
           simp only [Udp.Host.Ev.below, List.cons.injEq, Udp.Host.FromIp.arrival.injEq,
             and_true] at hbe2
           subst hbe2
-          obtain ⟨hset2, -, -, hstep2, -, -⟩ := hst2
+          obtain ⟨hset2, -, hstep2, -, -⟩ := hst2
           have hset2' : set2 = {} := hset2
           subst hset2'
           cases r2 with
@@ -900,7 +910,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
                 subst hae3
                 cases r3 <;> simp [Udp.Host.Ev.up] at hue3
                 subst hue3
-                obtain ⟨-, -, -, ⟨held', ⟨hnone, -⟩, -⟩, -, -⟩ := hst3
+                obtain ⟨-, -, ⟨held', ⟨hnone, -⟩, -⟩, -, -⟩ := hst3
                 exact hnone ⟨port53, d, opts, tos⟩ (by
                   rw [hq2host, hq1host]
                   simp [Udp.Host.State.afterArrival]) rfl
@@ -909,6 +919,6 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 6258862547566924285)
+  (pin := 14361017000066547331)
 
 end UdpLayerAcceptance

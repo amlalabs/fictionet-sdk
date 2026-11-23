@@ -189,12 +189,13 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
       | some a => sendVia f req a
 
 /-- The IP/transport calls: IP's answers (with `GET_MAXSIZES` reflecting any
-postponed PMTU notices in `pmtus`), and the advice as given. -/
+PMTU notices in `pmtus` under `host.services.pathScope`), and the advice as
+given. -/
 def queryModel (pmtus : List PathNotice) (host : HostView) : Query → Reply
   | .srcAddr r t => .srcAddr (host.services.getSrcAddr r t)
   | .maxSizes l r t =>
     let (r0, s0) := host.services.getMaxSizes l r t
-    .maxSizes r0 (pmtuBound pmtus l r t.toNat s0)
+    .maxSizes r0 (effectivePmtuBound host.services.pathScope pmtus l r t.toNat s0)
   | .advise p l r t => .advise p l r t
 
 /-- The request names an address that is not the host's. -/
@@ -334,11 +335,7 @@ def model (st : State) : Event Message → Result Message × State
   | .close p =>
     (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
   | .receive p => receiveModel st p
-  | .pathMtu n =>
-    (.path (.notified n),
-      { st with pmtus := st.pmtus.filter (fun m =>
-        !(decide (m.destination = n.destination ∧
-          (n.destination.isV4 = false ∨ (m.source = n.source ∧ m.tos = n.tos))))) })
+  | .pathMtu n => (.path (.notified n), { st with pmtus := n :: st.pmtus })
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
 
@@ -450,7 +447,7 @@ theorem model_query_allowed (st : State) (host : HostView) (q : Query) :
   cases q <;> simp [Step, queryModel, QueryAllowed]
 
 theorem ReceivePort.overlaps_refl (p : ReceivePort) : p.Overlaps p :=
-  ⟨rfl, Or.inr (Or.inr rfl), Or.inr (Or.inr rfl)⟩
+  ⟨rfl, Or.inr (Or.inr rfl), Or.inr (Or.inr rfl), Or.inr (Or.inr rfl)⟩
 
 theorem ephemeralModel_allowed (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
     (d : Ephemeral.Draw) (req : BindRequest) (hz : req.port = 0)
@@ -639,7 +636,9 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
     have hch : ∀ a, (st.effectiveSendFacts f req).chosenSource = some a →
         SourceOk (st.effectiveSendFacts f req) a := by
       unfold State.effectiveSendFacts
-      split <;> exact hf
+      split
+      · exact hf
+      · split <;> exact hf
     exact ⟨model_send_allowed (st.effectiveSendFacts f req) req hch, rfl⟩
   | query ip q => exact model_query_allowed st ip q
   | bind h f d req =>
@@ -756,11 +755,11 @@ theorem bind_binds {h : List Address} {ports : List ReceivePort} {f : Ephemeral.
     · exact absurd (Or.inl hz) (hn .portZero)
   | refused x => exact absurd hr (hn x)
 
-/-- The IP/transport calls answer with IP's answer, and advice goes on as
-given. -/
-theorem query_answers (host : HostView) (q : Query) (r : Reply) :
-    QueryAllowed host q r ↔ r = queryModel [] host q := by
-  cases q <;> cases r <;> simp [QueryAllowed, queryModel, pmtuBound, Prod.ext_iff]
+/-- The IP/transport calls answer with IP's answer (reflecting any PMTU notices
+in `pmtus`), and advice goes on as given. -/
+theorem query_answers (pmtus : List PathNotice) (host : HostView) (q : Query) (r : Reply) :
+    QueryAllowed pmtus host q r ↔ r = queryModel pmtus host q := by
+  cases q <;> cases r <;> simp [QueryAllowed, queryModel]
 
 /-- The host that does nothing: it delivers no datagram, returns none to a
 receive operation, passes up no ICMP error, sends nothing, creates no receive
@@ -973,7 +972,7 @@ theorem idle_fails_query :
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).1
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).2 := by
   rintro ⟨hr, _⟩
-  have := (query_answers _ _ _).1 hr
+  have := (query_answers _ _ _ _).1 hr
   simp [queryModel, exIp] at this
 
 /-- The do-nothing host does not meet the rules. -/
@@ -1074,7 +1073,9 @@ theorem sendFits_df_enforces_mmsS :
         { exSend with data := List.replicate 1400 0, dontFragment := true } := by
   rintro ⟨-, -, -, h⟩
   have hle := h (Or.inr rfl)
-  simp only [headerLen, List.length_replicate] at hle
+  simp only [headerLen, List.length_replicate, effectiveOptionLen, paddedOptionLen,
+    routingHeaderLen, exSend, exPeer, exFacts, Address.isV4, List.length_nil,
+    List.isEmpty_nil] at hle
   omega
 
 /-- R2-M2: `pmtuBound` reflects the latest notice (allowing PMTU increases to
