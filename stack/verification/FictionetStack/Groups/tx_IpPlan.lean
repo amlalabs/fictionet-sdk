@@ -27,4 +27,25 @@ structure tx.IpPlan where
   total : Std.Usize
   request : fictionet_interface_datagrams.IpSend Std.U32 Unit
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpPlan}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.IpPlan.Insts.CoreCloneClone.clone
+  (self : tx.IpPlan) : Result tx.IpPlan := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::IpPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpPlan.Insts.CoreCloneClone : core.clone.Clone tx.IpPlan := {
+  clone := tx.IpPlan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::IpPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.IpPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.IpPlan := {
+  cloneInst := tx.IpPlan.Insts.CoreCloneClone
+}
+
 end fictionet_stack
