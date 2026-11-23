@@ -6,6 +6,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.RequestFacts
@@ -16,7 +17,6 @@ public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.RecoveryHistory
-public import FictionetEngineHttp1.Groups.RequestControl
 public import FictionetEngineHttp1.Groups.ReadActivity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -55,14 +55,9 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   encoder : fictionet_proto_http1.http1.encoder.Encoder K LINES
   read : Read
   write : Write
+  rules : connection.Rules PENDING
   exchanges : fictionet_core.table.Table Std.U64 (Exchange H) PENDING
-  pending : Std.Usize
   oldest : Std.Usize
-  first : Std.U64
-  next_number : Std.U64
-  errors : Std.Usize
-  unrepeatable : Std.Usize
-  process_limit : Option Std.U64
   handed : Bool
   pending_handoff : Option Handoff
   now : Std.U64
@@ -83,7 +78,6 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   overrun : Bool
   connection : ConnectionStatus
   reading : ReadActivity
-  requests : RequestControl
   history : RecoveryHistory
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}::clone]:

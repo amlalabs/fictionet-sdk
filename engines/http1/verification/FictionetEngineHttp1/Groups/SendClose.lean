@@ -28,7 +28,6 @@ structure SendClose where
     Source: 'engines/http1/src/lib.rs' -/
 structure Sending where
   number : Std.U64
-  row : Std.Usize
   left : Option Std.U64
   waiting : Option Std.U64
   content_allowed : Bool
