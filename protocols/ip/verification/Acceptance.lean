@@ -18,6 +18,9 @@ import IcmpEncoder
 import IpAddress
 import Ipv4Rows
 import Ipv6Valid
+import Ipv4Deliver
+import Ipv6Fragment
+import IpAcceptanceFacts
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -552,6 +555,77 @@ def k0 : ipv6.Packet :=
     cases he)
   (pin := 14062700522600266451)
 
+#rfc_acceptance Ipv4Deliver.ipv4_deliver_decode
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Err .Option))
+  (refutes := fun claim => by
+    have h := claim v4Example
+    rw [WP.spec_ok] at h
+    have hw : List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) v4Example.val =
+        FictionetSpec.Ip.Witness.example4 := by decide +kernel
+    rcases h with hm | ⟨d, hd, hinc⟩
+    · rw [hw] at hm
+      obtain ⟨e, he, -⟩ := hm
+      exact FictionetSpec.Ip.Witness.example4_valid e he
+    · rw [hw] at hd
+      have hi : interpretAll (FictionetSpec.Ip.Witness.frame4 FictionetSpec.Ip.Witness.example4).items
+          = .ok [] := by
+        decide +kernel
+      have hopts := Ipv4Deliver.meaning_options hd hi
+      obtain ⟨o, ho, -⟩ := hinc
+      rw [hopts] at ho
+      simp at ho)
+  (pin := 13396379290221807867)
+
+/-- The packet `ipv6::decode` gives in the mutant: a Fragment header at offset 40, and a
+Source Address of 1 for a 56-octet slice, 0 otherwise. -/
+def k6Frag (p : Slice U8) : ipv6.Packet :=
+  { «end» := 0#usize, tail := .Fragment 40#usize, field := 6#usize,
+    source := (if p.length = 56 then 1#u128 else 0#u128), destination := 0#u128 }
+
+#rfc_acceptance Ipv6Fragment.same_ipv6_packet
+  (witness := ⟨sl [], sl [], trivial⟩)
+  (mutant ipv6.decode := fun p => ok (.Ok (k6Frag p)))
+  (refutes := fun claim => by
+    have h := claim IpAcceptanceFacts.frag6aS IpAcceptanceFacts.frag6bS
+    simp only [WP.spec_ok] at h
+    have h2 := h _ _ 40#usize 40#usize rfl rfl rfl rfl
+    obtain ⟨o, ho, hP⟩ := Ipv4Decode.ok_of_spec
+      (Ipv6Write.ipv6_fragment_read IpAcceptanceFacts.frag6aS 40#usize)
+    obtain ⟨o', ho', hP'⟩ := Ipv4Decode.ok_of_spec
+      (Ipv6Write.ipv6_fragment_read IpAcceptanceFacts.frag6bS 40#usize)
+    simp only [ho, ho', WP.spec_ok] at h2
+    have hsome : ∃ fr, o = some fr := by
+      cases o with
+      | none =>
+        exfalso
+        simp [IpAcceptanceFacts.frag6aS_len] at hP
+      | some fr => exact ⟨fr, rfl⟩
+    have hsome' : ∃ fr, o' = some fr := by
+      cases o' with
+      | none =>
+        exfalso
+        simp [IpAcceptanceFacts.frag6bS_len] at hP'
+      | some fr => exact ⟨fr, rfl⟩
+    obtain ⟨fr, rfl⟩ := hsome
+    obtain ⟨fr', rfl⟩ := hsome'
+    have hf := h2 fr fr' FictionetSpec.Ip.Witness.fragA FictionetSpec.Ip.Witness.fragB rfl rfl
+      IpAcceptanceFacts.fragA_of_C IpAcceptanceFacts.fragB_of_C
+    have hsame : FictionetSpec.Ip.SameIpv6Packet FictionetSpec.Ip.Witness.fragA
+        FictionetSpec.Ip.Witness.fragB := by
+      unfold FictionetSpec.Ip.SameIpv6Packet
+      decide +kernel
+    obtain ⟨hs, -, -⟩ := hf.mp hsame
+    have e1 : (if IpAcceptanceFacts.frag6aS.length = 56 then (1#u128) else 0#u128) = 1#u128 := by
+      simp [IpAcceptanceFacts.frag6aS_len]
+    have e2 : (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) = 0#u128 := by
+      simp [IpAcceptanceFacts.frag6bS_len]
+    change (if IpAcceptanceFacts.frag6aS.length = 56 then (1#u128) else 0#u128) =
+      (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
+    rw [e1, e2] at hs
+    exact absurd hs (by decide))
+  (pin := 11116698706970206969)
+
 /-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
 sequence number 1. -/
 def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 1#u8]
@@ -814,7 +888,7 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv4HostMaySend => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's send4 -> Ipv4Send -> Ipv4Sendable -> Ipv4Built, on the ipSendOk request domain; the layer never sends to a link-layer broadcast, so the 3.3.6 clause does not bind. RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live (TTL) value of zero"; 3.2.1.3: "the IP source address MUST be one of its own IP addresses (but not a broadcast or multicast address)".
   FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean): Host.Whole.whole's send4 and out steps require Ipv4IdentificationUnique cfg.mdl. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
   FictionetSpec.Ip.Ipv4IncompleteRouteAllowed => not covered
-  FictionetSpec.Ip.Ipv4IncompleteSourceRoute => not covered
+  FictionetSpec.Ip.Ipv4IncompleteSourceRoute => Ipv4Deliver.ipv4_deliver_decode
   FictionetSpec.Ip.Ipv4MustNotFragment => not covered
   FictionetSpec.Ip.Ipv4OriginatedOptions => not covered
   FictionetSpec.Ip.Ipv4Reassembly => not covered
@@ -865,7 +939,7 @@ ff02::1. -/
   FictionetSpec.Ip.ReturnRouteRule => not covered
   FictionetSpec.Ip.ReturnSourceRoute => not covered
   FictionetSpec.Ip.SameIpv4Datagram => Ipv4Rows.same_ipv4_datagram
-  FictionetSpec.Ip.SameIpv6Packet => not covered
+  FictionetSpec.Ip.SameIpv6Packet => Ipv6Fragment.same_ipv6_packet
   FictionetSpec.Ip.SourceRouteStep => not covered
   FictionetSpec.Ip.StandardTime => not covered
   FictionetSpec.Ip.StandardTimestamp => not covered
