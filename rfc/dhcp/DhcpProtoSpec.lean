@@ -96,12 +96,14 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 | 6842 §3 | Client compares reply identifier to its configured identifier and silently discards mismatches | `ClientState.matches`, `ClientStep` |
 
 Written from RFC 2131 (Dynamic Host Configuration Protocol) and RFC 2132
-(DHCP Options and BOOTP Vendor Extensions), with the two Standards Track
+(DHCP Options and BOOTP Vendor Extensions), with the three Standards Track
 documents that update RFC 2131 on the format and messages: RFC 3396
-(Encoding Long Options in DHCPv4, "Updates: 2131") and RFC 6842 (Client
-Identifier Option in DHCP Server Replies, "Updates: 2131"). It is
-independent of any implementation. Each definition cites the section it
-comes from. Where an update changes RFC 2131, the update wins.
+(Encoding Long Options in DHCPv4, "Updates: 2131"), RFC 4361 (Node-specific
+Client Identifiers for Dynamic Host Configuration Protocol Version Four
+(DHCPv4), "Updates: 2131, 2132"), and RFC 6842 (Client Identifier Option in
+DHCP Server Replies, "Updates: 2131"). It is independent of any
+implementation. Each definition cites the section it comes from. Where an
+update changes RFC 2131 or RFC 2132, the update wins.
 
 ## What the spec states
 
@@ -802,6 +804,8 @@ RFC 2132 5.8:
 inductive Kind
   /-- Exactly one address: length 4. -/
   | addr
+  /-- §3.3 subnet mask: 4-octet non-zero contiguous CIDR mask. -/
+  | subnetMask
   /-- A list of addresses: length a multiple of 4 and at least `min`. -/
   | addrs (min : Nat)
   /-- §4.3 policy filter: address/mask pairs, length ≥ 8 and a multiple of 8. -/
@@ -1187,7 +1191,7 @@ quoted at `Kind.decode`. -/
 def kindOf (c : UInt8) : Option Kind :=
   match c.toNat with
   -- §3.3 "The code for the subnet mask option is 1, and its length is 4 octets."
-  | 1 => some .addr
+  | 1 => some .subnetMask
   -- §3.4 "The code for the time offset option is 2, and its length is 4 octets."
   | 2 => some .i32
   -- §3.5 to §3.13, codes 3 to 11: "The minimum length for this option is 4
@@ -1349,6 +1353,7 @@ RFC 3396 7:
 RFC 3396 §7); a portion's length octet only bounds that portion. -/
 def Kind.lengthOk : Kind → Nat → Bool
   | .addr, n => n == 4
+  | .subnetMask, n => n == 4
   | .addrs m, n => m ≤ n && n % 4 == 0
   | .addrMaskPairs, n => 8 ≤ n && n % 8 == 0
   | .staticRoutes, n => 8 ≤ n && n % 8 == 0
@@ -1526,6 +1531,12 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
   if !(k.lengthOk v.length) then none else
   match k with
   | .addr => some (.addr (word32 v 0))
+  -- §3.3 "The subnet mask option specifies the client's subnet mask as per
+  -- RFC 950 [5]." Must be non-zero and contiguous (CIDR prefix mask).
+  | .subnetMask =>
+    let w := word32 v 0
+    let inv := ~~~w
+    if w != 0 && (inv &&& (inv + 1)) == 0 then some (.addr w) else none
   | .addrs _ => some (.addrs (addrsOf v))
   | .addrMaskPairs => some (.addrPairs (pairsOf (addrsOf v)))
   -- §5.8: "The first address is the destination address, and the second
@@ -1558,10 +1569,13 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
   -- consisting of characters from the NVT ASCII character set." §2:
   -- "Options containing NVT ASCII data SHOULD NOT include a trailing NULL;
   -- however, the receiver of such options MUST be prepared to delete
-  -- trailing nulls if they exist."
+  -- trailing nulls if they exist." Reject all-NUL payloads (empty after
+  -- stripping trailing NULs) and embedded NULs in NVT ASCII strings.
   | .text nvt =>
-    if nvt && !(v.all (fun x => x.toNat < 128)) then none
-    else some (.text (stripTrailingNul v))
+    let s := stripTrailingNul v
+    if s.isEmpty then none
+    else if nvt && !(s.all (fun x => 0 < x.toNat && x.toNat < 128)) then none
+    else some (.text s)
   | .opaque _ => some (.opaque v)
   -- §4.7: "The table is formatted as a list of 16-bit unsigned integers,
   -- ordered from smallest to largest. The minimum MTU value cannot be
@@ -1585,12 +1599,17 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
     | _ => none
   | .clientId => some (.clientId (byteAt v 0) (v.drop 1))
   | .codes =>
-    -- §9.8: "each octet is a valid DHCP option code as defined in this
-    -- document".
-    if v.all (fun x => x == 0 || x == 255 || (kindOf x).isSome) then some (.codes v) else none
+    -- RFC 2132 §2: "Only options 0 and 255 are fixed length. ... Any options
+    -- defined subsequent to this document MUST contain a length octet even if
+    -- the length is fixed or zero." §9.8: "The list of requested parameters is
+    -- specified as n octets, where each octet is a valid DHCP option code as
+    -- defined in this document." Accept all non-framing option codes 1..254
+    -- (including post-1997 IANA options such as 81, 114, 119, 121) and reject
+    -- PAD (0) and END (255).
+    if v.all (fun x => x != 0 && x != 255) then some (.codes v) else none
   | .hostName =>
     let s := stripTrailingNul v
-    if hostNameCharsOk s then some (.text s) else none
+    if !s.isEmpty && hostNameCharsOk s then some (.text s) else none
   | .netbiosScope =>
     let s := stripTrailingNul v
     if netbiosScopeOk s then some (.text s) else none
@@ -2498,14 +2517,46 @@ def optionDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
 
 /- RFC text (verbatim):
 RFC 2131 3.1:
+  Table 2: DHCP messages
+
+  Message         Use
+  -------         ---
+
   DHCPDISCOVER -  Client broadcast to locate available servers.
+
+  DHCPOFFER    -  Server to client in response to DHCPDISCOVER with
+                  offer of configuration parameters.
+
+  DHCPREQUEST  -  Client message to servers either (a) requesting
+                  offered parameters from one server and implicitly
+                  declining offers from all others, (b) confirming
+                  correctness of previously allocated address after,
+                  e.g., system reboot, or (c) extending the lease on a
+                  particular network address.
+
+  DHCPACK      -  Server to client with configuration parameters,
+                  including committed network address.
+
+  DHCPNAK      -  Server to client indicating client's notion of network
+                  address is incorrect (e.g., client has moved to new
+                  subnet) or client's lease as expired
+
+  DHCPDECLINE  -  Client to server indicating network address is already
+                  in use.
+
+  DHCPRELEASE  -  Client to server relinquishing network address and
+                  cancelling remaining lease.
+
+  DHCPINFORM   -  Client to server, asking only for local configuration
+                  parameters; client already has externally configured
+                  network address.
 -/
-/-- RFC 2131 §3: the message types a client sends. -/
+/-- RFC 2131 §3.1 Table 2: the message types a client sends. -/
 def MessageType.fromClient : MessageType → Bool
   | .discover | .request | .decline | .release | .inform => true
   | .offer | .ack | .nak => false
 
-/-! ### Legal broadcast addresses (RFC 2132 §5.3, RFC 1122 §3.2.1.3) -/
+/-! ### Class masks (RFC 791 §2.3, RFC 1122 §3.2.1.3) -/
 
 /- RFC text (verbatim):
 RFC 791 2.3:
@@ -2545,75 +2596,7 @@ def classBits (a : IPv4) : IPv4 :=
   else if a < 0xC0000000 then 0xC0000000
   else 0xE0000000
 
-/- RFC text (verbatim):
-RFC 1122 3.2.1.3:
-  Internal host loopback address.  Addresses of this form
-  MUST NOT appear outside a host.
-
-  IP addresses are not permitted to have the value 0 or -1 for
-  any of the <Host-number>, <Network-number>, or <Subnet-
-  number> fields (except in the special cases listed above).
-  This implies that each of these fields will be at least two
-  bits long.
--/
-/-- RFC 1122 §3.2.1.3: the legal broadcast addresses are (c) {-1, -1},
-(d) {<Network-number>, -1}, (e) {<Network-number>, <Subnet-number>, -1}
-and (f) {<Network-number>, -1, -1}; "IP addresses are not permitted to
-have the value 0 or -1 for any of the <Host-number>, <Network-number>, or
-<Subnet-number> fields (except in the special cases listed above)", and
-{127, <any>} "MUST NOT appear outside a host". `mask` is the subnet mask
-in the same message (option 1), which names the subnet field; without it
-any subnet mask may name it. -/
-def legalBroadcast (mask : Option IPv4) (a : IPv4) : Bool :=
-  a == 0xFFFFFFFF ||
-  match classMask a with
-  | none => false
-  | some cm =>
-    let netField := cm &&& ~~~(classBits a)
-    let net := a &&& netField
-    net != 0 && net != netField &&
-    ((a ||| cm) == 0xFFFFFFFF ||
-      match mask with
-      | some sm =>
-        let subField := sm &&& ~~~cm
-        let sub := a &&& subField
-        let hostField := ~~~sm
-        (sm &&& cm) == cm && subField != 0 &&
-          (hostField &&& (hostField - 1)) != 0 && (a ||| sm) == 0xFFFFFFFF &&
-          sub != 0 && sub != subField
-      | none =>
-        -- No subnet mask in the message: legal when it is {net, subnet, -1}
-        -- for some subnet mask (RFC 2132 §5.3 does not tie option 28 to
-        -- option 1). With `low` the bits below the class mask, a mask exists
-        -- exactly when `low` has a 0 bit (subnet field not -1) and at least
-        -- three 1 bits (two for the host field, one for a subnet field
-        -- not 0). RFC 1122 §3.2.1.3 requires at least two bits per field;
-        -- RFC 950 only recommends contiguous subnet bits.
-        let low := a &&& ~~~cm
-        let two := low &&& (low - 1)
-        low != ~~~cm && (two &&& (two - 1)) != 0)
-
-/- RFC text (verbatim):
-RFC 1122 3.2.1.3:
-  When a host sends any datagram, the IP source address MUST
-  be one of its own IP addresses (but not a broadcast or
-  multicast address).
--/
-/-- Value rules that depend on two options of one message: the broadcast
-address (option 28) is legal for the subnet mask (option 1). -/
-def crossDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
-  let addrOf (c : UInt8) : Option IPv4 :=
-    match collect insts c with
-    | some v =>
-      match Kind.addr.decode v with
-      | some (.addr x) => some x
-      | _ => none
-    | none => none
-  match addrOf 28 with
-  | some b => if legalBroadcast (addrOf 1) b then [] else [Deviation.badValue 28]
-  | none => []
-
-/-! ### Host addresses (RFC 1122 §3.2.1.3, RFC 3021 §2.1)
+/-! ### Host addresses (RFC 1122 §3.2.1.3, RFC 3021 §2.1, RFC 1812 §4.2.2.11)
 
 The address a server offers or assigns in 'yiaddr' becomes a host's own
 address: the client sends from it (RFC 2131 §4.4.5), and RFC 1122
@@ -2736,6 +2719,122 @@ meaningless in view of CIDR and may be safely ignored" (RFC 1812
 §4.2.2.11). -/
 def reservedNetwork (a mask : IPv4) : Bool :=
   (a &&& mask) == 0 || (a &&& mask) == mask
+
+/-! ### Legal broadcast addresses (RFC 2132 §5.3, RFC 1122 §3.2.1.3, RFC 1812 §4.2.2.11) -/
+
+/- RFC text (verbatim):
+RFC 2132 5.3:
+  This option specifies the broadcast address in use on the client's
+  subnet.  Legal values for broadcast addresses are specified in
+  section 3.2.1.3 of [4].
+
+RFC 1122 3.2.1.3:
+  (c)  { -1, -1 }
+
+  Limited broadcast.  It MUST NOT be used as a source
+  address.
+
+  (d)  { <Network-number>, -1 }
+
+  Directed broadcast to the specified network.  It MUST
+  NOT be used as a source address.
+
+  (e)  { <Network-number>, <Subnet-number>, -1 }
+
+  Directed broadcast to the specified subnet.  It MUST
+  NOT be used as a source address.
+
+  (f)  { <Network-number>, -1, -1 }
+
+  All-subnets directed broadcast. It MUST NOT be used as
+  a source address.
+
+  (g)  { 127, <any> }
+
+  Internal host loopback address.  Addresses of this form
+  MUST NOT appear outside a host.
+
+  IP addresses are not permitted to have the value 0 or -1 for
+  any of the <Host-number>, <Network-number>, or <Subnet-
+  number> fields (except in the special cases listed above).
+  This implies that each of these fields will be at least two
+  bits long.
+
+RFC 1812 4.2.2.11:
+  DISCUSSION
+     Previous versions of this document also noted that subnet numbers
+     must be neither 0 nor -1, and must be at least two bits in length.
+     In a CIDR world, the subnet number is clearly an extension of the
+     network prefix and cannot be interpreted without the remainder of
+     the prefix.  This restriction of subnet numbers is therefore
+     meaningless in view of CIDR and may be safely ignored.
+-/
+/-- RFC 2132 §5.3, RFC 1122 §3.2.1.3, RFC 1812 §4.2.2.11: the legal
+broadcast addresses are limited broadcast `255.255.255.255`, or a
+directed broadcast on a non-reserved CIDR prefix whose host field has at
+least two bits and is all ones (in CIDR, the subnet number is an
+extension of the network prefix, so RFC 1812 §4.2.2.11 lifts the
+all-zeros / all-ones subnet restriction). `mask` is the subnet mask in
+the same message (option 1); without it, any valid CIDR prefix with a
+host field of at least two bits (`(a &&& 0x3) == 0x3`) qualifies. -/
+def legalBroadcast (mask : Option IPv4) (a : IPv4) : Bool :=
+  a == 0xFFFFFFFF ||
+  (hostAddress a &&
+    match mask with
+    | some sm =>
+      let host := ~~~sm
+      host != 0 && (host &&& (host - 1)) != 0 &&
+        (a ||| sm) == 0xFFFFFFFF && !reservedNetwork a sm
+    | none =>
+      (a &&& 0x3) == 0x3)
+
+/- RFC text (verbatim):
+RFC 2132 5.3:
+  This option specifies the broadcast address in use on the client's
+  subnet.  Legal values for broadcast addresses are specified in
+  section 3.2.1.3 of [4].
+
+RFC 1122 3.2.1.3:
+  (c)  { -1, -1 }
+
+  Limited broadcast.  It MUST NOT be used as a source
+  address.
+
+  (d)  { <Network-number>, -1 }
+
+  Directed broadcast to the specified network.  It MUST
+  NOT be used as a source address.
+
+  (e)  { <Network-number>, <Subnet-number>, -1 }
+
+  Directed broadcast to the specified subnet.  It MUST
+  NOT be used as a source address.
+
+  (f)  { <Network-number>, -1, -1 }
+
+  All-subnets directed broadcast. It MUST NOT be used as
+  a source address.
+-/
+/-- Value rules that depend on two options of one message: the broadcast
+address (option 28) is legal for the subnet mask (option 1). -/
+def crossDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
+  let addrOf (c : UInt8) : Option IPv4 :=
+    match collect insts c with
+    | some v =>
+      match Kind.addr.decode v with
+      | some (.addr x) => some x
+      | _ => none
+    | none => none
+  let maskOf : Option IPv4 :=
+    match collect insts 1 with
+    | some v =>
+      match Kind.subnetMask.decode v with
+      | some (.addr x) => some x
+      | _ => none
+    | none => none
+  match addrOf 28 with
+  | some b => if legalBroadcast maskOf b then [] else [Deviation.badValue 28]
+  | none => []
 
 /- RFC text (verbatim):
 RFC 1122 3.2.2.9:
@@ -3173,24 +3272,12 @@ RFC 2119 5:
      does not include the option (except, of course, for the feature the
      option provides.)
 
-RFC 2131 ?:
-  1.  Introduction. . . . . . . . . . . . . . . . . . . . . . . . .  2
-  1.1 Changes to RFC1541. . . . . . . . . . . . . . . . . . . . . .  3
-  1.2 Related Work. . . . . . . . . . . . . . . . . . . . . . . . .  4
-  1.3 Problem definition and issues . . . . . . . . . . . . . . . .  4
-  1.4 Requirements. . . . . . . . . . . . . . . . . . . . . . . . .  5
-  1.5 Terminology . . . . . . . . . . . . . . . . . . . . . . . . .  6
-  1.6 Design goals. . . . . . . . . . . . . . . . . . . . . . . . .  6
-  2.  Protocol Summary. . . . . . . . . . . . . . . . . . . . . . .  8
-  2.1 Configuration parameters repository . . . . . . . . . . . . . 11
-  2.2 Dynamic allocation of network addresses . . . . . . . . . . . 12
-  3.  The Client-Server Protocol. . . . . . . . . . . . . . . . . . 13
-  3.1 Client-server interaction - allocating a network address. . . 13
-
 RFC 2131 1.4:
   Throughout this document, the words that are used to define the
   significance of particular requirements are capitalized.  These words
   are:
+
+  o "MUST"
 
   This word or the adjective "REQUIRED" means that the
   item is an absolute requirement of this specification.
@@ -3199,6 +3286,8 @@ RFC 2131 1.4:
 
   This phrase means that the item is an absolute prohibition
   of this specification.
+
+  o "SHOULD"
 
   This word or the adjective "RECOMMENDED" means that there
   may exist valid reasons in particular circumstances to ignore
@@ -3212,6 +3301,8 @@ RFC 2131 1.4:
   or even useful, but the full implications should be understood
   and the case carefully weighed before implementing any behavior
   described with this label.
+
+  o "MAY"
 
   This word or the adjective "OPTIONAL" means that this item is
   truly optional.  One vendor may choose to include the item
@@ -3688,15 +3779,32 @@ RFC 2132 9.14:
   hardware type of 0 (zero) should be used when the value field
   contains an identifier other than a hardware address (e.g. a fully
   qualified domain name).
+
+RFC 4361 6.1:
+  To send an RFC 3315-style binding identifier in a DHCPv4 'client
+  identifier' option, the type of the 'client identifier' option is set
+  to 255.  The type field is immediately followed by the IAID, which is
+  an opaque 32-bit quantity.  The IAID is immediately followed by the
+  DUID, which consumes the remaining contents of the 'client
+  identifier' option.
+
+RFC 4361 6.5:
+  The text in section 9.14, beginning with "The client identifier MAY
+  consist of" through "that meet this requirement for uniqueness." is
+  replaced with "the client identifier consists of a type field whose
+  value is normally 255, followed by a four-byte IA_ID field, followed
+  by the DUID for the client as defined in RFC 3315, section 9."  The
+  text "its minimum length is 2" in the following paragraph is deleted.
 -/
-/-- RFC 2132 §9.14 on a 'client identifier' made of a type and a value:
-"the type field SHOULD be one of the ARP hardware types defined in STD2
-[22]. A hardware type of 0 (zero) should be used when the value field
-contains an identifier other than a hardware address". `arpType` is the
-STD 2 registry; `hardware` says the value is a hardware address. -/
+/-- RFC 2132 §9.14 and RFC 4361 §6.1 / §6.5 on a 'client identifier' made
+of a type and a value: either an RFC 4361 Type-255 identifier (type 255 +
+4-octet IAID + ≥3-octet DUID, total length ≥ 8), or RFC 2132 §9.14
+(an ARP hardware type from STD 2 when `hardware = true`, else type 0). -/
 def ClientIdTypeShould (arpType : UInt8 → Bool) (hardware : Bool) (id : Bytes) : Prop :=
   match id with
-  | type :: _ => if hardware then type ≠ 0 ∧ arpType type = true else type = 0
+  | type :: _ =>
+    (type = 255 ∧ 8 ≤ id.length) ∨
+    (if hardware then type ≠ 0 ∧ arpType type = true else type = 0)
   | [] => True
 
 /- RFC text (verbatim):
@@ -3765,17 +3873,20 @@ RFC 2131 4.3.2:
   all subsequent messages.
 -/
 /-- Rules across all messages one client sends, in order (RFC 2131 §2,
-§3.1 step 6, §3.2 step 1, §4.2, §4.3.2): once a 'client identifier' is
-used, every later message carries the same one; once a DHCPDISCOVER
-carries a 'parameter request list', every later DHCPDISCOVER, DHCPREQUEST
-and DHCPINFORM carries the same list (§3.5, §4.3.2, §4.4.1). -/
+§3.1 step 6, §3.2 step 1, §3.5, §4.2, §4.3.2, §4.4.3): the client
+identifier (option 61) stays consistent across the session (neither
+changed, dropped, nor added mid-session); once a DHCPDISCOVER carries a
+'parameter request list', every subsequent DHCPDISCOVER and DHCPREQUEST
+carries the same list (§3.5: "in any subsequent DHCPREQUEST messages";
+DHCPINFORM is an independent procedure and SHOULD NOT request lease time
+parameters, §4.4.3). -/
 def ClientSessionMust (msgs : List Message) : Prop :=
   ∀ i j, i < j → ∀ (hi : i < msgs.length) (hj : j < msgs.length),
     let a := msgs[i]
     let b := msgs[j]
-    (∀ id, a.opts 61 = some id → b.opts 61 = some id) ∧
+    a.opts 61 = b.opts 61 ∧
     (a.msgType = some .discover → ∀ l, a.opts 55 = some l →
-      b.msgType = some .discover ∨ b.msgType = some .request ∨ b.msgType = some .inform →
+      b.msgType = some .discover ∨ b.msgType = some .request →
       b.opts 55 = some l)
 
 /- RFC text (verbatim):
@@ -4104,11 +4215,18 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    -- with the selected network address": the address the request names.
    | .ackRequest _ => req.requestAddr = some m.yiaddr
    | _ => True) ∧
-  -- Table 3 copies the whole field: "'flags' from client DHCPDISCOVER
-  -- message" (DHCPOFFER), "'flags' from client DHCPREQUEST message"
-  -- (DHCPACK, DHCPNAK). §2 "ignored by servers" is `effectiveRequest`.
-  m.reservedFlags = req.reservedFlags ∧
-  (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0 && req.isInitRebootRequest
+  -- RFC 2131 §2: "The remaining bits of the flags field are reserved for
+  -- future use.  They MUST be set to zero by clients and ignored by servers
+  -- and relay agents." RFC 1542 §5.4: "Otherwise, the server MUST preserve
+  -- the state of the BROADCAST flag so that the relay agent can correctly
+  -- act upon it." Servers may zero the reserved MBZ bits or copy them.
+  (m.reservedFlags = 0 ∨ m.reservedFlags = req.reservedFlags) ∧
+  -- RFC 2131 §4.3.2: "If 'giaddr' is set in the DHCPREQUEST message, the
+  -- client is on a different subnet.  The server MUST set the broadcast bit
+  -- in the DHCPNAK, so that the relay agent will broadcast the DHCPNAK to
+  -- the client, because the client may not have a correct network address or
+  -- subnet mask, and the client may not be answering ARP requests."
+  (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0
    then m.broadcast = true                               -- §4.3.2
    else m.broadcast = req.broadcast) ∧
   m.giaddr = req.giaddr ∧ m.chaddr = req.chaddr ∧
@@ -4558,6 +4676,11 @@ RFC 2132 8.9:
 RFC 2132 8.10:
   Addresses SHOULD be listed in order of preference.
 
+RFC 2132 8.12:
+  This option specifies a list of IP addresses indicating NIS+ servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
 RFC 2132 8.13:
   This option specifies a list of IP addresses indicating mobile IP
   home agents available to the client.  Agents SHOULD be listed in
@@ -4685,6 +4808,36 @@ def InRequestedOrder (l : List UInt8) (b : Bytes) : Prop :=
     sent = (l.filter (fun c => sent.contains c)).eraseDups
 
 /- RFC text (verbatim):
+RFC 2132 3.3:
+  If both the subnet mask and the router option are specified in a DHCP
+  reply, the subnet mask option MUST be first.
+
+RFC 2132 9.8:
+  The client MAY list the options in order of preference.  The DHCP
+  server is not required to return the options in the requested order,
+  but MUST try to insert the requested options in the order requested
+  by the client.
+-/
+/-- Normalize a client's parameter request list `l` for the mandatory
+RFC 2132 §3.3 constraint (subnet mask option 1 before router option 3):
+when both 1 and 3 appear and 3 precedes 1, move 1 immediately before 3
+so that all other requested option preferences remain enforced. -/
+def normalizePrl (l : List UInt8) : List UInt8 :=
+  let dedup := l.eraseDups
+  match dedup.idxOf? 1, dedup.idxOf? 3 with
+  | some i1, some i3 =>
+    if i3 < i1 then
+      let without1 := dedup.filter (· != 1)
+      let pos3 := without1.idxOf 3
+      without1.take pos3 ++ [1] ++ without1.drop pos3
+    else dedup
+  | _, _ => dedup
+
+/- RFC text (verbatim):
+RFC 2132 3.3:
+  If both the subnet mask and the router option are specified in a DHCP
+  reply, the subnet mask option MUST be first.
+
 RFC 2132 9.8:
   The client MAY list the options in order of preference.  The DHCP
   server is not required to return the options in the requested order,
@@ -4696,11 +4849,12 @@ in the requested order, but MUST try to insert the requested options in
 the order requested by the client." The server may fall back on another
 order only when it has to: a reply `b` whose requested options are out of
 order breaks the MUST when the same message `m` has an encoding with them
-in order that still meets the byte MUSTs (`ServerBytesMust`: size limit,
-subnet mask before router). -/
+in normalized requested order (`normalizePrl l`, respecting RFC 2132 §3.3
+so option 1 precedes option 3 without vacating the rest of the list) that
+still meets the byte MUSTs (`ServerBytesMust`). -/
 def ServerOrderMust (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
-  ∀ l, s.req.prl = some l → ¬ InRequestedOrder l b →
-    ¬ ∃ b', Conforms b' m ∧ ServerBytesMust s b' ∧ InRequestedOrder l b'
+  ∀ l, s.req.prl = some l → ¬ InRequestedOrder (normalizePrl l) b →
+    ¬ ∃ b', Conforms b' m ∧ ServerBytesMust s b' ∧ InRequestedOrder (normalizePrl l) b'
 
 /-! ## Part 3: where messages go -/
 
@@ -4789,7 +4943,7 @@ RFC 791 3.1:
   larger than 576 octets if they have assurance that the destination
   is prepared to accept the larger datagrams.
 
-RFC 768 ?:
+RFC 768 Format:
   Length  is the length  in octets  of this user datagram  including  this
   header  and the data.   (This  means  the minimum value of the length is
   eight.)
@@ -4879,7 +5033,7 @@ to §4.4.4). `known` is a DHCP server address the client knows, if any.
 address must have the source address field in the IP header set to 0". -/
 def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
   let bcast := d.dstIp = limitedBroadcast ∧ d.linkBroadcast = true
-  let toKnown := ∃ a, known = some a ∧ d.dstIp = a
+  let toKnown := ∃ a, known = some a ∧ hostAddress a = true ∧ d.dstIp = a ∧ d.linkBroadcast = false
   d.dstPort = serverPort ∧
   match s with
   | .discover dst =>
@@ -4887,12 +5041,13 @@ def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
   | .requestSelecting _ _ dst _ =>
     -- §3.1 step 3: "sent to the same IP broadcast address as the original
     -- DHCPDISCOVER message"; §4.4.4 lets that be a known server.
-    d.dstIp = dst ∧ (dst = limitedBroadcast → d.linkBroadcast = true) ∧ d.srcIp = some 0
+    d.dstIp = dst ∧ (dst = limitedBroadcast → d.linkBroadcast = true) ∧
+      (dst ≠ limitedBroadcast → d.linkBroadcast = false) ∧ d.srcIp = some 0
   | .requestInitReboot _ => (bcast ∨ toKnown) ∧ d.srcIp = some 0
-  | .requestRenewing a srv => d.dstIp = srv ∧ d.srcIp = some a
+  | .requestRenewing a srv => d.dstIp = srv ∧ d.linkBroadcast = false ∧ d.srcIp = some a
   | .requestRebinding a => bcast ∧ d.srcIp = some a
   | .decline .. => bcast ∧ d.srcIp = some 0
-  | .release a srv => d.dstIp = srv ∧ d.srcIp = some a
+  | .release a srv => d.dstIp = srv ∧ d.linkBroadcast = false ∧ d.srcIp = some a
   | .inform a => (bcast ∨ toKnown) ∧ d.srcIp = some a
 
 /- RFC text (verbatim):
@@ -4980,7 +5135,7 @@ clear goes to the link broadcast address or to 'chaddr'. -/
 def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
     (s : ServerSend) (reply : Message) (d : Dest) : Prop :=
   let req := s.req
-  let toRelay := d.dstIp = req.giaddr ∧ d.dstPort = serverPort
+  let toRelay := d.dstIp = req.giaddr ∧ d.dstPort = serverPort ∧ d.linkBroadcast = false
   let bcast := d.dstIp = limitedBroadcast ∧ d.linkBroadcast = true ∧ d.dstPort = clientPort
   let nakBcast := d.dstIp = limitedBroadcast ∧ d.dstPort = clientPort ∧
     (if req.broadcast then d.linkBroadcast = true
@@ -5248,8 +5403,11 @@ def discoverMessage : Message := {
   file := .text []
   opts := collect [(53, [1])] }
 
--- RFC 2131 sections 4.3.2 and 4.4.1: the DISCOVER's list goes in "all
--- subsequent messages", INFORM included; an INFORM that drops code 51 fails.
+-- RFC 2131 §3.5 and §4.4.3: a subsequent DHCPREQUEST MUST retain the
+-- DISCOVER's parameter request list, while DHCPINFORM is an independent
+-- procedure and SHOULD NOT request lease time parameters (so filtering
+-- option 51 out of DHCPINFORM satisfies both `ClientSessionMust` and
+-- `ClientSendShould`).
 /- RFC text (verbatim):
   None: this definition states no RFC rule (test value).
 -/
@@ -5265,10 +5423,25 @@ private def filteredInform : Message :=
     broadcast := false
     opts := collect [(53, [8]), (55, [1])] }
 
-example : ¬ ClientSessionMust [retentionDiscover, filteredInform] := by
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
+private def filteredRequest : Message :=
+  { discoverMessage with
+    opts := collect [(53, [3]), (55, [1])] }
+
+example : ClientSessionMust [retentionDiscover, filteredInform] := by
+  intro i j hij hi hj
+  have hi0 : i = 0 := by simp at hi hj; omega
+  have hj1 : j = 1 := by simp at hi hj; omega
+  subst hi0; subst hj1
+  refine ⟨by decide +revert, fun _ _ _ h => ?_⟩
+  rcases h with h | h <;> exact absurd h (by decide +revert)
+
+example : ¬ ClientSessionMust [retentionDiscover, filteredRequest] := by
   intro session
   have retained := (session 0 1 (by decide) (by decide) (by decide)).2
-    rfl [1, 51] rfl (Or.inr (Or.inr rfl))
+    rfl [1, 51] rfl (Or.inr rfl)
   exact (by decide : (some ([1] : Bytes)) ≠ some [1, 51]) retained
 
 -- RFC 2131 section 4.1: a direct DHCPNAK goes to IP 0xffffffff. When the
@@ -5812,7 +5985,7 @@ requested order when some encoding has it, any one otherwise). -/
 theorem exists_replyOk {s : ServerSend} {m : Message}
     (h : ∃ b, Conforms b m ∧ ServerBytesMust s b) : ∃ b, ReplyOk s m b := by
   by_cases hin : ∃ l b', s.req.prl = some l ∧ Conforms b' m ∧ ServerBytesMust s b' ∧
-      InRequestedOrder l b'
+      InRequestedOrder (normalizePrl l) b'
   · obtain ⟨l, b', hl, hc, hbm, hio⟩ := hin
     refine ⟨b', hc, hbm, fun l' hl' hn => ?_⟩
     rw [hl] at hl'

@@ -65,3 +65,6 @@ which the premise of each liveness theorem holds. -/
 /-- A total server meets `ServerImplOk`: it decides on the request without
 its ignored fields and answers whenever an answer meets every rule. -/
 @[default_target] lean_lib DhcpServerImpl
+
+/-- Positive and negative witnesses for every Critical and Moderate RFC spec audit fix. -/
+@[default_target] lean_lib DhcpSpecTests

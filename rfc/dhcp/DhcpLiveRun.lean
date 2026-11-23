@@ -48,7 +48,7 @@ def s5 : ClientState :=
 
 def s6 : ClientState := { s5 with phase := .rebinding, xid := extendMsg.xid, sentAt := 3150000 }
 
-def s7 : ClientState := { s6 with phase := .init, lease := none, chosen := none }
+def s7 : ClientState := { s6 with phase := .init, lease := none, remembered := none, chosen := none }
 
 def s8 : ClientState :=
   { s7 with
@@ -130,7 +130,7 @@ theorem step4 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s4 (.timeT1 1800000) s5 (
   · intro x hx
     simp only [W, List.mem_singleton] at hx
     subst x
-    refine ⟨extend_send_must _ (Or.inl rfl), extend_conforms, ⟨rfl, rfl, rfl⟩, ?_, rfl,
+    refine ⟨extend_send_must _ (Or.inl rfl), extend_conforms, ⟨rfl, rfl, rfl, rfl⟩, ?_, rfl,
       fun h => absurd h (not_waiting_phase _ (Or.inl rfl)), Or.inl rfl⟩
     unfold DatagramSizeOk; rw [extendBytes_length]; decide
 
@@ -264,9 +264,9 @@ theorem session_of_none (msgs : List Message)
     (h : ∀ m ∈ msgs, m.opts 61 = none ∧ m.opts 55 = none) : ClientSessionMust msgs := by
   intro i j _ hi hj
   have ha := h _ (List.getElem_mem hi)
-  refine ⟨fun id hid => ?_, fun _ l hl => ?_⟩
-  · rw [ha.1] at hid; cases hid
-  · rw [ha.2] at hl; cases hl
+  have hb := h _ (List.getElem_mem hj)
+  refine ⟨by rw [ha.1, hb.1], fun _ l hl _ => ?_⟩
+  rw [ha.2] at hl; cases hl
 
 theorem W_xid (k : Nat) (last : Option UInt32) : XidMust id (src.xid k) last (W k) := by
   intro x hx _
@@ -282,7 +282,7 @@ theorem W_xid (k : Nat) (last : Option UInt32) : XidMust id (src.xid k) last (W 
 /-! ## Retransmission deadlines -/
 
 theorem ctx_W_small : clientRetryContext ((List.range 1).map W) = some (0, 0, 0) ∧
-    clientRetryContext ((List.range 2).map W) = none ∧
+    clientRetryContext ((List.range 2).map W) = some (0, 0, 0) ∧
     clientRetryContext ((List.range 3).map W) = some (2, 0, 200) ∧
     clientRetryContext ((List.range 4).map W) = none ∧
     clientRetryContext ((List.range 5).map W) = none ∧
@@ -307,7 +307,9 @@ theorem W_retry (k : Nat) : ClientRetryDeadlineMust src pol ((List.range k).map 
   | 1 =>
     unfold ClientRetryDeadlineMust; rw [c1]; intro _
     refine ⟨by decide, fun h => (by cases h), fun h => (by cases h), fun h => absurd h (by decide)⟩
-  | 2 => unfold ClientRetryDeadlineMust; rw [c2]; trivial
+  | 2 =>
+    unfold ClientRetryDeadlineMust; rw [c2]; intro _
+    refine ⟨by decide, fun h => (by cases h), fun h => (by cases h), fun h => absurd h (by decide)⟩
   | 3 =>
     unfold ClientRetryDeadlineMust; rw [c3]; intro _
     refine ⟨by decide, fun h => (by cases h), fun h => (by cases h), fun h => absurd h (by decide)⟩
