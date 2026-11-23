@@ -50,3 +50,6 @@ package protoDns where
 -- The per-rule rows on the shape lemmas (RFC 6891 5, 6.1.1, 6.2.6, 7;
 -- RFC 7766 6.2.1.1, 8).
 @[default_target] lean_lib DnsRows
+
+-- The encoder's sender checks, one function at a time.
+@[default_target] lean_lib DnsEncSender
