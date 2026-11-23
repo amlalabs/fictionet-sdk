@@ -4,6 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCoreExamples.Groups.discard_Discard
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_header
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerHoldsTuple_release
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_pull
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held_refused
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_held
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,5 +38,28 @@ def
   := do
   let i ← lift (core.num.U64.saturating_add self.discarded 1#u64)
   ok (fictionet_core.layer.Arrival.Done, { discarded := i })
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Takes<'a, &'a [u8], fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def
+  discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple
+  : fictionet_core.layer.Takes discard.Discard (Slice Std.U8)
+  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit Unit := {
+  LayerInst := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  HoldsInst := discard.Discard.Insts.Fictionet_coreLayerHoldsTuple
+  arrive :=
+    discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.arrive
+  refused :=
+    discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.refused
+  held :=
+    discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.held
+  held_refused :=
+    discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.held_refused
+  pull :=
+    discard.Discard.Insts.Fictionet_coreLayerTakesASharedASliceU8NoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull
+}
 
 end fictionet_core_examples

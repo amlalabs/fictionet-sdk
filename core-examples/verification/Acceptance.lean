@@ -1,5 +1,6 @@
 import RfcAcceptance
 import DiscardExample
+import QuietStackExample
 import StorageLaws
 
 /-! # `#stack_shape` on the Discard example
@@ -16,6 +17,14 @@ binder's type; a storage law on storage the code does not take; a fixed
 configuration; a trait dictionary written in place; an antecedent inside
 the conclusion; an API that admits only some calls; a refusal from above
 ruled out; a reading written by hand.
+
+`QuietStackExample.quiet_stack_meets_rfc` has the shape a stack's top
+theorem takes: the start state is what the translated constructor of the
+four-layer stack built, and the conclusion is the stack form
+`Machines.Calls.StackMeetsRfc`, its four layers translated and each API
+admitting every call. It passes. Two variants are refused: one with a
+refusal from above one of the upper layers ruled out (C4), and one for a
+single port (B3).
 `#guard_msgs` fails this file if any message changes.
 -/
 
@@ -202,7 +211,7 @@ theorem antecedent_in_conclusion (port : U16) (s₀ : discard.Discard)
 
 /--
 error: #stack_shape DiscardAcceptance.antecedent_in_conclusion refused:
-C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc]: it is written by hand, with 1 antecedent of its own
+C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc, Machines.Calls.StackMeetsRfc]: it is written by hand, with 1 antecedent of its own
    antecedent: s₀.discarded = 0#u64
 -/
 #guard_msgs in
@@ -266,3 +275,70 @@ C3 (reading): the reading rd is not a constant of an RFC spec or of core/verific
 #stack_shape reading_by_hand (starts := DiscardExample.discard_starts_port9)
 
 end DiscardAcceptance
+
+/-! ## The stack form -/
+
+namespace QuietStackAcceptance
+
+open QuietStackExample
+
+/--
+info: #stack_shape QuietStackExample.quiet_stack_meets_rfc: accepted
+constructor: start, fictionet_core_examples.quiet_stack.new on [port] builds s₀
+form: Machines.Calls.StackMeetsRfc
+starts: QuietStackExample.quiet_starts_port9
+-/
+#guard_msgs in
+#stack_shape QuietStackExample.quiet_stack_meets_rfc (starts := QuietStackExample.quiet_starts_port9)
+
+/-- C4: a refusal from above the first upper layer ruled out. -/
+theorem upper_ruled_out (port : U16)
+    (s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top (Slice U8)
+      layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
+      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
+      layer.NoUnit Unit Unit Unit Unit)
+    (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf DiscardExample.discardApi
+        middleApi topApi topApi DiscardExample.discardRfc
+        (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
+        (fun _ _ => True) (fun _ _ => False) (fun _ _ => True) Rel := by
+  obtain ⟨d, m, t₁, t₂⟩ := new_parts start
+  exact stack_meets_rfc (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
+    (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq)
+    (fun x => ⟨x.protocol, rfl⟩) (by simp) (DiscardExample.rel_start d)
+    ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩
+
+/--
+error: #stack_shape QuietStackAcceptance.upper_ruled_out refused:
+C4 (nothing ruled out): the form's relation u₃ holds of nothing: fun x x_1 => False
+-/
+#guard_msgs in
+#stack_shape upper_ruled_out (starts := QuietStackExample.quiet_starts_port9)
+
+/-- B3: the stack on one port, a number. -/
+theorem one_port
+    (s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top (Slice U8)
+      layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
+      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
+      layer.NoUnit Unit Unit Unit Unit)
+    (start : quiet_stack.new DiscardExample.ports 9#u16 = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf DiscardExample.discardApi
+        middleApi topApi topApi DiscardExample.discardRfc
+        (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
+        (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) Rel :=
+  quiet_stack_meets_rfc 9#u16 s₀ start
+
+/--
+error: #stack_shape QuietStackAcceptance.one_port refused:
+B3 (every configuration): the constructor's argument 9#u16 is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts
+-/
+#guard_msgs in
+#stack_shape one_port (starts := QuietStackExample.quiet_starts_port9)
+
+end QuietStackAcceptance
