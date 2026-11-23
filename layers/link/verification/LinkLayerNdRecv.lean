@@ -1634,6 +1634,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   apply6_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q →
+      (q.nd.Overdue c s.now.val → q.nd.missedDeadline = true) →
       ∀ (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed),
       (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
       (∀ en, after = some en →
@@ -1680,8 +1681,9 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
       ∃ s' es q',
         discovery.Link.resolve6 Mem s s.now addr = ok s' ∧
         s' = { s with
-          nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
+          nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }
           due := s'.due } ∧
+        (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of addr)) ∧
         (q'.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true ∧
@@ -1725,7 +1727,6 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
       ∃ s' es q',
         discovery.Link.prune_owed Mem s s.now = ok s' ∧
         s'.now = s.now ∧
-        s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
         s'.nd.solicitations = s.nd.solicitations ∧
         s'.nd.enabled_at = s.nd.enabled_at ∧
         s'.nd.rs_delay = s.nd.rs_delay ∧
@@ -2826,7 +2827,7 @@ private theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : N
   let q_m : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m } }
   have inv_m : StateInv c s q_m := inv.with_missedDeadline m hm_mono
   obtain ⟨s', es2, q', happ_ok, hs'_eq, _, hrun2, hkind2, inv'⟩ :=
-    deps.apply6_spec inv_m target after acts conf hafter_nz hafter_lb
+    deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after acts conf hafter_nz hafter_lb
       (fun h => absurd h hno_unreach) hno_sol hafter_existing
   let confBool : Bool := (match conf with | .Yes => true | .No => false) &&
     after.any (fun e => match e.reach with | .Reachable => true | _ => false)
@@ -3155,7 +3156,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq)))
   obtain ⟨s1, es2, q1, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, inv1⟩ :=
-    deps.apply6_spec inv_m target after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after nd.NO_ACTIONS .No
       (fun _ => htar_nz_nm) hafter_lb (fun h => by simp [nd.NO_ACTIONS] at h) (by simp [nd.NO_ACTIONS]) hafter_existing
   obtain ⟨hs1_routers, hs1_dests, -, -, -, -, -⟩ := hs1_noact rfl
   let dest_new := q.nd.dest.redirect (ip6Of destination) (ip6Of target)
@@ -3764,7 +3765,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq)))
   obtain ⟨s1, es1, q1, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, inv1⟩ :=
-    deps.apply6_spec inv_m0 env.source after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
       (fun _ => ⟨hsrc_nz, hsrc_nm⟩) (fun _ _ _ => hsrc_nlb)
       (fun h => by simp [nd.NO_ACTIONS] at h) (by simp [nd.NO_ACTIONS]) hafter_existing
   obtain ⟨hs1_routers, hs1_dests, hs1_gen, hs1_up, hs1_up_len, -, -⟩ := hs1_noact rfl
@@ -4979,7 +4980,7 @@ private theorem solicited_target_link_branch {c : _root_.Link.Calls.Config} (dep
       have hass_q1 : ∃ a, q1.nd.assigned a = true := by
         obtain ⟨a, ha⟩ := hass_any
         exact ⟨a, by unfold _root_.Link.Calls.NdState.assigned at ha ⊢; rw [hq1_own]; exact ha⟩
-      obtain ⟨s3, es3, q3, hres6_ok, hs3_eq, hrun3, hkind3, hall_inc3, inv3⟩ :=
+      obtain ⟨s3, es3, q3, hres6_ok, hs3_eq, hs3_sol, hrun3, hkind3, hall_inc3, inv3⟩ :=
         deps.resolve6_spec inv1 hquiesc1 hass_q1 reply.destination hall_inc1
       have hres6_ok' : discovery.Link.resolve6 Mem s1 s.now reply.destination = ok s3 :=
         hs1_f.2.1 ▸ hres6_ok
@@ -5027,7 +5028,10 @@ private theorem solicited_target_link_branch {c : _root_.Link.Calls.Config} (dep
         refine ⟨s4, Array.repeat 6#usize 0#u8, .Resolve,
           es3 ++ [.dropUnresolvedNa s3.now.val sol_old], q4, rfl,
           by rw [hs4_eq]; exact hs3_f.1, by rw [hs4_eq]; exact hs3_f.2.1,
-          by omega, by rw [hs4_eq, hs3_eq]; exact rsFieldsPreserved_refl s1, hq4_fields.1.trans hq3_own,
+          by omega,
+          ⟨by rw [hs4_eq, hs3_eq], by rw [hs4_eq, hs3_eq], by rw [hs4_eq, hs3_eq],
+            by rw [hs4_eq, hs3_eq], by rw [hs4_eq]; exact hs3_sol⟩,
+          hq4_fields.1.trans hq3_own,
           .snoc hrun3 hstep_drop, ?_, inv4,
           ⟨hdst_nm, by rw [hq4_fields.2]; exact hall_inc3⟩, by omega⟩
         intro e he
@@ -5043,7 +5047,9 @@ private theorem solicited_target_link_branch {c : _root_.Link.Calls.Config} (dep
           have : ¬ ((8#usize).val ≤ cnt1.val) := hfull_unres
           omega
         refine ⟨s3, Array.repeat 6#usize 0#u8, .Resolve, es3, q3, rfl,
-          hs3_f.1, hs3_f.2.1, by omega, by rw [hs3_eq]; exact rsFieldsPreserved_refl s1, hq3_own, hrun3, ?_, inv3,
+          hs3_f.1, hs3_f.2.1, by omega,
+          ⟨by rw [hs3_eq], by rw [hs3_eq], by rw [hs3_eq], by rw [hs3_eq], hs3_sol⟩,
+          hq3_own, hrun3, ?_, inv3,
           ⟨hdst_nm, hall_inc3⟩, by omega⟩
         intro e he
         rcases hkind3 e he with ⟨a, rfl⟩ | rfl
@@ -5186,7 +5192,7 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
   have inv_m0 : StateInv c s { q with nd := { q.nd with missedDeadline := m0 } } :=
     inv.with_missedDeadline m0 hm0_mono
   obtain ⟨s1, es1, q1, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, inv1⟩ :=
-    deps.apply6_spec inv_m0 env.source after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
       hafter_nz (fun _ _ _ => hsrc_nlb)
       (fun h => by simp [nd.NO_ACTIONS] at h) (by simp [nd.NO_ACTIONS])
       (active_existing_of_find (fun en ha => (hafter_reach en ha).elim Or.inl (fun h => Or.inr (Or.inr h))))
@@ -6038,7 +6044,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       rw [hlen8 s]
       by_cases hfull0 : s.owed_len = 8#usize
       · simp only [hfull0, ↓reduceIte]
-        obtain ⟨s1, es1, q1, hpr_ok, hnow1, -, -, hrs1_a, hrs1_b, hrs1_c, hrs1_d, hrs1_e, -,
+        obtain ⟨s1, es1, q1, hpr_ok, hnow1, hrs1_a, hrs1_b, hrs1_c, hrs1_d, hrs1_e, -,
           hrun1, hsil1, hcl1, inv1, -, hnoexp1⟩ := deps.prune_owed_spec inv
         exact ⟨s1, es1, q1, hpr_ok, hnow1, hrun1, hsil1, hcl1,
           ⟨hrs1_a, hrs1_b, hrs1_c, hrs1_d, hrs1_e⟩, inv1, fun _ => hnoexp1⟩
@@ -6089,7 +6095,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           rw [hlen8 s2]
           by_cases hfull2 : s2.owed_len = 8#usize
           · simp only [hfull2, ↓reduceIte]
-            obtain ⟨s3, es3, q3, hpr_ok, hs3_now, -, -, hrs3_a, hrs3_b, hrs3_c, hrs3_d, hrs3_e, hup_mono,
+            obtain ⟨s3, es3, q3, hpr_ok, hs3_now, hrs3_a, hrs3_b, hrs3_c, hrs3_d, hrs3_e, hup_mono,
               hrun3, hsil3, hcl3, inv3, hq_pres, hnoexp3⟩ := deps.prune_owed_spec inv2
             have hpr_ok' : discovery.Link.prune_owed Mem s2 s.now = ok s3 := (hs2_now.trans hs1_now) ▸ hpr_ok
             refine ⟨s3, es3, q3, hpr_ok', hs3_now.trans (hs2_now.trans hs1_now), hrun3,
