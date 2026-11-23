@@ -220,7 +220,8 @@ def rules.Http1.client_interim
     rules.Http1.active coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-  let r ← connection.Rules.interim_received self2.rules (close || ends)
+  let r ←
+    connection.Rules.interim_received self2.rules ((close || ends) || faulty)
   let i ← rules.effective_status status
   let self3 ←
     rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
