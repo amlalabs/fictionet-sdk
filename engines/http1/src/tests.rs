@@ -557,7 +557,7 @@ impl End {
         assert!(engine.wire.len() <= WIRE);
         assert!(engine.user_octets <= engine.config.user_octets);
         assert!(engine.wire_octets <= engine.config.transport_octets);
-        assert!(engine.pending <= PENDING);
+        assert!(engine.rules.pending() <= PENDING);
         for row in 0..PENDING {
             if let Some(exchange) = engine.exchanges.get(row) {
                 let request = &exchange.request;
@@ -2131,4 +2131,214 @@ fn content_outside_a_body_is_not_carried() {
     server.decoded(proto::Event::Content(Span { start: 0, end: 3 }), 0);
     assert!(server.carry.is_none());
     assert!(server.user.is_empty());
+}
+
+/// What a client's application saw and what the client gave the stream
+/// after these response octets arrive for one outstanding GET, and then
+/// after the application asks for a second GET.
+fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<&'static str>) {
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    fn drain(client: &mut End, downs: &mut Vec<&'static str>) {
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+            see(&client.engine, event, &mut client.seen);
+        }
+        while let Some(Down(command)) =
+            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
+        {
+            downs.push(match command {
+                StreamCommand::Write { .. } => "write",
+                StreamCommand::FinishWrite => "finish",
+                StreamCommand::Close => "close",
+                StreamCommand::Abort => "abort",
+            });
+        }
+    }
+    let mut client = End::new(config(), false);
+    let mut pipe: Pipe<Buf, 8> = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let host = pairs(&[("Host", "h")]);
+    client
+        .commands
+        .0
+        .push_back(request("GET", "/", &host, &Body::None, false));
+    while client.round(&mut pipe, false, Time(0)) {}
+    client.seen.clear();
+    let mut source = Events(VecDeque::from([Up(StreamEvent::Data {
+        span: Octets::new(Buf::of(octets)),
+    })]));
+    let mut downs = Vec::new();
+    for _ in 0..10 {
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+        drain(&mut client, &mut downs);
+    }
+    let first = std::mem::take(&mut client.seen);
+    client
+        .commands
+        .0
+        .push_back(request("GET", "/2", &host, &Body::None, false));
+    let mut later = Vec::new();
+    for _ in 0..10 {
+        let _ = SM::<Down<Cmd>>::step(&mut *client.engine, Time(0), &mut client.commands);
+        drain(&mut client, &mut later);
+    }
+    (first, downs, client.seen, later)
+}
+
+/// RFC 9112 9.3, 9.6; RFC 9110 15.2: what the client does at an interim
+/// response, by its version and connection options.
+#[test]
+fn a_client_at_an_interim_response() {
+    let plain10 = client_after(b"HTTP/1.0 100 Continue\r\n\r\n");
+    let close11 = client_after(b"HTTP/1.1 100 Continue\r\nConnection: close\r\n\r\n");
+    let plain11 = client_after(b"HTTP/1.1 100 Continue\r\n\r\n");
+    let final10 = client_after(b"HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n");
+    // The corrected rule: no close after an HTTP/1.0 interim response
+    // without keep-alive.
+    assert!(plain10.0.contains(&Seen::Interim {
+        number: 0,
+        status: 100
+    }));
+    assert!(!plain10.0.contains(&Seen::Closed));
+    assert_eq!(plain10.1, Vec::<&str>::new());
+    // An HTTP/1.1 interim response changes nothing about persistence.
+    assert!(!plain11.0.contains(&Seen::Closed));
+    assert!(plain11.3.contains(&"write"));
+    // RFC 9112 9.6: close after an interim response that carries "close".
+    assert!(close11.1.contains(&"close") || close11.1.contains(&"finish"));
+    // RFC 9112 9.3: close after a final HTTP/1.0 response without keep-alive.
+    assert!(final10.1.contains(&"close") || final10.1.contains(&"finish"));
+    assert!(!final10.3.contains(&"write"));
+    // RFC 9112 9.3: "A client MAY send additional requests on a persistent
+    // connection until it ... receives an HTTP/1.0 response without a
+    // "keep-alive" connection option."
+    assert!(
+        !plain10.3.contains(&"write"),
+        "a second request went out after an HTTP/1.0 response without keep-alive"
+    );
+}
+
+/// RFC 9112 9.6: after a response that closes, the server works on no
+/// further request. Request 1 was running when the closing response to
+/// request 0 went out; once the server has half-closed, the engine takes
+/// no further processing step for it, as it takes no `Process`.
+#[test]
+fn nothing_is_processed_after_a_closing_response() {
+    let octets = b"GET /a HTTP/1.1\r\nHost: h\r\n\r\nGET /b HTTP/1.1\r\nHost: h\r\n\r\n".to_vec();
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets], false);
+    let mut run = |server: &mut End, raw: &mut Raw, commands: Vec<Cmd>| {
+        server.commands.0.extend(commands);
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+        server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::Refused(_)))
+            .count()
+    };
+    assert_eq!(run(&mut server, &mut raw, Vec::new()), 0);
+    // Both GETs are safe and run together.
+    assert_eq!(
+        run(
+            &mut server,
+            &mut raw,
+            vec![Command::Process(0), Command::Process(1)]
+        ),
+        0
+    );
+    let closing = response(
+        200,
+        &pairs(&[("Connection", "close")]),
+        &Body::Fixed(Vec::new()),
+        BodyKind::Length(0),
+    );
+    assert_eq!(run(&mut server, &mut raw, vec![closing]), 0);
+    // The server's half-close reached the stream; the connection is
+    // still HTTP because the client has not ended its side.
+    assert!(raw.ended, "the closing response half-closes");
+    assert!(server.engine.live());
+    assert!(!server.seen.contains(&Seen::Closed));
+    // After the close no event of request 1's processing is accepted.
+    assert_eq!(
+        run(&mut server, &mut raw, vec![Command::Processed(1)]),
+        1,
+        "Processed(1) was carried out after the close: {:?}",
+        server.seen
+    );
+}
+
+/// RFC 9110 10.1.1: a request that waits for 100 (Continue) gets it, or a
+/// final response, immediately: no other interim response goes first. The
+/// 100 becomes possible when the earlier response's body ends; a 103 the
+/// application gives in the same step must not go out before it.
+#[test]
+fn an_owed_100_goes_before_an_application_103() {
+    let octets = b"GET /a HTTP/1.1\r\nHost: h\r\n\r\n\
+PUT /b HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
+        .to_vec();
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets], false);
+    let mut run = |server: &mut End, raw: &mut Raw, commands: Vec<Cmd>| {
+        server.commands.0.extend(commands);
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+    };
+    // The response to the GET starts; its 3 octets of content are still
+    // to come, so nothing for the PUT can be written yet.
+    run(&mut server, &mut raw, Vec::new());
+    let body = Body::Fixed(vec![b"abc".to_vec()]);
+    run(
+        &mut server,
+        &mut raw,
+        vec![response(200, &Vec::new(), &body, body.kind())],
+    );
+    assert!(
+        server
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Request { number: 1, .. })),
+        "{:?}",
+        server.seen
+    );
+    assert!(!raw.got.windows(12).any(|w| w == b"HTTP/1.1 100"));
+    // In one step: the content that ends the first response, then a 103
+    // for the PUT.
+    run(
+        &mut server,
+        &mut raw,
+        vec![
+            Command::Content(Octets::new(Buf::of(b"abc"))),
+            response(103, &Vec::new(), &Body::None, BodyKind::None),
+        ],
+    );
+    let at = |status: &[u8]| {
+        let line = [b"HTTP/1.1 ".as_slice(), status].concat();
+        raw.got.windows(line.len()).position(|w| w == line)
+    };
+    let (continued, hints) = (at(b"100"), at(b"103"));
+    assert!(
+        continued.is_some(),
+        "no 100 was sent: {:?}",
+        std::string::String::from_utf8_lossy(&raw.got)
+    );
+    assert!(
+        hints.is_none_or(|hints| continued.unwrap() < hints),
+        "103 went out before the owed 100: {:?} (refusals: {:?})",
+        std::string::String::from_utf8_lossy(&raw.got),
+        server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::Refused(_)))
+            .collect::<Vec<_>>()
+    );
 }

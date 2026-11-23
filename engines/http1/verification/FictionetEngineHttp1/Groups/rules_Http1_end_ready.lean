@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
@@ -89,7 +90,8 @@ def rules.Http1.message_ready
       else
         if self.server
         then
-          if self.pending >= PENDING
+          let b ← connection.Rules.full self.rules
+          if b
           then ok false
           else
             match self.read with

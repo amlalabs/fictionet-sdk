@@ -2,10 +2,20 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Owed
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
+public import FictionetEngineHttp1.Groups.rules_Http1_room
+public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Own
+public import FictionetEngineHttp1.Groups.rules_Http1_half_close
+public import FictionetEngineHttp1.Groups.rules_value_bytes
+public import FictionetEngineHttp1.Groups.rules_Http1_tick
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,5 +70,262 @@ def rules.Http1.timed_out
           fictionet_proto_http1http1sendKnowledgeInst ClockInst
           { self with write := w }
       ok (((due <= self.now) && (¬ b)) && b1)
+
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::own_work]:
+    Source: 'engines/http1/src/rules.rs' -/
+def rules.Http1.own_work
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Option rules.Own)
+  := do
+  let b ←
+    rules.Http1.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      rules.RULE_EVENTS rules.RULE_WRITES
+  if b
+  then
+    match self.write with
+    | Write.Ready =>
+      if self.server && true
+      then
+        let o ← connection.Rules.owed self.rules
+        match o with
+        | connection.Owed.Idle =>
+          let (r, b1) ←
+            match self.read with
+            | Read.Head => ok (Read.Head, false)
+            | Read.Body _ => ok (self.read, false)
+            | Read.Paused => ok (Read.Paused, false)
+            | Read.Discard => ok (Read.Discard, true)
+            | Read.Ended => ok (Read.Ended, false)
+          if self.connection.peer_ended || b1
+          then ok (some rules.Own.FinishServer)
+          else
+            let b2 ←
+              rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self with read := r }
+            if b2
+            then ok (some rules.Own.Timeout)
+            else ok none
+        | connection.Owed.Nothing =>
+          let b1 ←
+            rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          if b1
+          then ok (some rules.Own.Timeout)
+          else ok none
+        | connection.Owed.Error => ok (some rules.Own.SendError)
+        | connection.Owed.Continue => ok (some rules.Own.ContinueNow)
+      else
+        let b1 ←
+          rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+        if b1
+        then ok (some rules.Own.Timeout)
+        else ok none
+    | Write.Body w =>
+      match w.waiting with
+      | none =>
+        if self.server && false
+        then
+          let o ← connection.Rules.owed self.rules
+          match o with
+          | connection.Owed.Idle =>
+            let (r, b1) ←
+              match self.read with
+              | Read.Head => ok (Read.Head, false)
+              | Read.Body _ => ok (self.read, false)
+              | Read.Paused => ok (Read.Paused, false)
+              | Read.Discard => ok (Read.Discard, true)
+              | Read.Ended => ok (Read.Ended, false)
+            if self.connection.peer_ended || b1
+            then ok (some rules.Own.FinishServer)
+            else
+              let b2 ←
+                rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst { self with read := r }
+              if b2
+              then ok (some rules.Own.Timeout)
+              else ok none
+          | connection.Owed.Nothing =>
+            let b1 ←
+              rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+            if b1
+            then ok (some rules.Own.Timeout)
+            else ok none
+          | connection.Owed.Error => ok (some rules.Own.SendError)
+          | connection.Owed.Continue => ok (some rules.Own.ContinueNow)
+        else
+          let b1 ←
+            rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          if b1
+          then ok (some rules.Own.Timeout)
+          else ok none
+      | some deadline =>
+        if deadline <= self.now
+        then ok (some rules.Own.Tick)
+        else
+          if self.server && false
+          then
+            let o ← connection.Rules.owed self.rules
+            match o with
+            | connection.Owed.Idle =>
+              let (r, b1) ←
+                match self.read with
+                | Read.Head => ok (Read.Head, false)
+                | Read.Body _ => ok (self.read, false)
+                | Read.Paused => ok (Read.Paused, false)
+                | Read.Discard => ok (Read.Discard, true)
+                | Read.Ended => ok (Read.Ended, false)
+              if self.connection.peer_ended || b1
+              then ok (some rules.Own.FinishServer)
+              else
+                let b2 ←
+                  rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst { self with read := r }
+                if b2
+                then ok (some rules.Own.Timeout)
+                else ok none
+            | connection.Owed.Nothing =>
+              let b1 ←
+                rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst self
+              if b1
+              then ok (some rules.Own.Timeout)
+              else ok none
+            | connection.Owed.Error => ok (some rules.Own.SendError)
+            | connection.Owed.Continue => ok (some rules.Own.ContinueNow)
+          else
+            let b1 ←
+              rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+            if b1
+            then ok (some rules.Own.Timeout)
+            else ok none
+    | Write.Ended =>
+      if self.server && false
+      then
+        let o ← connection.Rules.owed self.rules
+        match o with
+        | connection.Owed.Idle =>
+          let (r, b1) ←
+            match self.read with
+            | Read.Head => ok (Read.Head, false)
+            | Read.Body _ => ok (self.read, false)
+            | Read.Paused => ok (Read.Paused, false)
+            | Read.Discard => ok (Read.Discard, true)
+            | Read.Ended => ok (Read.Ended, false)
+          if self.connection.peer_ended || b1
+          then ok (some rules.Own.FinishServer)
+          else
+            let b2 ←
+              rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self with read := r }
+            if b2
+            then ok (some rules.Own.Timeout)
+            else ok none
+        | connection.Owed.Nothing =>
+          let b1 ←
+            rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          if b1
+          then ok (some rules.Own.Timeout)
+          else ok none
+        | connection.Owed.Error => ok (some rules.Own.SendError)
+        | connection.Owed.Continue => ok (some rules.Own.ContinueNow)
+      else
+        let b1 ←
+          rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+        if b1
+        then ok (some rules.Own.Timeout)
+        else ok none
+  else ok none
+
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::drive]:
+    Source: 'engines/http1/src/rules.rs' -/
+def rules.Http1.drive
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
+  := do
+  let o ←
+    rules.Http1.own_work coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  match o with
+  | none => ok (false, self)
+  | some work =>
+    match work with
+    | rules.Own.Tick =>
+      let self1 ←
+        rules.Http1.tick coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      ok (true, self1)
+    | rules.Own.SendError =>
+      let o1 ← connection.Rules.oldest self.rules
+      match o1 with
+      | none => ok (true, self)
+      | some exchange =>
+        let self1 ←
+          rules.Http1.send_error coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
+        ok (true, self1)
+    | rules.Own.ContinueNow =>
+      let o1 ← connection.Rules.oldest self.rules
+      match o1 with
+      | none => ok (true, self)
+      | some exchange =>
+        let self1 ←
+          rules.Http1.continue_now coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
+        ok (true, self1)
+    | rules.Own.FinishServer =>
+      let self1 ←
+        rules.Http1.finish_server coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      ok (true, self1)
+    | rules.Own.Timeout =>
+      let self1 ←
+        rules.Http1.timeout coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      ok (true, self1)
 
 end fictionet_engine_http1
