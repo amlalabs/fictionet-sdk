@@ -193,6 +193,11 @@ structure NdState where
   /-- Timestamps at which Duplicate Address Detection completed uniquely
   (RFC 4861 section 6.3.7). -/
   dadFinished : List Nat := []
+  /-- Whether any Neighbor Discovery timer fired past its deadline plus
+  `Config.timerSlack`. Once `true`, `Done` cannot be reached (so
+  `Rfc.Recoverable` is `False` past every overdue timer, making `MeetsRfc.wake`
+  non-vacuous while keeping `Step` total on late driver polls). -/
+  missedDeadline : Bool := false
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -564,38 +569,46 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
-      t ≤ max (max q.nd.lastAnyNs (q.nd.since target) + q.nd.vars.retransTimer)
-            q.nd.retransChangedAt + c.timerSlack ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      let late := decide (max (max q.nd.lastAnyNs (q.nd.since target) + q.nd.vars.retransTimer)
+            q.nd.retransChangedAt + c.timerSlack < t)
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
         lastAnyNs := t
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
-        since := fun x => if x = target then t else q.nd.since x } }
+        since := fun x => if x = target then t else q.nd.since x
+        missedDeadline := q.nd.missedDeadline || late } }
   | .nsUnsendable t target act, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       (¬ ∃ a, q.nd.assigned a = true) ∧
-      t ≤ max (q.nd.since target) q.nd.retransChangedAt + c.timerSlack ∧
+      let late := decide (max (q.nd.since target) q.nd.retransChangedAt + c.timerSlack < t)
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
-        since := fun x => if x = target then t else q.nd.since x } }
+        since := fun x => if x = target then t else q.nd.since x
+        missedDeadline := q.nd.missedDeadline || late } }
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
       let due := match (q.nd.dadTimes a).getLast? with
         | none => q.nd.started a
         | some prev => prev + q.nd.vars.retransTimer
-      due ≤ t ∧ t ≤ max due q.nd.retransChangedAt + c.timerSlack ∧
+      due ≤ t ∧
+      let late := decide (max due q.nd.retransChangedAt + c.timerSlack < t)
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
-        dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x } }
+        dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
+        missedDeadline := q.nd.missedDeadline || late } }
   | .dadEnd t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.test a = some d ∧
+      let due := (q.nd.dadTimes a).getLast?.getD 0 + q.nd.vars.retransTimer
       dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) t d = .unique ∧
+      let late := decide (max due q.nd.retransChangedAt + c.timerSlack < t)
       ∃ n', q.nd.Ends c a .unique n' ∧
-      q' = { q.at t with nd := { n' with dadFinished := n'.dadFinished ++ [t] } }
+      q' = { q.at t with nd := { n' with
+        dadFinished := n'.dadFinished ++ [t]
+        missedDeadline := n'.missedDeadline || late } }
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
@@ -606,19 +619,19 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         (ev = .retransTimeout (q.nd.sent a) ∧
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
-      (match ev, q.nd.cache a with
-        | .delayTimeout, some en => en.reach = .delay → t ≤ q.nd.since a + delayFirstProbeTime + c.timerSlack
-        | .retransTimeout n, some en =>
-          ((en.reach = .incomplete ∧ n < maxMulticastSolicit) ∨
-           (en.reach = .probe ∧ n < maxUnicastSolicit)) →
-          t ≤ max (q.nd.since a + q.nd.vars.retransTimer) q.nd.retransChangedAt + c.timerSlack
-        | _, _ => True) ∧
+      let late := match ev, q.nd.cache a with
+        | .delayTimeout, some en =>
+            en.reach == .delay && decide (q.nd.since a + delayFirstProbeTime + c.timerSlack < t)
+        | .retransTimeout _, some en =>
+            (en.reach == .incomplete || en.reach == .probe) &&
+            decide (max (q.nd.since a + q.nd.vars.retransTimer) q.nd.retransChangedAt + c.timerSlack < t)
+        | _, _ => false
       let r := nudStep (q.nd.cache a) ev
       let n1 := (q.nd.setEntry t a r.1 false).act a r.2
       let n2 := match ev with
         | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
         | _ => n1
-      q' = { q.at t with nd := n2 }
+      q' = { q.at t with nd := { n2 with missedDeadline := n2.missedDeadline || late } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
@@ -645,10 +658,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a } }
   | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧
-      d ≤ t ∧ t ≤ d + c.timerSlack ∧
+      d ≤ t ∧
+      let late := decide (d + c.timerSlack < t)
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
-        dest := q.nd.dest.dropRouter a } }
+        dest := q.nd.dest.dropRouter a
+        missedDeadline := q.nd.missedDeadline || late } }
   | .age t own' reports, q' => q.arp.clock ≤ t ∧ Ages t q.nd.own own' reports ∧
       q' = { q.at t with nd := { q.nd with
         own := own'
@@ -698,7 +713,7 @@ interface (RFC 4862 section 5.4.5), IPv4 station obligations and owed upward
 reports still apply while IPv6 transmission/resolution timers do not block
 quiescence. -/
 def Done (c : Config) (q : State) : Prop :=
-  Station.Done (q.station c) q.arp ∧ q.nd.owedUp = [] ∧
+  Station.Done (q.station c) q.arp ∧ q.nd.owedUp = [] ∧ q.nd.missedDeadline = false ∧
   (q.nd.ipv6Disabled = false →
     q.nd.owedNa = [] ∧ q.nd.owedNs = [] ∧
     (∀ o ∈ q.nd.own, ∀ d, o.status ≠ .tentative d) ∧
@@ -839,7 +854,7 @@ theorem answered_finished :
   refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl, fun _ _ _ h => by cases h⟩, ?_⟩
-  refine ⟨⟨rfl, ?_⟩, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
+  refine ⟨⟨rfl, ?_⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
   rotate_left
   · intro o h; simp [State.initial] at h
   · intro a en h; simp [State.initial] at h
@@ -906,7 +921,7 @@ theorem ns_owes : Accepts x n0 0 nsIp nsWire (.ns xLl) nsOptions n1 := by
 
 /-- With the advertisement owed, X's log is not finished. -/
 theorem owed_not_done (arp : Station.State) : ¬ Done x ⟨arp, x.station.st.addrs, [], n1⟩ := by
-  rintro ⟨-, -, h⟩
+  rintro ⟨-, -, -, h⟩
   have hna := (h rfl).1
   simp [n1] at hna
 
@@ -966,7 +981,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
 
 /-- Once it went, nothing is owed: the log is finished. -/
 theorem answered_done : Done x answered := by
-  refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
   · intro o h d
     simp only [answered, State.at, n1, n0, NdState.setEntry, List.mem_singleton] at h
     subst h; simp [xOwn]

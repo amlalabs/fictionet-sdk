@@ -13,7 +13,10 @@ public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
+public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
+public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 @[expose] public section
@@ -98,30 +101,81 @@ def discovery.Link.resolve6
   if ((address = 0#u128) || (address = 1#u128)) || b
   then ok self
   else
-    let i ← nd.Nd.place memoryMemoryInst self.nd address
-    let i1 ← nd.Nd.cache_len memoryMemoryInst self.nd
-    if i < i1
-    then ok self
-    else
-      let i2 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-      if i2 = 0#u128
-      then ok self
-      else
-        let i3 ← nd.Nd.active_count memoryMemoryInst self.nd
-        let i4 ← i3 + 1#usize
-        if i4 >= i1
-        then ok self
+    let self1 ←
+      if now >= self.due
+      then discovery.Link.timers memoryMemoryInst self now
+      else ok self
+    let place ← nd.Nd.place memoryMemoryInst self1.nd address
+    let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
+    if place < i
+    then
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+          self1.nd.cache
+      let entry ← Slice.index_usize s place
+      let b1 ←
+        match entry.entry.reach with
+        | nd.Reach.Incomplete => ok false
+        | nd.Reach.Reachable => ok false
+        | nd.Reach.Stale => ok true
+        | nd.Reach.Delay => ok false
+        | nd.Reach.Probe => ok false
+      let i1 ← nd.Nd.active_count memoryMemoryInst self1.nd
+      let i2 ← i1 + 1#usize
+      let i3 ← nd.Nd.cache_len memoryMemoryInst self1.nd
+      if ((b1 && (self1.due = core.num.U64.MAX)) && (self1.owed_up_len =
+        0#usize)) && (i2 < i3)
+      then
+        let self2 ←
+          discovery.Link.note_ns_evicted memoryMemoryInst self1 entry.last_ns
+        let (s1, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+            self2.nd.cache
+        let s2 ← Slice.update s1 place nd.NO_NEIGHBOUR6
+        let t := as_mut_back s2
+        let i4 ←
+          nd.Nd.active_count memoryMemoryInst { self2.nd with cache := t }
+        let i5 ← i4 + 1#usize
+        let i6 ←
+          nd.Nd.cache_len memoryMemoryInst { self2.nd with cache := t }
+        if i5 >= i6
+        then ok { self2 with nd := { self2.nd with cache := t } }
         else
-          let i5 ← nd.Nd.victim memoryMemoryInst self.nd
-          if i5 = i1
-          then ok self
+          let i7 ← nd.Nd.victim memoryMemoryInst { self2.nd with cache := t }
+          if i7 = i6
+          then ok { self2 with nd := { self2.nd with cache := t } }
           else
-            let b1 ← nd.Nd.is_router memoryMemoryInst self.nd address
+            let b2 ←
+              nd.Nd.is_router memoryMemoryInst { self2.nd with cache := t }
+                address
+            let router ← if b2
+                           then ok nd.IsRouter.Yes
+                           else ok nd.IsRouter.No
+            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
+            discovery.Link.apply6 memoryMemoryInst
+              { self2 with nd := { self2.nd with cache := t } } now address
+              after1 actions discovery.Confirmed.No
+      else ok self1
+    else
+      let i1 ← nd.Nd.assigned_source memoryMemoryInst self1.nd
+      if i1 = 0#u128
+      then ok self1
+      else
+        let i2 ← nd.Nd.active_count memoryMemoryInst self1.nd
+        let i3 ← i2 + 1#usize
+        if i3 >= i
+        then ok self1
+        else
+          let i4 ← nd.Nd.victim memoryMemoryInst self1.nd
+          if i4 = i
+          then ok self1
+          else
+            let b1 ← nd.Nd.is_router memoryMemoryInst self1.nd address
             let router ← if b1
                            then ok nd.IsRouter.Yes
                            else ok nd.IsRouter.No
             let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-            discovery.Link.apply6 memoryMemoryInst self now address after1
+            discovery.Link.apply6 memoryMemoryInst self1 now address after1
               actions discovery.Confirmed.No
 
 end fictionet_layer_link

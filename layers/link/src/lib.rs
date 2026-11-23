@@ -752,6 +752,7 @@ impl<M: Memory> Link<M> {
             at = self.free_place(now);
             if at == count {
                 let freed = self.freed_at();
+                self.arp_due = self.next_arp();
                 self.ask_at(freed);
                 return;
             }
@@ -1025,7 +1026,14 @@ impl<M: Memory> Link<M> {
             return None;
         }
         if self.wanted(now) == self.neighbours_len() {
-            self.arp_due = self.next_arp();
+            let mut due = self.next_arp();
+            if (due == u64::MAX)
+                & (now >= u64::MAX - 1)
+                & (self.free_place(now) == self.neighbours_len())
+            {
+                due = u64::MAX - 1;
+            }
+            self.arp_due = due;
             return None;
         }
         Some(Header {

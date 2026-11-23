@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_wanted_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,8 +49,12 @@ def Link.request_header
     let i1 ← Link.neighbours_len memoryMemoryInst self
     if i = i1
     then
-      let i2 ← Link.next_arp memoryMemoryInst self
-      ok (none, { self with arp_due := i2 })
+      let due ← Link.next_arp memoryMemoryInst self
+      let i2 ← core.num.U64.MAX - 1#u64
+      let i3 ← Link.free_place memoryMemoryInst self self.now
+      if ((due = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i1)
+      then ok (none, { self with arp_due := i2 })
+      else ok (none, { self with arp_due := due })
     else
       ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self)
 
