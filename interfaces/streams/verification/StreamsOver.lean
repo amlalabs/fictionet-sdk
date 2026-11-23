@@ -286,6 +286,20 @@ theorem DataOf.none {acts : List (Act B)} (h : ∀ a ∈ acts, ∀ sp, a ≠ .fe
   | cons a acts ih =>
     exact .other (h a (by simp)) (ih fun b hb => h b (by simp [hb]))
 
+/-- With no `Write`, no writes. -/
+theorem WritesOf.of_none {acts : List (Act B)} (h : ∀ a ∈ acts, ∀ sp, a ≠ .gave (.Write sp)) :
+    WritesOf asRef acts [] := by
+  induction acts with
+  | nil => exact .nil
+  | cons a acts ih => exact .other (h a (by simp)) (ih fun b hb => h b (by simp [hb]))
+
+theorem WritesOf.append {a b : List (Act B)} {x y : List (List U8)} (ha : WritesOf asRef a x)
+    (hb : WritesOf asRef b y) : WritesOf asRef (a ++ b) (x ++ y) := by
+  induction ha with
+  | nil => exact hb
+  | write hr _ ih => exact .write hr ih
+  | other hn _ ih => exact .other hn ih
+
 theorem WritesOf.append_inv {a b : List (Act B)} {ws : List (List U8)}
     (h : WritesOf asRef (a ++ b) ws) :
     ∃ x y, ws = x ++ y ∧ WritesOf asRef a x ∧ WritesOf asRef b y := by
@@ -922,11 +936,15 @@ theorem sat_sub_val (x y : Usize) : (core.num.Usize.saturating_sub x y).val = x.
 
 /-- A SEND on slot `s` the provider refused, or answered that the slot names
 no stream (`Refused` or `Gone`, never `Waits`): made from a state reached
-with `log` and then the first calls of `ops`. -/
+with `log` and then the first calls of `ops`, of at most as many octets as
+the front of the free room the adapter was shown there
+(`writable_front_mut`) and wrote in. -/
 def Refused (ip : InPlace P S N) (cs : Calls P S Unit T I C) (side : S → Side)
     (en : over.Ending N) (p₀ : P) (s : S) (log : List (Side × Op)) (ops : List Op) : Prop :=
-  ∃ q pre now n x c q', pre <+: ops ∧
-    Reached ip cs side (Ends en) p₀ q (log ++ tagged (side s) pre) ∧
+  ∃ q₀ q pre now n x c q' room room' back, pre <+: ops ∧
+    Reached ip cs side (Ends en) p₀ q₀ (log ++ tagged (side s) pre) ∧
+    ip.writable_front_mut q₀ s = ok (some room, back) ∧ room'.length = room.length ∧
+    n.val ≤ room'.length ∧ q = back (some room') ∧
     cs.call q now s (.Send n x) = ok (c, q') ∧ ((∃ e, c = .Refused e) ∨ (∃ e, c = .Gone e))
 
 /-- A call on slot `s` that `isCall` picks out, answered by the provider with
@@ -945,14 +963,16 @@ def IsSend (c : Call Unit) : Prop := ∃ n, c = .Send n ()
 theorem Refused.extend {side : S → Side} {p₀ : P} {s : S} {log : List (Side × Op)}
     {ops : List Op} (h : Refused ip cs side en p₀ s log ops) (more : List Op) :
     Refused ip cs side en p₀ s log (ops ++ more) := by
-  obtain ⟨q, pre, now, n, x, c, q', hpre, hq, hc, hne⟩ := h
-  exact ⟨q, pre, now, n, x, c, q', hpre.trans (List.prefix_append _ _), hq, hc, hne⟩
+  obtain ⟨q₀, q, pre, now, n, x, c, q', room, room', back, hpre, hq, hw, hl, hn, hb, hc, hne⟩ := h
+  exact ⟨q₀, q, pre, now, n, x, c, q', room, room', back, hpre.trans (List.prefix_append _ _), hq,
+    hw, hl, hn, hb, hc, hne⟩
 
 theorem Refused.shift {side : S → Side} {p₀ : P} {s : S} {log : List (Side × Op)}
     {ops₁ ops₂ : List Op} (h : Refused ip cs side en p₀ s (log ++ tagged (side s) ops₁) ops₂) :
     Refused ip cs side en p₀ s log (ops₁ ++ ops₂) := by
-  obtain ⟨q, pre, now, n, x, c, q', hpre, hq, hc, hne⟩ := h
-  refine ⟨q, ops₁ ++ pre, now, n, x, c, q', (List.prefix_append_right_inj _).mpr hpre, ?_, hc, hne⟩
+  obtain ⟨q₀, q, pre, now, n, x, c, q', room, room', back, hpre, hq, hw, hl, hn, hb, hc, hne⟩ := h
+  refine ⟨q₀, q, ops₁ ++ pre, now, n, x, c, q', room, room', back,
+    (List.prefix_append_right_inj _).mpr hpre, ?_, hw, hl, hn, hb, hc, hne⟩
   simpa [tagged_append] using hq
 
 theorem Answered.extend {side : S → Side} {p₀ : P} {s : S} {log : List (Side × Op)}
@@ -987,7 +1007,8 @@ theorem write_some_ok {side : S → Side} {p₀ : P} {o o' : over.Over S B} {p p
         (going = false ∧ o'.out = o.out ∧ o'.done = o.done ∧ ops = []) ∨
         Answered ip cs side en p₀ o.slot log ops IsSend) ∧
       ∀ sl ws d, SendInv asRef o sl ws d → ∃ d', SendInv asRef o' (sl ++ sent ops) ws (d || d') ∧
-        (d' = true → Refused ip cs side en p₀ o.slot log ops) := by
+        (d' = true → Refused ip cs side en p₀ o.slot log ops ∧ going = false ∧
+          (d = false → List.IsPrefix (sl ++ sent ops) ws.flatten)) := by
   unfold over.Over.write_some at h
   cases hout : o.out with
   | none =>
@@ -1061,7 +1082,8 @@ theorem write_some_ok {side : S → Side} {p₀ : P} {o o' : over.Over S B} {p p
             Answered ip cs side en p₀ o.slot log ops IsSend) ∧
           ∀ sl ws d, SendInv asRef o sl ws d → ∃ d',
             SendInv asRef ({ o with out := some sp } : over.Over S B) (sl ++ sent ops) ws (d || d') ∧
-            (d' = true → Refused ip cs side en p₀ o.slot log ops) := by
+            (d' = true → Refused ip cs side en p₀ o.slot log ops ∧ false = false ∧
+              (d = false → List.IsPrefix (sl ++ sent ops) ws.flatten)) := by
         intro p₂ hr₂
         refine ⟨rfl, rfl, [], by simpa using hr₂, by simp,
           fun _ _ _ => .inl ⟨rfl, rfl, rfl, rfl⟩, fun sl ws d hinv => ⟨false, ?_, by simp⟩⟩
@@ -1116,7 +1138,8 @@ theorem write_some_ok {side : S → Side} {p₀ : P} {o o' : over.Over S B} {p p
                 Answered ip cs side en p₀ o.slot log ops IsSend) ∧
               ∀ sl ws d, SendInv asRef o sl ws d → ∃ d',
                 SendInv asRef ({ o with out := none } : over.Over S B) (sl ++ sent ops) ws (d || d') ∧
-                (d' = true → Refused ip cs side en p₀ o.slot log ops) := by
+                (d' = true → Refused ip cs side en p₀ o.slot log ops ∧ false = false ∧
+                  (d = false → List.IsPrefix (sl ++ sent ops) ws.flatten)) := by
             intro c hc₂ hrg
             have hne : c ≠ .Taken := by rcases hrg with ⟨e, rfl⟩ | ⟨e, rfl⟩ <;> simp
             have hnw : ∀ w, c ≠ .Waits w := by
@@ -1128,8 +1151,14 @@ theorem write_some_ok {side : S → Side} {p₀ : P} {o o' : over.Over S B} {p p
               simp only [List.append_nil, sent_nil, Bool.or_true]
               rw [hsl]
               exact ⟨Sends.snoc hs₀ (List.take_prefix _ _), fun h => absurd h (by simp)⟩
-            · exact ⟨back (some room₁), [], now, i, (), c, p₂, List.nil_prefix, by simpa using hwr,
-                hc₂, hrg⟩
+            · refine ⟨⟨p, back (some room₁), [], now, i, (), c, p₂, room, room₁, back, List.nil_prefix,
+                by simpa using hr, hwf, hlen, by rw [hn, hlen]; exact hle, rfl, hc₂, hrg⟩, rfl,
+                fun hd₀ => ?_⟩
+              -- What was SENT before the drop: every earlier write, then a prefix of this one.
+              obtain ⟨-, ws₀, s₀, rfl, -, -, hsl, h₀⟩ := before sl ws d hinv
+              rw [sent_nil, List.append_nil, hsl, h₀ hd₀]
+              simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil]
+              exact (List.prefix_append_right_inj _).mpr (List.take_prefix _ _)
           cases answer with
           | Taken =>
             simp only [uncurry_apply_pair] at h
@@ -1178,6 +1207,18 @@ theorem write_some_ok {side : S → Side} {p₀ : P} {o o' : over.Over S B} {p p
           | Refused e =>
             obtain ⟨rfl, rfl, rfl⟩ := by simpa using Result.ok_injective h
             exact dropped hcall (.inl ⟨e, rfl⟩)
+
+/-- A held write is read (`Octets::bytes`) by every step of it that returns. -/
+theorem write_some_reads {o o' : over.Over S B} {p p' : P} {now : fictionet_core.Time}
+    {going : Bool} (h : over.Over.write_some asRef cl ip cs o p now = ok (going, o', p'))
+    {sp : fictionet_core.byte_stream.octets.Octets B} (hout : o.out = some sp) :
+    ∃ w, Reads asRef sp w := by
+  unfold over.Over.write_some at h
+  rw [hout] at h
+  obtain ⟨⟨oo, left⟩, hm, -⟩ := bind_ok_inv h
+  dsimp only at hm
+  obtain ⟨s, hs, -⟩ := bind_ok_inv hm
+  exact ⟨s.val, s, hs, rfl⟩
 
 /-- The held control called: CLOSE for a finish or a close, ABORT for an
 abort, logged when the provider took it. Taken, refused, or on a slot that
@@ -1242,6 +1283,8 @@ theorem next_command_ok {o o' : over.Over S B} {u u' : E} {going : Bool}
     o'.slot = o.slot ∧ ∃ acts,
       Acts sm rm src u acts u' ∧ (∀ a ∈ acts, (∃ c, a = .gave c) ∨ a = .idle) ∧
       heldOp o'.control = acts.flatMap control ∧
+      (∀ sp, o'.out = some sp → going = true ∧ acts = [.gave (.Write sp)]) ∧
+      (o'.out = none → ∀ a ∈ acts, ∀ sp, a ≠ .gave (.Write sp)) ∧
       ∀ sl ws d, SendInv asRef o sl ws d → ∀ ws', WritesOf asRef acts ws' →
         SendInv asRef o' sl (ws ++ ws') d := by
   unfold over.Over.next_command at h
@@ -1250,15 +1293,19 @@ theorem next_command_ok {o o' : over.Over S B} {u u' : E} {going : Bool}
   | none =>
     obtain ⟨-, rfl, rfl⟩ := by simpa using Result.ok_injective h
     refine ⟨rfl, [.idle], .idle hn (.nil _), by simp, by simp [hctl, heldOp, control],
-      fun sl ws d hinv ws' hw => ?_⟩
+      fun sp h' => by simp [hout] at h', fun _ => by simp, fun sl ws d hinv ws' hw => ?_⟩
     rw [WritesOf.none (by simp) hw]
     simpa using hinv
   | some dc =>
     cases dc with
     | Write span =>
-      obtain ⟨-, rfl, rfl⟩ := by simpa using Result.ok_injective h
+      obtain ⟨hg, rfl, rfl⟩ := by simpa using Result.ok_injective h
       refine ⟨rfl, [.gave (.Write span)], .gave hn (.nil _), by simp,
-        by simp [hctl, heldOp, control], fun sl ws d hinv ws' hw => ?_⟩
+        by simp [hctl, heldOp, control], fun sp h' => ?_, fun h' => by simp at h',
+        fun sl ws d hinv ws' hw => ?_⟩
+      · simp only [Option.some.injEq] at h'
+        subst h'
+        exact ⟨by subst hg; rfl, rfl⟩
       cases hw with
       | write hr' hw' =>
         cases hw'
@@ -1270,19 +1317,19 @@ theorem next_command_ok {o o' : over.Over S B} {u u' : E} {going : Bool}
     | FinishWrite =>
       obtain ⟨-, rfl, rfl⟩ := by simpa using Result.ok_injective h
       refine ⟨rfl, [.gave .FinishWrite], .gave hn (.nil _), by simp, by simp [heldOp, control],
-        fun sl ws d hinv ws' hw => ?_⟩
+        fun sp h' => by simp [hout] at h', fun _ => by simp, fun sl ws d hinv ws' hw => ?_⟩
       rw [WritesOf.none (by simp) hw, List.append_nil]
       exact hinv.of_out_none hout hout
     | Close =>
       obtain ⟨-, rfl, rfl⟩ := by simpa using Result.ok_injective h
       refine ⟨rfl, [.gave .Close], .gave hn (.nil _), by simp, by simp [heldOp, control],
-        fun sl ws d hinv ws' hw => ?_⟩
+        fun sp h' => by simp [hout] at h', fun _ => by simp, fun sl ws d hinv ws' hw => ?_⟩
       rw [WritesOf.none (by simp) hw, List.append_nil]
       exact hinv.of_out_none hout hout
     | Abort =>
       obtain ⟨-, rfl, rfl⟩ := by simpa using Result.ok_injective h
       refine ⟨rfl, [.gave .Abort], .gave hn (.nil _), by simp, by simp [heldOp, control],
-        fun sl ws d hinv ws' hw => ?_⟩
+        fun sp h' => by simp [hout] at h', fun _ => by simp, fun sl ws d hinv ws' hw => ?_⟩
       rw [WritesOf.none (by simp) hw, List.append_nil]
       exact hinv.of_out_none hout hout
 
@@ -1300,9 +1347,11 @@ def DownPost (ip : InPlace P S N) (cs : Calls P S Unit T I C) (en : over.Ending 
     (∀ op ∈ ops, (∃ t, op = .send t) ∨ op = .close ∨ op = .abort) ∧
     List.Sublist (ops.filter isControl ++ heldOp r.1.control)
       (heldOp o.control ++ acts.flatMap control) ∧
+    (∃ ws', WritesOf asRef acts ws') ∧
     ∀ sl ws d, SendInv asRef o sl ws d → ∀ ws', WritesOf asRef acts ws' →
       ∃ d', SendInv asRef r.1 (sl ++ sent ops) (ws ++ ws') (d || d') ∧
-        (d' = true → Refused ip cs side en p₀ o.slot log ops)
+        (d' = true → Refused ip cs side en p₀ o.slot log ops ∧
+          (d = false → List.IsPrefix (sl ++ sent ops) (ws ++ ws').flatten))
 
 theorem is_some_false {α : Type _} {x : Option α} (h : ¬ core.option.Option.is_some x = true) :
     x = none := by
@@ -1311,51 +1360,86 @@ theorem is_some_false {α : Type _} {x : Option α} (h : ¬ core.option.Option.i
   | some _ => simp [core.option.Option.is_some] at h
 
 /-- The user's writes and controls down, in order, while the provider takes
-them. -/
+them. A loop that is not going returns at once; one that is going reads a
+held write's octets. -/
 theorem down_loop_ok {side : S → Side} {p₀ : P} (now : fictionet_core.Time) :
     ∀ (o : over.Over S B) (u : E) (p : P) (going : Bool) (r : over.Over S B × E × P),
       over.Over.down_loop asRef cl src ip cs o u p now going = ok r →
+      (going = false → r = (o, u, p)) ∧
+      (going = true → ∀ sp, o.out = some sp → ∃ w, Reads asRef sp w) ∧
       DownPost (asRef := asRef) (sm := sm) (rm := rm) (src := src) ip cs en side p₀ o u p r := by
   apply over.Over.down_loop.fixpoint_induct asRef cl src ip cs now
     (fun f => ∀ o u p going r, f o u p going = ok r →
+      (going = false → r = (o, u, p)) ∧
+      (going = true → ∀ sp, o.out = some sp → ∃ w, Reads asRef sp w) ∧
       DownPost (asRef := asRef) (sm := sm) (rm := rm) (src := src) ip cs en side p₀ o u p r)
   · exact admissible4 _
-  · intro f ih o u p going r h log hr
+  · intro f ih o u p going r h
     dsimp only at h
     split at h
-    · split at h
+    · rename_i hgo
+      have notf : going = false → r = (o, u, p) := fun hf => absurd (hgo.symm.trans hf) (by simp)
+      split at h
       · -- A write held: some of it SENT.
         obtain ⟨⟨going₁, o₁, p₁⟩, hws, h⟩ := bind_ok_inv h
+        refine ⟨notf, fun _ sp hsp => write_some_reads hws hsp, fun log hr => ?_⟩
         obtain ⟨hslot₁, hctl₁, ops₁, hr₁, hops₁, -, hs₁⟩ := write_some_ok hr hws
-        obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, hs₂⟩ := ih _ _ _ _ _ h _ hr₁
-        rw [hslot₁] at hr₂ hs₂
         have hf₁ : ops₁.filter isControl = [] := by
           rw [List.filter_eq_nil_iff]
           intro op hop
           obtain ⟨t, rfl⟩ := hops₁ op hop
           simp [isControl]
-        refine ⟨hslot₂.trans hslot₁, ops₁ ++ ops₂, acts₂, ?_, ha₂, hg₂, ?_, ?_, ?_⟩
-        · simpa [tagged_append] using hr₂
-        · intro op hop
-          rcases List.mem_append.mp hop with hop | hop
-          · exact .inl (hops₁ op hop)
-          · exact hops₂ op hop
-        · rw [hctl₁] at hc₂
-          simpa [List.filter_append, hf₁] using hc₂
-        · intro sl ws d hinv ws' hw
-          obtain ⟨d₁, hinv₁, hd₁⟩ := hs₁ sl ws d hinv
-          obtain ⟨d₂, hinv₂, hd₂⟩ := hs₂ _ _ _ hinv₁ ws' hw
-          refine ⟨d₁ || d₂, by simpa [List.append_assoc, Bool.or_assoc] using hinv₂, fun hd => ?_⟩
-          rcases Bool.or_eq_true_iff.mp hd with hd | hd
-          · exact (hd₁ hd).extend ops₂
-          · exact (hd₂ hd).shift
+        cases going₁ with
+        | false =>
+          -- The loop stops after this step.
+          obtain rfl := (ih _ _ _ _ _ h).1 rfl
+          refine ⟨hslot₁, ops₁, [], hr₁, .nil _, by simp, fun op hop => .inl (hops₁ op hop), ?_,
+            ⟨[], .nil⟩, ?_⟩
+          · simp only [hf₁, hctl₁, List.nil_append, List.flatMap_nil, List.append_nil]
+            exact List.Sublist.refl _
+          · intro sl ws d hinv ws' hw
+            cases hw
+            obtain ⟨d₁, hinv₁, hd₁⟩ := hs₁ sl ws d hinv
+            refine ⟨d₁, by simpa using hinv₁, fun hd => ?_⟩
+            obtain ⟨href, -, hpre⟩ := hd₁ hd
+            exact ⟨href, fun hd0 => by simpa using hpre hd0⟩
+        | true =>
+          obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, hw₂, hs₂⟩ :=
+            (ih _ _ _ _ _ h).2.2 _ hr₁
+          rw [hslot₁] at hr₂ hs₂
+          refine ⟨hslot₂.trans hslot₁, ops₁ ++ ops₂, acts₂, ?_, ha₂, hg₂, ?_, ?_, hw₂, ?_⟩
+          · simpa [tagged_append] using hr₂
+          · intro op hop
+            rcases List.mem_append.mp hop with hop | hop
+            · exact .inl (hops₁ op hop)
+            · exact hops₂ op hop
+          · rw [hctl₁] at hc₂
+            simpa [List.filter_append, hf₁] using hc₂
+          · intro sl ws d hinv ws' hw
+            obtain ⟨d₁, hinv₁, hd₁⟩ := hs₁ sl ws d hinv
+            -- A write dropped stops the loop: this one was not.
+            have hd₁f : d₁ = false := by
+              cases d₁ with
+              | false => rfl
+              | true => exact absurd (hd₁ rfl).2.1 (by simp)
+            subst hd₁f
+            obtain ⟨d₂, hinv₂, hd₂⟩ := hs₂ _ _ _ hinv₁ ws' hw
+            refine ⟨d₂, by simpa [List.append_assoc] using hinv₂, fun hd => ?_⟩
+            obtain ⟨href, hpre⟩ := hd₂ hd
+            exact ⟨href.shift, fun hd0 => by simpa [List.append_assoc] using hpre (by simpa using hd0)⟩
       · rename_i hns
         have hout : o.out = none := is_some_false hns
+        have noread : going = true → ∀ sp, o.out = some sp → ∃ w, Reads asRef sp w := by
+          intro _ sp hsp
+          rw [hout] at hsp
+          cases hsp
         split at h
         · -- A control held: called.
           obtain ⟨⟨going₁, o₁, p₁⟩, hcc, h⟩ := bind_ok_inv h
+          refine ⟨notf, noread, fun log hr => ?_⟩
           obtain ⟨hslot₁, hout₁, -, ops₁, hr₁, hops₁, hsub₁, -⟩ := carry_control_ok hr hcc
-          obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, hs₂⟩ := ih _ _ _ _ _ h _ hr₁
+          obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, hw₂, hs₂⟩ :=
+            (ih _ _ _ _ _ h).2.2 _ hr₁
           rw [hslot₁] at hr₂ hs₂
           have hf₁ : ops₁.filter isControl = ops₁ := by
             rw [List.filter_eq_self]
@@ -1365,7 +1449,7 @@ theorem down_loop_ok {side : S → Side} {p₀ : P} (now : fictionet_core.Time) 
             simp only [sent, List.flatMap_eq_nil_iff]
             intro op hop
             rcases hops₁ op hop with rfl | rfl <;> rfl
-          refine ⟨hslot₂.trans hslot₁, ops₁ ++ ops₂, acts₂, ?_, ha₂, hg₂, ?_, ?_, ?_⟩
+          refine ⟨hslot₂.trans hslot₁, ops₁ ++ ops₂, acts₂, ?_, ha₂, hg₂, ?_, ?_, hw₂, ?_⟩
           · simpa [tagged_append] using hr₂
           · intro op hop
             rcases List.mem_append.mp hop with hop | hop
@@ -1377,28 +1461,42 @@ theorem down_loop_ok {side : S → Side} {p₀ : P} (now : fictionet_core.Time) 
             exact ((List.Sublist.refl ops₁).append hc₂).trans h₃
           · intro sl ws d hinv ws' hw
             obtain ⟨d₂, hinv₂, hd₂⟩ := hs₂ sl ws d (hinv.of_out_none hout (hout₁.trans hout)) ws' hw
-            refine ⟨d₂, by simpa [hs0] using hinv₂, fun hd => (hd₂ hd).shift⟩
+            refine ⟨d₂, by simpa [hs0] using hinv₂, fun hd => ⟨(hd₂ hd).1.shift, fun hd0 => ?_⟩⟩
+            simpa [hs0] using (hd₂ hd).2 hd0
         · -- Nothing held: the user's next command.
           rename_i hnc'
           have hctl : o.control = none := is_some_false hnc'
           obtain ⟨⟨going₁, o₁, u₁⟩, hnc, h⟩ := bind_ok_inv h
-          obtain ⟨hslot₁, acts₁, ha₁, hg₁, hheld₁, hs₁⟩ :=
+          refine ⟨notf, noread, fun log hr => ?_⟩
+          obtain ⟨hslot₁, acts₁, ha₁, hg₁, hheld₁, hwr₁, hnw₁, hs₁⟩ :=
             next_command_ok (sm := sm) (rm := rm) hout hctl hnc
-          obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, hs₂⟩ := ih _ _ _ _ _ h _ hr
+          have ihh := ih _ _ _ _ _ h
+          obtain ⟨hslot₂, ops₂, acts₂, hr₂, ha₂, hg₂, hops₂, hc₂, ⟨ws₂, hw₂⟩, hs₂⟩ := ihh.2.2 _ hr
           rw [hslot₁] at hr₂ hs₂
-          refine ⟨hslot₂.trans hslot₁, ops₂, acts₁ ++ acts₂, hr₂, ha₁.append ha₂, ?_, hops₂, ?_, ?_⟩
+          refine ⟨hslot₂.trans hslot₁, ops₂, acts₁ ++ acts₂, hr₂, ha₁.append ha₂, ?_, hops₂, ?_, ?_,
+            ?_⟩
           · intro a ha
             rcases List.mem_append.mp ha with ha | ha
             · exact hg₁ a ha
             · exact hg₂ a ha
           · rw [hctl, List.flatMap_append, ← hheld₁]
             simpa [heldOp] using hc₂
+          · -- The write the user gave, if any, is read by the loop's next step.
+            cases hO : o₁.out with
+            | none => exact ⟨ws₂, by simpa using (WritesOf.of_none (hnw₁ hO)).append hw₂⟩
+            | some sp =>
+              obtain ⟨hg1, hacts⟩ := hwr₁ sp hO
+              obtain ⟨w, hw⟩ := ihh.2.1 hg1 sp hO
+              exact ⟨w :: ws₂, by rw [hacts]; exact .write hw hw₂⟩
           · intro sl ws d hinv ws' hw
             obtain ⟨x, y, rfl, hx, hy⟩ := WritesOf.append_inv hw
             obtain ⟨d₂, hinv₂, hd₂⟩ := hs₂ _ _ _ (hs₁ sl ws d hinv x hx) y hy
-            exact ⟨d₂, by simpa [List.append_assoc] using hinv₂, hd₂⟩
-    · cases Result.ok_injective h
-      refine ⟨rfl, [], [], by simpa using hr, .nil _, by simp, by simp, by simp,
+            refine ⟨d₂, by simpa [List.append_assoc] using hinv₂, fun hd => ⟨(hd₂ hd).1, fun hd0 => ?_⟩⟩
+            simpa [List.append_assoc] using (hd₂ hd).2 hd0
+    · rename_i hng
+      cases Result.ok_injective h
+      refine ⟨fun _ => rfl, fun hg => absurd hg hng, fun log hr => ?_⟩
+      refine ⟨rfl, [], [], by simpa using hr, .nil _, by simp, by simp, by simp, ⟨[], .nil⟩,
         fun sl ws d hinv ws' hw => ⟨false, ?_, by simp⟩⟩
       cases hw
       simpa using hinv
@@ -1418,8 +1516,8 @@ theorem down_keeps {side : S → Side} {p₀ : P} (now : fictionet_core.Time)
       (∀ c, o.out = none → o.control = some c →
         (r.1.out = o.out ∧ r.1.done = o.done ∧ r.1.control = o.control) ∨
         Answered ip cs side en p₀ o.slot log ops (· = controlCall c)) := by
-  have hall := down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en)
-    (side := side) (p₀ := p₀) now o u p true r h log hr
+  have hall := (down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en)
+    (side := side) (p₀ := p₀) now o u p true r h).2.2 log hr
   obtain ⟨-, opsA, _, hrA, -⟩ := hall
   rw [over.Over.down_loop.eq_1, ite_eq_left rfl] at h
   dsimp only at h
@@ -1435,8 +1533,8 @@ theorem down_keeps {side : S → Side} {p₀ : P} (now : fictionet_core.Time)
     obtain ⟨⟨going₁, o₁, p₁⟩, hws, h⟩ := bind_ok_inv h
     obtain ⟨hslot₁, hctl₁, ops₁, hr₁, -, hk₁, -⟩ := write_some_ok hr hws
     obtain ⟨-, ops₂, _, hr₂, -⟩ :=
-      down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
-        (p₀ := p₀) now _ _ _ _ _ h _ hr₁
+      (down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
+        (p₀ := p₀) now _ _ _ _ _ h).2.2 _ hr₁
     refine ⟨ops₁ ++ ops₂, ?_, fun rest hrest hne => ?_, fun c hout _ => ?_⟩
     · rw [hslot₁] at hr₂
       simpa [tagged_append] using hr₂
@@ -1457,8 +1555,8 @@ theorem down_keeps {side : S → Side} {p₀ : P} (now : fictionet_core.Time)
       obtain ⟨⟨going₁, o₁, p₁⟩, hcc, h⟩ := bind_ok_inv h
       obtain ⟨hslot₁, hout₁, hdone₁, ops₁, hr₁, -, -, hk₁⟩ := carry_control_ok hr hcc
       obtain ⟨-, ops₂, _, hr₂, -⟩ :=
-        down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
-          (p₀ := p₀) now _ _ _ _ _ h _ hr₁
+        (down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
+          (p₀ := p₀) now _ _ _ _ _ h).2.2 _ hr₁
       rw [hslot₁] at hr₂
       refine ⟨ops₁ ++ ops₂, by simpa [tagged_append] using hr₂,
         fun rest hrest hne => (nowrite rest hrest hne).elim, fun c _ hc => ?_⟩
@@ -1505,11 +1603,15 @@ theorem endedLast_of {B : Type} {a b : List (Act B)}
      control, in order: the control held when the poll began, then the
      `FinishWrite`, `Close` or `Abort` the user gave; the control held
      after the poll comes after every one `Δ` logs;
+   * every `Write` the user gave reads (`Octets::bytes`): the loop down
+     reads a held write's octets before it SENDs any;
    * the send side keeps `SendInv`: with `ws'` the octets of the writes the
      user gave in this poll, what was SENT after the poll is, write by
      write, a prefix of each write; a write is dropped (`d'`) only when the
      provider answered a SEND of this poll `Refused` or `Gone`
-     (`Refused`), never on `Waits`.
+     (`Refused`), never on `Waits`, of at most the free room it showed;
+     the poll then stops, and if no write was dropped before, what was SENT
+     is a prefix of all that was written.
 
 `RoomLaw` and `MakeLaw` are the two laws taken of the user and of the
 world. -/
@@ -1528,10 +1630,13 @@ theorem poll_run (roomLaw : RoomLaw sm rm) (makeLaw : MakeLaw asRef mk)
       EndedLast acts ∧
       List.Sublist ((atEnd (side o.slot) Δ).filter isControl ++ heldOp o'.control)
         (heldOp o.control ++ acts.flatMap control) ∧
+      (∃ ws', WritesOf asRef acts ws') ∧
       ∀ ws d, SendInv asRef o (sent (atEnd (side o.slot) log)) ws d →
         ∀ ws', WritesOf asRef acts ws' →
         ∃ d', SendInv asRef o' (sent (atEnd (side o.slot) (log ++ Δ))) (ws ++ ws') (d || d') ∧
-          (d' = true → Refused ip cs side en p₀ o.slot log (atEnd (side o.slot) Δ)) := by
+          (d' = true → Refused ip cs side en p₀ o.slot log (atEnd (side o.slot) Δ) ∧
+            (d = false →
+              List.IsPrefix (sent (atEnd (side o.slot) (log ++ Δ))) (ws ++ ws').flatten)) := by
   unfold over.Over.poll at h
   obtain ⟨⟨t₁, u₁, p₁, m₁⟩, hup, h⟩ := bind_ok_inv h
   obtain ⟨ops₁, acts₁, hr₁, ha₁, hd₁, ht₁, hf₁, hro₁⟩ :=
@@ -1545,9 +1650,9 @@ theorem poll_run (roomLaw : RoomLaw sm rm) (makeLaw : MakeLaw asRef mk)
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := by simpa using Result.ok_injective h
   have hr₂' : Reached ip cs side (Ends en) p₀ p₁ (log ++ tagged (side o.slot) (ops₁ ++ ops₂)) := by
     simpa [tagged_append] using hr₂
-  obtain ⟨hs₃, ops₄, acts₄, hr₄, ha₄, hg₄, hops₄, hc₄, hsend₄⟩ :=
-    down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
-      (p₀ := p₀) now o₂ u₃ p₁ true _ hdown (log ++ tagged (side o.slot) (ops₁ ++ ops₂)) hr₂'
+  obtain ⟨hs₃, ops₄, acts₄, hr₄, ha₄, hg₄, hops₄, hc₄, hw₄, hsend₄⟩ :=
+    (down_loop_ok (asRef := asRef) (sm := sm) (rm := rm) (src := src) (en := en) (side := side)
+      (p₀ := p₀) now o₂ u₃ p₁ true _ hdown).2.2 (log ++ tagged (side o.slot) (ops₁ ++ ops₂)) hr₂'
   rw [hs₂, hs₁] at hr₄ hsend₄
   rw [hs₂, hs₁] at hs₃
   -- The calls of this poll at the slot.
@@ -1560,7 +1665,7 @@ theorem poll_run (roomLaw : RoomLaw sm rm) (makeLaw : MakeLaw asRef mk)
       simp only [tagged, List.mem_map] at hx
       obtain ⟨op, -, rfl⟩ := hx
       rfl, ha₁.append (ha₂.append (ha₃.append ha₄)) |>
-      fun h => by simpa [List.append_assoc] using h, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      fun h => by simpa [List.append_assoc] using h, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try simp only [atEnd_tagged]
   · -- The octets up are the octets RECEIVEd.
     have hr₂0 : received ops₂ = [] := by
@@ -1642,6 +1747,17 @@ theorem poll_run (roomLaw : RoomLaw sm rm) (makeLaw : MakeLaw asRef mk)
       rw [List.flatMap_append, hc, List.nil_append]
     rw [this, List.filter_append, List.filter_append, h₁, h₂, ← hctl₁, ← hctl₂]
     simpa using hc₄
+  · -- The writes the user gave are read.
+    obtain ⟨ws₄, hw₄'⟩ := hw₄
+    have hx : WritesOf asRef (acts₁ ++ acts₂ ++ acts₃) [] := WritesOf.of_none (by
+      intro a ha sp he
+      subst he
+      rcases List.mem_append.mp ha with ha | ha
+      · rcases List.mem_append.mp ha with ha | ha
+        · obtain ⟨sp', h'⟩ := hf₁ _ ha; cases h'
+        · obtain ⟨e, h'⟩ := hacts₂ _ ha; cases h'
+      · rcases hrep₃ _ ha with h' | h' | ⟨f, h'⟩ <;> cases h')
+    exact ⟨ws₄, by simpa using hx.append hw₄'⟩
   · -- The send side.
     intro ws d hinv ws' hw
     rw [atEnd_append, atEnd_tagged, sent_append]
@@ -1665,10 +1781,11 @@ theorem poll_run (roomLaw : RoomLaw sm rm) (makeLaw : MakeLaw asRef mk)
       rcases List.mem_append.mp hop with hop | hop
       · obtain ⟨os, rfl⟩ := hro₁ op hop; rfl
       · rw [hops₂ op hop]
-    refine ⟨d', ?_, fun hd => ?_⟩
+    refine ⟨d', ?_, fun hd => ⟨(hd' hd).1.shift, fun hd0 => ?_⟩⟩
     · rw [sent_append, hs0]
       simpa using hinv'
-    · exact (hd' hd).shift
+    · rw [sent_append, hs0]
+      simpa using (hd' hd).2 hd0
 
 /-- **Nothing held is lost to a `Waits`.** For any provider and any user, a
 poll that returned `ok`, from a state the provider reached with `log`, is a
