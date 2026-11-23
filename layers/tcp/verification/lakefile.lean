@@ -68,6 +68,9 @@ package layerTcp where
 -- RFC 6675 section 4: the run table as the SACK scoreboard (IsLost, SetPipe, NextSeg rule 1) against rfc/tcp.
 @[default_target] lean_lib TcpLayerScoreboard
 
+-- SACK scoreboard Runs<E> invariant and preservation (clear, prune_below, add, ingest_sack).
+@[default_target] lean_lib TcpLayerSackInv
+
 -- RFC 6675 section 5: the connection's SACK loss recovery (sack_recovery, plan_lost, plan_first, plan_owed, resent) against rfc/tcp.
 @[default_target] lean_lib TcpLayerSackRecovery
 
@@ -76,6 +79,15 @@ package layerTcp where
 
 -- Whole-layer TCP top theorems against TcpProtoSpec.HostCalls.form (MeetsRfc + PadsNothing).
 @[default_target] lean_lib TcpLayerTop
+
+-- Frozen 4-group TCP top relational invariant (RowsInv, NotBeforeInv, DueInv, CleanAt, HostWakeEq).
+@[default_target] lean_lib TcpLayerTopInv
+
+-- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
+@[default_target] lean_lib TcpLayerTopStart
+
+-- Frozen 4-phase interfaces (Handshake, Data, Close, Timers) and top assembly (tcp_meets_rfc_of_phases).
+@[default_target] lean_lib TcpLayerTopAssembly
 
 -- RFC 9293 section 3.10.4: the FIN bit of the segment a pull writes against rfc/tcp (FinAfterCloseOk, finSeqOf).
 @[default_target] lean_lib TcpLayerSegmentFin
