@@ -81,36 +81,11 @@ theorem finish_server_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   exact (half_close_quiet aR aM cB hH kK cC s s1 h1).1.trans
     (finish_closure_quiet aR aM cB hH kK cC s1 s' h).1
 
-theorem send_error_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : Info) :
+theorem send_error_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : connection.Info) :
     Ok (rules.Http1.send_error aR aM cB hH kK cC s x) (Quiet s) := by
   unfold rules.Http1.send_error
-  intro s' h
-  split at h
-  · ok_simp h; subst h; exact Quiet.refl _
-  · rename_i p _
-    obtain ⟨_, status⟩ := p
-    ok_simp h
-    obtain ⟨a, b, -, kind, -, o, -, h⟩ := h
-    split at h
-    · ok_simp h; subst h; exact Quiet.refl _
-    · ok_simp h
-      obtain ⟨date, -, o1, e, -, h⟩ := h
-      split at h
-      · ok_simp h; subst h; quiet_rfl
-      · rename_i p1
-        obtain ⟨pre, head⟩ := p1
-        ok_simp h
-        obtain ⟨b1, -, s1, h1, h⟩ := h
-        have q1 : Quiet s s1 := by
-          split at h1
-          · ok_simp h1; subst h1; quiet_rfl
-          · exact Quiet.trans (by quiet_rfl) (send_quiet aR aM cB hH kK cC _ _ s1 h1).1
-        split at h <;>
-        · ok_simp h
-          obtain ⟨s2, h2, s3, h3, h⟩ := h
-          exact q1.trans ((resume_after_connect_quiet aR aM cB hH kK cC s1 _ s2 h2).1.trans
-            ((remove_oldest_quiet aR aM cB hH kK cC s2 s3 h3).1.trans
-              (start_response_quiet aR aM cB hH kK cC s3 _ _ _ _ _ s' h)))
+  have hq := Quiet.refl s
+  walk
 
 /-- `timeout`: the message being read is reported `Incomplete` (when the
 queue has room), then reading stops and only benign events follow. -/
