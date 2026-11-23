@@ -1,7 +1,8 @@
 //! A whole IPv6 packet over its octets: the fixed header and the walk over
 //! its extension headers to the upper-layer header, read where they lie;
 //! the walk over a quoted packet's headers; and the fixed header written in
-//! front of a packet's payload (RFC 8200 sections 3 and 4).
+//! front of a packet's payload (RFC 8200 sections 3 and 4); and a whole
+//! packet with its extension headers written (`encode`).
 //!
 //! `decode` reads a packet as `rfc/ip`'s `ipv6Walk` does, for a node that
 //! recognizes no option beyond Pad1, `PadN`, Router Alert (RFC 2711) and
@@ -12,6 +13,9 @@
 //! chain, which RFC 7112 section 5 says a node SHOULD discard. The rules a
 //! node may reject for (`PadN` data not zero, an option off its alignment)
 //! it leaves alone.
+
+use crate::ip::Extension;
+use fictionet_codec::parse::Span;
 
 /// The fixed header's length in octets.
 pub const HEADER: usize = 40;
@@ -787,7 +791,14 @@ pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
     if header.flow_label > 0xf_ffff {
         return false;
     }
-    let payload = (out.len() - HEADER) as u16;
+    put_fixed(out, header, (out.len() - HEADER) as u16);
+    true
+}
+
+/// Writes the fixed header of `header` into the front of `out`, which holds
+/// forty octets, with `payload` as its Payload Length; the Flow Label fits
+/// twenty bits.
+fn put_fixed(out: &mut [u8], header: &Outgoing, payload: u16) {
     let first = 0x6000_0000 | ((header.traffic_class as u32) << 20) | header.flow_label;
     out[0..4].copy_from_slice(&first.to_be_bytes());
     out[4..6].copy_from_slice(&payload.to_be_bytes());
@@ -795,7 +806,6 @@ pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
     out[7] = header.hop_limit;
     out[8..24].copy_from_slice(&header.source.to_be_bytes());
     out[24..40].copy_from_slice(&header.destination.to_be_bytes());
-    true
 }
 
 /// The fixed header's fields (RFC 8200 section 3).
@@ -914,6 +924,531 @@ pub fn rejoin(unit: &mut [u8], field: usize, next: u8, ecn: u8) -> bool {
     unit[1] = (unit[1] & 0xcf) | ((ecn & 3) << 4);
     unit[4..6].copy_from_slice(&payload.to_be_bytes());
     true
+}
+
+/// The largest payload a packet has: a Jumbo Payload Length is 32 bits
+/// (RFC 2675 section 2).
+const PACKET_PAYLOAD_MAX: usize = 0xffff_ffff;
+/// The longest extension header: a length octet of 255 counts 256 units of
+/// eight octets (RFC 8200 sections 4.3, 4.4 and 4.6).
+const EXTENSION_MAX: usize = 2048;
+/// The upper-layer protocol of RSVP (RFC 2205).
+const RSVP: u8 = 46;
+/// The Router Alert value of a datagram that holds an RSVP message (RFC
+/// 2711 section 2.1).
+const ALERT_RSVP: u16 = 1;
+
+/// How an extension header a node sends is laid out: its length, the
+/// octets of fields it starts with, and the octets of the caller's
+/// `backing` that follow them (its options area or Routing data; none for
+/// a Fragment header).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shape {
+    /// Its length in octets.
+    size: usize,
+    /// The octets of fields before its data.
+    fixed: usize,
+    /// Where its data lies in the caller's octets.
+    data: Span,
+}
+
+/// The layout of `header` whose data lies in `backing` octets: `None` for
+/// an Authentication Header, which ends the header chain and so is sent as
+/// the octets after it, a span outside `backing`, a header whose length is
+/// not a multiple of eight octets (RFC 8200 section 4) or more than its
+/// length octet can say, or a Fragment Offset wider than thirteen bits.
+const fn shape(header: Extension, backing: usize) -> Option<Shape> {
+    match header {
+        Extension::HopByHop { options, .. } | Extension::DestinationOptions { options, .. } => {
+            sized(options, 2, backing)
+        }
+        Extension::Routing { data, .. } => sized(data, 4, backing),
+        Extension::Fragment { offset, .. } => {
+            if offset > 0x1fff {
+                return None;
+            }
+            Some(Shape {
+                size: 8,
+                fixed: 8,
+                data: Span { start: 0, end: 0 },
+            })
+        }
+        Extension::Authentication { .. } => None,
+    }
+}
+
+/// The layout of an options or Routing header of `fixed` octets of fields
+/// followed by the octets `data` of `backing` octets.
+const fn sized(data: Span, fixed: usize, backing: usize) -> Option<Shape> {
+    if data.start > data.end {
+        return None;
+    }
+    if data.end > backing {
+        return None;
+    }
+    let length = data.end - data.start;
+    if length > EXTENSION_MAX - fixed {
+        return None;
+    }
+    let size = fixed + length;
+    if !size.is_multiple_of(8) {
+        return None;
+    }
+    Some(Shape { size, fixed, data })
+}
+
+/// The octets the extension headers `headers` take, their data in
+/// `backing` octets; `None` when one of them has no layout or they take
+/// more than a payload can hold.
+fn chain_size(headers: &[Extension], backing: usize) -> Option<usize> {
+    let mut total = 0;
+    let mut i = 0;
+    while i < headers.len() {
+        let Some(layout) = shape(headers[i], backing) else {
+            return None;
+        };
+        if layout.size > PACKET_PAYLOAD_MAX - total {
+            return None;
+        }
+        total += layout.size;
+        i += 1;
+    }
+    Some(total)
+}
+
+/// The Next Header value that names `header` (RFC 8200 section 4).
+const fn kind(header: Extension) -> u8 {
+    match header {
+        Extension::HopByHop { .. } => HOP_BY_HOP,
+        Extension::DestinationOptions { .. } => DESTINATION,
+        Extension::Routing { .. } => ROUTING,
+        Extension::Fragment { .. } => FRAGMENT,
+        Extension::Authentication { .. } => AH,
+    }
+}
+
+/// The Next Header field of `header`: what follows it.
+const fn names(header: Extension) -> u8 {
+    match header {
+        Extension::HopByHop { next_header, .. }
+        | Extension::DestinationOptions { next_header, .. }
+        | Extension::Routing { next_header, .. }
+        | Extension::Fragment { next_header, .. }
+        | Extension::Authentication { next_header, .. } => next_header,
+    }
+}
+
+/// Whether each header of `headers` is the one the Next Header field before
+/// it names, the first named by `next` (RFC 8200 section 4).
+fn linked(next: u8, headers: &[Extension]) -> bool {
+    let mut naming = next;
+    let mut i = 0;
+    while i < headers.len() {
+        let header = headers[i];
+        if kind(header) != naming {
+            return false;
+        }
+        naming = names(header);
+        i += 1;
+    }
+    true
+}
+
+/// Writes the fields of `header` at `at` of `out`, its length octet
+/// counting `size` octets: the Next Header, then the length octet and the
+/// Routing Type and Segments Left, or the Fragment header's eight octets
+/// with its reserved fields zero (RFC 8200 sections 4.3 to 4.6).
+fn put_fields(out: &mut [u8], at: usize, header: Extension, size: usize) {
+    let length = (size / 8 - 1) as u8;
+    match header {
+        Extension::HopByHop { next_header, .. }
+        | Extension::DestinationOptions { next_header, .. } => {
+            out[at] = next_header;
+            out[at + 1] = length;
+        }
+        Extension::Routing {
+            next_header,
+            routing_type,
+            segments_left,
+            ..
+        } => {
+            out[at] = next_header;
+            out[at + 1] = length;
+            out[at + 2] = routing_type;
+            out[at + 3] = segments_left;
+        }
+        Extension::Fragment {
+            next_header,
+            offset,
+            more,
+            identification,
+        } => {
+            let octets = fragment_octets(&Fragment {
+                next_header,
+                offset,
+                more,
+                identification,
+            });
+            out[at..at + 8].copy_from_slice(&octets);
+        }
+        Extension::Authentication { .. } => {}
+    }
+}
+
+/// Writes the extension headers `headers`, their data in `backing`, one
+/// after another from the end of the fixed header of `out`, which holds
+/// them.
+fn put_chain(out: &mut [u8], headers: &[Extension], backing: &[u8]) {
+    let mut at = HEADER;
+    let mut i = 0;
+    while i < headers.len() {
+        let header = headers[i];
+        if let Some(layout) = shape(header, backing.len()) {
+            put_fields(out, at, header, layout.size);
+            out[at + layout.fixed..at + layout.size]
+                .copy_from_slice(&backing[layout.data.start..layout.data.end]);
+            at += layout.size;
+        }
+        i += 1;
+    }
+}
+
+/// What the headers sent so far hold that the sending rules ask about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Seen {
+    /// A Router Alert option.
+    alert: bool,
+    /// A Router Alert option for RSVP (RFC 2711 section 2.1).
+    rsvp: bool,
+    /// A Jumbo Payload option.
+    jumbo: bool,
+    /// A Fragment header.
+    fragment: bool,
+}
+
+/// Whether the octets of `p` from `at` to `to` are zero: `PadN` data
+/// (RFC 8200 section 4.2).
+const fn zeros(p: &[u8], at: usize, to: usize) -> bool {
+    let mut at = at;
+    while at < to {
+        if p[at] != 0 {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// The option of type other than Pad1 at `at` of `p`, `offset` octets into
+/// its header, its `data` octets of data within the header, for sending
+/// after the options `seen`: `PadN` data zero (RFC 8200 section 4.2); one
+/// Router Alert, in Hop-by-Hop Options only, at an offset of 2n (RFC 2711
+/// section 2.1); one Jumbo Payload option at 4n + 2 (RFC 2675 section 2).
+/// `None` when the option may not be sent.
+const fn option_sendable(
+    p: &[u8],
+    offset: usize,
+    at: usize,
+    data: usize,
+    hop_by_hop: bool,
+    seen: Seen,
+) -> Option<Seen> {
+    let kind = p[at];
+    if kind == PAD_N {
+        if zeros(p, at + 2, at + 2 + data) {
+            return Some(seen);
+        }
+        return None;
+    }
+    if kind == ROUTER_ALERT {
+        if !hop_by_hop {
+            return None;
+        }
+        if seen.alert {
+            return None;
+        }
+        if !offset.is_multiple_of(2) {
+            return None;
+        }
+        if data != 2 {
+            return None;
+        }
+        return Some(Seen {
+            alert: true,
+            rsvp: be16(p, at + 2) == ALERT_RSVP,
+            jumbo: seen.jumbo,
+            fragment: seen.fragment,
+        });
+    }
+    if kind == JUMBO {
+        if seen.jumbo {
+            return None;
+        }
+        if offset % 4 != 2 {
+            return None;
+        }
+        return Some(Seen {
+            alert: seen.alert,
+            rsvp: seen.rsvp,
+            jumbo: true,
+            fragment: seen.fragment,
+        });
+    }
+    Some(seen)
+}
+
+/// The options of the options header from `start` to `end` of `p`, for
+/// sending after the options `seen`: each option as [`option_sendable`]
+/// asks. `None` when one may not be sent or the options do not fill the
+/// header.
+const fn options_sendable(
+    p: &[u8],
+    start: usize,
+    end: usize,
+    carrier: Carrier,
+    seen: Seen,
+) -> Option<Seen> {
+    let hop_by_hop = matches!(carrier, Carrier::HopByHop);
+    let mut seen = seen;
+    let mut at = start + 2;
+    while at < end {
+        if p[at] == 0 {
+            at += 1;
+        } else {
+            if end - at < 2 {
+                return None;
+            }
+            let data = p[at + 1] as usize;
+            if data > end - at - 2 {
+                return None;
+            }
+            match option_sendable(p, at - start, at, data, hop_by_hop, seen) {
+                Some(next) => seen = next,
+                None => return None,
+            }
+            at += 2 + data;
+        }
+    }
+    Some(seen)
+}
+
+/// The extension header `header` at `at` of `p`, for sending after the
+/// headers whose options and Fragment headers `seen` holds: the options of
+/// an options header ([`options_sendable`]), and a first fragment that holds
+/// every header through the upper-layer header (RFC 7112 section 5).
+/// `None` when it may not be sent.
+fn header_sendable(p: &[u8], at: usize, header: Extension, seen: Seen) -> Option<Seen> {
+    match header {
+        Extension::HopByHop { .. } => {
+            let end = at + 8 + 8 * (p[at + 1] as usize);
+            options_sendable(p, at, end, Carrier::HopByHop, seen)
+        }
+        Extension::DestinationOptions { .. } => {
+            let end = at + 8 + 8 * (p[at + 1] as usize);
+            options_sendable(p, at, end, Carrier::Destination, seen)
+        }
+        Extension::Routing { .. } => Some(seen),
+        Extension::Fragment { offset, more, .. } => {
+            if (offset == 0) & more & !chain_complete(p, p[at], at + 8, p.len()) {
+                return None;
+            }
+            Some(Seen {
+                alert: seen.alert,
+                rsvp: seen.rsvp,
+                jumbo: seen.jumbo,
+                fragment: true,
+            })
+        }
+        Extension::Authentication { .. } => None,
+    }
+}
+
+/// The headers `headers` that `p` holds from the end of its fixed header,
+/// for sending, each as [`header_sendable`] asks. `None` when one may not
+/// be sent; else what their options hold, and whether one is a Fragment
+/// header.
+fn headers_sendable(p: &[u8], headers: &[Extension]) -> Option<Seen> {
+    let mut seen = Seen {
+        alert: false,
+        rsvp: false,
+        jumbo: false,
+        fragment: false,
+    };
+    let mut at = HEADER;
+    let mut i = 0;
+    while i < headers.len() {
+        let header = headers[i];
+        match header_sendable(p, at, header, seen) {
+            Some(next) => seen = next,
+            None => return None,
+        }
+        if matches!(header, Extension::Fragment { .. }) {
+            at += 8;
+        } else {
+            at += 8 + 8 * (p[at + 1] as usize);
+        }
+        i += 1;
+    }
+    Some(seen)
+}
+
+/// Whether a Fragment header follows in the headers of `p` from the header
+/// `next` at `at` to `end`, each skipped by its length (`rfc/ip`'s
+/// `chainHasFragment`): a jumbogram has none (RFC 2675 section 3).
+const fn fragment_follows(p: &[u8], next: u8, at: usize, end: usize) -> bool {
+    let mut next = next;
+    let mut at = at;
+    loop {
+        if next == FRAGMENT {
+            return true;
+        }
+        if !((next == HOP_BY_HOP) | (next == ROUTING) | (next == DESTINATION) | (next == AH)) {
+            return false;
+        }
+        if end - at < 2 {
+            return false;
+        }
+        let size = extension_size(next, p[at + 1]);
+        if size > end - at {
+            return false;
+        }
+        next = p[at];
+        at += size;
+    }
+}
+
+/// Whether the header chain of `p` ends at an Authentication Header with a
+/// Fragment header after it.
+const fn fragment_after_ah(p: &[u8], tail: Tail) -> bool {
+    match tail {
+        Tail::Ipsec { protocol, at } => {
+            if protocol == AH {
+                fragment_follows(p, AH, at, p.len())
+            } else {
+                false
+            }
+        }
+        Tail::Upper { .. } | Tail::NoNext { .. } | Tail::Fragment { .. } => false,
+    }
+}
+
+/// Where the octets after the header chain start, for a walk that ended
+/// at `tail`.
+const fn tail_start(tail: Tail) -> usize {
+    match tail {
+        Tail::Upper { at, .. } | Tail::Ipsec { at, .. } | Tail::NoNext { at } => at,
+        Tail::Fragment { at } => at + 8,
+    }
+}
+
+/// Whether `p` is a jumbogram, its options holding `seen`, with a Fragment
+/// header, which RFC 2675 section 3 makes an error: one in its header
+/// chain, or after the Authentication Header at its chain's end `tail`.
+const fn jumbo_fragmented(p: &[u8], tail: Tail, seen: Seen) -> bool {
+    if !seen.jumbo {
+        return false;
+    }
+    seen.fragment | fragment_after_ah(p, tail)
+}
+
+/// Whether the packet `p` whose header chain ended at `tail`, its headers
+/// holding `seen`, may be sent: an RSVP message with a Router Alert for
+/// RSVP (RFC 2711 section 3); an Authentication Header with its reserved
+/// field zero (RFC 4302 section 2.3) and an SPI of at least 256 (RFC 4302
+/// section 2.4), and ESP with such an SPI (RFC 4303 section 2.1) and at
+/// least two octets after its fixed fields; and a jumbogram with no
+/// Fragment header (RFC 2675 section 3).
+fn tail_sendable(p: &[u8], tail: Tail, seen: Seen) -> bool {
+    if jumbo_fragmented(p, tail, seen) {
+        return false;
+    }
+    match tail {
+        Tail::Upper { protocol, .. } => (protocol != RSVP) | seen.rsvp,
+        Tail::Ipsec { protocol, at } => {
+            if protocol == AH {
+                (be16(p, at + 2) == 0) & (be32(p, at + 4) >= 256)
+            } else {
+                (be32(p, at) >= 256) & (p.len() - at >= 10)
+            }
+        }
+        Tail::NoNext { .. } | Tail::Fragment { .. } => true,
+    }
+}
+
+/// Whether `p`, written from the extension headers `headers` that take
+/// `chain` octets after its fixed header, is a packet a node sends:
+/// [`decode`] takes it whole, with its walk ending right after those
+/// headers, and its headers and the octets after them break no rule on
+/// sending ([`headers_sendable`], [`tail_sendable`]).
+fn sendable(p: &[u8], headers: &[Extension], chain: usize) -> bool {
+    let Ok(packet) = decode(p) else {
+        return false;
+    };
+    if packet.end != p.len() {
+        return false;
+    }
+    if tail_start(packet.tail) != HEADER + chain {
+        return false;
+    }
+    let Some(seen) = headers_sendable(p, headers) else {
+        return false;
+    };
+    tail_sendable(p, packet.tail, seen)
+}
+
+/// Writes a whole packet into the front of `out` (RFC 8200 sections 3 and
+/// 4): the fixed header of `header`, its Next Header naming the first of
+/// `headers`; the extension headers `headers` in order, each with the Next
+/// Header it names, its options area or Routing data read in place from
+/// `backing`; then `body`, the octets after them (the upper-layer header
+/// and data, an Authentication Header or ESP, a fragment's data). Payload
+/// Length counts the octets after the fixed header, or is zero for a
+/// jumbogram, whose Hop-by-Hop Options carry its Jumbo Payload option (RFC
+/// 2675 section 2). Gives the packet's length, or `None` when `out` is too
+/// short, a header has no layout, or the packet is not one a node sends:
+/// one [`decode`] refuses or reads otherwise, or one that breaks a rule on
+/// sending (RFC 8200 section 4.2, RFC 2675, RFC 2711, RFC 4302, RFC 4303,
+/// RFC 7112). Each header must be the one the Next Header before it names.
+pub fn encode(
+    out: &mut [u8],
+    header: &Outgoing,
+    headers: &[Extension],
+    backing: &[u8],
+    body: &[u8],
+) -> Option<usize> {
+    if out.len() < HEADER {
+        return None;
+    }
+    if header.flow_label > 0xf_ffff {
+        return None;
+    }
+    if !linked(header.next_header, headers) {
+        return None;
+    }
+    let Some(chain) = chain_size(headers, backing.len()) else {
+        return None;
+    };
+    if body.len() > PACKET_PAYLOAD_MAX - chain {
+        return None;
+    }
+    let payload = chain + body.len();
+    if payload > out.len() - HEADER {
+        return None;
+    }
+    let end = HEADER + payload;
+    let field = if payload > PAYLOAD_MAX {
+        0
+    } else {
+        payload as u16
+    };
+    put_fixed(out, header, field);
+    put_chain(out, headers, backing);
+    out[HEADER + chain..end].copy_from_slice(body);
+    if sendable(&out[..end], headers, chain) {
+        Some(end)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -1234,5 +1769,301 @@ mod tests {
         assert_eq!(fragment_at(&p, 49), None);
         p[1] = 0x2f;
         assert_eq!(ecn(&p), 2);
+    }
+
+    fn outgoing(next: u8) -> Outgoing {
+        Outgoing {
+            traffic_class: 0x12,
+            flow_label: 0x3_4567,
+            next_header: next,
+            hop_limit: 64,
+            source: YOU,
+            destination: ME,
+        }
+    }
+
+    fn options(next: u8, area: Span) -> crate::ip::Extension {
+        crate::ip::Extension::HopByHop {
+            next_header: next,
+            options: area,
+        }
+    }
+
+    fn destination(next: u8, area: Span) -> crate::ip::Extension {
+        crate::ip::Extension::DestinationOptions {
+            next_header: next,
+            options: area,
+        }
+    }
+
+    fn span(start: usize, end: usize) -> Span {
+        Span { start, end }
+    }
+
+    #[test]
+    fn a_packet_without_extension_headers_is_its_fixed_header_and_body() {
+        let body = [1, 2, 3, 4, 5, 6, 7, 8];
+        let mut out = [0xaa; 60];
+        assert_eq!(encode(&mut out, &outgoing(17), &[], &[], &body), Some(48));
+        let mut written = [0; 48];
+        assert!(write(&mut written, &outgoing(17)));
+        written[40..].copy_from_slice(&body);
+        assert_eq!(out[..48], written);
+        assert_eq!(out[48..], [0xaa; 12]);
+        // The buffer must hold the packet.
+        assert_eq!(encode(&mut [0; 47], &outgoing(17), &[], &[], &body), None);
+        assert_eq!(encode(&mut [0; 39], &outgoing(59), &[], &[], &[]), None);
+        let mut wide = outgoing(17);
+        wide.flow_label = 0x10_0000;
+        assert_eq!(encode(&mut out, &wide, &[], &[], &body), None);
+    }
+
+    #[test]
+    fn a_header_chain_is_written_in_order_and_reads_back() {
+        // Hop-by-Hop: Router Alert (MLD, value 0) at offset 2, PadN of two.
+        // Destination Options: PadN of four. Routing: type 4, Segments
+        // Left 0. An atomic fragment. Then eight octets of UDP.
+        let backing = [5, 2, 0, 0, 1, 0, 1, 4, 0, 0, 0, 0, 9, 9, 9, 9];
+        let headers = [
+            options(DESTINATION, span(0, 6)),
+            destination(ROUTING, span(6, 12)),
+            crate::ip::Extension::Routing {
+                next_header: FRAGMENT,
+                routing_type: 4,
+                segments_left: 0,
+                data: span(12, 16),
+            },
+            crate::ip::Extension::Fragment {
+                next_header: 17,
+                offset: 0,
+                more: false,
+                identification: 0x0102_0304,
+            },
+        ];
+        let body = [0x11; 8];
+        let mut out = [0; 128];
+        let end = encode(&mut out, &outgoing(HOP_BY_HOP), &headers, &backing, &body).unwrap();
+        assert_eq!(end, 40 + 8 + 8 + 8 + 8 + 8);
+        assert_eq!(out[40..48], [60, 0, 5, 2, 0, 0, 1, 0]);
+        assert_eq!(out[48..56], [43, 0, 1, 4, 0, 0, 0, 0]);
+        assert_eq!(out[56..64], [44, 0, 4, 0, 9, 9, 9, 9]);
+        assert_eq!(out[64..72], [17, 0, 0, 0, 1, 2, 3, 4]);
+        assert_eq!(out[72..80], body);
+        let d = decode(&out[..end]).unwrap();
+        assert_eq!(
+            (d.tail, d.end, d.field),
+            (
+                Tail::Upper {
+                    protocol: 17,
+                    at: 72
+                },
+                80,
+                64
+            )
+        );
+        assert_eq!(fixed(&out).unwrap().payload_length, 40);
+    }
+
+    #[test]
+    fn a_header_chain_breaking_a_rule_on_sending_is_refused() {
+        let body = [0x11; 8];
+        let mut out = [0; 128];
+        let mut send = |next: u8, headers: &[crate::ip::Extension], backing: &[u8]| {
+            encode(&mut out, &outgoing(next), headers, backing, &body)
+        };
+        // Router Alert at an odd offset, twice, or in Destination Options.
+        assert!(send(0, &[options(17, span(0, 6))], &[1, 0, 5, 2, 0, 0]).is_some());
+        assert_eq!(
+            send(0, &[options(17, span(0, 6))], &[0, 5, 2, 0, 0, 0]),
+            None
+        );
+        assert!(send(0, &[options(17, span(0, 6))], &[5, 2, 0, 0, 0, 0]).is_some());
+        let twice = [5, 2, 0, 0, 5, 2, 0, 0, 1, 2, 0, 0, 0, 0];
+        assert_eq!(send(0, &[options(17, span(0, 14))], &twice), None);
+        assert_eq!(
+            send(60, &[destination(17, span(0, 6))], &[5, 2, 0, 0, 0, 0]),
+            None
+        );
+        // PadN data not zero.
+        assert_eq!(
+            send(0, &[options(17, span(0, 6))], &[1, 4, 0, 0, 0, 1]),
+            None
+        );
+        // Options that overrun their header, or an option this node does
+        // not know whose action is to discard.
+        assert_eq!(
+            send(0, &[options(17, span(0, 6))], &[1, 5, 0, 0, 0, 0]),
+            None
+        );
+        assert_eq!(
+            send(60, &[destination(17, span(0, 6))], &[0x80, 4, 0, 0, 0, 0]),
+            None
+        );
+        assert!(send(60, &[destination(17, span(0, 6))], &[0x1e, 4, 0, 0, 0, 0]).is_some());
+        // Hop-by-Hop Options not first, a Routing header with Segments Left,
+        // an Authentication Header in the chain, a header of a length not a
+        // multiple of eight, a Next Header that names another header.
+        let hbh = [options(17, span(0, 6))];
+        assert_eq!(
+            send(
+                60,
+                &[destination(0, span(0, 6)), hbh[0]],
+                &[1, 4, 0, 0, 0, 0]
+            ),
+            None
+        );
+        let routing = crate::ip::Extension::Routing {
+            next_header: 17,
+            routing_type: 4,
+            segments_left: 1,
+            data: span(0, 4),
+        };
+        assert_eq!(send(43, &[routing], &[0; 4]), None);
+        let ah = crate::ip::Extension::Authentication {
+            next_header: 17,
+            spi: 0x1234,
+            sequence: 1,
+            icv: span(0, 12),
+        };
+        assert_eq!(send(51, &[ah], &[0; 12]), None);
+        assert_eq!(send(0, &[options(17, span(0, 5))], &[1, 3, 0, 0, 0]), None);
+        assert_eq!(send(17, &hbh, &[1, 4, 0, 0, 0, 0]), None);
+        assert_eq!(send(60, &hbh, &[5, 2, 0, 0, 0, 0]), None);
+        let two = [options(60, span(0, 6)), options(17, span(0, 6))];
+        assert_eq!(send(0, &two, &[1, 4, 0, 0, 0, 0]), None);
+        // RSVP carries a Router Alert for RSVP.
+        assert_eq!(send(46, &[], &[]), None);
+        assert_eq!(
+            send(0, &[options(46, span(0, 6))], &[5, 2, 0, 0, 1, 0]),
+            None
+        );
+        assert!(send(0, &[options(46, span(0, 6))], &[5, 2, 0, 1, 1, 0]).is_some());
+    }
+
+    #[test]
+    fn fragments_and_ipsec_headers_are_sent_as_their_rules_ask() {
+        let first = crate::ip::Extension::Fragment {
+            next_header: 17,
+            offset: 0,
+            more: true,
+            identification: 7,
+        };
+        let mut out = [0; 128];
+        // A first fragment holds the whole UDP header, eight octets of data.
+        assert_eq!(
+            encode(&mut out, &outgoing(FRAGMENT), &[first], &[], &[0; 16]),
+            Some(64)
+        );
+        assert_eq!(decode(&out[..64]).unwrap().tail, Tail::Fragment { at: 40 });
+        assert_eq!(
+            encode(&mut out, &outgoing(FRAGMENT), &[first], &[], &[0; 12]),
+            None
+        );
+        let tcp = crate::ip::Extension::Fragment {
+            next_header: 6,
+            offset: 0,
+            more: true,
+            identification: 7,
+        };
+        assert_eq!(
+            encode(&mut out, &outgoing(FRAGMENT), &[tcp], &[], &[0; 16]),
+            None
+        );
+        let wide = crate::ip::Extension::Fragment {
+            next_header: 17,
+            offset: 0x2000,
+            more: false,
+            identification: 7,
+        };
+        assert_eq!(
+            encode(&mut out, &outgoing(FRAGMENT), &[wide], &[], &[0; 16]),
+            None
+        );
+        // An Authentication Header: reserved field zero, SPI at least 256.
+        let mut ah = [
+            17, 4, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        assert_eq!(encode(&mut out, &outgoing(AH), &[], &[], &ah), Some(64));
+        ah[3] = 1;
+        assert_eq!(encode(&mut out, &outgoing(AH), &[], &[], &ah), None);
+        ah[3] = 0;
+        ah[6] = 0;
+        ah[7] = 0xff;
+        assert_eq!(encode(&mut out, &outgoing(AH), &[], &[], &ah), None);
+        // ESP: SPI at least 256, two octets after its fixed fields.
+        let esp = [0, 0, 1, 0, 0, 0, 0, 1, 2, 17];
+        assert_eq!(encode(&mut out, &outgoing(ESP), &[], &[], &esp), Some(50));
+        assert_eq!(encode(&mut out, &outgoing(ESP), &[], &[], &esp[..9]), None);
+        assert_eq!(
+            encode(
+                &mut out,
+                &outgoing(ESP),
+                &[],
+                &[],
+                &[0, 0, 0, 0xff, 0, 0, 0, 1, 2, 17]
+            ),
+            None
+        );
+        // No Next Header.
+        assert_eq!(
+            encode(&mut out, &outgoing(NO_NEXT), &[], &[], &[1, 2, 3]),
+            Some(43)
+        );
+    }
+
+    #[test]
+    fn a_jumbogram_carries_its_length_in_its_jumbo_payload_option() {
+        let payload: u32 = 70_000;
+        let jumbo = [194, 4, 0, 1, 0x11, 0x70];
+        assert_eq!(u32::from_be_bytes([0, 1, 0x11, 0x70]), payload);
+        let body = std::vec![0x33u8; payload as usize - 8];
+        let mut out = std::vec![0u8; 40 + payload as usize];
+        let end = encode(
+            &mut out,
+            &outgoing(0),
+            &[options(17, span(0, 6))],
+            &jumbo,
+            &body,
+        );
+        assert_eq!(end, Some(40 + payload as usize));
+        assert_eq!(out[4..6], [0, 0]);
+        assert_eq!(decode(&out).unwrap().end, 70_040);
+        // The option off its 4n + 2 alignment, or a length that is not the
+        // payload's.
+        let off = [0, 194, 4, 0, 1, 0x11, 0x70, 0, 0, 0, 0, 0, 0, 0];
+        let mut wide = std::vec![0u8; 40 + payload as usize + 8];
+        assert_eq!(
+            encode(
+                &mut wide,
+                &outgoing(0),
+                &[options(17, span(0, 14))],
+                &off,
+                &body
+            ),
+            None
+        );
+        let short = [194, 4, 0, 1, 0x11, 0x6f];
+        assert_eq!(
+            encode(
+                &mut out,
+                &outgoing(0),
+                &[options(17, span(0, 6))],
+                &short,
+                &body
+            ),
+            None
+        );
+        // A small packet with a Jumbo Payload option.
+        let small = [194, 4, 0, 0, 0, 16];
+        assert_eq!(
+            encode(
+                &mut [0; 64],
+                &outgoing(0),
+                &[options(17, span(0, 6))],
+                &small,
+                &[0; 8]
+            ),
+            None
+        );
     }
 }
