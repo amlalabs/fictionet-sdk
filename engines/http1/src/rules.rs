@@ -1481,7 +1481,7 @@ impl<
         }
         self.active();
         self.connection.peer11 |= modern;
-        self.rules.interim_received(close | ends);
+        self.rules.interim_received(close | ends | faulty);
         self.emit(Event::Interim {
             number,
             status,
