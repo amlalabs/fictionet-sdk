@@ -1466,8 +1466,9 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             -- `layers/ip` has no loopback interface, so a 127/8 destination is refused.
             by_cases hdst_lb : dst32.val / 2 ^ 24 = 127
             · have heq127 : d24 = 127#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst_lb]; rfl)
+              have h1270 : ¬ (127#u32 = 0#u32) := by decide
               refine ⟨.Never .Arguments, by
-                  rw [hd24]; simp only [bind_ok, hne0, heq127, decide_false, decide_true,
+                  rw [hd24]; simp only [bind_ok, heq127, h1270, decide_false, decide_true,
                     Bool.false_or, ↓reduceIte],
                 (by intro h; cases h), (fun _ h => by cases h), ?_⟩
               intro f hf; injection hf with hf; subst hf
