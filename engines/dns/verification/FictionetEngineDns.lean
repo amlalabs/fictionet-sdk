@@ -134,11 +134,11 @@ public import FictionetEngineDns.Groups.reply_HeaderAction
 public import FictionetEngineDns.Groups.reply_edns_refused
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
 public import FictionetEngineDns.Groups.responder_names_octet
-public import FictionetEngineDns.Groups.responder_names_valid_loop
-public import FictionetEngineDns.Groups.responder_names_end_loop
-public import FictionetEngineDns.Groups.responder_names_count_loop
-public import FictionetEngineDns.Groups.responder_names_skip_loop
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_name_end_loop
+public import FictionetEngineDns.Groups.zones_valid_name_loop
+public import FictionetEngineDns.Groups.zones_skip_loop
+public import FictionetEngineDns.Groups.zones_labels_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_names_is_wildcard
 public import FictionetEngineDns.Groups.responder_names_copy_loop
 public import FictionetEngineDns.Groups.responder_read_Asked
@@ -271,9 +271,5 @@ public import FictionetEngineDns.Groups.wake_earlier
 public import FictionetEngineDns.Groups.wake_next_to_loop
 public import FictionetEngineDns.Groups.wake_Dns_connections_wake_loop
 public import FictionetEngineDns.Groups.wake_Dns_lookup_wake
-public import FictionetEngineDns.Groups.zones_valid_name_loop
-public import FictionetEngineDns.Groups.zones_name_end_loop
-public import FictionetEngineDns.Groups.zones_skip_loop
-public import FictionetEngineDns.Groups.zones_labels_loop
-public import FictionetEngineDns.Groups.zones_same_label
+public import FictionetEngineDns.Groups.zones_record_fields_ok
 public import FictionetEngineDns.Groups.zones_record_end

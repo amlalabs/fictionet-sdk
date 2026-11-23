@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_names_copy_loop
 public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_resolve_Full
@@ -87,7 +87,7 @@ def responder.resolve.Server.followed_loop
         } n
     if r.kind = responder.store.CNAME
     then
-      let b ← responder.names.same stage r.name.wire.start stage «at»
+      let b ← zones.same_name stage r.name.wire.start stage «at»
       if b
       then ok true
       else

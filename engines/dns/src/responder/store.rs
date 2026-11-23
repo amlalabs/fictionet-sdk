@@ -9,6 +9,7 @@
 
 use super::names::{self, octet};
 use super::{BlockedRow, Memory, RecordRow, Refusal, Server, ZoneRow};
+use crate::zones;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Message as ProtoMessage, Name as ProtoName, Record};
 
@@ -68,7 +69,7 @@ pub(crate) fn same_data(
     blen: usize,
 ) -> bool {
     if one_name(kind) {
-        return names::same(x, a, y, b);
+        return zones::same_name(x, a, y, b);
     }
     if (kind == SOA) | (kind == 14) {
         return same_two_names(kind, x, a, alen, y, b, blen);
@@ -90,19 +91,19 @@ fn same_two_names(
     b: usize,
     blen: usize,
 ) -> bool {
-    if !names::same(x, a, y, b) {
+    if !zones::same_name(x, a, y, b) {
         return false;
     }
-    let a2 = names::end(x, a);
-    let b2 = names::end(y, b);
-    if !names::same(x, a2, y, b2) {
+    let a2 = zones::name_end(x, a);
+    let b2 = zones::name_end(y, b);
+    if !zones::same_name(x, a2, y, b2) {
         return false;
     }
     if kind == 14 {
         return true;
     }
-    let a3 = names::end(x, a2);
-    let b3 = names::end(y, b2);
+    let a3 = zones::name_end(x, a2);
+    let b3 = zones::name_end(y, b2);
     same_octets(x, a3, alen - (a3 - a), y, b3, blen - (b3 - b))
 }
 
@@ -114,7 +115,7 @@ fn same_mx(x: &[u8], a: usize, alen: usize, y: &[u8], b: usize, blen: usize) -> 
     if (octet(x, a) != octet(y, b)) | (octet(x, a + 1) != octet(y, b + 1)) {
         return false;
     }
-    names::same(x, a + 2, y, b + 2)
+    zones::same_name(x, a + 2, y, b + 2)
 }
 
 /// The same octets.
@@ -177,7 +178,7 @@ impl<M: Memory> Server<M> {
     /// Whether row `i` is owned by the name at `a` in `x`.
     pub(crate) fn owned_by(&self, i: usize, x: &[u8], a: usize) -> bool {
         let row = self.record(i);
-        names::same(self.octets(), row.owner, x, a)
+        zones::same_name(self.octets(), row.owner, x, a)
     }
 
     /// The zone of class `class` whose origin is the closest at or above
@@ -189,8 +190,8 @@ impl<M: Memory> Server<M> {
         while i < self.zones_len {
             let z = self.zone(i);
             if z.class == class {
-                if names::at_or_below(x, a, self.octets(), z.origin) {
-                    let labels = names::count(self.octets(), z.origin);
+                if zones::below(x, a, self.octets(), z.origin) {
+                    let labels = zones::labels(self.octets(), z.origin);
                     let better = match best {
                         None => true,
                         Some(_) => labels > best_labels,
@@ -218,10 +219,9 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             if (row.zone == z) & (row.kind == NS) {
                 let o = self.octets();
-                if names::strictly_below(o, row.owner, o, origin)
-                    & names::at_or_below(x, a, o, row.owner)
+                if names::strictly_below(o, row.owner, o, origin) & zones::below(x, a, o, row.owner)
                 {
-                    let labels = names::count(o, row.owner);
+                    let labels = zones::labels(o, row.owner);
                     let better = match best {
                         None => true,
                         Some(_) => labels < best_labels,
@@ -276,7 +276,7 @@ impl<M: Memory> Server<M> {
         while i < self.records_len {
             let row = self.record(i);
             if row.zone == z {
-                if names::at_or_below(self.octets(), row.owner, x, a) {
+                if zones::below(self.octets(), row.owner, x, a) {
                     return true;
                 }
             }
@@ -308,7 +308,7 @@ impl<M: Memory> Server<M> {
         while i < self.blocked_len {
             if i < rows.len() {
                 let row = rows[i];
-                if names::at_or_below(x, a, self.octets(), row.name) {
+                if zones::below(x, a, self.octets(), row.name) {
                     return true;
                 }
             }
@@ -330,8 +330,8 @@ impl<M: Memory> Server<M> {
             };
             if other & (row.class == class) {
                 let o = self.octets();
-                if names::at_or_below(o, row.owner, x, a) {
-                    let at_ns = (row.kind == NS) & names::same(o, row.owner, x, a);
+                if zones::below(o, row.owner, x, a) {
+                    let at_ns = (row.kind == NS) & zones::same_name(o, row.owner, x, a);
                     if !(ns_at & at_ns) {
                         return true;
                     }
@@ -487,7 +487,7 @@ impl<M: Memory> Server<M> {
             None => {}
             Some(p) => {
                 let o = self.octets();
-                if names::same(o, self.zone(p).origin, origin, 0) {
+                if zones::same_name(o, self.zone(p).origin, origin, 0) {
                     return Err(Refusal::Conflict);
                 }
                 let delegated = match self.cut_of(p, origin, 0) {
@@ -551,7 +551,7 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             if (row.zone != z) & (row.kind == NS) & (row.class == class) {
                 let o = self.octets();
-                if names::same(o, row.owner, o, origin) {
+                if zones::same_name(o, row.owner, o, origin) {
                     if self.records_len < self.arenas.records.as_ref().len() {
                         let n = self.records_len;
                         self.arenas.records.as_mut()[n] = RecordRow { zone: z, ..row };
@@ -650,7 +650,7 @@ impl<M: Memory> Server<M> {
             return Err(Refusal::Data);
         }
         let z = self.zone(zone);
-        if !names::at_or_below(owner, 0, self.octets(), z.origin) {
+        if !zones::below(owner, 0, self.octets(), z.origin) {
             return Err(Refusal::Outside);
         }
         if self.is_blocked(owner, 0) {
@@ -780,7 +780,7 @@ impl<M: Memory> Server<M> {
         };
         let o = self.octets();
         if best != zone {
-            let inner_apex = names::same(o, self.zone(best).origin, owner, 0);
+            let inner_apex = zones::same_name(o, self.zone(best).origin, owner, 0);
             if (kind == NS) & inner_apex {
                 if let Some(outer) = self.delegating(best) {
                     if outer == zone {
@@ -790,7 +790,7 @@ impl<M: Memory> Server<M> {
             }
             return Err(Refusal::Outside);
         }
-        let apex = names::same(o, self.zone(zone).origin, owner, 0);
+        let apex = zones::same_name(o, self.zone(zone).origin, owner, 0);
         if (kind == NS) & apex {
             return Ok(self.delegating(zone));
         }
@@ -806,7 +806,7 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             if (row.zone != zone) & (row.kind == NS) & (row.class == z.class) {
                 let o = self.octets();
-                if names::same(o, row.owner, o, z.origin) {
+                if zones::same_name(o, row.owner, o, z.origin) {
                     return Some(row.zone);
                 }
             }
@@ -845,7 +845,7 @@ impl<M: Memory> Server<M> {
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
-            if names::at_or_below(self.octets(), row.owner, x, 0) {
+            if zones::below(self.octets(), row.owner, x, 0) {
                 return true;
             }
             i += 1;

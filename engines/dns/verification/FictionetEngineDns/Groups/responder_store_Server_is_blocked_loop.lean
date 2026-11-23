@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_Config
@@ -72,7 +72,7 @@ def responder.store.Server.is_blocked_loop
               },
             scratch := s
           }
-      let b ← responder.names.at_or_below x a s1 row.name
+      let b ← zones.below x a s1 row.name
       if b
       then ok true
       else

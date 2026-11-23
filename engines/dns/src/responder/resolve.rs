@@ -16,6 +16,7 @@ use super::write::{
     BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
 use super::{Ask, Memory, Outcome, RecordRow, Server, Transport};
+use crate::zones;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
 
@@ -259,7 +260,7 @@ impl<M: Memory> Server<M> {
         while n < reply.answers {
             let r = self.row(n);
             if r.kind == CNAME {
-                if names::same(stage, r.name.wire.start, stage, at) {
+                if zones::same_name(stage, r.name.wire.start, stage, at) {
                     return true;
                 }
             }
@@ -329,10 +330,10 @@ impl<M: Memory> Server<M> {
         ask: Ask,
     ) -> Result<Step, Full> {
         let stage = self.arenas.stage.as_ref();
-        let labels = names::count(stage, at);
+        let labels = zones::labels(stage, at);
         let mut k = 1;
         while k <= labels {
-            let ancestor = names::skip(stage, at, k);
+            let ancestor = zones::skip(stage, at, k);
             if self.name_exists(z, stage, ancestor) {
                 return self.closest(reply, z, (at, len), ancestor, ask);
             }
@@ -354,7 +355,7 @@ impl<M: Memory> Server<M> {
     ) -> Result<Step, Full> {
         let (at, len) = name;
         let stage = self.arenas.stage.as_ref();
-        let rest = names::end(stage, ancestor) - ancestor;
+        let rest = zones::name_end(stage, ancestor) - ancestor;
         let star = reply.staged;
         if self.stage(reply, &[1, b'*'], 0, 2).is_none() {
             return Err(Full);
@@ -388,7 +389,7 @@ impl<M: Memory> Server<M> {
         while i < self.records_len {
             let row = self.record(i);
             if (row.zone == z) & (selects(qtype, row.kind) | (row.kind == CNAME)) {
-                if names::same(self.octets(), row.owner, self.arenas.stage.as_ref(), star) {
+                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), star) {
                     let data = self.add(reply, Part::Answer, i, Owner::Staged { at, len })?;
                     added += 1;
                     if (row.kind == CNAME) & (qtype != CNAME) & (qtype != ANY) {
@@ -454,7 +455,7 @@ impl<M: Memory> Server<M> {
         while i < self.records_len {
             let row = self.record(i);
             if (row.zone == z) & selects(qtype, row.kind) {
-                if names::same(self.octets(), row.owner, self.arenas.stage.as_ref(), at) {
+                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), at) {
                     self.add(reply, Part::Answer, i, Owner::Own)?;
                     added += 1;
                 }
@@ -477,8 +478,8 @@ impl<M: Memory> Server<M> {
         self.add_once(reply, d)?;
         let row = self.record(d);
         let stage = self.arenas.stage.as_ref();
-        let above = names::count(self.octets(), row.owner);
-        let prefix = names::skip(stage, at, names::count(stage, at) - above) - at;
+        let above = zones::labels(self.octets(), row.owner);
+        let prefix = zones::skip(stage, at, zones::labels(stage, at) - above) - at;
         let target_len = row.data_len;
         if prefix + target_len > names::NAME_MAX {
             reply.rcode = YXDOMAIN;
@@ -533,7 +534,7 @@ impl<M: Memory> Server<M> {
         }
         let stage = self.arenas.stage.as_ref();
         let o = self.octets();
-        if !names::same(stage, r.name.wire.start, o, row.owner) {
+        if !zones::same_name(stage, r.name.wire.start, o, row.owner) {
             return false;
         }
         super::store::same_data(
@@ -576,7 +577,7 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             if (row.zone == z) & (row.kind == NS) {
                 let o = self.octets();
-                if names::same(o, row.owner, o, owner) {
+                if zones::same_name(o, row.owner, o, owner) {
                     self.add(reply, Part::Authority, i, Owner::Own)?;
                 }
             }
@@ -613,8 +614,7 @@ impl<M: Memory> Server<M> {
             let r = self.row(n);
             let stage = self.arenas.stage.as_ref();
             if let Some((t, six)) = target(r.kind, stage, r.data.start) {
-                let inside =
-                    (r.kind == NS) & names::at_or_below(stage, t, stage, r.name.wire.start);
+                let inside = (r.kind == NS) & zones::below(stage, t, stage, r.name.wire.start);
                 let taken = match pick {
                     Pick::Glue => inside,
                     Pick::NotGlue => !inside,
@@ -646,7 +646,7 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             let wanted = (row.kind == A) | (six & (row.kind == AAAA));
             if wanted & (row.class == class) {
-                if names::same(self.octets(), row.owner, self.arenas.stage.as_ref(), t) {
+                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t) {
                     if !self.rrset_in_reply(reply, &row) & !self.record_in_reply(reply, &row) {
                         self.add(reply, part, i, Owner::Own)?;
                     }
@@ -665,7 +665,7 @@ impl<M: Memory> Server<M> {
         while n < reply.answers {
             let r = self.row(n);
             if (r.kind == row.kind) & (r.class == row.class) {
-                if names::same(stage, r.name.wire.start, self.octets(), row.owner) {
+                if zones::same_name(stage, r.name.wire.start, self.octets(), row.owner) {
                     return true;
                 }
             }
