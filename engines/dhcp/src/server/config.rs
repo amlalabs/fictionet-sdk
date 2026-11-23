@@ -1,0 +1,458 @@
+//! The server's configuration (`Dhcp.ServerConfig`), read in place: the
+//! caller keeps it, the server holds a shared reference for its whole
+//! life. Every table is a slice of fixed rows; every option value and
+//! every identifier is a span of the one `values` arena.
+//!
+//! [`sound`] is the test [`Server::new`](super::Server::new) puts a
+//! configuration to: pools on disjoint subnets with usable addresses,
+//! leases of at least a second, option values that meet RFC 2132, and a
+//! worst-case DHCPACK to a DHCPINFORM that fits the 576 octets every
+//! client takes (RFC 2131 section 2), so the server always has an answer
+//! to a DHCPINFORM that carries every parameter the rules select.
+
+use fictionet_proto_dhcp::dhcp;
+
+use crate::{Codes, Duration, HostContext};
+
+/// Whether the server may extend a lease in this pool on its own
+/// authority (`ServerConfig.authority`, RFC 2131 section 4.3.2: "A DHCP
+/// server MAY extend a client's lease only if it has local administrative
+/// authority to do so").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    /// The server extends leases of this pool's addresses.
+    Extends,
+    /// Another mechanism owns the leases: a renewal keeps the expiry.
+    Defers,
+}
+
+/// An address pool on one subnet (RFC 2131 section 4.3.1, `pool`,
+/// `subnetOf`, `subnetMask`, `reachable`).
+#[derive(Clone, Copy, Debug)]
+pub struct Pool {
+    /// The subnet number: `network & mask == network`.
+    pub network: u32,
+    /// The subnet mask, contiguous ones.
+    pub mask: u32,
+    /// The server's own address on this subnet: its 'server identifier'
+    /// and the IP source of every reply for the subnet (RFC 2131 section
+    /// 4.1, "the IP address the server is using for communication on that
+    /// subnet").
+    pub server_address: u32,
+    /// The first address the pool leases.
+    pub first: u32,
+    /// The last address the pool leases, at least `first`.
+    pub last: u32,
+    /// Whether the server may extend leases of this pool.
+    pub authority: Authority,
+    /// T1 to advertise, when configured (RFC 2132 section 9.11).
+    pub renewal_time: Option<Duration>,
+    /// T2 to advertise, when configured (RFC 2132 section 9.12).
+    pub rebinding_time: Option<Duration>,
+}
+
+/// `length` octets of the `values` arena from `start`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub start: usize,
+    pub length: usize,
+}
+
+/// How a client is identified (`ClientKey`, RFC 2131 section 4.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    /// Option 61, 'client identifier'.
+    ClientId,
+    /// 'htype' and 'chaddr', when the client sends no option 61.
+    Hardware,
+}
+
+/// A client identity in the `values` arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeySpan {
+    pub kind: KeyKind,
+    /// 'htype'; not compared for a client identifier.
+    pub htype: u8,
+    pub octets: Span,
+}
+
+/// An explicit default (`ServerConfig.explicit`): option `code` with the
+/// value at `value`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Param {
+    pub code: u8,
+    pub value: Span,
+}
+
+/// A parameter of one client on one pool's subnet (`perClient`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientParam {
+    pub pool: usize,
+    pub key: KeySpan,
+    pub code: u8,
+    pub value: Span,
+}
+
+/// A parameter of a vendor class (`perClass`), matched by an exact match
+/// of the class identifier (RFC 2131 section 4.3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClassParam {
+    pub class: Span,
+    pub code: u8,
+    pub value: Span,
+}
+
+/// A parameter of one pool's subnet (`perSubnet`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubnetParam {
+    pub pool: usize,
+    pub code: u8,
+    pub value: Span,
+}
+
+/// Whether the server honors a lease time the client asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaseRequests {
+    Honored,
+    Ignored,
+}
+
+/// Whether the lower layer can send a datagram to an IP and hardware
+/// address without ARP (`canUnicast`, RFC 2131 section 4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unicast {
+    Possible,
+    Impossible,
+}
+
+/// The server's configuration (`Dhcp.ServerConfig`).
+#[derive(Clone, Copy, Debug)]
+pub struct Config<'c> {
+    /// The address pools, on disjoint subnets.
+    pub pools: &'c [Pool],
+    /// The octets every span below points into.
+    pub values: &'c [u8],
+    pub explicit: &'c [Param],
+    pub clients: &'c [ClientParam],
+    pub classes: &'c [ClassParam],
+    pub subnets: &'c [SubnetParam],
+    /// The Host Requirements parameters the server recognizes
+    /// (`recognizesHostParameter`).
+    pub recognized: Codes,
+    /// The capabilities that decide the Host Requirements defaults.
+    pub host: HostContext,
+    /// "a locally configured default lease time" (RFC 2131 section 4.3.1).
+    pub default_lease: Duration,
+    /// The longest lease the server gives.
+    pub maximum_lease: Duration,
+    pub lease_requests: LeaseRequests,
+    /// How long an offered address is held for its client, in
+    /// milliseconds (RFC 2131 sections 4.3.1 and 4.3.2).
+    pub offer_hold_ms: u64,
+    /// After how many seconds a declined address may be used again, if
+    /// ever (RFC 2131 section 4.3.3, `declineProbation`).
+    pub decline_probation_s: Option<u64>,
+    pub unicast: Unicast,
+    /// 'siaddr' of an offer or acknowledgement.
+    pub boot_server: u32,
+    /// 'sname', at most 63 octets with no NUL.
+    pub server_name: &'c [u8],
+    /// 'file', at most 127 octets with no NUL.
+    pub boot_file: &'c [u8],
+    /// The longest client identifier the server keeps, at most 255.
+    pub client_id_bytes_max: usize,
+}
+
+/// The octets of `span`, which [`sound`] checked lie in `values`.
+pub(super) fn octets(values: &[u8], span: Span) -> &[u8] {
+    &values[span.start..span.start + span.length]
+}
+
+/// Whether `span` lies in `values`.
+fn inside(values: &[u8], span: Span) -> bool {
+    if span.start > values.len() {
+        return false;
+    }
+    span.length <= values.len() - span.start
+}
+
+/// `onSubnet`'s pool test: `address` is on the subnet of `pool`.
+pub(super) const fn on_pool(pool: &Pool, address: u32) -> bool {
+    (address & pool.mask) == pool.network
+}
+
+/// The first pool whose subnet holds `address` (`subnetOf`'s pool).
+pub(super) fn pool_of(pools: &[Pool], address: u32) -> Option<usize> {
+    let mut i = 0;
+    while i < pools.len() {
+        if on_pool(&pools[i], address) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether `address` is one of the server's own (`self`).
+pub(super) fn own_address(pools: &[Pool], address: u32) -> bool {
+    let mut i = 0;
+    while i < pools.len() {
+        if pools[i].server_address == address {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `mask` is contiguous ones followed by zeros.
+const fn contiguous(mask: u32) -> bool {
+    let inverse = !mask;
+    (inverse & inverse.wrapping_add(1)) == 0
+}
+
+/// Whether one pool is sound: a subnet number under a contiguous mask,
+/// the server's address and every leased address on the subnet, and every
+/// leased address usable under the mask (RFC 1122 section 3.2.1.3).
+fn pool_sound(pool: &Pool) -> bool {
+    if !contiguous(pool.mask) {
+        return false;
+    }
+    if (pool.network & pool.mask) != pool.network {
+        return false;
+    }
+    if !on_pool(pool, pool.server_address) {
+        return false;
+    }
+    if pool.first > pool.last {
+        return false;
+    }
+    if !on_pool(pool, pool.first) {
+        return false;
+    }
+    if !on_pool(pool, pool.last) {
+        return false;
+    }
+    if !crate::usable(pool.first, Some(pool.mask)) {
+        return false;
+    }
+    if !crate::usable(pool.last, Some(pool.mask)) {
+        return false;
+    }
+    if !timer_sound(pool.renewal_time) {
+        return false;
+    }
+    timer_sound(pool.rebinding_time)
+}
+
+/// Whether pools `i` and `j` share an address.
+const fn overlap(a: &Pool, b: &Pool) -> bool {
+    ((a.network & b.mask) == b.network) | ((b.network & a.mask) == a.network)
+}
+
+/// Whether pool `i` overlaps a later pool.
+fn overlaps_later(pools: &[Pool], i: usize) -> bool {
+    let mut j = i + 1;
+    while j < pools.len() {
+        if overlap(&pools[i], &pools[j]) {
+            return true;
+        }
+        j += 1;
+    }
+    false
+}
+
+/// Every pool sound, and no two on overlapping subnets. A pool's leased
+/// addresses are all usable when its first and last are: usability under
+/// one mask excludes only the subnet's first and last addresses.
+fn pools_sound(pools: &[Pool]) -> bool {
+    let mut i = 0;
+    while i < pools.len() {
+        if !pool_sound(&pools[i]) {
+            return false;
+        }
+        if overlaps_later(pools, i) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// A lease of at least one second, and below the 0xffffffff that means
+/// infinity on the wire (RFC 2131 section 3.3).
+const fn lease_sound(d: Duration) -> bool {
+    match d {
+        Duration::Seconds(n) => (n >= 1) & (n < 0xffff_ffff),
+        Duration::Infinity => true,
+    }
+}
+
+/// A timer below the 0xffffffff that means infinity on the wire.
+const fn timer_sound(d: Option<Duration>) -> bool {
+    match d {
+        Some(Duration::Seconds(n)) => n < 0xffff_ffff,
+        _ => true,
+    }
+}
+
+/// A configured parameter: a configuration code other than T1 and T2
+/// (the server computes those), and a value that lies in `values`, has at
+/// most 255 octets and meets RFC 2132.
+fn param_sound(values: &[u8], code: u8, value: Span) -> bool {
+    if !crate::configuration_code(code) {
+        return false;
+    }
+    if (code == 58) | (code == 59) {
+        return false;
+    }
+    if !inside(values, value) {
+        return false;
+    }
+    if value.length > 255 {
+        return false;
+    }
+    dhcp::option_valid(code, octets(values, value))
+}
+
+/// Every explicit default sound.
+fn explicit_sound(config: Config<'_>) -> bool {
+    let mut i = 0;
+    while i < config.explicit.len() {
+        let p = config.explicit[i];
+        if !param_sound(config.values, p.code, p.value) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every client parameter sound, on a pool, its key in `values`.
+fn clients_sound(config: Config<'_>) -> bool {
+    let mut i = 0;
+    while i < config.clients.len() {
+        let p = config.clients[i];
+        if p.pool >= config.pools.len() {
+            return false;
+        }
+        if !inside(config.values, p.key.octets) {
+            return false;
+        }
+        if !param_sound(config.values, p.code, p.value) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every class parameter sound, its class in `values`.
+fn classes_sound(config: Config<'_>) -> bool {
+    let mut i = 0;
+    while i < config.classes.len() {
+        let p = config.classes[i];
+        if !inside(config.values, p.class) {
+            return false;
+        }
+        if !param_sound(config.values, p.code, p.value) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every subnet parameter sound and on a pool.
+fn subnets_sound(config: Config<'_>) -> bool {
+    let mut i = 0;
+    while i < config.subnets.len() {
+        let p = config.subnets[i];
+        if p.pool >= config.pools.len() {
+            return false;
+        }
+        if !param_sound(config.values, p.code, p.value) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether `text` holds no NUL octet.
+fn no_nul(text: &[u8]) -> bool {
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The boot fields: text the encoder takes (RFC 2131 Table 1).
+fn boot_sound(config: Config<'_>) -> bool {
+    if config.server_name.len() > 63 {
+        return false;
+    }
+    if config.boot_file.len() > 127 {
+        return false;
+    }
+    if !no_nul(config.server_name) {
+        return false;
+    }
+    no_nul(config.boot_file)
+}
+
+/// The scalar settings.
+fn settings_sound(config: Config<'_>) -> bool {
+    if !lease_sound(config.default_lease) {
+        return false;
+    }
+    if !lease_sound(config.maximum_lease) {
+        return false;
+    }
+    if !crate::dur_le(config.default_lease, config.maximum_lease) {
+        return false;
+    }
+    if config.offer_hold_ms > crate::LIMIT {
+        return false;
+    }
+    if config.client_id_bytes_max > 255 {
+        return false;
+    }
+    if config.host.keepalive_interval_seconds < 7200 {
+        return false;
+    }
+    match config.decline_probation_s {
+        Some(s) => s <= crate::LIMIT,
+        None => true,
+    }
+}
+
+/// Whether `config` is one the server runs on.
+pub(super) fn sound(config: Config<'_>) -> bool {
+    if !pools_sound(config.pools) {
+        return false;
+    }
+    if !settings_sound(config) {
+        return false;
+    }
+    if !boot_sound(config) {
+        return false;
+    }
+    if !explicit_sound(config) {
+        return false;
+    }
+    if !clients_sound(config) {
+        return false;
+    }
+    if !classes_sound(config) {
+        return false;
+    }
+    if !subnets_sound(config) {
+        return false;
+    }
+    super::budget::fits(config)
+}

@@ -2,6 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_select_Draft
+public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX
+public import FictionetEngineDhcp.Groups.server_select_Context
+public import FictionetEngineDhcp.Groups.server_select_timer_value
+public import FictionetEngineDhcp.Groups.server_reply_duration_octets
+public import FictionetEngineDhcp.Groups.server_receive_key_word_loop
 public import FictionetEngineDhcp.Groups.server_receive_timers_ordered
 public import FictionetEngineDhcp.Groups.server_receive_seven_eighths
 @[expose] public section
@@ -81,5 +88,55 @@ def server.receive.server_timers
       then ok (some first, some second)
       else ok (some (Duration.Seconds i1), some (Duration.Seconds i3))
   | Duration.Infinity => server.receive.infinite_timers t1 t2
+
+/-- [fictionet_engine_dhcp::server::receive::lease_options]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.lease_options
+  (draft : server.select.Draft) (ctx : server.select.Context) (d : Duration)
+  (pool : server.config.Pool) :
+  Result (Bool × server.select.Draft)
+  := do
+  let a ← server.reply.duration_octets d
+  let s ← lift (Array.to_slice a)
+  let (b, draft1) ← server.select.Draft.push draft 51#u8 s
+  if b
+  then
+    let word ← server.receive.key_word ctx.key
+    let (t1, t2) ←
+      server.receive.server_timers d pool.renewal_time pool.rebinding_time word
+    let c1 ←
+      match t1 with
+      | none => ok none
+      | some t => do
+                  let a1 ← server.reply.duration_octets t
+                  ok (some a1)
+    let c2 ←
+      match t2 with
+      | none => ok none
+      | some t => do
+                  let a1 ← server.reply.duration_octets t
+                  ok (some a1)
+    let o ← server.select.timer_value ctx 58#u8 c1
+    match o with
+    | none =>
+      let o1 ← server.select.timer_value ctx 59#u8 c2
+      match o1 with
+      | none => ok (true, draft1)
+      | some v =>
+        let s1 ← lift (Array.to_slice v)
+        server.select.Draft.push draft1 59#u8 s1
+    | some v =>
+      let s1 ← lift (Array.to_slice v)
+      let (b1, draft2) ← server.select.Draft.push draft1 58#u8 s1
+      if b1
+      then
+        let o1 ← server.select.timer_value ctx 59#u8 c2
+        match o1 with
+        | none => ok (true, draft2)
+        | some v1 =>
+          let s2 ← lift (Array.to_slice v1)
+          server.select.Draft.push draft2 59#u8 s2
+      else ok (false, draft2)
+  else ok (false, draft1)
 
 end fictionet_engine_dhcp
