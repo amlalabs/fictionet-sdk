@@ -1,10 +1,12 @@
 import Http1DecoderResponseWitness
+import Http1TrailerPart
 
 /-! # The client's decoder delivers exactly the responses `RecvResponse` receives
 
 The statement of `Http1DecoderResponse.client_response_of`, spelled out in
 the words of the translation and the RFC spec alone (`Delivered`, `Within`,
-`Feed.Feeds` of `Decoder::step`), for the acceptance row. -/
+`Feed.Feeds` of `Decoder::step`), for the acceptance row, with the decoder's
+own account of the chunked trailer section (`Http1TrailerPart.trailerPart`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1
@@ -18,17 +20,14 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
     (d0 d : http1.decoder.Decoder HEAD LINES)
     (hd0 : http1.decoder.Decoder.client HEAD LINES config = ok (some d0))
     (m : Slice U8) (asked : http1.head.Asked) (hask : http1.head.asked m = ok asked)
-    (hresp : http1.decoder.Decoder.impl.response d0 asked = ok d) (hHU : HEAD.val + 2 ≤ Usize.max)
+    (hresp : http1.decoder.Decoder.impl.response d0 asked = ok d) (hHU : HEAD.val + 4 ≤ Usize.max)
     (lim : Limits) (ch : Choices) (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)
     (hT : config.limits.max_target.val = lim.maxTarget)
     (hM : config.limits.max_method.val = lim.maxMethod)
     (hH : config.limits.max_header.val = lim.maxHeader)
-    (hTP : ∀ d1 : http1.decoder.Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = false →
-      d1.config = d0.config → d1.budget = core.num.U64.MAX →
-      d1.trailer_bounds = d0.trailer_bounds →
-      ∃ TP : Http1DecoderChunked.TrailerPart (clientBody lim) d1,
-        ∀ P C x o d2, TP.Done P C x o d2 → RespChunkDone (clientBody lim) d1.after P C x o d2)
+    (hTr : config.limits.max_trailer.val = lim.maxTrailer)
+    (hFL : config.limits.max_field_line.val = lim.maxFieldLine)
     (segs : List (List U8)) (hsegs : ∀ x ∈ segs, x.length < Usize.max) (conn : ConnEnd) :
     (∃ outs d', Feed.Feeds http1.decoder.Decoder.step (fun o => o.consumed.val)
       (fun o => o.event.isSome) (fun o => o.stop.isSome) d false [] segs outs d') ∧
@@ -102,8 +101,19 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
     (∀ resp after, RecvResponse ch method w conn resp after → Within resp →
       ∃ resp' after', Delivered resp' after' ∧ ClientFacts.FoldAgree resp.headers resp'.headers ∧
         resp'.version = resp.version ∧ resp'.status = resp.status ∧ resp'.reason = resp.reason ∧
-        resp'.content = resp.content) :=
-  client_response_of config d0 d hd0 m asked hask hresp hHU lim ch hC hka h0 hT hM hH hTP segs
-    hsegs conn
+        resp'.content = resp.content) := by
+  obtain ⟨hsrv, hcfg, -, hbt, hfits⟩ := client_made config d0 hd0
+  refine client_response_of config d0 d hd0 m asked hask hresp (by omega) lim ch hC hka h0 hT hM hH
+    (fun d1 hcs hs1 hc1 _ hb1 => ?_) segs hsegs conn
+  have hc : Http1TrailerPart.Ctx (clientBody lim) d1 :=
+    { bounds := by rw [hc1, hs1, hb1, hcfg]; exact hbt
+      fits := by rw [hc1, hs1, hcfg]; exact hfits
+      head := hHU
+      trailer := by rw [hc1, hcfg, hTr]; rfl
+      line := by rw [hc1, hcfg, hFL]; rfl }
+  exact ⟨Http1TrailerPart.trailerPart hc, fun P C x o d2 h =>
+    Http1TrailerPart.trailer_done_client hc hs1 P C x o d2 h⟩
 
 end Http1DecoderResponse
+
+#print axioms Http1DecoderResponse.client_response_rfc_of

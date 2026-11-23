@@ -11,6 +11,7 @@ import Http1RfcScheme
 import Http1RfcClass
 import Http1RfcSendBodyWitness
 import Http1RfcSendFullWitness
+import Http1DecoderResponseRfc
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -548,6 +549,44 @@ open Http1Spec Http1Rfc
     simp at h)
   (pin := 4902141695781656714)
 
+/-! ## A whole response, over every cut of the stream (RFC 9112 2.1, 6, 7.1, 8, 9.8) -/
+
+#rfc_acceptance Http1DecoderResponse.client_response_rfc_of
+  (witness := by
+    obtain ⟨d0, hd0⟩ := Http1DecoderResponse.Witness.client_ok
+    obtain ⟨d, hd⟩ := Http1DecoderResponse.Witness.response_ok d0
+    exact ⟨256#usize, 64#usize, Http1DecoderRequest.Witness.config, d0, d, hd0,
+      Http1DecoderResponse.Witness.getM, _,
+      Http1DecoderResponse.Witness.asked_ok, hd, by scalar_tac, Http1DecoderRequest.Witness.lim,
+      Http1Spec.Ref.clientChoices, Http1Spec.Ref.clientChoices_strict, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, [Http1DecoderResponse.Witness.r204], by simp [Http1DecoderResponse.Witness.r204]; scalar_tac,
+      .open, trivial⟩)
+  (mutant http1.decoder.Decoder.step := fun d _ => ok (⟨0#usize, none, some .Close⟩, d))
+  (refutes := fun claim => by
+    obtain ⟨d0, hd0⟩ := Http1DecoderResponse.Witness.client_ok
+    obtain ⟨d, hd⟩ := Http1DecoderResponse.Witness.response_ok d0
+    have h := (claim Http1DecoderRequest.Witness.config d0 d hd0 Http1DecoderResponse.Witness.getM _
+      Http1DecoderResponse.Witness.asked_ok hd (by scalar_tac) Http1DecoderRequest.Witness.lim
+      Http1Spec.Ref.clientChoices Http1Spec.Ref.clientChoices_strict rfl rfl rfl rfl rfl rfl rfl
+      [Http1DecoderResponse.Witness.r204]
+      (by simp [Http1DecoderResponse.Witness.r204]; scalar_tac) .open).2 _ d
+      (Http1DecoderResponse.Witness.stop_run d)
+    have hw : [Http1DecoderResponse.Witness.r204].flatten.map
+        (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) =
+          str "HTTP/1.1 204 No Content\r\n\r\n" := Http1DecoderResponse.Witness.r204_spec
+    have hm : Http1DecoderResponse.Witness.getM.val.map
+        (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = str "GET" :=
+      Http1DecoderResponse.Witness.getM_spec
+    simp only [hw, hm] at h
+    obtain ⟨resp', after', ⟨i, x, o, s, hi, hev, -⟩, -⟩ := h.2 _ _
+      (Http1DecoderResponse.Witness.recv_204 .open) Http1DecoderResponse.Witness.within_204
+    rcases i with _ | i
+    · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
+      obtain ⟨-, rfl, -⟩ := hi
+      cases hev
+    · simp at hi)
+  (pin := 7652617091541819751)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -565,8 +604,9 @@ The rules not covered yet, and what each needs:
   the chunk-size line is covered (`chunk_line_bytes_*`) and the decoder's
   single moves are bridged (`Http1BridgeDecoder`), with no theorem over a
   whole chunk, and the trailer section goes through `lines.rs`.
-* `RecvRequest`, `RecvResponse`, `RequestErrorAt`: a whole message, which
-  needs the head and the body above.
+* `RecvRequest`, `RequestErrorAt`: a whole request, which needs the head and
+  the body above. `RecvResponse` is covered for the client's decoder over
+  every cut of the stream (`Http1DecoderResponse.client_response_rfc_of`).
 * `ChunkStrict`, `ChunkedStrict`, `SendFields`, `RequestSendOk`,
   `ResponseSendOk`: a whole message as the encoder writes it; each field
   line (`field_encode`), the status-line, the chunk-size lines, the chunked
@@ -702,7 +742,7 @@ covered either, for these reasons, group by group:
   Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered
   Http1Spec.RecvRequest => not covered
-  Http1Spec.RecvResponse => not covered
+  Http1Spec.RecvResponse => Http1DecoderResponse.client_response_rfc_of
   Http1Spec.RequestErrorAt => not covered
   Http1Spec.ServerAllowed => not covered
   Http1Spec.ServerConforms => not covered
