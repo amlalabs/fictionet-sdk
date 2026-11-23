@@ -255,6 +255,7 @@ def row : conn.Conn (Slice U8) where
   send_cold := defSendCold
   recv_cold := defRecvCold
   cc := defCc
+  offer_timestamps := false
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
 theorem time_wait_again_est {B : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -388,7 +389,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 3951396442551992774)
+  (pin := 15023740726301369013)
 
 /-! ## The segment out -/
 
@@ -457,6 +458,7 @@ def rowA : conn.Conn (Slice U8) where
   send_cold := defSendCold
   recv_cold := defRecvCold
   cc := defCc
+  offer_timestamps := false
 
 def rowT : conn.Conn (Slice U8) := { rowA with state := .TimeWait }
 
@@ -493,7 +495,11 @@ theorem window_field_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
            try split
            all_goals
              try step*
-             all_goals (try (split <;> simp)))
+             all_goals
+               try split
+               all_goals
+                 try step*
+                 all_goals (try (split <;> simp)))
 
 theorem options_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (f : U8)
@@ -1029,7 +1035,7 @@ theorem syn_sent_bad_ack :
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
     exact absurd (hrst hact).1 (by simp))
-  (pin := 59986164608522647)
+  (pin := 1608360067579266249)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1132,7 +1138,7 @@ theorem listen_missing :
 
 theorem take_full :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Untaken, testHost) := by
-  unfold Tcp.take Tcp.take_with_ce
+  unfold Tcp.take
   simp [testMem, asRefOwed, testHost, sl1]
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
@@ -1203,7 +1209,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       row_cache plain_syns_of rfl).1
       (by simp [testHost, lawfulOwed, sl1])
     exact absurd h.1 (by simp))
-  (pin := 14829956636003588647)
+  (pin := 7277855177241209544)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
@@ -1736,24 +1742,8 @@ theorem options_row_ack_wit :
 
 theorem refresh_cold_mask_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) :
-    ∃ m, conn.Conn.refresh_cold_mask iR iM c = ok { c with cold_mask := m } := by
-  have hsh : ∀ b : Bool, ∃ sh, (UScalar.cast_fromBool UScalarTy.U8 b) <<< 1#i32 = ok sh := fun b =>
-    let ⟨sh, h, _⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool UScalarTy.U8 b) 1#i32
-        (UScalar.size .U8) (by decide) (by decide) rfl)
-    ⟨sh, h⟩
-  unfold conn.Conn.refresh_cold_mask
-  cases hhl : c.hop_limit <;> cases hee : c.ecn.enabled <;> cases hae : c.agreed.ecn <;>
-    cases has : c.agreed.stamps <;> cases hca : c.cc.algorithm
-  all_goals
-    simp only [bind_ok, lift, uncurry_apply_pair]
-    obtain ⟨sh, hsh'⟩ := hsh _
-    rw [hsh', bind_ok]
-    cases c with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hl _ _ _ ecn _ _ cc =>
-      cases agreed; cases ecn; cases cc
-      simp only at hhl hee hae has hca
-      subst hhl hee hae has hca
-      exact ⟨_, rfl⟩
+    ∃ m, conn.Conn.refresh_cold_mask iR iM c = ok { c with cold_mask := m } :=
+  TcpLayerTier1.refresh_cold_mask_eq iR iM c
 
 theorem outgoing_row_reports_wit (rep : conn.Reports) :
     ∃ out, output.Conn.outgoing asRef asMut { row with reports := rep } ackPlan 0#u16 = ok out := by
@@ -2774,10 +2764,12 @@ theorem plan_row_reopen_wit :
       show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,
       Bool.false_and, Bool.and_false, Bool.true_and, Bool.or_false, Bool.false_or,
       Bool.false_eq_true, not_true_eq_false, decide_false, decide_true, ↓reduceIte]
-    obtain ⟨o, ho, -⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpSegmentRfc.header_len_spec v4 _ 0#usize (UScalar.cast UScalarTy.Usize 0#u64))
-    rw [ho, bind_ok]
-    cases o <;> exact ⟨_, rfl⟩
+    cases c.offer_timestamps <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] <;>
+      (obtain ⟨o, ho, -⟩ := TcpLayerAcceptable.ok_of_spec
+        (TcpSegmentRfc.header_len_spec v4 _ 0#usize (UScalar.cast UScalarTy.Usize 0#u64))
+       rw [ho, bind_ok]
+       cases o <;> exact ⟨_, rfl⟩)
   have hsplit3 : ∀ {α β γ δ : Type} (r : Result α) (f : α → Result (β × γ × δ)),
       (∃ a, r = ok a) → (∀ a, ∃ b c d, f a = ok (b, c, d)) →
       ∃ b c d, (do let a ← r; f a) = ok (b, c, d) := by

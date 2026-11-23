@@ -31,7 +31,7 @@ public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_update_window
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop

@@ -181,11 +181,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         // - TCPhdrsize - IPoptionsize, with MMS_S the link's (this end's
         // own MSS plus 20) and TCPhdrsize the twenty octets and the twelve
         // of the Timestamps option every segment carries once agreed.
-        let options = if let Some((value, _)) = stamps {
-            self.agreed.stamps = Stamps::On;
-            self.ts_recent = value;
-            self.karn.active = false;
-            TIMESTAMPS_LEN
+        let options = if self.offer_timestamps {
+            if let Some((value, _)) = stamps {
+                self.agreed.stamps = Stamps::On;
+                self.ts_recent = value;
+                self.karn.active = false;
+                TIMESTAMPS_LEN
+            } else {
+                self.agreed.stamps = Stamps::Off;
+                0
+            }
         } else {
             self.agreed.stamps = Stamps::Off;
             0
@@ -315,8 +320,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A non-Timestamp RTT sample via Karn's algorithm (RFC 6298 section 3,
     /// RFC 9293 MUST-18): taken only when the timed segment was never
     /// retransmitted (`karn.active`).
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn sample_karn(&mut self) {
         self.karn.active = false;
         if self.now < self.karn.sent_at {
@@ -334,7 +338,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
     /// 4.1): the segment it echoes was sent at that time on this end's
     /// clock.
-    #[inline]
+    #[inline(never)]
     fn sample(&mut self, echo: u32) {
         let now = self.now & 0xffff_ffff;
         let sent = u64::from(echo);
@@ -543,6 +547,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The window this end offers from now on: `window_offered`, scaled,
     /// and never shrinking (section 3.8.6.2.2).
+    #[cold]
+    #[inline(never)]
     pub fn offer_window(&mut self) {
         let shift = self.agreed.receive_shift;
         let field = min64(self.window_offered() >> shift, 65535);
@@ -1021,9 +1027,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let text_start = max64(una, self.send.iss + 1);
         let text_end = min64(ack, fin_at);
         let acked = sub0(text_end, text_start);
-        self.send.buffer.consume(acked as usize);
-        if self.send.buffer.len == 0 {
-            self.send.buffer.start = 0;
+        if (acked as usize) >= self.send.buffer.len {
+            self.send.buffer.clear();
+        } else {
+            self.send.buffer.consume(acked as usize);
         }
         self.send.una = ack;
         if self.send.next < ack {
@@ -1032,9 +1039,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if ((self.cold_mask & COLD_RX) != 0) | ece_block {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
         } else {
-            if let Some((_, echo)) = stamps {
-                self.sample(echo);
-            }
+            self.sample_from_ack(stamps, ack);
             let next = self.send.max;
             self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         }
@@ -1090,10 +1095,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The send window's update (section 3.10.7.4): when the segment is
     /// newer than the last update.
     pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
+        let window = (field as u64) << self.agreed.send_shift;
+        self.update_window_scaled(position, ack, window);
+    }
+
+    /// As [`update_window`](Self::update_window), with the scaled window
+    /// already computed.
+    #[inline]
+    pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {
         let s = &mut self.send;
         let newer = (s.wl1 < position) | ((s.wl1 == position) & (s.wl2 <= ack));
         if newer {
-            let window = (field as u64) << self.agreed.send_shift;
             s.window = window;
             s.wl1 = position;
             s.wl2 = ack;

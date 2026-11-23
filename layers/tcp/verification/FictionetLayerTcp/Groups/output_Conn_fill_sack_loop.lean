@@ -116,7 +116,7 @@ def output.Conn.options
   let i ← lift (flags &&& arrive.SYN)
   let i1 ← lift (flags &&& arrive.ACK)
   let options1 ←
-    if stamps_on || ((i != 0#u8) && (i1 = 0#u8))
+    if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && self.offer_timestamps)
     then
       do
       let i2 ← seq.wire self.now

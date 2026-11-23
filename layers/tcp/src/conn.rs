@@ -748,14 +748,17 @@ pub struct Conn<B> {
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub cc: Cc,
+    /// Whether this connection offers and accepts RFC 7323 Timestamps in the
+    /// handshake (disabled by default; enable via [`set_timestamps`](Self::set_timestamps)).
+    pub offer_timestamps: bool,
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
-/// SACK blocks, non-Timestamp Karn RTT, or non-Reno congestion control).
+/// SACK blocks, or non-Reno congestion control).
 pub const COLD_TX: u8 = 0x01;
 /// Bit in `Conn::cold_mask`: cold RX/ACK features active (URG, `SACKed`
-/// scoreboard, TIME-WAIT reopen, R1 advised, non-Timestamp Karn RTT, ECN,
-/// or non-Reno congestion control).
+/// scoreboard, TIME-WAIT reopen, R1 advised, ECN, or non-Reno congestion
+/// control).
 pub const COLD_RX: u8 = 0x02;
 
 /// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
@@ -868,7 +871,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 ecn: Ecn::Off,
             },
             ts_recent: 0,
-            cold_mask: COLD_TX | COLD_RX,
+            cold_mask: 0,
             last_ack_sent: CYCLE,
             timers: Timers::NONE,
             rtt: Estimator::new(&rtt_config),
@@ -906,6 +909,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             send_cold: SendCold::EMPTY,
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
+            offer_timestamps: false,
         }
     }
 
@@ -924,19 +928,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             | self.ecn.cwr_owed
             | self.send_cold.urgent_active
             | (self.recv.early.len > 0)
-            | matches!(self.agreed.stamps, Stamps::Off)
-            | self.karn.active
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
             | (self.send_cold.sacked.len > 0)
             | self.reopen.from_tw
             | self.retrans.r1_advised
-            | matches!(self.agreed.stamps, Stamps::Off)
-            | self.karn.active
             | matches!(self.agreed.ecn, Ecn::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno)
             | self.recv_cold.urgent_signaled;
         self.cold_mask = (tx as u8) | ((rx as u8) << 1);
+    }
+
+    /// Enables or disables offering and negotiating RFC 7323 Timestamps in
+    /// the handshake (disabled by default).
+    pub const fn set_timestamps(&mut self, enabled: bool) {
+        self.offer_timestamps = enabled;
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
@@ -1142,6 +1148,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn window_offered(&self) -> u64 {
         let kept = self.receive_window();
         let room = self.room();
+        if room == kept {
+            return kept;
+        }
         if room >= kept + self.update_step() {
             room
         } else {

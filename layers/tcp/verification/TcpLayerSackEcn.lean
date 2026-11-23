@@ -273,11 +273,9 @@ private theorem refresh_cold_mask_eq
   obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
   obtain ⟨⟨e, b1⟩, he, h⟩ := bind_ok_inv h
   obtain ⟨⟨e1, b2⟩, he1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, b3⟩, hs, h⟩ := bind_ok_inv h
-  obtain ⟨⟨a, b4⟩, ha, h⟩ := bind_ok_inv h
+  obtain ⟨⟨a, b3⟩, ha, h⟩ := bind_ok_inv h
+  obtain ⟨b4, -, h⟩ := bind_ok_inv h
   obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨b6, -, h⟩ := bind_ok_inv h
-  obtain ⟨b7, -, h⟩ := bind_ok_inv h
   obtain ⟨i, -, h⟩ := bind_ok_inv h
   obtain ⟨i1, -, h⟩ := bind_ok_inv h
   obtain ⟨i2, -, h⟩ := bind_ok_inv h
@@ -289,12 +287,10 @@ private theorem refresh_cold_mask_eq
     cases hh : c.ecn.enabled <;> rw [hh] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
   have he1_eq : e1 = c.agreed.ecn := by
     cases hh : c.agreed.ecn <;> rw [hh] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
-  have hs_eq : s = c.agreed.stamps := by
-    cases hh : c.agreed.stamps <;> rw [hh] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
   have ha_eq : a = c.cc.algorithm := by
     cases hh : c.cc.algorithm <;> rw [hh] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
   refine ⟨i3, ?_⟩
-  rw [← hc', ho_eq, he_eq, he1_eq, hs_eq, ha_eq]
+  rw [← hc', ho_eq, he_eq, he1_eq, ha_eq]
 
 private theorem set_retransmit_spec
     {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

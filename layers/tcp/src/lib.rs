@@ -666,24 +666,11 @@ impl<M: Memory> Tcp<M> {
     /// the checksum verifies to zero), and pure ACKs verify in registers
     /// without invoking `segment::decode`. Every other segment takes
     /// `take_general` with identical RFC 9293/7323/5961 semantics.
-    pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
-        self.take_with_ce(network, bytes, syns, false, now)
-    }
-
-    /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
-    /// (RFC 3168 section 6.1).
     #[allow(
         clippy::too_many_lines,
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
-    pub fn take_with_ce(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        ce: bool,
-        now: u64,
-    ) -> Arrived {
+    pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         if self.owed_len == self.owed.as_ref().len() {
             return Arrived::Untaken;
         }
@@ -699,10 +686,9 @@ impl<M: Memory> Tcp<M> {
             let window = (w3 & 0xffff) as u16;
             let w4 = be32(bytes, 16);
             let header_len = data_offset * 4;
-            if ((data_offset == 8) | (data_offset == 5))
+            if ((data_offset == 5) | (data_offset == 8))
                 & (header_len <= bytes.len())
                 & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
-                & !ce
                 && let Some(at) = self.find_for(network, source_port, destination_port)
                 && let Some(row) = self.rows.row_mut(at)
                 && (bytes.len() <= row.tx_max_len)
@@ -718,21 +704,21 @@ impl<M: Memory> Tcp<M> {
                     let o1 = be32(bytes, 24);
                     let o2 = be32(bytes, 28);
                     let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
-                    if o0 == 0x0101_080a {
-                        (true, sum, Some((o1, o2)))
+                    let (ok_ts, ts) = if o0 == 0x0101_080a {
+                        (true, Some((o1, o2)))
                     } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
                         (
                             true,
-                            sum,
                             Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
                         )
                     } else {
-                        (false, 0, None)
-                    }
+                        (false, None)
+                    };
+                    (ok_ts & !row.paws_rejects_fields(flags, ts), sum, ts)
                 } else {
                     (true, 0, None)
                 };
-                if opt_ok & !row.paws_rejects_fields(flags, stamps) {
+                if opt_ok {
                     let hdr_total = row.tx_base_sum
                         + (bytes.len() as u64)
                         + u64::from(seq_wire)
@@ -758,12 +744,11 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.heard(now);
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
                             }
-                            row.update_window(row.recv.next, row.send.una, window);
+                            row.update_window_scaled(row.recv.next, row.send.una, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                             {
@@ -795,13 +780,12 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.heard(now);
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
                             }
                             row.advance_una(ack, stamps);
-                            row.update_window(row.recv.next, ack, window);
+                            row.update_window_scaled(row.recv.next, ack, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                             {
@@ -824,7 +808,26 @@ impl<M: Memory> Tcp<M> {
                 }
             }
         }
-        self.take_general(network, bytes, syns, ce, now)
+        self.take_general(network, bytes, syns, false, now)
+    }
+
+    /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
+    /// (RFC 3168 section 6.1).
+    pub fn take_with_ce(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
+        if !ce {
+            return self.take(network, bytes, syns, now);
+        }
+        if self.owed_len == self.owed.as_ref().len() {
+            return Arrived::Untaken;
+        }
+        self.take_general(network, bytes, syns, true, now)
     }
 
     /// General RFC 9293 segment reception path for handshake, control,
@@ -1607,8 +1610,11 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination) {
                     let syns = syns_of(&d);
-                    let ce = ce_of(&network, &d);
-                    let _ = self.take_with_ce(&network, d.datagram(), syns, ce, now);
+                    if ce_of(&network, &d) {
+                        let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
+                    } else {
+                        let _ = self.take(&network, d.datagram(), syns, now);
+                    }
                 }
             }
             Up::Upward(Upward::Error { e, .. }) => self.report(e),

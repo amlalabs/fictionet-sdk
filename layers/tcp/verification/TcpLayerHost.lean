@@ -246,7 +246,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
       Machines.Calls.Owes (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
-  refine ⟨by unfold Tcp.take Tcp.take_with_ce; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
+  refine ⟨by unfold Tcp.take; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
   have hpos : s.owed_len > 0#usize := by
     have h0 : (0#usize).val = 0 := by simp
     have := hq.1

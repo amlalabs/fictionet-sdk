@@ -30,13 +30,11 @@ public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
-public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
-public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
 @[expose] public section
@@ -130,7 +128,6 @@ def conn.Conn.closed
   let r ←
     conn.Receiving.empty coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst rx
-  let i ← lift (conn.COLD_TX ||| conn.COLD_RX)
   let t ← fictionet_core.rtt.Tcp.new rtt_config
   let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4
   ok
@@ -144,7 +141,7 @@ def conn.Conn.closed
       resend := conn.Resend.No,
       keep_alive_owed := conn.KeepAlive.No,
       ts_recent := 0#u32,
-      cold_mask := i,
+      cold_mask := 0#u8,
       now := 0#u64,
       last_ack_sent := seq.CYCLE,
       last_send := 0#u64,
@@ -194,7 +191,8 @@ def conn.Conn.closed
       ecn := conn.EcnState.OFF,
       send_cold := conn.SendCold.EMPTY,
       recv_cold := conn.RecvCold.EMPTY,
-      cc := conn.Cc.DEFAULT
+      cc := conn.Cc.DEFAULT,
+      offer_timestamps := false
     }
 
 end fictionet_layer_tcp

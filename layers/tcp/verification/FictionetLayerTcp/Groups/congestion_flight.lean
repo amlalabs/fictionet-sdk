@@ -10,10 +10,10 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.ring_Ring_consume
@@ -134,17 +134,21 @@ def arrive.Conn.advance_una_inner
   let acked ← seq.sub0 text_end text_start
   let i1 ← lift (UScalar.cast .Usize acked)
   let r ←
-    ring.Ring.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.send.buffer i1
-  let i2 ← if r.len = 0#usize
-             then ok 0#usize
-             else ok r.start
-  let i3 ← if self.send.next < ack
+    if i1 >= self.send.buffer.len
+    then
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self.send.buffer
+    else
+      do
+      let i2 ← lift (UScalar.cast .Usize acked)
+      ring.Ring.consume coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self.send.buffer i2
+  let i2 ← if self.send.next < ack
              then ok ack
              else ok self.send.next
-  let i4 ← lift (self.cold_mask &&& conn.COLD_RX)
+  let i3 ← lift (self.cold_mask &&& conn.COLD_RX)
   let self1 ←
-    if (i4 != 0#u8) || ece_block
+    if (i3 != 0#u8) || ece_block
     then
       arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
@@ -152,51 +156,20 @@ def arrive.Conn.advance_una_inner
           self
             with
             send :=
-              {
-                self.send
-                  with
-                  una := ack,
-                  next := i3,
-                  buffer := { r with start := i2 },
-                  fin := f
-              }
+              { self.send with una := ack, next := i2, buffer := r, fin := f }
         } self.send.una ack acked stamps ece_block
     else
       do
       let self2 ←
-        match stamps with
-        | none =>
-          ok
-            {
-              self
-                with
-                send :=
-                  {
-                    self.send
-                      with
-                      una := ack,
-                      next := i3,
-                      buffer := { r with start := i2 },
-                      fin := f
-                  }
-            }
-        | some p =>
-          let (_, echo) := p
-          arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
-            {
-              self
-                with
-                send :=
-                  {
-                    self.send
-                      with
-                      una := ack,
-                      next := i3,
-                      buffer := { r with start := i2 },
-                      fin := f
-                  }
-            } echo
+        arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          {
+            self
+              with
+              send :=
+                { self.send with una := ack, next := i2, buffer := r, fin := f
+                }
+          } stamps ack
       let c ←
         congestion.new_ack self2.congestion acked self.send.una self2.send.max
       ok { self2 with congestion := c }
@@ -207,11 +180,11 @@ def arrive.Conn.advance_una_inner
         coreconvertAsMutBSliceU8Inst self1 seq.FAR
     ok { self2 with changed := true }
   else
-    let i5 ←
+    let i4 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
         { self1 with retrans := { self1.retrans with una_since := self1.now } }
-    let «at» ← lift (core.num.U64.saturating_add self1.now i5)
+    let «at» ← lift (core.num.U64.saturating_add self1.now i4)
     let self2 ←
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst

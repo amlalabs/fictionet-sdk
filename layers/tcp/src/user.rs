@@ -416,24 +416,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
-        self.recv.buffer.consume(count);
-        if (self.recv.buffer.len == 0) & (self.recv.early.len == 0) {
-            self.recv.buffer.start = 0;
+        if (count >= self.recv.buffer.len) & (self.recv.early.len == 0) {
+            self.recv.buffer.clear();
+        } else {
+            self.recv.buffer.consume(count);
         }
         if (self.cold_mask & COLD_RX) != 0 {
             self.consume_cold();
         }
-        let room = self.room();
         let offered = self.receive_window();
-        let step = self.update_step();
-        let small = 2 * offered <= self.recv.buffer.capacity() as u64;
-        let synchronized = matches!(
-            self.state,
-            State::Established | State::FinWait1 | State::FinWait2
-        );
-        if synchronized & small & (room >= offered + step) {
-            self.ack_owed = true;
-            self.owes = true;
+        let cap = self.recv.buffer.capacity() as u64;
+        if 2 * offered <= cap {
+            let synchronized = matches!(
+                self.state,
+                State::Established | State::FinWait1 | State::FinWait2
+            );
+            if synchronized && (self.room() >= offered + self.update_step()) {
+                self.ack_owed = true;
+                self.owes = true;
+            }
         }
     }
 

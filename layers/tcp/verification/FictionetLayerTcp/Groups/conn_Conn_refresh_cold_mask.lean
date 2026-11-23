@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,35 +42,27 @@ def conn.Conn.refresh_cold_mask
     match self.agreed.ecn with
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
-  let (s, b3) ←
-    match self.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, true)
-    | conn.Stamps.On => ok (conn.Stamps.On, false)
-  let (a, b4) ←
+  let (a, b3) ←
     match self.cc.algorithm with
     | congestion.Algorithm.Reno => ok (congestion.Algorithm.Reno, true)
     | congestion.Algorithm.Cubic => ok (congestion.Algorithm.Cubic, false)
-  let b5 ←
-    match s with
-    | conn.Stamps.Off => ok true
-    | conn.Stamps.On => ok false
-  let b6 ← match e1 with
+  let b4 ← match e1 with
              | conn.Ecn.Off => ok false
              | conn.Ecn.On => ok true
-  let b7 ←
+  let b5 ←
     match a with
     | congestion.Algorithm.Reno => ok true
     | congestion.Algorithm.Cubic => ok false
   let i ←
-    lift (UScalar.cast_fromBool .U8 ((((((((((((self.tos != 0#u8) || b) || b1)
-      || b2) || self.ecn.timer_hold) || self.ecn.ece_owed) ||
-      self.ecn.cwr_owed) || self.send_cold.urgent_active) ||
-      (self.recv.early.len > 0#usize)) || b3) || self.karn.active) || (¬ b4)))
+    lift (UScalar.cast_fromBool .U8 ((((((((((self.tos != 0#u8) || b) || b1) ||
+      b2) || self.ecn.timer_hold) || self.ecn.ece_owed) || self.ecn.cwr_owed)
+      || self.send_cold.urgent_active) || (self.recv.early.len > 0#usize)) ||
+      (¬ b3)))
   let i1 ←
-    lift (UScalar.cast_fromBool .U8 ((((((((self.send_cold.urgent_active ||
+    lift (UScalar.cast_fromBool .U8 ((((((self.send_cold.urgent_active ||
       (self.send_cold.sacked.len > 0#usize)) || self.reopen.from_tw) ||
-      self.retrans.r1_advised) || b5) || self.karn.active) || b6) || (¬ b7))
-      || self.recv_cold.urgent_signaled))
+      self.retrans.r1_advised) || b4) || (¬ b5)) ||
+      self.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
   ok
@@ -79,7 +70,7 @@ def conn.Conn.refresh_cold_mask
       self
         with
         cold_mask := i3,
-        agreed := { self.agreed with stamps := s, ecn := e1 },
+        agreed := { self.agreed with ecn := e1 },
         hop_limit := o,
         ecn := { self.ecn with enabled := e },
         cc := { self.cc with algorithm := a }

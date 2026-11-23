@@ -376,11 +376,11 @@ fn window_scale_in_effect_only_if_both_sent_it() {
 fn nagle_holds_the_short_rest() {
     let (mut a, mut b) = open_pair();
     let mss = a.rows[0].agreed.send_mss as usize;
-    assert_eq!(mss, 1448, "Eff.snd.MSS with Timestamps");
-    assert_eq!(a.rows[0].send(&[7; 1460]).unwrap(), 1460);
+    assert_eq!(mss, 1460, "Eff.snd.MSS without Timestamps (default)");
+    assert_eq!(a.rows[0].send(&[7; 1472]).unwrap(), 1472);
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 2).unwrap();
-    assert_eq!(n, 32 + mss, "a full segment");
+    assert_eq!(n, 20 + mss, "a full segment");
     assert!(a.pull(&mut out, 2).is_none(), "the rest waits");
     let source = Network::V4 {
         source: A,
@@ -394,7 +394,7 @@ fn nagle_holds_the_short_rest() {
     };
     let _ = a.take(&back, &out[..n], Syns::Taken, 2);
     let (n, _) = a.pull(&mut out, 2).unwrap();
-    assert_eq!(n, 32 + 12, "the rest, once the first is acknowledged");
+    assert_eq!(n, 20 + 12, "the rest, once the first is acknowledged");
 }
 
 /// RFC 9293 section 3.8.6.2.1: text that fits neither a full segment nor
@@ -418,7 +418,7 @@ fn sws_hold_and_override() {
     assert!(wake > 3 && wake < u64::MAX, "the persist timer runs");
     assert!(a.pull(&mut out, wake - 1).is_none(), "still held");
     let (n, _) = a.pull(&mut out, wake).unwrap();
-    assert_eq!(n, 32 + 100, "the override sends what the window takes");
+    assert_eq!(n, 20 + 100, "the override sends what the window takes");
 }
 
 /// RFC 9293 3.10.7.4 (fifth check): an ACK up to SND.NXT, the highest
@@ -532,8 +532,8 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
     let first = b.rows[0].recv.edge;
     let step = b.rows[0].update_step();
     assert_eq!(
-        step, 1448,
-        "Eff.snd.MSS with Timestamps, under half the buffer"
+        step, 1460,
+        "Eff.snd.MSS without Timestamps (default), under half the buffer"
     );
     let mut read = 0u64;
     let mut now = 2;
@@ -602,7 +602,7 @@ fn zero_window_probes_back_off() {
         );
         now = if wake > now { wake } else { now };
         if let Some((n, net)) = a.pull(&mut out, now) {
-            if n > 32 {
+            if n > 20 {
                 probes.push(now);
             }
             let _ = b.take(&net, &out[..n], Syns::Taken, now);
@@ -1027,9 +1027,10 @@ fn r1_r2_thresholds_and_negative_advice() {
     );
 }
 
-/// Gap 2 (RFC 6298 §3 / MUST-18): non-Timestamp connections estimate RTT via
-/// Karn's algorithm, ignoring retransmitted segments while updating RTO on
-/// clean ACKs; Timestamps stay ON by default.
+/// Gap 2 (RFC 6298 §3 / MUST-18): non-Timestamp connections (the default)
+/// estimate RTT via Karn's algorithm, ignoring retransmitted segments while
+/// updating RTO on clean ACKs; opt-in Timestamps negotiate `Stamps::On` with
+/// `Eff.snd.MSS = 1448` and 32-byte headers.
 #[test]
 fn non_timestamp_rtt_and_karn() {
     use fictionet_layer_tcp::Stamps;
@@ -1047,16 +1048,13 @@ fn non_timestamp_rtt_and_karn() {
     a.connect(0, ends, 0).unwrap();
     let mut out = vec![0u8; 1600];
 
-    // Step handshake with 500 ms RTT: `a` sends SYN with Timestamps ON by default,
-    // `b` simulates a peer that does not negotiate Timestamps (`Stamps::Off`).
+    // Step handshake with 500 ms RTT: Timestamps are OFF by default on both ends.
     let (n, net) = a.pull(&mut out, 0).unwrap();
     b.take(&net, &out[..n], Syns::Taken, 250);
     assert!(
-        matches!(b.rows[0].agreed.stamps, Stamps::On),
-        "Timestamps must be offered ON by default"
+        matches!(b.rows[0].agreed.stamps, Stamps::Off),
+        "Timestamps must be OFF by default"
     );
-    b.rows[0].agreed.stamps = Stamps::Off;
-    b.rows[0].refresh_cold_mask();
     let (n, net) = b.pull(&mut out, 250).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 500);
     let (n, net) = a.pull(&mut out, 500).unwrap();
@@ -1064,8 +1062,9 @@ fn non_timestamp_rtt_and_karn() {
 
     assert!(
         matches!(a.rows[0].agreed.stamps, Stamps::Off),
-        "peer without TS negotiates off"
+        "default handshake negotiates Stamps::Off"
     );
+    assert_eq!(a.rows[0].agreed.send_mss, 1460);
     let rto_after_syn = a.rows[0].rto_ms();
     assert_eq!(
         rto_after_syn, 1_500,
@@ -1480,4 +1479,50 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
         Arrived::Row(0)
     ));
     assert_eq!(a.rows[0].send.una, una_before + payload.len() as u64);
+}
+
+/// Decision 4: RFC 7323 Timestamps are off by default (`Eff.snd.MSS = 1460`,
+/// 20-byte established headers) and negotiate `Stamps::On` (`Eff.snd.MSS = 1448`,
+/// 32-byte headers) when enabled via `Conn::set_timestamps(true)` on both ends.
+#[test]
+fn timestamps_opt_in_and_default_off() {
+    use fictionet_layer_tcp::Stamps;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 13000,
+        remote_port: 80,
+    };
+
+    // 1. One-sided opt-in (active offers, passive default-off) stays Stamps::Off.
+    let mut a = host(1, 301);
+    let mut b = host(1, 302);
+    a.rows[0].set_timestamps(true);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 2);
+    assert!(matches!(a.rows[0].agreed.stamps, Stamps::Off));
+    assert!(matches!(b.rows[0].agreed.stamps, Stamps::Off));
+    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+
+    // 2. Both ends opt in: negotiates Stamps::On, Eff.snd.MSS = 1448, 32-byte headers.
+    let mut a = host(1, 303);
+    let mut b = host(1, 304);
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 2);
+    assert!(matches!(a.rows[0].agreed.stamps, Stamps::On));
+    assert!(matches!(b.rows[0].agreed.stamps, Stamps::On));
+    assert_eq!(a.rows[0].agreed.send_mss, 1448);
+    assert_eq!(b.rows[0].agreed.send_mss, 1448);
+    assert_eq!(a.rows[0].send(b"hello").unwrap(), 5);
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 10).unwrap();
+    assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 15);
+    assert_eq!(b.rows[0].ts_recent, 10);
 }

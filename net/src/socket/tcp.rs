@@ -42,7 +42,8 @@
 //!   reset in SYN-RECEIVED.
 //! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
-//!   timestamps on every SYN.
+//!   timestamps when enabled via `set_tsval_generator` (off by default,
+//!   matching smoltcp).
 //! - The delayed ACK (10 ms unless set) waits for its time or a second
 //!   segment of text, whichever comes first.
 //! - Per-connection hop limit, Diffserv/TOS and congestion control
@@ -194,12 +195,6 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
-/// Default timestamp generator marker; the TCP layer keeps RFC 7323
-/// timestamps enabled by default using the interface millisecond clock.
-const fn default_tsval() -> u32 {
-    0
-}
-
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
     /// The row.
@@ -280,7 +275,7 @@ impl<'a> Socket<'a> {
             keep_alive: None,
             ack_delay: None,
             hop_limit: None,
-            tsval_generator: Some(default_tsval),
+            tsval_generator: None,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
             #[cfg(feature = "async")]
@@ -294,15 +289,15 @@ impl<'a> Socket<'a> {
 
     /// Sets the TCP timestamp generator (RFC 7323).
     ///
-    /// Unlike smoltcp, Fictionet enables RFC 7323 timestamps by default for
-    /// PAWS and RTT estimation. Passing `None` records that timestamps were
-    /// requested off; the underlying TCP layer currently continues to emit
-    /// millisecond timestamps from the interface clock.
+    /// Matching smoltcp, RFC 7323 timestamps are disabled by default. Passing
+    /// `Some(_)` enables offering and negotiating timestamps (with PAWS and
+    /// timestamp RTT estimation); passing `None` disables them.
     pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
+        self.conn.set_timestamps(generator.is_some());
     }
 
-    /// Whether TCP timestamps are enabled on this socket (on by default).
+    /// Whether TCP timestamps are enabled on this socket (off by default).
     #[must_use]
     pub const fn timestamp_enabled(&self) -> bool {
         self.tsval_generator.is_some()

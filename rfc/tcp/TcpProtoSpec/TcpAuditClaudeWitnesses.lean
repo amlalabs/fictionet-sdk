@@ -1392,6 +1392,146 @@ theorem claude_m8_minor_neg : ¬ TimeoutResendOk agreed m8RtoNegSkipTr := by
 
 #print axioms claude_c1_pos
 #print axioms claude_c1_neg
+/-! ## Permanent regression ports of `ClaudeAuditTcp` counterexamples (F1, F2, F3, C1) -/
+
+/-- Whatever the configuration, a segment that breaks `SendRules` is never a
+valid outgoing segment (`ClaudeAuditTcp.not_validOutgoing_of_not_sendRules`). -/
+theorem not_validOutgoing_of_not_sendRules {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tol : Nat) (a : Agreed) (p : List Event) (x : Tx)
+    (h : ¬ SendRules (cfgOf secret) a p x) : ¬ ValidOutgoing cfgOf secret net tol a p x := by
+  intro hv
+  have he := hv.2.2.2.2.2.2.2.2.2.2.2 (p, .sent x) (mem_withPrefix_last p (.sent x))
+  exact h he.2.2.2.2.2.2.2.1
+
+def f1Syn : Rx := mkRx 1 5000 0 fSyn 0
+def f1SynAck : Tx := mkTx 2 1000 5001 fSynAck
+def f1Fin : Tx := mkTx 3 1001 5001 fAckFin
+def f1SynAckAgain : Tx := mkTx 1003 1000 5001 fSynAck
+def f1P0 : List Event := [.received f1Syn]
+def f1P1 : List Event := f1P0 ++ [.sent f1SynAck]
+def f1P2 : List Event := f1P1 ++ [.sent f1Fin]
+
+theorem f1_syn_ok : ActionOk exWireConfig agreed [] f1Syn := by decide +kernel
+
+theorem f1_state :
+    phase agreed f1P1 = .synReceived ∧
+    phase agreed f1P2 = .synchronized ∧
+    (sndState agreed f1P2).una = 1000 ∧ (sndState agreed f1P2).synAcked = false ∧
+    established agreed f1P2 = false := by
+  decide +kernel
+
+theorem f1_fin_allowed : SendRules exWireConfig agreed f1P1 f1Fin := by
+  have h1 : f1Fin.loc.held = fun _ => false := rfl
+  have h2 : f1Fin.seg.sackValues = [] := rfl
+  have h3 : f1Fin.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed f1P1 = [] := by decide +kernel
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals decide +kernel
+
+theorem f1_retransmit_before_fin : SendRules exWireConfig agreed f1P1 f1SynAckAgain := by
+  have h1 : f1SynAckAgain.loc.held = fun _ => false := rfl
+  have h2 : f1SynAckAgain.seg.sackValues = [] := rfl
+  have h3 : f1SynAckAgain.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed f1P1 = [] := by decide +kernel
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals decide +kernel
+
+/-- Closes `ClaudeAuditTcp.f1_retransmit_after_fin_rejected` and
+`ClaudeAuditTcp.f1_not_validOutgoing`: after CLOSE in SYN-RECEIVED (`f1P2`),
+retransmitting `<SYN,ACK>` is now permitted by `SendRules` (RFC 9293 §3.10.8). -/
+theorem f1_retransmit_after_fin_allowed : SendRules exWireConfig agreed f1P2 f1SynAckAgain := by
+  have h1 : f1SynAckAgain.loc.held = fun _ => false := rfl
+  have h2 : f1SynAckAgain.seg.sackValues = [] := rfl
+  have h3 : f1SynAckAgain.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed f1P2 = [] := by decide +kernel
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals decide +kernel
+
+def f2Oow : Rx :=
+  mkRx 15 4000 1001 fAck 5001 (action := .replyAck) (verdict := .outsideWindow) (inWindow := false)
+def f2Rst : Rx := mkRx 16 5001 0 fRst 5001 (action := .reset)
+def f2P0 : List Event := [.sent openSyn, .received peerSynAck, .sent synAckAck]
+def f2P1 : List Event := f2P0 ++ [.received f2Oow]
+def f2Tr : List Event := f2P1 ++ [.received f2Rst]
+
+theorem f2_actions :
+    ActionOk exWireConfig agreed f2P0 f2Oow ∧ ActionOk exWireConfig agreed f2P1 f2Rst := by
+  decide +kernel
+
+/-- Closes `ClaudeAuditTcp.f2_state` and `ClaudeAuditTcp.f2_never_finished`:
+receiving the exact `<RST>` flushes owed replies (`owedReplies agreed f2Tr = []`)
+while ending the connection (`ended f2Tr = true`). -/
+theorem f2_owed_cleared_after_reset : owedReplies agreed f2Tr = [] ∧ ended f2Tr = true := by
+  decide +kernel
+
+theorem f2_nothing_follows (net : Network) (cfg : LocalConfig) (e : Event) :
+    ¬ EventOk net cfg agreed (f2Tr, e) := by
+  intro h
+  have : ended f2Tr = false := h.2.1
+  rw [f2_owed_cleared_after_reset.2] at this
+  exact absurd this (by decide)
+
+def f3Cfg5961 : LocalConfig := { exWireConfig with rfc5961Rst := true }
+def f3RstBase : Rx := mkRx 16 5101 0 fRst 5001 (action := .dropSilent)
+def f3RstNarrow : Rx := { f3RstBase with d := { f3RstBase.d with rcvWnd := 0 } }
+
+theorem f3_announced : sentAcks agreed f2P0 = [(5001, 65535)] := by decide +kernel
+
+theorem f3_in_announced_window :
+    InWindowOk { rcvNxt := 5001, rcvWnd := 0, sentAcks := sentAcks agreed f2P0 }
+      f3RstNarrow.seg true := by decide +kernel
+
+theorem f3_drop_refused_full_window : ¬ ActionOk f3Cfg5961 agreed f2P0 f3RstBase := by
+  decide +kernel
+
+/-- Closes `ClaudeAuditTcp.f3_drop_allowed_zero_window`: declaring `rcvWnd = 0`
+against the announced window `65535` is rejected by `ActionOk` (RFC 9293 §3.8.6.2.2,
+RFC 5961 §3.2). -/
+theorem f3_drop_rejected_zero_window : ¬ ActionOk f3Cfg5961 agreed f2P0 f3RstNarrow := by
+  decide +kernel
+
+/-- Closes `ClaudeAuditTcp.f3_challenge_refused_zero_window`: even if `rcvWnd = 0`
+is declared, the RST at `5101` is in the announced window `65535`, so the RFC 5961
+challenge ACK (`.replyAck`) is now accepted by `ActionOk`. -/
+theorem f3_challenge_allowed_zero_window :
+    ActionOk f3Cfg5961 agreed f2P0 { f3RstNarrow with d := { f3RstNarrow.d with action := .replyAck } } := by
+  decide +kernel
+
+/-- Closes `ClaudeAuditTcp.c1_fresh_syn_live` and `ClaudeAuditTcp.c1_fresh_send_allowed`:
+on a fresh endpoint (`reopened = false`) with no OPEN call, a bare arriving `<SYN>`
+is not live and a subsequent SEND is rejected by `UserCallsStateOk`. -/
+theorem c1_fresh_syn_not_live :
+    connectionLive agreed [(.received f1Syn (rMore) : Entry Unit)] false = false ∧
+    ¬ UserCallsStateOk agreed
+        ([.received f1Syn (rMore), .user 2 (.send [65] false true)] : List (Entry Unit)) false := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro h
+  have h2 := h ([Entry.received f1Syn rMore], Entry.user 2 (.send [65] false true))
+    (mem_prefixes_last [Entry.received f1Syn rMore] (Entry.user 2 (.send [65] false true)))
+  exact absurd h2 (by decide +kernel)
+
+#print axioms not_validOutgoing_of_not_sendRules
+#print axioms f1_syn_ok
+#print axioms f1_state
+#print axioms f1_fin_allowed
+#print axioms f1_retransmit_before_fin
+#print axioms f1_retransmit_after_fin_allowed
+#print axioms f2_actions
+#print axioms f2_owed_cleared_after_reset
+#print axioms f2_nothing_follows
+#print axioms f3_announced
+#print axioms f3_in_announced_window
+#print axioms f3_drop_refused_full_window
+#print axioms f3_drop_rejected_zero_window
+#print axioms f3_challenge_allowed_zero_window
+#print axioms c1_fresh_syn_not_live
+
 #print axioms claude_m1_pos
 #print axioms claude_m1_neg
 #print axioms claude_m2_pos

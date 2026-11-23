@@ -346,11 +346,11 @@ theorem ite_ok {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α}
   · exact ha h
   · exact hb h
 
-theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
-    (hq : HostOk lw s) (h : Tcp.take_with_ce mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
+theorem take_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (now : U64) a s'
+    (hq : HostOk lw s) (h : Tcp.take mem s n bytes syns now = ok (a, s')) : HostOk lw s' := by
   have hqr : ∀ t, HostOk lw { s with rows := t } := fun _ => hq
-  unfold Tcp.take_with_ce at h
+  unfold Tcp.take at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   apply ite_ok h
   · intro h; finp
@@ -381,7 +381,6 @@ theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
             · intro h
               obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
               simp only [uncurry] at h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
               apply ite_ok h
               · intro h
                 iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
@@ -398,7 +397,7 @@ theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
                     apply ite_ok h
                     · intro h; finp
                     · intro h
-                      iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+                      iterate 11 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
                       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                       simp only [uncurry] at h
                       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -414,7 +413,7 @@ theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
                     apply ite_ok h
                     · intro h; finp
                     · intro h
-                      iterate 10 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+                      iterate 9 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
                       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                       simp only [uncurry] at h
                       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -426,10 +425,17 @@ theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
       · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
     · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
 
-theorem take_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (now : U64) a s'
-    (hq : HostOk lw s) (h : Tcp.take mem s n bytes syns now = ok (a, s')) : HostOk lw s' :=
-  take_with_ce_queue lw s n bytes syns false now a s' hq h
+theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
+    (hq : HostOk lw s) (h : Tcp.take_with_ce mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
+  unfold Tcp.take_with_ce at h
+  apply ite_ok h
+  · intro h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    apply ite_ok h
+    · intro h; finp
+    · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+  · intro h; exact take_queue lw _ _ _ _ _ _ _ hq h
 
 theorem report_queue (s s' : Tcp M Bf Rw Ow)
     (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -481,12 +487,21 @@ theorem arrive_queue (s : Tcp M Bf Rw Ow) (now : U64)
       · finp
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, s1⟩, h1, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        have e := (Prod.mk.inj (ok_inj h)).2
-        subst e
-        exact take_with_ce_queue lw _ _ _ _ _ _ _ _ hq h1
+        apply ite_ok h
+        · intro h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨⟨_, s1⟩, h1, h⟩ := bind_ok_inv h
+          simp only [uncurry] at h
+          have e := (Prod.mk.inj (ok_inj h)).2
+          subst e
+          exact take_with_ce_queue lw _ _ _ _ _ _ _ _ hq h1
+        · intro h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨⟨_, s1⟩, h1, h⟩ := bind_ok_inv h
+          simp only [uncurry] at h
+          have e := (Prod.mk.inj (ok_inj h)).2
+          subst e
+          exact take_queue lw _ _ _ _ _ _ _ hq h1
     · obtain ⟨s1, h1, h⟩ := bind_ok_inv h
       have e := (Prod.mk.inj (ok_inj h)).2
       subst e
