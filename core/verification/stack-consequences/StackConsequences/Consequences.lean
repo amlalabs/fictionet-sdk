@@ -563,17 +563,154 @@ def TwoDriven (bA bB : Box) (s : Sched) : Prop :=
     ∃ m, n ≤ m ∧ ∃ τ, s m = (x, .poll τ) ∧ τ ≤ max t (twoPrevNow s n)) ∧
   (∀ n, (s n).2.now ≤ (s (n + 1)).2.now) ∧ ∀ T, ∃ n, T ≤ (s n).2.now
 
+/-! ### A gives up for R2, as `rfc/tcp` has it
+
+RFC 9293 3.8.3 (c): "When the number of transmissions of the same segment
+reaches a threshold R2 greater than R1, close the connection." A link that
+loses every frame for longer than R2 is still fair, so D12 allows this end,
+and only this one: A's connection log is a correct `rfc/tcp` endpoint log
+(`TcpProtoSpec.EndpointTrace`) of exactly what crossed A's sides on the
+connection, with R2 as A's configuration sets it, and in it the connection
+is deleted for R2 at an expiry of the retransmission timer, as
+`TcpProtoSpec.R2Ok` requires and the first case of
+`TcpProtoSpec.TimeoutCloseOk` allows. Then A's user is told the connection
+was aborted (`TcpProtoSpec.Report.aborted`, RFC 9293 3.6, as
+`TcpProtoSpec.CloseReportOk` requires of a timeout close). -/
+
+/-- A's TCP octets in a frame A sends on the connection: TCP from 10.0.0.1
+port 49152 to 10.0.0.2 port 80, read by `tcp4Of`. -/
+def segAtoB (f : Bytes) : Option Bytes :=
+  match tcp4Of f with
+  | some x =>
+    if x.ip.header.src = ipA ∧ x.ip.header.dst = ipB ∧ x.seg.header.srcPort = 49152 ∧
+        x.seg.header.dstPort = 80 then some x.ip.payload else none
+  | none => none
+
+/-- The TCP octets in a frame A takes on the connection: TCP from 10.0.0.2
+port 80 to 10.0.0.1 port 49152, read by `tcp4Of`. -/
+def segBtoA (f : Bytes) : Option Bytes :=
+  match tcp4Of f with
+  | some x =>
+    if x.ip.header.src = ipB ∧ x.ip.header.dst = ipA ∧ x.seg.header.srcPort = 80 ∧
+        x.seg.header.dstPort = 49152 then some x.ip.payload else none
+  | none => none
+
+/-- A TCP call on connection 0. -/
+def Call.onConn0 : Call → Bool
+  | .tcpOpenActive 0 _ _ _ | .tcpOpenPassive 0 _ | .tcpSend 0 _ | .tcpReceive 0
+  | .tcpClose 0 | .tcpStatus 0 => true
+  | _ => false
+
+/-- The user's call `q` is the RFC 9293 3.9.1 call `c` of `rfc/tcp`'s log. -/
+def CallShown : Call → TcpProtoSpec.UserCall → Prop
+  | .tcpOpenActive 0 _ _ _, .openActive .. => True
+  | .tcpOpenPassive 0 _, .openPassive _ => True
+  | .tcpSend 0 d, .send d' _ _ => d' = d
+  | .tcpReceive 0, .receive _ => True
+  | .tcpClose 0, .close => True
+  | .tcpStatus 0, .status => True
+  | _, _ => False
+
+/-- What crossed A's sides on the connection: a segment A sent or took (the
+clock reading and its TCP octets), or the user's call on it. -/
+inductive Crossed where
+  | sent (t : Nat) (bytes : Bytes)
+  | taken (t : Nat) (bytes : Bytes)
+  | call (t : Nat) (q : Call)
+
+/-- An entry of an `rfc/tcp` endpoint log that records something crossing
+the stack's sides: a segment sent or taken, or an application call, carried
+out or refused. The others are TCP's own records (timer expiries, reports,
+the deletion, samples). -/
+def entryCrosses {Message : Type} : TcpProtoSpec.Entry Message → Bool
+  | .sent .. | .received .. | .user .. | .refused .. => true
+  | _ => false
+
+/-- The endpoint log entry `e` records `o`. -/
+def Records {Message : Type} : TcpProtoSpec.Entry Message → Crossed → Prop
+  | .sent x _, .sent t b => x.t = t ∧ x.bytes = b
+  | .received x _, .taken t b => x.t = t ∧ x.bytes = b
+  | .user t c, .call t' q => t = t' ∧ CallShown q c
+  | .refused t c _, .call t' q => t = t' ∧ CallShown q c
+  | _, _ => False
+
+section Two
+
+variable (bA bB : Box) (s : Sched)
+
+/-- The segments A sent on the connection for input `n`. -/
+def sentA (n : Nat) : List Crossed :=
+  (twoOut bA bB s n).filterMap fun
+    | .frame f => (segAtoB f).map (Crossed.sent (s n).2.now)
+    | .answer _ => none
+
+/-- What crossed A's sides on the connection at input `n`: the input, then
+A's segments. -/
+def crossedAt (n : Nat) : List Crossed :=
+  match s n with
+  | (.a, .frame τ f) => ((segBtoA f).map (Crossed.taken τ)).toList ++ sentA bA bB s n
+  | (.a, .call τ q) => (if q.onConn0 then [Crossed.call τ q] else []) ++ sentA bA bB s n
+  | (.a, .poll _) => sentA bA bB s n
+  | (.b, _) => []
+
+/-- What crossed A's sides on the connection at inputs 0 to `n`, in order. -/
+def crossedA (n : Nat) : List Crossed := (List.range (n + 1)).flatMap (crossedAt bA bB s)
+
+/-- `tr` is A's endpoint log of the connection through input `n`: its entries
+that record a segment or a call record exactly what crossed A's sides on
+the connection, in order, and no entry is later than input `n`'s clock. -/
+def LogOfA {Message : Type} (n : Nat) (tr : List (TcpProtoSpec.Entry Message)) : Prop :=
+  List.Forall₂ Records (tr.filter entryCrosses) (crossedA bA bB s n) ∧
+    ∀ e ∈ tr, e.time ≤ (s n).2.now
+
+end Two
+
+/-- The endpoint log `tr` deletes the connection at entry `i`, time `t`, for
+R2 (RFC 9293 3.8.3 (c)), in `rfc/tcp`'s terms: in the response
+(`inResponse`) to an expiry of the retransmission timer at which R2 is
+reached (`reached`, with `thresholds`) for the earliest outstanding position,
+zero-window probes not answered (MUST-37), and for a SYN no sooner than 3
+minutes after its first transmission (MUST-23). This is the first case of
+`TcpProtoSpec.TimeoutCloseOk`, the deletion `TcpProtoSpec.R2Ok` requires. -/
+def R2Closed {Message : Type} (cfg : TcpProtoSpec.EndpointConfig) (a : TcpProtoSpec.Agreed)
+    (tr : List (TcpProtoSpec.Entry Message)) (i t : Nat) : Prop :=
+  tr[i]? = some (.wire (.closed t .timeout)) ∧
+  ∃ j te y r2, TcpProtoSpec.inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
+    let q := tr.take (j + 1)
+    TcpProtoSpec.probesAnswered a (TcpProtoSpec.proj q) = false ∧
+    TcpProtoSpec.earliestOutstanding a (TcpProtoSpec.proj q) = some y ∧
+    (TcpProtoSpec.thresholds cfg a q y).2 = some r2 ∧ TcpProtoSpec.reached a q y te r2 = true ∧
+    (TcpProtoSpec.awaitingSynAck a (TcpProtoSpec.proj q) = true →
+      ∀ f, (TcpProtoSpec.transmissions a q y).2 = some f → f + 180000 ≤ t)
+
+/-- A gave up on the connection for R2, and then told its user: through some
+input `n`, A's endpoint log of the connection is a correct `rfc/tcp`
+endpoint log, with R2 for data and for a SYN as host A sets it, and deletes
+the connection for R2 (`R2Closed`); at that input or later, A reports to its
+user that connection 0 was aborted. -/
+def GaveUpR2 (bA bB : Box) (s : Sched) : Prop :=
+  ∃ (n : Nat) (Message : Type) (tr : List (TcpProtoSpec.Entry Message))
+    (cfg : TcpProtoSpec.EndpointConfig) (a : TcpProtoSpec.Agreed)
+    (Secret : Type) (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret)
+    (net : TcpProtoSpec.Network) (tolPpm : Nat) (i t : Nat),
+    cfg.r2 = some (.elapsed hostA.r2Ms) ∧ cfg.r2Syn = some (.elapsed hostA.r2Ms) ∧
+    TcpProtoSpec.EndpointTrace cfgOf secret net tolPpm cfg a tr ∧
+    LogOfA bA bB s n tr ∧ R2Closed cfg a tr i t ∧
+    ∃ m, n ≤ m ∧ (s m).1 = .a ∧ Out.answer (.report 0 .aborted) ∈ twoOut bA bB s m
+
 /-- B listens on port 80; A opens a connection to it and sends "hello,
 world"; B's user calls RECEIVE again and again. Over a link that loses,
 duplicates and reorders frames but is fair: what RECEIVE hands B's user is
-always a prefix of "hello, world", and at some point all of it. -/
+always a prefix of "hello, world"; and at some point it is all of it, or A
+gave up on the connection for R2 and told its user (`GaveUpR2`). -/
 def C12 (bA bB : Box) : Prop :=
   ∀ s : Sched, TwoDriven bA bB s → FairLink bA bB s →
     s 0 = (.b, .call 0 (.tcpOpenPassive 0 80)) → s 1 = (.a, .call 0 connect) →
     s 2 = (.a, .call 0 (.tcpSend 0 hello)) →
     (Often fun m => ∃ τ, s m = (.b, .call τ (.tcpReceive 0))) →
     (∀ m x τ q, s m = (x, .call τ q) → m ≤ 2 ∨ (x = .b ∧ q = .tcpReceive 0) ∨ q = .tcpStatus 0) →
-    (∀ n, receivedB bA bB s n <+: hello) ∧ ∃ n, receivedB bA bB s n = hello
+    (∀ n, receivedB bA bB s n <+: hello) ∧
+      ((∃ n, receivedB bA bB s n = hello) ∨ GaveUpR2 bA bB s)
 
 /-! ## The consequences, over the headline theorem's conclusion -/
 
