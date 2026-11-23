@@ -29,15 +29,18 @@ def is_dhcp_init_broadcast
   (dst_port : Std.U16) (source4 : Std.U32) :
   Result Bool
   := do
-  match «local» with
-  | fictionet_core.addresses.Address.V4 s =>
-    match remote with
-    | fictionet_core.addresses.Address.V4 d =>
-      let i ← lift (core.num.U32.from_be_bytes s)
-      let i1 ← lift (core.num.U32.from_be_bytes d)
-      ok (((((source4 = 0#u32) && (i = 0#u32)) && (i1 = core.num.U32.MAX)) &&
-        (src_port = DHCP_CLIENT_PORT)) && (dst_port = DHCP_SERVER_PORT))
+  if source4 != 0#u32
+  then ok false
+  else
+    match «local» with
+    | fictionet_core.addresses.Address.V4 s =>
+      match remote with
+      | fictionet_core.addresses.Address.V4 d =>
+        let i ← lift (core.num.U32.from_be_bytes s)
+        let i1 ← lift (core.num.U32.from_be_bytes d)
+        ok ((((i = 0#u32) && (i1 = core.num.U32.MAX)) && (src_port =
+          DHCP_CLIENT_PORT)) && (dst_port = DHCP_SERVER_PORT))
+      | fictionet_core.addresses.Address.V6 _ => ok false
     | fictionet_core.addresses.Address.V6 _ => ok false
-  | fictionet_core.addresses.Address.V6 _ => ok false
 
 end fictionet_layer_udp
