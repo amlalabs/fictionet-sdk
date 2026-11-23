@@ -24,13 +24,28 @@ pub enum Call {
     Discarded,
 }
 
+/// Which ports a service may listen on.
+pub trait Ports {
+    /// Whether `port` is reserved, so no service listens on it.
+    fn reserved(port: u16) -> bool;
+}
+
+/// The ports as RFC 6335 assigns them: section 6 reserves port 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rfc6335;
+
+impl Ports for Rfc6335 {
+    fn reserved(port: u16) -> bool {
+        port == 0
+    }
+}
+
 impl Discard {
-    /// The service on `port`. Port 0 is reserved (RFC 6335 6), so no
-    /// service listens on it: `None`. RFC 863 gives the Discard service
-    /// port 9.
+    /// The service on `port`. A port `P` reserves has no service on it:
+    /// `None`. RFC 863 gives the Discard service port 9.
     #[must_use]
-    pub const fn new(port: u16) -> Option<Self> {
-        if port == 0 {
+    pub fn new<P: Ports>(port: u16) -> Option<Self> {
+        if P::reserved(port) {
             return None;
         }
         Some(Self { discarded: 0 })
@@ -105,13 +120,13 @@ impl<'a> Takes<'a> for Discard {
 
 #[cfg(test)]
 mod tests {
-    use super::{Call, Discard};
+    use super::{Call, Discard, Rfc6335};
     use fictionet_core::layer::{Arrival, Layer, Takes};
 
     #[test]
     fn throws_away_and_counts() {
-        assert!(Discard::new(0).is_none());
-        let mut d = Discard::new(9).expect("port 9");
+        assert!(Discard::new::<Rfc6335>(0).is_none());
+        let mut d = Discard::new::<Rfc6335>(9).expect("port 9");
         assert_eq!(d.call(0, Call::Discarded), 0);
         assert!(matches!(d.arrive(1, b"abc"), Arrival::Done));
         assert!(matches!(d.arrive(2, b""), Arrival::Done));
