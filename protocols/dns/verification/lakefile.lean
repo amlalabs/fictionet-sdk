@@ -74,3 +74,6 @@ package protoDns where
 
 -- What Message::emitter accepts once names and RDATA pass; what the fields stand for.
 @[default_target] lean_lib DnsEncAccept
+
+-- The encoder's pass over RDATA written in full: Rest.
+@[default_target] lean_lib DnsEncWalkRest
