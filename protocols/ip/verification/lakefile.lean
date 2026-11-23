@@ -48,3 +48,7 @@ package protoIp where
 @[default_target] lean_lib IcmpMessage
 
 @[default_target] lean_lib IcmpEncoder
+
+@[default_target] lean_lib Ipv4SendWalk
+
+@[default_target] lean_lib Ipv4EncodeComplete
