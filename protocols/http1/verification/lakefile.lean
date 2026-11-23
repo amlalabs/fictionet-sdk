@@ -275,6 +275,8 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1DecoderRespStep
 
+@[default_target] lean_lib Http1DecoderHeadTotal
+
 @[default_target] lean_lib Http1DecoderRequest
 
 @[default_target] lean_lib Http1DecoderRequestWitness
