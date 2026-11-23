@@ -669,7 +669,7 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
     (d0 d : Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true)
     (hbnd : http1.decoder.bounds d0.config.limits true true = ok d0.head_bounds)
-    (hfits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val)
+    (hfits : Http1BridgeDecoder.Fits d0.config.limits true HEAD.val LINES.val)
     (hHu : HEAD.val < Usize.max)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)
@@ -862,11 +862,11 @@ theorem server_made (config : http1.head.Config) (d0 : Decoder HEAD LINES)
     d0.server = true ∧ d0.config = config ∧
       http1.decoder.bounds config.limits true true = ok d0.head_bounds ∧
       http1.decoder.bounds config.limits true false = ok d0.trailer_bounds ∧
-      Http1BridgeDecoder.Fits config.limits HEAD.val LINES.val := by
+      Http1BridgeDecoder.Fits config.limits true HEAD.val LINES.val := by
   unfold http1.decoder.Decoder.impl.server http1.decoder.Decoder.new at h
   rw [Http1BridgeDecoder.fits_spec] at h
   simp only [Std.bind_ok] at h
-  by_cases hf : Http1BridgeDecoder.Fits config.limits HEAD.val LINES.val
+  by_cases hf : Http1BridgeDecoder.Fits config.limits true HEAD.val LINES.val
   · simp only [hf, decide_true, ↓reduceIte] at h
     rw [Http1DecoderBody.bind_eq_ok] at h
     obtain ⟨sc, -, h⟩ := h
@@ -1368,7 +1368,7 @@ theorem request_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
     (d0 d : Decoder HEAD LINES) (hreq : http1.decoder.Decoder.impl.request d0 = ok d)
     (hsrv : d0.server = true)
     (hbnd : http1.decoder.bounds d0.config.limits true true = ok d0.head_bounds)
-    (hfits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val)
+    (hfits : Http1BridgeDecoder.Fits d0.config.limits true HEAD.val LINES.val)
     (hHu : HEAD.val < Usize.max)
     (hT : d0.config.limits.max_target.val = lim.maxTarget)
     (hM : d0.config.limits.max_method.val = lim.maxMethod)
