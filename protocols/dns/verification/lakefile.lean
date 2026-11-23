@@ -83,3 +83,9 @@ package protoDns where
 
 -- WriteMessage: Header.
 @[default_target] lean_lib DnsEncEmitHeader
+
+-- The encoder's pass over RDATA: the steps the tail proofs share.
+@[default_target] lean_lib DnsEncWalkTailsCore
+
+-- The encoder's pass over RDATA written in full: Tails.
+@[default_target] lean_lib DnsEncWalkTails
