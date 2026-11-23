@@ -154,7 +154,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       · exact htk
       · have := hHEAD _ _ (Nat.le_refl _) (ref_more_noDec _ _ hm)
         omega
-    · obtain ⟨hout, hend⟩ := hset hm
+    · obtain ⟨hout, -, hend⟩ := hset hm
       have hne : found ≠ .More := fun e => by subst e; exact hm (by rw [← hout]; rfl)
       cases found
       · exact absurd rfl hne
