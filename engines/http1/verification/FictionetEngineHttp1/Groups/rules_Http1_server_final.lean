@@ -4,15 +4,15 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_RequestTraits
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_empty_body
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
+public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +41,9 @@ def rules.Http1.server_final
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
-  (facts : fields.Facts) (head : H) (response : rules.ResponseMessage)
-  (room : B) (drain : Bool) :
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
+  (exchange : connection.Info) (facts : fields.Facts) (head : H)
+  (response : rules.ResponseMessage) (room : B) (drain : Bool) :
   Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let (kind, b) ←
@@ -92,13 +92,9 @@ def rules.Http1.server_final
                     | _ => ok false
                   else ok false
                 ok (response.version, b1)
-        let b1 ←
-          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        if cl && (¬ b1)
-        then ok (false, self)
-        else
+        let b1 ← connection.Rules.final_allowed self.rules cl
+        if b1
+        then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -107,15 +103,17 @@ def rules.Http1.server_final
           match o with
           | none => ok (false, self1)
           | some bytes =>
+            let number ← connection.Rules.impl.first self1.rules
+            let r ← connection.Rules.final_sent self1.rules cl
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -123,7 +121,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.None
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -132,9 +130,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 true
+                  ClockInst { self1 with rules := r } true
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -142,7 +140,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.None
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -151,9 +149,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -161,10 +159,11 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.None
                   (response.status != 205#u16) bytes
               ok (true, self4)
+        else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
         let early ←
           if drain
@@ -191,13 +190,9 @@ def rules.Http1.server_final
                     | _ => ok false
                   else ok false
                 ok (response.version, b1)
-        let b1 ←
-          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        if cl && (¬ b1)
-        then ok (false, self)
-        else
+        let b1 ← connection.Rules.final_allowed self.rules cl
+        if b1
+        then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -206,15 +201,17 @@ def rules.Http1.server_final
           match o with
           | none => ok (false, self1)
           | some bytes =>
+            let number ← connection.Rules.impl.first self1.rules
+            let r ← connection.Rules.final_sent self1.rules cl
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -222,7 +219,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Tunnel
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -231,9 +228,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 true
+                  ClockInst { self1 with rules := r } true
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -241,7 +238,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Tunnel
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -250,9 +247,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -260,10 +257,11 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Tunnel
                   (response.status != 205#u16) bytes
               ok (true, self4)
+        else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Switched =>
         let early ←
           if drain
@@ -290,13 +288,9 @@ def rules.Http1.server_final
                     | _ => ok false
                   else ok false
                 ok (response.version, b1)
-        let b1 ←
-          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        if cl && (¬ b1)
-        then ok (false, self)
-        else
+        let b1 ← connection.Rules.final_allowed self.rules cl
+        if b1
+        then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -305,15 +299,17 @@ def rules.Http1.server_final
           match o with
           | none => ok (false, self1)
           | some bytes =>
+            let number ← connection.Rules.impl.first self1.rules
+            let r ← connection.Rules.final_sent self1.rules cl
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -321,7 +317,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Switched
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -330,9 +326,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 true
+                  ClockInst { self1 with rules := r } true
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -340,7 +336,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Switched
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -349,9 +345,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -359,10 +355,11 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Switched
                   (response.status != 205#u16) bytes
               ok (true, self4)
+        else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
         let early ←
           if drain
@@ -389,13 +386,9 @@ def rules.Http1.server_final
                     | _ => ok false
                   else ok false
                 ok (response.version, b1)
-        let b1 ←
-          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        if cl && (¬ b1)
-        then ok (false, self)
-        else
+        let b1 ← connection.Rules.final_allowed self.rules cl
+        if b1
+        then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -404,15 +397,17 @@ def rules.Http1.server_final
           match o with
           | none => ok (false, self1)
           | some bytes =>
+            let number ← connection.Rules.impl.first self1.rules
+            let r ← connection.Rules.final_sent self1.rules cl
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -420,7 +415,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Chunked
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -429,9 +424,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 true
+                  ClockInst { self1 with rules := r } true
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -439,7 +434,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Chunked
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -448,9 +443,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -458,18 +453,15 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first cl
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.Chunked
                   (response.status != 205#u16) bytes
               ok (true, self4)
+        else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
-        let b1 ←
-          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        if true && (¬ b1)
-        then ok (false, self)
-        else
+        let b1 ← connection.Rules.final_allowed self.rules true
+        if b1
+        then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -478,15 +470,17 @@ def rules.Http1.server_final
           match o with
           | none => ok (false, self1)
           | some bytes =>
+            let number ← connection.Rules.impl.first self1.rules
+            let r ← connection.Rules.final_sent self1.rules true
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -494,7 +488,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first true
+                  ClockInst self3 number true
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -503,9 +497,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 true
+                  ClockInst { self1 with rules := r } true
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -513,7 +507,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first true
+                  ClockInst self3 number true
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -522,9 +516,9 @@ def rules.Http1.server_final
                 rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self1 false
+                  ClockInst { self1 with rules := r } false
               let self3 ←
-                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self2
@@ -532,10 +526,11 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 self1.first true
+                  ClockInst self3 number true
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
+        else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Length length =>
         if length != 0#u64
         then ok (false, self)
@@ -565,13 +560,9 @@ def rules.Http1.server_final
                       | _ => ok false
                     else ok false
                   ok (response.version, b1)
-          let b1 ←
-            rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-          if cl && (¬ b1)
-          then ok (false, self)
-          else
+          let b1 ← connection.Rules.final_allowed self.rules cl
+          if b1
+          then
             let (o, self1) ←
               rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -580,15 +571,17 @@ def rules.Http1.server_final
             match o with
             | none => ok (false, self1)
             | some bytes =>
+              let number ← connection.Rules.impl.first self1.rules
+              let r ← connection.Rules.final_sent self1.rules cl
               match exchange.asked with
               | fictionet_proto_http1.http1.head.Asked.Head =>
                 let self2 ←
                   rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self1 false
+                    ClockInst { self1 with rules := r } false
                 let self3 ←
-                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                     ClockInst self2
@@ -596,17 +589,17 @@ def rules.Http1.server_final
                   rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self3 self1.first cl kind (response.status !=
-                    205#u16) bytes
+                    ClockInst self3 number cl kind (response.status != 205#u16)
+                    bytes
                 ok (true, self4)
               | fictionet_proto_http1.http1.head.Asked.Connect =>
                 let self2 ←
                   rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self1 true
+                    ClockInst { self1 with rules := r } true
                 let self3 ←
-                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                     ClockInst self2
@@ -614,17 +607,17 @@ def rules.Http1.server_final
                   rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self3 self1.first cl kind (response.status !=
-                    205#u16) bytes
+                    ClockInst self3 number cl kind (response.status != 205#u16)
+                    bytes
                 ok (true, self4)
               | fictionet_proto_http1.http1.head.Asked.Other =>
                 let self2 ←
                   rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self1 false
+                    ClockInst { self1 with rules := r } false
                 let self3 ←
-                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                     ClockInst self2
@@ -632,9 +625,10 @@ def rules.Http1.server_final
                   rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst self3 self1.first cl kind (response.status !=
-                    205#u16) bytes
+                    ClockInst self3 number cl kind (response.status != 205#u16)
+                    bytes
                 ok (true, self4)
+          else ok (false, self)
     else
       let early ←
         if drain
@@ -678,13 +672,9 @@ def rules.Http1.server_final
                     else ok false
                   ok (response.version, b3)
               ok (v1, kind, b2)
-      let b1 ←
-        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-      if cl && (¬ b1)
-      then ok (false, self)
-      else
+      let b1 ← connection.Rules.final_allowed self.rules cl
+      if b1
+      then
         let (o, self1) ←
           rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -693,54 +683,57 @@ def rules.Http1.server_final
         match o with
         | none => ok (false, self1)
         | some bytes =>
+          let number ← connection.Rules.impl.first self1.rules
+          let r ← connection.Rules.final_sent self1.rules cl
           match exchange.asked with
           | fictionet_proto_http1.http1.head.Asked.Head =>
             let self2 ←
               rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-                false
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self1 with rules := r } false
             let self3 ←
-              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+              rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
             let self4 ←
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                self1.first cl kind1 (response.status != 205#u16) bytes
+                number cl kind1 (response.status != 205#u16) bytes
             ok (true, self4)
           | fictionet_proto_http1.http1.head.Asked.Connect =>
             let self2 ←
               rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-                true
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self1 with rules := r } true
             let self3 ←
-              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+              rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
             let self4 ←
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                self1.first cl kind1 (response.status != 205#u16) bytes
+                number cl kind1 (response.status != 205#u16) bytes
             ok (true, self4)
           | fictionet_proto_http1.http1.head.Asked.Other =>
             let self2 ←
               rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-                false
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self1 with rules := r } false
             let self3 ←
-              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+              rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
             let self4 ←
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                self1.first cl kind1 (response.status != 205#u16) bytes
+                number cl kind1 (response.status != 205#u16) bytes
             ok (true, self4)
+      else ok (false, self)
 
 end fictionet_engine_http1

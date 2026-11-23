@@ -31,6 +31,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod connection;
 mod fields;
 mod rules;
 #[cfg(test)]
@@ -351,49 +352,9 @@ pub enum Admission {
     Closed,
 }
 
-/// Processing of a request (`Work`).
-#[derive(Clone, Copy)]
-enum Work {
-    Waiting,
-    Running,
-    Finished,
-}
-
-/// What later rules read of a request without its final response
-/// (`Exchange`). The head is not kept.
-#[derive(Clone, Copy)]
-struct Info {
-    asked: proto::Asked,
-    /// The connection closes after this exchange (`mustClose`, or the
-    /// request's "close" option).
-    close: bool,
-    received: bool,
-    work: Work,
-    /// The request offered an upgrade (`option r.headers "upgrade"`).
-    upgrade: bool,
-    error: Option<(Error, u16)>,
-    traits: RequestTraits,
-    expect: ExpectState,
-}
-
-#[derive(Clone, Copy)]
-struct RequestTraits {
-    /// HTTP/1.1 or later.
-    modern: bool,
-    safe: bool,
-    idempotent: bool,
-}
-
-#[derive(Clone, Copy)]
-struct ExpectState {
-    continue_due: bool,
-    sent100: bool,
-    expects: bool,
-}
-
-/// One row of the exchange table.
+/// One row of the exchange table: what the engine keeps of a pending
+/// request beside its rule state (`connection::Rules`).
 struct Exchange<H> {
-    info: Info,
     /// A client's own request head when it offers an upgrade, to check a
     /// 101 against (RFC 9110 7.8).
     head: Option<H>,
@@ -413,8 +374,6 @@ struct RequestFacts {
 #[derive(Clone, Copy)]
 struct Receiving {
     number: u64,
-    /// The exchange's row while it is pending.
-    row: usize,
     /// The request closes the connection (`afterRequest`).
     close: bool,
     /// The body runs to the close (`closeDelimited`).
@@ -444,7 +403,6 @@ enum Read {
 #[derive(Clone, Copy)]
 struct Sending {
     number: u64,
-    row: usize,
     /// Content octets a body of a known length still takes.
     left: Option<u64>,
     waiting: Option<u64>,
@@ -530,20 +488,14 @@ pub struct Http1<
     encoder: proto::Encoder<K, LINES>,
     read: Read,
     write: Write,
-    /// The pending exchanges, by number. Their numbers are the `pending`
-    /// numbers below `next_number`.
+    /// The RFC rule state: the pending requests in order, what each owes,
+    /// the stop flags.
+    rules: connection::Rules<PENDING>,
+    /// The pending exchanges' heads and facts, by number: the numbers
+    /// `rules` has pending.
     exchanges: Table<u64, Exchange<H>, PENDING>,
-    pending: usize,
-    /// The row of the oldest pending exchange.
+    /// The table row of the oldest pending exchange.
     oldest: usize,
-    /// The number of the oldest pending exchange.
-    first: u64,
-    next_number: u64,
-    /// Pending exchanges with an error to answer.
-    errors: usize,
-    /// Pending exchanges whose request is not idempotent.
-    unrepeatable: usize,
-    process_limit: Option<u64>,
     /// The upper layer has taken ownership of the connection.
     handed: bool,
     pending_handoff: Option<Handoff>,
@@ -575,7 +527,6 @@ pub struct Http1<
     overrun: bool,
     connection: ConnectionStatus,
     reading: ReadActivity,
-    requests: RequestControl,
     history: RecoveryHistory,
 }
 
@@ -594,13 +545,6 @@ struct ReadActivity {
     again: bool,
     /// The end of the stream has been acted on.
     settled: bool,
-}
-
-#[derive(Clone, Copy)]
-struct RequestControl {
-    stop_requests: bool,
-    stop_processing: bool,
-    recovery_gate: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -643,14 +587,9 @@ impl<
             encoder: proto::Encoder::new(knowledge),
             read: Read::Head,
             write: Write::Ready,
+            rules: connection::Rules::new(config.failed_pipeline),
             exchanges: Table::new(),
-            pending: 0,
             oldest: 0,
-            first: 0,
-            next_number: 0,
-            errors: 0,
-            unrepeatable: 0,
-            process_limit: None,
             handed: false,
             pending_handoff: None,
             now: 0,
@@ -678,11 +617,6 @@ impl<
                 started: false,
                 again: false,
                 settled: false,
-            },
-            requests: RequestControl {
-                stop_requests: false,
-                stop_processing: false,
-                recovery_gate: config.failed_pipeline,
             },
             history: RecoveryHistory {
                 last_complete_closed: false,
