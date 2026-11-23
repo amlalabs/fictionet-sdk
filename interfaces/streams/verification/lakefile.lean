@@ -16,3 +16,6 @@ package interfaceStreams where
 
 -- The in-memory pipe keeps the stream promises.
 @[default_target] lean_lib StreamsPipe
+
+-- One poll of the adapter `Over` is a run of the provider and of the user.
+@[default_target] lean_lib StreamsOver
