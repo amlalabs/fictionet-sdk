@@ -31,14 +31,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::offer_reset]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer_reset]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.offer_reset
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   («at» : Std.Usize) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
+  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   let (o, row_mut_back) ←
@@ -60,14 +61,15 @@ def Tcp.offer_reset
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
         { self1 with prepared := Prepared.Reset })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::offer]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.offer
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   («at» : Std.Usize) (now : Std.U64) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
+  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   let (o, row_mut_back) ←
@@ -80,14 +82,17 @@ def Tcp.offer
     let b ← seq.reached row.timers.wake now
     let (b1, s, b2, b3, b4, n, i, r, ka, i1, i2, i3, i4, i5, i6, e, i7, i8, a,
       t, s1, r1, c, t1, tc, o1, i9, i10, a1, b5, r2, i11, i12, i13, i14, i15,
-      i16, i17, o2, i18, rl, kr, i19, o3, r3, cl, rs, es, sc, rc, c1, b6) ←
+      i16, i17, o2, i18, rl, kr, i19, o3, r3, cl, rs, es, sc, r4, rc, c1, b6)
+      ←
       if b
       then
         do
         let row1 ←
           output.Conn.tick
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
         let b7 ←
           if row1.reports.pending
           then ok true
@@ -103,8 +108,8 @@ def Tcp.offer
           row1.keep_alive_from, row1.outstanding_since, row1.keep_alive_at,
           row1.user_timeout_at, row1.soft_error, row1.generation, row1.retrans,
           row1.karn, row1.tos, row1.hop_limit, row1.reports, row1.challenge,
-          row1.reopen, row1.ecn, row1.send_cold, row1.recv_cold, row1.cc,
-          row1.offer_timestamps)
+          row1.reopen, row1.ecn, row1.send_cold, row1.sacked, row1.recv_cold,
+          row1.cc, row1.offer_timestamps)
       else
         ok (self.reports_owed, row.state, row.owes, row.ack_owed, row.changed,
           row.nagle, row.idle, row.resend, row.keep_alive_owed, row.ts_recent,
@@ -117,7 +122,8 @@ def Tcp.offer
           row.outstanding_since, row.keep_alive_at, row.user_timeout_at,
           row.soft_error, row.generation, row.retrans, row.karn, row.tos,
           row.hop_limit, row.reports, row.challenge, row.reopen, row.ecn,
-          row.send_cold, row.recv_cold, row.cc, row.offer_timestamps)
+          row.send_cold, row.sacked, row.recv_cold, row.cc,
+          row.offer_timestamps)
     if b2
     then
       let b7 ←
@@ -129,6 +135,8 @@ def Tcp.offer
         let (b8, c2, b9) ←
           plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             {
               state := s,
               owes := b2,
@@ -178,6 +186,7 @@ def Tcp.offer
               reopen := rs,
               ecn := es,
               send_cold := sc,
+              sacked := r4,
               recv_cold := rc,
               cc := c1,
               offer_timestamps := b6
@@ -250,6 +259,7 @@ def Tcp.offer
               reopen := rs,
               ecn := es,
               send_cold := sc,
+              sacked := r4,
               recv_cold := rc,
               cc := c1,
               offer_timestamps := b6
@@ -308,21 +318,23 @@ def Tcp.offer
             reopen := rs,
             ecn := es,
             send_cold := sc,
+            sacked := r4,
             recv_cold := rc,
             cc := c1,
             offer_timestamps := b6
           })
       ok (none, { self with rows := t2, reports_owed := b1 })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_len]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_len]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.choose_len_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
+  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   if seen < count
@@ -339,14 +351,15 @@ def Tcp.choose_len_loop
   else ok (none, { self with prepared := Prepared.Nothing })
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_len]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_len]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.choose_len
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
+  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   if self.owed_len > 0#usize
@@ -361,16 +374,17 @@ def Tcp.choose_len
                    else ok 0#usize
     Tcp.choose_len_loop memoryMemoryInst self now count «at» 0#usize
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.choose
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) :
   Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
   match o with

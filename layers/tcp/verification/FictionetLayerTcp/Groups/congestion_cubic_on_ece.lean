@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
@@ -54,13 +55,15 @@ def congestion.cubic_on_ece
         est_rem := 0#u64
     })
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::handle_ece]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::handle_ece]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.handle_ece
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   if self.send.una < self.ecn.reduced_until
   then ok self
@@ -69,7 +72,8 @@ def arrive.Conn.handle_ece
     then
       let i ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -85,7 +89,8 @@ def arrive.Conn.handle_ece
       let «at» ← lift (core.num.U64.saturating_add self.now i)
       let self1 ←
         conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -99,7 +104,8 @@ def arrive.Conn.handle_ece
                 }
           } «at»
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self1
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1
     else
       let flight ← congestion.flight self.send.una self.send.max
       let (c, c1) ←
@@ -115,7 +121,8 @@ def arrive.Conn.handle_ece
         | congestion.Algorithm.Cubic =>
           congestion.cubic_on_ece self.congestion self.cc.cubic flight
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self
             with

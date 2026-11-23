@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -35,13 +36,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::fill_sack]: loop 0:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::fill_sack]: loop 0:
     Source: 'layers/tcp/src/output.rs' -/
 @[rust_loop]
 def output.Conn.fill_sack_loop
-  (a : Array Std.U64 4#usize) (a1 : Array Std.U64 4#usize)
   (options : fictionet_proto_tcp.segment.Summary) (max_blocks : Std.Usize)
-  (len : Std.Usize) (first : Std.Usize) (out : Std.Usize) (i : Std.Usize) :
+  (rows : Slice assemble.Run) (len : Std.Usize) (first : Std.Usize)
+  (out : Std.Usize) (i : Std.Usize) :
   Result (fictionet_proto_tcp.segment.Summary × Std.Usize)
   := do
   if (i < len) && (out < max_blocks)
@@ -50,33 +51,35 @@ def output.Conn.fill_sack_loop
       if i != first
       then
         do
-        let i1 ← Array.index_usize a i
-        let i2 ← seq.wire i1
-        let i3 ← Array.index_usize a1 i
-        let i4 ← seq.wire i3
-        let a2 ←
-          Array.update options.sack out ({ left := i2, right := i4 } :
+        let r ← Slice.index_usize rows i
+        let i1 ← seq.wire r.start
+        let i2 ← seq.wire r.end
+        let a ←
+          Array.update options.sack out ({ left := i1, right := i2 } :
             fictionet_proto_tcp.segment.SackBlock)
         let out2 ← out + 1#usize
-        ok ({ options with sack := a2 }, out2)
+        ok ({ options with sack := a }, out2)
       else ok (options, out)
     let i1 ← i + 1#usize
-    output.Conn.fill_sack_loop a a1 options1 max_blocks len first out1 i1
+    output.Conn.fill_sack_loop options1 max_blocks rows len first out1 i1
   else ok (options, out)
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::fill_sack]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::fill_sack]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.fill_sack
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (options : fictionet_proto_tcp.segment.Summary)
-  (stamps_on : Bool) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (options : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool) :
   Result fictionet_proto_tcp.segment.Summary
   := do
   let max_blocks ← if stamps_on
                      then ok 3#usize
                      else ok 4#usize
+  let rows ← coreconvertAsRefESliceRunInst.as_ref self.recv.early.rows
   let first ←
     if self.recv_cold.early_last < self.recv.early.len
     then ok self.recv_cold.early_last
@@ -85,27 +88,28 @@ def output.Conn.fill_sack
     if first < self.recv.early.len
     then
       do
-      let i ← Array.index_usize self.recv.early.starts first
-      let i1 ← seq.wire i
-      let i2 ← Array.index_usize self.recv.early.ends first
-      let i3 ← seq.wire i2
+      let r ← Slice.index_usize rows first
+      let i ← seq.wire r.start
+      let i1 ← seq.wire r.end
       let a ←
-        Array.update options.sack 0#usize ({ left := i1, right := i3 } :
+        Array.update options.sack 0#usize ({ left := i, right := i1 } :
           fictionet_proto_tcp.segment.SackBlock)
       ok ({ options with sack := a }, 1#usize)
     else ok (options, 0#usize)
   let (options2, out1) ←
-    output.Conn.fill_sack_loop self.recv.early.starts self.recv.early.ends
-      options1 max_blocks self.recv.early.len first out 0#usize
+    output.Conn.fill_sack_loop options1 max_blocks rows self.recv.early.len
+      first out 0#usize
   let i ← lift (UScalar.cast .U8 out1)
   ok { options2 with sack_len := i }
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::options]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::options]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.options
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) :
   Result fictionet_proto_tcp.segment.Summary
   := do
   let options ← fictionet_proto_tcp.segment.Summary.absent
@@ -169,17 +173,21 @@ def output.Conn.options
     if (sack_on && (i2 != 0#u8)) && (self.recv.early.len > 0#usize)
     then
       output.Conn.fill_sack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         { self with agreed := { self.agreed with stamps := s, sack := s1 } }
         options1 stamps_on
     else ok options1
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::outgoing]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::outgoing]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.outgoing
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) (window : Std.U16) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (window : Std.U16)
+  :
   Result fictionet_proto_tcp.segment.Outgoing
   := do
   let i ← lift (plan.flags &&& arrive.ACK)
@@ -246,7 +254,8 @@ def output.Conn.outgoing
   let i2 ← seq.wire plan.seq
   let s1 ←
     output.Conn.options coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self1
           with
@@ -266,18 +275,21 @@ def output.Conn.outgoing
       options := s1
     }
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::full_header_len]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::full_header_len]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.full_header_len
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) (window : Std.U16)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (window : Std.U16)
   (text : Std.Usize) :
   Result (Option Std.Usize)
   := do
   let outgoing ←
     output.Conn.outgoing coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self plan window
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self plan window
   fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
     text
 

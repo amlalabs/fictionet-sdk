@@ -7,6 +7,7 @@ public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_wire
@@ -31,28 +32,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::begin_syn]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::begin_syn]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.begin_syn
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (built : output.Built) (header : Slice Std.U8)
-  (text : Std.Usize) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (built : output.Built)
+  (header : Slice Std.U8) (text : Std.Usize) :
   Result ((Option fictionet_codec.checksum.Internet) × (Slice Std.U8))
   := do
   let outgoing ←
     output.Conn.outgoing coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self built.plan built.window
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self built.plan built.window
   let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
   fictionet_proto_tcp.segment.begin self.ends.network outgoing s header text
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::write]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::write]:
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Conn.write
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (built : output.Built) (out : Slice Std.U8) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (built : output.Built)
+  (out : Slice Std.U8) :
   Result (Bool × (Slice Std.U8))
   := do
   let text ← lift (UScalar.cast .Usize built.plan.text)
@@ -63,7 +70,8 @@ def output.Conn.write
   else
     let b ←
       output.Conn.needs_full_header coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self built.plan
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self built.plan
     if b
     then
       let (s, index_mut_back) ←
@@ -72,7 +80,8 @@ def output.Conn.write
           { «end» := built.header }
       let (o, s1) ←
         output.Conn.begin_syn coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self built s text
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self built s text
       match o with
       | none => let out1 := index_mut_back s1
                 ok (false, out1)
@@ -90,7 +99,8 @@ def output.Conn.write
                 { start := built.header }
             let (s4, s5) ←
               output.Conn.copy_text coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self s2 offset s3
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self s2 offset s3
             let out3 := index_mut_back1 s5
             ok (out3, s4)
           else let out2 := index_mut_back s1
@@ -146,7 +156,8 @@ def output.Conn.write
                 { start := built.header }
             let (s5, s6) ←
               output.Conn.copy_text coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 { self1 with agreed := { self1.agreed with stamps := s } } s3
                 offset s4
             let out3 := index_mut_back1 s6

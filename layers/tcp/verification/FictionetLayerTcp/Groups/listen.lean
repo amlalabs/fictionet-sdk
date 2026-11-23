@@ -13,6 +13,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -39,7 +40,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
-public import FictionetLayerTcp.Groups.assemble_Early_add
+public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.Arrived
@@ -71,12 +72,15 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::listen]:
     Source: 'layers/tcp/src/lib.rs' -/
 def listen
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (row : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E) (mss : Option Std.U16)
+  (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (ends : conn.Ends) (now : Std.U64) :
-  Result (arrive.Reply × (conn.Conn B))
+  Result (arrive.Reply × (conn.Conn B E))
   := do
   let b ← arrive.has seg.flags arrive.RST
   if b
@@ -91,7 +95,8 @@ def listen
       then
         let row1 ←
           user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row mss window_scale sack_permitted
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
             seg ends now
         ok (arrive.Reply.None, row1)
       else ok (arrive.Reply.None, row)
@@ -99,13 +104,16 @@ def listen
 /-- [fictionet_layer_tcp::arrive_row_with]:
     Source: 'layers/tcp/src/lib.rs' -/
 def arrive_row_with
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (row : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
-  (seg : arrive.Seg) (bytes : Slice Std.U8)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) (ce : Bool) (now : Std.U64) :
-  Result (arrive.Reply × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E)
+  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
+  (now : Std.U64) :
+  Result (arrive.Reply × (conn.Conn B E))
   := do
   let i ← if now > row.now
             then ok now
@@ -115,66 +123,79 @@ def arrive_row_with
     if b
     then
       output.Conn.tick coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { row with now := i } now
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst { row with now := i } now
     else ok { row with now := i }
   let row2 ←
     alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      row1 now
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 now
   match row2.state with
   | conn.State.Closed => let r ← arrive.reset_for seg
                          ok (r, row2)
   | conn.State.Listen =>
     let ends ← ends_of network source_port destination_port
-    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row2
+    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row2
       decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends now
   | conn.State.SynSent =>
     arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded.options.mss
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg
       row2.agreed.receive_shift
   | conn.State.SynReceived =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.Established =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.FinWait1 =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.FinWait2 =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.CloseWait =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.Closing =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.LastAck =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.TimeWait =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg bytes ends ce now
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::take_general]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.take_general
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
   (syns : Syns) (ce : Bool) (now : Std.U64) :
-  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
   := do
   let r ← fictionet_proto_tcp.segment.decode network bytes
   match r with
@@ -210,7 +231,9 @@ def Tcp.take_general
             let (r1, row1) ←
               arrive_row_with
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
                 decoded seg bytes network decoded.fields.source_port
                 decoded.fields.destination_port ce now
             let t1 := row_mut_back (some row1)
@@ -236,16 +259,18 @@ def Tcp.take_general
           ok (Arrived.Row «at», self1)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::take]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.take
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
   (syns : Syns) (now : Std.U64) :
-  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -361,6 +386,8 @@ def Tcp.take
                     arrive.Conn.paws_rejects_fields
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       {
                         row
                           with
@@ -394,6 +421,8 @@ def Tcp.take
                     conn.Conn.receive_window
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       {
                         row
                           with
@@ -405,6 +434,8 @@ def Tcp.take
                     conn.Conn.room
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       {
                         row
                           with
@@ -455,6 +486,8 @@ def Tcp.take
                         arrive.Conn.update_window_scaled
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           {
                             row
                               with
@@ -482,6 +515,8 @@ def Tcp.take
                         arrive.Conn.text_taken
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           {
                             row2
                               with
@@ -501,12 +536,16 @@ def Tcp.take
                           arrive.Conn.reset
                             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                             row3
                         else ok row3
                       let i40 ←
                         conn.Conn.unsent
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           row4
                       let (r1, b4) ←
                         match row4.resend with
@@ -581,6 +620,8 @@ def Tcp.take
                         arrive.Conn.advance_una
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           {
                             row
                               with
@@ -594,6 +635,8 @@ def Tcp.take
                         arrive.Conn.update_window_scaled
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           row1 row1.recv.next ack offered
                       let row3 ←
                         match stamps with
@@ -612,12 +655,16 @@ def Tcp.take
                           arrive.Conn.reset
                             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                             row3
                         else ok row3
                       let i36 ←
                         conn.Conn.unsent
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           row4
                       let (r, b4) ←
                         match row4.resend with
@@ -685,16 +732,18 @@ def Tcp.take
       else Tcp.take_general memoryMemoryInst self network bytes syns false now
     else Tcp.take_general memoryMemoryInst self network bytes syns false now
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::take_with_ce]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_ce]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.take_with_ce
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
   (syns : Syns) (ce : Bool) (now : Std.U64) :
-  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
   := do
   if ce
   then

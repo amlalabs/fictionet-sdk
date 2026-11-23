@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
@@ -17,7 +18,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Early_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,14 +60,16 @@ def conn.TimeWaitSaved.NONE : conn.TimeWaitSaved :=
       }
   }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::restore_time_wait]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::restore_time_wait]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.restore_time_wait
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let t ←
     conn.Timers.settle
@@ -77,10 +80,13 @@ def arrive.Conn.restore_time_wait
   let r1 ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv.buffer
-  let e ← assemble.Early.clear self.recv.early
+  let r2 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.recv.early
   let self1 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self
           with
@@ -106,7 +112,7 @@ def arrive.Conn.restore_time_wait
                 edge := self.reopen.saved.recv_next,
                 buffer := r1,
                 fin := true,
-                early := e
+                early := r2
             },
           reopen :=
             {
@@ -117,14 +123,16 @@ def arrive.Conn.restore_time_wait
       }
   ok { self1 with changed := true }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::reset]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reset]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.reset
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let (s, b) ←
     match self.state with
@@ -142,7 +150,8 @@ def arrive.Conn.reset
   if (b && self.reopen.from_tw) && self.reopen.saved.active
   then
     arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self with state := s }
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with state := s }
   else
     let b1 ←
       match s with
@@ -165,12 +174,14 @@ def arrive.Conn.reset
       if b1 && b2
       then
         arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with state := s, opened := o }
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self with state := s, opened := o }
       else
         do
         let self2 ←
           arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -189,19 +200,24 @@ def arrive.Conn.reset
         let r1 ←
           ring.Ring.clear coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst self2.recv.buffer
-        let e ← assemble.Early.clear self2.recv.early
-        let e1 ← assemble.Early.clear self2.send_cold.sacked
+        let r2 ←
+          assemble.Runs.clear coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2.recv.early
+        let r3 ←
+          assemble.Runs.clear coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2.sacked
         ok
           {
             self2
               with
               send := { self2.send with buffer := r },
-              recv := { self2.recv with buffer := r1, early := e },
-              send_cold := { self2.send_cold with sacked := e1 }
+              recv := { self2.recv with buffer := r1, early := r2 },
+              sacked := r3
           }
     let self2 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self1
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1
     ok { self2 with changed := true }
 
 end fictionet_layer_tcp

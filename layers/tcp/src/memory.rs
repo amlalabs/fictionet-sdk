@@ -11,16 +11,21 @@
 
 use fictionet_core::layer::Rows;
 
-use crate::{Conn, Owed};
+use crate::{Conn, Owed, Run};
 
 /// Every arena of one host, named by one type.
 pub trait Memory: Sized {
     /// A byte arena: one direction of one connection, the receive buffer
     /// or the send buffer of a row. Its length is the buffer's capacity.
     type Buffer: AsRef<[u8]> + AsMut<[u8]>;
+    /// A table arena: the runs of one direction of one connection, the
+    /// early text a row holds or the ranges its peer selectively
+    /// acknowledged. Its length is the most runs the table holds.
+    type Runs: AsRef<[Run]> + AsMut<[Run]>;
     /// The connection rows: a table arena of one row per connection, each
-    /// CLOSED, in LISTEN, or a connection, on two buffers of its own.
-    type Rows: Rows<Conn<Self::Buffer>>;
+    /// CLOSED, in LISTEN, or a connection, on two buffers and two run
+    /// tables of its own.
+    type Rows: Rows<Conn<Self::Buffer, Self::Runs>>;
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
@@ -37,6 +42,10 @@ pub struct Config {
     pub receive_bytes: usize,
     /// The octets of each connection's send buffer.
     pub send_bytes: usize,
+    /// How many runs each of a connection's two run tables holds: the
+    /// out-of-order text it keeps and the `SACKed` ranges it tracks
+    /// ([`runs_for`] gives the count a buffer can need).
+    pub runs: usize,
     /// How many resets the host holds for sending at once, at least one.
     /// While it holds this many it takes no segment, so no reset it owes
     /// is lost.
@@ -55,6 +64,11 @@ pub struct Layout {
     /// Octets of every row's buffers together, for a caller that cuts them
     /// from one buffer.
     pub buffer_bytes: usize,
+    /// Places of each of a row's two run tables.
+    pub runs: usize,
+    /// Places of every row's two run tables together, for a caller that
+    /// cuts them from one arena.
+    pub run_places: usize,
     /// Places in the owed arena.
     pub owed: usize,
 }
@@ -67,25 +81,41 @@ pub const fn layout(config: &Config) -> Layout {
         receive_bytes: config.receive_bytes,
         send_bytes: config.send_bytes,
         buffer_bytes: config.connections * (config.receive_bytes + config.send_bytes),
+        runs: config.runs,
+        run_places: config.connections * 2 * config.runs,
         owed: config.resets,
     }
+}
+
+/// The most runs a buffer of `bytes` octets can need.
+///
+/// Every run and every hole between two runs is at least one segment, and
+/// 536 octets is RFC 9293's default send MSS (section 3.7.1), so a buffer
+/// of `bytes` octets holds no more runs than this when segments are at
+/// least that size. A segment that would make one more run is dropped, as
+/// one lost on the way.
+#[must_use]
+pub const fn runs_for(bytes: usize) -> usize {
+    bytes / (2 * 536) + 1
 }
 
 /// One value of each arena of `M`, handed to the host once, when it is
 /// made.
 pub struct Arenas<M: Memory> {
-    /// The connection rows, each with its buffers.
+    /// The connection rows, each with its buffers and its run tables.
     pub rows: M::Rows,
     /// The places of the resets owed.
     pub owed: M::Owed,
 }
 
-/// Whether every row of `rows` that holds one has buffers at least as large
-/// as `layout` says.
-pub fn buffers_fit<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>>(
-    rows: &R,
-    layout: &Layout,
-) -> bool {
+/// Whether every row of `rows` that holds one has buffers and run tables
+/// at least as large as `layout` says.
+pub fn buffers_fit<B, E, R>(rows: &R, layout: &Layout) -> bool
+where
+    B: AsRef<[u8]> + AsMut<[u8]>,
+    E: AsRef<[Run]> + AsMut<[Run]>,
+    R: Rows<Conn<B, E>>,
+{
     let count = rows.count();
     let mut at = 0;
     while at < count {
@@ -94,6 +124,12 @@ pub fn buffers_fit<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>>(
                 return false;
             }
             if row.send.buffer.capacity() < layout.send_bytes {
+                return false;
+            }
+            if row.recv.early.capacity() < layout.runs {
+                return false;
+            }
+            if row.sacked.capacity() < layout.runs {
                 return false;
             }
         }

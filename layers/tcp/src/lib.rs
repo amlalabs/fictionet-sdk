@@ -26,7 +26,7 @@ mod seq;
 mod user;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
-pub use assemble::{Early, RUNS};
+pub use assemble::{Run, Runs};
 pub use congestion::{
     Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, Repair, cubic_duplicate_ack,
     cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
@@ -40,7 +40,7 @@ pub use conn::{
     TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
-pub use memory::{Arenas, Config, Layout, Memory, layout};
+pub use memory::{Arenas, Config, Layout, Memory, layout, runs_for};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
@@ -1298,7 +1298,7 @@ pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
 /// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
 /// SYN-RECEIVED never conflict).
 #[must_use]
-pub const fn row_listen_conflicts<B>(row: &Conn<B>, port: u16, bound: Bound) -> bool {
+pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Bound) -> bool {
     if row.ends.local_port != port {
         return false;
     }
@@ -1322,8 +1322,8 @@ enum Match {
 /// How `row` stands to an arriving segment over `network` (peer as source)
 /// with `source_port` and `destination_port`.
 #[inline]
-const fn matches_peer<B>(
-    row: &Conn<B>,
+const fn matches_peer<B, E>(
+    row: &Conn<B, E>,
     network: &Network,
     source_port: u16,
     destination_port: u16,
@@ -1390,7 +1390,7 @@ const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
 }
 
 /// How `row` stands to a segment with `ends`.
-const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
+const fn matches_row<B, E>(row: &Conn<B, E>, ends: &Ends) -> Match {
     let state = row.state;
     if matches!(state, State::Listen) {
         if (row.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network) {
@@ -1423,7 +1423,11 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 #[cold]
 #[inline(never)]
-fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32], now: u64) {
+fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    key: &[u8; 32],
+    now: u64,
+) {
     let mut iss = isn(key, &row.ends, now);
     if row.reopen.from_tw {
         let prev_last = wire(sub0(row.reopen.prev_max, 1));
@@ -1440,8 +1444,8 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32],
 /// first, from the ISN key `key`. Out of line, so a pull that finds every
 /// row clear is a few instructions where it is made.
 #[inline(never)]
-fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     key: &[u8; 32],
     built: &mut Built,
     now: u64,
@@ -1480,8 +1484,8 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     clippy::too_many_arguments,
     reason = "cold general arrival path avoids constructing Ends until needed"
 )]
-fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
@@ -1535,8 +1539,8 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// ACK answered with a reset, a SYN taken.
 #[cold]
 #[inline(never)]
-fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     mss: Option<u16>,
     window_scale: Option<u8>,
     sack_permitted: segment::Permitted,
@@ -1575,8 +1579,8 @@ const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
 /// outlined off the steady-state TX path and returning scalars in registers.
 #[cold]
 #[inline(never)]
-const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &Conn<B>,
+const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &Conn<B, E>,
     plan: &Plan,
 ) -> (u8, Option<u8>) {
     (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)

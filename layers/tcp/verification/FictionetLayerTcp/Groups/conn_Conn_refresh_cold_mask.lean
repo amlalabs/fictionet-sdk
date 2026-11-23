@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,14 +22,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::refresh_cold_mask]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::refresh_cold_mask]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.refresh_cold_mask
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let (o, b) ←
     match self.hop_limit with
@@ -60,7 +63,7 @@ def conn.Conn.refresh_cold_mask
       (¬ b3)))
   let i1 ←
     lift (UScalar.cast_fromBool .U8 ((((((self.send_cold.urgent_active ||
-      (self.send_cold.sacked.len > 0#usize)) || self.reopen.from_tw) ||
+      (self.sacked.len > 0#usize)) || self.reopen.from_tw) ||
       self.retrans.r1_advised) || b4) || (¬ b5)) ||
       self.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32

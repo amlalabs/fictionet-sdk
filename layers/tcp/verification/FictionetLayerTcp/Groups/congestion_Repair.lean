@@ -12,7 +12,8 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_KarnRtt
 public import FictionetLayerTcp.Groups.conn_RetransLimits
 public import FictionetLayerTcp.Groups.conn_RecvCold
-public import FictionetLayerTcp.Groups.assemble_Early
+public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.conn_SendCold
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_Idle
@@ -67,7 +68,7 @@ structure congestion.Congestion where
 /-- [fictionet_layer_tcp::conn::Conn]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-structure conn.Conn (B : Type _) where
+structure conn.Conn (B : Type _) (E : Type _) where
   state : conn.State
   owes : Bool
   ack_owed : Bool
@@ -88,7 +89,7 @@ structure conn.Conn (B : Type _) where
   agreed : conn.Agreed
   timers : conn.Timers
   send : conn.Sending B
-  recv : conn.Receiving B
+  recv : conn.Receiving B E
   congestion : congestion.Congestion
   rtt : fictionet_core.rtt.Tcp
   rtt_config : fictionet_core.rtt.TcpConfig
@@ -116,21 +117,9 @@ structure conn.Conn (B : Type _) where
   reopen : conn.ReopenState
   ecn : conn.EcnState
   send_cold : conn.SendCold
+  sacked : assemble.Runs E
   recv_cold : conn.RecvCold
   cc : conn.Cc
   offer_timestamps : Bool
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
-    Source: 'layers/tcp/src/alive.rs'
-    Visibility: public -/
-def alive.Conn.idle_on
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result Bool
-  := do
-  match self.idle with
-  | conn.Idle.Off => ok false
-  | conn.Idle.On => ok true
 
 end fictionet_layer_tcp
