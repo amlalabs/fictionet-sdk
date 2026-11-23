@@ -42,7 +42,7 @@ inductive Ev where
 def Step (cfg : HostConfig) (st : HostPaths) : Ev → HostPaths → Prop
   | .recv4 p link out, st' => Recv4 cfg p link out ∧ st' = st
   | .recv6 p group out, st' => Recv6 cfg p group out ∧ st' = st
-  | .send4 now clockMs req r, st' => Ipv4Send cfg st now clockMs req r st'
+  | .send4 now clockMs req r, st' => r ≠ .localError ∧ Ipv4Send cfg st now clockMs req r st'
   | .advice sense k, st' => AdviceReceived cfg st sense k st'
   | .linkFailure f, st' => LinkFailureReceived st f st'
   | .raise now k pmtu, st' => PmtuRaised cfg st now k pmtu st'

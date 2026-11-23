@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
+public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.icmp_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,5 +49,38 @@ def icmp.header_length
     | 128#uscalar => ok 8#usize
     | 129#uscalar => ok 8#usize
     | _ => ok 4#usize
+
+/-- [fictionet_proto_ip::icmp::sent_length]:
+    Source: 'protocols/ip/src/icmp.rs' -/
+def icmp.sent_length
+  (message : icmp.Message) :
+  Result (core.result.Result Std.Usize icmp.Error)
+  := do
+  match message with
+  | icmp.Message.V4EchoReply _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4DestinationUnreachable _ _ =>
+    ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4SourceQuench => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4Redirect _ _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4EchoRequest _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4TimeExceeded _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4ParameterProblem _ _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4TimestampRequest _ => ok (core.result.Result.Ok 20#usize)
+  | icmp.Message.V4TimestampReply _ => ok (core.result.Result.Ok 20#usize)
+  | icmp.Message.V4InformationRequest _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4InformationReply _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6DestinationUnreachable _ =>
+    ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6PacketTooBig _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6TimeExceeded _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6ParameterProblem _ _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6EchoRequest _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6EchoReply _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4Unknown _ _ => ok (core.result.Result.Err icmp.Error.Type)
+  | icmp.Message.V6Unknown kind _ =>
+    let i ← icmp.header_length icmp.Family.V6 kind
+    if i = 4#usize
+    then ok (core.result.Result.Ok 4#usize)
+    else ok (core.result.Result.Err icmp.Error.Type)
 
 end fictionet_proto_ip

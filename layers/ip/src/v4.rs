@@ -1,4 +1,5 @@
-//! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
+//! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792), its
+//! headers read and written by `fictionet_proto_ip`'s IPv4 and ICMP codecs.
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
@@ -7,156 +8,34 @@ use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_packets::{LinkCast, Taken};
+use fictionet_proto_ip::icmp::{self, Echo, Family, NextHopMtu};
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
-use crate::{Above, Host, Ip, Memory, Refused, mask4};
+use crate::{Above, Cidr4, Host, Ip, Memory, Refused, mask4};
 
 /// The header this host writes: twenty octets, no options.
-pub const HEADER: usize = 20;
+pub const HEADER: usize = ipv4::HEADER_MIN;
 /// ICMP's protocol number.
 const ICMP: u8 = 1;
 
-/// Big-endian 16 bits at `at`.
-const fn be16(b: &[u8], at: usize) -> u16 {
-    ((b[at] as u16) << 8) | (b[at + 1] as u16)
+/// The header of a datagram `p` that came for this host, when it is one it
+/// takes: one the IPv4 codec reads on delivery (RFC 1122 sections 3.2.1.1
+/// and 3.2.1.2: "MUST silently discard"; RFC 791 3.1, its options; RFC
+/// 1122 3.2.1.8 (c), no source route that is not complete).
+#[inline(always)]
+fn taken(p: &[u8]) -> Option<V4> {
+    match ipv4::decode(p, Direction::Deliver) {
+        Ok(h) => Some(h),
+        Err(_) => None,
+    }
 }
 
-/// Big-endian 32 bits at `at`.
-const fn be32(b: &[u8], at: usize) -> u32 {
-    ((b[at] as u32) << 24)
-        | ((b[at + 1] as u32) << 16)
-        | ((b[at + 2] as u32) << 8)
-        | (b[at + 3] as u32)
-}
-
-/// Writes `value` big-endian at `at`.
-fn put16(b: &mut [u8], at: usize, value: u16) {
-    b[at..at + 2].copy_from_slice(&value.to_be_bytes());
-}
-
-/// Writes `value` big-endian at `at`.
-fn put32(b: &mut [u8], at: usize, value: u32) {
-    b[at..at + 4].copy_from_slice(&value.to_be_bytes());
-}
-
-/// What an IPv4 header says, once its form is checked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct V4 {
-    /// The header's length in octets (IHL times four).
-    pub header: usize,
-    /// Total Length.
-    pub total: usize,
-    /// More Fragments, or a nonzero Fragment Offset: a fragment.
-    pub fragment: bool,
-    /// Protocol.
-    pub protocol: u8,
-    /// Source Address.
-    pub source: u32,
-    /// Destination Address.
-    pub destination: u32,
-}
-
-/// The header of `p` when its form is one RFC 791 allows.
-///
-/// That is: at least twenty octets, version 4, IHL at least five and within the packet, Total
-/// Length at least the header and at most the packet, the header checksum
-/// right (RFC 1122 section 3.2.1.1 and 3.2.1.2: "MUST silently discard"),
-/// and options of a form RFC 791 allows.
-#[must_use]
-pub fn header_ok4(p: &[u8]) -> Option<V4> {
-    if p.len() < HEADER {
-        return None;
-    }
-    let first = p[0];
-    if first >> 4 != 4 {
-        return None;
-    }
-    let header = ((first & 15) as usize) * 4;
-    if (header < HEADER) | (header > p.len()) {
-        return None;
-    }
-    let total = be16(p, 2) as usize;
-    if (total < header) | (total > p.len()) {
-        return None;
-    }
-    if internet(&p[..header]) != 0 {
-        return None;
-    }
-    if header > HEADER && !options_ok(&p[HEADER..header]) {
-        return None;
-    }
-    let flags = be16(p, 6);
-    Some(V4 {
-        header,
-        total,
-        fragment: (flags & 0x3fff) != 0,
-        protocol: p[9],
-        source: be32(p, 12),
-        destination: be32(p, 16),
-    })
-}
-
-/// Whether an option area has the form RFC 791 section 3.1 gives: each
-/// option one octet (End of Option List, No Operation) or a type, a length
-/// of at least two within the area, and its data; no source route, which a
-/// host that does not forward cannot follow on (RFC 1122 section 3.2.1.8).
-const fn options_ok(area: &[u8]) -> bool {
-    let mut at = 0;
-    while at < area.len() {
-        let kind = area[at];
-        if kind == 0 {
-            return true;
-        }
-        if kind == 1 {
-            at += 1;
-        } else {
-            if at + 1 >= area.len() {
-                return false;
-            }
-            let length = area[at + 1] as usize;
-            if (length < 2) | (at + length > area.len()) {
-                return false;
-            }
-            if (kind == 131) | (kind == 137) {
-                let pointer = if length > 2 { area[at + 2] as usize } else { 0 };
-                if pointer <= length {
-                    return false;
-                }
-            }
-            at += length;
-        }
-    }
-    true
-}
-
-impl<M: Memory> Host<M> {
-    /// Whether `destination` is this host: one of its addresses, the
-    /// limited broadcast, a directed broadcast of one of its prefixes, or
-    /// the all-hosts group (RFC 1122 section 3.3.6, RFC 1112).
-    #[must_use]
-    pub fn for_us4(&self, destination: u32) -> Cast4 {
-        if destination == u32::MAX {
-            return Cast4::Broadcast;
-        }
-        if destination == 0xe000_0001 {
-            return Cast4::Multicast;
-        }
-        let addresses = self.v4.as_ref();
-        let mut at = 0;
-        while at < self.v4_len {
-            let cidr = addresses[at];
-            if cidr.address == destination {
-                return Cast4::Ours;
-            }
-            let mask = mask4(cidr.prefix);
-            let directed = (cidr.address & mask) | !mask;
-            if (cidr.prefix < 31) & (destination == directed) {
-                return Cast4::Broadcast;
-            }
-            at += 1;
-        }
-        Cast4::Not
-    }
+/// Whether the datagram `h` describes is a fragment: More Fragments, or a
+/// nonzero Fragment Offset.
+const fn is_fragment(h: &V4) -> bool {
+    h.more_fragments | (h.fragment_offset != 0)
 }
 
 /// How an IPv4 destination stands to this host.
@@ -172,19 +51,92 @@ pub enum Cast4 {
     Not,
 }
 
-/// Whether `source` may be a datagram's source: not a broadcast, a
-/// multicast group or class E (RFC 1122 section 3.2.1.3: "MUST silently
-/// discard").
-const fn source_ok(source: u32) -> bool {
-    (source >> 28) < 14
+/// The directed broadcast address of `cidr`, when its prefix has one
+/// (prefixes shorter than 31 bits; RFC 3021 /31 has none).
+const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
+    if cidr.prefix >= 31 {
+        return None;
+    }
+    let mask = mask4(cidr.prefix);
+    Some((cidr.address & mask) | !mask)
 }
 
-/// Whether `source` defines a single host, so an ICMP error may go to it
-/// (RFC 1122 section 3.2.2: not "a zero address, a loopback address, a
-/// broadcast address, a multicast address, or a Class E address").
-const fn single_host(source: u32) -> bool {
-    let top = source >> 24;
-    (source != 0) & (top != 127) & (top != 0) & (source >> 28 < 14)
+/// How `destination` stands to this host after the interface address
+/// `cidr`, given how it stood before it (`cast`): one of the host's
+/// addresses, or the broadcast address of its prefix.
+const fn classify4(cast: Cast4, cidr: Cidr4, destination: u32) -> Cast4 {
+    if !matches!(cast, Cast4::Not) {
+        return cast;
+    }
+    if cidr.address == destination {
+        return Cast4::Ours;
+    }
+    if let Some(b) = broadcast_of(cidr)
+        && b == destination
+    {
+        return Cast4::Broadcast;
+    }
+    Cast4::Not
+}
+
+impl<M: Memory> Host<M> {
+    /// How a datagram from `source` to `destination`, from the link as
+    /// `link`, stands to this host, or `Not` when it is to be discarded
+    /// (RFC 1122 section 3.2.1.3: "A host MUST silently discard an incoming
+    /// datagram that is not destined for the host", and one "containing an
+    /// IP source address that is invalid by the rules of this section";
+    /// section 3.3.6: one "received via a link-layer broadcast ... but does
+    /// not specify an IP multicast or broadcast destination address").
+    ///
+    /// Destined for the host: one of its addresses, the limited broadcast
+    /// or its {0, 0} form, a directed broadcast of one of its prefixes, or
+    /// the all-hosts group (RFC 1122 sections 3.2.1.3 and 3.3.6, RFC 1112);
+    /// never a loopback address, which "MUST NOT appear outside a host"
+    /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
+    /// directed broadcast of one of the host's prefixes, a multicast group,
+    /// a loopback address or class E; {0, 0} stays valid, the source of a
+    /// host learning its address.
+    #[must_use]
+    pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
+        if (source >> 28 >= 14) | (source >> 24 == 127) | (destination >> 24 == 127) {
+            return Cast4::Not;
+        }
+        let mut cast = if (destination == u32::MAX) | (destination == 0) {
+            Cast4::Broadcast
+        } else if destination == 0xe000_0001 {
+            Cast4::Multicast
+        } else {
+            Cast4::Not
+        };
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        while at < self.v4_len {
+            let cidr = addresses[at];
+            if let Some(b) = broadcast_of(cidr)
+                && b == source
+            {
+                return Cast4::Not;
+            }
+            cast = classify4(cast, cidr, destination);
+            at += 1;
+        }
+        if matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Broadcast) {
+            return Cast4::Not;
+        }
+        cast
+    }
+}
+
+/// Whether an ICMP error may answer a datagram from `source` that this host
+/// took whole, that stands to it as `cast` (`addressed4`, not `Not`), came
+/// from the link as `link`, and is not itself an ICMP message (RFC 1122
+/// section 3.2.2: no error for a datagram to a broadcast or multicast
+/// destination, sent as a link-layer broadcast, or from a source that does
+/// not define a single host; `addressed4` has refused the other such
+/// sources).
+#[must_use]
+const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
+    matches!(cast, Cast4::Ours) & !matches!(link, LinkCast::Broadcast) & (source >> 24 != 0)
 }
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
@@ -198,17 +150,14 @@ pub fn arrive<'a, M: Memory>(
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
-    let Some(h) = header_ok4(p) else {
+    let Some(h) = taken(p) else {
         return Arrival::Done;
     };
-    if !source_ok(h.source) {
-        return Arrival::Done;
-    }
-    let cast = ip.host.for_us4(h.destination);
+    let cast = ip.host.addressed4(h.source, h.destination, link);
     if matches!(cast, Cast4::Not) {
         return Arrival::Done;
     }
-    if h.fragment {
+    if is_fragment(&h) {
         return fragment(ip, now, link, p);
     }
     let arrived = Arrived {
@@ -245,12 +194,9 @@ fn deliver<'a, M: Memory>(
     d: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
     if h.protocol == ICMP {
-        if matches!(arrived.cast, Cast4::Ours) {
-            return icmp(host, now, arrived, d);
-        }
-        return Arrival::Done;
+        return icmp(host, now, arrived, d);
     }
-    let datagram = datagram(host, h, arrived.cast, arrived.link, &d[..h.total]);
+    let datagram = datagram(host, h, arrived.cast, arrived.link, &d[..h.total_len]);
     Arrival::Up(Up::Upward(Upward::Transport {
         protocol: h.protocol,
         d: datagram,
@@ -268,16 +214,16 @@ fn datagram<'a, M: Memory>(
 ) -> Datagram<&'a [u8]> {
     let ours = matches!(cast, Cast4::Ours);
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
-    let source_directed = matches!(host.for_us4(h.source), Cast4::Broadcast);
     Datagram {
         packet,
-        start: h.header as u32,
-        end: h.total as u32,
+        start: h.header_len as u32,
+        end: h.total_len as u32,
         specific: specific(host, ours),
         link,
-        reply_allowed: ours & matches!(link, LinkCast::Unicast) & !source_directed,
+        reply_allowed: may_report4(h.source, cast, link),
         directed_broadcast: directed,
-        source_directed_broadcast: source_directed,
+        // `addressed4` refused a directed-broadcast source.
+        source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
     }
@@ -296,12 +242,42 @@ fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
     }
 }
 
+/// The ICMP message of a datagram `d` its header `h` describes, its header
+/// read by the ICMP codec when the message is all there and its checksum
+/// verifies (RFC 792: "The checksum is the 16-bit ones's complement of the
+/// one's complement sum of the ICMP message"; RFC 1122 section 3.2.2: a
+/// message with a code other than 0 where its format says "Code 0" goes no
+/// further).
+fn message_of(h: &V4, d: &[u8]) -> Option<icmp::Message> {
+    let message = &d[h.header_len..h.total_len];
+    if internet(message) != 0 {
+        return None;
+    }
+    match icmp::read(Family::V4, message) {
+        Ok(read) => Some(read.message),
+        Err(_) => None,
+    }
+}
+
+/// Whether an ICMP message is an error IP hands to a transport:
+/// Destination Unreachable, Time Exceeded, Parameter Problem (RFC 1122
+/// sections 3.2.2.1, 3.2.2.4, 3.2.2.5; RFC 6633 section 8 requires hosts
+/// to silently discard received Source Quench messages).
+const fn error_kind(message: icmp::Message) -> bool {
+    matches!(
+        message,
+        icmp::Message::V4DestinationUnreachable { .. }
+            | icmp::Message::V4TimeExceeded { .. }
+            | icmp::Message::V4ParameterProblem { .. }
+    )
+}
+
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
-/// 1122 section 3.2.2): an Echo answered, an error handed to the
-/// transport whose datagram it quotes (RFC 1122 section 3.2.2: "the IP
-/// protocol number MUST be extracted from the original header and used to
-/// select the appropriate transport protocol entity"), anything else
-/// dropped.
+/// 1122 section 3.2.2): an Echo to one of this host's addresses answered,
+/// an error handed to the transport whose datagram it quotes (RFC 1122
+/// section 3.2.2: "the IP protocol number MUST be extracted from the
+/// original header and used to select the appropriate transport protocol
+/// entity"), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[inline(never)]
@@ -313,72 +289,64 @@ fn icmp<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Read again here rather than handed over: the datagram path keeps its
     // header in registers.
-    let Some(h) = header_ok4(d) else {
+    let Some(h) = taken(d) else {
         return Arrival::Done;
     };
-    let message = &d[h.header..h.total];
-    if message.len() < 8 {
+    let _ = now;
+    let Some(message) = message_of(&h, d) else {
         return Arrival::Done;
-    }
-    if internet(message) != 0 {
-        return Arrival::Done;
-    }
-    let kind = message[0];
-    if kind == 8 {
-        if message[1] == 0 {
-            echo(host, &h, d);
+    };
+    if let icmp::Message::V4EchoRequest(request) = message {
+        if matches!(arrived.cast, Cast4::Ours) {
+            echo(host, &h, request, d);
         }
         return Arrival::Done;
     }
-    let _ = now;
-    // Destination Unreachable, Source Quench, Time Exceeded and Parameter
-    // Problem go to the transport (RFC 1122 sections 3.2.2.1 to 3.2.2.5;
-    // RFC 6633 3 lets IP pass a Source Quench on, for the transport to
-    // discard).
-    if !error_kind(kind) {
+    if !error_kind(message) {
         return Arrival::Done;
     }
-    match quoted(&h, arrived.fragments, d) {
+    match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
     }
 }
 
-/// Whether an ICMP message of type `kind` is an error IP hands to a
-/// transport: Destination Unreachable, Source Quench, Time Exceeded,
-/// Parameter Problem.
-const fn error_kind(kind: u8) -> bool {
-    (kind == 3) | (kind == 4) | (kind == 11) | (kind == 12)
-}
-
 /// An ICMP error in the datagram `d` that `h` describes: it goes up to the
 /// transport of the quoted datagram's protocol, its octets read in place
-/// (RFC 792: "Internet Header + 64 bits of Original Data Datagram").
-fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
-    let quote = &d[h.header + 8..h.total];
-    if quote.len() < HEADER {
+/// (RFC 1122 section 3.2.2: "the IP protocol number MUST be extracted from
+/// the original header and used to select the appropriate transport
+/// protocol entity").
+fn quoted<'a, M: Memory>(
+    host: &Host<M>,
+    h: &V4,
+    arrived: Arrived,
+    d: &'a [u8],
+) -> Option<Above<'a>> {
+    let quote = &d[h.header_len + 8..h.total_len];
+    let Some(original) = ipv4::quoted(quote) else {
         return None;
-    }
-    if quote[0] >> 4 != 4 {
-        return None;
-    }
-    let header = ((quote[0] & 15) as usize) * 4;
-    if (header < HEADER) | (header + 8 > quote.len()) {
-        return None;
-    }
-    let protocol = quote[9];
-    let message = &d[h.header..h.total];
+    };
+    let header = original.header_len;
+    let protocol = original.protocol;
+    let message = &d[h.header_len..h.total_len];
     let destination = Address::v4(h.destination);
+    let spec_dest = if matches!(arrived.cast, Cast4::Ours) {
+        Some(destination)
+    } else if host.v4_len > 0 {
+        Some(Address::v4(host.v4.as_ref()[0].address))
+    } else {
+        None
+    };
     Some(Up::Upward(Upward::Error {
         protocol,
         e: TransportError {
             control: Control {
                 source: Address::v4(h.source),
                 destination,
-                hop_limit: d[8],
-                fragment_header: fragments,
-                header: &d[..h.header],
-                spec_dest: Some(destination),
+                hop_limit: h.ttl,
+                fragment_header: arrived.fragments,
+                header: &d[..h.header_len],
+                spec_dest,
                 bytes: message,
             },
             protocol,
@@ -393,13 +361,15 @@ fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
     }))
 }
 
-/// An ICMP Echo to this host, answered with an Echo Reply of the same
-/// identifier, sequence number and data (RFC 792, RFC 1122 section
-/// 3.2.2.6), from the address it was sent to.
-fn echo<M: Memory>(host: &mut Host<M>, h: &V4, p: &[u8]) {
-    let message = &p[h.header..h.total];
-    let length = HEADER + message.len();
-    let Some(hop) = host.next_hop4(h.source) else {
+/// The ICMP message `message` from this host's `from` to `to`, the
+/// datagram written into the next place of the ICMP queue and queued for
+/// the next hop to `to`: its octets after the IP and ICMP headers, `data`,
+/// copied in first, then the ICMP header and its checksum, then the IP
+/// header (RFC 792; RFC 791 3.1).
+fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message, data: &[u8]) {
+    let (from, to) = ends;
+    let length = HEADER + 8 + data.len();
+    let Some(hop) = host.next_hop4(to) else {
         return;
     };
     let id = host.identification;
@@ -412,14 +382,57 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V4, p: &[u8]) {
         return;
     }
     let out = &mut place[..length];
-    out[HEADER..].copy_from_slice(message);
-    out[HEADER] = 0;
-    out[HEADER + 2] = 0;
-    out[HEADER + 3] = 0;
-    let sum = internet(&out[HEADER..]);
-    put16(out, HEADER + 2, sum);
-    write_header(out, ICMP, ttl, id, h.destination, h.source);
+    out[HEADER + 8..].copy_from_slice(data);
+    let header = icmp::Header {
+        checksum: 0,
+        message,
+    };
+    if !matches!(icmp::write(&header, &mut out[HEADER..]), Ok(8)) {
+        return;
+    }
+    let _ = icmp::seal4(&mut out[HEADER..]);
+    let outgoing = Outgoing {
+        tos: 0,
+        identification: id,
+        dont_fragment: false,
+        ttl,
+        protocol: ICMP,
+        source: from,
+        destination: to,
+    };
+    if !ipv4::write(out, &outgoing) {
+        return;
+    }
     host.icmp.push(length, hop);
+}
+
+/// An ICMP Echo `request` in the datagram `p` to this host, its header `h`,
+/// answered with an Echo Reply of the same identifier, sequence number and
+/// data (RFC 792, RFC 1122 section 3.2.2.6), from the address it was sent
+/// to.
+fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
+    // RFC 1122 3.2.1.3 (a), (b): a this-network source ({0, n}) names no
+    // host a reply can go to.
+    if h.source >> 24 == 0 {
+        return;
+    }
+    let data = &p[h.header_len + 8..h.total_len];
+    // RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional
+    // fragmentation that is not implemented, the datagram MUST be
+    // truncated to maximum transmission size ... and sent". This host does
+    // not fragment: the reply's data is cut to what one datagram it sends
+    // carries.
+    let slot = host.icmp.size.saturating_sub(HEADER);
+    let max = host.payload_max.0 as usize;
+    let most = if max < slot { max } else { slot };
+    let room = most.saturating_sub(8);
+    let data = if data.len() > room {
+        &data[..room]
+    } else {
+        data
+    };
+    let reply = icmp::Message::V4EchoReply(request);
+    send(host, (h.destination, h.source), reply, data);
 }
 
 /// A fragment `p` of a datagram to this host (RFC 791 section 3.2): its
@@ -435,13 +448,12 @@ fn fragment<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Read again here rather than handed over: the datagram path keeps its
     // header in registers.
-    let Some(h) = header_ok4(p) else {
+    let Some(h) = taken(p) else {
         return Arrival::Done;
     };
-    let flags = be16(p, 6);
-    let more = (flags & 0x2000) != 0;
-    let start = ((flags & 0x1fff) as usize) * 8;
-    let data = &p[h.header..h.total];
+    let more = h.more_fragments;
+    let start = (h.fragment_offset as usize) * 8;
+    let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
     if more & !data.len().is_multiple_of(8) {
@@ -456,7 +468,7 @@ fn fragment<'a, M: Memory>(
         source: u128::from(h.source),
         destination: u128::from(h.destination),
         protocol: h.protocol,
-        id: u32::from(be16(p, 4)),
+        id: u32::from(h.identification),
     };
     let at = slot_for(
         &mut ip.reasm,
@@ -473,13 +485,13 @@ fn fragment<'a, M: Memory>(
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    if !ip.reasm.mark_ecn(at, p[1] & 3) {
+    if !ip.reasm.mark_ecn(at, h.tos & 3) {
         ip.reasm.free(at);
         return Arrival::Done;
     }
     let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
     if start == 0 {
-        ip.reasm.keep_headers(at, &p[..h.header]);
+        ip.reasm.keep_headers(at, &p[..h.header_len]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
         slot.zero = data.len();
         slot.cast = link;
@@ -510,29 +522,12 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 /// section 5.3's ECN), then handled as a datagram that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
     let slot = ip.reasm.slot(at);
-    let header = slot.head;
     let unit = ip.reasm.unit_mut(at);
-    let total = unit.len() as u16;
-    put16(unit, 2, total);
-    let df = be16(unit, 6) & 0x4000;
-    put16(unit, 6, df);
-    unit[1] = (unit[1] & 0xfc) | ecn_of(slot.ecn, unit[1]);
-    put16(unit, 10, 0);
-    let sum = internet(&unit[..header]);
-    put16(unit, 10, sum);
-    let h = V4 {
-        header,
-        total: unit.len(),
-        fragment: false,
-        protocol: unit[9],
-        source: be32(unit, 12),
-        destination: be32(unit, 16),
-    };
-    let arrived = Arrived {
-        cast: ip.host.for_us4(h.destination),
-        link: slot.cast,
-        fragments: true,
-    };
+    let ecn = ecn_of(slot.ecn, unit[1]);
+    if !ipv4::rejoin(unit, slot.head, ecn) {
+        ip.reasm.free(at);
+        return Arrival::Done;
+    }
     let _ = now;
     if held(&ip.host, slot.cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
@@ -540,7 +535,13 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
     }
     // Not for a transport: an Echo to this host is answered, as `deliver`
     // answers one that came whole; anything else is dropped.
-    if (h.protocol == ICMP) & matches!(arrived.cast, Cast4::Ours) {
+    if let Some(h) = taken(ip.reasm.unit(at))
+        && (h.protocol == ICMP)
+        && matches!(
+            ip.host.addressed4(h.source, h.destination, slot.cast),
+            Cast4::Ours
+        )
+    {
         echo_whole(&mut ip.host, &h, ip.reasm.unit(at));
     }
     ip.reasm.free(at);
@@ -550,15 +551,8 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
 /// An Echo Request `d` to this host, its header `h`, answered as `icmp`
 /// answers one: its message checked, then the Echo Reply owed.
 fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V4, d: &[u8]) {
-    let message = &d[h.header..h.total];
-    if message.len() < 8 {
-        return;
-    }
-    if internet(message) != 0 {
-        return;
-    }
-    if (message[0] == 8) & (message[1] == 0) {
-        echo(host, h, d);
+    if let Some(icmp::Message::V4EchoRequest(request)) = message_of(h, d) {
+        echo(host, h, request, d);
     }
 }
 
@@ -568,28 +562,30 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V4, d: &[u8]) {
 /// again. An Echo is answered when it completes and goes no further, so
 /// what is read here is a datagram for a transport or an ICMP error.
 pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Option<Above<'a>> {
-    let Some(h) = header_ok4(unit) else {
+    let Some(h) = taken(unit) else {
         return None;
     };
     let arrived = Arrived {
-        cast: host.for_us4(h.destination),
+        cast: host.addressed4(h.source, h.destination, cast),
         link: cast,
         fragments: true,
     };
+    if matches!(arrived.cast, Cast4::Not) {
+        return None;
+    }
     if h.protocol != ICMP {
         return Some(Up::Upward(Upward::Transport {
             protocol: h.protocol,
-            d: datagram(host, &h, arrived.cast, arrived.link, &unit[..h.total]),
+            d: datagram(host, &h, arrived.cast, arrived.link, &unit[..h.total_len]),
         }));
     }
-    let message = &unit[h.header..h.total];
-    if !matches!(arrived.cast, Cast4::Ours) | (message.len() < 8) {
+    let Some(message) = message_of(&h, unit) else {
+        return None;
+    };
+    if !error_kind(message) {
         return None;
     }
-    if (internet(message) != 0) | !error_kind(message[0]) {
-        return None;
-    }
-    quoted(&h, true, unit)
+    quoted(host, &h, arrived, unit)
 }
 
 /// Reassembly of slot `at` timed out with its first fragment in hand:
@@ -599,25 +595,20 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
-    let quoted = if slot.zero < 8 { slot.zero } else { 8 };
-    let first = &unit[..slot.head + quoted];
-    let error = Error {
-        kind: 11,
-        code: 1,
-        rest: 0,
+    // The first fragment as it came: its header, which says its Total
+    // Length, and its data.
+    let Ok(h) = ipv4::decode(&unit[..slot.head + slot.zero], Direction::Receive) else {
+        return;
     };
-    report(host, now, slot.cast, first, slot.head, error);
-}
-
-/// An ICMP error's type, code and the four octets after its checksum.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Error {
-    /// The type.
-    pub kind: u8,
-    /// The code.
-    pub code: u8,
-    /// The four octets after the checksum.
-    pub rest: u32,
+    let error = icmp::Message::V4TimeExceeded { code: 1 };
+    report(
+        host,
+        now,
+        slot.cast,
+        &h,
+        &unit[..slot.head + slot.zero],
+        error,
+    );
 }
 
 /// A transport refused the datagram `p`, which came as `cast`: Destination
@@ -625,29 +616,28 @@ pub struct Error {
 /// (port) when the transport has no port for it (RFC 1122 sections
 /// 3.2.2.1 and 4.1.3.1).
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
-    let Some(h) = header_ok4(p) else {
+    let Some(h) = taken(p) else {
         return;
     };
-    if !matches!(host.for_us4(h.destination), Cast4::Ours) {
+    if h.protocol == ICMP {
         return;
     }
     let code = match why {
         Refused::Protocol => 2,
         Refused::Port => 3,
     };
-    let error = Error {
-        kind: 3,
+    let error = icmp::Message::V4DestinationUnreachable {
         code,
-        rest: 0,
+        next_hop_mtu: NextHopMtu::Unused,
     };
-    report(host, now, cast, &p[..h.total], h.header, error);
+    report(host, now, cast, &h, &p[..h.total_len], error);
 }
 
-/// The ICMP error `error` about the datagram `d` (its header `header`
-/// octets), which came as `cast`: the ICMP header and the datagram's
-/// header and first eight octets of its data (RFC 792), to its source;
-/// unless RFC 1122 section 3.2.2 forbids an error for it ("An ICMP error
-/// message MUST NOT be sent as the result of receiving: an ICMP error
+/// The ICMP error `error` about the datagram whose header `h` describes and
+/// whose octets begin `d`, which came as `cast`: the ICMP header and the
+/// datagram's header and first eight octets of its data (RFC 792), to its
+/// source; unless RFC 1122 section 3.2.2 forbids an error for it ("An ICMP
+/// error message MUST NOT be sent as the result of receiving: an ICMP error
 /// message, or a datagram destined to an IP broadcast or IP multicast
 /// address, or a datagram sent as a link-layer broadcast, or a non-initial
 /// fragment, or a datagram whose source address does not define a single
@@ -656,94 +646,45 @@ fn report<M: Memory>(
     host: &mut Host<M>,
     now: u64,
     cast: LinkCast,
+    h: &V4,
     d: &[u8],
-    header: usize,
-    error: Error,
+    error: icmp::Message,
 ) {
-    if !matches!(cast, LinkCast::Unicast) {
+    let addr_cast = host.addressed4(h.source, h.destination, cast);
+    if !may_report4(h.source, addr_cast, cast) {
         return;
     }
-    let source = be32(d, 12);
-    let destination = be32(d, 16);
-    if !single_host(source) {
+    if h.fragment_offset != 0 {
         return;
     }
-    if !matches!(host.for_us4(destination), Cast4::Ours) {
-        return;
-    }
-    if (be16(d, 6) & 0x1fff) != 0 {
-        return;
-    }
-    if (d[9] == ICMP) & !is_query(d, header) {
+    if (h.protocol == ICMP) & !is_query(&d[h.header_len..]) {
         return;
     }
     if !host.limit.take(now) {
         return;
     }
-    send(host, source, destination, d, header, error);
-}
-
-/// Whether the ICMP message in `d` after its header `header` is a query
-/// (Echo, Timestamp and their replies), about which an error may be sent;
-/// an error, or one too short to tell, is not.
-const fn is_query(d: &[u8], header: usize) -> bool {
-    if d.len() <= header {
-        return false;
-    }
-    matches!(d[header], 0 | 8 | 13 | 14 | 15 | 16)
-}
-
-/// Writes the ICMP error `error` about `d` to `to`, from `from`.
-fn send<M: Memory>(host: &mut Host<M>, to: u32, from: u32, d: &[u8], header: usize, error: Error) {
-    let quoted = if d.len() < header + 8 {
+    let quoted = if d.len() < h.header_len + 8 {
         d.len()
     } else {
-        header + 8
+        h.header_len + 8
     };
-    let length = HEADER + 8 + quoted;
-    let Some(hop) = host.next_hop4(to) else {
-        return;
-    };
-    let id = host.identification;
-    host.identification = id.wrapping_add(1);
-    let ttl = host.config.hop_limit;
-    let Some(place) = host.icmp.slot() else {
-        return;
-    };
-    if length > place.len() {
-        return;
-    }
-    let out = &mut place[..length];
-    out[HEADER] = error.kind;
-    out[HEADER + 1] = error.code;
-    out[HEADER + 2] = 0;
-    out[HEADER + 3] = 0;
-    put32(out, HEADER + 4, error.rest);
-    out[HEADER + 8..].copy_from_slice(&d[..quoted]);
-    let sum = internet(&out[HEADER..]);
-    put16(out, HEADER + 2, sum);
-    write_header(out, ICMP, ttl, id, from, to);
-    host.icmp.push(length, hop);
+    send(host, (h.destination, h.source), error, &d[..quoted]);
 }
 
-/// Writes a twenty-octet header into the front of `out`, a datagram of
-/// `out.len()` octets: version 4, IHL 5, no type of service, Total Length,
-/// `id`, no flags and offset 0, `ttl`, `protocol`, the addresses and the
-/// header checksum (RFC 791 section 3.1). Written in every datagram
-/// sent: part of the fused pass, not a call.
-#[inline(always)]
-pub fn write_header(out: &mut [u8], protocol: u8, ttl: u8, id: u16, source: u32, destination: u32) {
-    let total = out.len() as u16;
-    out[0] = 0x45;
-    out[1] = 0;
-    put16(out, 2, total);
-    put16(out, 4, id);
-    put16(out, 6, 0);
-    out[8] = ttl;
-    out[9] = protocol;
-    put16(out, 10, 0);
-    put32(out, 12, source);
-    put32(out, 16, destination);
-    let sum = internet(&out[..HEADER]);
-    put16(out, 10, sum);
+/// Whether the ICMP message `message` is a query (Echo, Timestamp,
+/// Information and their replies), about which an error may be sent; an
+/// error, or one the ICMP codec cannot read, is not.
+const fn is_query(message: &[u8]) -> bool {
+    matches!(
+        icmp::read(Family::V4, message),
+        Ok(icmp::Header {
+            message: icmp::Message::V4EchoReply(_)
+                | icmp::Message::V4EchoRequest(_)
+                | icmp::Message::V4TimestampRequest(_)
+                | icmp::Message::V4TimestampReply(_)
+                | icmp::Message::V4InformationRequest(_)
+                | icmp::Message::V4InformationReply(_),
+            ..
+        })
+    )
 }

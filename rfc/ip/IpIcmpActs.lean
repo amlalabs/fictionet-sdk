@@ -91,6 +91,7 @@ theorem dfReport_sent :
   have ttl : fragNeededOut.header.ttl = 64 := by unfold fragNeededOut sentAs; decide +kernel
   have opts : fragNeededOut.header.options = [] := by unfold fragNeededOut sentAs; decide +kernel
   refine ⟨Or.inl router_trusted, fun _ h => absurd h (by decide +kernel), router_not_suppressed,
+    by unfold router bigArrival bigDatagram; decide +kernel,
     src ▸ rfl, ?_, ?_, ⟨fragNeededBytes, sentAs_encodes (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel) opts⟩,
     by unfold fragNeededOut sentAs; decide +kernel, by rw [dst]; decide +kernel,
@@ -166,7 +167,8 @@ theorem timeoutReport_sent :
   have ttl : timeoutOut.header.ttl = 64 := by unfold timeoutOut sentAs; decide +kernel
   have opts : timeoutOut.header.options = [] := by unfold timeoutOut sentAs; decide +kernel
   refine ⟨List.mem_singleton_self _, Or.inl zero_trusted, fun h => absurd h (by decide),
-    zero_not_suppressed, src ▸ rfl, ?_, ?_, ⟨timeoutBytes, sentAs_encodes (by decide +kernel)
+    zero_not_suppressed, by unfold host2 host4 zeroArrival fragment1; decide +kernel,
+    src ▸ rfl, ?_, ?_, ⟨timeoutBytes, sentAs_encodes (by decide +kernel)
       (by decide +kernel) (by decide +kernel) (by decide +kernel) opts⟩,
     by unfold timeoutOut sentAs; decide +kernel, by rw [dst]; decide +kernel, ?_, ?_, ?_⟩
   · unfold Ipv4HostMaySend
@@ -212,12 +214,16 @@ theorem timestampReply_for :
   have opts : timestampReply.header.options = [] := by unfold timestampReply sentAs; decide +kernel
   refine ⟨⟨timestampReplyBytes, sentAs_encodes (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel) opts⟩, ?_, by unfold timestampReply sentAs; decide +kernel,
-    ?_, ?_, ?_, ?_, 0, 1, 1, 100, 0, 0, by unfold timestampRequest meaningOf; decide +kernel,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, 100, 0, 0, by unfold timestampRequest meaningOf; decide +kernel,
     0x3E8, 0x3E9, by unfold TimestampValue; decide, by unfold TimestampValue; decide, by unfold timestampReply sentAs specific4; decide +kernel,
     ?_, by unfold timestampReply sentAs; decide +kernel, ?_⟩
   · unfold Ipv4Whole timestampReply sentAs; decide +kernel
   · unfold v4IsThisNetwork timestampRequest meaningOf; decide +kernel
   · unfold v4IsThisNetwork timestampReply sentAs; decide +kernel
+  · unfold v4IsLoopback timestampReply sentAs; decide +kernel
+  · unfold v4IsLimitedBroadcast timestampReply sentAs; decide +kernel
+  · unfold v4IsMulticast timestampReply sentAs; decide +kernel
+  · unfold v4IsClassE v4IsLimitedBroadcast timestampReply sentAs; decide +kernel
   · intro ms h; cases h; unfold StandardTimestamp; decide
   · intro ms h; cases h; unfold StandardTimestamp; decide
   · unfold ReturnRouteRule
@@ -242,21 +248,28 @@ theorem timestampRequest_payload :
 
 /-- A host that implements Timestamp meets the rule by replying. -/
 theorem timestamp_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) :
-    Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 emtuS (some 1000) (some 1001)
+    Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 emtuS (some 1000) (some 1001)
       1000 1001 true ipEchoRequests timestampRequest (.timestamp 0 1 1 100 0 0)
       (.reply timestampReply) := by
-  refine ⟨rfl, fun _ => ?_, timestampRequest_payload, Or.inl ⟨rfl, _, rfl, timestampReply_for⟩⟩
-  unfold timestampRequest meaningOf specific4; decide +kernel
+  have src : timestampReply.header.src = 0xC0000202 := by unfold timestampReply sentAs; decide +kernel
+  have dst : timestampReply.header.dst = 0xC0000201 := by unfold timestampReply sentAs; decide +kernel
+  have ttl : timestampReply.header.ttl = 64 := by unfold timestampReply sentAs; decide +kernel
+  refine ⟨fun _ => rfl, fun _ => ?_, timestampRequest_payload,
+    Or.inl ⟨rfl, _, rfl, ?_, by unfold host4; rw [dst]; decide, timestampReply_for⟩⟩
+  · unfold timestampRequest meaningOf specific4; decide +kernel
+  · unfold Ipv4HostMaySend
+    simp only [src, dst, ttl, host4, v4IsThisNetwork, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback]
+    decide +kernel
 
 /-- It does not meet it by discarding. -/
 theorem timestamp_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) (r t : Option Nat) (rc tc : Nat) :
-    ¬ Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 emtuS r t rc tc true
+    ¬ Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 emtuS r t rc tc true
       ipEchoRequests timestampRequest (.timestamp 0 1 1 100 0 0) .discard := by
-  rintro ⟨-, -, -, ⟨-, out, eq, -⟩ | ⟨-, impl | group | thisNet⟩⟩
+  rintro ⟨-, -, -, ⟨-, out, eq, -⟩ | ⟨-, impl | group | thisNet | forb⟩⟩
   · cases eq
   · cases impl
   · have dst : timestampRequest.header.dst = 0xC0000202 := by
@@ -266,6 +279,13 @@ theorem timestamp_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
     simp at group
   · unfold v4IsThisNetwork timestampRequest meaningOf at thisNet
     revert thisNet; decide +kernel
+  · have tgt : v4ReplyTarget timestampRequest = 0xC0000201 := by
+      unfold v4ReplyTarget timestampRequest meaningOf; decide +kernel
+    rw [tgt] at forb
+    unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast
+      v4IsMulticast v4IsClassE host4 at forb
+    simp only [v4IsLimitedBroadcast] at forb
+    revert forb; decide +kernel
 
 /-! ## ICMPv6 Echo Reply (RFC 4443 4.1, 4.2) -/
 
@@ -289,6 +309,10 @@ theorem reply6_walk (cfg : Ipv6Config) :
     walkChain.eq_def]
   simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6]
 
+theorem reply6_early (cfg : Ipv6Config) : v6EarlyHbhError cfg reply6 = none := by
+  have pl : v6PayloadLength reply6 = 10 := by decide +kernel
+  unfold v6EarlyHbhError; simp [pl]
+
 theorem reply6_valid (cfg : Ipv6Config) : Ipv6Valid cfg reply6 := by
   intro e he
   have ppl : v6PacketPayloadLength reply6 = 10 := by decide +kernel
@@ -298,7 +322,10 @@ theorem reply6_valid (cfg : Ipv6Config) : Ipv6Valid cfg reply6 := by
   | truncated => simp only [Ipv6HasError, ppl, len] at he; omega
   | badVersion => exact he.2 ver
   | _ =>
-    obtain ⟨-, -, soft | ⟨es, err, -⟩⟩ := (hasError_walk rfl).mp he <;> rw [reply6_walk] at * <;> simp_all
+    obtain ⟨-, -, early | ⟨-, soft | ⟨es, err, -⟩⟩⟩ := (hasError_walk rfl).mp he
+    · rw [reply6_early] at early; cases early
+    · rw [reply6_walk] at soft; simp at soft
+    · rw [reply6_walk] at err; cases err
 
 /-- The packet `reply6` means, under every recognition profile. -/
 def reply6Packet : Ipv6Packet :=
@@ -337,7 +364,8 @@ def node6 : Ipv6NodeAddresses :=
 theorem reply6_echoReplyFor (cfg : Ipv6Config) :
     Icmp6EchoReplyFor cfg node6 doc6a doc6b echo6 reply6 := by
   have src : BitVec.ofNat 128 (v6Src reply6) = doc6b := by decide +kernel
-  refine ⟨by unfold v6Unspecified; decide +kernel, 0, 1, 1, [0x68, 0x69], by decide +kernel, ?_⟩
+  refine ⟨by unfold v6Unspecified; decide +kernel, by decide +kernel,
+    fun _ => by unfold v6Loopback; decide +kernel, 0, 1, 1, [0x68, 0x69], by decide +kernel, ?_⟩
   dsimp only
   refine ⟨⟨reply6Packet, 40, reply6_encodes cfg, ?_, rfl, ?_⟩, by decide +kernel,
     fun h => ?_, fun _ => src⟩

@@ -30,8 +30,8 @@ pub use memory::{Arenas, Layout, Limits, Memory, layout};
 pub use reasm::{
     DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
 };
-pub use v4::{HEADER as HEADER4, V4, header_ok4};
-pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
+pub use v4::HEADER as HEADER4;
+pub use v6::{HEADER as HEADER6, Problem};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
@@ -39,6 +39,7 @@ use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
+use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
 ///
@@ -361,6 +362,20 @@ impl<M: Memory> Host<M> {
         Some(Address::v6(self.config.gateway6))
     }
 
+    /// Whether `address` is one of the interface's IPv4 addresses.
+    #[must_use]
+    pub fn holds4(&self, address: u32) -> bool {
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        while at < self.v4_len {
+            if addresses[at].address == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// Whether `address` is one of the interface's IPv6 addresses: an
     /// address assigned to it. A tentative address is not, and is not used
     /// as a source until its test ends (RFC 4862 section 5.4: "A tentative
@@ -394,11 +409,12 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv6 next hop for `send` to `destination`, or what `header_for`
-    /// answers instead: never for a source of the other family or the
-    /// unspecified source outside address initialization; later for a
-    /// source the interface does not hold yet, which is tentative while
-    /// Duplicate Address Detection runs (RFC 4862 5.4). Out of line, so the
-    /// IPv4 header stays a few instructions where it is asked.
+    /// answers instead: never for a source of the other family, an
+    /// extension-header or `IPsec` next-header value, the unspecified source
+    /// outside address initialization, or a source the interface does not
+    /// hold (RFC 4862 5.4: a tentative address is not assigned to an
+    /// interface). Out of line, so the IPv4 header stays a few instructions
+    /// where it is asked.
     #[inline(never)]
     fn hop6_for(
         &self,
@@ -408,7 +424,17 @@ impl<M: Memory> Host<M> {
         let Address::V6(s) = send.source else {
             return Err(Sending::Never(SendRefusal::Arguments));
         };
+        if matches!(send.protocol, 0 | 43 | 44 | 46 | 50 | 51 | 59 | 60) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
+        let scope = ((destination >> 112) as u8) & 0x0f;
+        if (destination == 0) | (destination == 1) | ((destination >> 120 == 0xff) & (scope == 0)) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         let source = u128::from_be_bytes(s);
+        if (source == 1) | (source >> 120 == 0xff) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         if source == 0 {
             if !send.initializing {
                 return Err(Sending::Never(SendRefusal::Arguments));
@@ -423,12 +449,12 @@ impl<M: Memory> Host<M> {
     /// the next hop the link takes it to, with the datagram's length and its
     /// TOS (RFC 1122 2.4). Never, with SEND's error (RFC 1122 3.4; RFC 791
     /// 3.3: "Error = error in arguments or local network error"), for a
-    /// send that breaks IP's rules (a source of the other family, or the
-    /// unspecified source outside address initialization, RFC 1122 3.2.1.3
-    /// (a)), a destination with no route, or a datagram longer than its
-    /// length field says or the link carries (this host does not fragment
-    /// what it sends). Later for an IPv6 source the interface does not
-    /// hold yet.
+    /// send that breaks IP's rules (a source of the other family, a zero
+    /// TTL on IPv4, a source not assigned to this host or a this-network
+    /// source outside address initialization, a this-network or loopback
+    /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
+    /// no route, or a datagram longer than its length field says or the
+    /// link carries (this host does not fragment what it sends).
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -441,14 +467,26 @@ impl<M: Memory> Host<M> {
                 let Address::V4(s) = send.source else {
                     return Sending::Never(SendRefusal::Arguments);
                 };
-                if (u32::from_be_bytes(s) == 0) & !send.initializing {
+                let ttl = match send.hop_limit {
+                    Some(h) => h,
+                    None => self.config.hop_limit,
+                };
+                if ttl == 0 {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                (
-                    v4::HEADER,
-                    self.payload_max.0,
-                    self.route4(u32::from_be_bytes(d)),
-                )
+                let source = u32::from_be_bytes(s);
+                if source >> 24 == 0 {
+                    if !send.initializing {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
+                } else if !self.holds4(source) {
+                    return Sending::Never(SendRefusal::Arguments);
+                }
+                let destination = u32::from_be_bytes(d);
+                if (destination >> 24 == 0) | (destination >> 24 == 127) {
+                    return Sending::Never(SendRefusal::Arguments);
+                }
+                (v4::HEADER, self.payload_max.0, self.route4(destination))
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
@@ -646,13 +684,27 @@ impl<M: Memory> Layer for Ip<M> {
                 }
                 let id = host.identification;
                 host.identification = id.wrapping_add(1);
-                let source = u32::from_be_bytes(s);
-                v4::write_header(out, request.protocol, hops, id, source, destination);
-                out[1] = request.tos;
+                let header = ipv4::Outgoing {
+                    tos: request.tos,
+                    identification: id,
+                    dont_fragment: request.dont_fragment,
+                    ttl: hops,
+                    protocol: request.protocol,
+                    source: u32::from_be_bytes(s),
+                    destination,
+                };
+                let _ = ipv4::write(out, &header);
             }
             (Address::V6(s), Address::V6(d)) => {
-                let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
-                v6::write_header(out, request.protocol, hops, source, destination);
+                let header = ipv6::Outgoing {
+                    traffic_class: request.tos,
+                    flow_label: 0,
+                    next_header: request.protocol,
+                    hop_limit: hops,
+                    source: u128::from_be_bytes(s),
+                    destination: u128::from_be_bytes(d),
+                };
+                let _ = ipv6::write(out, &header);
             }
             _ => {}
         }
