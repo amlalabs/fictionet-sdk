@@ -28,7 +28,7 @@
 use crate::{Call, Called, Calls, InPlace};
 use fictionet_codec::{Down, Room, SM, Source, Up};
 use fictionet_core::Time;
-use fictionet_interface_byte_stream::{Command, Event, Failure, Octets, ReceiveEnd};
+use fictionet_interface_byte_stream::{Command, Control, Event, Failure, Octets, ReceiveEnd};
 
 /// The world's buffers.
 pub trait Make<B> {
@@ -89,6 +89,7 @@ pub enum Finish {
 pub struct Over<S, B> {
     slot: S,
     out: Option<Octets<B>>,
+    control: Option<Control>,
     done: usize,
     segment: usize,
     sending: Sending,
@@ -104,6 +105,7 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
         Self {
             slot,
             out: None,
+            control: None,
             done: 0,
             segment,
             sending: Sending::Open,
@@ -317,7 +319,8 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
     }
 
     /// The user's writes and controls down, in order, while the provider
-    /// takes them.
+    /// takes them. A command the provider cannot take now (`Waits`) is held
+    /// and tried again at the next poll; nothing after it goes down first.
     fn down<E, P, N, T, I, C>(&mut self, user: &mut E, provider: &mut P, now: Time)
     where
         E: Source<Down<Command<B>>>,
@@ -325,20 +328,20 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
     {
         let mut going = true;
         while going {
-            going = if self.out.is_none() {
-                self.next_command(user, provider, now)
-            } else {
+            going = if self.out.is_some() {
                 self.write_some(provider, now)
+            } else if self.control.is_some() {
+                self.carry_control(provider, now)
+            } else {
+                self.next_command(user)
             };
         }
     }
 
-    /// Takes the user's next command: a write is kept to copy, a control is
-    /// called. Whether another may follow now.
-    fn next_command<E, P, N, T, I, C>(&mut self, user: &mut E, provider: &mut P, now: Time) -> bool
+    /// Takes the user's next command and holds it. Whether there was one.
+    fn next_command<E>(&mut self, user: &mut E) -> bool
     where
         E: Source<Down<Command<B>>>,
-        P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
     {
         let Some(Down(command)) = user.next() else {
             return false;
@@ -348,28 +351,64 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
                 self.out = Some(span);
                 self.done = 0;
             }
-            Command::FinishWrite => {
-                let _ = provider.call(now, &self.slot, Call::Close);
-                self.sending = Sending::Finished;
-            }
-            Command::Close => {
-                let _ = provider.call(now, &self.slot, Call::Close);
-                self.sending = Sending::Closed;
-            }
-            Command::Abort => {
-                let _ = provider.call(now, &self.slot, Call::Abort);
-                self.sending = Sending::Closed;
-            }
+            Command::FinishWrite => self.control = Some(Control::FinishWrite),
+            Command::Close => self.control = Some(Control::Close),
+            Command::Abort => self.control = Some(Control::Abort),
         }
         true
     }
 
+    /// Calls the held control: CLOSE for a finish or a close (RFC 9293
+    /// 3.9.1.4), ABORT for an abort (3.9.1.6). Taken, it is done; waiting,
+    /// it stays held; refused, or on a slot that names no stream, it is
+    /// done and the stream is over for the user. Whether more may follow
+    /// now.
+    fn carry_control<P, N, T, I, C>(&mut self, provider: &mut P, now: Time) -> bool
+    where
+        P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
+    {
+        let Some(control) = self.control else {
+            return false;
+        };
+        let call = match control {
+            Control::FinishWrite | Control::Close => Call::Close,
+            Control::Abort => Call::Abort,
+        };
+        match provider.call(now, &self.slot, call) {
+            Called::Taken => {
+                self.sending = match control {
+                    Control::FinishWrite => Sending::Finished,
+                    Control::Close | Control::Abort => Sending::Closed,
+                };
+                self.control = None;
+                true
+            }
+            Called::Waits(_) => false,
+            Called::Gone(_) | Called::Refused(_) => {
+                self.sending = Sending::Closed;
+                self.control = None;
+                false
+            }
+        }
+    }
+
     /// Copies as much of the held write as the front of the free room
-    /// takes, and SENDs it. Whether more may follow now.
+    /// takes, and SENDs it. A write with nothing left to send is done. A
+    /// SEND the provider cannot take now leaves the write held; a refused
+    /// SEND, or one on a slot that names no stream, drops it. Whether more
+    /// may follow now.
     fn write_some<P, N, T, I, C>(&mut self, provider: &mut P, now: Time) -> bool
     where
         P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
     {
+        let left = match &self.out {
+            Some(out) => out.bytes().len().saturating_sub(self.done),
+            None => 0,
+        };
+        if left == 0 {
+            self.out = None;
+            return true;
+        }
         let count = match &self.out {
             Some(out) => match provider.writable_front_mut(&self.slot) {
                 Some(room) => copy_part(room, out.bytes(), self.done),
@@ -384,17 +423,16 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
             count: count as u64,
             params: (),
         };
-        let sent = provider.call(now, &self.slot, call);
-        if !matches!(sent, Called::Taken) {
-            self.out = None;
-            return false;
+        match provider.call(now, &self.slot, call) {
+            Called::Taken => {}
+            Called::Waits(_) => return false,
+            Called::Gone(_) | Called::Refused(_) => {
+                self.out = None;
+                return false;
+            }
         }
         self.done += count;
-        let length = match &self.out {
-            Some(out) => out.len(),
-            None => 0,
-        };
-        if self.done >= length {
+        if count >= left {
             self.out = None;
         }
         true
@@ -411,4 +449,166 @@ fn copy_part(room: &mut [u8], bytes: &[u8], done: usize) -> usize {
     let count = if left < room.len() { left } else { room.len() };
     room[..count].copy_from_slice(&bytes[done..done + count]);
     count
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec::Vec;
+
+    use super::{Make, Over};
+    use crate::pipe::{End, Ending, Error, Pipe, Status};
+    use crate::{Call, Called, Calls, InPlace};
+    use fictionet_codec::{Down, Room, SM, Source, Up};
+    use fictionet_core::Time;
+    use fictionet_interface_byte_stream::{Command, Event, Octets};
+
+    #[derive(Clone)]
+    struct Buf(Vec<u8>);
+
+    impl AsRef<[u8]> for Buf {
+        fn as_ref(&self) -> &[u8] {
+            &self.0
+        }
+    }
+
+    struct Heap;
+
+    impl Make<Buf> for Heap {
+        fn make(&mut self, first: &[u8], second: &[u8]) -> Option<Buf> {
+            let mut all = first.to_vec();
+            all.extend_from_slice(second);
+            Some(Buf(all))
+        }
+    }
+
+    /// A user that gives `commands` down and keeps what comes up.
+    struct User {
+        commands: Vec<Command<Buf>>,
+        data: Vec<u8>,
+        ended: bool,
+    }
+
+    impl SM<Up<Event<Buf>>> for User {
+        fn step<I: Source<Up<Event<Buf>>>>(&mut self, _: Time, inputs: &mut I) -> Option<Time> {
+            while let Some(Up(event)) = inputs.next() {
+                match event {
+                    Event::Data { span } => self.data.extend_from_slice(span.bytes()),
+                    Event::Ended(_) => self.ended = true,
+                    _ => {}
+                }
+            }
+            None
+        }
+    }
+
+    impl Room<Up<Event<Buf>>> for User {
+        fn room(&self) -> bool {
+            true
+        }
+    }
+
+    impl Source<Down<Command<Buf>>> for User {
+        fn next(&mut self) -> Option<Down<Command<Buf>>> {
+            if self.commands.is_empty() {
+                None
+            } else {
+                Some(Down(self.commands.remove(0)))
+            }
+        }
+    }
+
+    /// The pipe, answering the first `waits` calls on end `A` with `Waits`.
+    struct Slow {
+        pipe: Pipe<16>,
+        waits: usize,
+    }
+
+    impl InPlace<End> for Slow {
+        type Info = Status;
+        fn readable(&self, slot: &End) -> (&[u8], &[u8]) {
+            self.pipe.readable(slot)
+        }
+        fn readable_front_mut(&mut self, slot: &End) -> Option<&mut [u8]> {
+            self.pipe.readable_front_mut(slot)
+        }
+        fn writable_front_mut(&mut self, slot: &End) -> Option<&mut [u8]> {
+            self.pipe.writable_front_mut(slot)
+        }
+        fn room(&self, slot: &End) -> usize {
+            InPlace::room(&self.pipe, slot)
+        }
+        fn ready(&self, slot: &End) -> u64 {
+            self.pipe.ready(slot)
+        }
+        fn status(&self, slot: &End) -> Option<Status> {
+            InPlace::status(&self.pipe, slot)
+        }
+    }
+
+    impl Calls<End, (), (), Status, Error> for Slow {
+        fn takes(&self, slot: &End, call: &Call<()>) -> bool {
+            self.pipe.takes(slot, call)
+        }
+        fn call(&mut self, now: Time, slot: &End, call: Call<()>) -> Called<Call<()>, Error> {
+            if matches!(slot, End::A) && self.waits > 0 {
+                self.waits -= 1;
+                return Called::Waits(call);
+            }
+            self.pipe.call(now, slot, call)
+        }
+        fn set(&mut self, now: Time, slot: &End, settings: ()) -> Called<(), Error> {
+            self.pipe.set(now, slot, settings)
+        }
+        fn status(&mut self, now: Time, slot: &End) -> Result<Status, Error> {
+            Calls::status(&mut self.pipe, now, slot)
+        }
+    }
+
+    fn user(commands: Vec<Command<Buf>>) -> User {
+        User {
+            commands,
+            data: Vec::new(),
+            ended: false,
+        }
+    }
+
+    fn write(octets: &[u8]) -> Command<Buf> {
+        Command::Write {
+            span: Octets::new(Buf(octets.to_vec())),
+        }
+    }
+
+    #[test]
+    fn a_waiting_write_and_close_are_held_not_lost() {
+        let mut slow = Slow {
+            pipe: Pipe::new(),
+            waits: 2,
+        };
+        let mut writer = user(std::vec![write(b"abc"), Command::FinishWrite]);
+        let mut reader = user(Vec::new());
+        let mut a = Over::<End, Buf>::new(End::A, 8);
+        let mut b = Over::<End, Buf>::new(End::B, 8);
+        for now in 0..4 {
+            a.poll(&mut writer, &mut slow, &mut Heap, Time(now));
+            b.poll(&mut reader, &mut slow, &mut Heap, Time(now));
+        }
+        assert_eq!(reader.data, b"abc");
+        assert!(reader.ended);
+        let ending = InPlace::status(&slow.pipe, &End::B).map(|s| s.ending);
+        assert!(matches!(ending, Some(Ending::Ended)));
+    }
+
+    #[test]
+    fn an_empty_write_does_not_stop_what_follows() {
+        let mut pipe = Pipe::<16>::new();
+        let mut writer = user(std::vec![write(b""), write(b"x"), Command::FinishWrite]);
+        let mut reader = user(Vec::new());
+        let mut a = Over::<End, Buf>::new(End::A, 8);
+        let mut b = Over::<End, Buf>::new(End::B, 8);
+        a.poll(&mut writer, &mut pipe, &mut Heap, Time(0));
+        b.poll(&mut reader, &mut pipe, &mut Heap, Time(0));
+        assert_eq!(reader.data, b"x");
+        assert!(reader.ended);
+    }
 }
