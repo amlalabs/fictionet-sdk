@@ -1,5 +1,8 @@
 import DhcpDerived
 import DhcpIndex
+import DhcpOptionKind
+import DhcpEncodeComplete
+import DhcpOrder
 
 /-! # The DHCP codec against the RFC spec
 
@@ -21,7 +24,16 @@ definition of this package. `Acceptance.lean` checks them.
 * `option_rfc`, `locate_rfc`: an option's value read by `option`, or
   through `Index::build` and `locate`, is the spec's joined value.
 * `direction_rfc`, `flags_rfc`, `scan_rfc`, `message_type_rfc`,
-  `from_client_rfc`, `overload_rfc`: the remaining public functions. -/
+  `from_client_rfc`, `overload_rfc`: the remaining decoding functions.
+* `option_length_ok_rfc`, `option_valid_rfc`, `text_nul_free_rfc`: option
+  length, value decoding and trailing-NUL checks (RFC 2132).
+* `encoder_rfc`: the encoder made of the translated `encode_message` meets
+  `Dhcp.EncoderCorrect`.
+* `encode_rfc`: `encode_message` produces conforming, bounded, pad-terminated
+  encodings satisfying the splitting and encoding recommendations.
+* `reply_order_rfc`: `order_reply_options` followed by `encode_message`
+  satisfies parameter request list ordering, subnet-mask-before-router, and
+  reply size rules (`Dhcp.ReplyOk`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_dhcp
@@ -496,5 +508,236 @@ theorem overload_rfc (o : dhcp.Overload) :
     dhcp.Overload.file o = ok (Dhcp.usesFile (specOverload o)) ∧
       dhcp.Overload.sname o = ok (Dhcp.usesSname (specOverload o)) := by
   cases o <;> exact ⟨rfl, rfl⟩
+
+/- The octets of one `OptionEntry` in the flat `values` buffer. -/
+local notation "specEntryBytes " e:max values:max =>
+  List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8))
+    ((values).val.slice (e).start.val ((e).start.val + (e).len.val))
+
+/- The spec message described by the encoder's inputs. -/
+local notation "specTargetMessage " fixed:max sname:max file:max options:max values:max => ({
+  op := if (fixed).header.op = 1#u8 then Dhcp.Op.bootRequest else Dhcp.Op.bootReply
+  htype := (⟨UScalar.bv (fixed).header.htype⟩ : UInt8)
+  hlen := (⟨UScalar.bv (fixed).header.hlen⟩ : UInt8)
+  hops := (⟨UScalar.bv (fixed).header.hops⟩ : UInt8)
+  xid := UInt32.ofNat (fixed).header.xid.val
+  secs := UInt16.ofNat (fixed).header.secs.val
+  broadcast := decide (32768 ≤ (fixed).header.flags.val)
+  reservedFlags := UInt16.ofNat ((fixed).header.flags.val % 32768)
+  ciaddr := UInt32.ofNat (fixed).header.ciaddr.val
+  yiaddr := UInt32.ofNat (fixed).header.yiaddr.val
+  siaddr := UInt32.ofNat (fixed).header.siaddr.val
+  giaddr := UInt32.ofNat (fixed).header.giaddr.val
+  chaddr := List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)) (fixed).chaddr.val
+  sname := if Dhcp.usesSname (specOverload (fixed).overload) then Dhcp.FieldContent.options
+    else Dhcp.FieldContent.text (List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)) (sname).val)
+  file := if Dhcp.usesFile (specOverload (fixed).overload) then Dhcp.FieldContent.options
+    else Dhcp.FieldContent.text (List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)) (file).val)
+  opts := fun c =>
+    ((options).val.find? (fun (e : dhcp.OptionEntry) => (⟨UScalar.bv e.code⟩ : UInt8) == c)).map
+      (fun e => specEntryBytes e values)
+  } : Dhcp.Message)
+
+/- The encoder built directly from the translated `encode_message` on a
+65507-octet output buffer. -/
+local notation "translatedEncoder" => fun (m : Dhcp.Message) =>
+  let ov : dhcp.Overload :=
+    match m.file, m.sname with
+    | .options, .options => .Both
+    | .options, .text _ => .File
+    | .text _, .options => .Sname
+    | .text _, .text _ => .None
+  let snameBytes : List U8 :=
+    match m.sname with
+    | .text t => t.map (fun x => (⟨UInt8.toBitVec x⟩ : U8))
+    | .options => []
+  let fileBytes : List U8 :=
+    match m.file with
+    | .text t => t.map (fun x => (⟨UInt8.toBitVec x⟩ : U8))
+    | .options => []
+  let pairs : List (UInt8 × Dhcp.Bytes) :=
+    Dhcp.allCodes.filterMap (fun c => (m.opts c).map (fun v => (c, v)))
+  let rawVals : List U8 :=
+    (pairs.flatMap (fun p => p.2)).map (fun x => (⟨UInt8.toBitVec x⟩ : U8))
+  let entries : List dhcp.OptionEntry :=
+    (pairs.foldl (fun (acc : List dhcp.OptionEntry × Nat) (p : UInt8 × Dhcp.Bytes) =>
+      if h : acc.2 ≤ 65507 ∧ p.2.length ≤ 65507 then
+        (acc.1 ++ [{ code := (⟨UInt8.toBitVec p.1⟩ : U8)
+                     start := UScalar.ofNatCore acc.2 (by have := h.1; scalar_tac)
+                     len := UScalar.ofNatCore p.2.length (by have := h.2; scalar_tac) }],
+         acc.2 + p.2.length)
+      else (acc.1, acc.2 + p.2.length)) ([], 0)).1
+  if h : m.reservedFlags.toNat < 32768 ∧ m.chaddr.length = 16 ∧
+      m.opts 0 = none ∧ m.opts 255 = none ∧
+      snameBytes.length ≤ 63 ∧ fileBytes.length ≤ 127 ∧
+      rawVals.length ≤ 65507 ∧ entries.length ≤ 254 then
+    let hdr : dhcp.Header := {
+      op := match m.op with | .bootRequest => 1#u8 | .bootReply => 2#u8
+      htype := (⟨UInt8.toBitVec m.htype⟩ : U8)
+      hlen := (⟨UInt8.toBitVec m.hlen⟩ : U8)
+      hops := (⟨UInt8.toBitVec m.hops⟩ : U8)
+      xid := (⟨UInt32.toBitVec m.xid⟩ : U32)
+      secs := (⟨UInt16.toBitVec m.secs⟩ : U16)
+      flags := UScalar.ofNatCore ((if m.broadcast then 32768 else 0) + m.reservedFlags.toNat)
+        (by have := h.1; split <;> scalar_tac)
+      ciaddr := (⟨UInt32.toBitVec m.ciaddr⟩ : U32)
+      yiaddr := (⟨UInt32.toBitVec m.yiaddr⟩ : U32)
+      siaddr := (⟨UInt32.toBitVec m.siaddr⟩ : U32)
+      giaddr := (⟨UInt32.toBitVec m.giaddr⟩ : U32)
+    }
+    let fixed : dhcp.Fixed := {
+      header := hdr
+      chaddr := Array.make 16#usize (m.chaddr.map (fun x => (⟨UInt8.toBitVec x⟩ : U8))) (by simp [h.2.1])
+      overload := ov
+    }
+    let snameSl : Slice U8 := Slice.from snameBytes (Nat.le_trans h.2.2.2.2.1 (by scalar_tac))
+    let fileSl : Slice U8 := Slice.from fileBytes (Nat.le_trans h.2.2.2.2.2.1 (by scalar_tac))
+    let optSl : Slice dhcp.OptionEntry := Slice.from entries (Nat.le_trans h.2.2.2.2.2.2.2 (by scalar_tac))
+    let valSl : Slice U8 := Slice.from rawVals (Nat.le_trans h.2.2.2.2.2.2.1 (by scalar_tac))
+    let outSl : Slice U8 := Slice.from (List.replicate 65507 0#u8) (by rw [List.length_replicate]; scalar_tac)
+    match Result.match (dhcp.encode_message fixed snameSl fileSl optSl valSl outSl) with
+    | MatchResult.ok (core.result.Result.Ok len, out') =>
+        some ((out'.val.take len.val).map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)))
+    | _ => none
+  else none
+
+private theorem targetMessage_eq (fixed : dhcp.Fixed) (sname file : Slice U8)
+    (options : Slice dhcp.OptionEntry) (values : Slice U8) :
+    specTargetMessage fixed sname file options values =
+      DhcpEncode.targetMessage fixed sname file options values := by
+  rcases fixed with ⟨hdr, chaddr, ov⟩
+  cases ov <;> rfl
+
+theorem translatedEncoder_eq : translatedEncoder = DhcpEncode.translatedEncoder := by
+  funext m
+  rfl
+
+/-- `option_length_ok` checks whether an option value's length is permitted
+for its code by RFC 2132 (`Dhcp.Kind.lengthOk`). -/
+theorem option_length_ok_rfc (code : U8) (len : Usize) :
+    dhcp.option_length_ok code len =
+      ok (match Dhcp.kindOf (specOctet code) with
+        | some k => k.lengthOk len.val
+        | none => true) :=
+  DhcpOptionKind.option_length_ok_spec code len
+
+/-- `option_valid` checks whether an option value decodes cleanly under the
+code's RFC 2132 kind (`Dhcp.Kind.decode`). -/
+theorem option_valid_rfc (code : U8) (value : Slice U8)
+    (hroom : value.val.length + 35 ≤ Usize.max) :
+    dhcp.option_valid code value =
+      ok (match Dhcp.kindOf (specOctet code) with
+        | some k => (k.decode (specBytes value.val)).isSome
+        | none => true) :=
+  DhcpOptionKind.option_valid_spec code value hroom
+
+/-- `text_nul_free` checks whether no NVT ASCII option ends with a trailing
+NUL octet (RFC 2132 §2, `Dhcp.TextNulFree`). -/
+theorem text_nul_free_rfc (fixed : dhcp.Fixed) (sname file : Slice U8)
+    (options : Slice dhcp.OptionEntry) (values : Slice U8)
+    (hbounds : ∀ j (hj : j < options.val.length),
+      options.val[j].start.val + options.val[j].len.val ≤ values.val.length)
+    (hnodup : (options.val.map (fun e => e.code)).Nodup) :
+    ∃ b, dhcp.text_nul_free options values = ok b ∧
+      (b = true ↔ Dhcp.TextNulFree (specTargetMessage fixed sname file options values)) := by
+  obtain ⟨b, hb, hiff⟩ := DhcpOptionKind.text_nul_free_spec options values hbounds
+  refine ⟨b, hb, hiff.trans ⟨?_, ?_⟩⟩
+  · intro hall c v hk hm
+    dsimp only at hm
+    cases hf : options.val.find? (fun (e : dhcp.OptionEntry) => (⟨UScalar.bv e.code⟩ : UInt8) == c) with
+    | none => simp [hf] at hm
+    | some e =>
+      simp only [hf, Option.map_some, Option.some.injEq] at hm
+      rw [List.find?_eq_some_iff_getElem] at hf
+      obtain ⟨hce, j, hj, rfl, -⟩ := hf
+      have hceq : DhcpRead.ofW options.val[j].code = c := by simpa [DhcpRead.ofW] using hce
+      rw [← hm]
+      exact hall j hj (by rw [hceq]; exact hk)
+  · intro htnf j hj hk
+    have hfind : options.val.find? (fun (e : dhcp.OptionEntry) => (⟨UScalar.bv e.code⟩ : UInt8) ==
+        (⟨UScalar.bv options.val[j].code⟩ : UInt8)) = some options.val[j] := by
+      rw [List.find?_eq_some_iff_getElem]
+      refine ⟨by simp, j, hj, rfl, ?_⟩
+      intro i hi
+      rw [Bool.not_eq_true', beq_eq_false_iff_ne]
+      intro heq
+      have hcode_eq : options.val[i].code = options.val[j].code :=
+        (DhcpRead.ofW_eq _ _).mp heq
+      rw [List.nodup_iff_injective_getElem] at hnodup
+      have := @hnodup ⟨i, by simp; omega⟩ ⟨j, by simp; omega⟩ (by simpa using hcode_eq)
+      simp at this; omega
+    have hm : (specTargetMessage fixed sname file options values).opts
+        (⟨UScalar.bv options.val[j].code⟩ : UInt8) =
+        some (specEntryBytes options.val[j] values) := by
+      simp only [hfind, Option.map_some]
+    exact htnf _ _ hk hm
+
+/-- The encoder made of the translated `encode_message` meets the spec's
+encoder contract (`Dhcp.EncoderCorrect`): it produces only conforming
+encodings of the message, and succeeds on every message that has any
+conforming encoding. -/
+theorem encoder_rfc : Dhcp.EncoderCorrect translatedEncoder := by
+  rw [translatedEncoder_eq]
+  exact DhcpEncode.encoder_correct
+
+/-- A successful `encode_message` produces a conforming DHCP payload
+(`Dhcp.Conforms`, `Dhcp.EncodeOk`) whose trailing bytes after `end` are pad
+octets (`Dhcp.PadsAfterEnd`) and whose datagram size fits any valid IPv4
+header within 65535 octets (`Dhcp.DatagramSizeOk`). When overload is not
+used, every option of at most 255 octets stays in one instance
+(`Dhcp.Whole`), no option is split unnecessarily (`Dhcp.SplitsOnlyForced`),
+and if the message has no trailing NUL on NVT ASCII options it satisfies
+all encoding recommendations (`Dhcp.EncodingShould`). -/
+theorem encode_rfc
+    (fixed : dhcp.Fixed) (sname file : Slice U8)
+    (options : Slice dhcp.OptionEntry) (values : Slice U8)
+    (out out' : Slice U8) (len : Usize)
+    (hok : dhcp.encode_message fixed sname file options values out = ok (.Ok len, out')) :
+    let b := specBytes (out'.val.take len.val)
+    let m := specTargetMessage fixed sname file options values
+    let lim := min out.val.length 65507
+    Dhcp.Conforms b m ∧
+    Dhcp.EncodeOk lim m b ∧
+    Dhcp.PadsAfterEnd b ∧
+    (∀ d : Dhcp.Dest, 20 ≤ d.ipHeaderLength → d.ipHeaderLength ≤ 60 → d.ipHeaderLength % 4 = 0 →
+      lim + d.ipHeaderLength + 8 ≤ 65535 → Dhcp.DatagramSizeOk b d) ∧
+    (fixed.overload = .None →
+      (∀ c : UInt8, (∀ v, m.opts c = some v → v.length ≤ 255) → Dhcp.Whole b c) ∧
+      (∀ peerSplits : Bool, Dhcp.SplitsOnlyForced (Dhcp.EncodeOk lim m) peerSplits b) ∧
+      (∀ peerSplits : Bool, Dhcp.TextNulFree m → Dhcp.EncodingShould peerSplits lim b)) := by
+  have h := DhcpEncode.encode_message_sound fixed sname file options values out out' len hok
+  rw [← targetMessage_eq fixed sname file options values] at h
+  obtain ⟨-, -, -, -, hconf, heok, hpads, hdgram, hdir⟩ := h
+  refine ⟨hconf, heok, hpads, hdgram, fun hov => ?_⟩
+  obtain ⟨-, -, -, -, hwhole, hsplits, hshould⟩ := hdir hov
+  exact ⟨hwhole, hsplits, hshould⟩
+
+/-- Ordering reply options with `order_reply_options` before encoding with
+`encode_message` (without overload) yields a conforming reply (`Dhcp.Conforms`,
+`Dhcp.ReplyOk`) that places options in the client's Parameter Request List
+order (`Dhcp.InRequestedOrder`, `Dhcp.ServerOrderMust`) and respects the
+subnet-mask-before-router rule and reply size bound (`Dhcp.ServerBytesMust`). -/
+theorem reply_order_rfc
+    (s : Dhcp.ServerSend)
+    (fixed : dhcp.Fixed) (sname file prl : Slice U8)
+    (options options' : Slice dhcp.OptionEntry) (values out out' : Slice U8) (len : Usize)
+    (hov : fixed.overload = .None)
+    (hord : dhcp.order_reply_options prl options = ok options')
+    (henc : dhcp.encode_message fixed sname file options' values out = ok (.Ok len, out'))
+    (hprl : s.req.prl = some (specBytes prl.val))
+    (hsize : match s.req.u16Opt 57 with
+      | some n => min out.val.length 65507 + Dhcp.ipUdpHeaders ≤ n.toNat
+      | none => min out.val.length 65507 + Dhcp.ipUdpHeaders ≤ 576) :
+    let b := specBytes (out'.val.take len.val)
+    let m := specTargetMessage fixed sname file options values
+    Dhcp.Conforms b m ∧
+    Dhcp.InRequestedOrder (Dhcp.normalizePrl (specBytes prl.val)) b ∧
+    Dhcp.ServerBytesMust s b ∧
+    Dhcp.ServerOrderMust s m b ∧
+    Dhcp.ReplyOk s m b := by
+  have h := DhcpOrder.reply_encode_sound s fixed sname file prl options options' values out out' len
+    hov hord henc hprl hsize
+  rw [← targetMessage_eq fixed sname file options values] at h
+  exact h
 
 end DhcpRfc
