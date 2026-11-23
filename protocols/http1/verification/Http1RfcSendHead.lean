@@ -709,9 +709,7 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     rw [if_t ⟨by simp, hw.fit⟩]
     simp
   unfold http1.send.Headers.new at hnew
-  obtain ⟨_, -, hnew⟩ := bind_ok_iff.mp hnew
-  obtain ⟨⟨_, _⟩, -, hnew⟩ := bind_ok_iff.mp hnew
-  simp at hnew
+  simp only [ok.injEq] at hnew
   subst hnew
   have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by
     rw [Http1Bridge.Encoder.to_slice_val]
