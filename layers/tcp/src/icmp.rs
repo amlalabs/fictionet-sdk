@@ -5,6 +5,7 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::arrive::TIMESTAMPS_LEN;
+use crate::assemble::Run;
 use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
 
@@ -71,7 +72,7 @@ pub const MTU_MIN_V4: u32 = 68;
 /// below the IPv6 minimum link MTU").
 pub const MTU_MIN_V6: u32 = 1280;
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// An ICMP error `message` (an `ICMPv6` one when `v6`) about this
     /// connection's segment whose sequence number was `quoted_seq`.
     ///

@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -28,13 +29,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::consume_cold]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::consume_cold]:
     Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.consume_cold
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let i ← lift (UScalar.cast .U64 self.recv.buffer.len)
   let i1 ← lift (UScalar.cast_fromBool .U64 self.recv.fin)
@@ -43,7 +46,8 @@ def user.Conn.consume_cold
   if i2 >= self.recv.urgent
   then
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self
           with
@@ -52,14 +56,16 @@ def user.Conn.consume_cold
       }
   else ok { self with recv_cold := { self.recv_cold with consumed := i2 } }
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::consume]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::consume]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.consume
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (count : Std.Usize) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (count : Std.Usize) :
+  Result (conn.Conn B E)
   := do
   let r ←
     if (count >= self.recv.buffer.len) && (self.recv.early.len = 0#usize)
@@ -74,12 +80,14 @@ def user.Conn.consume
     if i != 0#u8
     then
       user.Conn.consume_cold coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         { self with recv := { self.recv with buffer := r } }
     else ok { self with recv := { self.recv with buffer := r } }
   let offered ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self1
   let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1.recv.buffer
@@ -104,10 +112,12 @@ def user.Conn.consume
     then
       let i3 ←
         conn.Conn.room coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self1 with state := s }
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self1 with state := s }
       let i4 ←
         conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self1 with state := s }
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self1 with state := s }
       let i5 ← offered + i4
       if i3 >= i5
       then ok { self1 with state := s, owes := true, ack_owed := true }

@@ -1,6 +1,7 @@
 import RfcRequirements.Command
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
+import TcpProtoSpec.NewReno
 
 /-! # RFC 5681
 
@@ -44,9 +45,8 @@ in `rfc/texts/rfc5681.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 5681" "§3.1 s15"
   "The initial value of ssthresh SHOULD be set arbitrarily high (e.g., to the size of the largest possible advertised window), but ssthresh MUST be reduced in response to congestion." => missing
 
--- partial: CongestionStepOk states at most SMSS per ACK of new data (MUST NOT, and the MAY); incrementing per equation (2) once per RTT (SHOULD) is not stated
 #rfc_requirement "RFC 5681" "§3.1 s31"
-  "* MAY increment cwnd by SMSS bytes * SHOULD increment cwnd per equation (2) once per RTT * MUST NOT increment cwnd by more than SMSS bytes We note that [RFC3465] allows for cwnd increases of more than SMSS bytes for incoming acknowledgments during slow start on an experimental basis; however, such behavior is not allowed as part of the standard." => missing
+  "* MAY increment cwnd by SMSS bytes * SHOULD increment cwnd per equation (2) once per RTT * MUST NOT increment cwnd by more than SMSS bytes We note that [RFC3465] allows for cwnd increases of more than SMSS bytes for incoming acknowledgments during slow start on an experimental basis; however, such behavior is not allowed as part of the standard." => stated TcpProtoSpec.CongestionStepOk TcpProtoSpec.NewReno.Equation2Ok
 
 #rfc_requirement "RFC 5681" "§3.1 s32"
   "The RECOMMENDED way to increase cwnd during congestion avoidance is to count the number of bytes that have been acknowledged by ACKs for new data." => missing

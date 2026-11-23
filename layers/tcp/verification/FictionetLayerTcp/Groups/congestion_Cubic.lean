@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-
 /-- [fictionet_layer_tcp::congestion::Cubic]
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/

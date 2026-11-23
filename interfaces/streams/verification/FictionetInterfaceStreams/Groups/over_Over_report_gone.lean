@@ -6,10 +6,10 @@ public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.machine_Up
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceByteStream.Groups.Event
-public import FictionetInterfaceStreams.Groups.over_One_Insts_Fictionet_codecMachineSource
+public import FictionetInterfaceStreams.Groups.over_One
 public import FictionetInterfaceStreams.Groups.over_Sending
 public import FictionetInterfaceStreams.Groups.over_Told
-public import FictionetInterfaceStreams.Groups.over_Over
+public import FictionetInterfaceStreams.Groups.over_Finish
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
