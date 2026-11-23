@@ -1224,14 +1224,15 @@ impl<
             },
         };
         let request = self.received_request();
-        let Some(number) = self.rules.receive_request(info) else {
+        if let Some(number) = self.rules.receive_request(info) {
+            if let Some(row) = self.insert(number, None)
+                && let Some(exchange) = self.exchanges.get_mut(row)
+            {
+                exchange.request = request;
+            }
+        } else {
             self.overrun = true;
-            return;
-        };
-        if let Some(row) = self.insert(number, None)
-            && let Some(exchange) = self.exchanges.get_mut(row)
-        {
-            exchange.request = request;
+            self.rules.end_requests();
         }
         self.read = Read::Discard;
     }
