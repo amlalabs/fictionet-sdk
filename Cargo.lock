@@ -1172,6 +1172,7 @@ dependencies = [
  "fictionet-proto-tcp",
  "fictionet-proto-udp",
  "fictionet-stack",
+ "hickory-proto",
  "smoltcp",
 ]
 
