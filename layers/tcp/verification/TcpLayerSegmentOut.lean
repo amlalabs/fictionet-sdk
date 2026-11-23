@@ -678,62 +678,86 @@ theorem wire_val (p : U64) (w : U32) (h : seq.wire p = ok w) : w.val = p.val % 4
   simp only [UScalarTy.numBits]
   omega
 
-theorem or_preserves_bit4 (f m : U8) (hm : m.val.testBit 4 = false) :
-    (f ||| m).val.testBit 4 = f.val.testBit 4 := by
+theorem or_preserves_bit (f m : U8) (k : Nat) (hm : m.val.testBit k = false) :
+    (f ||| m).val.testBit k = f.val.testBit k := by
   rw [UScalar.val_or, Nat.testBit_or, hm, Bool.or_false]
+
+/-- The FIN, SYN and ACK bits of the header `outgoing` fills are the plan's:
+the ECN bits (ECE, CWR) and URG it may add are other bits. -/
+theorem outgoing_bit (c : conn.Conn B) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing) (k : Nat) (hk : k = 0 ∨ k = 1 ∨ k = 4)
+    (h : output.Conn.outgoing iR iM c pl win = ok o) :
+    o.flags.val.testBit k = pl.flags.val.testBit k := by
+  have hece : arrive.ECE.val.testBit k = false := by
+    rcases hk with rfl | rfl | rfl <;> simp only [arrive.ECE] <;> decide
+  have hcwr : arrive.CWR.val.testBit k = false := by
+    rcases hk with rfl | rfl | rfl <;> simp only [arrive.CWR] <;> decide
+  have hurg : arrive.URG.val.testBit k = false := by
+    rcases hk with rfl | rfl | rfl <;> simp only [arrive.URG] <;> decide
+  unfold output.Conn.outgoing at h
+  obtain ⟨i, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨c1, ack⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair, lift, bind_ok] at h
+  obtain ⟨⟨e, ecn_on⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨e1, ecn_en⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
+  have hfl0_b : fl0.val.testBit k = pl.flags.val.testBit k := by
+    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit k = false := by
+      rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
+    split at hfl0
+    · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
+      split at hi3
+      · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hececwr
+      · split at hi3
+        · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hece
+        · rw [← ok_inj hi3]
+    · split at hfl0
+      · obtain ⟨fl1, hfl1, hfl0⟩ := bind_ok_inv hfl0
+        have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
+          split at hfl1
+          · rw [← ok_inj hfl1]; exact or_preserves_bit _ _ k hece
+          · rw [← ok_inj hfl1]
+        obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
+        split at hi3
+        · rw [← ok_inj hi3, or_preserves_bit _ _ k hcwr, hfl1_b]
+        · rw [← ok_inj hi3, hfl1_b]
+      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨fl1, urg⟩, hfl1, h⟩ := bind_ok_inv h
+  have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
+    split at hfl1
+    · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
+      obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
+      rw [or_preserves_bit _ _ k hurg, hfl0_b]
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b
+  obtain ⟨sq, -, h⟩ := bind_ok_inv h
+  obtain ⟨op, -, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+  exact hfl1_b
 
 theorem outgoing_facts (c : conn.Conn B) (pl : output.Plan) (win : U16)
     (o : fictionet_proto_tcp.segment.Outgoing)
     (h : output.Conn.outgoing iR iM c pl win = ok o) :
     o.sequence.val = pl.seq.val % 4294967296 ∧
-      o.flags.val.testBit 4 = pl.flags.val.testBit 4 ∧
+      (∀ k, k = 0 ∨ k = 1 ∨ k = 4 → o.flags.val.testBit k = pl.flags.val.testBit k) ∧
       (pl.flags.val.testBit 4 = true → o.acknowledgment.val = c.recv.next.val % 4294967296) := by
+  have hbits := fun k hk => outgoing_bit iR iM c pl win o k hk h
   unfold output.Conn.outgoing at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair, lift, bind_ok] at h
   obtain ⟨⟨e, ecn_on⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨e1, ecn_en⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hfl0_b4 : fl0.val.testBit 4 = pl.flags.val.testBit 4 := by
-    have hece : arrive.ECE.val.testBit 4 = false := by simp [arrive.ECE]; decide
-    have hcwr : arrive.CWR.val.testBit 4 = false := by simp [arrive.CWR]; decide
-    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit 4 = false := by
-      rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
-    split at hfl0
-    · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-      split at hi3
-      · rw [← ok_inj hi3]; exact or_preserves_bit4 _ _ hececwr
-      · split at hi3
-        · rw [← ok_inj hi3]; exact or_preserves_bit4 _ _ hece
-        · rw [← ok_inj hi3]
-    · split at hfl0
-      · obtain ⟨fl1, hfl1, hfl0⟩ := bind_ok_inv hfl0
-        have hfl1_b4 : fl1.val.testBit 4 = pl.flags.val.testBit 4 := by
-          split at hfl1
-          · rw [← ok_inj hfl1]; exact or_preserves_bit4 _ _ hece
-          · rw [← ok_inj hfl1]
-        obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-        split at hi3
-        · rw [← ok_inj hi3, or_preserves_bit4 _ _ hcwr, hfl1_b4]
-        · rw [← ok_inj hi3, hfl1_b4]
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
+  obtain ⟨⟨s0, fl0⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨fl1, urg⟩, hfl1, h⟩ := bind_ok_inv h
-  have hfl1_b4 : fl1.val.testBit 4 = pl.flags.val.testBit 4 := by
-    have hurg : arrive.URG.val.testBit 4 = false := by simp [arrive.URG]; decide
-    split at hfl1
-    · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
-      rw [or_preserves_bit4 _ _ hurg, hfl0_b4]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b4
+  obtain ⟨⟨fl1, urg⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨sq, hsq, h⟩ := bind_ok_inv h
   obtain ⟨op, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  refine ⟨wire_val _ _ hsq, hfl1_b4, fun hb => ?_⟩
+  obtain rfl := ok_inj h
+  refine ⟨wire_val _ _ hsq, hbits, fun hb => ?_⟩
   have hiv : i = pl.flags &&& arrive.ACK := (ok_inj hi).symm
   have hne : i ≠ 0#u8 := by
     intro e
@@ -1493,6 +1517,8 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
       s.header.seq = UInt32.ofNat b.plan.seq.val ∧
       (b.plan.flags.val.testBit 4 = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
       s.header.flags.ack = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).ack ∧
+      s.header.flags.syn = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).syn ∧
+      s.header.flags.fin = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).fin ∧
       s.data.length = b.plan.text.val % 2 ^ System.Platform.numBits ∧
       s.data = ⟪((st.val ++ st.val).drop
           (if c.send.buffer.start.val + (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits <
@@ -1544,10 +1570,12 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
     obtain ⟨hhl, hs2v, hhs⟩ := hp0
     obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
       finish_write_ok iR iM c b o out out' s1' s2 back' text sum hol htv hsz hs1l hback hhl hs2v hhs hbuf h
-    refine ⟨st, s, hst, henc, hencs, ?_, ?_, ?_, hs_len, hs_data⟩
+    refine ⟨st, s, hst, henc, hencs, ?_, ?_, ?_, ?_, ?_, hs_len, hs_data⟩
     · rw [hs_seq, TcpLayerArrive.ofNat32_eq, osq]; simp
     · intro hb; rw [hs_ack, TcpLayerArrive.ofNat32_eq, oack hb]; simp
-    · rw [hs_fl]; exact ofl
+    · rw [hs_fl]; exact ofl 4 (Or.inr (Or.inr rfl))
+    · rw [hs_fl]; exact ofl 1 (Or.inr (Or.inl rfl))
+    · rw [hs_fl]; exact ofl 0 (Or.inl rfl)
   · -- Established (non-full-header) fast path via `begin_established`.
     obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
     have hc1 : c1 = c ∧ (b.plan.flags.val.testBit 4 = true → ack.val = c.recv.next.val % 4294967296) := by
@@ -1596,7 +1624,8 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
       hpc hbs hml hbeg
     obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
       finish_write_ok iR iM c b _ out out' s1' s2 back' text sum hol htv hsz hs1l hback hhl hs2v hhs hbuf h
-    refine ⟨st, s, hst, henc, hencs, ?_, ?_, by rw [hs_fl], hs_len, hs_data⟩
+    refine ⟨st, s, hst, henc, hencs, ?_, ?_, by rw [hs_fl], by rw [hs_fl], by rw [hs_fl], hs_len,
+      hs_data⟩
     · rw [hs_seq, TcpLayerArrive.ofNat32_eq, wire_val _ _ hsq]; simp
     · intro hb; rw [hs_ack, TcpLayerArrive.ofNat32_eq, hack_val hb]; simp
 
@@ -1686,7 +1715,7 @@ theorem segment_out_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     · omega
   have hmax : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
-  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hdl, h4⟩ := write_facts iR iM c b out out'
+  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, -, -, hdl, h4⟩ := write_facts iR iM c b out out'
     (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
   rw [hbp] at h1 h2 h3 h4
   rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
