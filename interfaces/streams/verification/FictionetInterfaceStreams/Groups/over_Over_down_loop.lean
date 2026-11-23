@@ -9,6 +9,7 @@ public import FictionetInterfaceStreams.Groups.InPlace
 public import FictionetInterfaceStreams.Groups.Calls
 public import FictionetInterfaceStreams.Groups.over_Over
 public import FictionetInterfaceStreams.Groups.over_Over_write_some
+public import FictionetInterfaceStreams.Groups.over_Over_carry_control
 public import FictionetInterfaceStreams.Groups.over_Over_next_command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,23 +44,34 @@ def over.Over.down_loop
   := do
   if going
   then
-    let b := core.option.Option.is_none self.out
+    let b := core.option.Option.is_some self.out
     if b
     then
-      let (going1, self1, user1, provider1) ←
-        over.Over.next_command coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          fictionet_codecmachineSourceEDownCommandInst InPlaceInst
-          CallsPSTupleTICInst self user provider now
-      over.Over.down_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        fictionet_codecmachineSourceEDownCommandInst InPlaceInst
-        CallsPSTupleTICInst self1 user1 provider1 now going1
-    else
       let (going1, self1, provider1) ←
         over.Over.write_some coreconvertAsRefBSliceU8Inst corecloneCloneInst
           InPlaceInst CallsPSTupleTICInst self provider now
       over.Over.down_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
         fictionet_codecmachineSourceEDownCommandInst InPlaceInst
         CallsPSTupleTICInst self1 user provider1 now going1
+    else
+      let b1 := core.option.Option.is_some self.control
+      if b1
+      then
+        let (going1, self1, provider1) ←
+          over.Over.carry_control coreconvertAsRefBSliceU8Inst
+            corecloneCloneInst InPlaceInst CallsPSTupleTICInst self provider
+            now
+        over.Over.down_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          fictionet_codecmachineSourceEDownCommandInst InPlaceInst
+          CallsPSTupleTICInst self1 user provider1 now going1
+      else
+        let (going1, self1, user1) ←
+          over.Over.next_command coreconvertAsRefBSliceU8Inst
+            corecloneCloneInst fictionet_codecmachineSourceEDownCommandInst
+            self user
+        over.Over.down_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          fictionet_codecmachineSourceEDownCommandInst InPlaceInst
+          CallsPSTupleTICInst self1 user1 provider now going1
   else ok (self, user, provider)
 partial_fixpoint
 

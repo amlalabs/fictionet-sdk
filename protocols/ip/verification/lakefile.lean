@@ -44,3 +44,7 @@ package protoIp where
 @[default_target] lean_lib IcmpChecksum
 
 @[default_target] lean_lib IcmpWrite
+
+@[default_target] lean_lib IcmpMessage
+
+@[default_target] lean_lib IcmpEncoder

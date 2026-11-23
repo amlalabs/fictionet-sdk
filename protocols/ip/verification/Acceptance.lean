@@ -11,6 +11,8 @@ import Ipv6Upper
 import Ipv6Write
 import IcmpChecksum
 import IcmpWrite
+import IcmpMessage
+import IcmpEncoder
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -449,6 +451,118 @@ def hz : ipv4.Header :=
     cases he)
   (pin := 10407253245507881188)
 
+/-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
+sequence number 1. -/
+def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+#rfc_acceptance IcmpMessage.icmp4_message_decode
+  (witness := ⟨echo4Sealed, trivial⟩)
+  (mutant icmp.read_v4 := fun _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim echo4Sealed
+    rw [WP.spec_ok] at h
+    have hbad := h.2.2
+    revert hbad
+    simp [echo4Sealed, Icmp4HasError, ChecksumVerifies, toWire]
+    decide +kernel)
+  (pin := 560540126458295487)
+
+/-- RFC 3849 documentation addresses `2001:db8::1` and `2001:db8::2`. -/
+def doc6Src : U128 := 42540766411282592856903984951653826561#u128
+def doc6Dst : U128 := 42540766411282592856903984951653826562#u128
+
+/-- The sealed ICMPv6 Echo Request from `v6Example` (identifier 1, sequence 1,
+data "hi"). -/
+def echo6Sealed : Slice U8 :=
+  sl [128#u8, 0#u8, 187#u8, 218#u8, 0#u8, 1#u8, 0#u8, 1#u8, 104#u8, 105#u8]
+
+#rfc_acceptance IcmpMessage.icmp6_message_decode
+  (witness := ⟨doc6Src, doc6Dst, echo6Sealed, trivial⟩)
+  (mutant icmp.read_v6 := fun _ _ _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim doc6Src doc6Dst echo6Sealed
+    rw [WP.spec_ok] at h
+    have hbad := h.2.2
+    revert hbad
+    simp [doc6Src, doc6Dst, echo6Sealed, Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies,
+      pseudoHeader6, natBytes, toWire, nhIcmpv6, List.range_succ]
+    decide +kernel)
+  (pin := 5933813553105744008)
+
+/-- A 16-octet IPv4 header with version 4, IHL 4, Total Length 16, and a valid
+16-octet header checksum (RFC 1812 5.2.2). -/
+def badIhl16 : Slice U8 :=
+  sl [68#u8, 0#u8, 0#u8, 16#u8, 0#u8, 1#u8, 0#u8, 0#u8, 64#u8, 17#u8, 185#u8, 219#u8,
+    192#u8, 0#u8, 2#u8, 1#u8]
+
+#rfc_acceptance IcmpEncoder.icmp4_bad_ihl_reportable
+  (witness := ⟨badIhl16, trivial⟩)
+  (mutant icmp.reportable_v4_bad_ihl := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim badIhl16
+    rw [WP.spec_ok] at h
+    have hrep : V4BadIhlReportable
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) badIhl16.val) := by
+      simp [badIhl16, V4BadIhlReportable, v4Version, v4Ihl, v4TotalLength, ChecksumVerifies,
+        be16, beNat, byteAt, toWire, List.range_succ]
+      decide +kernel
+    exact Bool.false_ne_true (h.mpr hrep))
+  (pin := 6900246141097244441)
+
+private theorem wp_bind_ok {α β : Type} {x : α} {f : α → Result β} {P : β → Prop}
+    (h : (ok x >>= f) ⦃ P ⦄) : f x ⦃ P ⦄ := by
+  exact Eq.mp (congrArg (fun t => t ⦃ P ⦄) (bind_ok x f)) h
+
+private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P ⦄) : P x := by
+  rw [WP.spec_ok] at h; exact h
+
+#rfc_acceptance IcmpEncoder.icmp4_encoder_contract
+  (witness := trivial)
+  (mutant icmp.write := fun _ o => ok (.Err .Type, o))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    have henc : Icmp4Encodes (.echo 0 1 1 [])
+        [8, 0, 247, 253, 0, 1, 0, 1] := by
+      unfold Icmp4Encodes
+      refine ⟨fun e => by cases e <;> simp [Icmp4HasError, ChecksumVerifies, icmpType, icmpCode,
+        icmp4MinLength, icmp4FixedLength, icmp4CodeZeroTypes, toWire, byteAt]; decide +kernel,
+        by decide +kernel, by decide +kernel,
+        fun k hk => by simp [icmp4UnusedOctets, icmpType, byteAt] at hk,
+        trivial, trivial⟩
+    have h0 := wp_bind_ok (hrun (.echo 0 1 1 []))
+    have h1 := wp_bind_ok h0
+    have hspec : none = enc (.echo 0 1 1 []) := wp_ok_val (x := none) h1
+    obtain ⟨b, hb⟩ := hcon.2 (.echo 0 1 1 []) ⟨_, henc⟩
+    rw [← hspec] at hb
+    cases hb)
+  (pin := 5767726371928773613)
+
+#rfc_acceptance IcmpEncoder.icmp6_encoder_contract
+  (witness := trivial)
+  (mutant icmp.write := fun _ o => ok (.Err .Type, o))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    have henc : Icmp6Encodes doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105])
+        [128, 0, 187, 218, 0, 1, 0, 1, 104, 105] := by
+      unfold Icmp6Encodes
+      refine ⟨fun e => by cases e <;> simp [doc6Src, doc6Dst, Icmp6HasError, Icmp6ChecksumVerifies,
+        ChecksumVerifies, pseudoHeader6, natBytes, toWire, nhIcmpv6, icmpType, icmpCode,
+        icmp6IsKnown, byteAt, List.range_succ]; decide +kernel,
+        by decide +kernel, by simp [doc6Src, doc6Dst, withChecksum, overwrite, pseudoHeader6,
+          natBytes, toWire, nhIcmpv6, List.range_succ]; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel,
+        by intro h; revert h; decide +kernel⟩
+    have h1 := wp_bind_ok (hrun doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]))
+    have hspec : none = enc doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]) :=
+      wp_ok_val (x := none) h1
+    obtain ⟨b, hb⟩ := hcon.2 doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]) ⟨_, henc⟩
+    rw [← hspec] at hb
+    cases hb)
+  (pin := 13104073749665010865)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -465,8 +579,8 @@ def hz : ipv4.Header :=
   -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
-  FictionetSpec.Ip.V4BadIhlReportable => not covered
+  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
+  FictionetSpec.Ip.V4BadIhlReportable => IcmpEncoder.icmp4_bad_ihl_reportable
   FictionetSpec.Ip.Ipv4Valid => Ipv4Decode.ipv4_datagram_decode
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
@@ -476,14 +590,14 @@ def hz : ipv4.Header :=
   FictionetSpec.Ip.Ipv6Valid => not covered
   FictionetSpec.Ip.Ipv6Encodes => Ipv6Write.ipv6_header_write
   FictionetSpec.Ip.Ipv6EncoderContract => not covered
-  -- ICMP and ICMPv6: the readers cover `.truncated` and `.undefinedCode`; `checksum6` covers `Icmp6ChecksumVerifies`; `write` followed by `seal4`/`seal6` covers `Icmp4Encodes` and `Icmp6Encodes`.
-  FictionetSpec.Ip.Icmp4HasError => IcmpWrite.icmp4_write_seal
+  -- ICMP and ICMPv6: `read_v4` and `read_v6` cover whole-message decoding (`Icmp4HasError`, `Icmp6HasError`, `Icmp6ChecksumVerifies`); `write` + `put16` + quote checks + `Internet` / `pseudo6` cover `Icmp4Encodes`, `Icmp6Encodes`, `Icmp4EncoderContract` and `Icmp6EncoderContract`.
+  FictionetSpec.Ip.Icmp4HasError => IcmpMessage.icmp4_message_decode
   FictionetSpec.Ip.Icmp4Encodes => IcmpWrite.icmp4_write_seal
-  FictionetSpec.Ip.Icmp4EncoderContract => not covered
-  FictionetSpec.Ip.Icmp6ChecksumVerifies => IcmpChecksum.icmp6_checksum
-  FictionetSpec.Ip.Icmp6HasError => IcmpWrite.icmp6_write_seal
+  FictionetSpec.Ip.Icmp4EncoderContract => IcmpEncoder.icmp4_encoder_contract
+  FictionetSpec.Ip.Icmp6ChecksumVerifies => IcmpMessage.icmp6_message_decode
+  FictionetSpec.Ip.Icmp6HasError => IcmpMessage.icmp6_message_decode
   FictionetSpec.Ip.Icmp6Encodes => IcmpWrite.icmp6_write_seal
-  FictionetSpec.Ip.Icmp6EncoderContract => not covered
+  FictionetSpec.Ip.Icmp6EncoderContract => IcmpEncoder.icmp6_encoder_contract
   -- AH and ESP: the crate reads the Authentication header's fixed fields as an extension header and has no ESP codec; no theorem yet. RFC 4884 extension objects: no code in the crate.
   FictionetSpec.Ip.AhEncodes => not covered
   FictionetSpec.Ip.EspEncodes => not covered

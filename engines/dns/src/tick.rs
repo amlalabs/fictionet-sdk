@@ -46,8 +46,10 @@ impl<
     }
 
     /// Finish the lookup at position `at` when its deadline has passed
-    /// (`timeout`) or its work is used up (`exhausted`). True when it left
-    /// the list.
+    /// (`timeout`) or its work is used up and its current wait has elapsed
+    /// (`exhausted`). While `self.now < row.next`, a sent query's reply is
+    /// still in flight and must be waited for before giving up. True when
+    /// it left the list.
     fn expire(&mut self, at: usize) -> bool {
         let slot = self.lookups.slot(at);
         if slot >= L {
@@ -57,7 +59,7 @@ impl<
             self.finish(at, Failure::Timeout);
             return true;
         }
-        if self.lookups.rows[slot].remaining == 0 {
+        if (self.lookups.rows[slot].remaining == 0) & (self.lookups.rows[slot].next <= self.now) {
             self.finish(at, Failure::Exhausted);
             return true;
         }

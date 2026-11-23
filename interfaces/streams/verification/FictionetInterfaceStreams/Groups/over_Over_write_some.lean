@@ -36,51 +36,52 @@ def over.Over.write_some
   (provider : P) (now : fictionet_core.Time) :
   Result (Bool × (over.Over S B) × P)
   := do
-  let (o, provider1, count) ←
+  let (o, left) ←
     match self.out with
-    | none => ok (none, provider, 0#usize)
+    | none => ok (none, 0#usize)
     | some out =>
       do
-      let (o1, writable_front_mut_back) ←
-        InPlaceInst.writable_front_mut provider self.slot
-      let (t, i) ←
+      let s ←
+        fictionet_core.byte_stream.octets.Octets.bytes
+          coreconvertAsRefBSliceU8Inst out
+      let i := Slice.len s
+      let left1 ← lift (core.num.Usize.saturating_sub i self.done)
+      ok (self.out, left1)
+  if left = 0#usize
+  then ok (true, { self with out := none }, provider)
+  else
+    let (provider1, count) ←
+      match o with
+      | none => ok (provider, 0#usize)
+      | some out =>
+        do
+        let (o1, writable_front_mut_back) ←
+          InPlaceInst.writable_front_mut provider self.slot
         match o1 with
         | none =>
           let provider2 := writable_front_mut_back none
           ok (provider2, 0#usize)
         | some room =>
-          do
           let s ←
             fictionet_core.byte_stream.octets.Octets.bytes
               coreconvertAsRefBSliceU8Inst out
           let (count1, room1) ← over.copy_part room s self.done
           let provider2 := writable_front_mut_back (some room1)
           ok (provider2, count1)
-      ok (self.out, t, i)
-  if count = 0#usize
-  then ok (false, { self with out := o }, provider1)
-  else
-    let i ← lift (UScalar.cast .U64 count)
-    let (sent, provider2) ←
-      CallsPSTupleTICInst.call provider1 now self.slot (Call.Send i ())
-    let b ←
-      match sent with
-      | Called.Taken => ok true
-      | Called.Waits _ => ok false
-      | Called.Gone _ => ok false
-      | Called.Refused _ => ok false
-    if b
-    then
-      let i1 ← self.done + count
-      let length ←
-        match o with
-        | none => ok 0#usize
-        | some out =>
-          fictionet_core.byte_stream.octets.Octets.len
-            coreconvertAsRefBSliceU8Inst out
-      if i1 >= length
-      then ok (true, { self with out := none, done := i1 }, provider2)
-      else ok (true, { self with out := o, done := i1 }, provider2)
-    else ok (false, { self with out := none }, provider2)
+    if count = 0#usize
+    then ok (false, { self with out := o }, provider1)
+    else
+      let i ← lift (UScalar.cast .U64 count)
+      let (c, provider2) ←
+        CallsPSTupleTICInst.call provider1 now self.slot (Call.Send i ())
+      match c with
+      | Called.Taken =>
+        let i1 ← self.done + count
+        if count >= left
+        then ok (true, { self with out := none, done := i1 }, provider2)
+        else ok (true, { self with out := o, done := i1 }, provider2)
+      | Called.Waits _ => ok (false, { self with out := o }, provider2)
+      | Called.Gone _ => ok (false, { self with out := none }, provider2)
+      | Called.Refused _ => ok (false, { self with out := none }, provider2)
 
 end fictionet_interface_streams
