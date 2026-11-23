@@ -243,6 +243,12 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1SendRequestHead
 
+@[default_target] lean_lib Http1SendDateCalendar
+
+@[default_target] lean_lib Http1SendDateLoops
+
+@[default_target] lean_lib Http1SendDate
+
 @[default_target] lean_lib Http1FeedRuns
 
 @[default_target] lean_lib Http1DecoderRun
