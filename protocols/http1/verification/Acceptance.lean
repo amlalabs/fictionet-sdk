@@ -405,7 +405,7 @@ open Http1Spec Http1Rfc
     obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
     exact ⟨strictChoices, 16#u64, s, hs, [49], [bSemi, 97], Witness.ext_hex, Witness.ext_head,
       by decide, by decide, Witness.extL, Witness.extL_map, trivial⟩)
-  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (some (.Err .Malformed), s))
   (refutes := fun claim => by
     obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64

@@ -23,10 +23,7 @@ as it is.
 **The reading.** The engine spec's state carries the RFC log of what it has
 done (`log`), as ghost state or read off its own fields. A step logs the RFC
 events it does, at the time of the step; a pull logs nothing and hands over
-an output an earlier event made. It also carries what it has handed up, in
-order (`handed`): a pull's output, or an RFC output a call from above hands
-up in place (an in-place RECEIVE: the octets the application read where
-they sit), and what its user buffers show at a call (`view`).
+an output an earlier event made.
 
 **Allowed (`Spec.AllowedBy`).** The log starts empty and the RFC allows it
 in every state. A step's events take exactly what the step took, read, on
@@ -35,8 +32,8 @@ clock is
 the step's time, or the latest time already logged when the step's time is
 earlier). What it hands over on each side is what a log the RFC allows,
 of the same events, shows that side (`Rfc.Shows`): the same inputs in the
-order they were taken, and the outputs given, pulled or handed up in place,
-in the order given, first among the outputs made. Core fixes no order of outputs. Where the RFC
+order they were taken, and the outputs given, in the order given, first
+among the outputs made. Core fixes no order of outputs. Where the RFC
 spec fixes one, as `rfc/tcp` does for the octets of a connection, no other
 order is a log it allows; where it fixes none, as `rfc/udp` does among held
 datagrams, an engine may hand outputs over in any order.
@@ -47,8 +44,7 @@ datagrams, an engine may hand outputs over in any order.
   way, and it is why taking an input and dropping it is the RFC's call, not
   the engine's.
 * What the events made is offered: an output side holds an item exactly
-  when fewer outputs were given on it than made, counting those handed up
-  in place.
+  when fewer outputs were given on it than made.
 * Inputs are taken. A side has no room for an item only while an output is
   held for a neighbor to pull, and a step can take any item it is offered
   first that it has room for.
@@ -74,15 +70,9 @@ every step; that is a fact about infinite courses, the liveness lane's.
 **Items read as the RFC's (`Reading`).** An RFC spec is stated over its own
 items (octets, its own records); an engine spec and the Rust take and give
 theirs (packet handles, handles of ports, interface records). A `Reading`
-says what each means: an input is read as exactly one RFC item, with what
+says what each means: an input is read as exactly one RFC input, with what
 was handed that neighbor so far (a port's handle means the port it was
-handed up for); an output stands for one RFC output. An input from above
-is also read with the octets in the user buffers at the call (the view: the
-buffers the application handed over with OPEN or LISTEN, as the machine's
-state shows them when the step begins) and the step's inputs before it, and
-it reads as an RFC input taken (an in-place SEND: the octets the
-application wrote) or as an RFC output handed up in place (an in-place
-RECEIVE). A reading that needs no view reads it as `Unit`. The engine spec's
+handed up for); an output stands for one RFC output. The engine spec's
 items are read by the engine spec's reading; the Rust's items are converted
 to the engine spec's by `Spec.over`, then read (`Reading.after`). The RFC
 spec is never restated: every rule is its own `Allowed`, `Finished` and
@@ -197,26 +187,17 @@ end Rfc
 
 /-- How the items a part takes and gives, `B'` from below, `U'` up, `W'`
 from above and `D'` down, read as an RFC spec's items `B U W D`. An input
-reads as exactly one RFC item, so no input goes unanswered and none is
+reads as exactly one RFC input, so no input goes unanswered and none is
 answered twice; its reading may use what the part has handed that neighbor
 so far (a handle given up in an answer names the port it was given for,
-when it comes back in a later call). An input from above is also read with
-the view `V`: the octets in the user buffers at the call, the buffers the
-application handed over with OPEN or LISTEN (a reading that needs none has
-`V = Unit`), and the step's inputs before it in the same step. It reads as
-an RFC input taken, as an in-place SEND reads as the octets the
-application wrote in the send buffer, or as an RFC output handed up in
-place, as an in-place RECEIVE reads as the octets the application read
-from the receive buffer. An output stands for one RFC output: a relation,
-so that a record which leaves out what the neighbor already has (the
-octets of a datagram given to IP, say) still stands for the RFC's. -/
-structure Reading (V B U W D B' U' W' D' : Type) where
+when it comes back in a later call). An output stands for one RFC output: a
+relation, so that a record which leaves out what the neighbor already has
+(the octets of a datagram given to IP, say) still stands for the RFC's. -/
+structure Reading (B U W D B' U' W' D' : Type) where
   /-- An input from below, read with what was handed down so far. -/
   below : List D' → B' → B
-  /-- An input from above, read with the view at the step, what was handed
-  up so far and the step's inputs before it: an RFC input taken (`inl`), or
-  an RFC output handed up in place (`inr`). -/
-  above : V → List U' → List W' → W' → W ⊕ U
+  /-- An input from above, read with what was handed up so far. -/
+  above : List U' → W' → W
   /-- An output handed up stands for this RFC output. -/
   up : U' → U → Prop
   /-- An output handed down stands for this RFC output. -/
@@ -224,133 +205,40 @@ structure Reading (V B U W D B' U' W' D' : Type) where
 
 namespace Reading
 
-variable {V B U W D B' U' W' D' B'' U'' W'' D'' : Type}
+variable {B U W D B' U' W' D' B'' U'' W'' D'' : Type}
 
-/-- The RFC spec's own items, read as themselves, with no view: every input
-from above is an RFC input. -/
-def id (B U W D : Type) : Reading Unit B U W D B U W D where
+/-- The RFC spec's own items, read as themselves. -/
+def id (B U W D : Type) : Reading B U W D B U W D where
   below _ x := x
-  above _ _ _ w := .inl w
+  above _ w := w
   up x o := x = o
   down x o := x = o
 
 /-- A reading after a conversion of items (the conversion of `Spec.over`):
-an item is converted, then read. The view is the same. -/
-def after (rd : Reading V B U W D B' U' W' D') (b : B'' → B') (u : U'' → U') (w : W'' → W')
-    (d : D'' → D') : Reading V B U W D B'' U'' W'' D'' where
+an item is converted, then read. -/
+def after (rd : Reading B U W D B' U' W' D') (b : B'' → B') (u : U'' → U') (w : W'' → W')
+    (d : D'' → D') : Reading B U W D B'' U'' W'' D'' where
   below gd x := rd.below (gd.map d) (b x)
-  above v gu prev x := rd.above v (gu.map u) (prev.map w) (w x)
+  above gu x := rd.above (gu.map u) (w x)
   up x o := rd.up (u x) o
   down x o := rd.down (d x) o
-
-/-- The inputs `ws` of a step from above, read in order, each with the view
-`v` at the step, what was handed up so far `gu`, and the step's inputs
-before it (`prev`, then those of `ws` before it). -/
-def readFrom (rd : Reading V B U W D B' U' W' D') (v : V) (gu : List U') :
-    List W' → List W' → List (W ⊕ U)
-  | _, [] => []
-  | prev, x :: xs => rd.above v gu prev x :: rd.readFrom v gu (prev ++ [x]) xs
-
-/-- The inputs of a step from above, read in order. -/
-def reads (rd : Reading V B U W D B' U' W' D') (v : V) (gu : List U') (ws : List W') :
-    List (W ⊕ U) :=
-  rd.readFrom v gu [] ws
-
-/-- The RFC inputs a step from above takes, in order. -/
-def takes (rd : Reading V B U W D B' U' W' D') (v : V) (gu : List U') (ws : List W') : List W :=
-  (rd.reads v gu ws).filterMap Sum.getLeft?
-
-/-- The RFC outputs a step from above hands up in place, in order. -/
-def handsUp (rd : Reading V B U W D B' U' W' D') (v : V) (gu : List U') (ws : List W') :
-    List U :=
-  (rd.reads v gu ws).filterMap Sum.getRight?
-
-/-- Read after a conversion, a step's inputs read as the converted inputs
-do. -/
-theorem readFrom_after (rd : Reading V B U W D B' U' W' D') (b : B'' → B') (u : U'' → U')
-    (w : W'' → W') (d : D'' → D') (v : V) (gu : List U'') (ws : List W'') :
-    ∀ prev : List W'', (rd.after b u w d).readFrom v gu prev ws =
-      rd.readFrom v (gu.map u) (prev.map w) (ws.map w) := by
-  induction ws with
-  | nil => intro _; rfl
-  | cons x xs ih =>
-    intro prev
-    have rest := ih (prev ++ [x])
-    rw [List.map_append] at rest
-    exact congrArg (rd.above v (gu.map u) (prev.map w) (w x) :: ·) rest
-
-/-- What a step takes, read after a conversion, is what the converted step
-takes. -/
-theorem takes_after (rd : Reading V B U W D B' U' W' D') (b : B'' → B') (u : U'' → U')
-    (w : W'' → W') (d : D'' → D') (v : V) (gu : List U'') (ws : List W'') :
-    (rd.after b u w d).takes v gu ws = rd.takes v (gu.map u) (ws.map w) := by
-  unfold takes reads
-  rw [readFrom_after]
-  rfl
-
-/-- The same for what it hands up in place. -/
-theorem handsUp_after (rd : Reading V B U W D B' U' W' D') (b : B'' → B') (u : U'' → U')
-    (w : W'' → W') (d : D'' → D') (v : V) (gu : List U'') (ws : List W'') :
-    (rd.after b u w d).handsUp v gu ws = rd.handsUp v (gu.map u) (ws.map w) := by
-  unfold handsUp reads
-  rw [readFrom_after]
-  rfl
-
-/-- Read as itself, every input from above is an RFC input. -/
-theorem readFrom_id (gu : List U) (ws : List W) :
-    ∀ prev : List W, (id B U W D).readFrom () gu prev ws = ws.map Sum.inl := by
-  induction ws with
-  | nil => intro _; rfl
-  | cons x xs ih =>
-    intro prev
-    exact congrArg (Sum.inl x :: ·) (ih (prev ++ [x]))
-
-/-- Read as itself, a step takes its inputs. -/
-theorem takes_id (gu : List U) (ws : List W) : (id B U W D).takes () gu ws = ws := by
-  unfold takes reads
-  rw [readFrom_id]
-  induction ws with
-  | nil => rfl
-  | cons x xs ih => simp [ih]
-
-/-- Read as itself, a step hands nothing up in place. -/
-theorem handsUp_id (gu : List U) (ws : List W) : (id B U W D).handsUp () gu ws = [] := by
-  unfold handsUp reads
-  rw [readFrom_id]
-  induction ws with
-  | nil => rfl
-  | cons x xs ih => simp
 
 end Reading
 
 namespace Rfc
 
-variable {E V B U W D B' U' W' D' B'' U'' W'' D'' : Type} {r : Rfc E B U W D}
+variable {E B U W D B' U' W' D' B'' U'' W'' D'' : Type} {r : Rfc E B U W D}
 
-/-- What a part handed up, in order, read: `gu` are its pulled outputs, and
-`hs` says, in the order things were handed up, which was the next pulled
-output (`none`) and which an RFC output a call handed up in place
-(`some o`). `ou` is the RFC outputs, in the same order: each pulled output
-stands for its RFC output by `R`, and each output handed up in place is
-itself. -/
-inductive Handed {U' U : Type} (R : U' → U → Prop) : List U' → List (Option U) → List U → Prop
-  | nil : Handed R [] [] []
-  | pulled {x : U'} {o : U} {gu : List U'} {hs : List (Option U)} {ou : List U} :
-      R x o → Handed R gu hs ou → Handed R (x :: gu) (none :: hs) (o :: ou)
-  | inPlace {o : U} {gu : List U'} {hs : List (Option U)} {ou : List U} :
-      Handed R gu hs ou → Handed R gu (some o :: hs) (o :: ou)
-
-/-- What a part handed over, read by `rd`, is what a log the RFC allows of
-the events of `log` shows each side (`Rfc.Shows`): up, its pulled outputs
-`gu` and the outputs calls handed up in place, in the order `hs` says they
-were handed up; down, its outputs `gd`. -/
-def Gave (r : Rfc E B U W D) (rd : Reading V B U W D B' U' W' D') (log : List E) (gu : List U')
-    (hs : List (Option U)) (gd : List D') : Prop :=
-  ∃ ou od, Handed rd.up gu hs ou ∧ List.Forall₂ rd.down gd od ∧ r.Shows log ou od
+/-- What a part handed over, `gu` up and `gd` down, read by `rd`, is what
+a log the RFC allows of the events of `log` shows each side
+(`Rfc.Shows`). -/
+def Gave (r : Rfc E B U W D) (rd : Reading B U W D B' U' W' D') (log : List E) (gu : List U')
+    (gd : List D') : Prop :=
+  ∃ ou od, List.Forall₂ rd.up gu ou ∧ List.Forall₂ rd.down gd od ∧ r.Shows log ou od
 
 /-- Nothing handed over is what every allowed log shows. -/
-theorem Gave.nil {rd : Reading V B U W D B' U' W' D'} {log : List E} (h : r.Allowed log) :
-    r.Gave rd log [] [] [] :=
+theorem Gave.nil {rd : Reading B U W D B' U' W' D'} {log : List E} (h : r.Allowed log) :
+    r.Gave rd log [] [] :=
   ⟨[], [], .nil, .nil, Shows.inOrder h List.nil_prefix List.nil_prefix⟩
 
 /-- Lists related item by item by equality are equal. -/
@@ -376,68 +264,23 @@ theorem forall₂_of_map {α β γ : Type} {R : β → γ → Prop} {f : α → 
     cases h with
     | cons e rest => exact .cons e (ih rest)
 
-/-- Everything handed up was pulled, and each pulled output is its RFC
-output: the RFC outputs are the pulled outputs. -/
-theorem handed_eq_iff {α : Type} {l l' : List α} :
-    Handed (fun x y => x = y) l (l.map fun _ => none) l' ↔ l = l' := by
-  constructor
-  · intro h
-    induction l generalizing l' with
-    | nil =>
-      rw [List.map_nil] at h
-      cases h
-      rfl
-    | cons x xs ih =>
-      rw [List.map_cons] at h
-      cases h with
-      | pulled e rest => rw [e, ih rest]
-  · rintro rfl
-    induction l with
-    | nil => exact .nil
-    | cons x xs ih => exact .pulled rfl ih
-
-/-- Pulled outputs related after a conversion are related by the converted
-relation. -/
-theorem handed_of_map {α β γ : Type} {R : β → γ → Prop} {f : α → β} {m : List β}
-    {hs : List (Option γ)} {l' : List γ} (h : Handed R m hs l') :
-    ∀ {l : List α}, m = l.map f → Handed (fun x y => R (f x) y) l hs l' := by
-  induction h with
-  | nil =>
-    intro l e
-    cases l with
-    | nil => exact .nil
-    | cons _ _ => simp at e
-  | pulled r _ ih =>
-    intro l e
-    cases l with
-    | nil => simp at e
-    | cons y ys =>
-      simp only [List.map_cons, List.cons.injEq] at e
-      obtain ⟨rfl, rfl⟩ := e
-      exact .pulled r (ih rfl)
-  | inPlace _ ih =>
-    intro l e
-    exact .inPlace (ih e)
-
-/-- Read as itself, with every output pulled, what was handed over is what
-an allowed log shows. -/
+/-- Read as itself, what was handed over is what an allowed log shows. -/
 theorem Gave.id_iff {log : List E} {gu : List U} {gd : List D} :
-    r.Gave (Reading.id B U W D) log gu (gu.map fun _ => none) gd ↔ r.Shows log gu gd := by
+    r.Gave (Reading.id B U W D) log gu gd ↔ r.Shows log gu gd := by
   constructor
   · rintro ⟨ou, od, hu, hd, s⟩
-    rw [handed_eq_iff.mp hu, forall₂_eq_iff.mp hd]
+    rw [forall₂_eq_iff.mp hu, forall₂_eq_iff.mp hd]
     exact s
   · intro s
-    exact ⟨gu, gd, handed_eq_iff.mpr rfl, forall₂_eq_iff.mpr rfl, s⟩
+    exact ⟨gu, gd, forall₂_eq_iff.mpr rfl, forall₂_eq_iff.mpr rfl, s⟩
 
 /-- What was handed over, converted, is read by the reading after the
 conversion as it was before. -/
-theorem Gave.after {rd : Reading V B U W D B' U' W' D'} {b : B'' → B'} {u : U'' → U'}
-    {w : W'' → W'} {d : D'' → D'} {log : List E} {gu : List U''} {hs : List (Option U)}
-    {gd : List D''} (h : r.Gave rd log (gu.map u) hs (gd.map d)) :
-    r.Gave (rd.after b u w d) log gu hs gd := by
+theorem Gave.after {rd : Reading B U W D B' U' W' D'} {b : B'' → B'} {u : U'' → U'}
+    {w : W'' → W'} {d : D'' → D'} {log : List E} {gu : List U''} {gd : List D''}
+    (h : r.Gave rd log (gu.map u) (gd.map d)) : r.Gave (rd.after b u w d) log gu gd := by
   obtain ⟨ou, od, hu, hd, s⟩ := h
-  exact ⟨ou, od, handed_of_map hu rfl, forall₂_of_map (f := d) hd, s⟩
+  exact ⟨ou, od, forall₂_of_map (f := u) hu, forall₂_of_map (f := d) hd, s⟩
 
 end Rfc
 
@@ -483,51 +326,38 @@ def Rfc.ofSteps {Q E B U W D : Type} (init : Q → Prop) (step : Q → E → Q �
 
 section Form
 
-variable {A E V B U W D B₁ U₁ W₁ D₁ : Type}
-
-/-- What was handed up when every output was pulled: one `none` per output
-the engine spec gave up. The `handed` of an engine spec whose reading reads
-no input from above as an output. -/
-def Spec.pulled (Sp : Spec A B₁ U₁ W₁ D₁) (U : Type) (a : A) : List (Option U) :=
-  (Sp.trace a).up.map fun _ => none
+variable {A E B U W D B₁ U₁ W₁ D₁ : Type}
 
 /-- Allowed: everything the engine spec does, the RFC allows. Read
-`log a` as the RFC events the engine spec has done in state `a`, `view a`
-as what its user buffers show in state `a`, `handed a` as what it has
-handed up, in order (`Rfc.Handed`), and its items as the RFC's by `rd`. -/
+`log a` as the RFC events the engine spec has done in state `a`, and its
+items as the RFC's by `rd`. -/
 structure Spec.AllowedBy (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D)
-    (rd : Reading V B U W D B₁ U₁ W₁ D₁) (log : A → List E) (view : A → V)
-    (handed : A → List (Option U)) : Prop where
-  /-- A machine starts having done nothing and handed nothing up. -/
-  init : ∀ {a}, Sp.init a → log a = [] ∧ handed a = []
+    (rd : Reading B U W D B₁ U₁ W₁ D₁) (log : A → List E) : Prop where
+  /-- A machine starts having done nothing. -/
+  init : ∀ {a}, Sp.init a → log a = []
   /-- The RFC allows what it has done, in every state. -/
   allowed : ∀ {a}, Sp.Inv a → r.Allowed (log a)
   /-- A step from below is RFC events, timed at the step, that took
-  exactly what the step took from below, read, and nothing from above; it
-  hands nothing up. -/
+  exactly what the step took from below, read, and nothing from above. -/
   below : ∀ {a now xs did a'}, Sp.Inv a → Sp.takeBelow a now xs did a' →
     ∃ es, log a' = log a ++ es ∧ es.flatMap r.below = xs.map (rd.below (Sp.trace a).down) ∧
-      es.flatMap r.above = [] ∧ r.At (r.clock (log a) now) es ∧ handed a' = handed a
+      es.flatMap r.above = [] ∧ r.At (r.clock (log a) now) es
   /-- A step from above is RFC events, timed at the step, that took
-  exactly the RFC inputs the step's inputs read as, with the view at the
-  step, and nothing from below; it hands up in place the RFC outputs the
-  rest read as, after what it handed up before. -/
+  exactly what the step took from above, read, and nothing from below. -/
   above : ∀ {a now ws did a'}, Sp.Inv a → Sp.takeAbove a now ws did a' →
-    ∃ es, log a' = log a ++ es ∧ es.flatMap r.above = rd.takes (view a) (Sp.trace a).up ws ∧
-      es.flatMap r.below = [] ∧ r.At (r.clock (log a) now) es ∧
-      handed a' = handed a ++ (rd.handsUp (view a) (Sp.trace a).up ws).map some
-  /-- A pull up does no RFC event and hands up the output it gives. -/
-  giveUp : ∀ {a o a'}, Sp.Inv a → Sp.up.give a o a' →
-    log a' = log a ∧ handed a' = handed a ++ o.toList.map fun _ => none
-  /-- A pull down does no RFC event and hands nothing up. -/
-  giveDown : ∀ {a o a'}, Sp.Inv a → Sp.down.give a o a' → log a' = log a ∧ handed a' = handed a
+    ∃ es, log a' = log a ++ es ∧ es.flatMap r.above = ws.map (rd.above (Sp.trace a).up) ∧
+      es.flatMap r.below = [] ∧ r.At (r.clock (log a) now) es
+  /-- A pull up does no RFC event. -/
+  giveUp : ∀ {a o a'}, Sp.Inv a → Sp.up.give a o a' → log a' = log a
+  /-- A pull down does no RFC event. -/
+  giveDown : ∀ {a o a'}, Sp.Inv a → Sp.down.give a o a' → log a' = log a
   /-- What it gave on each side, read, is what a log of its events the RFC
   allows shows that side. -/
-  given : ∀ {a}, Sp.Inv a → r.Gave rd (log a) (Sp.trace a).up (handed a) (Sp.trace a).down
+  given : ∀ {a}, Sp.Inv a → r.Gave rd (log a) (Sp.trace a).up (Sp.trace a).down
 
 /-- Required: everything the RFC requires, the engine spec does. -/
-structure Spec.RequiredBy (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D) (log : A → List E)
-    (handed : A → List (Option U)) : Prop where
+structure Spec.RequiredBy (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D) (log : A → List E) :
+    Prop where
   /-- A step from below at a time the log could still be finished leaves
   nothing due by then undone. -/
   onTimeBelow : ∀ {a now xs did a'}, Sp.Inv a → Sp.takeBelow a now xs did a' →
@@ -537,10 +367,9 @@ structure Spec.RequiredBy (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D) 
   onTimeAbove : ∀ {a now ws did a'}, Sp.Inv a → Sp.takeAbove a now ws did a' →
     r.Recoverable (log a) (r.clock (log a) now) →
       r.Recoverable (log a') (r.clock (log a) now + 1)
-  /-- An output up is held exactly when fewer were handed up, pulled or in
-  place, than made. -/
+  /-- An output up is held exactly when fewer were given than made. -/
   holdsUp : ∀ {a}, Sp.Inv a →
-    (Sp.up.holds a ↔ (handed a).length < (r.madeUp (log a)).length)
+    (Sp.up.holds a ↔ (Sp.trace a).up.length < (r.madeUp (log a)).length)
   /-- An output down is held exactly when fewer were given than made. -/
   holdsDown : ∀ {a}, Sp.Inv a →
     (Sp.down.holds a ↔ (Sp.trace a).down.length < (r.madeDown (log a)).length)
@@ -569,10 +398,9 @@ structure Spec.RequiredBy (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D) 
 /-- The engine spec refines the RFC spec, its items read by `rd`: both
 halves. -/
 structure Spec.RefinesRfc (Sp : Spec A B₁ U₁ W₁ D₁) (r : Rfc E B U W D)
-    (rd : Reading V B U W D B₁ U₁ W₁ D₁) (log : A → List E) (view : A → V)
-    (handed : A → List (Option U)) : Prop where
-  allowedBy : Sp.AllowedBy r rd log view handed
-  requiredBy : Sp.RequiredBy r log handed
+    (rd : Reading B U W D B₁ U₁ W₁ D₁) (log : A → List E) : Prop where
+  allowedBy : Sp.AllowedBy r rd log
+  requiredBy : Sp.RequiredBy r log
 
 end Form
 
@@ -580,23 +408,22 @@ end Form
 
 section Nothing
 
-variable {A E V B U W D B₁ U₁ W₁ D₁ : Type} {Sp : Spec A B₁ U₁ W₁ D₁} {r : Rfc E B U W D}
-  {rd : Reading V B U W D B₁ U₁ W₁ D₁} {log : A → List E} {view : A → V}
-  {handed : A → List (Option U)}
+variable {A E B U W D B₁ U₁ W₁ D₁ : Type} {Sp : Spec A B₁ U₁ W₁ D₁} {r : Rfc E B U W D}
+  {rd : Reading B U W D B₁ U₁ W₁ D₁} {log : A → List E}
 
 /-- An engine spec that refines an RFC spec answers the first input it is
 offered: from any start, a step takes it and logs an RFC event. Whatever its
 wake does, it has room at the start, since it holds nothing there. -/
-theorem Spec.RefinesRfc.answers (h : Sp.RefinesRfc r rd log view handed) (L : Sp.Laws) {a : A}
+theorem Spec.RefinesRfc.answers (h : Sp.RefinesRfc r rd log) (L : Sp.Laws) {a : A}
     (init : Sp.init a) (now : U64) (x : B₁) :
     ∃ xs did a', Sp.takeBelow a now (x :: xs) did a' ∧ log a' ≠ [] := by
   have inv := L.inv_init init
   have tr := L.init_trace init
-  obtain ⟨empty, noneUp⟩ := h.allowedBy.init init
+  have empty := h.allowedBy.init init
   have nothingUp : ¬ Sp.up.holds a := by
     intro hu
     have := (h.requiredBy.holdsUp inv).1 hu
-    rw [noneUp, empty] at this
+    rw [tr, empty] at this
     exact Nat.lt_irrefl _ this
   have nothingDown : ¬ Sp.down.holds a := by
     intro hd
@@ -609,7 +436,7 @@ theorem Spec.RefinesRfc.answers (h : Sp.RefinesRfc r rd log view handed) (L : Sp
     · exact nothingUp hu
     · exact nothingDown hd
   obtain ⟨xs, did, a', step⟩ := h.requiredBy.takesBelow now x inv room
-  obtain ⟨es, grown, took, -, -, -⟩ := h.allowedBy.below inv step
+  obtain ⟨es, grown, took, -, -⟩ := h.allowedBy.below inv step
   refine ⟨xs, did, a', step, ?_⟩
   rw [grown, empty, List.nil_append]
   rintro rfl
@@ -668,36 +495,30 @@ theorem Spec.nothing_laws (B U W D : Type) (roomBelow roomAbove : Prop) (wake : 
   guarantees _ := ⟨trivial, trivial⟩
 
 /-- The machine that does nothing meets the allowed half of every RFC spec
-that allows the empty log, read with the empty log, having handed nothing
-up, with any reading and any view. -/
+that allows the empty log, read with the empty log and any reading. -/
 theorem Spec.nothing_allowed (B₁ U₁ W₁ D₁ : Type) (roomBelow roomAbove : Prop)
-    (wake : Option U64) (spent : Prop) {E V B U W D : Type} (r : Rfc E B U W D)
-    (rd : Reading V B U W D B₁ U₁ W₁ D₁) (view : Unit → V) (nil : r.Allowed []) :
-    (Spec.nothing B₁ U₁ W₁ D₁ roomBelow roomAbove wake spent).AllowedBy r rd (fun _ => []) view
-      (fun _ => []) where
-  init _ := ⟨rfl, rfl⟩
+    (wake : Option U64) (spent : Prop) {E B U W D : Type} (r : Rfc E B U W D)
+    (rd : Reading B U W D B₁ U₁ W₁ D₁) (nil : r.Allowed []) :
+    (Spec.nothing B₁ U₁ W₁ D₁ roomBelow roomAbove wake spent).AllowedBy r rd (fun _ => []) where
+  init _ := rfl
   allowed _ := nil
   below _ h := by
     obtain ⟨rfl, -⟩ := h
-    exact ⟨[], rfl, rfl, rfl, (fun _ he => by cases he), rfl⟩
+    exact ⟨[], rfl, rfl, rfl, fun _ he => by cases he⟩
   above _ h := by
     obtain ⟨rfl, -⟩ := h
-    exact ⟨[], rfl, rfl, rfl, (fun _ he => by cases he), rfl⟩
-  giveUp _ h := by
-    cases h
-    exact ⟨rfl, rfl⟩
-  giveDown _ _ := ⟨rfl, rfl⟩
+    exact ⟨[], rfl, rfl, rfl, fun _ he => by cases he⟩
+  giveUp _ _ := rfl
+  giveDown _ _ := rfl
   given _ := Rfc.Gave.nil nil
 
-/-- The machine that does nothing refines no RFC spec, read with any log,
-any view, anything handed up and any reading, whatever its room, wake and
-spent say, when an input can be offered from below. -/
+/-- The machine that does nothing refines no RFC spec, read with any log
+and any reading, whatever its room, wake and spent say, when an input can
+be offered from below. -/
 theorem Spec.nothing_fails (B₁ U₁ W₁ D₁ : Type) [Nonempty B₁] (roomBelow roomAbove : Prop)
-    (wake : Option U64) (spent : Prop) {E V B U W D : Type} (r : Rfc E B U W D)
-    (rd : Reading V B U W D B₁ U₁ W₁ D₁) (log : Unit → List E) (view : Unit → V)
-    (handed : Unit → List (Option U)) :
-    ¬ (Spec.nothing B₁ U₁ W₁ D₁ roomBelow roomAbove wake spent).RefinesRfc r rd log view
-      handed := by
+    (wake : Option U64) (spent : Prop) {E B U W D : Type} (r : Rfc E B U W D)
+    (rd : Reading B U W D B₁ U₁ W₁ D₁) (log : Unit → List E) :
+    ¬ (Spec.nothing B₁ U₁ W₁ D₁ roomBelow roomAbove wake spent).RefinesRfc r rd log := by
   intro h
   obtain ⟨x⟩ := ‹Nonempty B₁›
   obtain ⟨xs, did, a', ⟨took, -⟩, -⟩ :=
