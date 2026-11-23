@@ -60,3 +60,5 @@ package protoIp where
 @[default_target] lean_lib Ipv6Valid
 
 @[default_target] lean_lib Ipv4Deliver
+
+@[default_target] lean_lib Ipv6Fragment
