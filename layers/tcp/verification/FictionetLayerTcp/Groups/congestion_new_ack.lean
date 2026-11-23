@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.congestion_open_ack
+public import FictionetLayerTcp.Groups.congestion_recovery_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,71 +25,17 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.new_ack
-  (c : congestion.Congestion) (bytes : Std.U64) (una : Std.U64)
+  (c : congestion.Congestion) (bytes : Std.U64) (una : Std.U64) (ack : Std.U64)
   (next : Std.U64) :
   Result congestion.Congestion
   := do
-  let b ←
+  let (r, b) ←
     match c.recovery with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
   if b
-  then
-    ok
-      {
-        c
-          with
-          cwnd := c.ssthresh,
-          duplicate_acks := 0#u64,
-          recovery := congestion.Recovery.None
-      }
-  else
-    if bytes = 0#u64
-    then
-      ok
-        { c with duplicate_acks := 0#u64, recovery := congestion.Recovery.None
-        }
-    else
-      if c.cwnd < c.ssthresh
-      then
-        let i ← seq.min64 bytes c.mss
-        let i1 ← c.cwnd + i
-        ok
-          {
-            c
-              with
-              cwnd := i1,
-              duplicate_acks := 0#u64,
-              recovery := congestion.Recovery.None
-          }
-      else
-        if una < c.round_end
-        then
-          ok
-            {
-              c
-                with
-                duplicate_acks := 0#u64, recovery := congestion.Recovery.None
-            }
-        else
-          let quotient ←
-            if c.cwnd = 0#u64
-            then ok 0#u64
-            else do
-                 let i ← c.mss * c.mss
-                 i / c.cwnd
-          let i ← seq.max64 1#u64 quotient
-          let i1 ← seq.min64 c.mss i
-          let i2 ← c.cwnd + i1
-          ok
-            {
-              c
-                with
-                cwnd := i2,
-                duplicate_acks := 0#u64,
-                recovery := congestion.Recovery.None,
-                round_end := next
-            }
+  then congestion.recovery_ack { c with recovery := r } bytes ack
+  else congestion.open_ack { c with recovery := r } bytes una next
 
 end fictionet_layer_tcp

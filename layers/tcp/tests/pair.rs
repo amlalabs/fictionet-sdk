@@ -1414,7 +1414,7 @@ fn cubic_rfc9438_fixed_point() {
     assert_eq!(cb2.w_max, 68 * mss);
 
     // Timeout resets cwnd to 1*MSS and ssthresh to 7/10*flight.
-    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss);
+    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss, 100 * mss);
     assert_eq!(cong_to.cwnd, mss);
     assert_eq!(cong_to.ssthresh, 42 * mss);
 

@@ -5,7 +5,7 @@
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use fictionet_proto_tcp::segment::{Decoded, Permitted};
 
-use crate::congestion::{self, Algorithm, Resend};
+use crate::congestion::{self, Algorithm, Recovery, Resend};
 use crate::conn::{
     COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
     Sack, Scaling, Stamps, State, TimeWaitSaved,
@@ -201,7 +201,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             Sack::Off
         };
         self.agreed.send_mss = sub0(min64(peer, ours), options);
-        self.congestion = congestion::Congestion::new(self.agreed.send_mss);
+        self.congestion = congestion::Congestion::opened(self.agreed.send_mss, self.send.iss);
         self.refresh_cold_mask();
     }
 
@@ -966,9 +966,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             let algo = self.cc.algorithm;
             match algo {
                 Algorithm::Reno => {
-                    self.congestion = congestion::new_ack(self.congestion, acked, una, next);
+                    self.congestion = congestion::new_ack(self.congestion, acked, una, ack, next);
                 }
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
+            }
+            if matches!(self.congestion.recovery, Recovery::Fast) {
+                self.partial_ack();
             }
         }
         self.refresh_cold_mask();
@@ -989,6 +992,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.congestion,
             self.cc.cubic,
             acked,
+            ack,
             rtt_ms,
             self.now,
             app_limited,
@@ -1040,8 +1044,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
         } else {
             self.sample_from_ack(stamps, ack);
-            let next = self.send.max;
-            self.congestion = congestion::new_ack(self.congestion, acked, una, next);
+            if matches!(self.congestion.recovery, Recovery::Fast) {
+                self.recovery_ack(acked, ack);
+            } else {
+                let next = self.send.max;
+                self.congestion = congestion::open_ack(self.congestion, acked, una, next);
+            }
         }
         if ack >= self.send.max {
             self.set_retransmit(FAR);
@@ -1056,6 +1064,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.changed = true;
     }
 
+    /// An ACK of new data in fast recovery, up to `ack`, acknowledging
+    /// `acked` octets (RFC 6582 section 3.2 step 3), outlined off the
+    /// default Reno fast path.
+    #[cold]
+    #[inline(never)]
+    const fn recovery_ack(&mut self, acked: u64, ack: u64) {
+        self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
+        if matches!(self.congestion.recovery, Recovery::Fast) {
+            self.partial_ack();
+        }
+    }
+
+    /// A partial acknowledgment in fast recovery (RFC 6582 section 3.2 step
+    /// 3): "retransmit the first unacknowledged segment".
+    #[cold]
+    #[inline(never)]
+    const fn partial_ack(&mut self) {
+        self.resend = Resend::First;
+        self.karn.active = false;
+    }
+
     /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the
     /// third triggers fast retransmit and fast recovery.
     #[cold]
@@ -1065,17 +1094,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if advertised != self.send.window {
             return;
         }
-        let flight = congestion::flight(self.send.una, self.send.max);
+        let una = self.send.una;
+        let next = self.send.max;
+        let flight = congestion::flight(una, next);
         let algo = self.cc.algorithm;
         let resend = match algo {
             Algorithm::Reno => {
-                let (c, r) = congestion::duplicate_ack(self.congestion, flight);
+                let (c, r) = congestion::duplicate_ack(self.congestion, flight, una, next);
                 self.congestion = c;
                 r
             }
             Algorithm::Cubic => {
-                let (c, cb, r) =
-                    congestion::cubic_duplicate_ack(self.congestion, self.cc.cubic, flight);
+                let (c, cb, r) = congestion::cubic_duplicate_ack(
+                    self.congestion,
+                    self.cc.cubic,
+                    flight,
+                    una,
+                    next,
+                );
                 self.congestion = c;
                 self.cc.cubic = cb;
                 r

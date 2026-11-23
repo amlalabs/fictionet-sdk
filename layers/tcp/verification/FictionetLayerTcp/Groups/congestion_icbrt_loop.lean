@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.congestion_cubic_update_est
 public import FictionetLayerTcp.Groups.congestion_CUBIC_DELTA_MAX_MS
 @[expose] public section
@@ -80,24 +81,18 @@ def congestion.cubic_k_ms
     Visibility: public -/
 def congestion.cubic_new_ack
   (c : congestion.Congestion) (cb : congestion.Cubic) (acked : Std.U64)
-  (rtt_ms : Std.U64) (now : Std.U64) (app_limited : Bool) :
+  (ack : Std.U64) (rtt_ms : Std.U64) (now : Std.U64) (app_limited : Bool) :
   Result (congestion.Congestion × congestion.Cubic)
   := do
-  let b ←
+  let (r, b) ←
     match c.recovery with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
   if b
   then
-    ok
-      ({
-         c
-           with
-           cwnd := c.ssthresh,
-           duplicate_acks := 0#u64,
-           recovery := congestion.Recovery.None
-       }, { cb with epoch_active := false })
+    let c1 ← congestion.recovery_ack { c with recovery := r } acked ack
+    ok (c1, { cb with epoch_active := false })
   else
     if acked = 0#u64
     then

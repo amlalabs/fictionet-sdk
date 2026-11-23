@@ -18,6 +18,8 @@ public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
+public import FictionetLayerTcp.Groups.congestion_open_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_partial_ack
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_Early_prune_below_loop
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
@@ -64,7 +66,7 @@ def arrive.Conn.advance_una_cubic
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self
   let (c, cb) ←
-    congestion.cubic_new_ack self.congestion self.cc.cubic acked rtt_ms
+    congestion.cubic_new_ack self.congestion self.cc.cubic acked ack rtt_ms
       self.now ((i = 0#u64) && (flight < self.congestion.cwnd))
   ok { self with congestion := c, cc := { self.cc with cubic := cb } }
 
@@ -103,14 +105,30 @@ def arrive.Conn.advance_una_cold
     if ece_block
     then ok self1
     else
-      match self1.cc.algorithm with
-      | congestion.Algorithm.Reno =>
-        do
-        let c ← congestion.new_ack self1.congestion acked una self1.send.max
-        ok { self1 with congestion := c }
-      | congestion.Algorithm.Cubic =>
-        arrive.Conn.advance_una_cubic coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self1 ack acked self1.send.max
+      do
+      let self3 ←
+        match self1.cc.algorithm with
+        | congestion.Algorithm.Reno =>
+          do
+          let c ←
+            congestion.new_ack self1.congestion acked una ack self1.send.max
+          ok { self1 with congestion := c }
+        | congestion.Algorithm.Cubic =>
+          arrive.Conn.advance_una_cubic coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self1 ack acked self1.send.max
+      let (r, b2) ←
+        match self3.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+        | congestion.Recovery.Timeout =>
+          ok (congestion.Recovery.Timeout, false)
+      if b2
+      then
+        arrive.Conn.partial_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          { self3 with congestion := { self3.congestion with recovery := r } }
+      else
+        ok { self3 with congestion := { self3.congestion with recovery := r } }
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst self2
 
@@ -170,9 +188,23 @@ def arrive.Conn.advance_una_inner
                 { self.send with una := ack, next := i2, buffer := r, fin := f
                 }
           } stamps ack
-      let c ←
-        congestion.new_ack self2.congestion acked self.send.una self2.send.max
-      ok { self2 with congestion := c }
+      let (r1, b) ←
+        match self2.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+        | congestion.Recovery.Timeout =>
+          ok (congestion.Recovery.Timeout, false)
+      if b
+      then
+        arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          { self2 with congestion := { self2.congestion with recovery := r1 } }
+          acked ack
+      else
+        let c ←
+          congestion.open_ack { self2.congestion with recovery := r1 } acked
+            self.send.una self2.send.max
+        ok { self2 with congestion := c }
   if ack >= self1.send.max
   then
     let self2 ←

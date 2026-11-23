@@ -5,10 +5,12 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.congestion_flight
-public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
+public import FictionetLayerTcp.Groups.congestion_covers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,11 +37,26 @@ def congestion.loss_threshold
   let i1 ← 2#u64 * mss
   seq.max64 i i1
 
+/-- [fictionet_layer_tcp::congestion::held]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.held
+  (c : congestion.Congestion) (flight : Std.U64) :
+  Result congestion.Congestion
+  := do
+  let i ← congestion.loss_threshold flight c.mss
+  let i1 ← seq.min64 c.ssthresh i
+  let i2 ← 3#u64 * c.mss
+  let i3 ← i1 + i2
+  let i4 ← seq.min64 c.cwnd i3
+  ok { c with cwnd := i4, ssthresh := i1 }
+
 /-- [fictionet_layer_tcp::congestion::duplicate_ack]:
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.duplicate_ack
-  (c : congestion.Congestion) (flight : Std.U64) :
+  (c : congestion.Congestion) (flight : Std.U64) (una : Std.U64)
+  (next : Std.U64) :
   Result (congestion.Congestion × conn.Resend)
   := do
   let i ← c.duplicate_acks + 1#u64
@@ -55,18 +72,26 @@ def congestion.duplicate_ack
   else
     if i = 3#u64
     then
-      let threshold ← congestion.loss_threshold flight c.mss
-      let i1 ← 3#u64 * c.mss
-      let i2 ← threshold + i1
-      ok
-        ({
-           c
-             with
-             cwnd := i2,
-             ssthresh := threshold,
-             duplicate_acks := i,
-             recovery := congestion.Recovery.Fast
-         }, conn.Resend.First)
+      let b1 ← congestion.covers una c.recover
+      if b1
+      then
+        let threshold ← congestion.loss_threshold flight c.mss
+        let i1 ← 3#u64 * c.mss
+        let i2 ← threshold + i1
+        let i3 ← seq.sub0 next 1#u64
+        ok
+          ({
+             c
+               with
+               cwnd := i2,
+               ssthresh := threshold,
+               duplicate_acks := i,
+               recovery := congestion.Recovery.Fast,
+               recover := i3
+           }, conn.Resend.First)
+      else
+        let c1 ← congestion.held { c with duplicate_acks := i } flight
+        ok (c1, conn.Resend.No)
     else ok ({ c with duplicate_acks := i }, conn.Resend.No)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::duplicate]:
@@ -87,10 +112,13 @@ def arrive.Conn.duplicate
       match self.cc.algorithm with
       | congestion.Algorithm.Reno =>
         do
-        let (c2, r) ← congestion.duplicate_ack self.congestion flight
+        let (c2, r) ←
+          congestion.duplicate_ack self.congestion flight self.send.una
+            self.send.max
         ok (c2, self.cc.cubic, r)
       | congestion.Algorithm.Cubic =>
         congestion.cubic_duplicate_ack self.congestion self.cc.cubic flight
+          self.send.una self.send.max
     let b ←
       match resend with
       | conn.Resend.No => ok false

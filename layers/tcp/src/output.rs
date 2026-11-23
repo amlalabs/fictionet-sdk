@@ -884,10 +884,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
-                self.congestion = congestion::timeout(self.congestion, flight);
+                self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
             }
             Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_timeout(self.congestion, self.cc.cubic, flight);
+                let (c, cb) = congestion::cubic_timeout(
+                    self.congestion,
+                    self.cc.cubic,
+                    flight,
+                    self.send.max,
+                );
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
