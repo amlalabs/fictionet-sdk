@@ -293,7 +293,7 @@ theorem defLongest_le (c : server.config.Config) (code : U8) : defLongest c code
   · split <;> omega
   · omega
 
-theorem costOf_le (c : server.config.Config) (hc : CfgOk c) (code : U8) : costOf c code ≤ 258 := by
+theorem costOf_le (c : server.config.Config) (hc : CfgOk c) (code : U8) : costOf c code ≤ 257 := by
   unfold costOf
   have h1 := longestOf_le c.explicit.val code (·.code) (·.value.length.val) 0
     (fun r hr => (hc.explicit r hr).len) (by omega)
@@ -400,7 +400,7 @@ theorem sizes_loop_spec (c : server.config.Config) (hc : CfgOk c) :
     simp only [hlt, ↓reduceIte, lift, bind_ok, cast_usize_u8of]
     obtain ⟨cc, hcc, hccv⟩ := code_cost_spec { c with } hc (u8of code.val)
     rw [hcc, bind_ok]
-    have hcl : cc.val ≤ 258 := by rw [hccv]; exact costOf_le c hc _
+    have hcl : cc.val ≤ 258 := by rw [hccv]; have := costOf_le c hc (u8of code.val); omega
     obtain ⟨t1, ht1, ht1v⟩ := Library.ok_of_spec (Usize.add_spec (x := total) (y := cc) (by omega))
     rw [ht1, bind_ok]
     obtain ⟨c1, hc1, hc1v⟩ := Library.ok_of_spec (Usize.add_spec (x := code) (y := 1#usize)
