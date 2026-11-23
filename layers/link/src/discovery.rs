@@ -450,11 +450,17 @@ impl<M: Memory> Link<M> {
                 Reach::Stale | Reach::Incomplete | Reach::Probe => u64::MAX,
             };
         }
+        self.finish_apply6(now, at, place);
+    }
+
+    /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and
+    /// updates any queued unicast Neighbor Advertisements now resolved.
+    fn finish_apply6(&mut self, now: u64, at: usize, mut place: Neighbour6) {
         if !matches!(place.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
             place.want_ns = Solicit::Nothing;
             place.sent = place.sent.saturating_add(1);
             place.since = now;
-            if matches!(en.reach, Reach::Incomplete | Reach::Probe) {
+            if matches!(place.entry.reach, Reach::Incomplete | Reach::Probe) {
                 place.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
             }
         }
@@ -462,6 +468,49 @@ impl<M: Memory> Link<M> {
         self.schedule(place.deadline);
         if !matches!(place.want_ns, Solicit::Nothing) {
             self.schedule(active_at(self.ns_ready_at(place.last_ns)));
+        }
+        self.resolve_owed_na(now, place.address, place.entry);
+    }
+
+    /// Updates any queued unicast Neighbor Advertisement addressed to
+    /// `destination` once `destination`'s link-layer address is known, dropping
+    /// any expired anycast advertisement whose response window already passed.
+    fn resolve_owed_na(&mut self, now: u64, destination: u128, en: Entry) {
+        if matches!(en.reach, Reach::Incomplete) | (self.owed_len == 0) | (destination == ALL_NODES)
+        {
+            return;
+        }
+        let link = en.link;
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
+                Owed::Arp(_) => {
+                    k += 1;
+                }
+                Owed::Nd(mut out) => {
+                    if out.destination == destination {
+                        let expired = match out.anycast_at {
+                            When::At(t) => {
+                                crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+                            }
+                            When::Never => false,
+                        };
+                        if expired {
+                            let _ = self.pop_owed(k);
+                        } else {
+                            out.to = link;
+                            out.target_link = TargetLink::Known;
+                            self.owed.as_mut()[idx] = Owed::Nd(out);
+                            k += 1;
+                        }
+                    } else {
+                        k += 1;
+                    }
+                }
+            }
         }
     }
 
