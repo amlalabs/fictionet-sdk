@@ -263,17 +263,20 @@ def connection.Rules.receive_request
   (info : connection.Info) :
   Result ((Option Std.U64) × (connection.Rules PENDING))
   := do
-  let (o, self1) ← connection.Rules.insert self info
-  match o with
-  | none => ok (none, self1)
-  | some _ =>
-    if info.close
-    then
-      let b := core.option.Option.is_none info.error
-      if b
-      then ok (o, { self1 with process_limit := o, stop_requests := true })
-      else ok (o, { self1 with stop_requests := true })
-    else ok (o, self1)
+  if self.stop_requests
+  then ok (none, self)
+  else
+    let (o, self1) ← connection.Rules.insert self info
+    match o with
+    | none => ok (none, self1)
+    | some _ =>
+      if info.close
+      then
+        let b := core.option.Option.is_none info.error
+        if b
+        then ok (o, { self1 with process_limit := o, stop_requests := true })
+        else ok (o, { self1 with stop_requests := true })
+      else ok (o, self1)
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::content]:
     Source: 'engines/http1/src/connection.rs'
@@ -550,26 +553,37 @@ def connection.Rules.interim_allowed
   {PENDING : Std.Usize} (self : connection.Rules PENDING) (closes : Bool) :
   Result Bool
   := do
-  let o ← connection.Rules.oldest self
-  match o with
-  | none => ok false
-  | some info =>
-    let b := core.option.Option.is_some info.error
-    if b || (¬ info.traits.modern)
-    then ok false
-    else let b1 ← connection.Rules.may_close self
-         ok ((¬ closes) || b1)
+  if self.stop_processing
+  then ok false
+  else
+    let o ← connection.Rules.oldest self
+    match o with
+    | none => ok false
+    | some info =>
+      let b := core.option.Option.is_some info.error
+      if b || (¬ info.traits.modern)
+      then ok false
+      else let b1 ← connection.Rules.may_close self
+           ok ((¬ closes) || b1)
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::interim_sent]:
     Source: 'engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.Rules.interim_sent
-  {PENDING : Std.Usize} (self : connection.Rules PENDING) (status : Std.U16) :
+  {PENDING : Std.Usize} (self : connection.Rules PENDING) (status : Std.U16)
+  (closes : Bool) :
   Result (connection.Rules PENDING)
   := do
   if ((status != 100#u16) || (self.pending = 0#usize)) || (self.start >=
     PENDING)
-  then ok self
+  then
+    ok
+      {
+        self
+          with
+          stop_requests := (self.stop_requests || closes),
+          stop_processing := (self.stop_processing || closes)
+      }
   else
     let (i, index_mut_back) ← Array.index_mut_usize self.rows self.start
     let a :=
@@ -578,7 +592,14 @@ def connection.Rules.interim_sent
     let a1 :=
       index_mut_back1
         { i1 with expect := { i1.expect with continue_due := false } }
-    ok { self with rows := a1 }
+    ok
+      {
+        self
+          with
+          rows := a1,
+          stop_requests := (self.stop_requests || closes),
+          stop_processing := (self.stop_processing || closes)
+      }
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::final_allowed]:
     Source: 'engines/http1/src/connection.rs'
@@ -587,15 +608,18 @@ def connection.Rules.final_allowed
   {PENDING : Std.Usize} (self : connection.Rules PENDING) (closes : Bool) :
   Result Bool
   := do
-  let o ← connection.Rules.oldest self
-  match o with
-  | none => ok false
-  | some info =>
-    let b := core.option.Option.is_some info.error
-    if b
-    then ok false
-    else let b1 ← connection.Rules.may_close self
-         ok ((¬ closes) || b1)
+  if self.stop_processing
+  then ok false
+  else
+    let o ← connection.Rules.oldest self
+    match o with
+    | none => ok false
+    | some info =>
+      let b := core.option.Option.is_some info.error
+      if b
+      then ok false
+      else let b1 ← connection.Rules.may_close self
+           ok ((¬ closes) || b1)
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::final_sent]:
     Source: 'engines/http1/src/connection.rs'
@@ -618,31 +642,37 @@ def connection.Rules.final_sent
     Visibility: public -/
 def connection.Rules.upgrade_allowed
   {PENDING : Std.Usize} (self : connection.Rules PENDING) : Result Bool := do
-  let o ← connection.Rules.oldest self
-  match o with
-  | none => ok false
-  | some info =>
-    let b := core.option.Option.is_some info.error
-    if (b || (¬ info.traits.modern)) || (¬ info.upgrade)
-    then ok false
-    else
-      if info.expect.expects && (¬ info.expect.sent100)
+  if self.stop_processing
+  then ok false
+  else
+    let o ← connection.Rules.oldest self
+    match o with
+    | none => ok false
+    | some info =>
+      let b := core.option.Option.is_some info.error
+      if (b || (¬ info.traits.modern)) || (¬ info.upgrade)
       then ok false
-      else connection.Rules.may_close self
+      else
+        if info.expect.expects && (¬ info.expect.sent100)
+        then ok false
+        else connection.Rules.may_close self
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::tunnel_allowed]:
     Source: 'engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.Rules.tunnel_allowed
   {PENDING : Std.Usize} (self : connection.Rules PENDING) : Result Bool := do
-  let o ← connection.Rules.oldest self
-  match o with
-  | none => ok false
-  | some info =>
-    let b := core.option.Option.is_some info.error
-    if b
-    then ok false
-    else connection.Rules.may_close self
+  if self.stop_processing
+  then ok false
+  else
+    let o ← connection.Rules.oldest self
+    match o with
+    | none => ok false
+    | some info =>
+      let b := core.option.Option.is_some info.error
+      if b
+      then ok false
+      else connection.Rules.may_close self
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::switched]:
     Source: 'engines/http1/src/connection.rs'
@@ -652,7 +682,7 @@ def connection.Rules.switched
   Result (connection.Rules PENDING)
   := do
   let self1 ← connection.Rules.remove_oldest self
-  ok { self1 with stop_requests := true }
+  ok { self1 with stop_requests := true, stop_processing := true }
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::half_close]:
     Source: 'engines/http1/src/connection.rs'
@@ -663,22 +693,6 @@ def connection.Rules.half_close
   := do
   ok { self with stop_requests := true, stop_processing := true }
 
-/-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::close]: loop 0:
-    Source: 'engines/http1/src/connection.rs'
-    Visibility: public -/
-@[rust_loop]
-def connection.Rules.close_loop
-  {PENDING : Std.Usize} (self : connection.Rules PENDING) (row : Std.Usize) :
-  Result (connection.Rules PENDING)
-  := do
-  if row < PENDING
-  then
-    let a ← Array.update self.rows row connection.Info.IDLE
-    let row1 ← row + 1#usize
-    connection.Rules.close_loop { self with rows := a } row1
-  else ok self
-partial_fixpoint
-
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::close]:
     Source: 'engines/http1/src/connection.rs'
     Visibility: public -/
@@ -686,17 +700,7 @@ def connection.Rules.close
   {PENDING : Std.Usize} (self : connection.Rules PENDING) :
   Result (connection.Rules PENDING)
   := do
-  let self1 ← connection.Rules.close_loop self 0#usize
-  ok
-    {
-      self1
-        with
-        start := 0#usize,
-        pending := 0#usize,
-        errors := 0#usize,
-        unrepeatable := 0#usize,
-        stop_requests := true
-    }
+  ok { self with stop_requests := true, stop_processing := true }
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::request_allowed]:
     Source: 'engines/http1/src/connection.rs'

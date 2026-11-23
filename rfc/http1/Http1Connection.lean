@@ -275,16 +275,17 @@ def responseEnds (ch : Choices) (version : Version) (fields : List Field) (toClo
 /-- The client closes the connection after reading this response message
 (status `status`, with this version and these fields):
 * its body runs to the close of the connection (`toClose`; RFC 9112 6.3);
-* it carries the "close" connection option, whatever its status: "close the
-  connection after reading the response message containing the "close"
-  connection option" (RFC 9112 9.6);
-* it is an HTTP/1.0 message with Transfer-Encoding, whatever its status: "close
-  the connection after processing the message" (RFC 9112 6.1);
+* it carries the "close" connection option, whatever its status (RFC 9112 9.6:
+  "close the connection after reading the response message containing the
+  "close" connection option");
+* it is an HTTP/1.0 message with Transfer-Encoding, whatever its status (RFC
+  9112 6.1: "close the connection after processing the message");
 * it is a final response after which the connection does not persist
-  (`persists`): "The connection will close after the current response" (RFC
-  9112 9.3). An interim (1xx) response comes "prior to completing the requested
-  action and sending a final response", and a client "MUST be able to parse one
-  or more 1xx responses received prior to a final response" (RFC 9110 15.2):
+  (`persists`; RFC 9112 9.3: "The connection will close after the current
+  response"). An interim (1xx) response comes (RFC 9110 15.2) "prior to
+  completing the requested action and sending a final response", and a client
+  "MUST be able to parse one or more 1xx responses received prior to a final
+  response":
   the current response is not over at an interim response, so an HTTP/1.0
   interim response without "keep-alive" does not close the connection; the
   final response that follows decides. A server that does not persist does
