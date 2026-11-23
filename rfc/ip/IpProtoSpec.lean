@@ -1100,7 +1100,8 @@ def ipv4OptionErrors (pos : Nat) (option : RawOption) (sending : Bool := false)
   | .single _ => []
   | .tlv t len d =>
     if t = 68 then
-      if len < 4 then [.optionBadLength (pos + 1)]
+      if sending = false ∧ timestampImplemented = false then []
+      else if len < 4 then [.optionBadLength (pos + 1)]
       else
         let ptr := byteAt d 0
         let flag := byteAt d 1 % 16
@@ -1110,10 +1111,10 @@ def ipv4OptionErrors (pos : Nat) (option : RawOption) (sending : Bool := false)
         (if flagOk then [] else [.optionBadFlag (pos + 3)]) ++
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ (ptr - 5) % entry ≠ 0 then
           [.optionBadPointer (pos + 2)] else []) ++
-        (if sending = false ∧ timestampImplemented = true ∧ flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧
+        (if sending = false ∧ flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧
             ptr + entry - 1 > len then
           [.optionNoRoom (pos + 2)] else []) ++
-        (if sending = false ∧ timestampImplemented = true ∧ len < ptr ∧ byteAt d 1 / 16 = 15 then
+        (if sending = false ∧ len < ptr ∧ byteAt d 1 / 16 = 15 then
           [.optionBadFlag (pos + 3)] else [])
     else if t = 131 ∨ t = 137 ∨ t = 7 then
       if len < 3 then [.optionBadLength (pos + 1)]
@@ -1564,11 +1565,12 @@ it rejects only for a rule `b` really breaks; it rejects whenever a must-reject
 rule is broken; what it accepts it decodes to exactly `ipv4Meaning b`; and it
 accepts every valid datagram. RFC 791 3.2: "careful to send well-formed
 datagrams, but must accept any datagram that it can interpret". -/
-structure Ipv4ReceiverContract (dec : Bytes → Except Ipv4Error Ipv4Datagram) : Prop where
-  rejects_for_real_errors : ∀ b e, dec b = .error e → Ipv4HasError b e
-  rejects_when_required : ∀ b, Ipv4MustReject b → ∃ e, dec b = .error e
-  accepts_with_meaning : ∀ b d, dec b = .ok d → ipv4Meaning b = some d
-  accepts_valid : ∀ b, Ipv4Valid b → ∃ d, dec b = .ok d
+structure Ipv4ReceiverContract (dec : Bytes → Except Ipv4Error Ipv4Datagram)
+    (timestampImplemented : Bool := true) : Prop where
+  rejects_for_real_errors : ∀ b e, dec b = .error e → Ipv4HasError b e false timestampImplemented
+  rejects_when_required : ∀ b, Ipv4MustReject b timestampImplemented → ∃ e, dec b = .error e
+  accepts_with_meaning : ∀ b d, dec b = .ok d → ipv4Meaning b false timestampImplemented = some d
+  accepts_valid : ∀ b, Ipv4Valid b false timestampImplemented → ∃ d, dec b = .ok d
 
 /-! ## IPv4 sending rules -/
 
@@ -2071,7 +2073,8 @@ decrement is one. A datagram that would leave with TTL zero is destroyed.
 (RFC 791 3.2 Checksum): `d'` must then be encoded with `Ipv4Encodes`. -/
 def Ipv4TtlForward (residenceSeconds : Option Nat) (d d' : Ipv4Datagram) : Prop :=
   d'.header.ttl.toNat ≥ 1 ∧
-  d'.header.ttl.toNat + max 1 (residenceSeconds.getD 0) ≤ d.header.ttl.toNat
+  d'.header.ttl.toNat + 1 ≤ d.header.ttl.toNat ∧
+  d.header.ttl.toNat ≤ d'.header.ttl.toNat + max 1 (residenceSeconds.getD 0)
 
 /- RFC text (verbatim):
 RFC 791 3.1:
@@ -6798,7 +6801,7 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
         let fragLen := l.length - 8
         let errs :=
           (if more ∧ fragLen % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-          (if (if offset = 0 then pos - 40 else 0) + 8 * offset + fragLen > 65535 then
+          (if (pos - 40) + 8 * offset + fragLen > 65535 then
             [Ipv6Error.fragmentTooLong (pos + 2)]
            else [])
         let soft :=
