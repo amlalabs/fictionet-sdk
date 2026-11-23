@@ -108,6 +108,7 @@ public import FictionetProtoIp.Groups.ipv6_chained
 public import FictionetProtoIp.Groups.ipv6_ah_misaligned
 public import FictionetProtoIp.Groups.ipv6_upper_size
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
+public import FictionetProtoIp.Groups.ipv6_inspect_length
 public import FictionetProtoIp.Groups.ipv6_Step
 public import FictionetProtoIp.Groups.ipv6_Bounds
 public import FictionetProtoIp.Groups.ipv6_esp
