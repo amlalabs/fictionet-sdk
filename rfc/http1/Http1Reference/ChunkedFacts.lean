@@ -151,14 +151,16 @@ def trailerRun (server : Bool) (b : BodyLimits) (c t : Bytes) : ChunkRun :=
 The fuel is one more than the octets left; each chunk consumes its CRLFs. Both
 recipients bound the content; content over the limit is known at the chunk-size
 line, before the chunk's data. A server's limit is the content it takes (RFC
-9110 15.5.14). A client's is the most it can count: RFC 9112 7.1 says "very
+9110 15.5.14). A client's is the most it can count. RFC 9112 7.1: "very
 large chunk sizes may cause overflows or loss of precision if their values are
 not represented accurately in a receiving implementation. Therefore,
 recipients MUST anticipate potentially large hexadecimal numerals and prevent
 parsing errors due to integer conversion overflows or precision loss due to
-integer representation", and RFC 9112 9.5 "A client, server, or proxy MAY
-close the transport connection at any time": a client gives up on a chunk it
-cannot count, and never misreads it. -/
+integer representation".
+
+A client gives up on a chunk it cannot count, and never misreads it. RFC 9112
+9.5: "A client, server, or proxy MAY close the transport connection at any
+time". -/
 def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → ChunkRun
   | 0, c, _ => .more c
   | fuel + 1, c, s =>
