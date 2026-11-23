@@ -14,7 +14,12 @@ use fictionet_difftest::wire::{self, Segment, flag};
 #[test]
 fn smoltcp_against_smoltcp_is_clean() {
     let all = scenarios::all();
-    for name in ["bulk-out-loss", "duplex-reorder", "half-close-peer-first", "fin-lost"] {
+    for name in [
+        "bulk-out-loss",
+        "duplex-reorder",
+        "half-close-peer-first",
+        "fin-lost",
+    ] {
         let (index, scenario) = all
             .iter()
             .enumerate()
