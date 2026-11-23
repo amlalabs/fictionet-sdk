@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
 @[expose] public section

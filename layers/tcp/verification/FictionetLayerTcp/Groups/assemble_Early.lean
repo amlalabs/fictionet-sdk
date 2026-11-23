@@ -47,5 +47,7 @@ structure conn.SendCold where
   urgent : Std.U64
   urgent_active : Bool
   sacked : assemble.Early
+  rxt : Std.U64
+  room : Std.U64
 
 end fictionet_layer_tcp

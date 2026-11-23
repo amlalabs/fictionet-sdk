@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_segment_or_nothing
+public import FictionetLayerTcp.Groups.output_Conn_plan_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

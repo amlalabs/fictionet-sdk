@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -32,7 +32,7 @@ public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
-public import FictionetLayerTcp.Groups.congestion_flight
+public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Step
@@ -212,6 +212,7 @@ def arrive.Conn.arrive_open_general
               match self3.resend with
               | conn.Resend.No => ok (conn.Resend.No, true)
               | conn.Resend.First => ok (conn.Resend.First, false)
+              | conn.Resend.Lost => ok (conn.Resend.Lost, false)
             let (ka, b9) ←
               match self3.keep_alive_owed with
               | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
@@ -378,6 +379,7 @@ def arrive.Conn.arrive_open
           match self4.resend with
           | conn.Resend.No => ok (conn.Resend.No, true)
           | conn.Resend.First => ok (conn.Resend.First, false)
+          | conn.Resend.Lost => ok (conn.Resend.Lost, false)
         let (ka, b5) ←
           match self4.keep_alive_owed with
           | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
@@ -445,6 +447,7 @@ def arrive.Conn.arrive_open
           match self4.resend with
           | conn.Resend.No => ok (conn.Resend.No, true)
           | conn.Resend.First => ok (conn.Resend.First, false)
+          | conn.Resend.Lost => ok (conn.Resend.Lost, false)
         let (ka, b5) ←
           match self4.keep_alive_owed with
           | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)

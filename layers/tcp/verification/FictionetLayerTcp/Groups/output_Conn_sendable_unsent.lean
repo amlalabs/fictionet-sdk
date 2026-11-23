@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.output_Conn_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,20 +35,19 @@ def output.Conn.sendable_unsent
     let i ← seq.min64 self.congestion.cwnd unsent
     seq.min64 i self.agreed.send_mss
   else
-    let i ← self.send.una + self.send.window
+    let window ← seq.min64 self.send.window self.congestion.cwnd
+    let i ← self.send.una + window
     let usable ← seq.sub0 i self.send.next
     let both ← seq.min64 unsent usable
-    let (n, b) ←
+    let b ←
       match self.nagle with
-      | conn.Nagle.On => ok (conn.Nagle.On, false)
-      | conn.Nagle.Off => ok (conn.Nagle.Off, true)
+      | conn.Nagle.On => ok false
+      | conn.Nagle.Off => ok true
     let i1 ← 2#u64 * both
     if ((both >= self.agreed.send_mss) || ((b || (self.send.next =
       self.send.una)) && (unsent <= usable))) || ((b || (self.send.next =
       self.send.una)) && (i1 >= self.send.max_window))
-    then
-      output.Conn.fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with nagle := n } unsent
+    then seq.min64 both self.agreed.send_mss
     else ok 0#u64
 
 end fictionet_layer_tcp

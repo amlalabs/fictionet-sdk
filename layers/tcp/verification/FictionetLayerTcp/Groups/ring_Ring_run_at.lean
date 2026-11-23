@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_copy_long_le
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.ring_wrap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -28,7 +28,7 @@ mod user;
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Early, RUNS};
 pub use congestion::{
-    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, cubic_duplicate_ack,
+    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, Repair, cubic_duplicate_ack,
     cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
     cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
 };

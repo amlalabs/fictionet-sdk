@@ -12,11 +12,11 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
 use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
-use crate::congestion::{self, Algorithm, Resend};
+use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
 };
-use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
+use crate::seq::{FAR, LIMIT, max64, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
@@ -115,14 +115,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if (s.next == s.una) & (unsent <= s.window) {
             return min64(min64(self.congestion.cwnd, unsent), self.agreed.send_mss);
         }
-        let usable = sub0(s.una + s.window, s.next);
+        let window = min64(s.window, self.congestion.cwnd);
+        let usable = sub0(s.una + window, s.next);
         let both = min64(unsent, usable);
         let bracket = matches!(self.nagle, Nagle::Off) | (s.next == s.una);
         let full = both >= self.agreed.send_mss;
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half {
-            self.fits(unsent)
+            min64(both, self.agreed.send_mss)
         } else {
             0
         }
@@ -194,17 +195,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
     /// timeout).
     #[inline]
-    #[allow(
-        clippy::too_many_lines,
-        reason = "fast-path unsent and cold_mask guards stay inline in plan_open"
-    )]
     const fn plan_open(&self) -> Planned {
         if self.send.next == self.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
-        if matches!(self.resend, Resend::First) {
-            return Planned::Segment(self.plan_resend());
+        if !matches!(self.resend, Resend::No) {
+            return self.plan_owed();
         }
+        self.plan_new()
+    }
+
+    /// A segment owed again, ahead of new text; when the scoreboard has
+    /// none to give now, what a pull sends otherwise.
+    #[cold]
+    #[inline(never)]
+    const fn plan_owed(&self) -> Planned {
+        match self.plan_resend() {
+            Some(p) => Planned::Segment(p),
+            None => self.plan_new(),
+        }
+    }
+
+    /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_lines,
+        reason = "the body of plan_open: fast-path unsent and cold_mask guards stay inline"
+    )]
+    #[inline(always)]
+    const fn plan_new(&self) -> Planned {
         let unsent = self.unsent();
         #[allow(
             clippy::collapsible_if,
@@ -308,29 +327,59 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// Fast retransmit (RFC 5681 section 3.2, step 3; RFC 6675 selective
-    /// retransmission when SACK was agreed and SACK blocks are held):
-    /// retransmits the first unsacked hole (or from SND.UNA without SACK),
-    /// at most one SMSS; the FIN with it when it is the last outstanding.
+    /// The segment owed again, if the scoreboard has one to give now.
     #[cold]
     #[inline(never)]
-    const fn plan_resend(&self) -> Plan {
+    const fn plan_resend(&self) -> Option<Plan> {
+        if matches!(self.resend, Resend::Lost) {
+            self.plan_lost()
+        } else {
+            Some(self.plan_first())
+        }
+    }
+
+    /// A fast retransmit, or a partial acknowledgment's (RFC 5681 section
+    /// 3.2, step 3; RFC 6582 section 3.2, step 3): the first unacknowledged
+    /// segment, at most one SMSS; with a scoreboard, from the first
+    /// position past `HighRxt` that is not `SACKed`.
+    const fn plan_first(&self) -> Plan {
         let s = &self.send;
-        let sack_on = matches!(self.agreed.sack, Sack::On);
-        let (start, avail) = if sack_on & (self.send_cold.sacked.len > 0) {
-            let (h_start, h_end) = self.send_cold.sacked.first_hole(s.una, s.max);
-            if h_start < h_end {
-                let off = sub0(h_start, s.una);
-                let buf_rem = sub0(s.buffer.len as u64, off);
-                (h_start, min64(h_end - h_start, buf_rem))
-            } else {
-                (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
-            }
+        let from = max64(s.una, min64(self.send_cold.rxt, s.max));
+        let (h_start, h_end) = self.send_cold.sacked.first_hole(from, s.max);
+        let (start, avail) = if (self.send_cold.sacked.len > 0) & (h_start < h_end) {
+            let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
+            (h_start, min64(h_end - h_start, held))
         } else {
             (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
         };
-        let text = min64(avail, self.agreed.send_mss);
-        let fin = match s.fin {
+        self.plan_again(start, min64(avail, self.agreed.send_mss))
+    }
+
+    /// A lost segment (RFC 6675 section 4, `NextSeg` rule 1): from the
+    /// first position past `HighRxt` that is not `SACKed` and is lost, at
+    /// most one SMSS, when it lies in cwnd (RFC 5681 section 2: no data
+    /// "with a sequence number higher than the sum of the highest
+    /// acknowledged sequence number and the minimum of cwnd and rwnd").
+    const fn plan_lost(&self) -> Option<Plan> {
+        let s = &self.send;
+        let from = max64(s.una, self.send_cold.rxt);
+        let edge = self.send_cold.sacked.lost_edge(self.congestion.mss);
+        let (h_start, h_end) = self.send_cold.sacked.first_hole(from, edge);
+        if h_start >= h_end {
+            return None;
+        }
+        let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
+        let text = min64(min64(h_end - h_start, held), self.agreed.send_mss);
+        if h_start + text > s.una + self.congestion.cwnd {
+            return None;
+        }
+        Some(self.plan_again(h_start, text))
+    }
+
+    /// The segment of `text` octets from `start`, sent before; the FIN
+    /// with it when it is the last outstanding.
+    const fn plan_again(&self, start: u64, text: u64) -> Plan {
+        let fin = match self.send.fin {
             Fin::Sent(at) => start + text == at,
             _ => false,
         };
@@ -345,6 +394,36 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             flags,
             seq: start,
             text,
+        }
+    }
+
+    /// A segment went at `start` with `text` octets while one was owed
+    /// again, SND.MAX at `prev_max` before it. When it was sent before,
+    /// `HighRxt` follows it (RFC 6675 section 5, step C.2), and with SACK
+    /// cwnd falls by its octets, which are in the pipe now (step C.4). The
+    /// first unacknowledged segment is owed once; lost segments while the
+    /// pipe has a segment of room (step C.5).
+    #[allow(
+        clippy::inline_always,
+        reason = "stores only, inside the branch sent already takes: a call there costs every segment sent"
+    )]
+    #[inline(always)]
+    const fn resent(&mut self, start: u64, text: u64, prev_max: u64) {
+        if start >= prev_max {
+            self.resend = Resend::No;
+            return;
+        }
+        self.send_cold.rxt = start + text;
+        if matches!(self.congestion.repair, Repair::Sack) {
+            self.congestion.cwnd = sub0(self.congestion.cwnd, text);
+        }
+        if matches!(self.resend, Resend::First) {
+            self.resend = Resend::No;
+            return;
+        }
+        self.send_cold.room = sub0(self.send_cold.room, text);
+        if self.send_cold.room < self.congestion.mss {
+            self.resend = Resend::No;
         }
     }
 
@@ -664,8 +743,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.send.max;
-        if matches!(self.resend, Resend::First) {
-            self.resend = Resend::No;
+        if !matches!(self.resend, Resend::No) {
+            self.resent(plan.seq, plan.text, prev_max);
         }
         let syn_fin = plan.flags & (SYN | FIN);
         let idle = self.idle_on();

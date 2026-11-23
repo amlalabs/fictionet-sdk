@@ -34,7 +34,12 @@ def assemble.Early.EMPTY : assemble.Early :=
     Visibility: public -/
 @[global_simps, irreducible]
 def conn.SendCold.EMPTY : conn.SendCold :=
-  { urgent := seq.CYCLE, urgent_active := false, sacked := assemble.Early.EMPTY
+  {
+    urgent := seq.CYCLE,
+    urgent_active := false,
+    sacked := assemble.Early.EMPTY,
+    rxt := 0#u64,
+    room := 0#u64
   }
 
 end fictionet_layer_tcp

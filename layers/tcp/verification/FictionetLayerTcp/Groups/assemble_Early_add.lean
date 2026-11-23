@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -113,20 +113,20 @@ def arrive.Conn.arrive_open_with
   else
     let has_ack ← arrive.has seg.flags arrive.ACK
     let has_rst ← arrive.has seg.flags arrive.RST
-    let (reply, self1) ←
-      arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self seg bytes
     let (s, b1) ←
-      match self1.agreed.sack with
+      match self.agreed.sack with
       | conn.Sack.Off => ok (conn.Sack.Off, false)
       | conn.Sack.On => ok (conn.Sack.On, true)
-    let self2 ←
+    let self1 ←
       if (b1 && (decoded.options.sack_len > 0#u8)) && has_ack
       then
         arrive.Conn.ingest_sack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst
-          { self1 with agreed := { self1.agreed with sack := s } } decoded
-      else ok { self1 with agreed := { self1.agreed with sack := s } }
+          { self with agreed := { self.agreed with sack := s } } decoded
+      else ok { self with agreed := { self.agreed with sack := s } }
+    let (reply, self2) ←
+      arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self1 seg bytes
     let (e, b2) ←
       match self2.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)

@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.ring_Ring_clear

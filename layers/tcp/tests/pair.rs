@@ -1372,6 +1372,230 @@ fn sack_and_ecn_end_to_end() {
     );
 }
 
+/// RFC 6675 loss recovery: two segments of one window are lost. With SACK
+/// agreed, the sender sends exactly those two again, the second one on the
+/// scoreboard's word while SND.UNA still waits for the first (`NextSeg`
+/// rule 1, with the pipe leaving room), no timer runs, and fast recovery
+/// ends at ssthresh once the whole window is acknowledged.
+#[test]
+fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
+    use fictionet_layer_tcp::{Bound, Recovery, Repair, Sack};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16001,
+        remote_port: 80,
+    };
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 51);
+    let mut b = made(1, 1 << 17, 1 << 17, 52);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    assert!(matches!(a.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(a.rows[0].congestion.repair, Repair::Sack));
+    a.rows[0].set_nagle_off();
+    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+
+    // Slow start until cwnd holds sixteen segments.
+    let mut now = 1;
+    let mut wrote = 0usize;
+    let mut read = 0usize;
+    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+        wrote += a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        read += have;
+        now += 1;
+    }
+    assert_eq!(read, wrote);
+    settle(&mut a, &mut b, now);
+
+    // Sixteen segments go; the second and the fifth are lost.
+    wrote += a.rows[0].send(&vec![9; 16 * mss]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let mut acks: Vec<Vec<u8>> = Vec::new();
+    let mut ack = vec![0u8; 1600];
+    let mut sent = 0;
+    while let Some((n, net)) = a.pull(&mut out, now) {
+        assert_eq!(net, up);
+        sent += 1;
+        if sent == 2 || sent == 5 {
+            continue;
+        }
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(sent, 16);
+    assert_eq!(
+        b.rows[0].recv.early.len, 2,
+        "two runs wait past the first hole"
+    );
+    let max = a.rows[0].send.max;
+    let flight = max - a.rows[0].send.una;
+
+    // The ACKs come back; every segment the sender then sends is one sent
+    // before, and goes to the receiver, whose ACKs come back in turn.
+    let mut again = Vec::new();
+    let mut at = 0;
+    while at < acks.len() {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+        while let Some((n, _)) = a.pull(&mut out, now) {
+            let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+            again.push(seq);
+            let _ = b.take(&up, &out[..n], Syns::Taken, now);
+            while let Some((m, _)) = b.pull(&mut ack, now) {
+                acks.push(ack[..m].to_vec());
+            }
+        }
+    }
+    let first = (max - 16 * mss as u64) as u32;
+    assert_eq!(
+        again,
+        vec![
+            first.wrapping_add(mss as u32),
+            first.wrapping_add(4 * mss as u32)
+        ],
+        "exactly the two lost segments go again, in order"
+    );
+    assert_eq!(a.rows[0].send.una, max, "the whole window is acknowledged");
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
+    assert_eq!(
+        a.rows[0].congestion.cwnd, a.rows[0].congestion.ssthresh,
+        "fast recovery ends at ssthresh"
+    );
+    // The first of the sixteen was acknowledged before the third duplicate
+    // ACK: equation (4) halves the fifteen then outstanding.
+    assert_eq!(a.rows[0].congestion.ssthresh, (flight - mss as u64) / 2);
+    assert_eq!(a.rows[0].send_cold.sacked.len, 0);
+    assert_eq!(b.rows[0].receive_queue(), 16 * mss);
+    let (x, y) = b.rows[0].readable();
+    assert!(x.iter().chain(y).all(|&o| o == 9));
+    let _ = wrote;
+}
+
+/// RFC 6582 without SACK is unchanged by the scoreboard: with reordering
+/// and no loss, a SACK sender in fast recovery sends nothing again on the
+/// partial acknowledgment that follows (the scoreboard shows nothing
+/// lost), where the first unacknowledged segment would go again without
+/// SACK.
+#[test]
+fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
+    use fictionet_layer_tcp::{Bound, Recovery};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16002,
+        remote_port: 80,
+    };
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 61);
+    let mut b = made(1, 1 << 17, 1 << 17, 62);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_nagle_off();
+    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    let mut now = 1;
+    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+        a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        now += 1;
+    }
+    settle(&mut a, &mut b, now);
+
+    // Twelve segments go; the first arrives after the next five.
+    a.rows[0].send(&vec![9; 12 * mss]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let mut held = Vec::new();
+    let mut acks: Vec<Vec<u8>> = Vec::new();
+    let mut ack = vec![0u8; 1600];
+    let mut sent = 0;
+    while let Some((n, _)) = a.pull(&mut out, now) {
+        sent += 1;
+        if sent == 1 {
+            held = out[..n].to_vec();
+            continue;
+        }
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        if sent == 6 {
+            let _ = b.take(&up, &held, Syns::Taken, now);
+        }
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(sent, 12);
+    let max = a.rows[0].send.max;
+    let first = (max - 12 * mss as u64) as u32;
+
+    // Four duplicate ACKs: fast retransmit of the first segment.
+    let mut again = Vec::new();
+    let mut at = 0;
+    while at < 4 {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+    }
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::Fast));
+    let ssthresh = a.rows[0].congestion.ssthresh;
+    while let Some((n, _)) = a.pull(&mut out, now) {
+        again.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(again, vec![first], "the fast retransmit, and nothing else");
+
+    // The rest are partial acknowledgments, then the full one.
+    while at < acks.len() {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+        assert!(
+            a.rows[0].send.una > max || a.rows[0].congestion.cwnd <= ssthresh + 3 * mss as u64,
+            "cwnd stays within what the scoreboard shows"
+        );
+        while let Some((n, _)) = a.pull(&mut out, now) {
+            let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+            assert!(
+                seq.wrapping_sub(first) >= 12 * mss as u32,
+                "no segment goes again on a partial acknowledgment"
+            );
+            let _ = b.take(&up, &out[..n], Syns::Taken, now);
+            while let Some((m, _)) = b.pull(&mut ack, now) {
+                acks.push(ack[..m].to_vec());
+            }
+        }
+    }
+    assert_eq!(a.rows[0].send.una, max);
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
+    assert_eq!(a.rows[0].congestion.cwnd, ssthresh);
+}
+
 /// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
 /// `W_cubic`, fast convergence (17/20), beta=0.7 multiplicative decrease,
 /// timeout reset, and per-connection selection alongside default Reno.

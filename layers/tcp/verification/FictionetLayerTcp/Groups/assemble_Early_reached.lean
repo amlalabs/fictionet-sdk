@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Early
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.assemble_Early_remove_loop
 public import FictionetLayerTcp.Groups.ring_Ring_extend
@@ -64,9 +64,10 @@ def arrive.Conn.join_early_held
       {
         self
           with
+          ack_owed := true,
           recv := { self.recv with next := «end», buffer := r, early := e }
       }
-  else ok { self with recv := { self.recv with early := e } }
+  else ok { self with ack_owed := true, recv := { self.recv with early := e } }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::join_early]:
     Source: 'layers/tcp/src/arrive.rs' -/

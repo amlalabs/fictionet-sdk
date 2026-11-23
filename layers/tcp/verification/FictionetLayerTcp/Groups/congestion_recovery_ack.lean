@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_sub0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,11 +39,20 @@ def congestion.recovery_ack
           recovery := congestion.Recovery.None
       }
   else
-    let back ← if bytes >= c.mss
-                 then ok c.mss
-                 else ok 0#u64
-    let i ← seq.sub0 c.cwnd bytes
-    let i1 ← i + back
-    ok { c with cwnd := i1, duplicate_acks := 0#u64 }
+    let b ←
+      match c.repair with
+      | congestion.Repair.Partial => ok false
+      | congestion.Repair.Sack => ok true
+    if b
+    then
+      let i ← c.cwnd + c.mss
+      ok { c with cwnd := i, duplicate_acks := 0#u64 }
+    else
+      let back ← if bytes >= c.mss
+                   then ok c.mss
+                   else ok 0#u64
+      let i ← seq.sub0 c.cwnd bytes
+      let i1 ← i + back
+      ok { c with cwnd := i1, duplicate_acks := 0#u64 }
 
 end fictionet_layer_tcp

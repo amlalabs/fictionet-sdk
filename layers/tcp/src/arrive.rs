@@ -5,7 +5,7 @@
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use fictionet_proto_tcp::segment::{Decoded, Permitted};
 
-use crate::congestion::{self, Algorithm, Recovery, Resend};
+use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
     Sack, Scaling, Stamps, State, TimeWaitSaved,
@@ -201,7 +201,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             Sack::Off
         };
         self.agreed.send_mss = sub0(min64(peer, ours), options);
-        self.congestion = congestion::Congestion::opened(self.agreed.send_mss, self.send.iss);
+        let repair = if matches!(sack_permitted, Permitted::Yes) {
+            Repair::Sack
+        } else {
+            Repair::Partial
+        };
+        self.congestion =
+            congestion::Congestion::opened(self.agreed.send_mss, self.send.iss, repair);
         self.refresh_cold_mask();
     }
 
@@ -490,10 +496,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let has_ack = has(seg.flags, ACK);
         let has_rst = has(seg.flags, RST);
-        let reply = self.arrive_open(seg, bytes);
         if matches!(self.agreed.sack, Sack::On) & (decoded.options.sack_len > 0) & has_ack {
             self.ingest_sack(decoded);
         }
+        let reply = self.arrive_open(seg, bytes);
         if ce & matches!(self.agreed.ecn, Ecn::On) & !has_rst {
             self.ecn.ece_owed = true;
             self.refresh_cold_mask();
@@ -518,6 +524,41 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             i += 1;
         }
         self.refresh_cold_mask();
+    }
+
+    /// In fast recovery with SACK, the scoreboard's answer to an ACK (RFC
+    /// 6675 section 5, steps B and C). cwnd is held to what the scoreboard
+    /// shows ([`congestion::sack_window`]). Then the lost segments are owed
+    /// again when `NextSeg` rule 1 finds one (not `SACKed`, past `HighRxt`,
+    /// lost) and the pipe leaves a segment of room under ssthresh, the
+    /// cwnd of RFC 6675 in loss recovery ("cwnd - pipe >= 1 SMSS", step C;
+    /// "ssthresh = cwnd = (`FlightSize` / 2)", step 4.2). A fast retransmit
+    /// still owed stays owed.
+    #[cold]
+    #[inline(never)]
+    pub(crate) const fn sack_recovery(&mut self) {
+        let una = self.send.una;
+        let max = self.send.max;
+        let rxt = self.send_cold.rxt;
+        let mss = self.congestion.mss;
+        let ssthresh = self.congestion.ssthresh;
+        let edge = self.send_cold.sacked.lost_edge(mss);
+        let pipe = self.send_cold.sacked.pipe(una, max, edge, rxt);
+        let flight = congestion::flight(una, max);
+        self.congestion = congestion::sack_window(self.congestion, flight, pipe);
+        if matches!(self.resend, Resend::First) {
+            return;
+        }
+        self.resend = Resend::No;
+        if ssthresh < pipe + mss {
+            return;
+        }
+        let hole = self.send_cold.sacked.first_hole(max64(una, rxt), edge);
+        if hole.0 >= hole.1 {
+            return;
+        }
+        self.send_cold.room = ssthresh - pipe;
+        self.resend = Resend::Lost;
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
@@ -970,9 +1011,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 }
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
             }
-            if matches!(self.congestion.recovery, Recovery::Fast) {
-                self.partial_ack();
-            }
+            self.recovery_acked();
         }
         self.refresh_cold_mask();
     }
@@ -1071,16 +1110,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[inline(never)]
     const fn recovery_ack(&mut self, acked: u64, ack: u64) {
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
-        if matches!(self.congestion.recovery, Recovery::Fast) {
-            self.partial_ack();
-        }
+        self.recovery_acked();
     }
 
-    /// A partial acknowledgment in fast recovery (RFC 6582 section 3.2 step
-    /// 3): "retransmit the first unacknowledged segment".
+    /// After an ACK of new data: a full acknowledgment ended fast recovery,
+    /// and nothing is owed again. A partial one, without SACK (RFC 6582
+    /// section 3.2 step 3): "retransmit the first unacknowledged segment".
+    /// With SACK the scoreboard answers
+    /// ([`sack_recovery`](Self::sack_recovery)).
     #[cold]
     #[inline(never)]
-    const fn partial_ack(&mut self) {
+    const fn recovery_acked(&mut self) {
+        if !matches!(self.congestion.recovery, Recovery::Fast) {
+            self.resend = Resend::No;
+            return;
+        }
+        if matches!(self.congestion.repair, Repair::Sack) {
+            self.sack_recovery();
+            return;
+        }
         self.resend = Resend::First;
         self.karn.active = false;
     }
@@ -1119,12 +1167,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         };
         if matches!(resend, Resend::First) {
             self.resend = Resend::First;
+            self.send_cold.rxt = una;
             self.karn.active = false;
             if matches!(self.agreed.ecn, Ecn::On) {
                 self.ecn.cwr_owed = true;
                 self.ecn.reduced_until = self.send.max;
             }
             self.refresh_cold_mask();
+        }
+        if matches!(self.congestion.recovery, Recovery::Fast)
+            & matches!(self.congestion.repair, Repair::Sack)
+        {
+            self.sack_recovery();
         }
     }
 
@@ -1271,6 +1325,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[cold]
     #[inline(never)]
     fn join_early_held(&mut self) {
+        self.ack_owed = true;
         let next = self.recv.next;
         let end = self.recv.early.reached(next);
         if end > next {
