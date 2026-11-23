@@ -1,0 +1,357 @@
+//! Pure smoltcp-compatible interface container types (`Config`, `IpAddrs`,
+//! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
+//! `SocketStorage`, `SocketHandle`).
+
+use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
+use fictionet_stack::facade::micros_to_ms;
+
+use crate::socket::Socket;
+use crate::time::Instant;
+use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+
+/// The most addresses an interface holds, as smoltcp's default.
+pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
+
+/// An interface's settings.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct Config {
+    /// The seed of the interface's secrets: IP's identification stream,
+    /// and, for the socket set it first polls, TCP's keys of initial
+    /// sequence numbers and ephemeral ports (RFC 6528, RFC 6056).
+    pub random_seed: u64,
+    /// The hardware address.
+    pub hardware_addr: HardwareAddress,
+}
+
+impl Config {
+    /// Settings with `hardware_addr` and a seed of zero.
+    #[must_use]
+    pub const fn new(hardware_addr: HardwareAddress) -> Self {
+        Self {
+            random_seed: 0,
+            hardware_addr,
+        }
+    }
+}
+
+/// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
+#[derive(Debug, Clone, Copy)]
+pub struct IpAddrs {
+    len: usize,
+    view: [IpCidr; IFACE_MAX_ADDR_COUNT],
+}
+
+impl IpAddrs {
+    pub(crate) const fn new() -> Self {
+        let none = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
+        Self {
+            len: 0,
+            view: [none; IFACE_MAX_ADDR_COUNT],
+        }
+    }
+
+    /// Adds `cidr` at the end.
+    ///
+    /// # Errors
+    ///
+    /// `cidr` back when the list is full.
+    pub const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
+        if self.len == IFACE_MAX_ADDR_COUNT {
+            return Err(cidr);
+        }
+        self.view[self.len] = cidr;
+        self.len += 1;
+        Ok(())
+    }
+
+    /// Removes every address.
+    pub const fn clear(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Removes and gives the last address.
+    pub const fn pop(&mut self) -> Option<IpCidr> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        Some(self.view[self.len])
+    }
+
+    /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
+    /// [`fictionet_stack`].
+    pub(crate) const fn split_cidrs(
+        &self,
+    ) -> (
+        [Cidr4; IFACE_MAX_ADDR_COUNT],
+        usize,
+        [Cidr6; IFACE_MAX_ADDR_COUNT],
+        usize,
+    ) {
+        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+        let mut n4 = 0;
+        let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+        let mut n6 = 0;
+        let mut i = 0;
+        while i < self.len {
+            let cidr = self.view[i];
+            match cidr.address() {
+                IpAddress::Ipv4(a) => {
+                    v4[n4] = Cidr4 {
+                        address: a.to_bits(),
+                        prefix: cidr.prefix_len(),
+                    };
+                    n4 += 1;
+                }
+                IpAddress::Ipv6(a) => {
+                    v6[n6] = Cidr6 {
+                        address: a.to_bits(),
+                        prefix: cidr.prefix_len(),
+                    };
+                    n6 += 1;
+                }
+            }
+            i += 1;
+        }
+        (v4, n4, v6, n6)
+    }
+}
+
+impl core::ops::Deref for IpAddrs {
+    type Target = [IpCidr];
+    fn deref(&self) -> &[IpCidr] {
+        &self.view[..self.len]
+    }
+}
+
+impl core::ops::DerefMut for IpAddrs {
+    fn deref_mut(&mut self) -> &mut [IpCidr] {
+        &mut self.view[..self.len]
+    }
+}
+
+/// The routes: default gateways.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Routes {
+    pub(crate) ipv4: Option<Ipv4Address>,
+    pub(crate) ipv6: Option<Ipv6Address>,
+    pub(crate) changed: bool,
+}
+
+/// The route table is full.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteTableFull;
+
+impl core::fmt::Display for RouteTableFull {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("route table is full")
+    }
+}
+
+impl core::error::Error for RouteTableFull {}
+
+impl Routes {
+    /// Sets the IPv4 default gateway; gives the one it replaces.
+    ///
+    /// # Errors
+    ///
+    /// Never: there is one place.
+    pub const fn add_default_ipv4_route(
+        &mut self,
+        gateway: Ipv4Address,
+    ) -> Result<Option<Ipv4Address>, RouteTableFull> {
+        self.changed = true;
+        Ok(self.ipv4.replace(gateway))
+    }
+
+    /// Sets the IPv6 default gateway; gives the one it replaces.
+    ///
+    /// # Errors
+    ///
+    /// Never: there is one place.
+    pub const fn add_default_ipv6_route(
+        &mut self,
+        gateway: Ipv6Address,
+    ) -> Result<Option<Ipv6Address>, RouteTableFull> {
+        self.changed = true;
+        Ok(self.ipv6.replace(gateway))
+    }
+
+    /// The configured IPv4 default gateway, if any.
+    #[must_use]
+    pub const fn get_default_ipv4_route(&self) -> Option<Ipv4Address> {
+        self.ipv4
+    }
+
+    /// The configured IPv6 default gateway, if any.
+    #[must_use]
+    pub const fn get_default_ipv6_route(&self) -> Option<Ipv6Address> {
+        self.ipv6
+    }
+
+    /// Removes the IPv4 default gateway.
+    pub const fn remove_default_ipv4_route(&mut self) -> Option<Ipv4Address> {
+        self.changed = true;
+        self.ipv4.take()
+    }
+
+    /// Removes the IPv6 default gateway.
+    pub const fn remove_default_ipv6_route(&mut self) -> Option<Ipv6Address> {
+        self.changed = true;
+        self.ipv6.take()
+    }
+}
+
+/// What the sockets read of the interface: its time, addresses and
+/// secrets. smoltcp names it `InterfaceInner`.
+#[derive(Debug)]
+pub struct Context {
+    pub(crate) now: Instant,
+    pub(crate) addrs: IpAddrs,
+    pub(crate) routes: Routes,
+    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
+    /// interface's seed.
+    pub(crate) tcp_key: [u8; 32],
+    /// The state of the random stream of ephemeral ports (RFC 6056).
+    pub(crate) draw: u64,
+}
+
+impl Context {
+    /// The time of the last poll.
+    #[must_use]
+    pub const fn now(&self) -> Instant {
+        self.now
+    }
+
+    /// The time of the last poll in milliseconds.
+    pub(crate) const fn now_ms(&self) -> u64 {
+        micros_to_ms(self.now.total_micros())
+    }
+
+    /// The interface's addresses.
+    #[must_use]
+    pub fn ip_addrs(&self) -> &[IpCidr] {
+        &self.addrs
+    }
+
+    /// The first IPv4 address.
+    #[must_use]
+    pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
+        self.addrs.iter().find_map(|c| match c.address() {
+            IpAddress::Ipv4(a) => Some(a),
+            IpAddress::Ipv6(_) => None,
+        })
+    }
+
+    /// The first IPv6 address.
+    #[must_use]
+    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
+        self.addrs.iter().find_map(|c| match c.address() {
+            IpAddress::Ipv6(a) => Some(a),
+            IpAddress::Ipv4(_) => None,
+        })
+    }
+
+    /// The IPv4 source address for `dst_addr`: the first configured IPv4
+    /// address in the same subnet, else the first IPv4 address.
+    #[must_use]
+    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
+        let (v4, n4, _, _) = self.addrs.split_cidrs();
+        fictionet_stack::select_source4(&v4, n4, dst_addr.to_bits()).map(Ipv4Address::from_bits)
+    }
+
+    /// Selects an IPv6 source address for `dst_addr` using RFC 6724 Rules 1,
+    /// 2, and 8, returning `::1` when `dst_addr` is loopback or the interface
+    /// has no configured IPv6 address (matching smoltcp).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `dst_addr` is the unspecified address `::`.
+    #[must_use]
+    pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
+        assert!(!dst_addr.is_unspecified());
+        if dst_addr.is_loopback() {
+            return Ipv6Address::LOCALHOST;
+        }
+        self.select_source_address_ipv6(dst_addr)
+            .unwrap_or(Ipv6Address::LOCALHOST)
+    }
+
+    /// Internal RFC 6724 IPv6 source selection returning `None` when the
+    /// interface has no eligible IPv6 address.
+    fn select_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Option<Ipv6Address> {
+        let (_, _, v6, n6) = self.addrs.split_cidrs();
+        fictionet_stack::select_source6(&v6, n6, dst_addr.to_bits()).map(Ipv6Address::from_bits)
+    }
+
+    /// The source for `destination`: an address on its network, else the
+    /// best matching address of its family (RFC 6724 for IPv6).
+    #[must_use]
+    pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
+        match destination {
+            IpAddress::Ipv4(d) => self.get_source_address_ipv4(d).map(IpAddress::Ipv4),
+            IpAddress::Ipv6(d) => {
+                if d.is_unspecified() {
+                    return self.ipv6_addr().map(IpAddress::Ipv6);
+                }
+                self.select_source_address_ipv6(d).map(IpAddress::Ipv6)
+            }
+        }
+    }
+
+    /// The next value of the interface's random stream, drawn from its
+    /// seed (xorshift64*).
+    pub(crate) const fn rand_u32(&mut self) -> u32 {
+        fictionet_stack::next_random(&mut self.draw)
+    }
+
+    /// An ephemeral port for an active open that names none (RFC 6056
+    /// section 3.3.1).
+    pub(crate) const fn ephemeral_port(&mut self) -> u16 {
+        fictionet_stack::ephemeral_port(&mut self.draw)
+    }
+}
+
+/// What a poll did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollResult {
+    /// Nothing a socket can see.
+    None,
+    /// A socket may have changed.
+    SocketStateChanged,
+}
+
+/// What `Interface::poll_ingress_single` did, matching smoltcp 0.14.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollIngressSingleResult {
+    /// No packet was waiting in the device.
+    None,
+    /// One packet was processed, with no socket state change.
+    PacketProcessed,
+    /// One packet was processed and at least one socket may have changed.
+    SocketStateChanged,
+}
+
+/// A place for one socket in a `SocketSet`: holds a socket in place with
+/// zero heap allocation, matching smoltcp's `SocketStorage`.
+#[derive(Debug, Default)]
+pub struct SocketStorage<'a> {
+    pub(crate) socket: Option<Socket<'a>>,
+}
+
+impl SocketStorage<'_> {
+    /// An empty place.
+    pub const EMPTY: Self = Self { socket: None };
+}
+
+/// A socket's handle in its `SocketSet`. A removed socket's handle may be
+/// reused by the next socket added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct SocketHandle(pub(crate) usize);
+
+impl core::fmt::Display for SocketHandle {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "#{}", self.0)
+    }
+}
