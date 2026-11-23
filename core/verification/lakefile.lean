@@ -62,6 +62,8 @@ package coreProofs where
 
 @[default_target] lean_lib Pool
 
+@[default_target] lean_lib StorageLaws
+
 @[default_target] lean_lib RfcRefines
 
 @[default_target] lean_lib LayerRfc
