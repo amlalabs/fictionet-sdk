@@ -88,7 +88,9 @@ def rules.Http1.server_interim
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
               exchange
           else ok self1
-        let r ← connection.Rules.interim_sent self2.rules response.status
+        let r ←
+          connection.Rules.interim_sent self2.rules response.status
+            facts.connection.close
         let self3 ←
           rules.Http1.active coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst

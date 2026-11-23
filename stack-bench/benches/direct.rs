@@ -129,8 +129,8 @@ mod direct {
         Owed as TcpOwed, RESETS, State as TcpState, Tcp,
     };
     use fictionet_layer_udp::{
-        Arenas as UdpArenas, Config as UdpConfig, Entry, Memory as UdpMemory, Meta,
-        Queue as UdpQueue, Socket as UdpRow, Udp,
+        Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
+        Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
     };
     use fictionet_proto_tcp::segment::Network;
 
@@ -302,37 +302,41 @@ mod direct {
         )
         .expect("tcp arenas");
 
-        let mut urow = UdpRow {
+        let urow = UdpRow {
             port: 0,
             address: None,
             remote: None,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         };
+        let udp_cfg = UdpConfig {
+            sockets: 1,
+            entries: UDP_META,
+            payload_bytes: UDP_BYTES,
+        };
+        let udp_host = UdpHostConfig {
+            source4: v4_bits(last),
+            source6: v6_bits(last),
+            size4_max: 1500 - fictionet_layer_ip::HEADER4,
+            size6_max: 1500 - fictionet_layer_ip::HEADER6,
+            ephemeral_seed: 0,
+        };
+        let mut udp: Udp<DirectUdp> = Udp::new(
+            &udp_cfg,
+            &udp_host,
+            UdpArenas {
+                rows: SingleUdpRow([urow]),
+            },
+        )
+        .expect("udp arenas");
         assert!(matches!(
-            urow.bind(&BindRequest {
+            udp.rows.0[0].bind(&BindRequest {
                 address: None,
                 port: udp_port,
                 remote: None,
             }),
             BindOutcome::Bound(_)
         ));
-        let udp_cfg = UdpConfig {
-            sockets: 1,
-            entries: UDP_META,
-            payload_bytes: UDP_BYTES,
-        };
-        let mut udp = Udp::new(
-            &udp_cfg,
-            UdpArenas {
-                rows: SingleUdpRow([urow]),
-            },
-        )
-        .expect("udp arenas");
-        udp.source4 = v4_bits(last);
-        udp.source6 = v6_bits(last);
-        udp.size4_max = 1500 - fictionet_layer_ip::HEADER4;
-        udp.size6_max = 1500 - fictionet_layer_ip::HEADER6;
 
         Chain::new(
             Chain::new(link, ip),

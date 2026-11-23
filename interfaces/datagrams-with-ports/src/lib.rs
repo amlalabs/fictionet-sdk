@@ -260,6 +260,12 @@ pub enum SendRefusal {
     FamilyMismatch,
     /// `portNotSenders`: the source port is not the sender's.
     PortNotSenders,
+    /// `bufferFull`: the host's outbound send queue has no room for the
+    /// datagram (RFC 8085 section 5).
+    BufferFull,
+    /// `optionsUnsupported`: the request names outbound IP options that
+    /// exceed what this IP interface carries.
+    OptionsUnsupported,
 }
 
 /// The outcome of a send, `Udp.SendOutcome`.
@@ -308,6 +314,8 @@ pub enum BindRefusal {
     /// `noEphemeralPort`: the request names no port, and the selection of
     /// an ephemeral port ends in ERROR (RFC 6056 2.2, 3.3).
     NoEphemeralPort,
+    /// `tableFull`: every configured receive-port slot is already bound.
+    TableFull,
 }
 
 /// The outcome of a bind, `Udp.BindOutcome`.
@@ -471,6 +479,15 @@ pub enum FromUdp<H, B, M> {
     /// A Path MTU change notice passed up to the application (`Udp.PathResult.notified`;
     /// RFC 1191 6.2; RFC 8201 5.2).
     PathMtu(PathNotice),
+    /// A receive operation whose caller-supplied buffer was shorter than the
+    /// oldest datagram held on `handle` (`needed` octets: data plus received IP
+    /// options); the datagram remains held unchanged (`Udp.Result.receiveTooSmall`).
+    ReceiveTooSmall {
+        /// The receive port's handle.
+        handle: H,
+        /// Minimum buffer length in octets required to receive the oldest entry.
+        needed: usize,
+    },
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s clone,

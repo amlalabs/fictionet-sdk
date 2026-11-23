@@ -1481,7 +1481,7 @@ impl<
         }
         self.active();
         self.connection.peer11 |= modern;
-        self.rules.interim_received(close | ends);
+        self.rules.interim_received(close | ends | faulty);
         self.emit(Event::Interim {
             number,
             status,
@@ -1975,7 +1975,7 @@ impl<
         if exchange.expect.continue_due & (response.status != 100) {
             self.continue_now(exchange);
         }
-        self.rules.interim_sent(response.status);
+        self.rules.interim_sent(response.status, facts.connection.close);
         self.active();
         self.send(Wire::Octets {
             bytes,
@@ -2383,7 +2383,7 @@ impl<
     /// `Move.continueNow` (`sendContinue`): 100 for a request that waits
     /// for it, without waiting for the application (RFC 9110 10.1.1).
     fn continue_now(&mut self, exchange: Info) {
-        self.rules.interim_sent(100);
+        self.rules.interim_sent(100, false);
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
