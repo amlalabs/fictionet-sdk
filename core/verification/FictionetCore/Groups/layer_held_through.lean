@@ -79,7 +79,9 @@ def layer.arrive_through
   := do
   let (a, lower1) ← TakesInst.arrive lower now below
   match a with
-  | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper)
+  | layer.Arrival.Done =>
+    let upper1 ← TakesInst1.LayerInst.unblocked upper
+    ok (layer.Arrival.Done, lower1, upper1)
   | layer.Arrival.Up handed =>
     let (a1, upper1) ← TakesInst1.arrive upper now handed
     match a1 with

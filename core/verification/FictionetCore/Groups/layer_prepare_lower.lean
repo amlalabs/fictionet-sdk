@@ -67,9 +67,10 @@ def layer.prepare_through
             upper1, layer.Pending.Upper outer.len unit.requested «end»)
       | layer.Sending.Later =>
         let lower2 ← LayerInst.want lower1 now unit.requested
+        let upper2 ← LayerInst1.deferred upper1 now
         let (o2, lower3, pending1) ←
           layer.prepare_lower LayerInst lower2 pending now
-        ok (o2, lower3, upper1, pending1)
+        ok (o2, lower3, upper2, pending1)
       | layer.Sending.Never why =>
         let upper2 ← LayerInst1.unsent upper1 now why
         let (o2, lower2, pending1) ←
