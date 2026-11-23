@@ -3213,8 +3213,7 @@ theorem emit_direct_spec (ov : dhcp.Overload)
           simp [List.slice]
         · have hjeq : j = pos.val - 240 := by omega
           rw [List.getElem_append_right (by rw [DhcpValues.slice_length _ _ _ (by omega)]; omega)]
-          simp only [DhcpValues.slice_length _ _ _ (by omega), hjeq, Nat.sub_self,
-            List.getElem_singleton, List.slice, List.getElem_take, List.getElem_drop]
+          simp only [hjeq, List.getElem_singleton, List.slice, List.getElem_take, List.getElem_drop]
           have heq : 240 + (pos.val - 240) = pos.val := by omega
           rw [← getElem!_pos out3.val _ (by omega), heq, hpres3 pos.val (by omega) (by omega),
             hpres2 pos.val (by omega) (by omega), ho1ev,
@@ -3253,6 +3252,7 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       · exact Or.inl h.2.1
       · exact Or.inr (Or.inl h.1)
       · exact Or.inr (Or.inl (by omega))
+    show out3.val[j]! = out.val[j]!
     rw [h1, h2, ho1ev, getElem!_pos _ _ (by rw [List.length_set]; omega),
       List.getElem_set_ne hne_pos, ← getElem!_pos out1.val j (by omega)]
     apply hpres1 j hj
