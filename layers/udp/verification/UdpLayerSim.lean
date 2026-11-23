@@ -3063,7 +3063,7 @@ theorem quoted_destination_spec (v4 : Bool) (h : Slice U8) {q : Udp.IpAddrs}
 theorem zero_checksum_spec (q : Slice U8) :
     zero_checksum q = ok (match octs q.val with
       | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-      | _ => true) := by
+      | _ => false) := by
   by_cases h8 : 8 ≤ q.length
   · have h8v : 8 ≤ q.val.length := h8
     have hlt : ¬ Slice.len q < 8#usize := by have := slice_len_val q; scalar_tac
@@ -3316,7 +3316,7 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hzc := zero_checksum_spec quoted
   have hzc_eq : (match octs quoted.val with
       | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-      | _ => true) = (erroredOf e).zeroChecksum := by
+      | _ => false) = (erroredOf e).zeroChecksum := by
     simp only [Udp.Host.IcmpError.zeroChecksum, hquoted_eq]
     rfl
   rw [hzc_eq] at hzc

@@ -933,7 +933,7 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
     (∃ b, Ipv4Encodes d b) ∧
-    Ipv4HostMaySend (hostAddresses cfg) req.initializing (!loopback4 req.destination)
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing true
       toLinkBroadcast d
 
 /- RFC text (verbatim):

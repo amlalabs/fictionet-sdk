@@ -40,6 +40,22 @@ def icmp.quads (address : Std.U128) : Result Std.U64 := do
   let i12 ← lift (UScalar.cast .U64 i11)
   i10 + i12
 
+/-- [fictionet_proto_ip::icmp::pseudo6]:
+    Source: 'protocols/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.pseudo6
+  (source : Std.U128) (destination : Std.U128) (length : Std.U32) :
+  Result fictionet_codec.checksum.Internet
+  := do
+  let i ← icmp.quads source
+  let i1 ← icmp.quads destination
+  let i2 ← i + i1
+  let i3 ← lift (UScalar.cast .U64 length)
+  let i4 ← i2 + i3
+  let i5 ← lift (UScalar.cast .U64 icmp.ICMPV6)
+  let pseudo ← i4 + i5
+  fictionet_codec.checksum.Internet.of_total pseudo
+
 /-- [fictionet_proto_ip::icmp::checksum6]:
     Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
@@ -48,15 +64,8 @@ def icmp.checksum6
   Result Std.U16
   := do
   let i := Slice.len message
-  let length ← lift (UScalar.cast .U32 i)
-  let i1 ← icmp.quads source
-  let i2 ← icmp.quads destination
-  let i3 ← i1 + i2
-  let i4 ← lift (UScalar.cast .U64 length)
-  let i5 ← i3 + i4
-  let i6 ← lift (UScalar.cast .U64 icmp.ICMPV6)
-  let pseudo ← i5 + i6
-  let sum ← fictionet_codec.checksum.Internet.of_total pseudo
+  let i1 ← lift (UScalar.cast .U32 i)
+  let sum ← icmp.pseudo6 source destination i1
   let (_, sum1) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
       sum message

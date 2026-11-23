@@ -152,11 +152,12 @@ of its key generations (`secret gen`; one secret for every generation of a
 type without key update). "The current encryption level secret and the label
 "quic key" are input to the KDF to produce the AEAD key; the label "quic iv"
 is used to derive the Initialization Vector (IV) ... The header protection
-key uses the "quic hp" label". 5.3: "The nonce, N, is formed by combining the
+key uses the "quic hp" label". RFC 9001 5.3: "The nonce, N, is formed by combining the
 packet protection IV with the packet number ... The exclusive OR of the
 padded packet number and the IV forms the AEAD nonce." `hash` is the hash of
 the level's cipher suite, `alg` its AEAD and `hpKeyLen` the key length of its
-header protection cipher. 6.1: "The header protection key is not updated",
+header protection cipher. RFC 9001 6.1: "The header protection key is not
+updated",
 so it comes from the first secret. -/
 def LevelKeysOk (hash : CryptoSpec.HashFn) (alg : CryptoSpec.Aead) (hpKeyLen : Nat)
     (pt : PacketType) (v : Version) (secret : Nat → Wire.Bytes)
@@ -235,7 +236,8 @@ use a secret derived from the Destination Connection ID field from the
 client's first Initial packet"; "The HKDF-Expand-Label function defined in
 TLS 1.3 MUST be used for Initial packets even where the TLS versions offered
 do not include TLS 1.3"; "The hash function for HKDF when deriving initial
-secrets and keys is SHA-256"; "Initial packets use AEAD_AES_128_GCM". A
+secrets and keys is SHA-256";
+"Initial packets use AEAD_AES_128_GCM" (RFC 9001 5). A
 receiver opens what its peer sealed, so the secret is the peer's. `keyDcid`:
 "This will be a randomly selected value unless the client creates the
 Initial packet after receiving a Retry packet, where the Destination
