@@ -608,9 +608,9 @@ impl<M: Memory> Server<M> {
             zone,
             owner,
             owner_len: name.len(),
-            kind: kind,
+            kind,
             class: z.class,
-            ttl: ttl,
+            ttl,
             data,
             data_len: rdata.len(),
         };
