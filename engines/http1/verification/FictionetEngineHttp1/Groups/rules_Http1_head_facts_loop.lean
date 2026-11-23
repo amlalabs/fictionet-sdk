@@ -146,7 +146,7 @@ def rules.Http1.response_head
         rules.Http1.client_interim coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-          head.status modern facts.connection.close faulty
+          head.status modern facts.connection.close faulty head.after
       else
         let (bk, b1) ←
           match head.kind with

@@ -16,6 +16,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
 public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_value_bytes
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
@@ -86,11 +87,19 @@ def rules.Http1.server_interim
       | none => ok (false, self1)
       | some bytes =>
         let self2 ←
+          if exchange.expect.continue_due && (response.status != 100#u16)
+          then
+            rules.Http1.continue_now coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
+              exchange
+          else ok self1
+        let self3 ←
           if response.status = 100#u16
           then
             do
             let (o1, get_mut_back) ←
-              fictionet_core.table.Table.get_mut self1.exchanges self1.oldest
+              fictionet_core.table.Table.get_mut self2.exchanges self2.oldest
             let t ←
               match o1 with
               | none => ok (get_mut_back none)
@@ -111,29 +120,29 @@ def rules.Http1.server_interim
                               }
                         }
                   }))
-            ok { self1 with exchanges := t }
-          else ok self1
-        let self3 ←
+            ok { self2 with exchanges := t }
+          else ok self2
+        let self4 ←
           rules.Http1.active coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
-        let self4 ←
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
+        let self5 ←
           rules.Http1.send coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self4
             (Wire.Octets bytes false)
         if facts.connection.close
         then
-          let self5 ←
+          let self6 ←
             rules.Http1.half_close coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self4
-          let self6 ←
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self5
+          let self7 ←
             rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self5
-          ok (true, self6)
-        else ok (true, self4)
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self6
+          ok (true, self7)
+        else ok (true, self5)
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::respond]:
     Source: 'engines/http1/src/rules.rs' -/
