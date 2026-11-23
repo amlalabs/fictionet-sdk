@@ -1963,7 +1963,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             · simp only [true_iff]; exact ⟨i.val, hi, Nat.lt_succ_self _, hc53⟩
             · intro j hj hlt hc
               by_cases hji : j = i.val
-              · subst hji; exact ⟨typeOf mt, hdec53, hdir_eq⟩
+              · subst hji; exact ⟨typeOf mt, hdec53, by rw [← hdir_eq]; simp⟩
               · exact hinv.ok_53 j hj (by omega) hc
             · rw [hinv.has_52]; constructor
               · rintro ⟨j, hj, hlt, hc⟩; exact ⟨j, hj, by omega, hc⟩
@@ -2092,22 +2092,26 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
                 by_cases hc1 : e.code = 1#u8
                 · rw [(h1eq hc1).2]; exact hinv.bcast_eq
                 · rw [hoth hc1 hc28]; exact hinv.bcast_eq
+          obtain ⟨acc1, hacc1, hok⟩ := bind_eq_ok hok
           by_cases hc1 : e.code = 1#u8
-          · simp only [hc1, ↓reduceIte] at hok
-            obtain ⟨w, hbe, hok⟩ := bind_eq_ok hok
+          · simp only [hc1, ↓reduceIte] at hacc1
+            obtain ⟨w, hbe, hacc1⟩ := bind_eq_ok hacc1
+            rw [Result.ok.injEq] at hacc1; subst hacc1
             exact hstep_tail { acc with mask := some w } rfl rfl rfl
               (fun _ => ⟨fun h4 => by simp [hbe32_word w hbe h4], rfl⟩)
               (fun h28 => by rw [hc1] at h28; cases h28)
               (fun hne1 _ => absurd hc1 hne1) hok
-          · simp only [hc1, ↓reduceIte] at hok
+          · simp only [hc1, ↓reduceIte] at hacc1
             by_cases hc28 : e.code = 28#u8
-            · simp only [hc28, ↓reduceIte] at hok
-              obtain ⟨w, hbe, hok⟩ := bind_eq_ok hok
+            · simp only [hc28, ↓reduceIte] at hacc1
+              obtain ⟨w, hbe, hacc1⟩ := bind_eq_ok hacc1
+              rw [Result.ok.injEq] at hacc1; subst hacc1
               exact hstep_tail { acc with bcast := some w } rfl rfl rfl
                 (fun h1 => absurd h1 hc1)
                 (fun _ => ⟨fun h4 => by simp [hbe32_word w hbe h4], rfl⟩)
                 (fun _ hne28 => absurd hc28 hne28) hok
-            · simp only [hc28, ↓reduceIte, bind_ok] at hok
+            · simp only [hc28, ↓reduceIte, Result.ok.injEq] at hacc1
+              subst hacc1
               exact hstep_tail acc rfl rfl rfl
                 (fun h1 => absurd h1 hc1) (fun h28 => absurd h28 hc28) (fun _ _ => rfl) hok
 
@@ -2296,14 +2300,15 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
   have hval_len : val.val.length = e.len.val := by
     rw [hvalv, DhcpValues.slice_length _ _ _ (by omega)]; omega
   have hval_wire : wire val = entryBytes e values := by simp [wire, entryBytes, hvalv, hendpv']
-  rw [option_valid_spec e.code val (by have := usize_max_ge_2_32; omega), bind_ok, hval_wire]
-  split
-  swap
-  · rename_i hc
-    exact (hc (by
-      cases hko : Dhcp.kindOf (ofW e.code) with
-      | none => rfl
-      | some k => exact hv.kind_ok i.val hi k hko)).elim
+  have hov : dhcp.option_valid e.code val = ok true := by
+    rw [option_valid_spec e.code val (by have := usize_max_ge_2_32; omega), hval_wire]
+    cases hko : Dhcp.kindOf (ofW e.code) with
+    | none => rfl
+    | some k =>
+      show ok ((k.decode (entryBytes e values)).isSome) = ok true
+      rw [hv.kind_ok i.val hi k hko]
+  rw [hov, bind_ok]
+  simp only [↓reduceIte]
   have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
   obtain ⟨cost, hcost, hcostv⟩ := min_tlv_cost_spec e.len (by have := usize_max_ge_2_32; omega)
   obtain ⟨remc, hremc, hremcv⟩ := Library.ok_of_spec
