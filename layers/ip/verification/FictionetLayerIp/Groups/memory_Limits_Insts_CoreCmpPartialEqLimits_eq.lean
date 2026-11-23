@@ -28,12 +28,18 @@ def memory.Limits.Insts.CoreCmpPartialEqLimits.eq
   then
     if self.addresses6 = other.addresses6
     then
-      if self.slots = other.slots
+      if self.routes4 = other.routes4
       then
-        if self.data_max = other.data_max
+        if self.routes6 = other.routes6
         then
-          if self.messages = other.messages
-          then ok (self.message_bytes = other.message_bytes)
+          if self.slots = other.slots
+          then
+            if self.data_max = other.data_max
+            then
+              if self.messages = other.messages
+              then ok (self.message_bytes = other.message_bytes)
+              else ok false
+            else ok false
           else ok false
         else ok false
       else ok false

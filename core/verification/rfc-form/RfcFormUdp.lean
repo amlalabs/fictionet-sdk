@@ -127,6 +127,7 @@ sending, ICMPv6 tunnel validation, PMTU scope, and ephemeral port selection:
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
   facts.host.services.pathScope = facts.pathScope ∧
+  (∀ cap, facts.settings.receiveBuffer = some cap → minReceiveBuffer false ≤ cap) ∧
   (∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false) ∧
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧

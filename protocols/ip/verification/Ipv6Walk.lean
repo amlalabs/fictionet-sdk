@@ -1314,27 +1314,18 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
   simp only [hmis, ↓reduceIte]
   have hfine : be16 (wire p.val) (at'.val + 2) % 2 = 1 → (bd.end.val - at'.val - 8) % 8 = 0 := by
     intro h; by_contra h'; exact hmis ⟨h, h'⟩
-  have hbefore : ∃ before : Usize,
-      (if be16 (wire p.val) (at'.val + 2) / 8 = 0 then at' - ipv6.HEADER else ok 0#usize) = ok before ∧
-      before.val = (if be16 (wire p.val) (at'.val + 2) / 8 = 0 then at'.val - 40 else 0) := by
-    by_cases ho : be16 (wire p.val) (at'.val + 2) / 8 = 0
-    · simp only [ho, ↓reduceIte, k_header]
-      have := (Usize.sub_spec (x := at') (y := 40#usize) (by scalar_tac))
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec this
-      exact ⟨v, hv, by rw [hvv.1]; rfl⟩
-    · simp only [ho, ↓reduceIte]; exact ⟨0#usize, rfl, rfl⟩
-  obtain ⟨before, hbe, hbv⟩ := hbefore
-  rw [hbe]; simp only [bind_ok]
-  have bl : before.val ≤ 65575 := by rw [hbv]; split <;> omega
+  rw [k_header]
+  step as ⟨before, hbv⟩
+  have bl : before.val ≤ 65575 := by rw [hbv]; omega
   step as ⟨i4, hi4⟩
   step as ⟨i5, hi5⟩
   step as ⟨i6, hi6⟩
-  have i6v : i6.val = (if be16 (wire p.val) (at'.val + 2) / 8 = 0 then at'.val - 40 else 0) +
+  have i6v : i6.val = (at'.val - 40) +
       8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) := by
     rw [hi6, hi5, hi4, hbv, ov, lv]
   split
   · rename_i hbig
-    have big : (if be16 (wire p.val) (at'.val + 2) / 8 = 0 then at'.val - 40 else 0) +
+    have big : (at'.val - 40) +
         8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
       rw [← i6v]; scalar_tac
     simp only [WP.spec_ok, StepRel]
@@ -1342,7 +1333,7 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
     simp only [big, ↓reduceIte]
     simp [Refuses, spec6, hi1]
   rename_i hsmall
-  have small : ¬ (if be16 (wire p.val) (at'.val + 2) / 8 = 0 then at'.val - 40 else 0) +
+  have small : ¬ (at'.val - 40) +
       8 * (be16 (wire p.val) (at'.val + 2) / 8) + (bd.end.val - at'.val - 8) > 65535 := by
     rw [← i6v]; scalar_tac
   simp only [small, ↓reduceIte] at hcw
