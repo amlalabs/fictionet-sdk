@@ -235,7 +235,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.reports.icmp = IcmpReport::NONE;
         self.reports.r1 = false;
         self.reports.pending = false;
-        self.deferred = false;
         self.start_idle();
         self.refresh_cold_mask();
     }

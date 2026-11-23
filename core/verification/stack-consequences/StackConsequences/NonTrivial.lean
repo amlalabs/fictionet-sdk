@@ -462,9 +462,178 @@ theorem silent_not_C12 : ¬ C12 silent silent := by
     · exact Or.inl (by omega)
     · simp only [twoCourse, Prod.mk.injEq, In.call.injEq] at hq
       exact Or.inr (Or.inl ⟨hq.1.symm, hq.2.2.symm⟩)
-  obtain ⟨_, n, hn⟩ := h twoCourse hd hl rfl rfl rfl ho hc
-  rw [silent_receivedB] at hn
-  cases hn
+  obtain ⟨_, ⟨n, hn⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, m, _, _, hm⟩⟩ :=
+    h twoCourse hd hl rfl rfl rfl ho hc
+  · rw [silent_receivedB] at hn
+    cases hn
+  · rw [silent_twoOut] at hm
+    cases hm
+
+/-! ## D12: a stack that gives up at once
+
+The R2 end of D12 is not met by giving up early. `quitter` reports to its
+user that connection 0 was aborted at the input that opens it, at clock 0,
+long before R2 (180 s, `hostA`) could elapse. With a silent B it fails D12 on
+`twoCourse`: B's user receives nothing, and no correct endpoint log of what
+crossed A's sides deletes the connection for R2 by then, since R2 reached at
+an expiry means a first transmission at least 180 s before it. -/
+
+/-- A stack that gives up on a connection as soon as its user opens it: it
+answers the OPEN and at once reports connection 0 aborted. It sends no frame
+and never asks to be polled. -/
+def quitter : Box where
+  S := Unit
+  start := ()
+  step _ i := ((), match i with
+    | .call _ (.tcpOpenActive 0 _ _ _) => [.answer .ok, .answer (.report 0 .aborted)]
+    | _ => [])
+  wake _ := none
+
+theorem quitter_no_frame (st : Unit) (i : In) (f : Bytes) : Out.frame f ∉ (quitter.step st i).2 := by
+  intro h
+  simp only [quitter] at h
+  split at h <;> simp at h
+
+theorem quitter_twoOut_b (s : Sched) (n : Nat) (hb : (s n).1 = .b) : twoOut quitter silent s n = [] := by
+  unfold twoOut; split
+  · rename_i i heq; rw [heq] at hb; cases hb
+  · rfl
+
+theorem not_quitter_twoSent (s : Sched) (x : Side) (n : Nat) (f : Bytes) :
+    ¬ TwoSent quitter silent s x n f := by
+  rintro ⟨_, h⟩
+  unfold twoOut at h; split at h
+  · exact quitter_no_frame _ _ _ h
+  · cases h
+
+theorem quitter_receivedB (s : Sched) (n : Nat) : receivedB quitter silent s n = [] := by
+  simp only [receivedB, List.flatMap_eq_nil_iff]
+  intro m _
+  split
+  · rename_i hb; rw [quitter_twoOut_b s m hb]; rfl
+  · rfl
+
+/-- The quitter does give up: on `twoCourse` it reports connection 0
+aborted at input 1, the OPEN, at clock 0. -/
+theorem quitter_reports : Out.answer (.report 0 .aborted) ∈ twoOut quitter silent twoCourse 1 := by
+  simp [twoOut, twoCourse, quitter, connect]
+
+theorem forall₂_mem {α β : Type} {R : α → β → Prop} :
+    ∀ {l₁ : List α} {l₂ : List β}, List.Forall₂ R l₁ l₂ → ∀ x ∈ l₁, ∃ y ∈ l₂, R x y
+  | _, _, .nil, _, hx => by cases hx
+  | _, _, .cons h t, x, hx => by
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨_, by simp, h⟩
+    · obtain ⟨y, hy, r⟩ := forall₂_mem t x hx
+      exact ⟨y, by simp [hy], r⟩
+
+/-- No user call of the scenario is the setting of R2. -/
+theorem not_callShown_setR2 (q : Call) (r : Option TcpProtoSpec.Threshold) :
+    ¬ CallShown q (.setR2 r) := by
+  intro h
+  unfold CallShown at h
+  split at h <;> simp_all
+
+/-- A's log of the connection has no R2 setting in it: every application call
+it records is one the user made, and the user never sets R2. -/
+theorem logOfA_no_setR2 {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
+    {tr : List (TcpProtoSpec.Entry Message)} (h : LogOfA bA bB s n tr) :
+    ∀ e ∈ tr, ∀ t r, e ≠ .user t (.setR2 r) := by
+  intro e he t r heq
+  subst heq
+  have hf : TcpProtoSpec.Entry.user t (.setR2 r) ∈ tr.filter entryCrosses :=
+    List.mem_filter.2 ⟨he, rfl⟩
+  obtain ⟨o, _, ho⟩ := forall₂_mem h.1 _ hf
+  cases o with
+  | call t' q => exact not_callShown_setR2 q r ho.2
+  | sent => exact ho
+  | taken => exact ho
+
+/-- With no R2 setting in the log, R2 for data is the configuration's. -/
+theorem r2Now_of_no_setR2 {Message : Type} (cfg : TcpProtoSpec.EndpointConfig)
+    (q : List (TcpProtoSpec.Entry Message)) (h : ∀ e ∈ q, ∀ t r, e ≠ .user t (.setR2 r)) :
+    TcpProtoSpec.r2Now cfg q = cfg.r2 := by
+  unfold TcpProtoSpec.r2Now TcpProtoSpec.lastCall
+  rw [List.filterMap_eq_nil_iff.2]
+  · rfl
+  · intro e he
+    have he' : e ∈ q := List.mem_reverse.1 he
+    cases e with
+    | user t c =>
+      cases c with
+      | setR2 r => exact absurd rfl (h _ he' t r)
+      | _ => rfl
+    | _ => rfl
+
+/-- In a log of A's connection with R2 at 180 s, a deletion for R2 comes at
+least 180 s after time 0: R2 is reached at the timer's expiry only 180 s
+after a first transmission, and the deletion is no earlier than the expiry. -/
+theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
+    {tr : List (TcpProtoSpec.Entry Message)} {cfg : TcpProtoSpec.EndpointConfig}
+    {a : TcpProtoSpec.Agreed} {i t : Nat}
+    (hr2 : cfg.r2 = some (.elapsed hostA.r2Ms)) (hr2s : cfg.r2Syn = some (.elapsed hostA.r2Ms))
+    (times : TcpProtoSpec.EntryTimesOk tr) (hlog : LogOfA bA bB s n tr) (hc : R2Closed cfg a tr i t) :
+    180000 ≤ t := by
+  obtain ⟨hi, j, te, y, r2, hresp, hj, _, _, hth, hreach, _⟩ := hc
+  have hnone : ∀ e ∈ tr.take (j + 1), ∀ t r, e ≠ .user t (.setR2 r) :=
+    fun e he => logOfA_no_setR2 hlog e (List.mem_of_mem_take he)
+  have hr2v : r2 = .elapsed 180000 := by
+    unfold TcpProtoSpec.thresholds at hth
+    dsimp only at hth
+    split at hth
+    · simp only [hr2s, Option.some.injEq] at hth; rw [← hth]; rfl
+    · simp only [r2Now_of_no_setR2 cfg _ hnone, hr2, Option.some.injEq] at hth; rw [← hth]; rfl
+  subst hr2v
+  simp only [TcpProtoSpec.reached, Option.any_eq_true, decide_eq_true_eq] at hreach
+  obtain ⟨f, _, hf⟩ := hreach
+  have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp
+  have := times j i hji _ _ hj hi
+  simp only [TcpProtoSpec.Entry.time, TcpProtoSpec.Event.time] at this
+  omega
+
+theorem quitter_not_C12 : ¬ C12 quitter silent := by
+  intro h
+  have hd : TwoDriven quitter silent twoCourse := by
+    refine ⟨fun x n t ht => ?_, fun n => ?_, fun T => ⟨T + 3, ?_⟩⟩
+    · cases x <;> cases ht
+    · rcases n with _ | _ | _ | n <;> simp [twoCourse, In.now]
+    · simp [twoCourse, In.now]
+  have hl : FairLink quitter silent twoCourse := by
+    refine ⟨fun n x τ f hn => ?_, fun x f ho => ?_, fun x src dst sp dp p ho => ?_⟩
+    · rcases n with _ | _ | _ | n <;> simp [twoCourse] at hn
+    · obtain ⟨m, _, hm⟩ := ho 0; exact absurd hm (not_quitter_twoSent _ _ _ _)
+    · obtain ⟨m, _, f, hm, _⟩ := ho 0; exact absurd hm (not_quitter_twoSent _ _ _ _)
+  have ho : Often fun m => ∃ τ, twoCourse m = (.b, .call τ (.tcpReceive 0)) :=
+    fun n => ⟨n + 3, by omega, n + 3, rfl⟩
+  have hc : ∀ m x τ q, twoCourse m = (x, .call τ q) → m ≤ 2 ∨ (x = .b ∧ q = .tcpReceive 0) ∨
+      q = .tcpStatus 0 := by
+    intro m x τ q hq
+    rcases m with _ | _ | _ | m
+    · exact Or.inl (by omega)
+    · exact Or.inl (by omega)
+    · exact Or.inl (by omega)
+    · simp only [twoCourse, Prod.mk.injEq, In.call.injEq] at hq
+      exact Or.inr (Or.inl ⟨hq.1.symm, hq.2.2.symm⟩)
+  obtain ⟨_, ⟨n, hn⟩ | ⟨n, _, tr, cfg, a, _, _, _, _, _, i, t, hr2, hr2s, htr, hlog, hcl, m, hnm, hma, _⟩⟩ :=
+    h twoCourse hd hl rfl rfl rfl ho hc
+  · rw [quitter_receivedB] at hn
+    cases hn
+  · have hlate := r2Closed_late hr2 hr2s htr.2.1 hlog hcl
+    obtain ⟨hi, _⟩ := hcl
+    have htn : t ≤ (twoCourse n).2.now := hlog.2 _ (List.mem_of_getElem? hi)
+    -- A takes inputs 1 and 2 only, both at clock 0; every later input is B's.
+    have hn0 : n ≤ 2 → (twoCourse n).2.now = 0 := by
+      intro hn
+      rcases n with _ | _ | _ | n
+      · rfl
+      · rfl
+      · rfl
+      · omega
+    rcases m with _ | _ | _ | m
+    · simp [twoCourse] at hma
+    · have := hn0 (by omega); omega
+    · have := hn0 (by omega); omega
+    · simp [twoCourse] at hma
 
 /-! ## No consequence follows from the safety half -/
 
@@ -511,6 +680,11 @@ theorem D11_needs_required (hr : Receptive (r hostA)) : ¬ D11 (safetyHalf r) :=
 theorem D12_needs_required (hrA : Receptive (r hostA)) (hrB : Receptive (r hostB)) :
     ¬ D12 (safetyHalf r) :=
   fun hD => silent_not_C12 (hD silent silent (silent_allowed hrA) (silent_allowed hrB))
+
+/-- A `Meets` that holds of the quitter as A (with a silent B) does not give
+D12: giving up at once is not the R2 end. -/
+theorem D12_not_by_quitting (M : Meets) (hA : M hostA quitter) (hB : M hostB silent) : ¬ D12 M :=
+  fun hD => quitter_not_C12 (hD quitter silent hA hB)
 
 end Safety
 

@@ -192,8 +192,7 @@ def conn.Conn.closed
       send_cold := conn.SendCold.EMPTY,
       recv_cold := conn.RecvCold.EMPTY,
       cc := conn.Cc.DEFAULT,
-      offer_timestamps := false,
-      deferred := false
+      offer_timestamps := false
     }
 
 end fictionet_layer_tcp

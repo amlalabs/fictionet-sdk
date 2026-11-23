@@ -4,6 +4,7 @@ members = [
     "bench-support",
     "checksum-bench",
     "stack-bench",
+    "stack-compose",
     "core",
     "packets",
     "codec",
@@ -17,6 +18,7 @@ members = [
     "crypto",
     "crypto/kdf",
     "fictionet",
+    "stack",
     "net",
     "network",
     "core-examples",
@@ -43,7 +45,7 @@ unsafe_code = "deny"
 missing_docs = "deny"
 unused_qualifications = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

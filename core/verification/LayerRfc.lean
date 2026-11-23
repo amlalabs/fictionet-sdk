@@ -776,9 +776,10 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   writes exactly `hd.len` octets and its events make them an output down;
   `unsent` drops it when the layer below can never send it (RFC 1122 3.4);
   and `deferred` marks it waiting when the layer below answered `Later`
-  (Form 2 Decision 1). With `none` and nothing owed up (`pull = .Nothing`),
-  what was due by now was done, nothing is `Due` while `wake > clock`, and
-  with no wake (`wake = U64.max`) the log is `Finished`. -/
+  (Form 2 Decision 1). With `none`, what was due by now was done
+  (`OnTime (clock + 1) clock`), and when nothing is owed up
+  (`pull = .Nothing`), nothing is `Due` while `wake > clock` and with no
+  wake (`wake = U64.max`) the log is `Finished`. -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
@@ -796,9 +797,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         Rel s'' (l ++ es ++ es') h ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
-    (o = none → OnTime r l es (r.clock l now) (r.clock l now) ∧
+    (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-        OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
         (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
@@ -1263,8 +1263,7 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
   obtain ⟨rfl, rfl⟩ := e'
-  obtain ⟨-, hnone⟩ := none' rfl
-  obtain ⟨onP, -⟩ := hnone ⟨s, rfl⟩
+  obtain ⟨onP, -⟩ := none' rfl
   have k := hm.kept rel
   have k' := hm.kept r'
   have k'' := hm.kept r''
@@ -1436,7 +1435,7 @@ theorem due_silent_fails (api : Api S Q A) (r : Rfc E B U W D)
   simp only [nothing, ok.injEq, Prod.mk.injEq] at ep
   obtain ⟨rfl, rfl⟩ := ep
   obtain ⟨-, hq⟩ := hnone rfl
-  obtain ⟨-, hndue, -⟩ := hq ⟨s, rfl⟩
+  obtain ⟨hndue, -⟩ := hq ⟨s, rfl⟩
   have hnot := hndue wake rfl hgt
   have k := hm.kept rel
   have k' := hm.kept rel'

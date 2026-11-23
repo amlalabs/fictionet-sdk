@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Planned
@@ -24,23 +26,74 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::DEFER_RETRY_MS]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def Tcp.DEFER_RETRY_MS {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Rows Clause0_Owed) : Std.U64 :=
-  1000#u64
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::earliest_deferred]: loop 0:
+    Source: 'layers/tcp/src/lib.rs' -/
+@[rust_loop]
+def Tcp.earliest_deferred_loop
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
+  Result Std.U64
+  := do
+  if «at» < count
+  then
+    let o ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t «at»
+    match o with
+    | none =>
+      let at1 ← «at» + 1#usize
+      Tcp.earliest_deferred_loop memoryMemoryInst t count at1
+    | some row =>
+      let i ← lift (row.cold_mask &&& conn.COLD_DEFERRED)
+      if i != 0#u8
+      then
+        let (r, b) ←
+          match row.reset with
+          | conn.Reset.None => ok (conn.Reset.None, false)
+          | conn.Reset.Owed _ _ => ok (row.reset, true)
+        let p ←
+          output.Conn.plan
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            { row with reset := r }
+        let b1 ←
+          match p with
+          | output.Planned.Segment _ => ok false
+          | output.Planned.Held => ok false
+          | output.Planned.Nothing => ok true
+        if b || (¬ b1)
+        then seq.FAR - 1#u64
+        else
+          let at1 ← «at» + 1#usize
+          Tcp.earliest_deferred_loop memoryMemoryInst t count at1
+      else
+        let at1 ← «at» + 1#usize
+        Tcp.earliest_deferred_loop memoryMemoryInst t count at1
+  else ok seq.FAR
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::earliest_deferred]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.earliest_deferred
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
+  Result Std.U64
+  := do
+  let count ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+  Tcp.earliest_deferred_loop memoryMemoryInst self.rows count 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::earliest]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
-def Tcp.earliest_loop0
+def Tcp.earliest_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (b : Bool) (i : Std.U64) (count : Std.Usize)
+  Clause0_Owed) (t : Clause0_Rows) (t1 : Clause0_Owed) (i : Std.Usize)
+  (i1 : Std.Usize) (a : Array Std.U8 32#usize) (i2 : Std.Usize) (p : Prepared)
+  (b : output.Built) (b1 : Bool) (b2 : Bool) (i3 : Std.U64) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
@@ -51,130 +104,60 @@ def Tcp.earliest_loop0
     match o with
     | none =>
       let at1 ← «at» + 1#usize
-      Tcp.earliest_loop0 memoryMemoryInst t b i count wake at1
+      Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 p b b1 b2 i3 count wake
+        at1
     | some row =>
       if row.owes
       then
-        let (r, b1) ←
+        let (r, b3) ←
           match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, false)
           | conn.Reset.Owed _ _ => ok (row.reset, true)
-        let p ←
+        let p1 ←
           output.Conn.plan
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             { row with reset := r }
-        let b2 ←
-          match p with
+        let b4 ←
+          match p1 with
           | output.Planned.Segment _ => ok false
           | output.Planned.Held => ok false
           | output.Planned.Nothing => ok true
-        if b1 || (¬ b2)
-        then
-          if b && row.deferred
-          then
-            let wake1 ←
-              if row.timers.wake < wake
-              then ok row.timers.wake
-              else ok wake
-            let at1 ← «at» + 1#usize
-            Tcp.earliest_loop0 memoryMemoryInst t b i count wake1 at1
-          else ok 0#u64
+        if b3 || (¬ b4)
+        then ok 0#u64
         else
           let wake1 ←
             if row.timers.wake < wake
             then ok row.timers.wake
             else ok wake
           let at1 ← «at» + 1#usize
-          Tcp.earliest_loop0 memoryMemoryInst t b i count wake1 at1
+          Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 p b b1 b2 i3 count
+            wake1 at1
       else
         let wake1 ←
           if row.timers.wake < wake
           then ok row.timers.wake
           else ok wake
         let at1 ← «at» + 1#usize
-        Tcp.earliest_loop0 memoryMemoryInst t b i count wake1 at1
+        Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 p b b1 b2 i3 count
+          wake1 at1
   else
-    let retry ←
-      lift (core.num.U64.saturating_add i
-        (Tcp.DEFER_RETRY_MS memoryMemoryInst))
-    if retry < wake
-    then ok retry
-    else ok wake
-partial_fixpoint
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::earliest]: loop 1:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Tcp.earliest_loop1
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (b : Bool) (i : Std.U64)
-  (has_deferred : Bool) (count : Std.Usize) (wake : Std.U64)
-  («at» : Std.Usize) :
-  Result Std.U64
-  := do
-  if «at» < count
-  then
-    let o ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t «at»
-    match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      Tcp.earliest_loop1 memoryMemoryInst t b i has_deferred count wake at1
-    | some row =>
-      if row.owes
-      then
-        let (r, b1) ←
-          match row.reset with
-          | conn.Reset.None => ok (conn.Reset.None, false)
-          | conn.Reset.Owed _ _ => ok (row.reset, true)
-        let p ←
-          output.Conn.plan
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            { row with reset := r }
-        let b2 ←
-          match p with
-          | output.Planned.Segment _ => ok false
-          | output.Planned.Held => ok false
-          | output.Planned.Nothing => ok true
-        if b1 || (¬ b2)
-        then
-          if b && row.deferred
-          then
-            let wake1 ←
-              if row.timers.wake < wake
-              then ok row.timers.wake
-              else ok wake
-            let at1 ← «at» + 1#usize
-            Tcp.earliest_loop1 memoryMemoryInst t b i true count wake1 at1
-          else ok 0#u64
-        else
-          let wake1 ←
-            if row.timers.wake < wake
-            then ok row.timers.wake
-            else ok wake
-          let at1 ← «at» + 1#usize
-          Tcp.earliest_loop1 memoryMemoryInst t b i has_deferred count wake1
-            at1
-      else
-        let wake1 ←
-          if row.timers.wake < wake
-          then ok row.timers.wake
-          else ok wake
-        let at1 ← «at» + 1#usize
-        Tcp.earliest_loop1 memoryMemoryInst t b i has_deferred count wake1 at1
-  else
-    if has_deferred
+    if b2 && (wake = seq.FAR)
     then
-      let retry ←
-        lift (core.num.U64.saturating_add i
-          (Tcp.DEFER_RETRY_MS memoryMemoryInst))
-      if retry < wake
-      then ok retry
-      else ok wake
+      Tcp.earliest_deferred memoryMemoryInst
+        {
+          rows := t,
+          owed := t1,
+          owed_start := i,
+          owed_len := i1,
+          key := a,
+          turn := i2,
+          prepared := p,
+          built := b,
+          reports_owed := b1,
+          any_deferred := b2,
+          deferred_at := i3
+        }
     else ok wake
 partial_fixpoint
 
@@ -188,19 +171,13 @@ def Tcp.earliest
   Result Std.U64
   := do
   if self.owed_len > 0#usize
-  then
-    if self.any_deferred && self.owed_deferred
-    then
-      let count ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
-          self.rows
-      Tcp.earliest_loop0 memoryMemoryInst self.rows self.any_deferred
-        self.deferred_at count seq.FAR 0#usize
-    else ok 0#u64
+  then ok 0#u64
   else
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-    Tcp.earliest_loop1 memoryMemoryInst self.rows self.any_deferred
-      self.deferred_at false count seq.FAR 0#usize
+    Tcp.earliest_loop memoryMemoryInst self.rows self.owed self.owed_start
+      self.owed_len self.key self.turn self.prepared self.built
+      self.reports_owed self.any_deferred self.deferred_at count seq.FAR
+      0#usize
 
 end fictionet_layer_tcp

@@ -255,13 +255,20 @@ theorem clear_deferred_queue (s s' : Tcp M Bf Rw Ow)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   fins
 
-theorem choose_len_loop_queue (now : U64) (count : Usize) (k : Nat) :
+theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
+    (hq : HostOk lw s) (h : Tcp.maybe_clear_deferred mem s now = ok s') : HostOk lw s' := by
+  unfold Tcp.maybe_clear_deferred at h
+  split at h
+  · exact clear_deferred_queue lw _ _ hq h
+  · rw [← ok_inj h]; exact hq
+
+theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
     ∀ (s : Tcp M Bf Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
-      HostOk lw s → Tcp.choose_len_loop mem s now count at' seen = ok (o, s') → HostOk lw s' := by
+      HostOk lw s → Tcp.choose_len_loop0 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop at h
+    unfold Tcp.choose_len_loop0 at h
     split at h
     · rename_i hlt
       have : seen.val < count.val := hlt
@@ -269,7 +276,41 @@ theorem choose_len_loop_queue (now : U64) (count : Usize) (k : Nat) :
     · finp
   | succ k ih =>
     intro s at' seen o s' hk hq h
-    unfold Tcp.choose_len_loop at h
+    unfold Tcp.choose_len_loop0 at h
+    split at h
+    · rename_i hlt
+      have hlt' : seen.val < count.val := hlt
+      obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
+      simp only [uncurry] at h
+      have q1 := offer_queue lw s at' now o1 s1 hq h1
+      split at h
+      · obtain ⟨seen1, hs1, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        have := add_ok _ _ _ hs1
+        simp at this
+        split at h
+        · exact ih _ _ _ _ _ (by omega) q1 h
+        · exact ih _ _ _ _ _ (by omega) q1 h
+      · have e := (Prod.mk.inj (ok_inj h)).2
+        subst e
+        exact q1
+    · finp
+
+theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
+    ∀ (s : Tcp M Bf Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
+      HostOk lw s → Tcp.choose_len_loop1 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
+  induction k with
+  | zero =>
+    intro s at' seen o s' hk hq h
+    unfold Tcp.choose_len_loop1 at h
+    split at h
+    · rename_i hlt
+      have : seen.val < count.val := hlt
+      omega
+    · finp
+  | succ k ih =>
+    intro s at' seen o s' hk hq h
+    unfold Tcp.choose_len_loop1 at h
     split at h
     · rename_i hlt
       have hlt' : seen.val < count.val := hlt
@@ -292,20 +333,19 @@ theorem choose_len_loop_queue (now : U64) (count : Usize) (k : Nat) :
 theorem choose_len_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.choose_len at h
-  obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-  have q1 : HostOk lw s1 := by
-    split at h1
-    · exact clear_deferred_queue lw _ _ hq h1
-    · have e := ok_inj h1
+  split at h
+  · split at h
+    · have e := (Prod.mk.inj (ok_inj h)).2
       subst e
       exact hq
-  split at h
-  · have e := (Prod.mk.inj (ok_inj h)).2
-    subst e
-    exact q1
+    · obtain ⟨s1, h1, h⟩ := bind_ok_inv h
+      have q1 := maybe_clear_deferred_queue lw s s1 now hq h1
+      obtain ⟨count, _, h⟩ := bind_ok_inv h
+      obtain ⟨a, _, h⟩ := bind_ok_inv h
+      exact choose_len_loop0_queue lw _ _ _ s1 a 0#usize o s' (le_refl _) q1 h
   · obtain ⟨count, _, h⟩ := bind_ok_inv h
     obtain ⟨a, _, h⟩ := bind_ok_inv h
-    exact choose_len_loop_queue lw _ _ _ s1 a 0#usize o s' (le_refl _) q1 h
+    exact choose_len_loop1_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
 
 theorem choose_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose mem s now = ok (o, s')) : HostOk lw s' := by

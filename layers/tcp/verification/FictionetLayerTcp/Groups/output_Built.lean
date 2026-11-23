@@ -43,7 +43,6 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
   built : output.Built
   reports_owed : Bool
   any_deferred : Bool
-  owed_deferred : Bool
   deferred_at : Std.U64
 
 end fictionet_layer_tcp

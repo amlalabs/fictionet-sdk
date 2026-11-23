@@ -751,9 +751,6 @@ pub struct Conn<B> {
     /// Whether this connection offers and accepts RFC 7323 Timestamps in the
     /// handshake (disabled by default; enable via [`set_timestamps`](Self::set_timestamps)).
     pub offer_timestamps: bool,
-    /// Whether the layer below put off this row's last prepared segment at
-    /// `Tcp::deferred_at` (`Layer::deferred`).
-    pub deferred: bool,
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
@@ -763,6 +760,9 @@ pub const COLD_TX: u8 = 0x01;
 /// scoreboard, TIME-WAIT reopen, R1 advised, ECN, or non-Reno congestion
 /// control).
 pub const COLD_RX: u8 = 0x02;
+/// Bit in `Conn::cold_mask`: the layer below put off this row's last prepared
+/// segment at `Tcp::deferred_at` (`Layer::deferred`).
+pub const COLD_DEFERRED: u8 = 0x04;
 
 /// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
 /// 9438 CUBIC) and per-connection CUBIC state.
@@ -913,7 +913,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
             offer_timestamps: false,
-            deferred: false,
         }
     }
 
@@ -940,7 +939,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             | matches!(self.agreed.ecn, Ecn::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno)
             | self.recv_cold.urgent_signaled;
-        self.cold_mask = (tx as u8) | ((rx as u8) << 1);
+        self.cold_mask = (tx as u8) | ((rx as u8) << 1) | (self.cold_mask & COLD_DEFERRED);
     }
 
     /// Enables or disables offering and negotiating RFC 7323 Timestamps in

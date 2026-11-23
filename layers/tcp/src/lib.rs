@@ -33,11 +33,11 @@ pub use congestion::{
     cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
 };
 pub use conn::{
-    Agreed, Answered, Bound, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport, Conn,
-    DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport,
-    Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, RecvCold, ReopenState,
-    Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Stamps, State,
-    TimeWaitSaved, Timers,
+    Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
+    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin,
+    IcmpReport, Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, RecvCold,
+    ReopenState, Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold,
+    Stamps, State, TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, Memory, layout};
@@ -217,6 +217,12 @@ pub enum Prepared {
     Row(usize),
 }
 
+/// Bit in `Tcp::deferred_mask`: at least one row has `COLD_DEFERRED` set.
+pub const DEFERRED_ROWS: u8 = 0x01;
+/// Bit in `Tcp::deferred_mask`: the head closed-port reset in `owed` was
+/// deferred by the layer below at `deferred_at`.
+pub const DEFERRED_OWED: u8 = 0x02;
+
 /// The host: its rows, and the resets it owes, in the arenas `M` names.
 pub struct Tcp<M: Memory> {
     /// The rows.
@@ -241,12 +247,9 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has a pending upward
     /// report for `pull` (0 extra work on steady-state hot path).
     pub reports_owed: bool,
-    /// Fast-path flag: true only when at least one row or owed reset was put
-    /// off by the layer below at `deferred_at` (`Layer::deferred`).
-    pub any_deferred: bool,
-    /// Whether the oldest owed reset was put off by the layer below at
-    /// `deferred_at`.
-    pub owed_deferred: bool,
+    /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
+    /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
+    pub deferred_mask: u8,
     /// Timestamp `now` at which outputs were deferred by the layer below.
     pub deferred_at: u64,
 }
@@ -488,8 +491,7 @@ impl<M: Memory> Tcp<M> {
             prepared: Prepared::Nothing,
             built: Built::NONE,
             reports_owed: false,
-            any_deferred: false,
-            owed_deferred: false,
+            deferred_mask: 0,
             deferred_at: FAR,
         })
     }
@@ -864,6 +866,9 @@ impl<M: Memory> Tcp<M> {
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
+        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+            return Arrived::Untaken;
+        }
         let (reply, reported) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
@@ -889,6 +894,39 @@ impl<M: Memory> Tcp<M> {
             self.owe(ends, reply);
         }
         Arrived::Row(at)
+    }
+
+    /// Whether processing `seg` on row `at` would push a reset onto `self.owed`
+    /// (RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK, §3.10.7.4
+    /// SYN-RECEIVED bad ACK, or CLOSED non-RST). Checked only when `self.owed`
+    /// is full so no owed reset is silently dropped while open connections
+    /// continue taking segments.
+    #[cold]
+    #[inline(never)]
+    fn row_would_owe_reset(&self, at: usize, seg: &Seg) -> bool {
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if has(seg.flags, RST) {
+            return false;
+        }
+        match row.state {
+            State::Closed => true,
+            State::Listen => has(seg.flags, ACK),
+            State::SynSent => {
+                has(seg.flags, ACK) && {
+                    let ack = lift_seq(row.send.una, seg.ack);
+                    (ack <= row.send.iss) | (ack > row.send.max)
+                }
+            }
+            State::SynReceived => {
+                has(seg.flags, ACK) && {
+                    let ack = lift_seq(row.send.una, seg.ack);
+                    !((row.send.una < ack) & (ack <= row.send.max))
+                }
+            }
+            _ => false,
+        }
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
@@ -922,12 +960,20 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
-        if self.any_deferred & (self.deferred_at != now) {
-            self.clear_deferred();
-        }
-        if (self.owed_len > 0) & !(self.any_deferred & self.owed_deferred) {
-            self.prepared = Prepared::Reset;
-            return Some(segment::FIXED_LEN);
+        if (self.owed_len > 0) | (self.deferred_mask != 0) {
+            if self.deferred_mask != 0 {
+                self.maybe_clear_deferred(now);
+            }
+            if self.owed_len > 0 {
+                if (self.deferred_mask & DEFERRED_OWED) != 0
+                    && let Some((at, len)) = self.choose_rows_cold(now)
+                {
+                    self.prepared = Prepared::Row(at);
+                    return Some(len);
+                }
+                self.prepared = Prepared::Reset;
+                return Some(segment::FIXED_LEN);
+            }
         }
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
@@ -946,6 +992,42 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
+    /// Cold row walk used when the head closed-port reset is deferred at `now`,
+    /// so ready open rows send before falling back to the deferred reset.
+    /// Returns `Some((row, len))` when a row segment was built, or `None` when
+    /// a reset (either an abort reset moved onto `owed` or the deferred head
+    /// reset) should be prepared.
+    #[cold]
+    #[inline(never)]
+    fn choose_rows_cold(&mut self, now: u64) -> Option<(usize, usize)> {
+        let count = self.rows.count();
+        let mut at = if self.turn < count { self.turn } else { 0 };
+        let mut seen = 0;
+        while seen < count {
+            if let Some(len) = self.offer(at, now) {
+                return match self.prepared {
+                    Prepared::Row(row) => Some((row, len)),
+                    Prepared::Reset | Prepared::Nothing => None,
+                };
+            }
+            seen += 1;
+            at += 1;
+            if at == count {
+                at = 0;
+            }
+        }
+        None
+    }
+
+    /// Clears deferred rows and resets if time has moved past `deferred_at`.
+    #[cold]
+    #[inline(never)]
+    fn maybe_clear_deferred(&mut self, now: u64) {
+        if self.deferred_at != now {
+            self.clear_deferred();
+        }
+    }
+
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
     /// for `emit`: its length. A row found to owe none is marked so, and
     /// passed over until something makes it owe one.
@@ -958,16 +1040,10 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if reached(row.timers.wake, now) {
-            row.tick(now);
-            if row.reports.pending {
-                self.reports_owed = true;
-            }
+        if reached(row.timers.wake, now) && tick_if_not_deferred(row, now) {
+            self.reports_owed = true;
         }
         if !row.owes {
-            return None;
-        }
-        if self.any_deferred & row.deferred {
             return None;
         }
         if !matches!(row.reset, Reset::None) {
@@ -1060,44 +1136,51 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Clears all lower-layer deferrals once time advances or an arrival
-    /// updates lower-layer state (e.g., ARP/ND resolution).
+    /// updates lower-layer state (e.g., ARP/ND resolution via
+    /// `Layer::unblocked`).
     #[cold]
     #[inline(never)]
     pub fn clear_deferred(&mut self) {
-        self.any_deferred = false;
-        self.owed_deferred = false;
+        let had_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
+        self.deferred_mask = 0;
         self.deferred_at = FAR;
-        let count = self.rows.count();
-        let mut at = 0;
-        while at < count {
-            if let Some(row) = self.rows.row_mut(at) {
-                row.deferred = false;
+        if had_rows {
+            let count = self.rows.count();
+            let mut at = 0;
+            while at < count {
+                if let Some(row) = self.rows.row_mut(at)
+                    && (row.cold_mask & COLD_DEFERRED) != 0
+                {
+                    row.cold_mask &= !COLD_DEFERRED;
+                    row.owes = true;
+                }
+                at += 1;
             }
-            at += 1;
         }
     }
 
     /// The segment `choose` chose cannot go yet: the layer below answered
-    /// `Sending::Later` at `now`. Marks that row (or owed reset) deferred at
-    /// `now` so `earliest` stops returning `0` for it while the layer below
-    /// resolves, and advances `turn` so other rows can still send.
+    /// `Sending::Later` at `now`. Marks that row (or the head owed reset)
+    /// deferred at `now` until time advances or `Layer::unblocked` fires, so
+    /// `earliest` stops returning `0` while the layer below resolves and
+    /// `turn` advances so other rows can still send.
     #[cold]
     #[inline(never)]
     pub fn deferred_chosen(&mut self, now: u64) {
         match self.prepared {
-            Prepared::Reset => {
-                self.any_deferred = true;
-                self.owed_deferred = true;
-                self.deferred_at = now;
-            }
             Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row) {
-                    conn.deferred = true;
+                    conn.cold_mask |= COLD_DEFERRED;
+                    conn.owes = false;
                 }
-                self.any_deferred = true;
+                self.deferred_mask |= DEFERRED_ROWS;
                 self.deferred_at = now;
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };
+            }
+            Prepared::Reset => {
+                self.deferred_mask |= DEFERRED_OWED;
+                self.deferred_at = now;
             }
             Prepared::Nothing => {}
         }
@@ -1110,6 +1193,7 @@ impl<M: Memory> Tcp<M> {
         let owed = places[self.owed_start];
         self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
+        self.deferred_mask &= !DEFERRED_OWED;
         owed
     }
 
@@ -1131,22 +1215,16 @@ impl<M: Memory> Tcp<M> {
         let _ = segment::write(&owed.ends.network, &outgoing, &[], segment::FIXED_LEN, out);
     }
 
-    /// Delay in milliseconds before retrying a segment deferred by the layer below
-    /// (`Layer::deferred`, matching `layers/link`'s ARP retry interval).
-    pub const DEFER_RETRY_MS: u64 = 1_000;
-
     /// The earliest moment the host has work with no new input: now, when
     /// a segment is owed or held text waits for its persist timer to
     /// start; else the earliest deadline of its rows.
     #[must_use]
     pub fn earliest(&self) -> u64 {
-        let mut has_deferred = false;
-        if self.owed_len > 0 {
-            if self.any_deferred & self.owed_deferred {
-                has_deferred = true;
-            } else {
-                return 0;
-            }
+        if (self.owed_len > 0) & ((self.deferred_mask & DEFERRED_OWED) == 0) {
+            return 0;
+        }
+        if self.deferred_mask != 0 {
+            return self.earliest_deferred();
         }
         let count = self.rows.count();
         let mut wake = FAR;
@@ -1154,17 +1232,12 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 // A reset or segment owed, or text held whose persist timer
-                // the next pull starts (`offer`): work now, unless the lower
-                // layer already deferred this row at the current instant.
+                // the next pull starts (`offer`): work now.
                 if row.owes
                     && (matches!(row.reset, Reset::Owed { .. })
                         | !matches!(row.plan(), Planned::Nothing))
                 {
-                    if self.any_deferred & row.deferred {
-                        has_deferred = true;
-                    } else {
-                        return 0;
-                    }
+                    return 0;
                 }
                 if row.timers.wake < wake {
                     wake = row.timers.wake;
@@ -1172,11 +1245,60 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
-        if has_deferred {
-            let retry = self.deferred_at.saturating_add(Self::DEFER_RETRY_MS);
-            if retry < wake {
-                wake = retry;
+        wake
+    }
+
+    /// Cold path of [`earliest`](Self::earliest) when at least one row or owed
+    /// reset was deferred by the layer below (`Layer::deferred`). Clamps every
+    /// deferred row's deadline strictly past `deferred_at` (for `MeetsRfc`
+    /// progress clause 3) and returns `FAR - 1` when only deferred work remains
+    /// so `Chain::wake` takes the lower layer's own resolution retry wake while
+    /// standalone `Tcp` stays non-quiescent.
+    #[cold]
+    #[inline(never)]
+    fn earliest_deferred(&self) -> u64 {
+        let floor = if self.deferred_at < FAR - 1 {
+            self.deferred_at + 1
+        } else {
+            FAR - 1
+        };
+        let count = self.rows.count();
+        let mut wake = FAR;
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                if (row.cold_mask & COLD_DEFERRED) != 0 {
+                    if row.timers.wake < FAR {
+                        let w = if row.timers.wake < floor {
+                            floor
+                        } else {
+                            row.timers.wake
+                        };
+                        if w < wake {
+                            wake = w;
+                        }
+                    } else if (matches!(row.reset, Reset::Owed { .. })
+                        | !matches!(row.plan(), Planned::Nothing))
+                        && (FAR - 1 < wake)
+                    {
+                        wake = FAR - 1;
+                    }
+                } else {
+                    if row.owes
+                        && (matches!(row.reset, Reset::Owed { .. })
+                            | !matches!(row.plan(), Planned::Nothing))
+                    {
+                        return 0;
+                    }
+                    if row.timers.wake < wake {
+                        wake = row.timers.wake;
+                    }
+                }
             }
+            at += 1;
+        }
+        if (self.owed_len > 0) & (wake == FAR) {
+            return FAR - 1;
         }
         wake
     }
@@ -1498,6 +1620,19 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
+/// Ticks `row` at `now` unless it is marked [`COLD_DEFERRED`], returning
+/// whether `row` now has a pending upward report. Out of line so steady-state
+/// `offer` stays compact.
+#[cold]
+#[inline(never)]
+fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, now: u64) -> bool {
+    if (row.cold_mask & COLD_DEFERRED) != 0 {
+        return false;
+    }
+    row.tick(now);
+    row.reports.pending
+}
+
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 #[cold]
@@ -1776,12 +1911,23 @@ impl<M: Memory> Layer for Tcp<M> {
         self.write_chosen(now, out);
     }
 
+    #[cold]
+    #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.unsent_chosen(now);
     }
 
+    #[cold]
+    #[inline(never)]
     fn deferred(&mut self, now: u64) {
         self.deferred_chosen(now);
+    }
+
+    #[inline]
+    fn unblocked(&mut self) {
+        if self.deferred_mask != 0 {
+            self.clear_deferred();
+        }
     }
 
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
