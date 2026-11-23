@@ -14,6 +14,7 @@
 //! (`interfaces/streams/verification/StreamsPipe.lean`): it keeps the
 //! stream promises, in order, with nothing lost and nothing twice.
 
+use crate::over::Ending as Ends;
 use crate::{Call, Called, Calls, InPlace};
 use fictionet_core::Time;
 
@@ -62,6 +63,16 @@ pub struct Status {
     pub queued: u64,
     /// Whether the direction toward this end ended.
     pub ending: Ending,
+}
+
+impl Ends for Status {
+    fn ended(&self) -> bool {
+        matches!(self.ending, Ending::Ended)
+    }
+
+    fn queued(&self) -> u64 {
+        self.queued
+    }
 }
 
 /// Why a call was not carried out.
