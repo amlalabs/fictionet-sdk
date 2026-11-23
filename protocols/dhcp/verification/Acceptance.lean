@@ -312,22 +312,56 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   Dhcp.ServerOrderMust => DhcpRfc.reply_order_rfc
   Dhcp.ServerBytesMust => DhcpRfc.reply_order_rfc
   Dhcp.DatagramSizeOk => DhcpRfc.encode_rfc
+  -- Not codec rules. Each one below constrains which header values and which
+  -- options a client or server chooses to put in a message, given its role,
+  -- its configuration or its earlier messages. The codec has no such inputs:
+  -- `encode_message` writes the `Fixed` header, the `OptionEntry` list and the
+  -- values its caller gives it (its contract is `Dhcp.EncoderCorrect` and
+  -- `Dhcp.EncodeOk` above), so these rules hold or fail in the caller, the
+  -- DHCP engine in `engines/dhcp`.
+  -- Client messages, built by `Client::message` in `engines/dhcp/src/lib.rs`:
+  -- covered in `engines/dhcp/verification/Acceptance.lean` by
+  -- `DhcpEngineRfc.client_message_must_rfc`.
   Dhcp.ClientSendMust => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.
   Dhcp.ClientSendShould => not covered
-  Dhcp.ClientSessionMust => not covered
-  Dhcp.ClientIdTypeShould => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.
   Dhcp.VendorClassShould => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_dest_rfc`.
   Dhcp.ClientDestOk => not covered
+  -- The client identifier comes from `ClientConfig` (`engines/dhcp/src/lib.rs`);
+  -- not covered in `engines/dhcp` either.
+  Dhcp.ClientIdTypeShould => not covered
+  -- A rule across every message one client sends (a client run in
+  -- `engines/dhcp/src/lib.rs`); not covered in `engines/dhcp` either.
+  Dhcp.ClientSessionMust => not covered
+  -- Server replies. `engines/dhcp/src/server/reply.rs` has the pieces
+  -- (`reply_base`, `reply_destination`, `select_parameters`, `agreeing`), but
+  -- `engines/dhcp/src/server.rs` has no `receive`: nothing outside its tests
+  -- calls them, so no server answers a DHCPDISCOVER, DHCPREQUEST or
+  -- DHCPINFORM yet. Engine theorems on the pieces:
+  -- `DhcpEngineRfc.server_reply_dest_rfc`.
   Dhcp.ReplyDestOk => not covered
+  -- `DhcpEngineRfc.server_reply_base_rfc`.
   Dhcp.ServerSendMust => not covered
+  -- `DhcpEngineRfc.server_timers_rfc`.
+  Dhcp.ServerTimesMust => not covered
+  -- The offered address and the selected parameters of a reply; not covered
+  -- in `engines/dhcp` either.
   Dhcp.ServerSendShould => not covered
   Dhcp.ServerAddressMust => not covered
   Dhcp.ServerParamsMust => not covered
-  Dhcp.ServerTimesMust => not covered
+  -- The option values a server is configured with and returns (address-list
+  -- order, static route order, vendor information in option 43 and its
+  -- encapsulation); not covered in `engines/dhcp` either.
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
+  -- Helpers of the engine rules above: `FieldContent.altOf` is used only by
+  -- `ServerParamsMust`; `Req.mustHold` and `Req.shouldHold` only by
+  -- `ClientSendMust`, `ClientSendShould`, `ServerSendMust` and
+  -- `ServerSendShould`.
   Dhcp.FieldContent.altOf => not covered
   Dhcp.Req.mustHold => not covered
   Dhcp.Req.shouldHold => not covered
