@@ -21,9 +21,8 @@ public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
 public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.tx_IpStep
+public import FictionetStack.Groups.tx_IpOnlyPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
