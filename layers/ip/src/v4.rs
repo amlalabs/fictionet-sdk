@@ -393,6 +393,9 @@ fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
 /// 3.2.2.2): updates the host's Redirect cache when valid and sent by the
 /// current first hop for the quoted datagram.
 fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
+    if host.icmp.len > 0 {
+        return;
+    }
     if message.len() < 28 {
         return;
     }
@@ -423,6 +426,7 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     host.redirect4_src = q_src;
     host.redirect4_dst = q_dst;
     host.redirect4_tos = q_tos;
+    host.redirect4_set = true;
     host.redirect4_gw = gateway;
     host.last4 = (0, None);
     host.last4_until = u64::MAX;

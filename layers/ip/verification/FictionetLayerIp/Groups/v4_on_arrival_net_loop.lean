@@ -113,75 +113,79 @@ def v4.handle_redirect
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let i := Slice.len message
-  if i < 28#usize
+  if host.icmp.len > 0#usize
   then ok host
   else
-    let code ← Slice.index_usize message 1#usize
-    if code > 3#u8
+    let i := Slice.len message
+    if i < 28#usize
     then ok host
     else
-      let i1 ← Slice.index_usize message 4#usize
-      let i2 ← Slice.index_usize message 5#usize
-      let i3 ← Slice.index_usize message 6#usize
-      let i4 ← Slice.index_usize message 7#usize
-      let gateway ←
-        lift (core.num.U32.from_be_bytes
-          (Array.make 4#usize [ i1, i2, i3, i4 ]))
-      let q ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
-          { start := 8#usize }
-      let i5 := Slice.len q
-      let i6 ← Slice.index_usize q 0#usize
-      let i7 ← i6 >>> 4#i32
-      let i8 ← lift (i6 &&& 15#u8)
-      if ((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)
+      let code ← Slice.index_usize message 1#usize
+      if code > 3#u8
       then ok host
       else
-        let b ← v4.on_arrival_net memoryMemoryInst host gateway
-        if b
-        then
-          let q_tos ← Slice.index_usize q 1#usize
-          let i9 ← Slice.index_usize q 12#usize
-          let i10 ← Slice.index_usize q 13#usize
-          let i11 ← Slice.index_usize q 14#usize
-          let i12 ← Slice.index_usize q 15#usize
-          let q_src ←
-            lift (core.num.U32.from_be_bytes
-              (Array.make 4#usize [ i9, i10, i11, i12 ]))
-          let i13 ← Slice.index_usize q 16#usize
-          let i14 ← Slice.index_usize q 17#usize
-          let i15 ← Slice.index_usize q 18#usize
-          let i16 ← Slice.index_usize q 19#usize
-          let q_dst ←
-            lift (core.num.U32.from_be_bytes
-              (Array.make 4#usize [ i13, i14, i15, i16 ]))
-          let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
-          if b1
-          then ok host
-          else
-            let o ←
-              Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
-                host.now
-            match o with
-            | none => ok host
-            | some hop =>
-              if hop != sender
-              then ok host
-              else
-                ok
-                  {
-                    host
-                      with
-                      last4 := (0#u32, none),
-                      last4_until := core.num.U64.MAX,
-                      redirect4_src := q_src,
-                      redirect4_dst := q_dst,
-                      redirect4_tos := q_tos,
-                      redirect4_gw := gateway
-                  }
-        else ok host
+        let i1 ← Slice.index_usize message 4#usize
+        let i2 ← Slice.index_usize message 5#usize
+        let i3 ← Slice.index_usize message 6#usize
+        let i4 ← Slice.index_usize message 7#usize
+        let gateway ←
+          lift (core.num.U32.from_be_bytes
+            (Array.make 4#usize [ i1, i2, i3, i4 ]))
+        let q ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
+            { start := 8#usize }
+        let i5 := Slice.len q
+        let i6 ← Slice.index_usize q 0#usize
+        let i7 ← i6 >>> 4#i32
+        let i8 ← lift (i6 &&& 15#u8)
+        if ((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)
+        then ok host
+        else
+          let b ← v4.on_arrival_net memoryMemoryInst host gateway
+          if b
+          then
+            let q_tos ← Slice.index_usize q 1#usize
+            let i9 ← Slice.index_usize q 12#usize
+            let i10 ← Slice.index_usize q 13#usize
+            let i11 ← Slice.index_usize q 14#usize
+            let i12 ← Slice.index_usize q 15#usize
+            let q_src ←
+              lift (core.num.U32.from_be_bytes
+                (Array.make 4#usize [ i9, i10, i11, i12 ]))
+            let i13 ← Slice.index_usize q 16#usize
+            let i14 ← Slice.index_usize q 17#usize
+            let i15 ← Slice.index_usize q 18#usize
+            let i16 ← Slice.index_usize q 19#usize
+            let q_dst ←
+              lift (core.num.U32.from_be_bytes
+                (Array.make 4#usize [ i13, i14, i15, i16 ]))
+            let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
+            if b1
+            then ok host
+            else
+              let o ←
+                Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
+                  host.now
+              match o with
+              | none => ok host
+              | some hop =>
+                if hop != sender
+                then ok host
+                else
+                  ok
+                    {
+                      host
+                        with
+                        last4 := (0#u32, none),
+                        last4_until := core.num.U64.MAX,
+                        redirect4_src := q_src,
+                        redirect4_dst := q_dst,
+                        redirect4_tos := q_tos,
+                        redirect4_set := true,
+                        redirect4_gw := gateway
+                    }
+          else ok host
 
 /-- [fictionet_layer_ip::v4::reassembled]:
     Source: 'layers/ip/src/v4.rs' -/
