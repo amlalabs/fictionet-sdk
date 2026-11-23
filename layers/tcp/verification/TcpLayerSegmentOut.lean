@@ -1,4 +1,5 @@
 import TcpLayerArrive
+import TcpLayerSackEcn
 import CodecMeaning.Copy
 
 /-! # The segment a pull writes, against rfc/tcp
@@ -267,30 +268,6 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
   rw [e1, e2]
   exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
-/-- The segment owed again (`plan_resend`): the lost segment `plan_lost`
-gives when the scoreboard's lost segments are owed (`Resend::Lost`, RFC 6675
-section 5 step C), otherwise the first unacknowledged segment `plan_first`
-gives. -/
-theorem plan_resend_cases (c : conn.Conn B E) :
-    (c.resend = conn.Resend.Lost →
-      output.Conn.plan_resend iR iM eR eM c = output.Conn.plan_lost iR iM eR eM c) ∧
-    (c.resend ≠ conn.Resend.Lost →
-      output.Conn.plan_resend iR iM eR eM c =
-        (do let p ← output.Conn.plan_first iR iM eR eM c; ok (some p))) := by
-  have hce : ∀ r, c.resend = r → ({ c with resend := r } : conn.Conn B E) = c := by
-    intro r hr; rw [← hr]
-  unfold output.Conn.plan_resend
-  cases hc : c.resend with
-  | Lost =>
-    refine ⟨fun _ => ?_, fun hne => absurd rfl hne⟩
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, hce _ hc]
-  | No =>
-    refine ⟨(fun hf => nomatch hf), fun _ => ?_⟩
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hce _ hc]
-  | First =>
-    refine ⟨(fun hf => nomatch hf), fun _ => ?_⟩
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hce _ hc]
-
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
   unfold output.Conn.plan_ecn_hold at h
@@ -511,13 +488,18 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         | none => exact Or.inl (nw hs)
         | some p =>
           have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          by_cases hl : c.resend = conn.Resend.Lost
-          · rw [(plan_resend_cases iR iM eR eM c).1 hl] at ho
-            exact Or.inr ⟨hl, ho⟩
-          · rw [(plan_resend_cases iR iM eR eM c).2 hl] at ho
-            obtain ⟨p', hp, ho⟩ := bind_ok_inv ho
-            obtain rfl := Option.some.inj (ok_inj ho)
-            obtain ⟨a1, a2, a3, a4⟩ := plan_first_ok iR iM eR eM _ _ hp
+          rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM c] at ho
+          have key : (c.resend = conn.Resend.Lost ∧
+                output.Conn.plan_lost iR iM eR eM c = ok (some p)) ∨
+              ∃ p', output.Conn.plan_first iR iM eR eM c = ok p' ∧ p' = p := by
+            cases hr : c.resend <;> rw [hr] at ho <;> dsimp only at ho <;>
+              first
+                | exact Or.inl ⟨rfl, ho⟩
+                | (obtain ⟨p', hp, ho⟩ := bind_ok_inv ho
+                   exact Or.inr ⟨p', hp, Option.some.inj (ok_inj ho)⟩)
+          rcases key with hlost | ⟨p', hp, rfl⟩
+          · exact Or.inr hlost
+          · obtain ⟨a1, a2, a3, a4⟩ := plan_first_ok iR iM eR eM _ _ hp
             exact Or.inl (Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩)))
   unfold output.Conn.plan at h
   split at h
