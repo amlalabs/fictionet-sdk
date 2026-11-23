@@ -5,12 +5,12 @@ public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.values_configuration_code
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_request_Octets

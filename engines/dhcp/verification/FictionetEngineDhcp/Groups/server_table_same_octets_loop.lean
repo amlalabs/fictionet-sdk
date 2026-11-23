@@ -2,9 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_table_active
+public import FictionetEngineDhcp.Groups.server_receive_Tables
+public import FictionetEngineDhcp.Groups.server_table_declined_row_loop
 public import FictionetEngineDhcp.Groups.server_table_same_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -87,49 +90,80 @@ def server.table.is_client
   then ok false
   else server.table.same_key b.key key
 
-/-- [fictionet_engine_dhcp::server::table::binding_for]: loop 0:
+/-- [fictionet_engine_dhcp::server::table::bound_to_other]:
+    Source: 'engines/dhcp/src/server/table.rs' -/
+def server.table.bound_to_other
+  (b : server.Binding) (pool : Std.Usize) (key : server.Key)
+  (address : Std.U32) (now_s : Std.U64) :
+  Result Bool
+  := do
+  let b1 ← server.table.active b now_s
+  if b1
+  then
+    if b.address != address
+    then ok false
+    else let b2 ← server.table.is_client b pool key
+         ok (¬ b2)
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::table::bound_elsewhere]: loop 0:
     Source: 'engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
-def server.table.binding_for_loop
+def server.table.bound_elsewhere_loop
   (rows : Slice server.Binding) (len : Std.Usize) (pool : Std.Usize)
-  (key : server.Key) (i : Std.Usize) :
-  Result (Option Std.Usize)
+  (key : server.Key) (address : Std.U32) (now_s : Std.U64) (i : Std.Usize) :
+  Result Bool
   := do
   if i < len
   then
     let b ← Slice.index_usize rows i
-    let b1 ← server.table.is_client b pool key
+    let b1 ← server.table.bound_to_other b pool key address now_s
     if b1
-    then ok (some i)
+    then ok true
     else
       let i1 ← i + 1#usize
-      server.table.binding_for_loop rows len pool key i1
-  else ok none
+      server.table.bound_elsewhere_loop rows len pool key address now_s i1
+  else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::server::table::binding_for]:
+/-- [fictionet_engine_dhcp::server::table::bound_elsewhere]:
     Source: 'engines/dhcp/src/server/table.rs' -/
 @[reducible]
-def server.table.binding_for
+def server.table.bound_elsewhere
   (rows : Slice server.Binding) (len : Std.Usize) (pool : Std.Usize)
-  (key : server.Key) :
-  Result (Option Std.Usize)
+  (key : server.Key) (address : Std.U32) (now_s : Std.U64) :
+  Result Bool
   := do
-  server.table.binding_for_loop rows len pool key 0#usize
+  server.table.bound_elsewhere_loop rows len pool key address now_s 0#usize
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::binding_of]:
+/-- [fictionet_engine_dhcp::server::receive::may_give]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
-def server.receive.Server.binding_of
+def server.receive.may_give
+  (t : server.receive.Tables) (pool : Std.Usize) (key : server.Key)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let i := Slice.len t.declined
+  let o ← server.table.declined_row t.declined i a
+  match o with
+  | none =>
+    let i1 := Slice.len t.bindings
+    let i2 ← t.now_ms / 1000#u64
+    let b ← server.table.bound_elsewhere t.bindings i1 pool key a i2
+    ok (¬ b)
+  | some _ => ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::may_give]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.may_give
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
   {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
   Clause0_Offers Clause0_Declined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) :
-  Result (Option Std.Usize)
+  (pool : Std.Usize) (key : server.Key) (a : Std.U32) :
+  Result Bool
   := do
-  let s ←
-    MemoryInst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref
-      self.arenas.bindings
-  server.table.binding_for s self.bindings_len pool key
+  let t ← server.receive.Server.tables MemoryInst self
+  server.receive.may_give t pool key a
 
 end fictionet_engine_dhcp

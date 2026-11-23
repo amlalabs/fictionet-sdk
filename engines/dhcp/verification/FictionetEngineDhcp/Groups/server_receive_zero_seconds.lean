@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_receive_Server_row

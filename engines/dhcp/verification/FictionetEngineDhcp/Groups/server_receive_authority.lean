@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

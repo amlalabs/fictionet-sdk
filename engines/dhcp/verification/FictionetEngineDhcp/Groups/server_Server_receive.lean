@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX

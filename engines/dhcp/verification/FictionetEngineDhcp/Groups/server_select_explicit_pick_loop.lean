@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_select_or

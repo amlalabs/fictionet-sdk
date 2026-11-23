@@ -13,7 +13,7 @@
 
 use super::config::{Authority, on_pool, own_address, pool_of};
 use super::receive::{
-    RequestKind, authority, deadline_s, net_of, policy_duration, remaining, request_kind,
+    RequestKind, authority, deadline_s, in_range, net_of, policy_duration, remaining, request_kind,
 };
 use super::reply::{self, Answer};
 use super::request::{Address, Request};
@@ -21,11 +21,6 @@ use super::select::{Context, Draft};
 use super::table::{self, active, inactive_row};
 use super::{Binding, Key, LeaseState, Memory, Outcome, Params, Server};
 use crate::Duration;
-
-/// Whether `a` is one of the addresses pool `p` leases.
-const fn in_range(p: &super::Pool, a: u32) -> bool {
-    (p.first <= a) & (a <= p.last)
-}
 
 impl<M: Memory> Server<'_, M> {
     /// RFC 2131 section 4.3.2.
@@ -154,26 +149,6 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
-    /// `AckCommits`' test of the address `a`: on the client's subnet, in the
-    /// pool or the client's live lease, and one the server may give.
-    fn ack_allowed(&self, pool: usize, key: &Key, row: Option<usize>, a: u32) -> bool {
-        let p = self.config.pools[pool];
-        if !on_pool(&p, a) {
-            return false;
-        }
-        let held = match row {
-            Some(j) => {
-                let b = self.row(j);
-                active(&b, self.now_s()) & (b.address == a)
-            }
-            None => false,
-        };
-        if !(in_range(&p, a) | held) {
-            return false;
-        }
-        self.may_give(pool, key, a)
-    }
-
     /// The lease an acknowledgement gives, and its end (RFC 2131 sections
     /// 3.3 and 4.3.2): a renewal of 'ciaddr' the server has no authority
     /// for keeps the client's live lease of it, to the second; `None` when
@@ -226,7 +201,7 @@ impl<M: Memory> Server<'_, M> {
             None => return None,
         };
         let row = self.binding_of(pool, key);
-        if !self.ack_allowed(pool, key, row, a) {
+        if !self.grantable(pool, key, row, a) {
             return None;
         }
         let (lease, expires_s) = match self.ack_lease(request, row) {

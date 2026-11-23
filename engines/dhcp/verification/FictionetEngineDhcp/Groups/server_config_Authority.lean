@@ -2,6 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.HostContext
+public import FictionetEngineDhcp.Groups.server_Arenas
+public import FictionetEngineDhcp.Groups.server_config_Unicast
+public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
+public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.server_config_KeyKind
+public import FictionetEngineDhcp.Groups.server_config_Param
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,10 +48,39 @@ structure server.config.Pool where
   renewal_time : Option Duration
   rebinding_time : Option Duration
 
-/-- [fictionet_engine_dhcp::server::acknowledge::in_range]:
-    Source: 'engines/dhcp/src/server/acknowledge.rs' -/
-def server.acknowledge.in_range
-  (p : server.config.Pool) (a : Std.U32) : Result Bool := do
-  ok ((p.first <= a) && (a <= p.last))
+/-- [fictionet_engine_dhcp::server::config::Config]
+    Source: 'engines/dhcp/src/server/config.rs'
+    Visibility: public -/
+structure server.config.Config where
+  pools : Slice server.config.Pool
+  values : Slice Std.U8
+  explicit : Slice server.config.Param
+  clients : Slice server.config.ClientParam
+  classes : Slice server.config.ClassParam
+  subnets : Slice server.config.SubnetParam
+  recognized : Codes
+  host : HostContext
+  default_lease : Duration
+  maximum_lease : Duration
+  lease_requests : server.config.LeaseRequests
+  offer_hold_ms : Std.U64
+  decline_probation_s : Option Std.U64
+  unicast : server.config.Unicast
+  boot_server : Std.U32
+  server_name : Slice Std.U8
+  boot_file : Slice Std.U8
+  client_id_bytes_max : Std.Usize
+
+/-- [fictionet_engine_dhcp::server::Server]
+    Source: 'engines/dhcp/src/server.rs'
+    Visibility: public -/
+structure server.Server (M : Type _) (Clause0_Bindings : Type _)
+  (Clause0_Offers : Type _) (Clause0_Declined : Type _) where
+  now_ms : Std.U64
+  bindings_len : Std.Usize
+  offers_len : Std.Usize
+  declined_len : Std.Usize
+  config : server.config.Config
+  arenas : server.Arenas M Clause0_Bindings Clause0_Offers Clause0_Declined
 
 end fictionet_engine_dhcp
