@@ -479,6 +479,7 @@ impl<M: Memory> Link<M> {
 
     /// The places of the ARP cache.
     #[must_use]
+    #[inline]
     pub fn neighbours_len(&self) -> usize {
         self.neighbours.as_ref().len()
     }
@@ -486,6 +487,7 @@ impl<M: Memory> Link<M> {
     /// Where the neighbour `address` is kept, resolved or not, or
     /// `neighbours_len()` when it is not.
     #[must_use]
+    #[inline]
     pub fn place_of(&self, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
@@ -504,6 +506,7 @@ impl<M: Memory> Link<M> {
     /// not yet out of date (RFC 1122 section 2.3.2.1). No place past the
     /// last holds one.
     #[must_use]
+    #[inline]
     pub fn held(&self, at: usize, now: u64) -> bool {
         let neighbours = self.neighbours.as_ref();
         if at >= neighbours.len() {
@@ -592,6 +595,7 @@ impl<M: Memory> Link<M> {
     /// an entry past its time is out of date and not used (RFC 1122
     /// section 2.3.2.1).
     #[must_use]
+    #[inline]
     pub fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
         let at = self.place_of(address);
         if self.held(at, now) {
@@ -865,6 +869,7 @@ impl<M: Memory> Link<M> {
         reason = "asked for every frame sent, twice: part of the fused pass, not a call"
     )]
     #[inline(always)]
+    #[inline]
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
@@ -886,6 +891,7 @@ impl<M: Memory> Link<M> {
     }
 
     /// Moves the link's clock to `now`, never back.
+    #[inline]
     pub const fn advance(&mut self, now: u64) {
         if now > self.now {
             self.now = now;
@@ -910,6 +916,7 @@ impl<M: Memory> Link<M> {
 
     /// Writes the Ethernet header for `request` using an already-resolved
     /// destination MAC `to`, updating IPv6 NUD state when needed.
+    #[inline]
     #[inline]
     pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
         if matches!(self.medium, Medium::Ip) {
