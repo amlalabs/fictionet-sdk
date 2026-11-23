@@ -58,3 +58,6 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: Chars.
 @[default_target] lean_lib DnsEncWalkChars
+
+-- The encoder's pass over RDATA: Opt.
+@[default_target] lean_lib DnsEncWalkOpt
