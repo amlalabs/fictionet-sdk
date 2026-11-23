@@ -30,7 +30,7 @@
 
 pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
+    Datagram, HostView, IpSend, PathNotice, Query, Reply, SendResult, TransportError,
 };
 
 /// A receive port, `Udp.ReceivePort`: a port within one local address or
@@ -206,6 +206,8 @@ pub struct SendRequest<B> {
     pub ttl: Option<u8>,
     /// `tos`: the TOS, or none for the default.
     pub tos: Option<u8>,
+    /// `dontFragment`: set the IP Don't Fragment flag (RFC 1122 3.4, 4.1.4).
+    pub dont_fragment: bool,
     /// `checksumOff`: send no checksum, where that is allowed (RFC 768; RFC
     /// 6936).
     pub checksum_off: bool,
@@ -298,6 +300,9 @@ pub enum BindRefusal {
     PortZero,
     /// `notLocal`: the named address is not one of the host's.
     NotLocal,
+    /// `familyMismatch`: the named local and remote addresses have different
+    /// IP versions.
+    FamilyMismatch,
     /// `inUse`: a receive port already takes what this one would.
     InUse,
     /// `noEphemeralPort`: the request names no port, and the selection of
@@ -463,6 +468,9 @@ pub enum FromUdp<H, B, M> {
         /// The result.
         result: SendResult,
     },
+    /// A Path MTU change notice passed up to the application (`Udp.PathResult.notified`;
+    /// RFC 1191 6.2; RFC 8201 5.2).
+    PathMtu(PathNotice),
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s clone,

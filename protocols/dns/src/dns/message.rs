@@ -9,7 +9,8 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -1267,14 +1268,14 @@ const fn rdata_layout(kind: u16, class: u16) -> Option<DataLayout> {
         (15 | 18 | 21, _) => (2, 1, Tail::Fixed(0), Compressed::Allowed),
         (24, _) => (18, 1, Tail::Rest, Compressed::Allowed),
         (25 | 48 | 60 | 43 | 59, _) => (4, 0, Tail::Rest, Compressed::Refused),
-        (26, _) => (2, 2, Tail::Fixed(0), Compressed::Allowed),
+        (26, 1) => (2, 2, Tail::Fixed(0), Compressed::Allowed),
         (30, _) => (0, 1, Tail::Nxt, Compressed::Allowed),
-        (33, _) => (6, 1, Tail::Fixed(0), Compressed::Allowed),
+        (33, 1) => (6, 1, Tail::Fixed(0), Compressed::Allowed),
         (36, 1) => (2, 1, Tail::Fixed(0), Compressed::Refused),
         (39, _) => (0, 1, Tail::Fixed(0), Compressed::Refused),
         (46, _) => (18, 1, Tail::Rest, Compressed::Refused),
         (47, _) => (0, 1, Tail::Bitmaps, Compressed::Refused),
-        (64 | 65, _) => (2, 1, Tail::SvcParams, Compressed::Refused),
+        (64 | 65, 1) => (2, 1, Tail::SvcParams, Compressed::Refused),
         (250, _) => (0, 1, Tail::Tsig, Compressed::Refused),
         (257, _) => (0, 0, Tail::Caa, Compressed::Refused),
         _ => return None,

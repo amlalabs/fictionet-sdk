@@ -108,7 +108,7 @@ theorem chunk_line_bytes_decode (ch : Choices) (most : U64) (s s1 s2 : http1.chu
     (hfold : List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s l =
       ok s1)
     (v : http1.chunk_line.ChunkSize)
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (some (.Ok (.Last v)), s2)) :
     ∃ raw line rest size exts,
       l.map (fun b : U8 => UInt8.ofNat b.val) = raw ++ CRLF ++ rest ∧ bLF ∉ raw ∧
@@ -151,7 +151,7 @@ theorem chunk_line_bytes_refuse (ch : Choices) (most : U64) (s s1 s2 : http1.chu
     (hfold : List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s l =
       ok s1)
     (e : http1.chunk_line.ChunkLineError)
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (some (.Err e), s2)) :
     e = .Malformed ∧
       ¬ ∃ raw line rest size exts,
@@ -196,7 +196,7 @@ theorem chunk_line_bytes_complete (ch : Choices) (most : U64) (s : http1.chunk_l
     (hc : NormCR ch raw line) (hz : ChunkSizeLine BWS line size exts) :
     ∃ s1 s2 v,
       List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s l = ok s1 ∧
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s1 =
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s1 =
         ok (some (.Ok (.Last v)), s2) ∧
       ((size ≤ most.val ∧ ∃ x : U64, v = .Exact x ∧ x.val = size) ∨
         (most.val < size ∧ v = .TooLarge)) := by
@@ -232,7 +232,7 @@ theorem chunk_size_line_bytes_round_trip (out : Slice U8) (size : U64) (len : Us
     (l : List U8) (hl : out'.val.take len.val <+: l) :
     ∃ s1 s2 v,
       List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s l = ok s1 ∧
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s1 =
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s1 =
         ok (some (.Ok (.Last v)), s2) ∧
       ((size.val ≤ most.val ∧ ∃ x : U64, v = .Exact x ∧ x.val = size.val) ∨
         (most.val < size.val ∧ v = .TooLarge)) := by

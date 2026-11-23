@@ -14,9 +14,9 @@ use super::head::{
     ResponseHead, Verdict, field_section, request_head, response_head, unfold,
 };
 use super::lines::{Bounds, Found, Row, Scanner, StartFlaw, row};
+use fictionet_codec::Source;
 use fictionet_codec::ascii::{Token, leading_short};
 use fictionet_codec::parse::{Bytewise, Fed, Span};
-use fictionet_core::Source;
 
 /// What a step reports (`Event`). Heads and fields are read through the
 /// decoder, not carried here.

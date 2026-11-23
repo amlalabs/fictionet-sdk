@@ -1,0 +1,217 @@
+//! The ICMP messages a host owes (echo replies and errors), each written
+//! whole, its IP header included, when it is owed, and sent in order; and
+//! the limit on the rate of the errors it sends.
+
+use fictionet_core::Address;
+use fictionet_core::layer::Header;
+use fictionet_interface_datagrams::length;
+use fictionet_interface_packets::Frame;
+
+use crate::memory::{Layout, Memory};
+
+/// The longest message kept by default (`Limits::message_bytes`): one
+/// full datagram of a 1500-octet link.
+pub const MESSAGE_MAX: usize = 1500;
+/// How many messages are kept at once by default (`Limits::messages`).
+pub const QUEUE: usize = 2;
+
+/// One message owed: its length and the next hop. Its octets are in the
+/// place of the same number in the messages' byte arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Message {
+    /// The datagram's octets.
+    pub len: usize,
+    /// Where it goes.
+    pub hop: Address,
+}
+
+/// A place holding no message.
+pub const NO_MESSAGE: Message = Message {
+    len: 0,
+    hop: Address::V4([0; 4]),
+};
+
+/// The messages owed, in order, in the arenas `M` names.
+pub struct Icmp<M: Memory> {
+    /// The messages, `len` from `start` round, first `count`.
+    pub queue: M::Messages,
+    /// Their octets, `size` for each place.
+    pub bytes: M::MessageBytes,
+    /// How many places.
+    pub count: usize,
+    /// The octets of each place.
+    pub size: usize,
+    /// Where the first lies.
+    pub start: usize,
+    /// How many.
+    pub len: usize,
+}
+
+impl<M: Memory> Icmp<M> {
+    /// None owed: `layout.messages` places of `layout.message_bytes`
+    /// octets in `queue` and `bytes`.
+    #[must_use]
+    pub fn new(queue: M::Messages, bytes: M::MessageBytes, layout: &Layout) -> Self {
+        let mut icmp = Self {
+            queue,
+            bytes,
+            count: layout.messages,
+            size: layout.message_bytes,
+            start: 0,
+            len: 0,
+        };
+        icmp.queue.as_mut().fill(NO_MESSAGE);
+        icmp
+    }
+
+    /// The place after the last message owed, or `count` when full.
+    const fn next(&self) -> usize {
+        if self.len >= self.count {
+            return self.count;
+        }
+        let at = self.start + self.len;
+        if at >= self.count {
+            at - self.count
+        } else {
+            at
+        }
+    }
+
+    /// The octets of the place for one more message, or `None` when full.
+    /// The caller writes it and then counts it (`push`).
+    pub fn slot(&mut self) -> Option<&mut [u8]> {
+        let at = self.next();
+        if at == self.count {
+            return None;
+        }
+        let from = at * self.size;
+        Some(&mut self.bytes.as_mut()[from..from + self.size])
+    }
+
+    /// Counts the message of `len` octets to `hop` written into `slot`.
+    pub fn push(&mut self, len: usize, hop: Address) {
+        let at = self.next();
+        if at == self.count {
+            return;
+        }
+        self.queue.as_mut()[at] = Message { len, hop };
+        self.len += 1;
+    }
+
+    /// The first message's length and next hop.
+    #[must_use]
+    #[inline]
+    pub fn front(&self) -> Option<Header<Frame<u32>>> {
+        if self.len == 0 {
+            return None;
+        }
+        Some(self.first())
+    }
+
+    /// The first message's length and next hop, one being owed. Out of
+    /// line: `front` is asked in every pull, and a message is rarely owed.
+    #[inline(never)]
+    fn first(&self) -> Header<Frame<u32>> {
+        let m = self.queue.as_ref()[self.start];
+        Header {
+            len: m.len,
+            requested: Frame {
+                next_hop: m.hop,
+                bytes: length(m.len),
+                tos: 0,
+            },
+            least: 0,
+        }
+    }
+
+    /// Copies the first message into `out`, as long, and drops it.
+    pub fn pop_into(&mut self, out: &mut [u8]) {
+        if self.len == 0 {
+            return;
+        }
+        let n = self.queue.as_ref()[self.start].len;
+        let from = self.start * self.size;
+        if out.len() == n {
+            out.copy_from_slice(&self.bytes.as_ref()[from..from + n]);
+        }
+        self.pop();
+    }
+
+    /// Drops the first message.
+    pub const fn pop(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        self.start = if self.start + 1 < self.count {
+            self.start + 1
+        } else {
+            0
+        };
+        self.len -= 1;
+    }
+}
+
+/// The most errors sent at once after a quiet spell.
+pub const BURST: u64 = 10;
+/// The errors sent per second, at most, beyond the burst.
+pub const PER_SECOND: u64 = 10;
+/// One error's cost in the bucket: a thousandth of a token per
+/// millisecond and error per second.
+const COST: u64 = 1000;
+
+/// The limit on the rate of ICMP and `ICMPv6` errors sent.
+///
+/// RFC 4443 section 2.4 (f): "an IPv6 node MUST limit the rate of `ICMPv6`
+/// error messages it originates"; RFC 1122 section 3.2.2 lets an IPv4 host
+/// do the same. A token bucket of `BURST` errors refilled with
+/// `PER_SECOND` errors a second: in any `w` seconds at most `BURST +
+/// PER_SECOND * w` errors leave (`Icmp6RateLimited`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// The tokens, in thousandths of an error.
+    pub tokens: u64,
+    /// When the bucket was last filled, in milliseconds.
+    pub last: u64,
+}
+
+impl Limit {
+    /// A full bucket.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            tokens: BURST * COST,
+            last: 0,
+        }
+    }
+
+    /// Whether an error may be sent at `now`; takes its token when it may.
+    pub const fn take(&mut self, now: u64) -> bool {
+        if now > self.last {
+            let elapsed = now - self.last;
+            let full = BURST * COST;
+            let room = full - self.tokens;
+            if elapsed >= room {
+                self.tokens = full;
+            } else {
+                let gained = elapsed * PER_SECOND;
+                self.tokens = if gained >= room {
+                    full
+                } else {
+                    self.tokens + gained
+                };
+            }
+            self.last = now;
+        }
+        if self.tokens < COST {
+            return false;
+        }
+        self.tokens -= COST;
+        true
+    }
+}
+
+impl Default for Limit {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -712,7 +712,7 @@ def sizeTail {HEAD LINES : Usize} (self : Decoder HEAD LINES) (out : Step) (cl1 
   if b2
   then
     let (o, cl2) ←
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
         cl1
     match o with
     | none =>

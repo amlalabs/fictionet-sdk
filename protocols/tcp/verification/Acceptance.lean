@@ -65,7 +65,7 @@ open fictionet_proto_tcp TcpSegmentCheck
     revert hv
     simp [bare, noOptions, v4, TcpProtoSpec.WireRoundTrip.OptionsEncodable, TcpProtoSpec.WireRoundTrip.optionAreaOf,
       TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 10450577489365170453)
+  (pin := 1231982378431653671)
 
 #rfc_acceptance TcpSegmentRfc.encode_rfc
   (witness := ⟨v4, bare, sl [], trivial⟩)
@@ -78,7 +78,7 @@ open fictionet_proto_tcp TcpSegmentCheck
     revert hv
     simp [bare, noOptions, v4, TcpProtoSpec.WireRoundTrip.OptionsEncodable, TcpProtoSpec.WireRoundTrip.optionAreaOf,
       TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 8478735566632194470)
+  (pin := 13224030587746126996)
 
 #rfc_acceptance TcpSegmentRfc.write_rfc
   (witness := ⟨v4, bare, sl [], 20#usize, sl [], [], by simp [sl, TcpProtoSpec.WireRoundTrip.optionBytes],
@@ -94,7 +94,7 @@ open fictionet_proto_tcp TcpSegmentCheck
     simp [bare, noOptions, v4, sl, TcpProtoSpec.WireRoundTrip.OptionsEncodable,
       TcpProtoSpec.WireRoundTrip.optionAreaOf, TcpProtoSpec.WireRoundTrip.optionBytes,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 11549394716744568948)
+  (pin := 14966972839281160838)
 
 #rfc_acceptance TcpSegmentRfc.begin_seal_rfc
   (witness := ⟨v4, bare, sl [], sl (List.replicate 20 0#u8), sl [], [],
@@ -110,7 +110,7 @@ open fictionet_proto_tcp TcpSegmentCheck
     simp [bare, noOptions, v4, sl, TcpProtoSpec.WireRoundTrip.OptionsEncodable,
       TcpProtoSpec.WireRoundTrip.optionAreaOf, TcpProtoSpec.WireRoundTrip.optionBytes,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 7375679993754214486)
+  (pin := 13077570765055051812)
 
 #rfc_acceptance TcpOptionRfc.option_emitter_rfc
   (witness := ⟨.End, sl [], trivial⟩)

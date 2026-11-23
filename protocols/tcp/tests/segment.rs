@@ -3,8 +3,9 @@
 
 use etherparse::{TcpHeader, TcpOptionElement};
 use fictionet_proto_tcp::segment::{
-    AREA_MAX, DecodeError, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps, decode,
-    encode, encode_with, header_len, options, write,
+    AREA_MAX, DecodeError, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps, begin,
+    begin_established, decode, encode, encode_with, header_len, max_segment_len, options,
+    pseudo_const, seal, write,
 };
 
 /// Two values that print alike: the summary has no `PartialEq`, whose
@@ -384,5 +385,60 @@ fn ipv6_checksums_match_etherparse() {
                 .calc_checksum_ipv6_raw(source, destination, payload)
                 .unwrap()
         );
+    }
+}
+
+/// `begin_established` produces the exact same header octets and checksum
+/// state as `begin` for both IPv4 and IPv6, with and without Timestamps.
+#[test]
+fn begin_established_matches_begin() {
+    let v4 = network();
+    let v6 = Network::V6 {
+        source: 0xfd00_0000_0000_0000_0000_0000_0000_0001,
+        destination: 0xfd00_0000_0000_0000_0000_0000_0000_0002,
+    };
+    for net in [v4, v6] {
+        for stamps in [None, Some((0x1122_3344, 0x5566_7788))] {
+            for payload in [0usize, 1, 64, 1448] {
+                let mut opts = Summary::absent();
+                if let Some((value, echo)) = stamps {
+                    opts.timestamps = Some(Timestamps { value, echo });
+                }
+                let out = Outgoing {
+                    source_port: 4000,
+                    destination_port: 80,
+                    sequence: 0x0102_0304,
+                    acknowledgment: 0x0a0b_0c0d,
+                    flags: 0x18,
+                    window: 32768,
+                    urgent: 0,
+                    options: opts,
+                };
+                let hlen = if stamps.is_some() { 32 } else { 20 };
+                let mut a = vec![0xa5u8; hlen];
+                let mut b = vec![0x5au8; hlen];
+                let s_a = begin(&net, &out, &[], &mut a, payload).unwrap();
+                let base_sum = pseudo_const(&net) + u64::from(4000u16) + u64::from(80u16);
+                let s_b = begin_established(
+                    base_sum,
+                    max_segment_len(&net),
+                    4000,
+                    80,
+                    0x0102_0304,
+                    0x0a0b_0c0d,
+                    0x18,
+                    32768,
+                    stamps,
+                    &mut b,
+                    payload,
+                )
+                .unwrap();
+                assert_eq!(a, b);
+                assert_eq!(s_a.value(), s_b.value());
+                seal(&mut a, &s_a);
+                seal(&mut b, &s_b);
+                assert_eq!(a, b);
+            }
+        }
     }
 }

@@ -78,7 +78,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hm
     revert hm'
     decide +kernel)
-  (pin := 10828524472149042373)
+  (pin := 10579375211226081587)
 
 #rfc_acceptance UdpRfc.read_rfc
   (witness := ⟨Std.Array.make 8#usize eightBytes rfl, [], trivial⟩)
@@ -150,7 +150,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hrej ctx0
     revert h'
     decide +kernel)
-  (pin := 14047928429711716782)
+  (pin := 2768597941891302092)
 
 #rfc_acceptance UdpDatagram.computed_rfc
   (witness := ⟨exNet, exAddrs, ⟨by decide +kernel, by decide +kernel⟩, sl exBlank,
@@ -200,7 +200,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     · obtain ⟨hno, -⟩ := hm'
       exact hno ⟨⟨1234, 53, 11, 0x4A37⟩, by decide +kernel,
         by unfold Udp.LengthOk; decide +kernel⟩)
-  (pin := 2587633947478527472)
+  (pin := 12602514869013406966)
 
 #rfc_acceptance UdpDatagram.write_rfc
   (witness := ⟨exNet, exSend, ⟨by decide +kernel, by decide +kernel⟩, 1234#u16, 53#u16,
@@ -220,13 +220,13 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     rw [hd] at h0
     revert h0
     decide +kernel)
-  (pin := 13744233496275639388)
+  (pin := 12209635120198153405)
 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`) and whole datagrams (`UdpDatagram`): the octets IP
 delivered read as a header, the first Length octets and the data, the
 checksum over the pseudo-header, and a datagram written with its checksum.
-`engines/udp` does the rest of reception and sending through these. So:
+`layers/udp` does the rest of reception and sending through these. So:
 `RejectAllowed` is not covered as a whole. Its header and length reasons
 (`truncatedHeader`, `lengthBelowMinimum`, `lengthExceedsPayload`) are stated
 by `read_rfc` and its `checksumMismatch` by `verify_rfc`. The others
@@ -240,7 +240,7 @@ constants `headerLen`, `be16` and `beBytes` are not rules. None of these is
 counted apart. The receive and send rules over the IP context
 (`AcceptAllowed`, `Receive`, the zero-checksum, tunnel, ICMP and
 specific-destination rules, `MayOmitChecksum`) are host behavior in
-`engines/udp`. -/
+`layers/udp`. -/
 #rfc_coverage (spec := UdpProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
   Udp.parseHeader => UdpRfc.read_rfc

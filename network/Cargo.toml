@@ -12,3 +12,4 @@ workspace = true
 
 [dependencies]
 fictionet-core = { path = "../core" }
+fictionet-codec = { path = "../codec" }

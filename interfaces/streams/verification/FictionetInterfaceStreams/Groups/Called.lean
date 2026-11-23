@@ -26,5 +26,6 @@ inductive Called (T : Type _) (C : Type _) where
 | Taken : Called T C
 | Waits : T → Called T C
 | Gone : C → Called T C
+| Refused : C → Called T C
 
 end fictionet_interface_streams

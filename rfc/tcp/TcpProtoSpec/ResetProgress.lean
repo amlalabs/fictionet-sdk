@@ -536,13 +536,24 @@ theorem reset_never_stuck {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
       exact hts
     · rw [ourSyns_reset]
       exact hisn
-    · intro n
-      rcases Nat.lt_or_ge tr.length n with hn | hn
-      · rw [List.take_of_length_le (by simp; omega), acksSpent_reset, rxs_reset]
-        have := hcount tr.length
-        rwa [List.take_length] at this
-      · rw [List.take_append_of_le_length hn]
-        exact hcount n
+    · constructor
+      · intro n
+        rcases Nat.lt_or_ge tr.length n with hn | hn
+        · rw [List.take_of_length_le (by simp; omega), acksSpent_reset, rxs_reset]
+          have := hcount.1 tr.length
+          rwa [List.take_length] at this
+        · rw [List.take_append_of_le_length hn]
+          exact hcount.1 n
+      · intro pe hpe
+        rw [withPrefix_append, List.mem_append] at hpe
+        rcases hpe with hpe | hpe
+        · exact hcount.2 pe hpe
+        · simp at hpe
+          subst hpe
+          intro hba
+          have hrstf : (resetTx net r.seg (lastTime tr)).seg.header.flags.rst = true := by
+            rw [(resetTx_seg net r.seg (lastTime tr)).1]
+          simp [bareAck, hrstf] at hba
     · intro pe hpe
       rw [withPrefix_append, List.mem_append] at hpe
       rcases hpe with hpe | hpe

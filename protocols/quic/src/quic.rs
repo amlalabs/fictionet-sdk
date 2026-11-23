@@ -151,7 +151,8 @@ mod varint {
     use fictionet_codec::parse::{Bytewise, Span};
     use fictionet_codec::view::{Name, Place, Value, View};
     use fictionet_codec::{Emit, Fed, Flaw, Parse};
-    use fictionet_core::{SM, Source, Time};
+    use fictionet_codec::{SM, Source};
+    use fictionet_core::Time;
     /// An integer retains its width because all four encodings are legal,
     /// including longer encodings of small values. Views retain their places.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]

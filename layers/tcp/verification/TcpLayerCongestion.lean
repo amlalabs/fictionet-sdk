@@ -1,0 +1,343 @@
+import TcpLayerArrive
+import TcpProtoSpec.Endpoint
+
+/-! # Congestion control against `rfc/tcp` (RFC 5681)
+
+The RFC 5681 congestion control algorithms in `layers/tcp/src/congestion.rs`,
+proved directly against `rfc/tcp` (`TcpProtoSpec`):
+
+* `initial_window_rfc`: `congestion.initial_window` matches
+  `TcpProtoSpec.initialWindow` (RFC 5681 §3.1, IW upper bound).
+* `loss_threshold_rfc`: `congestion.loss_threshold` matches
+  `TcpProtoSpec.lossThreshold` (RFC 5681 §3.1, equation (4)).
+* `congestion_step_rfc`: `congestion.new_ack`, `congestion.duplicate_ack`,
+  `congestion.timeout`, and `congestion.idle_restart` meet
+  `TcpProtoSpec.CongestionStepOk` and RFC 5681 §4.1's restart bound
+  (`c'.cwnd ≤ initialWindow c'.smss` after an idle period exceeding RTO). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option quotPrecheck false
+
+namespace TcpLayerCongestion
+
+open TcpLayerArrive (bind_ok_inv ok_inj add_ok)
+
+local notation "cv⟦" c "⟧" =>
+  ({ cwnd := (congestion.Congestion.cwnd c).val,
+     ssthresh := (congestion.Congestion.ssthresh c).val,
+     smss := (congestion.Congestion.mss c).val } : TcpProtoSpec.CongestionVars)
+
+private theorem mul_ok_val {a b c : U64} (h : a * b = ok c) : c.val = a.val * b.val := by
+  have e := UScalar.mul_equiv a b
+  change UScalar.mul a b = ok c at h
+  rw [h] at e
+  simp only [Result.match.ok] at e
+  exact e.2.1
+
+private theorem add_ok_val {a b c : U64} (h : a + b = ok c) : c.val = a.val + b.val :=
+  add_ok a b c h
+
+private theorem div_ok_val {a b c : U64} (h : a / b = ok c) : b.val ≠ 0 ∧ c.val = a.val / b.val := by
+  have hnz : b.val ≠ 0 := by
+    intro hz
+    have hb0 : b = 0#u64 := UScalar.eq_of_val_eq hz
+    subst hb0
+    have hf : a / 0#u64 = fail Error.divisionByZero := rfl
+    rw [hf] at h
+    exact absurd h fail_not_ok
+  obtain ⟨z, hz, hzv⟩ := UScalar.div_spec a hnz
+  rw [hz] at h
+  exact ⟨hnz, by rw [← ok_inj h, hzv]⟩
+
+private theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) : c.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
+
+private theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) : c.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h
+  · rename_i hlt
+    rw [← ok_inj h]
+    have : a.val < b.val := hlt
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    have : ¬ (a.val < b.val) := hge
+    omega
+
+/-- RFC 5681 §3.1: `congestion.initial_window` equals `TcpProtoSpec.initialWindow`. -/
+theorem initial_window_rfc (mss iw : U64)
+    (h : congestion.initial_window mss = ok iw) :
+    iw.val = TcpProtoSpec.initialWindow mss.val := by
+  unfold congestion.initial_window at h
+  unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+  split at h
+  · rename_i h1
+    have h1' : mss.val > 2190 := h1
+    simp only [h1', ↓reduceIte]
+    exact mul_ok_val h
+  · rename_i h1
+    have h1' : ¬ (mss.val > 2190) := h1
+    simp only [h1', ↓reduceIte]
+    split at h
+    · rename_i h2
+      have h2' : mss.val > 1095 := h2
+      simp only [h2', ↓reduceIte]
+      exact mul_ok_val h
+    · rename_i h2
+      have h2' : ¬ (mss.val > 1095) := h2
+      simp only [h2', ↓reduceIte]
+      exact mul_ok_val h
+
+/-- RFC 5681 §3.1 equation (4): `congestion.loss_threshold` equals
+`TcpProtoSpec.lossThreshold`. -/
+theorem loss_threshold_rfc (flight mss th : U64)
+    (h : congestion.loss_threshold flight mss = ok th) :
+    th.val = TcpProtoSpec.lossThreshold flight.val mss.val := by
+  unfold congestion.loss_threshold at h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+  have hdiv := (div_ok_val hi).2
+  have hmul := mul_ok_val hi1
+  have hmax := max64_val h
+  unfold TcpProtoSpec.lossThreshold
+  rw [hmax, hdiv, hmul]
+  rfl
+
+/-- RFC 5681 §§3.1, 3.2 and 4.1: every step of `layers/tcp`'s congestion
+control (`new_ack`, `duplicate_ack`, `timeout`, `idle_restart`) satisfies
+`TcpProtoSpec.CongestionStepOk` and the idle restart window bound. -/
+theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
+    (c : congestion.Congestion) :
+    (∀ (bytes una next : U64) (c' : congestion.Congestion)
+        (tr : List (TcpProtoSpec.Entry Message)) (x : TcpProtoSpec.Rx) (m : TcpProtoSpec.RecvMore),
+      tr.getLast? = some (.received x m) →
+      TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = true →
+      (TcpProtoSpec.lossEpisode a tr.dropLast).1 = none →
+      TcpProtoSpec.inRecovery a tr.dropLast =
+        (match c.recovery with | .Fast => true | _ => false) →
+      congestion.new_ack c bytes una next = ok c' →
+      TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
+    (∀ (flight : U64) (c' : congestion.Congestion) (res : conn.Resend)
+        (tr : List (TcpProtoSpec.Entry Message)) (x : TcpProtoSpec.Rx) (m : TcpProtoSpec.RecvMore),
+      tr.getLast? = some (.received x m) →
+      TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = false →
+      TcpProtoSpec.isDuplicateAck a (TcpProtoSpec.proj tr.dropLast) x = true →
+      TcpProtoSpec.inRecovery a tr.dropLast =
+        (match c.recovery with | .Fast => true | _ => false) →
+      TcpProtoSpec.dupAcks a tr = c.duplicate_acks.val + 1 →
+      flight.val ≤
+        TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
+          TcpProtoSpec.limitedSent a tr.dropLast →
+      congestion.duplicate_ack c flight = ok (c', res) →
+      TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
+    (∀ (flight : U64) (c' : congestion.Congestion)
+        (tr : List (TcpProtoSpec.Entry Message)) (t : Nat),
+      tr.getLast? = some (.timerExpired t) →
+      TcpProtoSpec.resentByTimer a tr.dropLast =
+        (match c.recovery with | .Timeout => true | _ => false) →
+      flight.val ≤ TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) →
+      congestion.timeout c flight = ok c' →
+      TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
+    (∀ (idle_ms rto_ms : U64) (c' : congestion.Congestion),
+      congestion.idle_restart c idle_ms rto_ms = ok c' →
+      (rto_ms.val < idle_ms.val → c'.cwnd.val ≤ TcpProtoSpec.initialWindow c'.mss.val) ∧
+      c'.cwnd.val ≤ c.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · -- new_ack
+    intro bytes una next c' tr x m hlast hacks hloss hrec h
+    unfold congestion.new_ack at h
+    unfold TcpProtoSpec.CongestionStepOk
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.received x m]) =
+        some (pre.length, TcpProtoSpec.Entry.received x m) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hacks hloss hrec
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hacks, hloss, Option.isSome_none, hrec]
+    cases hr : c.recovery with
+    | Fast =>
+      simp only [hr, bind_ok, ↓reduceIte] at h
+      have e := ok_inj h
+      subst e
+      refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+      simp
+    | None | Timeout =>
+      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+      split at h
+      · have e := ok_inj h
+        subst e
+        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+        simp
+      · split at h
+        · obtain ⟨i, hi, h⟩ := bind_ok_inv h
+          obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+          have e := ok_inj h
+          subst e
+          have hmin := min64_val hi
+          have hadd := add_ok_val hi1
+          refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          show i1.val ≤ c.cwnd.val + c.mss.val
+          omega
+        · split at h
+          · have e := ok_inj h
+            subst e
+            refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            simp
+          · obtain ⟨quot, _, h⟩ := bind_ok_inv h
+            obtain ⟨i, _, h⟩ := bind_ok_inv h
+            obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+            obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+            have e := ok_inj h
+            subst e
+            have hmin := min64_val hi1
+            have hadd := add_ok_val hi2
+            refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            show i2.val ≤ c.cwnd.val + c.mss.val
+            omega
+  · -- duplicate_ack
+    intro flight c' res tr x m hlast hacks hdup hrec hcnt hfl h
+    unfold congestion.duplicate_ack at h
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+    unfold TcpProtoSpec.CongestionStepOk
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.received x m]) =
+        some (pre.length, TcpProtoSpec.Entry.received x m) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hacks hdup hrec hfl
+    have htake : (pre ++ [TcpProtoSpec.Entry.received x m]).take (pre.length + 1) =
+        pre ++ [TcpProtoSpec.Entry.received x m] :=
+      List.take_of_length_le (by simp)
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', htake, hacks, hdup, hrec, hcnt]
+    cases hr : c.recovery with
+    | Fast =>
+      simp only [hr, bind_ok, ↓reduceIte] at h
+      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+      obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+      subst e1
+      have hadd := add_ok_val hi1
+      refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+      simp only [Bool.true_eq_false, and_false, ↓reduceIte]
+      exact ⟨by show i1.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
+    | None | Timeout =>
+      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+      by_cases hi3 : i = 3#u64
+      · simp only [hi3, ↓reduceIte] at h
+        obtain ⟨th, hth, h⟩ := bind_ok_inv h
+        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+        obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+        obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+        subst e1
+        have hthv := loss_threshold_rfc flight c.mss th hth
+        have hmul := mul_ok_val hi1
+        have hadd := add_ok_val hi2
+        have h3 : c.duplicate_acks.val + 1 = 3 := by rw [← hiv, hi3]; rfl
+        refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
+        simp only [h3, Nat.reduceLeDiff, false_and, ↓reduceIte, and_self]
+        constructor
+        · show th.val ≤ TcpProtoSpec.lossThreshold
+              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
+                TcpProtoSpec.limitedSent a pre) c.mss.val
+          rw [hthv]
+          unfold TcpProtoSpec.lossThreshold
+          have hdiv : flight.val / 2 ≤
+              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
+                TcpProtoSpec.limitedSent a pre) / 2 := Nat.div_le_div_right hfl
+          omega
+        · show i2.val ≤ th.val + 3 * c.mss.val
+          have h3v : (3#u64 : U64).val = 3 := rfl
+          rw [h3v] at hmul
+          omega
+      · simp only [hi3, ↓reduceIte] at h
+        obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+        subst e1
+        have hne3 : c.duplicate_acks.val + 1 ≠ 3 := by
+          intro h3
+          apply hi3
+          exact UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
+        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+        by_cases hle2 : c.duplicate_acks.val + 1 ≤ 2
+        · simp only [hle2, and_self, ↓reduceIte]
+        · simp only [hle2, hne3, false_and, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  · -- timeout
+    intro flight c' tr t hlast hres hfl h
+    unfold congestion.timeout at h
+    unfold TcpProtoSpec.CongestionStepOk
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.timerExpired t]) =
+        some (pre.length, TcpProtoSpec.Entry.timerExpired t) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.timerExpired t)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.timerExpired t]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hres hfl
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hres]
+    cases hr : c.recovery with
+    | Timeout =>
+      simp only [hr, bind_ok, ↓reduceIte] at h
+      have e := ok_inj h
+      subst e
+      exact ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, rfl⟩
+    | None | Fast =>
+      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨th, hth, h⟩ := bind_ok_inv h
+      have e := ok_inj h
+      subst e
+      have hthv := loss_threshold_rfc flight c.mss th hth
+      refine ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, ?_⟩
+      show th.val ≤ TcpProtoSpec.lossThreshold
+          (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre)) c.mss.val
+      rw [hthv]
+      unfold TcpProtoSpec.lossThreshold
+      have hdiv : flight.val / 2 ≤
+          TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) / 2 := Nat.div_le_div_right hfl
+      omega
+  · -- idle_restart
+    intro idle_ms rto_ms c' h
+    unfold congestion.idle_restart at h
+    split at h
+    · rename_i hgt
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
+      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+      have e := ok_inj h
+      subst e
+      have hiw := initial_window_rfc c.mss i hi
+      have hmin := min64_val hi1
+      refine ⟨fun _ => ?_, ?_, rfl, rfl⟩
+      · show i1.val ≤ TcpProtoSpec.initialWindow c.mss.val; omega
+      · show i1.val ≤ c.cwnd.val; omega
+    · rename_i hng
+      have e := ok_inj h
+      subst e
+      have : ¬ (rto_ms.val < idle_ms.val) := hng
+      exact ⟨fun hlt => absurd hlt this, Nat.le_refl _, rfl, rfl⟩
+
+#print axioms initial_window_rfc
+#print axioms loss_threshold_rfc
+#print axioms congestion_step_rfc
+
+end TcpLayerCongestion

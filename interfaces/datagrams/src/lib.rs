@@ -38,6 +38,7 @@ pub use fictionet_interface_packets::LinkCast;
 /// hold. A fact is true because IP, which fills it in, is proved against
 /// its RFC spec; the type alone holds no rule.
 #[derive(Copy, Debug)]
+#[repr(C)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "Field for field with StackBoundary.Received: independent verdicts of IP."
@@ -83,6 +84,7 @@ pub struct Datagram<P> {
 /// interface (RFC 1122 3.2.1.3), or none when that interface has no address
 /// yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Specific {
     /// The destination in the IP header.
     Destination,
@@ -228,6 +230,27 @@ impl<P: AsRef<[u8]>> Datagram<P> {
     }
 }
 
+impl<'a> Datagram<&'a [u8]> {
+    /// `source` and `destination`, read once in the packet: the addresses
+    /// of the IP header.
+    #[must_use]
+    pub const fn addresses(self) -> (Address, Address) {
+        let p = self.packet;
+        if octet(p, 0) >> 4 == 6 {
+            (Address::V6(sixteen(p, 8)), Address::V6(sixteen(p, 24)))
+        } else {
+            (Address::V4(four(p, 12)), Address::V4(four(p, 16)))
+        }
+    }
+
+    /// `bytes`: the transport's datagram, read in place in the packet, for
+    /// as long as the frame it came in.
+    #[must_use]
+    pub fn datagram(self) -> &'a [u8] {
+        within(self.packet, self.start as usize, self.end as usize)
+    }
+}
+
 /// IP's delivery of a datagram, with the context an error report or a release
 /// needs, `StackBoundary.IpDelivery`.
 ///
@@ -309,6 +332,7 @@ pub struct TransportError<B, M> {
 /// The payload is a `B`, the options an `O`: the same list of octets in the
 /// Lean record.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub struct IpSend<B, O = B> {
     /// `source`: src.
     pub source: Address,
@@ -327,7 +351,10 @@ pub struct IpSend<B, O = B> {
     pub dont_fragment: bool,
     /// `options`: opt.
     pub options: O,
-    /// `payload`: the transport's datagram.
+    /// `payload`: the transport's datagram; when the datagram is written in
+    /// place behind IP's header, its length in octets ([`length`]), which
+    /// SEND carries beside the buffer (RFC 1122 3.4: `SEND(src, dst, prot,
+    /// TOS, TTL, BufPTR, len, Id, DF, opt)`).
     pub payload: B,
     /// `receiverLimit`: the receiver's assurance of a larger datagram (RFC
     /// 1191 section 3, RFC 8200 section 5); none leaves IP's conservative
@@ -337,6 +364,21 @@ pub struct IpSend<B, O = B> {
     /// alone may use an unspecified source (RFC 1122 3.2.1.3 (a); RFC 4862
     /// 5.4).
     pub initializing: bool,
+}
+
+/// A unit's length as the SEND records carry it, in 32 bits.
+///
+/// The records are `IpSend::payload` and the link's `Frame` of
+/// `interfaces/packets`, when the unit is written in place. 32 bits hold
+/// every length IP can send (at most 65,535 octets, RFC 791 3.1, RFC 8200
+/// 3); a longer length stays longer than that, so IP still refuses it.
+#[must_use]
+pub const fn length(octets: usize) -> u32 {
+    if octets > u32::MAX as usize {
+        u32::MAX
+    } else {
+        octets as u32
+    }
 }
 
 /// The host's current unicast addresses and the IP services that answer for
@@ -478,6 +520,7 @@ pub struct PortUnreachable<D> {
 /// header and used to select the appropriate transport protocol entity to
 /// handle the error."
 #[derive(Clone, Copy, Debug)]
+#[repr(C)]
 pub enum Upward<D, E> {
     /// `transport`: a received datagram for the transport `protocol` names.
     Transport {
@@ -494,8 +537,6 @@ pub enum Upward<D, E> {
         /// `e`: the error.
         e: E,
     },
-    /// `none`: nothing goes up.
-    None,
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s clone,
@@ -532,6 +573,12 @@ impl<A: Copy> Clone for Reply<A> {
 }
 
 impl<B: Copy, M: Copy> Clone for TransportError<B, M> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P: Copy> Clone for Errored<P> {
     fn clone(&self) -> Self {
         *self
     }
@@ -646,7 +693,8 @@ impl Leading {
 /// `TransportError` record the packet holds is read there, in place; the
 /// rest are IP's facts. A fact is true because IP, which fills it in, is
 /// proved against its RFC spec; the type alone holds no rule.
-#[derive(Debug)]
+#[derive(Copy, Debug)]
+#[repr(C)]
 pub struct Errored<P> {
     /// The packet: the IP header, then the ICMP message.
     pub packet: P,
@@ -669,23 +717,25 @@ pub struct Errored<P> {
     pub specific: Specific,
 }
 
-impl<P: AsRef<[u8]>> Errored<P> {
+impl<'a> Errored<&'a [u8]> {
     /// Where the address fields of the ICMP message's IP header, or for a
     /// message IP made itself the quote's, start: the packet's first octet
     /// or the quote's.
-    const fn header_at(&self) -> usize {
+    const fn header_at(self) -> usize {
         if self.start == 0 { 8 } else { 0 }
     }
 
     /// Whether the ICMP message came in an IPv6 packet, else IPv4.
-    pub fn ipv6(&self) -> bool {
-        octet(self.packet.as_ref(), self.header_at()) >> 4 == 6
+    #[must_use]
+    pub const fn ipv6(self) -> bool {
+        octet(self.packet, self.header_at()) >> 4 == 6
     }
 
     /// `control.source`: the ICMP message's source; for a message IP made
     /// itself, the quoted source.
-    pub fn source(&self) -> Address {
-        let p = self.packet.as_ref();
+    #[must_use]
+    pub const fn source(self) -> Address {
+        let p = self.packet;
         let at = self.header_at();
         if self.ipv6() {
             Address::V6(sixteen(p, at + 8))
@@ -696,11 +746,12 @@ impl<P: AsRef<[u8]>> Errored<P> {
 
     /// `control.destination`: the ICMP message's destination; for a
     /// message IP made itself, the quoted source.
-    pub fn destination(&self) -> Address {
+    #[must_use]
+    pub const fn destination(self) -> Address {
         if self.start == 0 {
             return self.source();
         }
-        let p = self.packet.as_ref();
+        let p = self.packet;
         if self.ipv6() {
             Address::V6(sixteen(p, 24))
         } else {
@@ -710,7 +761,8 @@ impl<P: AsRef<[u8]>> Errored<P> {
 
     /// `control.specDest`: the specific destination, none when the arrival
     /// interface has no address.
-    pub fn specific_destination(&self) -> Option<Address> {
+    #[must_use]
+    pub const fn specific_destination(self) -> Option<Address> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
@@ -720,42 +772,47 @@ impl<P: AsRef<[u8]>> Errored<P> {
 
     /// `control.header`: the ICMP message's IP header with its options or
     /// extension headers, read in place.
-    pub fn header(&self) -> &[u8] {
-        within(self.packet.as_ref(), 0, self.start as usize)
+    #[must_use]
+    pub fn header(self) -> &'a [u8] {
+        within(self.packet, 0, self.start as usize)
     }
 
     /// `control.bytes`: the ICMP message, read in place.
-    pub fn bytes(&self) -> &[u8] {
-        within(self.packet.as_ref(), self.start as usize, self.end as usize)
+    #[must_use]
+    pub fn bytes(self) -> &'a [u8] {
+        within(self.packet, self.start as usize, self.end as usize)
     }
 
     /// `originalHeader`: the quoted packet's IP header, read in place.
-    pub fn original_header(&self) -> &[u8] {
+    #[must_use]
+    pub fn original_header(self) -> &'a [u8] {
         within(
-            self.packet.as_ref(),
-            self.start as usize + 8,
+            self.packet,
+            (self.start as usize).saturating_add(8),
             self.upper as usize,
         )
     }
 
     /// `quoted`: the quoted octets after that header, read in place.
-    pub fn quoted(&self) -> &[u8] {
-        within(self.packet.as_ref(), self.upper as usize, self.end as usize)
+    #[must_use]
+    pub fn quoted(self) -> &'a [u8] {
+        within(self.packet, self.upper as usize, self.end as usize)
     }
 
     /// `message`: the ICMP message's type, code and four type-specific
     /// octets (RFC 792; RFC 4443 2.1).
-    pub fn message(&self) -> IcmpMessage {
-        let p = self.packet.as_ref();
+    #[must_use]
+    pub const fn message(self) -> IcmpMessage {
+        let p = self.packet;
         let at = self.start as usize;
         IcmpMessage {
             kind: octet(p, at),
-            code: octet(p, at + 1),
+            code: octet(p, at.saturating_add(1)),
             rest: [
-                octet(p, at + 4),
-                octet(p, at + 5),
-                octet(p, at + 6),
-                octet(p, at + 7),
+                octet(p, at.saturating_add(4)),
+                octet(p, at.saturating_add(5)),
+                octet(p, at.saturating_add(6)),
+                octet(p, at.saturating_add(7)),
             ],
         }
     }
@@ -796,24 +853,10 @@ pub struct PathNotice {
 /// What IP hands up. Each item names the protocol it is for, so a demux
 /// takes it to that protocol's machine (`Routed`).
 #[derive(Debug)]
+#[repr(C)]
 pub enum Up<D, E> {
     /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
     Upward(Upward<D, E>),
-    /// The result of a SEND of the protocol named, one for each SEND, in the
-    /// order of the SENDs (`StackBoundary.SendResult`; RFC 1122 3.4).
-    Done {
-        /// The sending protocol.
-        protocol: u8,
-        /// The result.
-        result: SendResult,
-    },
-    /// The answer to a query (RFC 1122 3.4) of the protocol named.
-    Answer {
-        /// The protocol that asked.
-        protocol: u8,
-        /// The answer.
-        reply: Reply<Address>,
-    },
     /// The Path MTU estimate of a path the protocol named uses changed (RFC
     /// 1191 6.1, 6.3; RFC 8201 5.2).
     PathMtu {
@@ -829,13 +872,6 @@ pub enum Up<D, E> {
         protocol: u8,
         /// The path and its estimate.
         notice: PathNotice,
-    },
-    /// A setting or probe confirmation of the protocol named was refused.
-    RefusedSetting {
-        /// The protocol that asked.
-        protocol: u8,
-        /// The value refused.
-        value: u32,
     },
 }
 
@@ -944,7 +980,6 @@ const fn upward_protocol<D, E>(u: &Upward<D, E>) -> u8 {
     match u {
         Upward::Transport { protocol, .. } => *protocol,
         Upward::Error { protocol, .. } => *protocol,
-        Upward::None => 0,
     }
 }
 
@@ -956,11 +991,8 @@ impl<D, E> Routed for Up<D, E> {
     fn protocol(&self) -> u8 {
         match self {
             Self::Upward(u) => upward_protocol(u),
-            Self::Done { protocol, .. } => *protocol,
-            Self::Answer { protocol, .. } => *protocol,
             Self::PathMtu { protocol, .. } => *protocol,
             Self::ProbeDue { protocol, .. } => *protocol,
-            Self::RefusedSetting { protocol, .. } => *protocol,
         }
     }
 }

@@ -15,7 +15,8 @@ use fictionet_codec::Parse;
 use fictionet_codec::ascii::{Class, Token, leading, leading_short};
 use fictionet_codec::parse::{Bytewise, Fed, pull};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 
 /// The size a chunk line gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -514,8 +515,8 @@ impl Parse for ChunkLine {
 mod tests {
     use super::{ChunkLine, ChunkLineError, ChunkSize};
     use fictionet_codec::Parse;
+    use fictionet_codec::Source;
     use fictionet_codec::parse::{Bytewise, Fed};
-    use fictionet_core::Source;
 
     /// Feeds `bytes` one at a time until the reader is full; gives what it
     /// gave and how many bytes it took.
@@ -603,7 +604,7 @@ mod tests {
         let mut taken = 0;
         for part in bytes.chunks(width.max(1)) {
             let mut piece = fictionet_core::Piece::new(part);
-            fictionet_core::SM::step(&mut line, fictionet_core::Time(0), &mut piece);
+            fictionet_codec::SM::step(&mut line, fictionet_core::Time(0), &mut piece);
             taken += part.len() - piece.ready().len();
             if line.full() {
                 break;

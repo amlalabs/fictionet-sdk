@@ -1,0 +1,56 @@
+import Lake
+open Lake DSL
+
+-- The Aeneas translation (`cargo xtask aeneas layer-tcp`).
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require interfaceDatagrams from "../../../interfaces/datagrams/verification"
+require interfaceStreams from "../../../interfaces/streams/verification"
+require interfaceByteStream from "../../../interfaces/byte-stream/verification"
+require protoTcp from "../../../protocols/tcp/verification"
+require protoTcpSpec from "../../../rfc/tcp"
+require socketsSpec from "../../../rfc/sockets"
+
+package layerTcp where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib FictionetLayerTcp
+
+-- RFC 9293 Table 6: the acceptability test against rfc/tcp.
+@[default_target] lean_lib TcpLayerAcceptable
+
+-- The user calls (OPEN, SEND, CLOSE, ABORT) against rfc/sockets and rfc/tcp.
+@[default_target] lean_lib TcpLayerUser
+
+-- The ISN the layer seats: M + F (RFC 9293 3.4.1, RFC 6528 3).
+@[default_target] lean_lib TcpLayerIsn
+
+-- RFC 9293 section 3.10.7.4, RFC 7323 section 5.3, RFC 5961: an arriving
+-- segment in the synchronized states and SYN-RECEIVED against rfc/tcp.
+@[default_target] lean_lib TcpLayerArrive
+
+-- RFC 9293 sections 3.1 and 3.8.6.2.1: the segment a pull writes against rfc/tcp.
+@[default_target] lean_lib TcpLayerSegmentOut
+
+-- The host: SYNs the address rules ignore, no room while resets fill the queue, no padding.
+@[default_target] lean_lib TcpLayerHost
+
+-- The reset queue stays in its arena; every call of the host keeps it.
+@[default_target] lean_lib TcpLayerQueue
+
+-- RFC 9293 section 3.9.2.2: an ICMP error on a connection against rfc/tcp.
+@[default_target] lean_lib TcpLayerIcmp
+
+-- RFC 9293 sections 3.3.1, 3.5.2, 3.9.1.1, 3.10.7.1-2: host dispatch, CLOSED and LISTEN.
+@[default_target] lean_lib TcpLayerDispatch
+
+-- RFC 9293 section 3.10.7.3 and RFC 7323 section 2.2: SYN-SENT arrival against rfc/tcp.
+@[default_target] lean_lib TcpLayerSynSent
+
+-- RFC 5681 sections 3.1, 3.2 and 4.1: congestion control against rfc/tcp.
+@[default_target] lean_lib TcpLayerCongestion
+
+-- Host-level API, ingress dispatch, and egress reset pipeline against rfc/tcp.
+@[default_target] lean_lib TcpLayerCalls

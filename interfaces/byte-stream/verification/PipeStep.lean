@@ -1,12 +1,13 @@
 module
 
 public import PipeKept
-public import Refinement
+public import SourceRefines
 
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
+open fictionet_codec.machine
 open fictionet_interface_byte_stream fictionet_interface_byte_stream.pipe
   fictionet_interface_byte_stream.buffers byte_stream.octets
 
@@ -190,8 +191,8 @@ theorem command_loop_storage {B I X : Type} {N : Usize}
 def commandStep {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
     (source : Source I (Command B)) (endpoint : Bool) (pipe : Pipe B N) (now : Time) (input : I) :=
-  if endpoint then Pipe.Insts.Fictionet_coreSMDownSecondCommand.step inst clone source pipe now input
-  else Pipe.Insts.Fictionet_coreSMDownFirstCommand.step inst clone source pipe now input
+  if endpoint then Pipe.Insts.Fictionet_codecMachineSMDownSecondCommand.step inst clone source pipe now input
+  else Pipe.Insts.Fictionet_codecMachineSMDownFirstCommand.step inst clone source pipe now input
 
 /-- The public command step terminates, preserves memory bounds and
 consumes a bounded source prefix. Its immediate wake is exactly the
@@ -224,10 +225,10 @@ theorem command_step_storage {B I X : Type} {N : Usize}
     ?_, kept, sourceFinal, gives, count, ?_, ?_⟩
   · cases endpoint
     · simp only [commandLoop, Bool.false_eq_true, ite_false] at loop
-      cases did <;> simp [commandStep, Pipe.Insts.Fictionet_coreSMDownFirstCommand.step,
+      cases did <;> simp [commandStep, Pipe.Insts.Fictionet_codecMachineSMDownFirstCommand.step,
         Ends.command_first, loop, call]
     · simp only [commandLoop, ite_true] at loop
-      cases did <;> simp [commandStep, Pipe.Insts.Fictionet_coreSMDownSecondCommand.step,
+      cases did <;> simp [commandStep, Pipe.Insts.Fictionet_codecMachineSMDownSecondCommand.step,
         Ends.command_second, loop, call]
   · simp only [Bool.false_eq_true, false_or] at busy
     cases did <;> simp_all
@@ -239,8 +240,8 @@ theorem command_step_storage {B I X : Type} {N : Usize}
 def controlStep {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
     (source : Source I Control) (endpoint : Bool) (pipe : Pipe B N) (now : Time) (input : I) :=
-  if endpoint then Pipe.Insts.Fictionet_coreSMDownSecondControl.step inst clone source pipe now input
-  else Pipe.Insts.Fictionet_coreSMDownFirstControl.step inst clone source pipe now input
+  if endpoint then Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step inst clone source pipe now input
+  else Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step inst clone source pipe now input
 
 /-- Terminal control uses its separate lane even when data Room is false.
 It consumes at most one control, and consumes one whenever the source holds. -/
@@ -266,8 +267,8 @@ theorem control_step_storage {B I X : Type} {N : Usize}
     refine ⟨none, pipe, nextInput, nextAbstract, [], ?_, storage, sourceFinal,
       .none given (.nil _), by simp, by simp, ?_⟩
     · cases endpoint <;> simp [controlStep,
-        Pipe.Insts.Fictionet_coreSMDownFirstControl.step,
-        Pipe.Insts.Fictionet_coreSMDownSecondControl.step, pulled]
+        Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step,
+        Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step, pulled]
     · intro held
       exact False.elim ((outlet.none_same given).1 held)
   | some control =>
@@ -276,8 +277,8 @@ theorem control_step_storage {B I X : Type} {N : Usize}
     refine ⟨some now, next, nextInput, nextAbstract, [control], ?_, bounded, sourceFinal,
       .some given (.nil _), by simp, by simp, by simp⟩
     cases endpoint <;> simp [controlStep,
-      Pipe.Insts.Fictionet_coreSMDownFirstControl.step,
-      Pipe.Insts.Fictionet_coreSMDownSecondControl.step, pulled, taken]
+      Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step,
+      Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step, pulled, taken]
 
 #print axioms control_step_storage
 

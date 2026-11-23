@@ -1,7 +1,7 @@
 # A network interface in the shape of smoltcp 0.14's: `Interface`,
 # `SocketSet`, TCP and UDP sockets on buffers the caller hands in, `poll`,
-# and the `Device` trait. Underneath is Fictionet's stack: the IP engine,
-# TCP's host and UDP under core's demux, and the socket layer.
+# and the `Device` trait. Underneath is Fictionet's fused stack: the link,
+# IP, TCP and UDP layers joined by core's `Chain` and `Pair`.
 [package]
 name = "fictionet-net"
 version.workspace = true
@@ -14,19 +14,23 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["std", "async"]
+std = ["alloc"]
+alloc = []
+async = []
+
 [dependencies]
-fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
-fictionet-engine-ip = { path = "../engines/ip" }
-fictionet-engine-link = { path = "../engines/link" }
-fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
-fictionet-engine-sockets = { path = "../engines/sockets" }
-fictionet-engine-tcp = { path = "../engines/tcp" }
-fictionet-engine-udp = { path = "../engines/udp" }
-fictionet-heap = { path = "../heap" }
-fictionet-packets = { path = "../packets" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }
 
 [dev-dependencies]
 divan = "0.1"
@@ -35,4 +39,16 @@ smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "m
 
 [[bench]]
 name = "against"
+harness = false
+
+[[bench]]
+name = "phases"
+harness = false
+
+[[bench]]
+name = "frames"
+harness = false
+
+[[bench]]
+name = "workloads"
 harness = false

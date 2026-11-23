@@ -56,7 +56,7 @@ theorem frame_rfc (input : List U8) (hlen : input.length < Usize.max) :
     ∃ s o s', (do
         let p ← http3.Frame.parser
         input.foldlM http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
       match Http3Spec.splitFrame (OCTS input) with
       | none => (∀ v, o ≠ some (.Ok v)) ∧
           (input ≠ [] → o = none → ∃ e s'',
