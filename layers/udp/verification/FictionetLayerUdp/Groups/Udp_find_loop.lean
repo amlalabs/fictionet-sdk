@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetProtoUdp.Groups.datagram_read
+public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Checksummed

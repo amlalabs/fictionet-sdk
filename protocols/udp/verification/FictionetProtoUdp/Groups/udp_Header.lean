@@ -28,4 +28,12 @@ structure udp.Header where
   length : fictionet_pz.byteorder.U16
   checksum : fictionet_pz.byteorder.U16
 
+/-- [fictionet_proto_udp::datagram::Datagram]
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+structure datagram.Datagram where
+  header : udp.Header
+  octets : Slice Std.U8
+  data : Slice Std.U8
+
 end fictionet_proto_udp

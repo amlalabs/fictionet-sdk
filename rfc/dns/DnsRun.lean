@@ -19,6 +19,8 @@ require an act, each with its RFC sentence above it.
 
 namespace Dns.Run
 
+open TimersSpec
+
 open Dns.Resolver
 
 /-! ## Responders -/
@@ -36,23 +38,33 @@ any. `query` is the octets received: a UDP datagram's payload, or one
 complete frame's body on the TCP connection `on` names (RFC 1035 4.2.2,
 `deframe`). `src` and `dst` are the endpoints the query came from and went
 to. `reply` is the reply's source and destination and its octets (on TCP,
-the body of the frame written back on the same connection). -/
+the body of the frame written back on the same connection).
+`sessionUnavailable` records whether a TCP session was closed by the client
+or otherwise interrupted before the reply could be sent (RFC 7766 6.2.4). -/
 structure Served where
   on : Transport
   src : Endpoint
   dst : Endpoint
   query : Bytes
   reply : Option (Endpoint × Endpoint × Bytes)
+  sessionUnavailable : Bool := false
 
 /-- What a responder is: the receiver profile it decodes with
 (`ReceiverDecodes`), the RRs it vouches for (`AuthenticByPolicy`;
 `fun _ => False` for a server that validates nothing), the source addresses
-it may reply from and its own addresses (`UdpReplyAddressing`). -/
+it may reply from and its own addresses (`UdpReplyAddressing`), the
+authoritative zones it serves `(zone, class, configured RRs)`, all RRs it
+holds (`held`), whether recursion is available (`recursionAvailable`), and
+which OPCODEs it supports (`supportedOpcode`, default only QUERY = 0). -/
 structure Responder where
   opq : Bool
   authentic : RR → Prop
   permitted : Bytes → Prop
   addresses : List Bytes
+  zones : List (Zone × Fin (2 ^ 16) × List RR) := []
+  held : List RR := []
+  recursionAvailable : Bool := false
+  supportedOpcode : Fin 16 → Bool := fun op => op.val == Opcode.query
 
 /- RFC text (verbatim):
 RFC 6891 6.1.1:
@@ -124,6 +136,31 @@ RFC 7766 5:
   MUST send responses using the same transport as the query arrived on.
   In the case of TCP, this MUST also be the same connection.
 -/
+/-- Per-message answer obligations for a decoded query `q` answered with full
+response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
+* CD copied (`CdCopied`) and RA matches `p.recursionAvailable` (`RecursionResponseRules`);
+* AA only for served zones (`AaOnlyForServedZones`);
+* complete RRSets from `p.held` (`AnswerRRSetsComplete`) and required additional
+  addresses (`AdditionalAddresses`);
+* unsupported OPCODE answered with `NotImpResponse` (except FORMERR overflow);
+* for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
+  every served zone obeys `ZoneAnswerComplete`, `ZoneWildcardRules`, and
+  `NegativeSoaTtl`. -/
+def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
+  CdCopied q full ∧
+  (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
+  AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full ∧
+  AnswerRRSetsComplete p.held q full ∧
+  AdditionalAddresses p.held full ∧
+  (p.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
+    NotImpResponse q full) ∧
+  (q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
+    (∀ o, q.opt? = some o → o.version.val = 0) →
+    ∀ z ∈ p.zones,
+      ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧
+      ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧
+      NegativeSoaTtl z.1 z.2.2 q full)
+
 /-- The obligations on one served query, for a responder that implements
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
 * RFC 6891 6.1.1 and 7: when the received octets carry more than one OPT
@@ -141,18 +178,23 @@ EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
   and the channel size limit (UDP bounded by `recoveredOpt` payload size or
   512; TCP bounded by `tcpMessageLimit`); to a decoded query, a `Truncation`
   on the channel the query came on (which includes `ResponseTo`, `Encodes`
-  and the size limit) and the AD rule (`AdResponseRule`, RFC 4035 3.1.6, 3.2.3).
+  and the size limit), `AdResponseRule` (RFC 4035 3.1.6, 3.2.3), and
+  `ResponderFullOk`.
 * Addressing: a UDP reply follows `UdpReplyAddressing` (RFC 2181 4.1,
   4.2); a TCP reply goes back on the query's connection, between the same
   two endpoints (RFC 7766 5 and 6.2.4, `ResponseTransportOk`: a `Served`
   carries one transport for the query and its reply). -/
 def ServedOk (p : Responder) (s : Served) : Prop :=
-  (MustReplyFormErr p.opq s.query → s.reply.isSome) ∧
-  (∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
-    (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
-  (∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
-    StandardQuestionOverflow q → s.reply.isSome) ∧
+  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+    MustReplyFormErr p.opq s.query → s.reply.isSome) ∧
+  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+    ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
+      (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
+  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+    ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
+      StandardQuestionOverflow q → s.reply.isSome) ∧
   ∀ rs rd rb, s.reply = some (rs, rd, rb) →
+    ResponseTransportOk s.on s.on s.sessionUnavailable ∧
     (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
     (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
     (∀ err, decodeWith p.opq s.query = .error err →
@@ -164,7 +206,8 @@ def ServedOk (p : Responder) (s : Served) : Prop :=
              | none => 512
          | .tcp _ => rb.length ≤ tcpMessageLimit)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q →
-      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧ AdResponseRule p.authentic r)
+      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧
+        AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
 
 /-- A responder's run: the queries it served, in order, and everything it
 received on each TCP connection (connection number and octets). -/
@@ -257,9 +300,14 @@ include an OPT record in the response").
   the reply.
 * Addressing as in `ServedOk` (RFC 2181 4.1, 4.2; RFC 7766 5, 6.2.4). -/
 def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
-  (12 ≤ s.query.length → octet s.query 2 / 128 = 0 → 1 ≤ (optScan p.opq s.query).count →
-    s.reply.isSome) ∧
+  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+    12 ≤ s.query.length → octet s.query 2 / 128 = 0 → 1 ≤ (optScan p.opq s.query).count →
+      s.reply.isSome) ∧
+  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+    ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
+      StandardQuestionOverflow q → s.reply.isSome) ∧
   ∀ rs rd rb, s.reply = some (rs, rd, rb) →
+    ResponseTransportOk s.on s.on s.sessionUnavailable ∧
     (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
     (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
     (1 ≤ (optScan p.opq s.query).count → ∃ r, Encodes r rb ∧
@@ -275,7 +323,8 @@ def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
         ∀ qs, receivedQuestions s.query = some qs →
           ResponseQuestions r.header.opcode r.rcode qs r.question)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q → q.opt? = none →
-      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧ AdResponseRule p.authentic r)
+      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧
+        AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
 
 /-- The run of a responder that does not implement EDNS meets the rules:
 every served query meets `NonEdnsServedOk`, and its TCP connections are
@@ -286,10 +335,16 @@ def NonEdnsResponderRunOk (p : Responder) (run : ResponderRun) : Prop :=
 /-! ## Requestors -/
 
 /-- What a requestor's log of one lookup records: a message it sent or
-received, with the transport and the endpoints it went from and to. -/
+received, with its timestamp (`ts`), transport and the endpoints it went
+from and to. -/
 inductive Event where
-  | sent (on : Transport) (src dst : Endpoint) (b : Bytes)
-  | received (on : Transport) (src dst : Endpoint) (b : Bytes)
+  | sent (ts : Nat) (on : Transport) (src dst : Endpoint) (b : Bytes)
+  | received (ts : Nat) (on : Transport) (src dst : Endpoint) (b : Bytes)
+
+/-- The timestamp of a log event. -/
+def Event.time : Event → Nat
+  | .sent t .. => t
+  | .received t .. => t
 
 /-- Whether an event is a transmission. -/
 def Event.isSent : Event → Bool
@@ -313,19 +368,31 @@ structure Lookup where
 /-- What a requestor is: its receiver profile, its request limits
 (`RequestLimits`), whether it treats its servers as configured sources
 (`AuthoritativeSource`), the responder payload size it has learned, if any
-(`UdpRequestFits`), and whether it caches at all. -/
+(`UdpRequestFits`), whether it caches at all, its retransmission timing
+parameters (`MinIntervalOk`, `TimeoutOk`, `BackoffOk`), and its source-port
+unavailability and randomization model (`PortExclusionsUnavailable`,
+`UnpredictableQueryIdentity`). -/
 structure Requestor where
   opq : Bool
   limits : RequestLimits
   configured : Bool
   learnedPayload : Option Nat
   caching : Bool
+  rate : TickRate := .millisecond
+  minInterval : Nat := 2000
+  noHistoryRtt : Nat := 5000
+  maxInterval : Nat := 250000
+  backoff : Nat → Nat := fun k => min (7500 * 2 ^ k) 250000
+  excludedPorts : List (Fin (2 ^ 16)) := []
+  unavailablePort : Fin (2 ^ 16) → Prop := fun _ => False
+  idPortWeight : List Event → Fin (2 ^ 16) → Fin (2 ^ 16) → Nat :=
+    fun _ _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0
 
 /-- The query sent at index `i` of the log, decoded, with its transport and
 endpoints. -/
 def Lookup.queryAt (l : Lookup) (i : Nat) : Option (Transport × Endpoint × Endpoint × Message) :=
   match l.log[i]? with
-  | some (.sent on src dst b) =>
+  | some (.sent _ on src dst b) =>
     match decode b with
     | .ok q => some (on, src, dst, q)
     | .error _ => none
@@ -336,7 +403,7 @@ profile, with its transport and endpoints. -/
 def Lookup.replyAt (opq : Bool) (l : Lookup) (i : Nat) :
     Option (Transport × Endpoint × Endpoint × Message) :=
   match l.log[i]? with
-  | some (.received on src dst b) =>
+  | some (.received _ on src dst b) =>
     match decodeWith opq b with
     | .ok r => some (on, src, dst, r)
     | .error _ => none
@@ -362,12 +429,28 @@ def Lookup.usedReply (opq : Bool) (l : Lookup) : Option Message :=
 /-- The number of transmissions in the log. -/
 def Lookup.transmissions (l : Lookup) : Nat := (l.log.filter Event.isSent).length
 
-/-- How many times the log sends the octets `b` to `dst` on `on`: the
-transmissions of one query to one server address. -/
-def Lookup.sendsOf (l : Lookup) (on : Transport) (dst : Endpoint) (b : Bytes) : Nat :=
+/-- How many times the log sends a query for question `qn` (matched up to ASCII
+case on QNAME, RFC 1035 2.3.3) to `dst` on `on`: counts retransmissions to one
+server address even when each transmission uses a fresh query ID or 0x20 case
+(RFC 1035 7.1, RFC 5452 9.2). -/
+def Lookup.sendsTo (l : Lookup) (on : Transport) (dst : Endpoint) (qn : Question) : Nat :=
   (l.log.filter fun
-    | .sent on' _ dst' b' => on' == on && dst' == dst && b' == b
+    | .sent _ on' _ dst' b' =>
+      on' == on && dst' == dst &&
+        match decode b' with
+        | .ok q =>
+          match q.question with
+          | [x] => decide (Name.canon x.qname = Name.canon qn.qname ∧
+              x.qtype = qn.qtype ∧ x.qclass = qn.qclass)
+          | _ => false
+        | .error _ => false
     | .received .. => false).length
+
+/-- Timestamps of UDP transmissions to `dst` in log order. -/
+def Lookup.udpSendTimes (l : Lookup) (dst : Endpoint) : List Nat :=
+  l.log.filterMap fun
+    | .sent t .udp _ dst' _ => if dst' == dst then some t else none
+    | _ => none
 
 /- RFC text (verbatim):
 RFC 2181 9:
@@ -511,10 +594,19 @@ RFC 2308 8:
   that caches at all); an unused reply changes neither. A requestor that
   does not cache holds nothing. -/
 def LookupOk (p : Requestor) (l : Lookup) : Prop :=
-  (∀ (i : Nat) on src dst b, l.log[i]? = some (Event.sent on src dst b) →
+  (∀ (i : Nat) t on src dst b, l.log[i]? = some (Event.sent t on src dst b) →
     ∃ q, Encodes q b ∧ QuerySenderRules q ∧ q.question = [l.question] ∧
-      QueryAddressing dst ∧ QueryPortRange src.port ∧ AxfrQueryTransportOk q on ∧
+      QueryAddressing dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
+      AxfrQueryTransportOk q on ∧
       (on = .udp → UdpRequestFits p.learnedPayload b)) ∧
+  l.log.Pairwise (fun a b => a.time ≤ b.time) ∧
+  MinIntervalOk p.rate p.minInterval ∧
+  TimeoutOk p.minInterval p.noHistoryRtt (p.backoff 0) ∧
+  BackoffOk p.minInterval p.maxInterval p.backoff ∧
+  (∀ dst k t1 t2, (l.udpSendTimes dst)[k]? = some t1 →
+    (l.udpSendTimes dst)[k + 1]? = some t2 → p.backoff k ≤ t2 - t1) ∧
+  PortExclusionsUnavailable p.excludedPorts p.unavailablePort ∧
+  UnpredictableQueryIdentity p.unavailablePort p.idPortWeight ∧
   (∀ i, l.used = some i → ∃ j q r, l.Answers p.opq i j q r) ∧
   (∀ i j q r, l.Answers p.opq i j q r → r.header.tc = true →
     ∃ on, (∃ qs qd, l.queryAt j = some (on, qs, qd, q)) ∧
@@ -522,9 +614,12 @@ def LookupOk (p : Requestor) (l : Lookup) : Prop :=
         (l.transmissions = p.limits.work ∧ l.used ≠ some i ∧
           l.result = some .temporaryFailure))) ∧
   l.transmissions ≤ p.limits.work ∧
-  (∀ on dst b, l.sendsOf on dst b ≤ 1 + p.limits.retries) ∧
+  (∀ on dst qn, l.sendsTo on dst qn ≤ 1 + p.limits.retries) ∧
   (0 < l.transmissions ∨ l.result.isSome) ∧
-  (0 < l.transmissions → l.used = none → l.result = some .temporaryFailure) ∧
+  (0 < l.transmissions → l.used = none →
+    l.result = some .temporaryFailure ∧
+    (l.transmissions = p.limits.work ∨
+      ∃ on dst, l.sendsTo on dst l.question = 1 + p.limits.retries)) ∧
   (∀ i j q r, l.used = some i → l.Answers p.opq i j q r →
     ∃ res, l.result = some res ∧ GeneralLookupResultRecommended l.question r res) ∧
   (∀ res, l.result = some res → TemporaryFailureNotAbsence (l.usedReply p.opq) res) ∧

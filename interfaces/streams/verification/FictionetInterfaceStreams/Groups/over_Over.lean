@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetInterfaceByteStream.Groups.Control
 public import FictionetInterfaceStreams.Groups.over_Sending
 public import FictionetInterfaceStreams.Groups.over_Told
 public import FictionetInterfaceStreams.Groups.over_Finish
@@ -28,6 +29,7 @@ namespace fictionet_interface_streams
 structure over.Over (S : Type _) (B : Type _) where
   slot : S
   out : Option (fictionet_core.byte_stream.octets.Octets B)
+  control : Option fictionet_interface_byte_stream.Control
   done : Std.Usize
   segment : Std.Usize
   sending : over.Sending

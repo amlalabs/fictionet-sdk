@@ -404,9 +404,18 @@ def sampleServerReply (k : server.ReplyType := .Nak) : server.Reply :=
     boot_file := alloc.vec.Vec.new U8
     diagnostic := none }
 
+def samplePool : server.Pool :=
+  { network := network24
+    mask := subnetMask24
+    addresses := alloc.vec.Vec.new U32
+    default_lease := Duration.Seconds 3600#u32
+    maximum_lease := Duration.Seconds 86400#u32
+    renewal_time := none
+    rebinding_time := none }
+
 def sampleServerConfig : server.ServerConfig :=
   { addresses := alloc.vec.Vec.new U32
-    pools := alloc.vec.Vec.new server.Pool
+    pools := { slice := Slice.from [samplePool] (by scalar_tac) }
     interface_pools := alloc.vec.Vec.new (U32 × Usize)
     relay_pools := alloc.vec.Vec.new (U32 × Usize)
     reachable_identifiers := alloc.vec.Vec.new (Usize × alloc.vec.Vec U32)
@@ -429,15 +438,6 @@ def sampleServerConfig : server.ServerConfig :=
     boot_file := alloc.vec.Vec.new U8
     offer_capacity := 16#usize }
 
-def samplePool : server.Pool :=
-  { network := network24
-    mask := subnetMask24
-    addresses := alloc.vec.Vec.new U32
-    default_lease := Duration.Seconds 3600#u32
-    maximum_lease := Duration.Seconds 86400#u32
-    renewal_time := none
-    rebinding_time := none }
-
 def sampleHeldOffer : server.HeldOffer :=
   { key := server.ClientKey.Hw 1#u8 (vecU8 sampleHw)
     address := clientIp
@@ -445,6 +445,23 @@ def sampleHeldOffer : server.HeldOffer :=
     held_until := 500#u64
     message := sampleServerReply .Offer
     hold := server.Hold.Reserves }
+
+def sampleServerKey : server.ClientKey :=
+  server.ClientKey.Hw 1#u8 (vecU8 sampleHw)
+
+def sampleServerKey2 : server.ClientKey :=
+  server.ClientKey.Hw 1#u8 (vecU8 [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 2#u8])
+
+def sampleServerBinding : server.Binding :=
+  { key := sampleServerKey
+    address := clientIp
+    pool := 0#usize
+    committed_at := 0#u64
+    expires := some 3600000#u64
+    renewal_time := none
+    rebinding_time := none
+    activity := server.Activity.Active
+    parameters := alloc.vec.Vec.new Parameter }
 
 def sampleServer : server.Server (Slice U8) 8#usize :=
   { now := 1000#u64
@@ -457,6 +474,46 @@ def sampleServer : server.Server (Slice U8) 8#usize :=
     offers := { slice := Slice.from [sampleHeldOffer] (by scalar_tac) }
     checks := alloc.vec.Vec.new (server.PendingOffer (Slice U8))
     config := sampleServerConfig }
+
+def sampleServerWithBinding : server.Server (Slice U8) 8#usize :=
+  { sampleServer with
+    bindings := { slice := Slice.from [sampleServerBinding] (by scalar_tac) } }
+
+def sampleServerUnavailable : server.Server (Slice U8) 8#usize :=
+  { sampleServer with
+    unavailable := { slice := Slice.from [clientIp] (by scalar_tac) } }
+
+def sampleServerEmpty : server.Server (Slice U8) 8#usize :=
+  { sampleServer with
+    offers := alloc.vec.Vec.new server.HeldOffer }
+
+theorem sampleServerEmpty_available :
+    server.receive.Server.available sampleServerEmpty sampleServerKey clientIp = ok true := by
+  unfold server.receive.Server.available
+  dsimp only
+  rw [DhcpEngineServer.contains_spec, bind_ok]
+  have hu : clientIp ∉ (alloc.vec.Vec.deref sampleServerEmpty.unavailable).val := by
+    simp [sampleServerEmpty, sampleServer, alloc.vec.Vec.deref]
+  simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte]
+  unfold server.receive.bound_elsewhere
+  rw [server.receive.bound_elsewhere_loop.eq_def]
+  have hb : ¬ (0#usize < Slice.len (alloc.vec.Vec.deref sampleServerEmpty.bindings)) := by
+    simp [sampleServerEmpty, sampleServer, alloc.vec.Vec.deref]
+  simp only [hb, ↓reduceIte, bind_ok, Bool.false_eq_true]
+  unfold server.receive.offered_elsewhere
+  rw [server.receive.offered_elsewhere_loop.eq_def]
+  have ho : ¬ (0#usize < Slice.len (alloc.vec.Vec.deref sampleServerEmpty.offers)) := by
+    simp [sampleServerEmpty, alloc.vec.Vec.deref]
+  simp only [ho, ↓reduceIte, bind_ok, Bool.false_eq_true]
+  unfold server.receive.checked_elsewhere
+  rw [server.receive.checked_elsewhere_loop.eq_def]
+  have hc : ¬ (0#usize < Slice.len (alloc.vec.Vec.deref sampleServerEmpty.checks)) := by
+    simp [sampleServerEmpty, sampleServer, alloc.vec.Vec.deref]
+  simp only [hc, ↓reduceIte, bind_ok]
+  rfl
+
+/-- Off-subnet IP `198.51.100.10` (`0xC633640A`), not on `192.0.2.0/24`. -/
+def offSubnetIp : U32 := 3325256714#u32
 
 def sampleSpecServerConfig : Dhcp.ServerConfig :=
   { explicit := fun _ => none
