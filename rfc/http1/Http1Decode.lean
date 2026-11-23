@@ -423,6 +423,38 @@ def serverOptional : List RequestError :=
   [.methodTooLong, .versionNotSupported, .userinfo, .chunkedParams, .compressionParams,
     .unknownCoding, .contentTooLarge]
 
+/-! ## A response as a client reads it -/
+
+/-- What a strict client reads from the octets `w` answering a request with
+method `method`: the response head (status-line, fields with each obs-fold
+replaced by one SP, RFC 9112 5.2) with content and trailers empty, its body
+kind, and the body read so far; or nothing while no head decodes. -/
+def readResponse (ch : Choices) (b : BodyLimits) (method w : Bytes) :
+    Option (Response × BodyKind × ChunkRun) :=
+  match headOf ch false w with
+  | .complete start fls ah =>
+    match parseStatusLine start, parseFieldsFold fls with
+    | some sl, some fs =>
+      match framingF ch ⟨false, method, sl.code, fs⟩ with
+      | .ok kind =>
+        some (⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩, kind,
+          bodyRun false b kind ah)
+      | .error _ => none
+    | _, _ => none
+  | _ => none
+
+/-- What follows a response with head `r` and body kind `kind` on the
+connection, the octets after it being `rest` (`none`: the body ran to the
+close): RFC 9112 6.1, 6.3, 9.3; RFC 9110 7.8, 9.3.6 (`RecvResponse`). -/
+def responseAfter (ch : Choices) (r : Response) (kind : BodyKind) (rest : Option Bytes) : After :=
+  if r.version == http10 && decide (countOf r.headers (str "Transfer-Encoding") > 0) then .close
+  else
+    match kind, rest with
+    | .tunnel, some x => .tunnel x
+    | .switched, some x => .switched x
+    | _, none => .close
+    | _, some x => if persistsB ch r.version r.headers then .next x else .close
+
 namespace DecodeFacts
 
 open HeadFacts ServerOkFacts ServerFacts ChunkedFacts
@@ -869,6 +901,133 @@ theorem readRequest_done_iff {lim : Limits} {ch : Choices} (hS : StrictServer ch
     exact this
   · rintro ⟨hR, hopt⟩
     exact readRequest_of_recv hS tctx conn hR hopt
+
+theorem readResponse_some {ch : Choices} {b : BodyLimits} {method w : Bytes} {r : Response}
+    {kind : BodyKind} {run : ChunkRun} (h : readResponse ch b method w = some (r, kind, run)) :
+    ∃ start fls ah sl fs, headOf ch false w = .complete start fls ah ∧
+      parseStatusLine start = some sl ∧ parseFieldsFold fls = some fs ∧
+      framingF ch ⟨false, method, sl.code, fs⟩ = .ok kind ∧
+      r = ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩ ∧
+      run = bodyRun false b kind ah := by
+  unfold readResponse at h
+  split at h
+  next start fls ah hc =>
+    split at h
+    next sl fs hs hf =>
+      split at h
+      next kind' hk =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact ⟨start, fls, ah, sl, fs, hc, hs, hf, hk, rfl, rfl⟩
+      next => cases h
+    next => cases h
+  all_goals cases h
+
+/-- What follows a response, in the spec's words (the last clause of
+`RecvResponse`). -/
+theorem responseAfter_spec (ch : Choices) (r : Response) (kind : BodyKind) (rest : Option Bytes) :
+    (if r.version = http10 ∧ countOf r.headers (str "Transfer-Encoding") > 0 then
+      responseAfter ch r kind rest = .close
+     else match kind, rest with
+     | .tunnel, some x => responseAfter ch r kind rest = .tunnel x
+     | .switched, some x => responseAfter ch r kind rest = .switched x
+     | _, none => responseAfter ch r kind rest = .close
+     | _, some x =>
+        let keep := persists ch r.version r.headers ∧
+          ¬ (r.version = http10 ∧ countOf r.headers (str "Transfer-Encoding") > 0)
+        (keep → responseAfter ch r kind rest = .next x) ∧
+          (¬ keep → responseAfter ch r kind rest = .close)) := by
+  unfold responseAfter
+  by_cases hf : r.version = http10 ∧ countOf r.headers (str "Transfer-Encoding") > 0
+  · rw [ite_eq_left_iff.mpr (fun hn => absurd hf hn)]
+    have : (r.version == http10 && decide (countOf r.headers (str "Transfer-Encoding") > 0)) = true := by
+      simp [hf.1, hf.2]
+    rw [this]
+    rfl
+  · rw [ite_eq_right_iff.mpr (fun hn => absurd hn hf)]
+    have : (r.version == http10 && decide (countOf r.headers (str "Transfer-Encoding") > 0)) = false := by
+      simpa [Bool.and_eq_false_iff, not_and] using fun h1 => fun h2 => hf ⟨h1, h2⟩
+    simp only [this, Bool.false_eq_true, ↓reduceIte]
+    cases kind <;> cases rest <;> simp [persistsB_iff, hf]
+
+/-- A response a strict client reads to its end is a response the spec
+receives, with what follows it. -/
+theorem readResponse_recv {ch : Choices} (hC : StrictClient ch) {b : BodyLimits} (conn : ConnEnd)
+    {method w : Bytes} {r : Response} {kind : BodyKind} {c rest : Bytes} {ts : List Field}
+    (hr : readResponse ch b method w = some (r, kind, .done c ts rest)) :
+    RecvResponse ch method w conn { r with content := c, trailers := ts }
+      (responseAfter ch r kind (some rest)) := by
+  obtain ⟨start, fls, ah, sl, fs, hc, hs, hf, hk, rfl, hb⟩ := readResponse_some hr
+  have hsplit : HeadSplitAny ch false w start fls ah := (headOf_complete_iff ch hC.lf false w start fls ah).mp hc
+  have hne : start ≠ [] := by
+    intro e
+    rw [e] at hs
+    cases hs
+  have hrb : ∃ tlen, ReadBody ch true conn kind ah c ts (some rest) tlen := by
+    cases kind with
+    | length n =>
+      rw [show bodyRun false b (.length n) ah =
+        if n ≤ ah.length then .done (ah.take n) [] (ah.drop n) else .more ah from rfl] at hb
+      split at hb
+      next hn =>
+        simp only [ChunkRun.done.injEq] at hb
+        obtain ⟨h1, h2, h3⟩ := hb
+        subst c ts rest
+        refine ⟨0, ?_⟩
+        have e : ah = ah.take n ++ ah.drop n := (List.take_append_drop n ah).symm
+        conv => arg 5; rw [e]
+        exact ReadBody.length (by rw [List.length_take]; omega)
+      next => cases hb
+    | chunked o =>
+      obtain ⟨cb, tlen, hrc, h1, h2⟩ := chunkedRun_client_done hC.toStrictLines hb.symm
+      refine ⟨tlen, ?_⟩
+      rw [← h1, ← h2]
+      exact ReadBody.chunked hrc
+    | none =>
+      cases hb
+      exact ⟨0, ReadBody.none⟩
+    | tunnel =>
+      cases hb
+      exact ⟨0, ReadBody.tunnel⟩
+    | switched =>
+      cases hb
+      exact ⟨0, ReadBody.switched⟩
+    | untilClose _ => cases hb
+    | untilCloseOpaque => cases hb
+  refine ⟨start, fls, ah, sl, kind, some rest, ⟨hsplit, hne⟩,
+    (recvStatusLine_iff ch hC.cr hC.lenient _ _).mpr hs,
+    parseFieldsFold_sound ch hC.toStrictLines true fls fs hf, rfl, rfl, rfl,
+    (framingF_iff _ _ _).mpr hk.symm, hrb, rfl, ?_⟩
+  exact responseAfter_spec ch ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩
+    kind (some rest)
+
+/-- A body read to the close: a client reads it to its end once the connection
+closed with no error (RFC 9112 6.3 items 4 and 8; RFC 9112 8, 9.8). -/
+theorem readResponse_recv_closed {ch : Choices} (hC : StrictClient ch) {b : BodyLimits}
+    {method w : Bytes} {r : Response} {kind : BodyKind} {c : Bytes}
+    (hr : readResponse ch b method w = some (r, kind, .more c)) (hk : toClose kind = true) :
+    RecvResponse ch method w .closed { r with content := c } (responseAfter ch r kind none) := by
+  obtain ⟨start, fls, ah, sl, fs, hc, hs, hf, hkk, rfl, hb⟩ := readResponse_some hr
+  have hsplit : HeadSplitAny ch false w start fls ah := (headOf_complete_iff ch hC.lf false w start fls ah).mp hc
+  have hne : start ≠ [] := by
+    intro e
+    rw [e] at hs
+    cases hs
+  have hrb : ReadBody ch true .closed kind ah c [] none 0 := by
+    cases kind with
+    | untilClose tcs =>
+      cases hb
+      exact ReadBody.untilClose rfl
+    | untilCloseOpaque =>
+      cases hb
+      exact ReadBody.untilCloseOpaque rfl
+    | _ => simp [toClose] at hk
+  refine ⟨start, fls, ah, sl, kind, none, ⟨hsplit, hne⟩,
+    (recvStatusLine_iff ch hC.cr hC.lenient _ _).mpr hs,
+    parseFieldsFold_sound ch hC.toStrictLines true fls fs hf, rfl, rfl, rfl,
+    (framingF_iff _ _ _).mpr hkk.symm, ⟨0, hrb⟩, rfl, ?_⟩
+  exact responseAfter_spec ch ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩
+    kind none
 
 end DecodeFacts
 
