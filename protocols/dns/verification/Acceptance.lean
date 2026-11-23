@@ -103,6 +103,48 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     simp at hw)
   (pin := 7513126750310248204)
 
+/-! ## Per-rule rows: writes and frames on a TCP stream (RFC 7766 6.2.1.1, 8) -/
+
+#rfc_acceptance DnsRows.write_tcpWrites
+  (witness := ⟨empty, zero2, by simp [empty, none0, Slice.length],
+    by simp [empty, none0, zero2, Slice.length], trivial⟩)
+  (mutant dns_framing.StreamMessage.write_to_prefix := fun _ out => ok (.Err .Cut, out))
+  (refutes := by
+    intro h
+    obtain ⟨n, out', hw, -⟩ := h empty zero2 (by simp [empty, none0, Slice.length])
+      (by simp [empty, none0, zero2, Slice.length])
+    simp at hw)
+  (pin := 17828584134023313718)
+
+#rfc_acceptance DnsRows.parse_pipelined
+  (witness := ⟨none0, trivial⟩)
+  (mutant dns_framing.StreamMessage.parse := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨handled, rest, hf, hh, -⟩ := h zero2
+    have hfold_step : ∀ (f : (List (Slice U8) × Slice U8 × Bool) → Nat → Result _)
+        (st st' : _) (a : Nat) (tl : List Nat),
+        f st a = ok st' →
+        (∀ s x, s.2.2 = true → f s x = ok s) →
+        st'.2.2 = true →
+        List.foldlM f st (a :: tl) = ok st' := by
+      intro f st st' a tl hfa hstop hdone
+      rw [List.foldlM_cons, hfa, bind_tc_ok]
+      induction tl with
+      | nil => rfl
+      | cons hd tl' ih =>
+        rw [List.foldlM_cons, hstop st' hd hdone, bind_tc_ok]
+        exact ih
+    have hl : zero2.val.length + 1 = 3 := by simp [zero2, sl_val]
+    rw [hl, show List.range 3 = [0, 1, 2] by decide] at hf
+    rw [hfold_step _ ([], zero2, false) ([], zero2, true) 0 [1, 2]
+      (by simp [zero2, sl_val]) (fun s _ hs => by simp [hs]) rfl] at hf
+    simp only [ok.injEq, Prod.mk.injEq] at hf
+    obtain ⟨rfl, -⟩ := hf
+    simp [zero2, sl_val, Dns.PipelinedQueriesHandled, Dns.deframe, Dns.be16, Dns.slice,
+      Dns.beNat] at hh)
+  (pin := 2597553280331126482)
+
 /-! ## EDNS options (RFC 6891 6.1.2) -/
 
 #rfc_acceptance DnsFraming.options_step
