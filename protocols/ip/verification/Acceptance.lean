@@ -4,6 +4,7 @@ import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
 import Ipv4Write
+import Ipv4WriteFrag
 import Ipv4Rejoin
 import Ipv6Walk
 import Ipv6Upper
@@ -403,6 +404,33 @@ def echo6Hd : icmp.Header :=
     unfold icmp6Meaning at hmean
     simp [icmpType, hb0, icmp6IsKnown] at hmean)
   (pin := 4707640659528861087)
+
+/-- Twenty-eight octets (20-byte header + 8-byte fragment payload). -/
+def twentyEight : Slice U8 := sl (List.replicate 28 0#u8) (by simp)
+
+-- Behavioral mutant: uses the unfragmented `ipv4.write` header writer, which
+-- always writes `MF = false` and `fragment_offset = 0`, dropping the MF bit
+-- when `more_fragments = true`.
+#rfc_acceptance Ipv4WriteFrag.ipv4_fragment_write
+  (witness := ⟨twentyEight, v4Out, true, 0#u16, trivial⟩)
+  (mutant ipv4.write_fragment := fun out o _ _ => ipv4.write out o)
+  (refutes := fun claim => by
+    have h := claim twentyEight v4Out true 0#u16
+    dsimp only at h
+    obtain ⟨⟨b, out'⟩, hw, hb_spec⟩ := Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write twentyEight v4Out)
+    rw [hw, WP.spec_ok] at h
+    cases b with
+    | false =>
+      exact hb_spec.2 ⟨by simp [twentyEight, Slice.length], by simp [twentyEight, Slice.length]⟩
+    | true =>
+      obtain ⟨_, _, _, _, _, _, _, d, henc, _, _, _, _, _, _, hmf_true, _⟩ := h
+      obtain ⟨_, _, _, _, d', henc', _, _, _, _, _, _, hmf_false, _⟩ := hb_spec
+      have hm1 := henc.2.2.2.2
+      have hm2 := henc'.2.2.2.2
+      rw [hm1, Option.some.injEq] at hm2
+      rw [hm2, hmf_false] at hmf_true
+      exact Bool.noConfusion hmf_true)
+  (pin := 9731935956458386723)
 
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout

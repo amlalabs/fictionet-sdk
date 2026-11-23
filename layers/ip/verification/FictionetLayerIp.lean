@@ -64,6 +64,9 @@ public import FictionetLayerIp.Groups.Host_next_hop4
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.Host_holds6_loop
+public import FictionetLayerIp.Groups.tx_frag_TxFrag
+public import FictionetLayerIp.Groups.tx_frag_MIN_MTU
+public import FictionetLayerIp.Groups.tx_frag_MAX_PAYLOAD
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
@@ -173,6 +176,13 @@ public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerCopy
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpPartialEqRoute6_eq
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerIp.Groups.tx_frag_FragmentPlan
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_new
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_is_active
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_remaining
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_next_frame
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_emit_next
+public import FictionetLayerIp.Groups.tx_frag_TxFrag_cancel
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCmpPartialEqCast4_eq
