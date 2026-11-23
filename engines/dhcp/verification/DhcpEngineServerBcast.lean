@@ -427,4 +427,144 @@ theorem nth_classes_spec (c : server.config.Config) (code : U8) :
       rw [hrun]
       exact ih'
 
+theorem nth_subnets_spec (s : Slice server.config.SubnetParam) (code : U8) :
+    ∀ n (k j : Usize), s.val.length - j.val = n → j.val ≤ s.val.length →
+      ∀ r, ((s.val.drop j.val).filter (fun r => r.code == code))[k.val]? = some r →
+        server.budget.nth_subnet_span_loop s code k j = ok r.value := by
+  intro n
+  induction n with
+  | zero =>
+    intro k j hn hle r hr
+    rw [List.drop_eq_nil_of_le (by omega)] at hr
+    simp at hr
+  | succ n ih =>
+    intro k j hn hle r hr
+    have hj : j.val < s.val.length := by omega
+    obtain ⟨j1, hj1, hj1v⟩ := succ_ok j s.val.length hj (slice_max s)
+    have e1 : s.val.length - j1.val = n := by rw [hj1v]; omega
+    have e2 : j1.val ≤ s.val.length := by rw [hj1v]; omega
+    rw [List.drop_eq_getElem_cons hj, List.filter_cons] at hr
+    rw [server.budget.nth_subnet_span_loop]
+    simp only [lt_len j s hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok]
+    by_cases hc : s.val[j.val].code = code
+    · simp only [hc, beq_self_eq_true, ↓reduceIte] at hr ⊢
+      by_cases hk : k = 0#usize
+      · have hk0 : k.val = 0 := by rw [hk]; rfl
+        rw [hk0] at hr
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hr
+        subst hr
+        simp [hk]
+      · have hk0 : k.val ≠ 0 := fun h => hk (UScalar.eq_of_val_eq (by rw [h]; rfl))
+        obtain ⟨k1, hk1, hk1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := k) (y := 1#usize)
+          (by simp; omega))
+        have hk1' : k1.val = k.val - 1 := by rw [hk1v.1]; simp
+        simp only [hk, ↓reduceIte, hk1, hj1, bind_ok]
+        apply ih k1 j1 e1 e2
+        rw [hj1v, hk1']
+        rw [List.getElem?_cons] at hr
+        simp only [hk0, ↓reduceIte] at hr
+        exact hr
+    · have hf : (s.val[j.val].code == code) = false := by simpa using hc
+      simp only [hf, Bool.false_eq_true, ↓reduceIte] at hr
+      simp only [hc, ↓reduceIte, hj1, bind_ok]
+      apply ih k j1 e1 e2
+      rw [hj1v]; exact hr
+
+/-- `nth_span`: the `i`th configured value of a code. -/
+theorem nth_span_spec (c : server.config.Config) (code : U8) (i : Usize)
+    (hi : i.val < (allSpans c code).length) :
+    server.budget.nth_span c code i = ok ((allSpans c code)[i.val]'hi) := by
+  have hget : ∀ x, (allSpans c code)[i.val]? = some x → server.budget.nth_span c code i = ok x := by
+    intro x hx
+    unfold server.budget.nth_span
+    have hE := nth_explicit_spec c code _ i 0#usize rfl (by simp)
+    simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hE
+    unfold allSpans at hx
+    by_cases h1 : i.val < (c.explicit.val.filter (fun r => r.code == code)).length
+    · rw [List.getElem?_append_left (by simpa using h1), List.getElem?_map] at hx
+      cases hr : (c.explicit.val.filter (fun r => r.code == code))[i.val]? with
+      | none => rw [hr] at hx; simp at hx
+      | some r =>
+        rw [hr] at hx; simp only [Option.map_some, Option.some.injEq] at hx
+        rw [hE.1 r hr, hx]
+    · obtain ⟨k1, hk1, hrun1⟩ := hE.2 (by omega)
+      rw [hrun1]
+      rw [List.getElem?_append_right (by simp; omega), List.length_map] at hx
+      unfold server.budget.nth_client_span
+      have hC := nth_clients_spec { c with } code _ k1 0#usize rfl (by simp)
+      simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hC
+      by_cases h2 : k1.val < (c.clients.val.filter (fun r => r.code == code)).length
+      · rw [List.getElem?_append_left (by rw [List.length_map, ← hk1]; exact h2),
+          List.getElem?_map, ← hk1] at hx
+        cases hr : (c.clients.val.filter (fun r => r.code == code))[k1.val]? with
+        | none => rw [hr] at hx; simp at hx
+        | some r =>
+          rw [hr] at hx; simp only [Option.map_some, Option.some.injEq] at hx
+          rw [hC.1 r hr, hx]
+      · obtain ⟨k2, hk2, hrun2⟩ := hC.2 (by omega)
+        rw [hrun2]
+        rw [List.getElem?_append_right (by rw [List.length_map, ← hk1]; exact Nat.le_of_not_lt h2),
+          List.length_map] at hx
+        unfold server.budget.nth_class_span
+        have hK := nth_classes_spec { { c with } with } code _ k2 0#usize rfl (by simp)
+        simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hK
+        by_cases h3 : k2.val < (c.classes.val.filter (fun r => r.code == code)).length
+        · rw [List.getElem?_append_left (by rw [List.length_map, ← hk1, ← hk2]; exact h3),
+            List.getElem?_map, ← hk1, ← hk2] at hx
+          cases hr : (c.classes.val.filter (fun r => r.code == code))[k2.val]? with
+          | none => rw [hr] at hx; simp at hx
+          | some r =>
+            rw [hr] at hx; simp only [Option.map_some, Option.some.injEq] at hx
+            rw [hK.1 r hr, hx]
+        · obtain ⟨k3, hk3, hrun3⟩ := hK.2 (by omega)
+          rw [hrun3]
+          rw [List.getElem?_append_right (by rw [List.length_map, ← hk1, ← hk2]; exact Nat.le_of_not_lt h3),
+            List.length_map, List.getElem?_map] at hx
+          unfold server.budget.nth_subnet_span
+          cases hr : (c.subnets.val.filter (fun r => r.code == code))[k3.val]? with
+          | none =>
+            have : (c.subnets.val.filter (fun r => r.code == code))[i.val -
+                (c.explicit.val.filter (fun r => r.code == code)).length -
+                (c.clients.val.filter (fun r => r.code == code)).length -
+                (c.classes.val.filter (fun r => r.code == code)).length]? = none := by
+              rw [← hr, hk3, hk2, hk1]
+            rw [this] at hx; simp at hx
+          | some r =>
+            have : (c.subnets.val.filter (fun r => r.code == code))[i.val -
+                (c.explicit.val.filter (fun r => r.code == code)).length -
+                (c.clients.val.filter (fun r => r.code == code)).length -
+                (c.classes.val.filter (fun r => r.code == code)).length]? = some r := by
+              rw [← hr, hk3, hk2, hk1]
+            rw [this] at hx; simp only [Option.map_some, Option.some.injEq] at hx
+            have := nth_subnets_spec c.subnets code _ k3 0#usize rfl (by simp) r
+              (by simpa using hr)
+            rw [this, hx]
+  exact hget _ (List.getElem?_eq_getElem hi)
+
+/-- `count_all`: the number of configured values of a code. -/
+theorem count_all_spec (c : server.config.Config) (code : U8) (x : Usize)
+    (h : server.budget.count_all c code = ok x) : x.val = (allSpans c code).length := by
+  unfold server.budget.count_all server.budget.count_explicit server.budget.count_clients
+    server.budget.count_classes server.budget.count_subnets at h
+  obtain ⟨e, he, hev⟩ := count_explicit_spec c.explicit code _ 0#usize 0#usize rfl (by simp)
+    (by simp)
+  obtain ⟨cl, hcl, hclv⟩ := count_clients_spec c.clients code _ 0#usize 0#usize rfl (by simp)
+    (by simp)
+  obtain ⟨cs, hcs, hcsv⟩ := count_classes_spec c.classes code _ 0#usize 0#usize rfl (by simp)
+    (by simp)
+  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_spec c.subnets code _ 0#usize 0#usize rfl (by simp)
+    (by simp)
+  rw [he, bind_ok, hcl, bind_ok] at h
+  obtain ⟨a, ha, h⟩ := DhcpEncode.bind_eq_ok h
+  rw [hcs, bind_ok] at h
+  obtain ⟨b, hb, h⟩ := DhcpEncode.bind_eq_ok h
+  rw [hsn, bind_ok] at h
+  have hav := DhcpEncode.usize_add_of_ok ha
+  have hbv := DhcpEncode.usize_add_of_ok hb
+  have hxv := DhcpEncode.usize_add_of_ok h
+  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, Nat.zero_add] at hev hclv hcsv hsnv
+  rw [hxv, hbv, hav, hev, hclv, hcsv, hsnv]
+  simp [allSpans]
+  omega
+
 end DhcpServerBcast
