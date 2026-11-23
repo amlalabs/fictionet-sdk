@@ -605,18 +605,26 @@ structure TunnelMode where
   addressesValid : IpAddrs → Bool
 
 /-- One enablement of zero-checksum mode: a transported protocol and the
-port or port range it is enabled for. "Transported protocols that enable
-the use of zero UDP checksum MUST enable this only for a specific port or
-port range" (RFC 6936 section 5, item 1). A single port is the range with
-`low = high`. `specific`: the range leaves some port out, so no enablement
-covers every port. -/
+port or port range it is enabled for.
+
+RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
+UDP checksum MUST enable this only for a specific port or port range."
+RFC 6936 section 3.5: "Therefore, a zero UDP checksum needs to be enabled only
+for individual ports using an explicit request by the application.  In this
+case, applications using other ports would maintain the current IPv6 behavior,
+discarding incoming datagrams with a zero UDP checksum."
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
+
+A single port is the range with `low = high`. `specific`: the range leaves some
+usable nonzero port (`1..65535`) out, so no single enablement covers every
+usable port. -/
 structure TunnelEnable where
   mode : TunnelMode
   low : Nat
   high : Nat
   ordered : low ≤ high
   inRange : high < 65536
-  specific : ¬ (low = 0 ∧ high = 65535)
+  specific : ¬ (low ≤ 1 ∧ high = 65535)
 
 /-- A node's tunnel configuration in one direction: the set of ports enabled
 to send, or to receive, datagrams with a zero UDP checksum.
@@ -637,13 +645,15 @@ receive datagrams with a zero UDP checksum."
 RFC 6936 section 5, item 1: "Transported protocols that enable the use of zero
 UDP checksum MUST enable this only for a specific port or port range."
 
-`notGlobal`: some 16-bit port is not covered by any entry, so combining
-several ranges can never enable zero checksum globally across all 65,536
-ports. The empty configuration (`noTunnelPorts`) is ordinary UDP on every
-port. -/
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
+
+`notGlobal`: some usable nonzero 16-bit port (`1 ≤ port < 65536`) is not
+covered by any entry, so combining several ranges can never enable zero
+checksum globally across all usable ports `1..65535`. The empty configuration
+(`noTunnelPorts`) is ordinary UDP on every port. -/
 structure TunnelPorts where
   entries : List TunnelEnable
-  notGlobal : ∃ port, port < 65536 ∧
+  notGlobal : ∃ port, 1 ≤ port ∧ port < 65536 ∧
     entries.find? (fun e => decide (e.low ≤ port ∧ port ≤ e.high)) = none
 
 /-- No port is enabled by default (RFC 6936 section 4, items 2 and 5:
@@ -651,7 +661,7 @@ structure TunnelPorts where
 transmission."
 "5. The default IPv6 node receiver behavior MUST be to discard all IPv6 packets
 carrying datagrams with a zero UDP checksum."). -/
-def noTunnelPorts : TunnelPorts := ⟨[], ⟨0, by decide, rfl⟩⟩
+def noTunnelPorts : TunnelPorts := ⟨[], ⟨1, by decide, by decide, rfl⟩⟩
 
 /-- The tunnel mode a port is enabled for: that of the first enablement
 whose range holds the port. -/
@@ -750,7 +760,7 @@ def SpecificDestinationValid (ctx : RecvCtx) : Prop :=
       if ctx.destinationIsBroadcast = true ∨ dst = [255, 255, 255, 255] ∨
           (224 ≤ (dst.headD 0).toNat ∧ (dst.headD 0).toNat < 240) then
         (∃ sd, ctx.specificDestination = some sd ∧ sd.length = 4 ∧ sd ∈ ctx.interfaceAddresses) ∨
-          (ctx.specificDestination = none ∧ ctx.interfaceAddresses = [])
+          (ctx.specificDestination = none ∧ ∀ a ∈ ctx.interfaceAddresses, a.length ≠ 4)
       else ctx.specificDestination = some dst
   | .v6 _ dst _ _ => ctx.specificDestination = some dst
 
@@ -1269,7 +1279,7 @@ private def exEnable (mode : TunnelMode) (port : Nat) (h : port < 65535 := by de
 unconfigured). -/
 private def exSingleTunnel (mode : TunnelMode) (port : Nat) (h : port < 65535 := by decide) :
     TunnelPorts :=
-  ⟨[exEnable mode port h], ⟨65535, by decide, by
+  ⟨[exEnable mode port h], ⟨65535, by decide, by decide, by
     have hf : decide ((exEnable mode port h).low ≤ 65535 ∧ 65535 ≤ (exEnable mode port h).high) =
         false := decide_eq_false (by show ¬ (port ≤ 65535 ∧ 65535 ≤ port); omega)
     simp only [List.find?, hf]⟩⟩
@@ -1378,11 +1388,12 @@ example (ctx : SendCtx) (port peer : Nat) (h : ctx.requireChecksum = true) :
 example (port peer : Nat) : ¬ MayOmitChecksum { addrs := exAddrs } port peer := by
   rintro ⟨_, (⟨_, h⟩ | ⟨h, _⟩)⟩ <;> cases h
 
-/-- No tunnel configuration covers every 16-bit port (RFC 6936 section 3.5;
-section 5, item 1: "only for a specific port or port range"). -/
-example (ports : TunnelPorts) : ∃ port, port < 65536 ∧ ¬ TunnelEnabled ports port := by
-  obtain ⟨port, hlt, hnone⟩ := ports.notGlobal
-  exact ⟨port, hlt, fun h => by rw [TunnelEnabled, TunnelPorts.modeAt, hnone] at h; cases h⟩
+/-- No tunnel configuration covers every usable nonzero 16-bit port (RFC 6936
+section 3.5; section 5, item 1: "only for a specific port or port range";
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."). -/
+example (ports : TunnelPorts) : ∃ port, 1 ≤ port ∧ port < 65536 ∧ ¬ TunnelEnabled ports port := by
+  obtain ⟨port, hge, hlt, hnone⟩ := ports.notGlobal
+  exact ⟨port, hge, hlt, fun h => by rw [TunnelEnabled, TunnelPorts.modeAt, hnone] at h; cases h⟩
 
 /-- RFC 8085 5.1: the worked datagram has a source port, so its encoding is
 the recommended one; the same datagram from port zero is an encoding RFC 768
@@ -1479,7 +1490,15 @@ example : Receive
       (.v4 exSrc [255, 255, 255, 255] rfl rfl) false none)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
     Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
-    Or.inr ⟨rfl, rfl⟩⟩
+    Or.inr ⟨rfl, fun _ h => by cases h⟩⟩
+
+/-- The same on a dual-stack interface that already has an IPv6 link-local
+address assigned while IPv4 is still unconfigured (RFC 1122 3.2.1.3; RFC 2131 2). -/
+example : SpecificDestinationValid
+    { addrs := .v4 exSrc [255, 255, 255, 255] rfl rfl, sourceInvalid := false,
+      specificDestination := none,
+      interfaceAddresses := [0xFE :: 0x80 :: List.replicate 13 0 ++ [1]] } :=
+  Or.inr ⟨rfl, fun _ h => by simp at h; subst h; decide⟩
 
 /-! ## RFC 8200 8.1 figure, RFC 768 Length, RFC 1122 4.1.3.6 -/
 

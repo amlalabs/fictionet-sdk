@@ -602,11 +602,15 @@ def IcmpError.zeroChecksum (e : IcmpError Message) : Bool :=
   | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
   | _ => true
 
-/-- The receive port sent the reported datagram: the quoted Source Port is
-its port, the original source is one of this host's addresses and matches the
-port's bound local address (when specified), and when the receive port filters
-on a remote address and port, the quoted destination matches that remote.
+/-- The receive port sent the reported datagram: the original IP header's
+protocol is UDP (17), the quoted Source Port is its port, the original source
+is one of this host's addresses and matches the port's bound local address
+(when specified), and when the receive port filters on a remote address and
+port, the quoted destination matches that remote.
 
+RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the original
+header and used to select the appropriate transport protocol entity to handle
+the error."
 RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
 messages that it receives from the IP layer."
 RFC 1122 4.1.3.6: "When a host sends a UDP datagram, the source address MUST
@@ -617,6 +621,7 @@ RFC 8085 5: a connected/filtered UDP socket communicates with its specified
 remote address and port. -/
 def ReceivePort.Sent (hostAddresses : List Address) (p : ReceivePort) (e : IcmpError Message) :
     Prop :=
+  e.protocol = protocolNumber.toNat ∧
   ∃ sp dp q, e.ports = some (sp, dp) ∧ p.port = sp ∧ e.original = some q ∧
     q.src ∈ hostAddresses.map Address.octets ∧
     (p.address = none ∨ p.address.map Address.octets = some q.src) ∧
@@ -633,6 +638,14 @@ inductive IcmpResult (Message : Type) where
   | discarded (logged : Bool)
 
 /-- The host may act on the ICMP error: RFC 6936's check passes.
+
+RFC 6936 section 4, item 3:
+"3.   IPv6 nodes MUST provide a way for the application/protocol to indicate
+      the set of ports that will be enabled to send datagrams with a zero UDP
+      checksum.  This may be implemented by enabling a transport mode using a
+      socket API call when the socket is established, or by a similar
+      mechanism.  It may also be implemented by enabling the method for a
+      pre-assigned static port used by a specific tunnel protocol."
 RFC 6936 section 4, item 10:
 "10.  IPv6 nodes that receive ICMPv6 messages that refer to packets
       with a zero UDP checksum MUST provide appropriate checks
@@ -640,20 +653,28 @@ RFC 6936 section 4, item 10:
       the reported packet actually originated from the node, before
       acting upon the information (e.g., validating the address and
       port numbers in the ICMPv6 message body)."
+RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
+messages that it receives from the IP layer."
+RFC 4443 2.4 (a): "If an ICMPv6 error message of unknown type is received at
+its destination, it MUST be passed to the upper-layer process that originated
+the packet that caused the error, where this can be identified (see Section
+2.4, (d))."
+
 Passing the error to the application is acting on it. The check reads the
 reported packet's addresses from the quoted original header
 (`IcmpError.original`) and ports from the quoted UDP header (`IcmpError.ports`),
 and for IPv6 zero-checksum (or `< 8`-octet) quotes verifies that the quoted
 source is one of this host's addresses, that a receive port actually sent the
 quoted packet (`ReceivePort.Sent`), and that zero-checksum transmission was
-enabled on that port (`TunnelEnabled sendTunnelPorts`). -/
+enabled either on that source port or on the quoted destination port (matching
+`MayOmitChecksum`'s pre-assigned static destination-port tunnel enablement). -/
 def IcmpActOk {Message : Type} (ports : List ReceivePort) (hostAddresses : List Address)
     (sendTunnelPorts : TunnelPorts) (e : IcmpError Message) : Prop :=
   match e.original, e.ports with
   | some q, some (sp, dp) =>
     IcmpActAllowed ⟨q, sp, dp⟩ e.zeroChecksum (hostAddresses.map Address.octets)
       (fun port => ∃ p ∈ ports, p.Sent hostAddresses e ∧ p.port = port ∧
-        TunnelEnabled sendTunnelPorts port) true
+        (TunnelEnabled sendTunnelPorts port ∨ TunnelEnabled sendTunnelPorts dp)) true
   | _, _ => False
 
 /-- Every outcome the RFCs allow for an ICMP error.
@@ -730,7 +751,17 @@ specifying the data, source and destination ports and addresses to be sent."
   len, Id, DF, opt => result )".
 * `checksumOff`: RFC 1122 4.1.3.4: "An application MAY optionally be able to
   control whether a UDP checksum will be generated, but it MUST default to
-  checksumming on." -/
+  checksumming on."
+* `receiverLimit`: explicit receiver reassembly assurance from the application,
+  or `none` to keep IP's conservative limit (576 octets IPv4 / 1500 octets
+  IPv6).
+  RFC 1191 3.1: "A host doing PMTU Discovery must obey the rule that it not
+  send IP datagrams larger than 576 octets unless it has permission from the
+  receiver."
+  RFC 8200 5: "An upper-layer protocol or application that depends on IPv6
+  fragmentation to send packets larger than the MTU of a path should not send
+  packets larger than 1500 octets unless it has assurance that the destination
+  is capable of reassembling packets of that larger size." -/
 structure SendRequest where
   srcPort : Nat
   source : Option Address := none
@@ -742,6 +773,7 @@ structure SendRequest where
   tos : Option UInt8 := none
   dontFragment : Bool := false
   checksumOff : Bool := false
+  receiverLimit : Option Nat := none
 
 /-- The facts a send depends on that are not in the request.
 * `hostAddresses`: the host's own IP addresses (RFC 1122 4.1.3.6).
@@ -864,12 +896,17 @@ ensure that the transport layer (for TCP) or the application layer (for UDP)
 obtains MMS_S from the IP layer and does not send a datagram exceeding MMS_S
 in size." "Note that <IP header size> in this equation will be 20, unless
 the IP reserves space to insert IP options for its own purposes in addition
-to any options inserted by the transport layer." -/
+to any options inserted by the transport layer."
+
+RFC 1191 6.2: "In this approach, when an attempt is made to SEND a datagram
+with the DF bit set, and the datagram is larger than the PMTU estimate, the
+SEND function should fail and return a suitable error indication." -/
 def SendFits (f : SendFacts) (req : SendRequest) : Prop :=
   (Datagram.mk req.srcPort req.dstPort req.data).Fits ∧
     (req.destination.isV4 = true → req.options.length ≤ 40) ∧
     headerLen + req.data.length ≤ lengthLimit req.destination.isV4 req.options.length ∧
-    (f.localFragmentation = false → headerLen + req.data.length + req.options.length ≤ f.mmsS)
+    ((f.localFragmentation = false ∨ req.dontFragment = true) →
+      headerLen + req.data.length + req.options.length ≤ f.mmsS)
 
 /-- Why UDP may refuse a send: sending it would break the rule named. No RFC
 requires UDP to send a datagram that breaks one of these rules, and none
@@ -956,6 +993,16 @@ A sent datagram:
 * is an encoding the wire rules allow for its addresses (`Udp.Encodes`);
 * fits (`SendFits`, RFC 791 3.1, RFC 1122 3.3.3).
 
+* carries `o.receiverLimit = req.receiverLimit` (UDP never fabricates receiver
+  reassembly assurance beyond what the application supplied):
+  RFC 1191 3.1: "A host doing PMTU Discovery must obey the rule that it not
+  send IP datagrams larger than 576 octets unless it has permission from the
+  receiver."
+  RFC 8200 5: "An upper-layer protocol or application that depends on IPv6
+  fragmentation to send packets larger than the MTU of a path should not send
+  packets larger than 1500 octets unless it has assurance that the destination
+  is capable of reassembling packets of that larger size."
+
 A refused send has a reason the RFCs give (`RefusalAllowed`). -/
 def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
   | .sent o reported =>
@@ -963,6 +1010,7 @@ def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
         o.protocol = protocolNumber.toNat ∧ o.options = req.options ∧
         o.hopLimit = req.ttl.map UInt8.toNat ∧ o.tos = sendTos req.tos ∧
         o.dontFragment = req.dontFragment ∧ o.initializing = f.initialization ∧
+        o.receiverLimit = req.receiverLimit ∧
         sendSource f req = some src ∧ (∀ a, reported = some a → a = src) ∧
         SourceOk f src ∧ f.ownsSourcePort = true ∧
         SendFits f req ∧
@@ -997,9 +1045,16 @@ structure IpCalls where
 shared boundary record `StackBoundary.HostView`, over this file's addresses. -/
 abbrev HostView := StackBoundary.HostView Address IpCalls
 
-/-- RFC 1122 3.2.1.3 and 4.1.3.6, of IP: GET_SRCADDR answers one of the
-host's addresses, of the remote's family. -/
+/-- RFC 1122 3.2.1.3 and 4.1.3.6, and RFC 4291 2.5.2, of IP: the host's
+assigned addresses are unicast and nonzero, and GET_SRCADDR answers one of
+them, of the remote's family (so every GET_SRCADDR answer satisfies `SourceOk`).
+
+RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address MUST
+be one of its own IP addresses (but not a broadcast or multicast address)."
+RFC 4291 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the unspecified address.
+It must never be assigned to any node." -/
 def HostView.SourceSound (host : HostView) : Prop :=
+  (∀ a ∈ host.addresses, a.groupAddress = false ∧ a.zero = false) ∧
   ∀ remote tos a, host.services.getSrcAddr remote tos = some a →
     SourceAnswerOk Address.sameFamily host.addresses remote a
 
@@ -1142,44 +1197,50 @@ will be available to the ephemeral port selection function, the hash function
 F() used in Algorithm 3 and Algorithm 4 will not have all the required
 arguments, and thus the result of the hash function will be impossible to
 compute." -/
-def EphemeralSelects (f : Ephemeral.Facts) (ports : List ReceivePort) (req : BindRequest)
-    (result : Option Nat) : Prop :=
+def EphemeralSelects (f : Ephemeral.Facts) (d : Ephemeral.Draw) (ports : List ReceivePort)
+    (req : BindRequest) (result : Option Nat) : Prop :=
   (req.remote = none → f.algorithm ≠ .hash ∧ f.algorithm ≠ .doubleHash) ∧
-  Ephemeral.Selects f (fun port => ReceivePort.Unique ports (req.withPort port))
+  Ephemeral.SelectsFor f d (fun port => ReceivePort.Unique ports (req.withPort port))
     (ReceivePort.InUse ports) result
 
-/-- The refusal's rule applies to this request. -/
+/-- The refusal's rule applies to this request.
+RFC 768 Fields: "Source Port is an optional field, when meaningful, it indicates
+the port of the sending process, and may be assumed to be the port to which a
+reply should be addressed in the absence of any other information.  If not
+used, a value of zero is inserted."
+RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRefusalAllowed (hostAddresses : List Address) (ports : List ReceivePort)
-    (f : Ephemeral.Facts) (req : BindRequest) : BindRefusal → Prop
+    (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest) : BindRefusal → Prop
   | .portRange => 65536 ≤ req.port ∨ ∃ ra rp, req.remote = some (ra, rp) ∧ 65536 ≤ rp
-  | .portZero => req.port = 0
+  | .portZero => req.port = 0 ∨ ∃ ra, req.remote = some (ra, 0)
   | .notLocal => ∃ a, req.address = some a ∧ a ∉ hostAddresses
   | .familyMismatch => ∃ la ra rp, req.address = some la ∧ req.remote = some (ra, rp) ∧
       la.sameFamily ra = false
   | .inUse => ∃ q ∈ ports, q.Overlaps req.receivePort
-  | .noEphemeralPort => req.port = 0 ∧ EphemeralSelects f ports req none
+  | .noEphemeralPort => req.port = 0 ∧ EphemeralSelects f d ports req none
 
 /-- Every outcome the RFCs allow for a request to create a receive port: the
 port the application named, within a local address of the host or every
 address ("Applic layer can specify Local IP addr", "Applic layer specify wild
-Local IP addr", RFC 1122 4.1.5), with any named remote port in the 16-bit
-range (RFC 768 Format) and matching the local address family when both are
-named, and not already present as an identical receive port (`p ∉ ports`); for
-a request that names no port, the ephemeral port the host's selection gives
-(RFC 6056 3.5: "the call to bind() will result in the selection of an
-ephemeral port number"; `EphemeralSelects`); or a refusal with a reason
-(`BindRefusalAllowed`). `f` is the host's facts for selecting ephemeral ports
-(`Udp.Ephemeral.Facts`). -/
+Local IP addr", RFC 1122 4.1.5), with any named remote port nonzero and in the
+16-bit range (RFC 768 Format, Fields: port zero means unused Source Port, so
+`ReceivePort.FromRemote` can never match a remote port of zero; RFC 8085 5.1)
+and matching the local address family when both are named, and not already
+present as an identical receive port (`p ∉ ports`); for a request that names no
+port, the ephemeral port selected from the environment-supplied draw `d`
+(RFC 6056 3.5: "the call to bind() will result in the selection of an ephemeral
+port number"; `EphemeralSelects`); or a refusal with a reason
+(`BindRefusalAllowed`). -/
 def BindAllowed (hostAddresses : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) : BindOutcome → Prop
+    (d : Ephemeral.Draw) (req : BindRequest) : BindOutcome → Prop
   | .bound p =>
       (∀ a, req.address = some a → a ∈ hostAddresses) ∧
       (∀ ra rp, req.remote = some (ra, rp) →
-        rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true) ∧
+        1 ≤ rp ∧ rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true) ∧
       p ∉ ports ∧
       ((p = req.receivePort ∧ req.port < 65536) ∨
-        (req.port = 0 ∧ ∃ port, p = req.withPort port ∧ EphemeralSelects f ports req (some port)))
-  | .refused r => BindRefusalAllowed hostAddresses ports f req r
+        (req.port = 0 ∧ ∃ port, p = req.withPort port ∧ EphemeralSelects f d ports req (some port)))
+  | .refused r => BindRefusalAllowed hostAddresses ports f d req r
 
 /-- RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRecommended : BindOutcome → Prop
@@ -1207,14 +1268,45 @@ def ReceiveAllowed (held : List Held) (p : ReceivePort) : Option Held → List H
 
 /-! ## Path MTU notices from IP (RFC 1191 3, 6.2; RFC 8201 4, 5.2) -/
 
-/-- Effective `MMS_S` for `(src, dst, tos)` tightened by any postponed PMTU
-decrease notices stored in `pmtus` (RFC 1191 6.2; RFC 8201 5.2). When `pmtus`
-is empty, this is `mmsS` unchanged. -/
+/-- The effective destination address for PMTU lookup when an IPv6 Routing
+header has nonzero Segments Left (RFC 8201 5.2).
+
+RFC 8201 5.2: "If Segments Left is greater than zero, the destination address
+is the last address (Address[n]) in the Routing header." -/
+def effectiveDestination (f : SendFacts) (dst : Address) : Address :=
+  match dst with
+  | .v4 _ _ => dst
+  | .v6 d hd =>
+      if 0 < f.routeSegmentsLeft then
+        match f.route.getLast? with
+        | some last => .v6 last.val last.property
+        | none => .v6 d hd
+      else .v6 d hd
+
+/-- Effective `MMS_S` for `(src, dst, tos)` reflecting the most recent
+postponed PMTU estimate recorded in `pmtus`, floored at the IPv4/IPv6 minimum
+PMTU (68 octets for IPv4, 1280 octets for IPv6).
+
+RFC 1191 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets."
+RFC 1191 6.3: "When a PMTU value has not been decreased for a while (on the
+order of 10 minutes), the PMTU estimate should be set to the first-hop
+data-link MTU, and the packetization layers should be notified of the change."
+RFC 8201 5.2: "The node then uses the value in the MTU field in the Packet Too
+Big message as a tentative PMTU value or the IPv6 minimum link MTU if that is
+larger, and compares the tentative PMTU to the existing PMTU."
+
+Because newer notices are prepended to `pmtus`, looking up the first matching
+notice allows a later PMTU increase to supersede an earlier decrease rather
+than monotonically trapping `MMS_S` at the all-time minimum. When `pmtus` has
+no matching notice, this is `mmsS` unchanged. -/
 def pmtuBound (pmtus : List PathNotice) (src dst : Address) (tos : Nat) (mmsS : Nat) : Nat :=
-  pmtus.foldl (fun acc n =>
-    if n.destination = dst ∧ (dst.isV4 = false ∨ (n.source = src ∧ n.tos = tos)) then
-      Nat.min acc (n.mtu - if dst.isV4 then 20 else 40)
-    else acc) mmsS
+  match pmtus.find? (fun n =>
+    decide (n.destination = dst ∧ (dst.isV4 = false ∨ (n.source = src ∧ n.tos = tos)))) with
+  | some n =>
+      let minMtu := if dst.isV4 then 68 else 1280
+      let hdr := if dst.isV4 then 20 else 40
+      Nat.max n.mtu minMtu - hdr
+  | none => mmsS
 
 /-- What UDP does with IP's notice that a path's PMTU estimate changed.
 
@@ -1293,7 +1385,7 @@ inductive Event (Message : Type) where
   | icmp (hostAddresses : List Address) (sendTunnelPorts : TunnelPorts) (e : IcmpError Message)
   | send (f : SendFacts) (req : SendRequest)
   | query (host : HostView) (q : Query)
-  | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (req : BindRequest)
+  | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest)
   | close (p : ReceivePort)
   | receive (p : ReceivePort)
   | pathMtu (n : PathNotice)
@@ -1319,15 +1411,24 @@ def State.afterArrival (st : State) : ArrivalResult → State
   | .deliver p d o t => { st with held := st.held ++ [⟨p, d, o, t⟩] }
   | _ => st
 
-/-- Effective `SendFacts` after applying any postponed PMTU decreases recorded
-in `st.pmtus` (RFC 1191 6.2; RFC 8201 5.2). -/
+/-- Effective `SendFacts` after applying any postponed PMTU notice recorded
+in `st.pmtus` for the effective destination (RFC 1191 6.2; RFC 8201 5.2). -/
 def State.effectiveSendFacts (st : State) (f : SendFacts) (req : SendRequest) : SendFacts :=
   match sendSource f req with
-  | some src => { f with mmsS := pmtuBound st.pmtus src req.destination (sendTos req.tos) f.mmsS }
+  | some src =>
+      let dst := effectiveDestination f req.destination
+      { f with mmsS := pmtuBound st.pmtus src dst (sendTos req.tos) f.mmsS }
   | none => f
 
 /-- One step of the host: from state `st`, event `e` gets result `r` and
-leaves state `st'`. -/
+leaves state `st'`.
+
+RFC 1122 4.1.4: "For example, GET_MAXSIZES() can be used to learn the effective
+maximum UDP maximum datagram size for a particular {interface,remote host,TOS}
+triplet." Accordingly, `.query host (.maxSizes l remote tos)` reflects any
+postponed PMTU estimate in `st.pmtus` via `pmtuBound`. When a `.pathMtu n`
+notice is passed up immediately (`.notified`), any stale postponed entries for
+that path are cleared from `st.pmtus`. -/
 def Step {Message : Type} (st : State) : Event Message → Result Message → State → Prop
   | .arrival s a, .arrival r, st' => ArrivalAllowed st s a r ∧ st' = st.afterArrival r
   | .icmp h tp e, .icmp r, st' => IcmpAllowed st.ports h tp e r ∧ st' = st
@@ -1336,8 +1437,13 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       st' = match r with
         | .sent _ _ => { st with sent := st.sent + 1 }
         | .refused _ => st
-  | .query host q, .reply r, st' => QueryAllowed host q r ∧ st' = st
-  | .bind h f req, .bind r, st' => BindAllowed h st.ports f req r ∧
+  | .query host q, .reply r, st' =>
+      (match q, r with
+       | .maxSizes l remote tos, .maxSizes mmsR mmsS =>
+           let (r0, s0) := host.services.getMaxSizes l remote tos
+           mmsR = r0 ∧ mmsS = pmtuBound st.pmtus l remote tos.toNat s0
+       | _, _ => QueryAllowed host q r) ∧ st' = st
+  | .bind h f d req, .bind r, st' => BindAllowed h st.ports f d req r ∧
       st' = { st with ports := match r with
         | .bound p => p :: st.ports
         | .refused _ => st.ports }
@@ -1345,7 +1451,11 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       st' = { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) }
   | .receive p, .received r, st' =>
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
-  | .pathMtu n, .path (.notified n'), st' => n' = n ∧ st' = st
+  | .pathMtu n, .path (.notified n'), st' =>
+      n' = n ∧
+      st' = { st with pmtus := st.pmtus.filter (fun m =>
+        !(decide (m.destination = n.destination ∧
+          (n.destination.isV4 = false ∨ (m.source = n.source ∧ m.tos = n.tos))))) }
   | .pathMtu n, .path .postponed, st' => st' = { st with pmtus := n :: st.pmtus }
   | .probeDue n, .probe (.notified n'), st' => n' = n ∧ st' = st
   | .probeDue _, .probe .declined, st' => st' = st
