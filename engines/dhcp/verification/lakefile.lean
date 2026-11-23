@@ -46,3 +46,11 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerInform
 
 @[default_target] lean_lib DhcpEngineServerCall
+
+@[default_target] lean_lib DhcpEngineServerPoolsD
+
+@[default_target] lean_lib DhcpEngineServerTableD
+
+@[default_target] lean_lib DhcpEngineServerOfferD
+
+@[default_target] lean_lib DhcpEngineServerDiscover
