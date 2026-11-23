@@ -1070,13 +1070,13 @@ def Controller.SlowStart (c : Controller) : Prop :=
 
 /- RFC 9002 §7.3.2, verbatim:
 
-   A recovery period ends and the sender enters congestion avoidance
-   when a packet sent during the recovery period is acknowledged.
-
    On entering a recovery period, a sender MUST set the slow start
    threshold to half the value of the congestion window when loss is
    detected.  The congestion window MUST be set to the reduced value of
    the slow start threshold before exiting the recovery period.
+
+   A recovery period ends and the sender enters congestion avoidance
+   when a packet sent during the recovery period is acknowledged.
 -/
 /-- 7.3.2: the acknowledgment of a packet sent at `timeSent` ends the
 current recovery period: a recovery period began (B.2:
@@ -1398,7 +1398,7 @@ the minimum congestion window (7.2).
   similar to a TCP sender's response on an RTO [RFC5681]." Persistent
   congestion is declared only when it is established
   (`PersistentCongestionIn`). B.8: `congestion_recovery_start_time
-  = 0`. 7.3.1: "A sender reenters slow start any time the congestion window
+  = 0`. RFC 9002 7.3.1: "A sender reenters slow start any time the congestion window
   is less than the slow start threshold, which only occurs after persistent
   congestion is declared." -/
 inductive ControllerStep (mds minWindow : Nat) (now : Rat) :
@@ -1501,7 +1501,7 @@ The sender's controller has states `σ`; `step now s e t` is its transition
 on the event `e` at time `now`. It uses the controller of this document when,
 read through `view`, every transition it takes is one of `ControllerStep`
 (`UsesNewReno`). `conformsRfc8085` is the conformance of another controller
-to RFC 8085 section 3.1, which no package of `rfc/` states. 9000 13.3: "Upon
+to RFC 8085 section 3.1, which no package of `rfc/` states. RFC 9000 13.3: "Upon
 detecting losses, a sender MUST take appropriate congestion control action." -/
 def UsesNewReno {σ : Type} (mds minWindow : Nat) (step : Rat → σ → CongestionEvent → σ → Prop)
     (view : σ → Controller) : Prop :=

@@ -967,3 +967,31 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
   (pin := 13320837439140574258)
 
 end UdpLayerAcceptance
+
+/-! The shape of the top theorem (`#stack_shape`, checks B and C of
+`crm/ideas/stack-acceptance-proposal-fable-20261123.md`): refused, with
+every reason. `#guard_msgs` fails this file if a reason changes. -/
+
+/--
+error: #stack_shape UdpLayerTop.udp_meets_rfc refused:
+B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
+B1 (hypotheses): hcap names [cap] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: Udp.Host.minReceiveBuffer false ≤ cap
+B1 (hypotheses): ef is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: Udp.Ephemeral.Facts
+B1 (hypotheses): hef names [ef] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ef.Permitted
+B1 (hypotheses): hdraw names [ef, draw] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (ports : List Udp.Host.ReceivePort) (req : Udp.Host.BindRequest), Udp.Ephemeral.Draw.Valid ef (draw ports req)
+B1 (hypotheses): hM names [refM, mutM] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (x : M), ∃ s back, refM.as_ref x = ok s ∧ mutM.as_mut x = ok (s, back) ∧ ∀ (s' : Slice Meta), s'.length = s.length → r …
+B1 (hypotheses): hP names [refP, mutP] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (x : P), ∃ s back, refP.as_ref x = ok s ∧ mutP.as_mut x = ok (s, back) ∧ ∀ (s' : Slice U8), s'.length = s.length → ref …
+B1 (hypotheses): hRows names [rowsI] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ((∀ (t : R) (i : Usize), ∃ o back, rowsI.row t i = ok o ∧ rowsI.row_mut t i = ok (o, back)) ∧ ∀ (t : R) (i : Usize) (s : …
+B1 (hypotheses): hs4 names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.source4 ≠ 0#u32 → group4 s₀.source4 = ok false
+B1 (hypotheses): hs6 names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.source6 ≠ 0#u128 → group6 s₀.source6 = ok false
+B1 (hypotheses): hse₀ names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.send_error = none
+B1 (hypotheses): hn names [rowsI, s₀, n] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: rowsI.count s₀.rows = ok n
+B1 (hypotheses): hsocks names [refM, refP, rowsI, s₀, n, cap] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (i : Usize) (sock : Socket M P), ↑i < ↑n → rowsI.row s₀.rows i = ok (some sock) → sock.port = 0#u16 ∧ sock.rx.start =  …
+B2 (a configuration the constructor accepts): no theorem is named in `(starts := …)` that the constructor accepts the default configuration
+C1 (form): the form's argument r names the start state s₀: Udp.Host.form fictionet_interface_datagrams.IcmpMessage { settings := { receiveBuffer := some cap }, hostAddresses := (i …
+C2 (API): the API admits only some calls: fun s qy => fictionet_interface_datagrams_with_ports.ToUdp.casesOn qy.1 (fun a => ∃ n i sock, rowsI.count s.rows = ok n ∧ ↑i < ↑n ∧ rowsI.row s.rows i = ok (some sock) ∧ sock.port = 0#u16) (fun a => True) (fun a => a.options.length = 0 ∧ ∃ n i sock at0, rowsI.count s.rows = ok n ∧ ↑i < ↑n ∧ rowsI.ro …
+C3 (reading): the reading rd is not a constant of an RFC spec or of core/verification applied to binders: it is written at the theorem: { below := fun x b => Machines.Calls.Took.casesOn b (fun b => fictionet_interface_datagrams.Up.casesOn b (fun a => ficti …
+C4 (nothing ruled out): the form's relation backUp holds of nothing: fun x x_1 => False
+-/
+#guard_msgs in
+#stack_shape UdpLayerTop.udp_meets_rfc

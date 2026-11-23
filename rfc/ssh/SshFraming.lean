@@ -2,8 +2,8 @@ import SshDirection
 
 /-! # A packet has one framing
 
-RFC 4253 §6: each packet is "uint32 packet_length, byte padding_length,
-byte[n1] payload, byte[n2] random padding" (n1 = packet_length -
+RFC 4253 §6: each packet is a uint32 packet_length, a byte padding_length,
+n1 bytes of payload and n2 bytes of random padding (n1 = packet_length -
 padding_length - 1), so the two length fields fix where the payload and the
 padding end. Proved from the spec's definitions alone:
 

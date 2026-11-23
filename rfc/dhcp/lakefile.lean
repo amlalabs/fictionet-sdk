@@ -68,3 +68,6 @@ its ignored fields and answers whenever an answer meets every rule. -/
 
 /-- Positive and negative witnesses for every Critical and Moderate RFC spec audit fix. -/
 @[default_target] lean_lib DhcpSpecTests
+
+/-- Negative and positive witnesses under the exact Claude Audit-3 counterexample names. -/
+@[default_target] lean_lib DhcpAuditClaudeWitnesses
