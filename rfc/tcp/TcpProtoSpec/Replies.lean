@@ -96,6 +96,13 @@ theorem not_rstClose (n : Nat) (x : Rx) (hx : r n = .received x) : x.d.action �
   rw [lastRxTx_append] at h
   simp [hact] at h
 
+/-- No arrival ends the connection with `reset`, `toListen`, or `reopen`. -/
+theorem not_ending_action (n : Nat) (x : Rx) (hx : r n = .received x) :
+    (x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen) = false := by
+  have he := never_ended hv (n + 1)
+  rw [pre_succ, ended_append, hx] at he
+  cases hact : x.d.action <;> simp [hact] at he ⊢
+
 /-- Until a segment is sent, the replies owed only grow at the end. -/
 theorem owed_grow (n : Nat) : ∀ d, (∀ j, n ≤ j → j < n + d → ∀ x, r j ≠ .sent x) →
     ∃ extra, owedReplies a (pre r (n + d)) = owedReplies a (pre r n) ++ extra := by
@@ -109,7 +116,7 @@ theorem owed_grow (n : Nat) : ∀ d, (∀ j, n ≤ j → j < n + d → ∀ x, r 
     cases hr : r (n + d) with
     | sent x => exact absurd hr (hns (n + d) (by omega) (by omega) x)
     | received x =>
-      simp only [owedStep]
+      simp only [owedStep, not_ending_action hv (n + d) x hr, Bool.false_eq_true, ↓reduceIte]
       cases hd : demandedReply a (pre r (n + d)) x with
       | none => exact ⟨extra, rfl⟩
       | some q =>
@@ -237,7 +244,8 @@ theorem arrival_answered (i : Nat) (x : Rx) (hi : r i = .received x) (q : Reply)
     (q.isAck = true ∧ ∃ k y q', i < k ∧ r k = .sent y ∧ q'.isAck = true ∧ ReplyOk a (pre r k) y.seg q') := by
   have ho : owedReplies a (pre r (i + 1)) = owedReplies a (pre r i) ++ q :: [] := by
     rw [pre_succ, owedReplies_append, hi]
-    simp only [owedStep, hq, beq_iff_eq, not_rstClose hv i x hi, ↓reduceIte]
+    simp only [owedStep, not_ending_action hv i x hi, Bool.false_eq_true, ↓reduceIte, hq,
+      beq_iff_eq, not_rstClose hv i x hi]
   rcases owed_answered hv htime hrep _ (i + 1) _ q [] (Nat.le_refl _) ho with
     ⟨k, y, hk, hy, hr⟩ | ⟨hqa, k, y, q', hk, hy, hq', hr⟩
   · exact .inl ⟨k, y, by omega, hy, hr⟩
@@ -335,8 +343,7 @@ theorem silentListener_time (t : Nat) : ∃ n, t ≤ (silentListener n).time :=
 
 /-- **The do-nothing listener breaks `RepliesSent`.** It owes the
 <SYN,ACK> from the first entry on (RFC 9293 §3.10.7.2: "ISS should be
-selected and a SYN segment sent of the form <SEQ=ISS><ACK=RCV.NXT>
-<CTL=SYN,ACK>"), never sends, and its connection never ends, though every
+selected and a SYN segment sent of the form: <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"), never sends, and its connection never ends, though every
 prefix of its run is a correct log. -/
 theorem silentListener_not_repliesSent : ¬RepliesSent listenAgreed silentListener := by
   intro h

@@ -212,14 +212,17 @@ theorem take_owed_spec {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
     rw [hi, bind_ok]
     split <;> exact ⟨_, rfl⟩
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  have htake : Tcp.take_owed mem s = ok (o, { s with owed_start := a, owed_len := d }) := by
+  have htake : Tcp.take_owed mem s =
+      ok (o, { s with owed_start := a, owed_len := d, deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }) := by
     unfold Tcp.take_owed
     rw [lw.as_ref, bind_ok, ho, bind_ok]
     dsimp only
     rw [ha, bind_ok, hd, bind_ok]
+    simp only [lift, bind_ok]
   have hq' := TcpLayerQueue.take_owed_queue lw s _ o hq htake
   dsimp only
   rw [ha, bind_ok, hd, bind_ok]
+  simp only [lift, bind_ok]
   exact ⟨o, _, rfl, hov, hq'⟩
 
 /-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
@@ -439,7 +442,8 @@ theorem listen_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B)
     (hdisc : TcpProtoSpec.discardsSyn arr = false)
     (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
-    (h : fictionet_layer_tcp.listen iR iM row d.options.mss d.options.window_scale sg ends now = ok (rep, row')) :
+    (h : fictionet_layer_tcp.listen iR iM row d.options.mss d.options.window_scale
+      d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk arr .ignore) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
@@ -478,7 +482,7 @@ theorem listen_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     subst e2
     have hst : row1.state = .SynReceived := by
       unfold user.Conn.accept_syn at hacc
-      iterate 12 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+      iterate 17 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
       obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
       rw [← ok_inj hacc]
       unfold arrive.Conn.offer_window at hr4

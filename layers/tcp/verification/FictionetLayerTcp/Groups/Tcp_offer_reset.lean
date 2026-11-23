@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
-public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -10,9 +9,9 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_owe
-public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.output_Built_length
-public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.seat_syn_iss
+public import FictionetLayerTcp.Groups.tick_if_not_deferred
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,120 +76,53 @@ def Tcp.offer
             ok (none, { self with rows := t })
   | some row =>
     let b ← seq.reached row.timers.wake now
-    let row1 ←
+    let (b1, row1) ←
       if b
       then
-        output.Conn.tick
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
-      else ok row
+        do
+        let (b2, row2) ←
+          tick_if_not_deferred
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
+        let b3 ← if b2
+                   then ok true
+                   else ok self.reports_owed
+        ok (b3, row2)
+      else ok (self.reports_owed, row)
     if row1.owes
     then
-      let (r, b1) ←
+      let (r, b2) ←
         match row1.reset with
         | conn.Reset.None => ok (conn.Reset.None, true)
         | conn.Reset.Owed _ _ => ok (row1.reset, false)
-      if b1
+      if b2
       then
-        let (b2, c, b3) ←
+        let (b3, c, b4) ←
           plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             { row1 with reset := r } self.key self.built now
-        if b2
+        if b3
         then
-          let i ← output.Built.length b3
+          let i ← output.Built.length b4
           let t := row_mut_back (some c)
           ok (some i,
             {
               self
                 with
-                rows := t, prepared := (Prepared.Row «at»), built := b3
+                rows := t,
+                prepared := (Prepared.Row «at»),
+                built := b4,
+                reports_owed := b1
             })
         else
           let t := row_mut_back (some c)
-          ok (none, { self with rows := t, built := b3 })
+          ok (none, { self with rows := t, built := b4, reports_owed := b1 })
       else
         let t := row_mut_back (some { row1 with reset := r })
-        Tcp.offer_reset memoryMemoryInst { self with rows := t } «at»
-    else let t := row_mut_back (some row1)
-         ok (none, { self with rows := t })
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_len]: loop 0:
-    Source: 'layers/tcp/src/lib.rs' -/
-@[rust_loop]
-def Tcp.choose_len_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed))
-  := do
-  if seen < count
-  then
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let seen1 ← seen + 1#usize
-      let at1 ← «at» + 1#usize
-      if at1 = count
-      then Tcp.choose_len_loop memoryMemoryInst self1 now count 0#usize seen1
-      else Tcp.choose_len_loop memoryMemoryInst self1 now count at1 seen1
-    | some _ => ok (o, self1)
-  else ok (none, { self with prepared := Prepared.Nothing })
-partial_fixpoint
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_len]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.choose_len
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed))
-  := do
-  if self.owed_len > 0#usize
-  then
-    ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-      { self with prepared := Prepared.Reset })
-  else
-    let count ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-    let «at» ← if self.turn < count
-                   then ok self.turn
-                   else ok 0#usize
-    Tcp.choose_len_loop memoryMemoryInst self now count «at» 0#usize
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.choose
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
-  := do
-  let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
-  match o with
-  | none => ok (none, self1)
-  | some len =>
-    match self1.prepared with
-    | Prepared.Nothing => ok (none, self1)
-    | Prepared.Reset =>
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          self1.owed
-      let o1 ← Slice.index_usize s self1.owed_start
-      ok (some (len, o1.ends.network), self1)
-    | Prepared.Row «at» =>
-      let o1 ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
-          self1.rows «at»
-      match o1 with
-      | none => ok (none, self1)
-      | some row => ok (some (len, row.ends.network), self1)
+        Tcp.offer_reset memoryMemoryInst
+          { self with rows := t, reports_owed := b1 } «at»
+    else
+      let t := row_mut_back (some row1)
+      ok (none, { self with rows := t, reports_owed := b1 })
 
 end fictionet_layer_tcp

@@ -70,7 +70,7 @@ private def dynamicOwnFacts : Facts where
       pathScope := .perPath }
   host := dualHostView
   ephemeral := alg2Small
-  ephemeralDraw := fun _ _ => validAlg2Draw
+  ephemeralDraw := fun _ _ _ => validAlg2Draw
 
 private theorem dualHostView_sound : dualHostView.SourceSound := by
   refine ⟨?_, ?_⟩
@@ -90,10 +90,10 @@ private theorem dualHostView_sound : dualHostView.SourceSound := by
       exact ⟨by simp [dualHostView], by simp [Address.sameFamily, Address.isV4, host6]⟩
 
 private theorem dynamicOwnFacts_coherent : dynamicOwnFacts.Coherent := by
-  refine ⟨rfl, rfl, dualHostView_sound.1, dualHostView_sound,
-    (fun _ h => by cases h), (fun _ _ => validAlg2Draw_valid), ?_⟩
+  refine ⟨rfl, rfl, (fun _ h => by cases h), (fun _ h => by cases h), dualHostView_sound.1,
+    dualHostView_sound, (fun _ h => by cases h), (fun _ _ _ => validAlg2Draw_valid), ?_⟩
   intro ports req
-  refine ⟨rfl, rfl, rfl, rfl, ?_, (fun h => by cases h), (fun _ => Or.inl rfl), rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, (fun h => by cases h), (fun _ => Or.inl rfl), rfl, ?_⟩
   · rintro (h0 | ⟨p, hp, hpp⟩)
     · simp [dynamicOwnFacts, h0]
     · simp only [dynamicOwnFacts, Bool.or_eq_true, List.any_eq_true, beq_iff_eq]
@@ -130,8 +130,8 @@ theorem r3_c1_pos_bind_then_send_no_deadlock :
       RunStep (Message := Unit) q1
         (.step (.send (dynamicOwnFacts.sendFacts [p53] req53) req53) (.send (.sent o rep))) q2 := by
   refine ⟨dynamicOwnFacts_coherent, ?_, ?_, ?_⟩
-  · exact ⟨rfl, (fun _ h => by cases h), ⟨rfl, rfl⟩, rfl, rfl⟩
-  · refine ⟨⟨rfl, rfl, rfl⟩, (fun _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl⟩
+  · exact ⟨rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+  · refine ⟨⟨rfl, rfl, rfl, rfl⟩, (fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl, rfl⟩
     exact ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), (fun h => by cases h),
       Or.inl ⟨rfl, by decide⟩⟩
   · let req53 : SendRequest :=
@@ -147,7 +147,7 @@ theorem r3_c1_pos_bind_then_send_no_deadlock :
         dontFragment := false, options := [], payload := layout dg ck,
         initializing := false, receiverLimit := none }
     refine ⟨o, some host4, { host := { ports := [p53], sent := 1 } }, rfl,
-      (fun _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl⟩
+      (fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl, rfl⟩
     refine ⟨host4, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       (fun _ hb => (Option.some.inj hb).symm),
       Or.inl ⟨List.mem_cons_self, by decide, by decide⟩,
@@ -169,8 +169,8 @@ theorem r3_c1_neg_static_unowned_bound_port_rejected :
           { dynamicOwnFacts.sendFacts [] req with ownsSourcePort := decide (req.srcPort = 0) } }
     ¬ badFacts.Coherent := by
   intro badFacts hcoh
-  have h53 := (hcoh.2.2.2.2.2.2 [⟨none, 53, none⟩]
-    { srcPort := 53, destination := peer4, dstPort := 80, data := [] }).2.2.2.2.1
+  have h53 := (hcoh.2.2.2.2.2.2.2.2 [⟨none, 53, none⟩]
+    { srcPort := 53, destination := peer4, dstPort := 80, data := [] }).2.2.2.2.2.2.1
     (Or.inr ⟨⟨none, 53, none⟩, List.mem_cons_self, rfl⟩)
   cases h53
 
@@ -198,7 +198,7 @@ theorem r3_c4_pos_init_without_family_addr_coherent :
             pathScope := .perPath },
         host := v6OnlyHostView,
         ephemeral := alg2Small,
-        ephemeralDraw := fun _ _ => validAlg2Draw }
+        ephemeralDraw := fun _ _ _ => validAlg2Draw }
     initV4Facts.Coherent := by
   have hsound : v6OnlyHostView.SourceSound := by
     refine ⟨?_, ?_⟩
@@ -214,9 +214,10 @@ theorem r3_c4_pos_init_without_family_addr_coherent :
         subst hg
         exact ⟨by simp [v6OnlyHostView], by simp [Address.sameFamily, Address.isV4, host6]⟩
   intro initV4Facts
-  refine ⟨rfl, rfl, hsound.1, hsound, (fun _ h => by cases h), (fun _ _ => validAlg2Draw_valid), ?_⟩
+  refine ⟨rfl, rfl, (fun _ h => by cases h), (fun _ h => by cases h), hsound.1, hsound,
+    (fun _ h => by cases h), (fun _ _ _ => validAlg2Draw_valid), ?_⟩
   intro ports req
-  refine ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), ?_, (fun _ => Or.inl rfl), rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), ?_, (fun _ => Or.inl rfl), rfl, ?_⟩
   · intro hinit a ha
     have ha' : a = host6 := List.mem_singleton.1 ha
     subst ha'
@@ -238,9 +239,9 @@ theorem r3_c4_neg_phantom_route_rejected :
             route := [bogusRoute], routeSegmentsLeft := 1 } }
     ¬ badRouteFacts.Coherent := by
   intro badRouteFacts hcoh
-  have hr := (hcoh.2.2.2.2.2.2 []
+  have hr := (hcoh.2.2.2.2.2.2.2.2 []
     { srcPort := 1234, source := some host6, destination := peer6, dstPort := 53,
-      data := [1, 2, 3], options := [] }).2.2.2.2.2.2.1 rfl
+      data := [1, 2, 3], options := [] }).2.2.2.2.2.2.2.2.1 rfl
   rcases hr with h | h <;> cases h
 
 /-- R3-C4 (Negative 2 — Auditor Counterexample 2): Setting `initialization := true`
@@ -254,9 +255,9 @@ theorem r3_c4_neg_configured_host_init_rejected :
             initialization := true, thisNetworkSource := fun _ => true } }
     ¬ badInitFacts.Coherent := by
   intro badInitFacts hcoh
-  have hi := (hcoh.2.2.2.2.2.2 []
+  have hi := (hcoh.2.2.2.2.2.2.2.2 []
     { srcPort := 1234, source := some (.v4 [0, 0, 0, 0] rfl), destination := peer4,
-      dstPort := 53, data := [1, 2, 3] }).2.2.2.2.2.1 rfl host4 List.mem_cons_self
+      dstPort := 53, data := [1, 2, 3] }).2.2.2.2.2.2.2.1 rfl host4 List.mem_cons_self
   cases hi
 
 /-! ## R3-M1: `Facts.Coherent` requires valid `ephemeralDraw` -/
@@ -268,13 +269,14 @@ theorem r3_m1_pos_alg2_valid_draw_binds :
     let q0 : Run := { host := { ports := [] } }
     let req : BindRequest := ⟨none, 0, none⟩
     let p1024 : ReceivePort := ⟨none, 1024, none⟩
-    let q1 : Run := { host := { ports := [p1024] } }
+    let q1 : Run := { host := { ports := [p1024] }, ephemeralBinds := 1 }
     dynamicOwnFacts.Coherent ∧
     Ev.Factual (Message := Unit) dynamicOwnFacts q0
       (.step (.bind [host4, host6] alg2Small validAlg2Draw req) (.bind (.bound p1024))) ∧
     RunStep (Message := Unit) q0
       (.step (.bind [host4, host6] alg2Small validAlg2Draw req) (.bind (.bound p1024))) q1 := by
-  refine ⟨dynamicOwnFacts_coherent, ⟨rfl, rfl, rfl⟩, (fun _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl⟩
+  refine ⟨dynamicOwnFacts_coherent, ⟨rfl, rfl, rfl, rfl⟩, (fun _ h => by cases h),
+    (fun _ _ _ h => by cases h), ⟨?_, rfl⟩, rfl, rfl, rfl⟩
   refine ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), (fun h => by cases h),
     Or.inr ⟨rfl, 1024, rfl, (fun _ => ⟨by decide, by decide⟩), ?_⟩⟩
   refine ⟨(fun _ h => by cases h), validAlg2Draw_valid, (fun _ => true),
@@ -284,10 +286,10 @@ theorem r3_m1_pos_alg2_valid_draw_binds :
 with the empty draw `{}` (`rands = []`) is rejected by `Facts.Coherent`. -/
 theorem r3_m1_neg_invalid_empty_draw_rejected :
     let badDrawFacts : Facts :=
-      { dynamicOwnFacts with ephemeralDraw := fun _ _ => {} }
+      { dynamicOwnFacts with ephemeralDraw := fun _ _ _ => {} }
     ¬ badDrawFacts.Coherent := by
   intro badDrawFacts hcoh
-  have hv := hcoh.2.2.2.2.2.1 [] ⟨none, 0, none⟩
+  have hv := hcoh.2.2.2.2.2.2.2.1 0 [] ⟨none, 0, none⟩
   exact absurd hv.1 (by decide)
 
 /-! ## R3-m3: Host-level `localFragmentation` (no per-request toggle) -/
@@ -304,11 +306,47 @@ theorem r3_m3_neg_per_request_frag_toggle_rejected :
     ¬ badFragFacts.Coherent := by
   intro badFragFacts hcoh
   obtain ⟨d, hd⟩ : ∃ d : Bytes, d.length = 1500 := ⟨List.replicate 1500 0, List.length_replicate⟩
-  have hf := (hcoh.2.2.2.2.2.2 []
+  have hf := (hcoh.2.2.2.2.2.2.2.2 []
     { srcPort := 0, destination := peer4, dstPort := 53, data := d }).2.2.1
   have hf' : decide (1480 < d.length) = false := hf
   rw [hd] at hf'
   cases hf'
+
+/-! ## Receive and send buffer capacity coherence (`Facts.Coherent`) -/
+
+/-- Positive witness: configuring `receiveBuffer := some 8192` (`net`'s real
+UDP receive buffer size) satisfies `Facts.Coherent`. -/
+theorem receiveBuffer_8192_coherent :
+    ({ dynamicOwnFacts with settings := { receiveBuffer := some 8192 } } : Facts).Coherent := by
+  obtain ⟨h1, h2, -, hsb, h3, h4, h5, h6, h7⟩ := dynamicOwnFacts_coherent
+  exact ⟨h1, h2, (fun cap hc => by
+    simp only [Option.some.injEq] at hc
+    subst hc
+    decide), hsb, h3, h4, h5, h6, h7⟩
+
+/-- Negative witness: configuring an undersized `receiveBuffer := some 100`
+(below RFC 8200 5 / RFC 1122 3.3.2 minimum) is rejected by `Facts.Coherent`. -/
+theorem receiveBuffer_100_not_coherent :
+    ¬ ({ dynamicOwnFacts with settings := { receiveBuffer := some 100 } } : Facts).Coherent := by
+  intro hcoh
+  have h100 := hcoh.2.2.1 100 rfl
+  exact absurd h100 (by decide)
+
+/-- Positive and negative witnesses for `Facts.sendBuffer` coherence. -/
+theorem sendBuffer_8192_coherent :
+    ({ dynamicOwnFacts with
+       sendBuffer := some 8192,
+       sendFacts := fun ports req =>
+         { dynamicOwnFacts.sendFacts ports req with sendBuffer := some 8192 } } : Facts).Coherent := by
+  obtain ⟨h1, h2, hrb, -, h3, h4, h5, h6, h7⟩ := dynamicOwnFacts_coherent
+  refine ⟨h1, h2, hrb, (fun cap hc => by cases hc; decide), h3, h4, h5, h6, fun ports req => ?_⟩
+  obtain ⟨a1, a2, a3, a4, -, a6, a7, a8, a9, a10, a11⟩ := h7 ports req
+  exact ⟨a1, a2, a3, a4, rfl, a6, a7, a8, a9, a10, a11⟩
+
+theorem sendBuffer_100_not_coherent :
+    ¬ ({ dynamicOwnFacts with sendBuffer := some 100 } : Facts).Coherent := by
+  intro hcoh
+  exact absurd (hcoh.2.2.2.1 100 rfl) (by decide)
 
 #print axioms r3_c1_pos_bind_then_send_no_deadlock
 #print axioms r3_c1_neg_static_unowned_bound_port_rejected

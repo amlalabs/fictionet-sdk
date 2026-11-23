@@ -329,12 +329,12 @@ def model (st : State) : Event Message → Result Message × State
     let r := sendModel (st.effectiveSendFacts f req) req
     (.send r, match r with | .sent _ _ => { st with sent := st.sent + 1 } | .refused _ => st)
   | .query ip q => (.reply (queryModel st.pmtus ip q), st)
-  | .bind h f d req =>
+  | .bind h f d req _ =>
     (.bind (bindModel h st.ports f d req),
       { st with ports := afterBind st.ports (bindModel h st.ports f d req) })
   | .close p =>
     (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
-  | .receive p => receiveModel st p
+  | .receive p _ => receiveModel st p
   | .pathMtu n => (.path (.notified n), { st with pmtus := n :: st.pmtus })
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
@@ -450,11 +450,11 @@ theorem ReceivePort.overlaps_refl (p : ReceivePort) : p.Overlaps p :=
   ⟨rfl, Or.inr (Or.inr rfl), Or.inr (Or.inr rfl), Or.inr (Or.inr rfl)⟩
 
 theorem ephemeralModel_allowed (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (d : Ephemeral.Draw) (req : BindRequest) (hz : req.port = 0)
+    (d : Ephemeral.Draw) (req : BindRequest) (mp : Option Nat) (hz : req.port = 0)
     (hloc : ∀ a, req.address = some a → a ∈ h)
     (hrem : ∀ ra rp, req.remote = some (ra, rp) →
       1 ≤ rp ∧ rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true) :
-    BindAllowed h ports f d req (ephemeralModel ports f d req) := by
+    BindAllowed h ports f d req mp (ephemeralModel ports f d req) := by
   unfold ephemeralModel
   split
   · exact Or.inl hz
@@ -476,7 +476,8 @@ theorem ephemeralModel_allowed (h : List Address) (ports : List ReceivePort) (f 
     · exact Or.inl hz
 
 theorem model_bind_allowed (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (d : Ephemeral.Draw) (req : BindRequest) : BindAllowed h ports f d req (bindModel h ports f d req) := by
+    (d : Ephemeral.Draw) (req : BindRequest) (mp : Option Nat := none) :
+    BindAllowed h ports f d req mp (bindModel h ports f d req) := by
   unfold bindModel
   split
   · rename_i hr
@@ -541,7 +542,7 @@ theorem model_bind_allowed (h : List Address) (ports : List ReceivePort) (f : Ep
             · exfalso; apply hfm; simp [familyMismatchB, ha, hrem, hsf]
             · rfl
           split
-          · rename_i hz; exact ephemeralModel_allowed h ports f d req hz hloc hfam
+          · rename_i hz; exact ephemeralModel_allowed h ports f d req mp hz hloc hfam
           · split
             · rename_i hu
               obtain ⟨q, hq, hov⟩ := List.any_eq_true.1 hu
@@ -614,8 +615,8 @@ theorem model_bind_selects (h : List Address) (ports : List ReceivePort) (f : Ep
   | some port => exact Or.inl ⟨port, rfl, halg, by rwa [hres] at hsel⟩
   | none => exact Or.inr ⟨rfl, halg, by rwa [hres] at hsel⟩
 
-theorem model_receive_allowed (st : State) (p : ReceivePort) :
-    Step st (.receive p : Event Message) (receiveModel (Message := Message) st p).1
+theorem model_receive_allowed (st : State) (p : ReceivePort) (cap : Option Nat := none) :
+    Step st (.receive p cap : Event Message) (receiveModel (Message := Message) st p).1
       (receiveModel (Message := Message) st p).2 := by
   unfold receiveModel
   split
@@ -641,12 +642,12 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
       · split <;> exact hf
     exact ⟨model_send_allowed (st.effectiveSendFacts f req) req hch, rfl⟩
   | query ip q => exact model_query_allowed st ip q
-  | bind h f d req =>
-    refine ⟨model_bind_allowed h st.ports f d req, ?_⟩
+  | bind h f d req mp =>
+    refine ⟨model_bind_allowed h st.ports f d req mp, ?_⟩
     show { st with ports := afterBind st.ports (bindModel h st.ports f d req) } = _
     cases bindModel h st.ports f d req <;> rfl
   | close p => rfl
-  | receive p => exact model_receive_allowed st p
+  | receive p cap => exact model_receive_allowed st p cap
   | pathMtu _ => exact ⟨rfl, rfl⟩
   | probeDue _ => rfl
   | sendError _ => exact ⟨hf, rfl, rfl⟩
@@ -670,7 +671,8 @@ theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
     (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
     (hp : ∃ p ∈ st.ports, p.Receives d) :
     (∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options) ∨
-      (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧ st.Waiting p) := by
+      (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧
+        (st.Waiting p ∨ s.ExceedsBuffer a d)) := by
   obtain ⟨ctx', hc', hr⟩ := hr
   rw [hc] at hc'
   cases hc'
@@ -693,17 +695,19 @@ theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
     obtain ⟨p, hm, hrc⟩ := hp
     exact absurd hrc (hn p hm)
 
-/-- With nothing held at the receive ports that take it, an acceptable
-datagram that a receive port takes is delivered: no other outcome is
-allowed. -/
+/-- With nothing held at the receive ports that take it and the datagram
+fitting any configured receive buffer, an acceptable datagram that a receive
+port takes is delivered: no other outcome is allowed. -/
 theorem arrival_delivers {st : State} {s : ReceiveSettings} {a : Arrival}
     {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered} (hr : ArrivalAllowed st s a r)
     (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
-    (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q) :
+    (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q)
+    (hfit : ¬ s.ExceedsBuffer a d := by simp [ReceiveSettings.ExceedsBuffer]) :
     ∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options := by
-  rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait⟩
+  rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait | hex⟩
   · exact h
   · exact absurd hwait (hw p hm hrc)
+  · exact absurd hex hfit
 
 /-- A receive operation on a port that holds a datagram returns one held for
 that port: no other outcome is allowed. -/
@@ -746,8 +750,8 @@ theorem send_sends {f : SendFacts} {req : SendRequest} {r : SendOutcome}
 /-- A bind with no reason to refuse it creates the receive port asked for. -/
 theorem bind_binds {h : List Address} {ports : List ReceivePort} {f : Ephemeral.Facts}
     {d : Ephemeral.Draw} {req : BindRequest} {r : BindOutcome}
-    (hr : BindAllowed h ports f d req r)
-    (hn : ∀ x, ¬ BindRefusalAllowed h ports f d req x) : r = .bound req.receivePort := by
+    (hr : BindAllowed h ports f d req none r)
+    (hn : ∀ x, ¬ BindRefusalAllowed h ports f d req none x) : r = .bound req.receivePort := by
   cases r with
   | bound p =>
     rcases hr.2.2.2 with hr' | ⟨hz, _⟩
@@ -769,9 +773,9 @@ def idle (st : State) : Event Message → Result Message × State
   | .icmp _ _ _ => (.icmp (.discarded false), st)
   | .send _ _ => (.send (.refused .doesNotFit), st)
   | .query _ _ => (.reply (.srcAddr none), st)
-  | .bind _ _ _ _ => (.bind (.refused .inUse), st)
+  | .bind _ _ _ _ _ => (.bind (.refused .inUse), st)
   | .close _ => (.closed, st)
-  | .receive _ => (.received none, st)
+  | .receive _ _ => (.received none, st)
   | .pathMtu _ => (.path .postponed, st)
   | .probeDue _ => (.probe .declined, st)
   | .sendError r => (.sendError (.passedUp r), st)
@@ -852,7 +856,8 @@ def exSend : SendRequest :=
 
 theorem exSend_no_refusal (x : SendRefusal) : ¬ RefusalAllowed exFacts exSend x :=
   refusal_needs_reason exFacts exSend exHost (by decide) rfl
-    (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl x
+    (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl
+    ⟨rfl, fun _ h => by cases h⟩ (fun _ h => by cases h) x
 
 /-- The same send over IPv6 with checksums off, from a port no tunnel enabled:
 the rules allow no refusal, so it is sent, with its checksum computed (RFC
@@ -870,14 +875,15 @@ def exSend6 : SendRequest :=
 theorem exSend6_sent (r : SendOutcome) (hr : SendAllowed exFacts6 exSend6 r) :
     ∃ o rep, r = .sent o rep :=
   send_sends hr (refusal_needs_reason exFacts6 exSend6 exHost6 (by decide) rfl
-    (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl)
+    (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl
+    ⟨rfl, fun _ h => by cases h⟩ (fun _ h => by cases h))
 
 /-- A host's facts for selecting ephemeral ports: Algorithm 3 over the whole
 range (RFC 6056 3.2, 3.3.3). -/
 def exEphemeral : Ephemeral.Facts := { range := Ephemeral.Range.whole, algorithm := .hash }
 
 theorem exBind_no_refusal (x : BindRefusal) :
-    ¬ BindRefusalAllowed [exHost] [] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ x := by
+    ¬ BindRefusalAllowed [exHost] [] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ none x := by
   cases x with
   | portRange =>
     rintro (h | ⟨_, _, hr, _⟩)
@@ -891,6 +897,7 @@ theorem exBind_no_refusal (x : BindRefusal) :
   | familyMismatch => rintro ⟨_, _, _, ha, _⟩; cases ha
   | inUse => rintro ⟨q, hq, _⟩; cases hq
   | noEphemeralPort => rintro ⟨h, _⟩; cases h
+  | tableFull => rintro ⟨_, h, _⟩; cases h
 
 /-- Algorithm 3 over the range 1024-1025 (RFC 6056 3.3.3). -/
 def exSmall : Ephemeral.Facts :=
@@ -986,7 +993,7 @@ theorem lost_when_waiting :
     Step { ports := [exPort], held := [exHeld] } (.arrival {} exArrival : Event Unit)
       (.arrival (.lost exPort exDelivered)) { ports := [exPort], held := [exHeld] } :=
   ⟨⟨exCtx, exArrival_ctx, exArrival_accept, List.mem_singleton_self _, exPort_receives,
-    exHeld, List.mem_singleton_self _, rfl⟩, rfl⟩
+    Or.inl ⟨exHeld, List.mem_singleton_self _, rfl⟩⟩, rfl⟩
 
 /-- A specific destination that contradicts the header is something IP must
 not supply: with it, the worked datagram has no allowed outcome. -/
@@ -1038,10 +1045,11 @@ theorem icmp_check_needed :
   have hn : ¬ IcmpActOk [exSender] [exHost6] noTunnelPorts exIcmp6 := by decide +kernel
   exact ⟨by decide +kernel, hs, hn, fun _ _ ⟨_, _, _, _, hok⟩ => hn hok, Or.inr (Or.inr hn)⟩
 
-/-- A truncated 4-byte UDP quote in ICMPv6 conservatively triggers RFC 6936's
-origination check (no bypass via bytes 6–7 omission). -/
-theorem icmp_truncated_v6_checked :
-    ¬ IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
+/-- A truncated 4-byte UDP quote in ICMPv6 on an ordinary (non-tunnel) port
+passes `IcmpActOk` because the ports can be identified and the port never sends
+zero-checksum IPv6 datagrams (RFC 4443 2.4 (a); RFC 1122 4.1.3.3). -/
+theorem icmp_truncated_v6_ordinary_allowed :
+    IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
   decide +kernel
 
 /-- R2-C1: A static-destination-port IPv6 zero-checksum tunnel (enabled on dstPort 53)
@@ -1118,15 +1126,20 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     (hs : Step st e r st') (hp : p ∈ st.ports) (hc : ∀ q, e = .close q → q ≠ p) :
     p ∈ st'.ports := by
   cases e <;> cases r <;> simp only [Step] at hs
-  all_goals first
-    | (obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp)
-    | (obtain ⟨_, rfl⟩ := hs; exact hp)
-    | (obtain ⟨_, rfl⟩ := hs; rename SendOutcome => so; cases so <;> exact hp)
-    | (obtain ⟨_, rfl⟩ := hs; rename BindOutcome => b; cases b <;> simp [hp])
-    | (subst hs; exact (List.mem_erase_of_ne (hc _ rfl).symm).2 hp)
-    | (obtain ⟨_, _, rfl⟩ := hs; exact hp)
-    | (rename PathResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp))
-    | (rename ProbeResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp))
+  · obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp
+  · obtain ⟨_, rfl⟩ := hs; exact hp
+  · obtain ⟨_, rfl⟩ := hs; rename SendOutcome => so; cases so <;> exact hp
+  · obtain ⟨_, rfl⟩ := hs; exact hp
+  · obtain ⟨_, rfl⟩ := hs; rename BindOutcome => b; cases b <;> simp [hp]
+  · subst hs; exact (List.mem_erase_of_ne (hc _ rfl).symm).2 hp
+  · obtain ⟨_, _, rfl⟩ := hs; exact hp
+  · rename Option Nat => cap
+    cases cap with
+    | none => exact False.elim hs
+    | some _ => obtain ⟨_, rfl⟩ := hs; exact hp
+  · rename PathResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
+  · rename ProbeResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
+  · obtain ⟨_, _, rfl⟩ := hs; exact hp
 
 theorem run_keeps {p : ReceivePort} :
     ∀ {start final : State} {steps : List (Event Message × Result Message)},
@@ -1146,6 +1159,7 @@ theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message
     (run : Run start (pre ++ (.bind h f d0 req, .bind (.bound p)) :: mid) c)
     (open_ : KeepsOpen p mid) (arrive : Step c (.arrival s a : Event Message) (.arrival r) c')
     (keepUp : ∀ q ∈ c.ports, q.Receives d → ¬ c.Waiting q)
+    (hfit : ¬ s.ExceedsBuffer a d)
     (hc : a.ctx s = some ctx) (acc : AcceptAllowed ctx a.bytes d) (recv : p.Receives d) :
     ∃ q o t, r = .deliver q d o t ∧ q.Receives d ∧ o = a.options := by
   obtain ⟨b, _, hrest⟩ := Run.append_inv (xs := pre) run
@@ -1153,7 +1167,7 @@ theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message
   | cons hbind hmid =>
     obtain ⟨_, rfl⟩ := hbind
     have hp := run_keeps hmid List.mem_cons_self open_
-    obtain ⟨q, o, t, hq, _, hrq, ho⟩ := arrival_delivers arrive.1 hc acc ⟨p, hp, recv⟩ keepUp
+    obtain ⟨q, o, t, hq, _, hrq, ho⟩ := arrival_delivers arrive.1 hc acc ⟨p, hp, recv⟩ keepUp hfit
     exact ⟨q, o, t, hq, hrq, ho⟩
 
 /-- The datagrams held for receive port `p`. -/

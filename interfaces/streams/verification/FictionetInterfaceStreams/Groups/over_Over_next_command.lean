@@ -3,12 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.machine_Down
 public import FictionetCodec.Groups.machine_Source
-public import FictionetCore.Groups.Time
 public import FictionetInterfaceByteStream.Groups.Command
-public import FictionetInterfaceStreams.Groups.Call
-public import FictionetInterfaceStreams.Groups.InPlace
-public import FictionetInterfaceStreams.Groups.Calls
-public import FictionetInterfaceStreams.Groups.over_Sending
+public import FictionetInterfaceByteStream.Groups.Control
 public import FictionetInterfaceStreams.Groups.over_Over
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,36 +26,42 @@ namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::next_command]:
     Source: 'interfaces/streams/src/over.rs' -/
 def over.Over.next_command
-  {S : Type _} {B : Type _} {E : Type _} {P : Type _} {N : Type _} {T : Type _}
-  {I : Type _} {C : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone B)
-  (fictionet_codecmachineSourceEDownCommandInst :
+  {S : Type _} {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (fictionet_codecmachineSourceEDownCommandInst :
   fictionet_codec.machine.Source E (fictionet_codec.machine.Down
-  (fictionet_interface_byte_stream.Command B))) (InPlaceInst : InPlace P S N)
-  (CallsPSTupleTICInst : Calls P S Unit T I C) (self : over.Over S B)
-  (user : E) (provider : P) (now : fictionet_core.Time) :
-  Result (Bool × (over.Over S B) × E × P)
+  (fictionet_interface_byte_stream.Command B))) (self : over.Over S B)
+  (user : E) :
+  Result (Bool × (over.Over S B) × E)
   := do
   let (o, user1) ← fictionet_codecmachineSourceEDownCommandInst.next user
   match o with
-  | none => ok (false, self, user1, provider)
+  | none => ok (false, self, user1)
   | some d =>
     match d with
     | fictionet_interface_byte_stream.Command.Write span =>
-      ok (true, { self with out := (some span), done := 0#usize }, user1,
-        provider)
+      ok (true, { self with out := (some span), done := 0#usize }, user1)
     | fictionet_interface_byte_stream.Command.FinishWrite =>
-      let (_, provider1) ←
-        CallsPSTupleTICInst.call provider now self.slot Call.Close
-      ok (true, { self with sending := over.Sending.Finished }, user1,
-        provider1)
+      ok (true,
+        {
+          self
+            with
+            control :=
+              (some fictionet_interface_byte_stream.Control.FinishWrite)
+        }, user1)
     | fictionet_interface_byte_stream.Command.Close =>
-      let (_, provider1) ←
-        CallsPSTupleTICInst.call provider now self.slot Call.Close
-      ok (true, { self with sending := over.Sending.Closed }, user1, provider1)
+      ok (true,
+        {
+          self
+            with
+            control := (some fictionet_interface_byte_stream.Control.Close)
+        }, user1)
     | fictionet_interface_byte_stream.Command.Abort =>
-      let (_, provider1) ←
-        CallsPSTupleTICInst.call provider now self.slot Call.Abort
-      ok (true, { self with sending := over.Sending.Closed }, user1, provider1)
+      ok (true,
+        {
+          self
+            with
+            control := (some fictionet_interface_byte_stream.Control.Abort)
+        }, user1)
 
 end fictionet_interface_streams

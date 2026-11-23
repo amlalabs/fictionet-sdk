@@ -102,6 +102,16 @@ structure Rfc (E B U W D : Type) where
   down : E → List D
   /-- When the event happened, if the RFC times it. -/
   time : E → Option Nat
+  /-- What the RFC log owes of this side at time `t` (`False` by default;
+  pinned per protocol in `core/verification/rfc-form` so a quiet poll at `now`
+  with `wake > now` guarantees `¬ r.Due l now`). -/
+  Due : List E → Nat → Prop := fun _ _ => False
+  /-- Whether an incoming item `b` from below at log `l` is a control-only
+  input that may be left untaken while a bounded control-reply ring owes a
+  downward output (`OwesPrepare`). Defaults to `False` (every arrival must be
+  taken); pinned per protocol in `core/verification/rfc-form` so upper-layer
+  and open-connection data is never dropped. -/
+  controlOnly : List E → B → Prop := fun _ _ => False
 
 namespace Rfc
 
@@ -313,7 +323,9 @@ as `rfc/udp`'s `Udp.Host.Step`: the RFC allows a log it can run, and the log
 is finished when it can end in a state with nothing owed (`done`). -/
 def Rfc.ofSteps {Q E B U W D : Type} (init : Q → Prop) (step : Q → E → Q → Prop)
     (done : Q → Prop) (below : E → List B) (above : E → List W) (up : E → List U)
-    (down : E → List D) (time : E → Option Nat) : Rfc E B U W D where
+    (down : E → List D) (time : E → Option Nat)
+    (Due : List E → Nat → Prop := fun _ _ => False)
+    (controlOnly : List E → B → Prop := fun _ _ => False) : Rfc E B U W D where
   Allowed log := ∃ q, Rfc.Runs init step log q
   Finished log := ∃ q, Rfc.Runs init step log q ∧ done q
   below := below
@@ -321,6 +333,8 @@ def Rfc.ofSteps {Q E B U W D : Type} (init : Q → Prop) (step : Q → E → Q �
   up := up
   down := down
   time := time
+  Due := Due
+  controlOnly := controlOnly
 
 /-! ## The engine spec refines the RFC spec -/
 

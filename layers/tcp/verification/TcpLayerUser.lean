@@ -113,7 +113,8 @@ local notation "RFCERR " e:max =>
     | user.CallError.ConnectionAlreadyExists => TcpProtoSpec.CallError.connectionAlreadyExists
     | user.CallError.RemoteSocketUnspecified => TcpProtoSpec.CallError.remoteSocketUnspecified
     | user.CallError.InvalidRemote => TcpProtoSpec.CallError.invalidRemote
-    | user.CallError.InsufficientResources => TcpProtoSpec.CallError.insufficientResources :
+    | user.CallError.InsufficientResources => TcpProtoSpec.CallError.insufficientResources
+    | user.CallError.PortInUse => TcpProtoSpec.CallError.connectionAlreadyExists :
       TcpProtoSpec.CallError)
 
 /-- The refusals of SEND: closing on a live connection, does-not-exist with

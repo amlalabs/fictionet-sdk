@@ -177,3 +177,381 @@ pub const fn idle_restart(c: Congestion, idle_ms: u64, rto_ms: u64) -> Congestio
 pub const fn flight(una: u64, next: u64) -> u64 {
     sub0(next, una)
 }
+
+/// Which congestion control algorithm a connection runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Algorithm {
+    /// RFC 5681 `NewReno` (default).
+    Reno,
+    /// RFC 9438 CUBIC, fixed-point integer arithmetic.
+    Cubic,
+}
+
+/// Maximum elapsed time difference `|t - K|` in milliseconds before clamping
+/// the cubic delta (2,000 seconds; prevents intermediate overflow in `u128`).
+pub const CUBIC_DELTA_MAX_MS: u64 = 2_000_000;
+
+/// Exact integer floor cube root: returns `r` such that
+/// `r^3 <= n < (r + 1)^3`, using pure `u64` binary search with zero overflow.
+#[must_use]
+pub const fn icbrt(n: u64) -> u64 {
+    let mut lo: u64 = 0;
+    // 2_642_245^3 = 18_446_738_065_978_568_125 <= u64::MAX < 2_642_246^3.
+    let mut hi: u64 = 2_642_246;
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2;
+        if mid * mid * mid <= n {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// RFC 9438 CUBIC per-connection state, all window sizes in octets and times
+/// in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cubic {
+    /// `W_max` in octets (RFC 9438 section 4.1.2).
+    pub w_max: u64,
+    /// `cwnd_prior` in octets (RFC 9438 section 4.1.2).
+    pub cwnd_prior: u64,
+    /// `cwnd_epoch` in octets (RFC 9438 section 4.1.2).
+    pub cwnd_epoch: u64,
+    /// `W_est` in octets, Reno-friendly window estimate (RFC 9438 section 4.3).
+    pub w_est: u64,
+    /// `K` in milliseconds (RFC 9438 section 4.2, Figure 2).
+    pub k_ms: u64,
+    /// `t_epoch` in milliseconds (RFC 9438 section 4.1.2).
+    pub t_epoch: u64,
+    /// Whether the current congestion avoidance epoch has started.
+    pub epoch_active: bool,
+    /// Whether fast convergence is enabled (RFC 9438 section 4.7).
+    pub fast_convergence: bool,
+    /// Fractional accumulator for concave/convex `(target - cwnd) * mss / cwnd`.
+    pub cwnd_cnt: u64,
+    /// Fractional remainder mod `17 * cwnd` for `W_est` updates.
+    pub est_rem: u64,
+}
+
+impl Cubic {
+    /// Initial CUBIC state at connection start (fast convergence enabled).
+    pub const INITIAL: Self = Self {
+        w_max: 0,
+        cwnd_prior: 0,
+        cwnd_epoch: 0,
+        w_est: 0,
+        k_ms: 0,
+        t_epoch: 0,
+        epoch_active: false,
+        fast_convergence: true,
+        cwnd_cnt: 0,
+        est_rem: 0,
+    };
+}
+
+/// RFC 9438 section 4.2 Figure 2: `K = cbrt((W_max - cwnd_epoch) / C)` in
+/// milliseconds, with `C = 0.4` segments/s^3 (`1 / C = 2.5`, so in ms
+/// `K_ms = floor(cbrt(2_500_000_000 * (w_max - cwnd_epoch) / mss))`).
+#[must_use]
+#[allow(
+    clippy::manual_checked_ops,
+    reason = "`checked_div` is an axiom in Aeneas's library"
+)]
+pub const fn cubic_k_ms(w_max: u64, cwnd_epoch: u64, mss: u64) -> u64 {
+    if (w_max <= cwnd_epoch) | (mss == 0) {
+        return 0;
+    }
+    let diff = (w_max - cwnd_epoch) as u128;
+    let arg = (2_500_000_000u128 * diff) / (mss as u128);
+    let capped = if arg > u64::MAX as u128 {
+        u64::MAX
+    } else {
+        arg as u64
+    };
+    icbrt(capped)
+}
+
+/// RFC 9438 section 4.2 Figure 1: `W_cubic(t) = C * (t - K)^3 + W_max` in
+/// octets, with `C = 0.4` segments/s^3 and `t_ms`, `k_ms` in milliseconds.
+#[must_use]
+pub const fn cubic_w(w_max: u64, k_ms: u64, mss: u64, t_ms: u64) -> u64 {
+    let delta = if t_ms >= k_ms {
+        t_ms - k_ms
+    } else {
+        k_ms - t_ms
+    };
+    let d = min64(delta, CUBIC_DELTA_MAX_MS) as u128;
+    let d3 = d * d * d;
+    let bytes_u128 = (4u128 * d3 * (mss as u128)) / 10_000_000_000u128;
+    let bytes = if bytes_u128 > LARGEST_WINDOW as u128 {
+        LARGEST_WINDOW
+    } else {
+        bytes_u128 as u64
+    };
+    if t_ms < k_ms {
+        sub0(w_max, bytes)
+    } else {
+        min64(w_max.saturating_add(bytes), LARGEST_WINDOW)
+    }
+}
+
+/// RFC 9438 section 4.2: target window after one RTT, clamped to
+/// `[cwnd, 1.5 * cwnd]` so CUBIC is non-decreasing and slower than slow start.
+#[must_use]
+pub const fn cubic_target(
+    cwnd: u64,
+    w_max: u64,
+    k_ms: u64,
+    mss: u64,
+    t_ms: u64,
+    rtt_ms: u64,
+) -> u64 {
+    let w_next = cubic_w(w_max, k_ms, mss, t_ms.saturating_add(rtt_ms));
+    let upper = min64(cwnd.saturating_add(cwnd / 2), LARGEST_WINDOW);
+    if w_next < cwnd {
+        cwnd
+    } else if w_next > upper {
+        upper
+    } else {
+        w_next
+    }
+}
+
+/// RFC 9438 section 4.6 Figure 5: `ssthresh = max(flight * beta_cubic, 2 * SMSS)`
+/// with `beta_cubic = 0.7` (`7 / 10`).
+#[must_use]
+pub const fn cubic_ssthresh(flight: u64, mss: u64) -> u64 {
+    let scaled = ((flight as u128) * 7u128 / 10u128) as u64;
+    max64(scaled, 2 * mss)
+}
+
+/// RFC 9438 section 4.7 fast convergence: before window reduction, if fast
+/// convergence is enabled and `cwnd < W_max`, reduce `W_max = cwnd * (1 + beta) / 2`
+/// (`17 / 20`), else `W_max = cwnd`.
+#[must_use]
+pub const fn cubic_w_max_update(cwnd: u64, w_max: u64, fast_convergence: bool) -> u64 {
+    if fast_convergence & (cwnd < w_max) {
+        ((cwnd as u128) * 17u128 / 20u128) as u64
+    } else {
+        cwnd
+    }
+}
+
+/// RFC 9438 sections 4.6 and 4.7: multiplicative decrease on packet loss.
+#[must_use]
+pub const fn cubic_on_loss(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    cb_out.w_max = cubic_w_max_update(c.cwnd, cb.w_max, cb.fast_convergence);
+    cb_out.cwnd_prior = c.cwnd;
+    let threshold = cubic_ssthresh(flight, c.mss);
+    out.ssthresh = threshold;
+    out.cwnd = threshold;
+    cb_out.epoch_active = false;
+    cb_out.cwnd_cnt = 0;
+    cb_out.est_rem = 0;
+    (out, cb_out)
+}
+
+/// RFC 9438 section 4.6 Figure 5: multiplicative decrease on ECN-Echo
+/// (`cwnd >= 1 * SMSS`, `ssthresh >= 2 * SMSS`).
+#[must_use]
+pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    cb_out.w_max = cubic_w_max_update(c.cwnd, cb.w_max, cb.fast_convergence);
+    cb_out.cwnd_prior = c.cwnd;
+    let raw = ((flight as u128) * 7u128 / 10u128) as u64;
+    out.cwnd = max64(raw, c.mss);
+    out.ssthresh = max64(raw, 2 * c.mss);
+    cb_out.epoch_active = false;
+    cb_out.cwnd_cnt = 0;
+    cb_out.est_rem = 0;
+    (out, cb_out)
+}
+
+/// RFC 9438 section 4.8: retransmission timeout.
+///
+/// Reduces `cwnd` to 1 SMSS, sets `ssthresh` using `beta_cubic = 0.7` (unless
+/// already in timeout recovery), and resets `K = 0` and `W_max = 0` so the
+/// next congestion avoidance stage starts from `W_max = cwnd_epoch`, `K = 0`.
+#[must_use]
+pub const fn cubic_timeout(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    if !matches!(c.recovery, Recovery::Timeout) {
+        cb_out.cwnd_prior = c.cwnd;
+        out.ssthresh = cubic_ssthresh(flight, c.mss);
+    }
+    out.cwnd = c.mss;
+    out.duplicate_acks = 0;
+    out.recovery = Recovery::Timeout;
+    cb_out.k_ms = 0;
+    cb_out.w_max = 0;
+    cb_out.epoch_active = false;
+    cb_out.cwnd_cnt = 0;
+    cb_out.est_rem = 0;
+    (out, cb_out)
+}
+
+/// RFC 9438 section 4.10: exiting the first slow start without packet loss.
+///
+/// Used by `HyStart`++, setting `cwnd_prior = cwnd`, `W_max = cwnd`, `K = 0`,
+/// and starting congestion avoidance at `now`.
+#[must_use]
+pub const fn cubic_hystart_exit(c: Congestion, cb: Cubic, now: u64) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    out.ssthresh = c.cwnd;
+    cb_out.cwnd_prior = c.cwnd;
+    cb_out.w_max = c.cwnd;
+    cb_out.cwnd_epoch = c.cwnd;
+    cb_out.w_est = c.cwnd;
+    cb_out.k_ms = 0;
+    cb_out.t_epoch = now;
+    cb_out.epoch_active = true;
+    cb_out.cwnd_cnt = 0;
+    cb_out.est_rem = 0;
+    (out, cb_out)
+}
+
+/// RFC 9438 sections 4.2 and 5.8: idle restart clamps `cwnd` to
+/// `min(IW, cwnd)` and excludes the idle period from `t`.
+#[must_use]
+pub const fn cubic_idle_restart(
+    c: Congestion,
+    cb: Cubic,
+    idle_ms: u64,
+    rto_ms: u64,
+) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    if idle_ms > rto_ms {
+        out.cwnd = min64(initial_window(c.mss), c.cwnd);
+        cb_out.epoch_active = false;
+        cb_out.cwnd_cnt = 0;
+        cb_out.est_rem = 0;
+    }
+    (out, cb_out)
+}
+
+/// RFC 9438 section 4.3 Figure 4: updates `W_est` for `acked` acknowledged
+/// octets using `alpha_cubic = 3*(1 - beta)/(1 + beta) = 9/17` while
+/// `W_est < cwnd_prior`, and `alpha_cubic = 1` once `W_est >= cwnd_prior`.
+#[must_use]
+#[allow(
+    clippy::manual_checked_ops,
+    reason = "`checked_div` is an axiom in Aeneas's library"
+)]
+const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cubic {
+    if cwnd == 0 {
+        return cb;
+    }
+    let alpha_num: u128 = if cb.w_est < cb.cwnd_prior { 9 } else { 17 };
+    let den: u128 = 17u128 * (cwnd as u128);
+    let num = (cb.est_rem as u128) + alpha_num * (acked as u128) * (mss as u128);
+    let inc = (num / den) as u64;
+    cb.w_est = min64(cb.w_est.saturating_add(inc), LARGEST_WINDOW);
+    cb.est_rem = (num % den) as u64;
+    cb
+}
+
+/// RFC 9438 sections 4.2-4.5, 4.10 and 5.8: CUBIC update on a new ACK.
+///
+/// Acknowledges `acked` octets at `now` with smoothed RTT `rtt_ms`.
+/// When `app_limited` is true, `cwnd` is not increased and `epoch_active`
+/// resets so application-limited periods are excluded from `t` (section 4.2).
+#[must_use]
+#[allow(
+    clippy::manual_checked_ops,
+    reason = "`checked_div` is an axiom in Aeneas's library"
+)]
+pub const fn cubic_new_ack(
+    c: Congestion,
+    cb: Cubic,
+    acked: u64,
+    rtt_ms: u64,
+    now: u64,
+    app_limited: bool,
+) -> (Congestion, Cubic) {
+    let mut out = c;
+    let mut cb_out = cb;
+    out.duplicate_acks = 0;
+    out.recovery = Recovery::None;
+    if matches!(c.recovery, Recovery::Fast) {
+        out.cwnd = c.ssthresh;
+        cb_out.epoch_active = false;
+        return (out, cb_out);
+    }
+    if acked == 0 {
+        return (out, cb_out);
+    }
+    if app_limited {
+        cb_out.epoch_active = false;
+        return (out, cb_out);
+    }
+    if c.cwnd <= c.ssthresh {
+        out.cwnd = min64(c.cwnd.saturating_add(min64(acked, c.mss)), LARGEST_WINDOW);
+        cb_out.epoch_active = false;
+        return (out, cb_out);
+    }
+    if !cb_out.epoch_active {
+        cb_out.t_epoch = now;
+        cb_out.cwnd_epoch = c.cwnd;
+        cb_out.w_est = c.cwnd;
+        cb_out.cwnd_cnt = 0;
+        cb_out.est_rem = 0;
+        if cb_out.w_max <= c.cwnd {
+            cb_out.w_max = c.cwnd;
+            cb_out.k_ms = 0;
+        } else {
+            cb_out.k_ms = cubic_k_ms(cb_out.w_max, c.cwnd, c.mss);
+        }
+        cb_out.epoch_active = true;
+    }
+    let t_ms = sub0(now, cb_out.t_epoch);
+    cb_out = cubic_update_est(cb_out, c.cwnd, c.mss, acked);
+    let w_now = cubic_w(cb_out.w_max, cb_out.k_ms, c.mss, t_ms);
+    if w_now < cb_out.w_est {
+        out.cwnd = max64(c.cwnd, cb_out.w_est);
+        return (out, cb_out);
+    }
+    let target = cubic_target(c.cwnd, cb_out.w_max, cb_out.k_ms, c.mss, t_ms, rtt_ms);
+    let delta = sub0(target, c.cwnd);
+    if (delta > 0) & (c.cwnd > 0) {
+        let num = (cb_out.cwnd_cnt as u128) + (delta as u128) * (c.mss as u128);
+        let den = c.cwnd as u128;
+        let inc = min64((num / den) as u64, c.mss);
+        out.cwnd = min64(c.cwnd.saturating_add(inc), LARGEST_WINDOW);
+        cb_out.cwnd_cnt = (num % den) as u64;
+    }
+    (out, cb_out)
+}
+
+/// RFC 9438 sections 4.2 and 4.6: duplicate ACK handling for CUBIC.
+///
+/// On the third duplicate ACK, applies CUBIC's multiplicative decrease and
+/// fast convergence, enters fast recovery (`cwnd = ssthresh + 3 * SMSS`),
+/// and triggers fast retransmit.
+#[must_use]
+pub const fn cubic_duplicate_ack(
+    c: Congestion,
+    cb: Cubic,
+    flight: u64,
+) -> (Congestion, Cubic, Resend) {
+    let mut out = c;
+    out.duplicate_acks = c.duplicate_acks + 1;
+    if matches!(c.recovery, Recovery::Fast) {
+        out.cwnd = min64(c.cwnd.saturating_add(c.mss), LARGEST_WINDOW);
+        return (out, cb, Resend::No);
+    }
+    if out.duplicate_acks == 3 {
+        let (mut reduced, cb_out) = cubic_on_loss(out, cb, flight);
+        reduced.recovery = Recovery::Fast;
+        reduced.cwnd = min64(reduced.ssthresh.saturating_add(3 * c.mss), LARGEST_WINDOW);
+        return (reduced, cb_out, Resend::First);
+    }
+    (out, cb, Resend::No)
+}

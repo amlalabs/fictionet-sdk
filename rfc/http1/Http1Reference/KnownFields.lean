@@ -848,7 +848,8 @@ theorem contentLengthF_iff (ch : Choices) (fs : List Field) (r : ClResult) :
 /-- RFC 9112 9.6: "Connection: close". -/
 example : parseConnection (str "close") = some [str "close"] := by decide
 
-/-- RFC 9110 7.6.1, 7.8: "Connection: keep-alive, Upgrade"; options ignore case. -/
+/-- RFC 9110 7.6.1, 7.8: a Connection field with the options keep-alive and Upgrade;
+options ignore case. -/
 example : parseConnection (str "keep-alive, Upgrade") =
     some [str "keep-alive", str "Upgrade"] := by decide
 
@@ -868,7 +869,7 @@ example : senderTokenListB (str "keep-alive, Upgrade") = true := by decide
 /-- No whitespace before the first element. -/
 example : parseConnection (str " close") = none := by decide
 
-/-- RFC 9110 7.8: "Upgrade: HTTP/2.0, SHTTP/1.3, IRC/6.9, RTA/x11". -/
+/-- RFC 9110 7.8: an Upgrade field listing four protocols, each with a version. -/
 example : parseUpgrade (str "HTTP/2.0, SHTTP/1.3, IRC/6.9, RTA/x11") =
     some [str "HTTP/2.0", str "SHTTP/1.3", str "IRC/6.9", str "RTA/x11"] := by decide
 
@@ -894,7 +895,7 @@ example (ch : Choices) : contentLengthF ch [⟨str "Content-Length", str "3495"�
 
 example (ch : Choices) : contentLengthF ch [] = .absent := rfl
 
-/-- RFC 9110 8.6, RFC 9112 6.3 item 5: "Content-Length: 42, 42" is accepted as 42
+/-- RFC 9112 6.3 item 5, RFC 9110 8.6: "Content-Length: 42, 42" is accepted as 42
 or rejected, by the recipient's choice. -/
 example (ch : Choices) (h : ch.repeatedCl = .accept) :
     contentLengthF ch [⟨str "Content-Length", str "42, 42"⟩] = .value 42 := by

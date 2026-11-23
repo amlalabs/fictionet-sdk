@@ -239,12 +239,111 @@ def AllLive (P : Conn Message → Prop) : List (Conn Message) → Prop
   | [] => True
   | c :: rest => (¬ Superseded rest → P c) ∧ AllLive P rest
 
+/- RFC 9293 §3.10.7.1, verbatim:
+
+   3.10.7.1.  CLOSED STATE
+
+      If the state is CLOSED (i.e., TCB does not exist), then
+
+         all data in the incoming segment is discarded.  An incoming
+         segment containing a RST is discarded.  An incoming segment not
+         containing a RST causes a RST to be sent in response.
+-/
+
+/- RFC 9293 §3.6.1, verbatim:
+
+   When a connection is closed actively, it MUST linger in the TIME-WAIT
+   state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+   However, it MAY accept a new SYN from the remote TCP endpoint to
+   reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+   (1)  assigns its initial sequence number for the new connection to be
+        larger than the largest sequence number it used on the previous
+        connection incarnation, and
+
+   (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+        duplicate.
+-/
+
+/-- The untimed rules of `TcpProtoSpec.ValidTrace`: every rule of `ValidTrace`
+except the 500 ms ACK deadline (`AckDeadlinesOk`, MUST-40), which is a timed
+obligation belonging to `Finished` / `Recoverable` rather than `Allowed` (so a
+late call after an unacknowledged arrival remains allowed as an event, while
+making the log unrecoverable). `rfc/tcp` itself is unchanged; see
+`validTrace_iff_untimed_and_ackDeadlines`. -/
+def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
+    (a : Agreed) (tr : List Event) : Prop :=
+  ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf secret).mmsR ∧ (cfgOf secret).mmsR ≤ maxSegmentLen net ∧
+  (∀ cap, (cfgOf secret).maxSndWndCap = some cap →
+    (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
+  fixedHeaderLen ≤ (cfgOf secret).initialPathLimit ∧ (cfgOf secret).initialPathLimit ≤ maxSegmentLen net ∧
+  TimesOk tr ∧
+  ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+    TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf secret).isnClock tolPpm ∧ IsnKeyedOk cfgOf) ∧
+  AckCountOk a tr ∧
+  ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
+
+/-- Exact bridge lemma: `ValidTrace` is `ValidTraceUntimed` together with
+`AckDeadlinesOk` (MUST-40). -/
+theorem validTrace_iff_untimed_and_ackDeadlines {Secret : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) (a : Agreed) (tr : List Event) :
+    ValidTrace cfgOf secret net tolPpm a tr ↔
+      ValidTraceUntimed cfgOf secret net tolPpm a tr ∧ AckDeadlinesOk a tr := by
+  unfold ValidTrace ValidTraceUntimed
+  constructor
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+    exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h11, h12⟩, h10⟩
+  · rintro ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h11, h12⟩, h10⟩
+    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+
+/-- The untimed rules of `TcpProtoSpec.EndpointTrace`: every endpoint rule
+with `ValidTraceUntimed` in place of `ValidTrace`. -/
+def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+  ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
+  (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
+  ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) ∧
+  RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
+  RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
+  R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
+  CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
+  EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
+  CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  UserCallsStateOk a tr reopened ∧
+  OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
+  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
+  SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
+  AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
+  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr
+
+/-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
+`AckDeadlinesOk` (MUST-40). -/
+theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Message)) (reopened : Bool := false) :
+    EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ↔
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened ∧
+        AckDeadlinesOk a (proj tr) := by
+  unfold EndpointTrace EndpointTraceUntimed
+  rw [validTrace_iff_untimed_and_ackDeadlines]
+  constructor
+  · rintro ⟨h1, h2, h3, h4, ⟨h5a, h5b⟩, hrest⟩
+    exact ⟨⟨h1, h2, h3, h4, h5a, hrest⟩, h5b⟩
+  · rintro ⟨⟨h1, h2, h3, h4, h5a, hrest⟩, h5b⟩
+    exact ⟨h1, h2, h3, h4, ⟨h5a, h5b⟩, hrest⟩
+
 /-- The part's events `log` read as the connection logs `cs`: the first
 starts fresh, each later one follows the one before, the reopened ones meet
 `ReopenOk`, the part's events are the logs' own events in order with
 non-decreasing timestamps across incarnations, the events this reading adds
-meet `Ev.Ok`, and every connection log is a correct endpoint log for its
-agreed values. -/
+meet `Ev.Ok`, and every connection log meets the untimed endpoint rules
+(`EndpointTraceUntimed`, with `reopened := (c.start == .reopened)`). The
+500 ms ACK deadline (`AckDeadlinesOk`) is enforced in `form.Finished`. -/
 def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
     Prop :=
@@ -254,18 +353,22 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
   log = (cs.map Conn.own).flatten ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
-  ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+  ∀ c ∈ cs, EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+    (c.start == .reopened)
 
 /-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
-part: its events read as connection logs (`Reads`). The log is finished
-when every connection log is, except one whose duties the resumed log after
-it carries. -/
+part: its events read as connection logs (`Reads`, untimed). The log is
+finished when every live connection log meets `EndpointFinished` (which
+includes `ValidFinishedTrace` and thus `AckDeadlinesOk`, MUST-40) and every
+incarnation meets `AckDeadlinesOk`. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) :
     Rfc (Ev Message) (FromIp Message) ToUser UserCall ToIp where
   Allowed log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
-    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)) cs
+    (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
+    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+      (c.start == .reopened)) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
@@ -337,7 +440,7 @@ theorem form_allowed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     cases hend
   · simp only [List.mem_singleton] at hc
     subst hc
-    exact h
+    exact ((endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg a [] false).mp h).1
 
 /-- A new connection log may start where one is deleted: after a log that
 ended other than by returning to LISTEN or reopening, the part may go on
@@ -374,6 +477,8 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl
     · exact traces _ List.mem_cons_self
-    · simpa [Conn.log] using trace
+    · simpa [Conn.log, show (Start.fresh == Start.reopened) = false from rfl] using
+        ((endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg b
+          (entries more) false).mp trace).1
 
 end TcpProtoSpec

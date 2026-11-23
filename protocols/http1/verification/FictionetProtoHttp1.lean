@@ -70,6 +70,7 @@ public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_decoder_max_start
+public import FictionetProtoHttp1.Groups.http1_decoder_max_response
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
@@ -194,6 +195,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Options_NONE
 public import FictionetProtoHttp1.Groups.http1_head_Section_EMPTY
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_header_only
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
 public import FictionetProtoHttp1.Groups.http1_send_set_entry
 public import FictionetProtoHttp1.Groups.http1_send_entry

@@ -1,0 +1,21 @@
+rule: RFC 9293 section 3.10.4: the FIN goes after all queued data; the mutant sets FIN on a segment that leaves queued text unsent
+counterexample: ESTABLISHED with the FIN queued, nothing outstanding (SND.UNA = send.next = send.max), two segments of text queued and window and cwnd for both: the plan sends one segment of text; segment_fin_rfc and fin_after_close_rfc require a FIN only on the segment whose text ends at the last queued octet; the mutant sets FIN on the first
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerSegmentOut.segment_out_rfc
+theorem: TcpLayerSegmentFin.segment_fin_rfc
+theorem: TcpLayerSegmentFin.fin_after_close_rfc
+
+diff --git a/layers/tcp/src/output.rs b/layers/tcp/src/output.rs
+index 7bd109df0b..5ba44a489e 100644
+--- a/layers/tcp/src/output.rs
++++ b/layers/tcp/src/output.rs
+@@ -143,7 +143,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+             Fin::Queued => true,
+             Fin::Sent(at) => self.send.next <= at,
+         };
+-        queued & (text == unsent)
++        queued & (text <= unsent)
+     }
+ 
+     /// What a pull sends now, if anything.

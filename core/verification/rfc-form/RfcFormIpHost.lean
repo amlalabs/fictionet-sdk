@@ -87,8 +87,8 @@ def State.Initial (q : State) : Prop :=
     q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = []
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
-(RFC 791 3.3, "the user addressed does not exist"; RFC 1122 3.2.2.1, "the
-designated transport protocol is not supported"), or the transport has no
+("the user addressed does not exist", RFC 791 3.3; "the designated transport
+protocol is not supported", RFC 1122 3.2.2.1), or the transport has no
 port for it (RFC 1122 4.1.3.1). -/
 inductive HandBack where
   | noTransport
@@ -135,8 +135,8 @@ RFC 1122 3.2.2.8:
   implemented, the following rules MUST be followed.
 -/
 /-- What RFC 1122 and RFC 4443 leave to the host and the host fixes once:
-whether it implements ICMP Timestamp (RFC 1122 3.2.2.8, MAY; "a fixed node
-setting", `Icmp4AllowedAction`), whether it implements processing of the IPv4
+whether it implements ICMP Timestamp (RFC 1122 3.2.2.8, MAY; a fixed node
+setting, `Icmp4AllowedAction`), whether it implements processing of the IPv4
 Timestamp option (RFC 1122 3.2.1.8 (e), OPTIONAL; defaults to `timestamps`),
 which ICMPv6 types it hands to a protocol that defines them (RFC 4443 2.4 (b)),
 and the parameters of its ICMPv6 error rate limit (RFC 4443 2.4 (f), MUST). -/
@@ -265,9 +265,9 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
 /-- One or more frames carrying an IPv6 Echo Reply `out` within path limit
 `limit`: either a single frame `[f]` fitting `limit` (`ident = none`), or a
 valid RFC 8200 4.5 / RFC 7112 5 source fragmentation of `out` (`Ipv6Split` +
-`Ipv6Fragmentation`, `ident = some i`) into frames fitting `limit` (RFC 4443
-4.2: "the Echo Reply can be larger than the Path MTU and therefore may need to
-be fragmented by the originating node"). -/
+`Ipv6Fragmentation`, `ident = some i`) into frames fitting `limit` (for RFC 4443
+4.2, the Echo Reply can be larger than the Path MTU and therefore may need to
+be fragmented by the originating node). -/
 def Carries6Reply (cfg : HostConfig) (limit : Nat) (out : List UInt8)
     (fs : List StackBoundary.Frame) (ident : Option (BitVec 32)) : Prop :=
   (ident = none ∧ ∃ f, fs = [f] ∧ f.bytes = out ∧ f.bytes.length ≤ limit ∧ f.tos = trafficClass6 out) ∨
@@ -790,56 +790,68 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten q.paths now k paths ∧ q' = { q with paths := paths }
 
+/-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
+malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
+upper-layer TCP/UDP datagrams NEVER satisfy `controlOnly` and are therefore
+always taken even when IP's outbound ICMP reply ring is full. -/
+def controlOnly (cfg : HostConfig) (_ : List Ev) : Below → Prop
+  | .input (.ipv4 p _) => FictionetSpec.Ip.v4Protocol p = 1
+  | .input (.ipv6 p _) =>
+      (∃ pos, Accepted6 cfg p 58 pos) ∨
+      (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) p e)
+  | _ => False
+
 /-- The host rules of `rfc/ip` as core reads an RFC spec, for a whole host.
 Below is what the link hands IP (an arrival/failure, or a SEND refusal),
 above what the transports hand it, up a datagram, ICMP error, SEND refusal, or
 IPsec cleartext for a transport, down a frame or frame request to the link. -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
-  Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [])
-    (fun
-      | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .ipsecIn4 _ p link _ =>
-          [.input (.ipv4 p link)]
-      | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group ..
-      | .ipsecIn6 _ p group .. =>
-          [.input (.ipv6 p group)]
-      | .linkFailure f => [.input (.failure f)]
-      | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
-      | _ => [])
-    (fun
-      | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req ..
-      | .ipsecOut _ _ req .. =>
-          [.send req]
-      | .advice sense k => [.advice sense k]
-      | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
-      | _ => [])
-    (fun
-      | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
-      | .completeReasm4 _ _ _ out | .completeReasmIcmp4 _ _ _ _ out ..
-      | .completeReasm6 _ _ _ out | .completeReasmIcmp6 _ _ _ _ out .. =>
-          match out with
-          | .none => []
-          | o => [.upward o]
-      | .ipsecIn4 _ _ _ res | .ipsecIn6 _ _ _ _ res
-      | .completeReasmIpsec4 _ _ _ _ res | .completeReasmIpsec6 _ _ _ _ _ res =>
-          match res with
-          | .discard => []
-          | r => [.ipsec r]
-      | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
-      | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
-      | _ => [])
-    (fun
-      | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
-      | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
-          [.request nh bytes tos]
-      | .out _ f | .ipsecOut _ _ _ _ _ f => [.frame f]
-      | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
-      | _ => [])
-    (fun
-      | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
-      | .send4 now .. | .send4Unsent now .. | .send6 now .. | .send6Unsent now ..
-      | .out now .. | .frag4 now .. | .completeReasmIcmp4 now .. | .expireReasm4 now ..
-      | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
-      | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now
-      | _ => none)
+  { Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [])
+      (fun
+        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .ipsecIn4 _ p link _ =>
+            [.input (.ipv4 p link)]
+        | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group ..
+        | .ipsecIn6 _ p group .. =>
+            [.input (.ipv6 p group)]
+        | .linkFailure f => [.input (.failure f)]
+        | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
+        | _ => [])
+      (fun
+        | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req ..
+        | .ipsecOut _ _ req .. =>
+            [.send req]
+        | .advice sense k => [.advice sense k]
+        | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
+        | _ => [])
+      (fun
+        | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
+        | .completeReasm4 _ _ _ out | .completeReasmIcmp4 _ _ _ _ out ..
+        | .completeReasm6 _ _ _ out | .completeReasmIcmp6 _ _ _ _ out .. =>
+            match out with
+            | .none => []
+            | o => [.upward o]
+        | .ipsecIn4 _ _ _ res | .ipsecIn6 _ _ _ _ res
+        | .completeReasmIpsec4 _ _ _ _ res | .completeReasmIpsec6 _ _ _ _ _ res =>
+            match res with
+            | .discard => []
+            | r => [.ipsec r]
+        | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
+        | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
+        | _ => [])
+      (fun
+        | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
+        | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
+            [.request nh bytes tos]
+        | .out _ f | .ipsecOut _ _ _ _ _ f => [.frame f]
+        | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
+        | _ => [])
+      (fun
+        | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
+        | .send4 now .. | .send4Unsent now .. | .send6 now .. | .send6Unsent now ..
+        | .out now .. | .frag4 now .. | .completeReasmIcmp4 now .. | .expireReasm4 now ..
+        | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
+        | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now
+        | _ => none) with
+    controlOnly := controlOnly cfg }
 
 end FictionetSpec.Ip.Host.Whole

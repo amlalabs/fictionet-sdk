@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
@@ -50,31 +51,14 @@ def rules.Http1.half_close
     if self.connection.peer_ended
     then ok Read.Ended
     else ok Read.Discard
+  let r1 ← connection.Rules.half_close self.rules
   if ended
-  then
-    ok
-      {
-        self
-          with
-          read := r,
-          write := Write.Ended,
-          requests :=
-            { self.requests with stop_requests := true, stop_processing := true
-            }
-      }
+  then ok { self with read := r, write := Write.Ended, rules := r1 }
   else
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      {
-        self
-          with
-          read := r,
-          write := Write.Ended,
-          requests :=
-            { self.requests with stop_requests := true, stop_processing := true
-            }
-      } Wire.Finish
+      { self with read := r, write := Write.Ended, rules := r1 } Wire.Finish
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::timeout]:
     Source: 'engines/http1/src/rules.rs' -/
