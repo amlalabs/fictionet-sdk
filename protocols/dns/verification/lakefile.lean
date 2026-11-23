@@ -95,3 +95,5 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: Names.
 @[default_target] lean_lib DnsEncWalkNames
+-- The encoder's sender checks, one function at a time.
+@[default_target] lean_lib DnsEncSender
