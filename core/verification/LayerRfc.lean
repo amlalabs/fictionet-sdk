@@ -755,6 +755,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
     (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
+      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨ m.LayerInst.header s' rq = ok .Later) →
       Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
         ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
@@ -783,10 +784,11 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-    (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-      ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-        (∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-        r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))
+    (o = none → OnTime r l es (r.clock l now) (r.clock l now) ∧
+      ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+        OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
   /-- The wake comes before every time the log can be finished only
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
@@ -1187,7 +1189,7 @@ theorem nothing_fails [Nonempty Rq] (api : Api S Q A) (r : Rfc E B U W D)
   obtain ⟨o, e, -, busy, -⟩ := hm.header rq rel
   simp only [nothing, ok.injEq] at e
   subst e
-  rcases busy rfl 0#u64 s rfl with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
+  rcases (busy rfl 0#u64 s rfl (Or.inr rfl)).1 with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
   · simp only [nothing, ok.injEq] at ew
     subst ew
     exact hw never
@@ -1223,7 +1225,8 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
   obtain ⟨rfl, rfl⟩ := e'
-  obtain ⟨onP, -⟩ := none' rfl
+  obtain ⟨-, hnone⟩ := none' rfl
+  obtain ⟨onP, -⟩ := hnone ⟨s, rfl⟩
   have k := hm.kept rel
   have k' := hm.kept r'
   have k'' := hm.kept r''

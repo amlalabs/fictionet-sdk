@@ -2,44 +2,28 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
-public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.ndwire_TargetLink
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_ALL_NODES
-public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
-public import FictionetLayerLink.Groups.ring_at
-public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
-public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
-public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DESTS6
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -467,260 +451,6 @@ def discovery.Link.timers
       due := i34,
       unheld_since := w3,
       arp_due := i31
-    }
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::resolve6]:
-    Source: 'layers/link/src/discovery.rs'
-    Visibility: public -/
-def discovery.Link.resolve6
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (address : Std.U128) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
-  := do
-  let b ← nd.is_multicast address
-  if ((address = 0#u128) || (address = 1#u128)) || b
-  then ok self
-  else
-    let self1 ←
-      if now >= self.due
-      then discovery.Link.timers memoryMemoryInst self now
-      else ok self
-    let place ← nd.Nd.place memoryMemoryInst self1.nd address
-    let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
-    if place < i
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self1.nd.cache
-      let entry ← Slice.index_usize s place
-      let b1 ←
-        match entry.entry.reach with
-        | nd.Reach.Incomplete => ok false
-        | nd.Reach.Reachable => ok false
-        | nd.Reach.Stale => ok true
-        | nd.Reach.Delay => ok false
-        | nd.Reach.Probe => ok false
-      let i1 ← nd.Nd.active_count memoryMemoryInst self1.nd
-      let i2 ← i1 + 1#usize
-      let i3 ← nd.Nd.cache_len memoryMemoryInst self1.nd
-      if ((b1 && (self1.due = core.num.U64.MAX)) && (self1.owed_up_len =
-        0#usize)) && (i2 < i3)
-      then
-        let self2 ←
-          discovery.Link.note_ns_evicted memoryMemoryInst self1 entry.last_ns
-        let (s1, as_mut_back) ←
-          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-            self2.nd.cache
-        let s2 ← Slice.update s1 place nd.NO_NEIGHBOUR6
-        let t := as_mut_back s2
-        let i4 ←
-          nd.Nd.active_count memoryMemoryInst { self2.nd with cache := t }
-        let i5 ← i4 + 1#usize
-        let i6 ←
-          nd.Nd.cache_len memoryMemoryInst { self2.nd with cache := t }
-        if i5 >= i6
-        then ok { self2 with nd := { self2.nd with cache := t } }
-        else
-          let i7 ← nd.Nd.victim memoryMemoryInst { self2.nd with cache := t }
-          if i7 = i6
-          then ok { self2 with nd := { self2.nd with cache := t } }
-          else
-            let b2 ←
-              nd.Nd.is_router memoryMemoryInst { self2.nd with cache := t }
-                address
-            let router ← if b2
-                           then ok nd.IsRouter.Yes
-                           else ok nd.IsRouter.No
-            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-            discovery.Link.apply6 memoryMemoryInst
-              { self2 with nd := { self2.nd with cache := t } } now address
-              after1 actions discovery.Confirmed.No
-      else ok self1
-    else
-      let i1 ← nd.Nd.assigned_source memoryMemoryInst self1.nd
-      if i1 = 0#u128
-      then ok self1
-      else
-        let i2 ← nd.Nd.active_count memoryMemoryInst self1.nd
-        let i3 ← i2 + 1#usize
-        if i3 >= i
-        then ok self1
-        else
-          let i4 ← nd.Nd.victim memoryMemoryInst self1.nd
-          if i4 = i
-          then ok self1
-          else
-            let b1 ← nd.Nd.is_router memoryMemoryInst self1.nd address
-            let router ← if b1
-                           then ok nd.IsRouter.Yes
-                           else ok nd.IsRouter.No
-            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-            discovery.Link.apply6 memoryMemoryInst self1 now address after1
-              actions discovery.Confirmed.No
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]: loop 0:
-    Source: 'layers/link/src/discovery.rs'
-    Visibility: public -/
-@[rust_loop]
-def discovery.Link.prune_owed_loop
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (size : Std.Usize) (k : Std.Usize) :
-  Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    Clause0_Neighbours × Std.U64 × (nd.Nd M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize × (Array OwedUp
-    16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × When ×
-    Std.U64)
-  := do
-  if k < self.owed_len
-  then
-    let idx ← ring_at self.owed_start k size
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
-    let item ← Slice.index_usize s idx
-    match item with
-    | Owed.Arp _ =>
-      let k1 ← k + 1#usize
-      discovery.Link.prune_owed_loop memoryMemoryInst self now size k1
-    | Owed.Nd out =>
-      let (w, expired) ←
-        match out.anycast_at with
-        | When.Never => ok (When.Never, false)
-        | When.At t =>
-          do
-          let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-          let expired1 ← elapsed now t i
-          ok (out.anycast_at, expired1)
-      if expired
-      then
-        let (_, self1) ← Link.pop_owed memoryMemoryInst self k
-        discovery.Link.prune_owed_loop memoryMemoryInst self1 now size k
-      else
-        if out.destination = nd.ALL_NODES
-        then
-          let k1 ← k + 1#usize
-          discovery.Link.prune_owed_loop memoryMemoryInst self now size k1
-        else
-          let o ← nd.Nd.resolved memoryMemoryInst self.nd out.destination
-          match o with
-          | none =>
-            let o1 ← nd.Nd.entry memoryMemoryInst self.nd out.destination
-            let b := core.option.Option.is_none o1
-            let self1 ←
-              if b
-              then
-                discovery.Link.resolve6 memoryMemoryInst self now
-                  out.destination
-              else ok self
-            let b1 ←
-              match out.target_link with
-              | ndwire.TargetLink.Known => ok false
-              | ndwire.TargetLink.Resolve => ok true
-            if b1
-            then
-              let k1 ← k + 1#usize
-              discovery.Link.prune_owed_loop memoryMemoryInst self1 now size k1
-            else
-              let (s1, as_mut_back) ←
-                memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
-                  self1.owed
-              let s2 ←
-                Slice.update s1 idx (Owed.Nd
-                  {
-                    out
-                      with
-                      anycast_at := w, target_link := ndwire.TargetLink.Resolve
-                  })
-              let t := as_mut_back s2
-              let i ←
-                discovery.Link.unresolved_owed_count memoryMemoryInst
-                  { self1 with owed := t }
-              if i >= size
-              then
-                let self2 ←
-                  discovery.Link.drop_oldest_unresolved memoryMemoryInst
-                    { self1 with owed := t }
-                discovery.Link.prune_owed_loop memoryMemoryInst self2 now size
-                  k
-              else
-                let k1 ← k + 1#usize
-                discovery.Link.prune_owed_loop memoryMemoryInst
-                  { self1 with owed := t } now size k1
-          | some link =>
-            let (s1, as_mut_back) ←
-              memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
-                self.owed
-            let s2 ←
-              Slice.update s1 idx (Owed.Nd
-                {
-                  out
-                    with
-                    «to» := link,
-                    anycast_at := w,
-                    target_link := ndwire.TargetLink.Known
-                })
-            let k1 ← k + 1#usize
-            let t := as_mut_back s2
-            discovery.Link.prune_owed_loop memoryMemoryInst
-              { self with owed := t } now size k1
-  else
-    ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.neighbours, self.keep_ms, self.nd, self.owed, self.owed_start,
-      self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
-      self.now, self.due, self.unheld_since, self.arp_due)
-partial_fixpoint
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]:
-    Source: 'layers/link/src/discovery.rs'
-    Visibility: public -/
-def discovery.Link.prune_owed
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
-  := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
-  let size := Slice.len s
-  let (m, a, t, i, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8) ←
-    discovery.Link.prune_owed_loop memoryMemoryInst self now size 0#usize
-  ok
-    {
-      medium := m,
-      address := a,
-      addresses := t,
-      addresses_len := i,
-      neighbours := t1,
-      keep_ms := i1,
-      nd := n,
-      owed := t2,
-      owed_start := i2,
-      owed_len := i3,
-      owed_up := a1,
-      owed_up_start := i4,
-      owed_up_len := i5,
-      now := i6,
-      due := i7,
-      unheld_since := w,
-      arp_due := i8
     }
 
 end fictionet_layer_link

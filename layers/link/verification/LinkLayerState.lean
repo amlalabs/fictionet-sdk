@@ -824,6 +824,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   dups_false : ∀ p ∈ q.dups, p.2 = false
   own_dad_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     o.dad.sent.val ≤ 1 ∧
+    o.dad.received = 0#u32 ∧
     q.nd.started (ip6Of o.address) ≤ s.now.val ∧
     (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
       o.deadline.val = activeAt (q.nd.started (ip6Of o.address))) ∧
@@ -893,19 +894,21 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
      s.nd.reachable_ms.val, s.nd.retrans_ms.val⟩
   mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ 1500
   retrans_bounds : 0 < s.nd.retrans_ms.val ∧ s.nd.retrans_ms.val ≤ U32.max
-  reachable_bounds : 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ 3600000 ∧
+  reachable_bounds : 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ U32.max ∧
     _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val
   -- 12. ND Enabled & RS
   enabled_eq : q.nd.enabled = match s.nd.enabled with | .No => none | .Yes => some s.nd.enabled_at.val
   enabled_inv : (s.nd.enabled = .No → s.nd.solicitations = 0#u8) ∧
-    (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ s.nd.rs_delay.val ≤ 1000)
-  rs_len : q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3
+    (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ 1 ≤ s.nd.rs_delay.val ∧ s.nd.rs_delay.val ≤ 1000)
+  rs_len : q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3 ∧
+    (∀ a ∈ q.nd.ras, a ≤ s.now.val)
   rs_last : (s.nd.solicitations = 0#u8 → s.nd.last_rs = .Never) ∧
     (s.nd.solicitations ≠ 0#u8 → ∃ l : U64, s.nd.last_rs = .At l ∧ l.val ≤ s.now.val ∧
       ∀ t ∈ q.nd.rs, t ≤ l.val)
   rs_solicit_at : s.nd.solicit_at ≠ core.num.U64.MAX →
     s.nd.enabled = .Yes ∧
     _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
+    (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
@@ -955,7 +958,7 @@ theorem draw_from_spec (seed most : U64) :
   obtain ⟨⟨r, seed'⟩, h, hv⟩ := LinkStationSend.ok_of_spec sp
   exact ⟨r, seed', h, hv⟩
 
-theorem sample_from_spec (seed base : U64) (hb : base.val ≤ 3600000) :
+theorem sample_from_spec (seed base : U64) (hb : base.val ≤ U32.max) :
     ∃ sample seed', nd.sample_from seed base = ok (sample, seed') ∧
       _root_.Link.Nd.Host.ReachableTimeOk base.val sample.val := by
   have sp : nd.sample_from seed base ⦃ p => _root_.Link.Nd.Host.ReachableTimeOk base.val p.1.val ⦄ := by
@@ -968,6 +971,8 @@ theorem sample_from_spec (seed base : U64) (hb : base.val ≤ 3600000) :
     have h2 : (2#u64).val = 2 := rfl
     rw [h2] at hlb1 hlb2
     have hu64 := u64_max_nat
+    have hu32 : U32.max = 4294967295 := by
+      simp [U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
     have hmost : (core.num.U64.saturating_add i base).val = i.val + base.val := by
       have h := u64_saturating_add_val i base
       omega
@@ -1043,7 +1048,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
     simp [c1, c2, c3, c4, c5, c6]
   have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
   obtain ⟨rm, st', hsam, hrok⟩ := sample_from_spec (seed ||| 1#u64) nd.REACHABLE_TIME_MS
-    (by omega)
+    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
   have hrok' : _root_.Link.Nd.Host.ReachableTimeOk 30000 rm.val := by
     rwa [hrt] at hrok
   obtain ⟨o1, ho1, -, ho1v⟩ := LinkStationSend.ok_of_spec
@@ -1254,7 +1259,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
         mtu_bounds := by simp [s₀, nd₀, nd.MAX_ETHERNET_MTU]
         retrans_bounds := by simp [s₀, nd₀, nd.RETRANS_TIMER_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
         reachable_bounds := by
-          refine ⟨?_, by simp [s₀, nd₀, nd.REACHABLE_TIME_MS], by simpa [s₀, nd₀, hrt] using hrok'⟩
+          refine ⟨?_, by simp [s₀, nd₀, nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits], by simpa [s₀, nd₀, hrt] using hrok'⟩
           unfold _root_.Link.Nd.Host.ReachableTimeOk at hrok'
           simp only [s₀, nd₀]; omega
         enabled_eq := by simp [_root_.Link.Calls.State.initial, s₀, nd₀]
@@ -1335,8 +1340,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       dups_mem := inv.dups_mem
       dups_false := inv.dups_false
       own_dad_inv := fun i hi o ho ht => by
-        obtain ⟨h1, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
-        exact ⟨h1, Nat.le_trans h2 hle, h3, fun h =>
+        obtain ⟨h1, h1r, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
+        exact ⟨h1, h1r, Nat.le_trans h2 hle, h3, fun h =>
           let ⟨a, b, c⟩ := h4 h; ⟨a, Nat.le_trans b hle, c⟩⟩
       active_count_lt := inv.active_count_lt
       cache_nodup := inv.cache_nodup
@@ -1367,9 +1372,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       reachable_bounds := inv.reachable_bounds
       enabled_eq := inv.enabled_eq
       enabled_inv := ⟨inv.enabled_inv.1, fun he =>
-        let ⟨h1, h2⟩ := inv.enabled_inv.2 he
-        ⟨Nat.le_trans h1 hle, h2⟩⟩
-      rs_len := inv.rs_len
+        let ⟨h1, h2, h3⟩ := inv.enabled_inv.2 he
+        ⟨Nat.le_trans h1 hle, h2, h3⟩⟩
+      rs_len := ⟨inv.rs_len.1, inv.rs_len.2.1, fun a ha => Nat.le_trans (inv.rs_len.2.2 a ha) hle⟩
       rs_last := ⟨inv.rs_last.1, fun h =>
         let ⟨l, h1, h2, h3⟩ := inv.rs_last.2 h
         ⟨l, h1, Nat.le_trans h2 hle, h3⟩⟩
