@@ -21,21 +21,22 @@ namespace Http1Rfc
 
 /-- The rows the scanner keeps, as the model states them, are the lines the
 reference finds. -/
-theorem rowsOf_rel {L : Usize} (B : LB) (hsl : B.startLine = true) (w : Bytes) (o : Out)
+theorem rowsOf_rel {L : Usize} (B : LB) (w : Bytes) (o : Out)
     (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L) (s : MS)
     (hrel : Rel st rows s) (hf : foundOf B (o, s) = refRows B w) :
     RowsOf (ref B w) st (Array.to_slice rows) := by
   obtain ⟨-, -, -, -, -, -, -, hst, -, -, -, -, -, -, hstart, hcnt, hrows⟩ := hrel
-  simp only [foundOf, refRows, hsl, Bool.true_and, Prod.mk.injEq] at hf
+  simp only [foundOf, refRows, Prod.mk.injEq] at hf
   obtain ⟨-, hs, hr⟩ := hf
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [hst]
-    cases h : s.started <;> rw [h] at hs <;> simp at hs
-    · cases hR : (ref B w).start <;> rw [hR] at hs <;> simp_all
-    · cases hR : (ref B w).start <;> rw [hR] at hs <;> simp_all
+  · intro hR
+    rw [hst]
+    cases h : (B.startLine && s.started) <;> rw [h] at hs
+    · cases hR' : (ref B w).start <;> rw [hR'] at hs hR <;> simp_all
+    · simp only [Bool.and_eq_true] at h; exact h.2
   · intro o' l hR
     rw [hR] at hs
-    cases h : s.started <;> rw [h] at hs <;> simp at hs
+    cases h : (B.startLine && s.started) <;> rw [h] at hs <;> simp at hs
     rw [← hs]; exact hstart
   · rw [hcnt, hr, List.length_map]
   · intro i hi
@@ -47,26 +48,40 @@ theorem rowsOf_rel {L : Usize} (B : LB) (hsl : B.startLine = true) (w : Bytes) (
     rw [← this]
     simpa [Array.to_slice] using hR
 
-/-- The translated scanner, tracked as the model's (`Tracks`), meets `ScanSpec`. -/
-def scanSpec_tracks {L : Usize} (bd : http1.lines.Bounds) (hB : Shape (lbOf true bd))
-    (hL : (lbOf true bd).maxSection < 3 * L.val) : ScanSpec L (lbOf true bd) bd where
-  Inv := fun q st rows => Tracks (lbOf true bd) q st rows
+/-- Where a scan that settled the octets `w` left the scanner: the model's
+state it stands for, with the reference's lines and where the scanner stopped
+(`Halt`). -/
+def StopAt {L : Usize} (B : LB) (w : Bytes) (f : http1.lines.Found) (st : http1.lines.Scanner)
+    (rows : Std.Array http1.lines.Row L) : Prop :=
+  ∃ s, Rel st rows s ∧ foundOf B (outOf f, s) = refRows B w ∧ s.pos ≤ w.length ∧
+    Halt B w (outOf f, s)
+
+/-- The translated scanner, tracked as the model's (`Tracks`), meets `ScanSpec`,
+for a section with a start-line or without one. -/
+def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
+    (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val) :
+    ScanSpec L (lbOf startLine bd) bd where
+  Inv := fun q st rows => Tracks (lbOf startLine bd) q st rows
+  Stop := StopAt (lbOf startLine bd)
   fresh := fun st rows hst => by
-    obtain ⟨st', hst', ht⟩ := new_tracks rows true bd
+    obtain ⟨st', hst', ht⟩ := new_tracks rows startLine bd
+    rw [show (lbOf startLine bd).startLine = startLine from rfl] at hst
     rw [hst] at hst'
     simp only [Result.ok.injEq] at hst'
     subst hst'
     exact ht
   scan := fun q st rows bytes ht hq hw => by
-    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, -, hat, hmore, -⟩ :=
-      scan_step bd true hB hL q st rows ht bytes hq hw
-    have hout : outOf f = (ref (lbOf true bd) (sb bytes)).out := by
+    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, hle, hat, hmore, hhalt⟩ :=
+      scan_step bd startLine hB hL q st rows ht bytes hq hw
+    have hout : outOf f = (ref (lbOf startLine bd) (sb bytes)).out := by
       have := congrArg Prod.fst hfound
       simpa [foundOf, refRows] using this
-    refine ⟨f, st', rows', hscan, fun hm => ?_, fun hm => ⟨hout, ?_, hat⟩⟩
+    refine ⟨f, st', rows', hscan, fun hm => ?_, fun hm => ⟨hout, ?_, hat, ?_⟩⟩
     · have hf : f = .More := (outOf_more f).mp (by rw [hout, hm])
       exact ⟨hf, (hmore hf).2⟩
-    · exact rowsOf_rel (lbOf true bd) rfl (sb bytes) (outOf f) st' rows' s' hrel hfound
+    · exact rowsOf_rel (lbOf startLine bd) (sb bytes) (outOf f) st' rows' s' hrel hfound
+    · have hf : f ≠ .More := fun e => hm (by rw [← hout, e]; rfl)
+      exact ⟨s', hrel, hfound, by rw [← hrel.1]; exact hle, hhalt hf⟩
 
 /-- The server's head bounds, as the reference of the lines reads them. -/
 theorem lbOf_server (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim : Limits)
@@ -129,7 +144,7 @@ theorem run_request_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Choi
   have hB := bounds_shape d0.config.limits true true d0.head_bounds hbnd
   have hL := bounds_capacity d0.config.limits true true d0.head_bounds HEAD.val LINES.val hfits hbnd
   have heq := lbOf_server d0.config.limits d0.head_bounds lim hbnd hT hM hH hF
-  have S := scanSpec_tracks d0.head_bounds hB hL
+  have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨h1, -, h3, -, -, -⟩ := hfits
   exact run_request_head lim ch hS hinv hka S (by omega) h3 hHu d0 d hreq hsrv rfl hT hM hmc hsegs
