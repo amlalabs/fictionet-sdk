@@ -89,7 +89,7 @@ theorem chunk_ext_rfc (ch : Choices) (most : U64) (s : http1.chunk_line.ChunkLin
     (l : List U8) (hl : l.map (fun b : U8 => UInt8.ofNat b.val) = d ++ e ++ CRLF) :
     (∃ s1 s2 v,
       List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s l = ok s1 ∧
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s1 =
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s1 =
         ok (some (.Ok (.Last v)), s2)) ↔
     ∃ es, ChunkExts BWS e es := by
   obtain ⟨hd1, hd2⟩ := (repMin_oneOf_iff isHexdig 1 d).mp hd

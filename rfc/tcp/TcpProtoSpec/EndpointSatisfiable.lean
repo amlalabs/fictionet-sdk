@@ -757,23 +757,25 @@ theorem receive_wrong_rejected :
 def cwnd1 : CongestionVars := { cwnd := 4380 + 1460, ssthresh := 65535, smss := 1460 }
 
 /-- **One ACK, an RTT sample and a larger window.** The ACK of "hello" gives
-an RTT sample (`wit` at 9); a congestion record after the sample still
-answers the ACK (`lastCause`), and in slow start may grow cwnd by SMSS (RFC
+an RTT sample (`wit` at 9); a congestion record after the sample is still
+in the ACK's reaction burst (`lastTrigger`), and in slow start may grow cwnd
+by SMSS (RFC
 5681 §3.1: "a TCP increments cwnd by at most SMSS bytes for each ACK
 received that cumulatively acknowledges new data"). -/
 theorem grow_after_sample : CongestionStepOk agreed (wit.take 10) (some cwnd0) cwnd1 := by
   unfold CongestionStepOk
-  rw [show lastCause (wit.take 10) = some (wit.take 8, .received helloAcked recvMore) from rfl]
+  rw [show lastTrigger (wit.take 10) = some (8, .received helloAcked recvMore) from rfl]
   dsimp only
   decide +kernel
 
-/-- **At most SMSS per ACK.** A second record after the same ACK answers the
-first record, not the ACK, and may not grow cwnd again. -/
+/-- **At most SMSS per ACK.** A second record in the same ACK's reaction
+burst follows a congestion record already there, and may not grow cwnd
+again. -/
 theorem grow_twice_rejected :
     ¬CongestionStepOk agreed (wit.take 10 ++ [.congestion 20 cwnd1]) (some cwnd1)
       { cwnd1 with cwnd := cwnd1.cwnd + 1460 } := by
   unfold CongestionStepOk
-  rw [show lastCause (wit.take 10 ++ [.congestion 20 cwnd1]) = some (wit.take 10, .congestion 20 cwnd1)
+  rw [show lastTrigger (wit.take 10 ++ [.congestion 20 cwnd1]) = some (8, .received helloAcked recvMore)
     from rfl]
   dsimp only
   decide +kernel
@@ -788,12 +790,14 @@ def straddled : List (Entry Unit) := wit.take 12 ++ [.received straddle recvMore
 /-- **Only the new parts.** RFC 9293 §3.10.7.4: "If a segment's contents
 straddle the boundary between old and new, only the new parts are
 processed." After the straddling segment, a RECEIVE of "world!abc" is
-one `ReceiveDataOk` allows. -/
+one `ReceiveDataOk` allows: each octet the one taken while new
+(`peerOctets`) and one accepted at its stream offset (`acceptedBytes`). -/
 theorem straddle_new_parts :
     let d : Bytes := [119, 111, 114, 108, 100, 33, 97, 98, 99]
     (receivedStream straddled).length + d.length ≤ rcvdData agreed (proj straddled) ∧
     ∀ i < d.length,
-      (peerOctets agreed (proj straddled))[(receivedStream straddled).length + i]? = some (some (d.getD i 0)) := by
+      (peerOctets agreed (proj straddled))[(receivedStream straddled).length + i]? = some (some (d.getD i 0)) ∧
+        ((receivedStream straddled).length + i, d.getD i 0) ∈ acceptedBytes agreed (proj straddled) := by
   decide +kernel
 
 /-- **Not the old parts.** A RECEIVE that returns "worXYZabc", the octets the

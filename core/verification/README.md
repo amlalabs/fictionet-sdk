@@ -30,28 +30,16 @@ and every Lean package that requires it.
   `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
   arrays are). `kept_handle`: a handle kept after `give` names nothing, even
   after its slot is given out again.
-- `RfcRefines.lean`: the form of the second proof of every part, that its
-  engine spec refines its RFC spec. `Rfc` is an RFC spec read as a set of
-  logs, with what each event takes and gives at the part's four sides and
-  when it happened; `Rfc.ofRule` and `Rfc.ofSteps` read a rule per event and
-  a relation per event over the RFC's own state. `Spec.RefinesRfc` has two
-  halves. `Spec.AllowedBy`: each step is RFC events, timed at the step, that
-  took exactly what it took, the log is always allowed, and every output
-  given is one an event made. A `Reading` says what the part's items mean as
-  the RFC's. An input from above is read with one more input, the view: the
-  octets in the connection's user buffers at the call (the buffers the
-  application handed over with OPEN or LISTEN, as the state shows them when
-  the step begins), with the step's inputs before it. So an in-place SEND
-  of `count` octets reads as the RFC's SEND of the first `count` octets the
-  application wrote, and an in-place RECEIVE of `count` octets as the RFC's
-  output of the `count` octets the application read, handed up at the call.
-  `Rfc.Gave` counts those outputs with the pulled ones, in the order they
-  were handed over (`Rfc.Handed`), against `Rfc.Shows`. A reading that needs
-  no view reads it as `Unit` (`Reading.id`). `Spec.RequiredBy`: made
-  outputs are offered (an output up is held exactly when fewer were handed
-  up, pulled or in place, than made), a side refuses input only while an
-  output is held, with room any offered input can be taken, with nothing
-  held and no wake nothing is owed, and deadlines are met.
+- `RfcRefines.lean`: what it is for an engine spec to refine its RFC spec.
+  `Rfc` is an RFC spec read as a set of logs, with what each event takes
+  and gives at the part's four sides and when it happened; `Rfc.ofRule` and
+  `Rfc.ofSteps` read a rule per event and a relation per event over the
+  RFC's own state. `Spec.RefinesRfc` has two halves. `Spec.AllowedBy`: each
+  step is RFC events, timed at the step, that took exactly what it took,
+  the log is always allowed, and every output given is one an event made.
+  `Spec.RequiredBy`: made outputs are offered, a side refuses input only
+  while an output is held, with room any offered input can be taken, with
+  nothing held and no wake nothing is owed, and deadlines are met.
   `Spec.RefinesRfc.answers`: such an engine spec answers the first input it
   is offered with an RFC event. `Spec.nothing_fails`: the engine spec that
   does nothing refines no RFC spec, whatever its room, wake and spent say;
@@ -137,7 +125,7 @@ and every Lean package that requires it.
   `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
   (`TcpProtoSpec.HostForm.form`): every connection record's logs by the
   endpoint rules, each for its socket pair, and `rfc/tcp`'s host rules
-  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`).
+  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `IncHostOpenOk`).
   `HostForm.record_iff_form` and `HostForm.allowed_one_record_iff`: a
   record, and a host of one record, whose events name one pair are read as
   `TcpProtoSpec.form` reads them over that pair's IP layer.
