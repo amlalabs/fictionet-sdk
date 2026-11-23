@@ -72,7 +72,7 @@ def v6.Host.for_us6_loop
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (b : Bool) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (i12 : Std.U32) (i13 : Std.Usize)
+  (i10 : Std.U32) (i11 : Std.U8) (b1 : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
@@ -86,13 +86,13 @@ def v6.Host.for_us6_loop
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1 i4
-        i5 i6 i7 i8 t3 t4 b i9 i10 i11 i12 i13 i14 a a1 destination addresses
-        at1
+        i5 i6 i7 i8 t3 t4 b i9 i10 i11 b1 i12 i13 i14 a a1 destination
+        addresses at1
   else
     let i15 ← destination >>> 120#i32
     if i15 = 255#u128
     then
-      let b1 ←
+      let b2 ←
         Host.has_group6 memoryMemoryInst
           {
             config := c,
@@ -118,13 +118,14 @@ def v6.Host.for_us6_loop
             redirect4_src := i9,
             redirect4_dst := i10,
             redirect4_tos := i11,
+            redirect4_set := b1,
             redirect4_gw := i12,
             groups4_len := i13,
             groups6_len := i14,
             groups4 := a,
             groups6 := a1
           } destination
-      if b1
+      if b2
       then ok true
       else
         if c.any_ip
@@ -154,6 +155,7 @@ def v6.Host.for_us6_loop
               redirect4_src := i9,
               redirect4_dst := i10,
               redirect4_tos := i11,
+              redirect4_set := b1,
               redirect4_gw := i12,
               groups4_len := i13,
               groups6_len := i14,
@@ -189,6 +191,7 @@ def v6.Host.for_us6_loop
             redirect4_src := i9,
             redirect4_dst := i10,
             redirect4_tos := i11,
+            redirect4_set := b1,
             redirect4_gw := i12,
             groups4_len := i13,
             groups6_len := i14,
@@ -224,8 +227,8 @@ def v6.Host.for_us6
       self.limit4 self.icmp self.payload_max self.routes4_len self.routes6_len
       self.now self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
-      self.redirect4_gw self.groups4_len self.groups6_len self.groups4
-      self.groups6 destination addresses 0#usize
+      self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
+      self.groups4 self.groups6 destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'

@@ -119,7 +119,7 @@ def Host.next_hop4_for_at
   if b
   then ok (some destination)
   else
-    if (((self.redirect4_gw != 0#u32) && (self.redirect4_src = source)) &&
+    if ((self.redirect4_set && (self.redirect4_src = source)) &&
       (self.redirect4_dst = destination)) && (self.redirect4_tos = tos)
     then ok (some self.redirect4_gw)
     else
@@ -180,29 +180,37 @@ def Host.cache_hop4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let i ←
-    if self.redirect4_gw != 0#u32
+  let (i, b) ←
+    if self.redirect4_set
     then
-      if ((self.redirect4_src = source) && (self.redirect4_dst = destination))
-        && (self.redirect4_tos = tos)
-      then ok self.redirect4_gw
-      else ok 0#u32
-    else ok self.redirect4_gw
+      do
+      let b1 ←
+        if self.icmp.len = 0#usize
+        then
+          if ((self.redirect4_src = source) && (self.redirect4_dst =
+            destination)) && (self.redirect4_tos = tos)
+          then ok self.redirect4_set
+          else ok false
+        else ok self.redirect4_set
+      ok (self.icmp, b1)
+    else ok (self.icmp, self.redirect4_set)
   let i1 ← source >>> 24#i32
   let i2 ← source >>> 16#i32
-  if ((((self.v4_len = 1#usize) && (i = 0#u32)) && (self.routes4_len =
-    0#usize)) && (i1 != 0#u32)) && (i2 != 43518#u32)
+  if ((((self.v4_len = 1#usize) && (¬ b)) && (self.routes4_len = 0#usize)) &&
+    (i1 != 0#u32)) && (i2 != 43518#u32)
   then
     let o ←
-      Host.next_hop4_for_at memoryMemoryInst { self with redirect4_gw := i }
-        source destination tos self.now
+      Host.next_hop4_for_at memoryMemoryInst
+        { self with icmp := i, redirect4_set := b } source destination tos
+        self.now
     ok
       {
         self
           with
           last4 := (destination, o),
+          icmp := i,
           last4_until := core.num.U64.MAX,
-          redirect4_gw := i
+          redirect4_set := b
       }
   else
     ok
@@ -210,8 +218,9 @@ def Host.cache_hop4
         self
           with
           last4 := (0#u32, none),
+          icmp := i,
           last4_until := core.num.U64.MAX,
-          redirect4_gw := i
+          redirect4_set := b
       }
 
 end fictionet_layer_ip

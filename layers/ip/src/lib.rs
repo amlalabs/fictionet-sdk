@@ -285,13 +285,15 @@ pub struct Host<M: Memory> {
     /// Whether `Ip::want` was called after `Sending::Later` (cold tail).
     pub want_wake: bool,
     /// Active RFC 1122 section 3.2.2.2 IPv4 Redirect cache entry (cold tail;
-    /// `redirect4_gw == 0` means empty).
+    /// `redirect4_set == false` means empty).
     pub redirect4_src: u32,
     /// Redirect cache destination IPv4 address.
     pub redirect4_dst: u32,
     /// Redirect cache TOS octet.
     pub redirect4_tos: u8,
-    /// Redirect cache next-hop gateway (zero when empty).
+    /// Whether the 1-entry IPv4 Redirect cache is populated.
+    pub redirect4_set: bool,
+    /// Redirect cache next-hop gateway.
     pub redirect4_gw: u32,
     /// How many dynamically joined IPv4 multicast groups are active (cold tail).
     pub groups4_len: usize,
@@ -341,6 +343,7 @@ impl<M: Memory> Host<M> {
             redirect4_src: 0,
             redirect4_dst: 0,
             redirect4_tos: 0,
+            redirect4_set: false,
             redirect4_gw: 0,
             groups4_len: 0,
             groups6_len: 0,
@@ -689,7 +692,7 @@ impl<M: Memory> Host<M> {
         if self.is_direct4(source, destination) {
             return Some(destination);
         }
-        if (self.redirect4_gw != 0)
+        if self.redirect4_set
             & (self.redirect4_src == source)
             & (self.redirect4_dst == destination)
             & (self.redirect4_tos == tos)
@@ -763,15 +766,16 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     fn cache_hop4(&mut self, source: u32, destination: u32, tos: u8) {
-        if (self.redirect4_gw != 0)
+        if self.redirect4_set
+            && (self.icmp.len == 0)
             && !((self.redirect4_src == source)
                 & (self.redirect4_dst == destination)
                 & (self.redirect4_tos == tos))
         {
-            self.redirect4_gw = 0;
+            self.redirect4_set = false;
         }
         let simple = (self.v4_len == 1)
-            & (self.redirect4_gw == 0)
+            & !self.redirect4_set
             & (self.routes4_len == 0)
             & ((source >> 24) != 0)
             & ((source >> 16) != 0xa9fe);
@@ -1290,6 +1294,7 @@ impl<M: Memory> Ip<M> {
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);
         self.host.last6_until = u64::MAX;
+        self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
         self.host.payload_max = payload_limits(self.host.config.mtu);
     }

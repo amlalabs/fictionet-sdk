@@ -880,8 +880,8 @@ theorem is_direct4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- The 1-entry IPv4 Redirect cache extracted from `Host`. -/
 def redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Option (U32 × U32 × U8 × U32) :=
-  if h.redirect4_gw = 0#u32 then none
-  else some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
+  if h.redirect4_set then some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
+  else none
 
 /-- Routing state invariant: no failed gateways, no PMTU changes, every cached
 route entry names either the active 1-entry IPv4 Redirect cache or the host's
@@ -897,7 +897,6 @@ def PathsInv (c : Config) (redir : Option (U32 × U32 × U8 × U32)) (st : HostP
         e.gateway = natBytes 4 rg.val) ∨
       (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val))) ∧
   (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-    rg ≠ 0#u32 ∧
     st.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
       some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩)
 
@@ -939,11 +938,12 @@ theorem next_hop4_for_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     have hr0 : ¬ (h.routes4_len > 0#usize) := by rw [hr4]; scalar_tac
-    by_cases hgw : h.redirect4_gw = 0#u32
-    · simp only [hgw, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr0]
+    cases hset : h.redirect4_set with
+    | false =>
+      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr0]
       by_cases hg : h.config.gateway4 = 0#u32 <;> simp [hg, WP.spec_ok]
-    · have hne : (h.redirect4_gw != 0#u32) = true := bne_iff_ne.mpr hgw
-      simp only [hgw, hne, Bool.true_and, ↓reduceIte, hr0]
+    | true =>
+      simp only [Bool.true_and, ↓reduceIte, hr0]
       by_cases hmatch : h.redirect4_src = src ∧ h.redirect4_dst = dst ∧ h.redirect4_tos = tos
       · obtain ⟨h1, h2, h3⟩ := hmatch
         simp [h1, h2, h3, WP.spec_ok]
@@ -1057,8 +1057,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           rcases he with rfl | hm
           · exact ⟨fun h => by simp [k] at h, fun _ => Or.inr ⟨hg, rfl⟩⟩
           · exact hrt e hm
-        · obtain ⟨hrg, hst_r⟩ := hred rs rd rt rg hr
-          refine ⟨hrg, ?_⟩
+        · have hst_r := hred rs rd rt rg hr
           have hne := hkey_ne_red rs rd rt rg hr
           unfold HostPaths.route at hst_r ⊢
           simp only [st', List.find?_cons]
@@ -1070,7 +1069,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       by_cases hmatch : rs = src ∧ rd = dst ∧ rt = tos
       · obtain ⟨rfl, rfl, rfl⟩ := hmatch
         simp only [and_self, ↓reduceIte]
-        obtain ⟨hrg, hst_r⟩ := hred rs rd rt rg rfl
+        have hst_r := hred rs rd rt rg rfl
         have hfh : FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 rg.val) :=
           FirstHop.cached ⟨k, natBytes 4 rg.val⟩ hdf hst_r (hrep _)
         exact ⟨hfh, st, ⟨rfl, rfl, rfl, fun _ h => Or.inl h, fun _ => hst_r⟩,
@@ -1334,8 +1333,7 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         rcases he with rfl | hm
         · exact ⟨fun _ => ⟨hg, rfl⟩, fun h => by simp [k] at h⟩
         · exact hrt e hm
-      · obtain ⟨hrg, hst_r⟩ := hred rs rd rt rg hr
-        refine ⟨hrg, ?_⟩
+      · have hst_r := hred rs rd rt rg hr
         unfold HostPaths.route at hst_r ⊢
         simp only [st', List.find?_cons]
         have hne : k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := by
@@ -1612,7 +1610,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧
-      h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
+      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
       h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
       (b = true → ∃ s4', mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h'.v4 = ok s4' ∧
         h'.v4_len.val ≤ s4'.length ∧ s4'.val.take h'.v4_len.val = e4 ++ [cidr]) := by
@@ -1620,7 +1618,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨back, hmut, hback⟩ := hlaws.mut4 h.v4 s4 hs4
   by_cases hge : h.v4_len >= Slice.len s4
   · refine ⟨false, { h with v4 := back s4 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
     unfold Host.add4
     rw [hmut, bind_ok]
     show (if h.v4_len >= Slice.len s4 then _ else _) = _
@@ -1634,7 +1632,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
     refine ⟨true, { h with v4 := back s4', v4_len := i1 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩⟩
     · unfold Host.add4
       rw [hmut, bind_ok]
@@ -1676,7 +1674,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧
-      h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
+      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
       h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
       (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
         h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
@@ -1684,7 +1682,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
   by_cases hge : h.v6_len >= Slice.len s6
   · refine ⟨false, { h with v6 := back s6 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
     unfold Host.add6
     rw [hmut, bind_ok]
     show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -1698,7 +1696,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
     refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩
     · unfold Host.add6
       rw [hmut, bind_ok]
@@ -1741,7 +1739,7 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧
-      h'.redirect4_gw = h.redirect4_gw ∧ h'.groups6_len = h.groups6_len ∧
+      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups6_len = h.groups6_len ∧
       h'.groups6 = h.groups6 ∧ h'.groups4_len.val ≤ 8 ∧
       (b = true →
         group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ∧
@@ -1832,7 +1830,7 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
   refine ⟨b, { h with groups4_len := i1, groups4 := Array.from_slice h.groups4 s1 }, ?_,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
+    rfl, rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group4 h.groups4.to_slice h.groups4_len group) _) = _
@@ -1856,7 +1854,7 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧
-      h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
+      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
       h'.groups4 = h.groups4 ∧ h'.groups6_len.val ≤ 8 ∧
       (b = true →
         group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
@@ -1955,7 +1953,7 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
   refine ⟨b, { h with groups6_len := i1, groups6 := Array.from_slice h.groups6 s1 }, ?_,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
+    rfl, rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group6
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group6 h.groups6.to_slice h.groups6_len group) _) = _

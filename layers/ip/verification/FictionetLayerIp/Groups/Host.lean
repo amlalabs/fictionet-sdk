@@ -53,6 +53,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   redirect4_src : Std.U32
   redirect4_dst : Std.U32
   redirect4_tos : Std.U8
+  redirect4_set : Bool
   redirect4_gw : Std.U32
   groups4_len : Std.Usize
   groups6_len : Std.Usize

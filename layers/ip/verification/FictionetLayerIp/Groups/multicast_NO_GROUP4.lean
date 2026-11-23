@@ -106,6 +106,7 @@ def Host.new
       redirect4_src := 0#u32,
       redirect4_dst := 0#u32,
       redirect4_tos := 0#u8,
+      redirect4_set := false,
       redirect4_gw := 0#u32,
       groups4_len := 0#usize,
       groups6_len := 0#usize,
