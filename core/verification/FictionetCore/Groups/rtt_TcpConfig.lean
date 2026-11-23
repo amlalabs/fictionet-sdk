@@ -5,9 +5,11 @@ public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_HORIZON
 public import FictionetCore.Groups.rtt_minimum
 public import FictionetCore.Groups.rtt_maximum
-public import FictionetCore.Groups.rtt_times
 public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
+public import FictionetCore.Groups.rtt_FAST_SCALED
+public import FictionetCore.Groups.rtt_FAST_MS
+public import FictionetCore.Groups.rtt_max64
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -129,16 +131,45 @@ def rtt.limit_duration
       rtt.minimum i1 floor
   rtt.minimum rtt.HORIZON bounded
 
+/-- [fictionet_core::rtt::timeout_wide]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.timeout_wide
+  (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
+  let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)
+  let i1 ← i <<< 16#i32
+  let i2 ← estimate.variation.upper <<< 2#i32
+  let variation ← rtt.maximum i1 i2
+  let i3 ← rtt.plus estimate.smoothed.upper variation
+  let i4 ← rtt.SCALE - 1#u128
+  let i5 ← rtt.plus i3 i4
+  let duration ← i5 >>> 16#i32
+  rtt.limit_duration cfg duration
+
 /-- [fictionet_core::rtt::timeout]:
     Source: 'core/src/rtt.rs' -/
 def rtt.timeout
   (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
-  let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)
-  let i1 ← rtt.times i rtt.SCALE
-  let i2 ← rtt.times 4#u128 estimate.variation.upper
-  let variation ← rtt.maximum i1 i2
-  let i3 ← rtt.plus estimate.smoothed.upper variation
-  let duration ← core.num.U128.div_ceil i3 rtt.SCALE
-  rtt.limit_duration cfg duration
+  let i ← rtt.FAST_MS
+  let i1 ← rtt.FAST_SCALED
+  if ((cfg.granularity < i) && (estimate.smoothed.upper < i1)) &&
+    (estimate.variation.upper < i1)
+  then
+    let i2 ← cfg.granularity <<< 16#i32
+    let i3 ← lift (UScalar.cast .U64 estimate.variation.upper)
+    let i4 ← i3 <<< 2#i32
+    let variation ← rtt.max64 i2 i4
+    let i5 ← lift (UScalar.cast .U64 estimate.smoothed.upper)
+    let i6 ← lift (core.num.U64.wrapping_add i5 variation)
+    let i7 ← lift (core.num.U64.wrapping_add i6 65535#u64)
+    let duration ← i7 >>> 16#i32
+    let floor ← rtt.max64 cfg.minimum duration
+    let bounded ←
+      match cfg.maximum with
+      | none => ok floor
+      | some cap => if cap < floor
+                    then ok cap
+                    else ok floor
+    ok (core.convert.num.FromU128U64.from bounded)
+  else rtt.timeout_wide cfg estimate
 
 end fictionet_core

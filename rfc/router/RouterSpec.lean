@@ -496,6 +496,13 @@ RFC 4291 2.1:
   All interfaces are required to have at least one Link-Local unicast
   address (see Section 2.8 for additional required addresses).
 
+RFC 4291 2.5.6:
+  Link-Local addresses are for use on a single link.
+
+RFC 4291 2.5.6:
+  Routers must not forward any packets with Link-Local source or
+  destination addresses to other links.
+
 RFC 8200 5:
   IPv6 requires that every link in the Internet have an MTU of 1280
   octets or greater.
@@ -513,9 +520,9 @@ RFC 791 3.2:
 * the router-id is an address the router may use as a source (RFC 1812
   4.2.2.11: one of its own addresses, not broadcast or multicast, not on
   network 0, not loopback; 5.3.7: not Class E, which is not unicast);
-* the IPv6 address is a unicast address that may leave the node (RFC 4443
-  2.2, RFC 4291 2.5.2, 2.5.3, 2.7), and each link-local address is link-local
-  (RFC 4291 2.1, 2.5.6);
+* the IPv6 address is a non-link-local unicast address that may leave the
+  node (RFC 4443 2.2, RFC 4291 2.5.2, 2.5.3, 2.5.6, 2.7), and each link-local
+  address is link-local (RFC 4291 2.1, 2.5.6);
 * the joined groups are multicast addresses (with a scope other than the
   reserved 0 for IPv6, RFC 4291 2.7);
 * the TTL is one to 255 (RFC 1812 4.2.2.9: never zero);
@@ -529,7 +536,7 @@ structure Config.Valid (cfg : Config) : Prop where
   routerId_ok : ¬ v4IsThisNetwork cfg.routerId ∧ ¬ v4IsLimitedBroadcast cfg.routerId ∧
     ¬ v4IsMulticast cfg.routerId ∧ ¬ v4IsLoopback cfg.routerId ∧ ¬ v4IsClassE cfg.routerId
   address6_ok : cfg.address6.toNat ≠ v6Unspecified ∧ cfg.address6.toNat ≠ v6Loopback ∧
-    v6IsMulticast cfg.address6.toNat = false
+    v6IsMulticast cfg.address6.toNat = false ∧ v6IsLinkLocal cfg.address6.toNat = false
   linkLocal_ok : ∀ pc ∈ cfg.ports, v6IsLinkLocal pc.linkLocal6.toNat = true
   groups4_ok : ∀ g ∈ cfg.groups4, v4IsMulticast g
   groups6_ok : ∀ g ∈ cfg.groups6, v6IsMulticast g.toNat = true ∧ v6MulticastScope g.toNat ≠ 0
@@ -1028,6 +1035,19 @@ RFC 4291 2.5.6:
   Routers must not forward any packets with Link-Local source or
   destination addresses to other links.
 
+RFC 4443 2.2:
+  If the node has more than one unicast
+  address, it MUST choose the Source Address of the message as follows:
+
+  (a) If the message is a response to a message sent to one of the
+      node's unicast addresses, the Source Address of the reply MUST be
+      that same address.
+
+RFC 4443 4.2:
+  The source address of an Echo Reply sent in response to a unicast
+  Echo Request message MUST be the same as the destination address of
+  that Echo Request message.
+
 RFC 8200 4.5:
   For every packet that is to be fragmented, the source node generates
   an Identification value.  The Identification must be different than
@@ -1042,8 +1062,10 @@ RFC 8200 4.5:
 -/
 /-- The router sends IPv6 packet `out` it originates as `wires`: memory has
 room; it leaves by a port whose route covers its destination, the arrival
-port when its destination is link-local, and that port's link-local address
-or the IPv6 address is its source; it goes
+port when its destination is link-local, with the IPv6 address as source or
+that port's link-local address when the destination is link-local or when
+replying on the arrival port to a packet addressed to that port's link-local
+address; it goes
 whole when it fits the link MTU (`ident = none`), and otherwise fragmented
 at the source with an Identification not used recently (`Ipv6Split`,
 `Ipv6Fragmentation`, `Ipv6IdentificationUnique`). -/
@@ -1054,7 +1076,8 @@ def Sends6 (cfg : Config) (st : State) (a : Arrival) (out : Bytes) (ident : Opti
   a.memoryRoom = true ∧
   ∃ p pc, cfg.port p = some pc ∧
     (if v6IsLinkLocal dst.toNat then p = a.port else p ∈ nextHops6 cfg dst) ∧
-    (if v6IsLinkLocal dst.toNat then (src = pc.linkLocal6 ∨ src = cfg.address6) else src = cfg.address6) ∧
+    (if v6IsLinkLocal dst.toNat then (src = pc.linkLocal6 ∨ src = cfg.address6)
+     else src = cfg.address6 ∨ (p = a.port ∧ v6Dst a.octets = pc.linkLocal6.toNat ∧ src = pc.linkLocal6)) ∧
     match ident with
     | none => out.length ≤ pc.mtu ∧ wires = [(p, out)]
     | some i =>
@@ -2215,6 +2238,21 @@ RFC 4443 3.3:
   router decrements a packet's Hop Limit to zero, it MUST discard the
   packet and originate an ICMPv6 Time Exceeded message with Code 0 to
   the source of the packet.
+
+RFC 8200 4.2:
+  10 - discard the packet and, regardless of whether or not the
+       packet's Destination Address was a multicast address, send an
+       ICMP Parameter Problem, Code 2, message to the packet's
+       Source Address, pointing to the unrecognized Option Type.
+
+RFC 4443 2.4:
+  (e.3) A packet destined to an IPv6 multicast address.  (There are
+        two exceptions to this rule: (1) the Packet Too Big Message
+        (Section 3.2) to allow Path MTU discovery to work for IPv6
+        multicast, and (2) the Parameter Problem Message, Code 2
+        (Section 3.4) reporting an unrecognized IPv6 option (see
+        Section 4.2 of [IPv6]) that has the Option Type highest-
+        order two bits set to 10).
 -/
 /-- What the router may do with IPv6 packet `b` it does not deliver to
 itself, on port `p`: `rfc/ip`'s `Ipv6Forward` decides the outcome on the
@@ -2222,19 +2260,22 @@ outgoing link (Hop Limit, size, header errors in what a transit router reads,
 the RFC 4291 address rules) and the reports follow it: Time Exceeded and
 Packet Too Big required, header errors as `HeaderReport6` says, code 2 for a
 link-local source sent beyond its link and code 3 allowed. Multicast is not
-forwarded (no multicast routing). With no route, the packet is discarded,
-Destination Unreachable code 0 allowed. -/
+forwarded (no multicast routing), though non-scope-0 multicast packets with
+transit Hop-by-Hop header errors are still reported per RFC 8200 4.2 and
+RFC 4443 2.4(e.3). With no route, the packet is discarded, Destination
+Unreachable code 0 allowed. -/
 def Forward6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) (p : Nat)
     (wires : List (Nat × Bytes)) : Prop :=
   let b := a.octets
   let dst := BitVec.ofNat 128 (v6Dst b)
   let none' := dec.origin = .nothing ∧ dec.originated = []
   let transitErrs := ipv6TransitErrors cfg.v6 cfg.inspectHopByHop b
-  if v6IsMulticast dst.toNat = true ∨ dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback then
+  if dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback ∨
+     (v6IsMulticast dst.toNat = true ∧ v6MulticastScope dst.toNat = 0) then
     dec.fate = .discard .address ∧ none'
   else if transitErrs ≠ [] then
     dec.fate = .discard .header ∧ ∃ e ∈ transitErrs, HeaderReport6 cfg st a e dec
-  else if v6IsLinkLocal dst.toNat = true then
+  else if v6IsMulticast dst.toNat = true ∨ v6IsLinkLocal dst.toNat = true then
     dec.fate = .discard .address ∧ none'
   else if nextHops6 cfg dst = [] then
     dec.fate = .discard .noRoute ∧

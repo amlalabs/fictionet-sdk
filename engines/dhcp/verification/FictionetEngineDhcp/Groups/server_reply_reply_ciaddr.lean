@@ -63,18 +63,32 @@ def server.reply.reply_base
   Result server.Reply
   := do
   let (server_name, boot_file) ← server.reply.boot_names config kind
+  let (kind1, broadcast) ←
+    if request.broadcast
+    then ok (kind, true)
+    else
+      do
+      let b ←
+        match kind with
+        | server.ReplyType.Offer => ok false
+        | server.ReplyType.Ack => ok false
+        | server.ReplyType.Nak => ok true
+      let b1 ← if b
+                 then ok (request.giaddr != 0#u32)
+                 else ok false
+      ok (kind, b1)
   let v ← alloc.vec.CloneVec.clone core.clone.CloneU8 request.hw_addr
-  let i ← server.reply.reply_ciaddr request kind
-  let i1 ← server.reply.boot_server config kind
+  let i ← server.reply.reply_ciaddr request kind1
+  let i1 ← server.reply.boot_server config kind1
   let o ← server.reply.client_id request
-  let v1 ← server.reply.diagnostic kind
+  let v1 ← server.reply.diagnostic kind1
   ok
     {
-      kind,
+      kind := kind1,
       htype := request.htype,
       hw_addr := v,
       xid := request.xid,
-      broadcast := request.broadcast,
+      broadcast,
       ciaddr := i,
       yiaddr := 0#u32,
       siaddr := i1,

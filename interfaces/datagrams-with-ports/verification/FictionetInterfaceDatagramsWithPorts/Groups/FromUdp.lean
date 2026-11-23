@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
@@ -47,5 +48,6 @@ inductive FromUdp (H : Type _) (B : Type _) (M : Type _) where
   Option H →
   fictionet_interface_datagrams.SendResult →
   FromUdp H B M
+| PathMtu : fictionet_interface_datagrams.PathNotice → FromUdp H B M
 
 end fictionet_interface_datagrams_with_ports

@@ -47,22 +47,33 @@ def segment.sack_blocks_loop
   let i ← «at» + 8#usize
   if i <= «end»
   then
-    let count ← lift (UScalar.cast .Usize summary.sack_len)
-    let (a, i1) ←
-      if count < segment.SACK_MAX
+    let i1 ← lift (UScalar.cast .Usize summary.sack_len)
+    let (a, i2) ←
+      if i1 < segment.SACK_MAX
       then
         do
         let edges ← segment.be64_in area «at»
-        let i2 ← edges >>> 32#i32
-        let i3 ← lift (UScalar.cast .U32 i2)
-        let i4 ← lift (UScalar.cast .U32 edges)
+        let i3 ← edges >>> 32#i32
+        let i4 ← lift (UScalar.cast .U32 i3)
+        let i5 ← lift (UScalar.cast .U32 edges)
         let a1 ←
-          Array.update summary.sack count ({ left := i3, right := i4 } :
-            segment.SackBlock)
-        let i5 ← summary.sack_len + 1#u8
-        ok (a1, i5)
+          match summary.sack_len with
+          | 0#uscalar =>
+            Array.update summary.sack 0#usize ({ left := i4, right := i5 } :
+              segment.SackBlock)
+          | 1#uscalar =>
+            Array.update summary.sack 1#usize ({ left := i4, right := i5 } :
+              segment.SackBlock)
+          | 2#uscalar =>
+            Array.update summary.sack 2#usize ({ left := i4, right := i5 } :
+              segment.SackBlock)
+          | _ =>
+            Array.update summary.sack 3#usize ({ left := i4, right := i5 } :
+              segment.SackBlock)
+        let i6 ← summary.sack_len + 1#u8
+        ok (a1, i6)
       else ok (summary.sack, summary.sack_len)
-    segment.sack_blocks_loop { summary with sack := a, sack_len := i1 } area
+    segment.sack_blocks_loop { summary with sack := a, sack_len := i2 } area
       «end» i
   else ok summary
 partial_fixpoint

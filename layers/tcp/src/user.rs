@@ -3,7 +3,7 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_proto_tcp::segment::{Decoded, Network};
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
@@ -35,6 +35,12 @@ pub enum CallError {
     /// an invalid remote IP address (e.g., a broadcast or multicast
     /// address) (MUST-46)").
     InvalidRemote,
+    /// "error: insufficient resources" (sections 3.10.1, 3.10.2 and
+    /// 3.10.3): an OPEN with no row to hold the connection, or a SEND of
+    /// more octets than the send buffer has room for ("If there is
+    /// insufficient space to remember this buffer, simply return "error:
+    /// insufficient resources"").
+    InsufficientResources,
 }
 
 /// What a RECEIVE finds (section 3.10.3).
@@ -251,7 +257,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Err(e);
         }
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.opened = Opened::Active;
+        self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
         let mss = Self::mss_for(&ends.network);
@@ -280,6 +291,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ends.remote_port = 0;
         self.bound = bound;
         self.opened = Opened::Passive;
+        self.generation = self.generation.wrapping_add(1);
         self.listen_again();
         Ok(())
     }
@@ -287,9 +299,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
     /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
     /// ISN chosen then.
-    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, now: u64) {
+    #[cold]
+    #[inline(never)]
+    pub fn accept_syn(
+        &mut self,
+        mss: Option<u16>,
+        window_scale: Option<u8>,
+        seg: Seg,
+        ends: Ends,
+        now: u64,
+    ) {
         self.owes = true;
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
         let shift = self.agreed.receive_shift;
@@ -298,7 +323,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.urgent = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
-        self.agree(decoded, shift);
+        self.agree(mss, window_scale, seg.stamps, shift);
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -355,6 +380,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
         self.recv.buffer.consume(count);
+        if (self.recv.buffer.len == 0) & (self.recv.early.len == 0) {
+            self.recv.buffer.start = 0;
+        }
         let room = self.room();
         let offered = self.receive_window();
         let step = self.update_step();
@@ -451,6 +479,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn commit(&mut self, count: usize) {
         self.owes = true;
         self.send.buffer.commit(count);
+    }
+
+    /// SEND of `count` octets the user wrote in place, in the send buffer's
+    /// free room (section 3.10.2): held for sending.
+    ///
+    /// # Errors
+    ///
+    /// As `send_refusal`; `InsufficientResources` when the room holds fewer
+    /// than `count` ("If there is insufficient space to remember this
+    /// buffer, simply return "error: insufficient resources"").
+    pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
+        self.owes = true;
+        if let Some(e) = self.send_refusal() {
+            return Err(e);
+        }
+        if count > self.send.buffer.room() {
+            return Err(CallError::InsufficientResources);
+        }
+        self.send.buffer.commit(count);
+        Ok(())
+    }
+
+    /// RECEIVE of `count` ready octets the user read in place (section
+    /// 3.10.3): their room is free again (`consume`).
+    ///
+    /// # Errors
+    ///
+    /// `ConnectionClosing` once the peer's FIN came and every octet before
+    /// it was read; `ConnectionDoesNotExist` in CLOSED.
+    pub fn receive_read(&mut self, count: usize) -> Result<(), CallError> {
+        match self.receive() {
+            Receive::Ready => {
+                self.consume(count);
+                Ok(())
+            }
+            Receive::Closing => Err(CallError::ConnectionClosing),
+            Receive::DoesNotExist => Err(CallError::ConnectionDoesNotExist),
+        }
     }
 
     /// The octets in the send buffer: sent and not acknowledged, and not

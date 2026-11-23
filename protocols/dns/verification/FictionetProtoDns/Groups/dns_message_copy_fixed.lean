@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_copy_part
 public import FictionetProtoDns.Groups.dns_message_Piece
@@ -22,9 +20,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::copy_fixed]:
@@ -107,15 +102,10 @@ def dns_message.Piece.copy
     ok (some p, out1)
   | dns_message.Piece.Bytes span =>
     let o ← fictionet_codec.parse.Span.of span bytes
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (p, out1) ← dns_message.copy_part val «at» out written
+    match o with
+    | none => ok (none, out)
+    | some part =>
+      let (p, out1) ← dns_message.copy_part part «at» out written
       ok (some p, out1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          (Std.Usize × Bool) residual
-      ok (o1, out)
 
 end fictionet_proto_dns

@@ -48,12 +48,13 @@ pub(super) fn reply_base(
     own: u32,
 ) -> Reply {
     let (server_name, boot_file) = boot_names(config, kind);
+    let broadcast = request.broadcast || (matches!(kind, ReplyType::Nak) && request.giaddr != 0);
     Reply {
         kind,
         htype: request.htype,
         hw_addr: request.hw_addr.clone(),
         xid: request.xid,
-        broadcast: request.broadcast,
+        broadcast,
         ciaddr: reply_ciaddr(request, kind),
         yiaddr: 0,
         siaddr: boot_server(config, kind),
@@ -247,11 +248,33 @@ pub(super) fn is_host_default(config: &ServerConfig, pool: usize, p: &Parameter)
     }
 }
 
-/// The value `selectParameters` gives a requested code: the first explicit
-/// default with the code, else the pool's Host Requirements default for
-/// it (RFC 2131 section 4.3.1), else none.
-pub(super) fn requested_value(config: &ServerConfig, pool: usize, code: u8) -> Option<Parameter> {
-    match explicit_default(&config.explicit_defaults, code) {
+/// The value `selectParameters` gives a requested code (RFC 2131 section
+/// 4.3.1): the first configured value in specificity order (client, class,
+/// subnet, existing binding, explicit default), else the pool's Host
+/// Requirements default for it, else none.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn requested_value(
+    config: &ServerConfig,
+    existing: &[Parameter],
+    client: &[Parameter],
+    class: &[Parameter],
+    subnet: &[Parameter],
+    pool: usize,
+    code: u8,
+) -> Option<Parameter> {
+    if let Some(p) = first_with_code(client, code) {
+        return Some(p);
+    }
+    if let Some(p) = first_with_code(class, code) {
+        return Some(p);
+    }
+    if let Some(p) = first_with_code(subnet, code) {
+        return Some(p);
+    }
+    if let Some(p) = first_with_code(existing, code) {
+        return Some(p);
+    }
+    match first_with_code(&config.explicit_defaults, code) {
         Some(p) => Some(p),
         None => match host_default(config, pool, code) {
             Some(value) => Some(Parameter { code, value }),
@@ -260,12 +283,12 @@ pub(super) fn requested_value(config: &ServerConfig, pool: usize, code: u8) -> O
     }
 }
 
-/// The first explicit default with `code`.
-fn explicit_default(defaults: &[Parameter], code: u8) -> Option<Parameter> {
+/// The first parameter in `list` with `code`.
+fn first_with_code(list: &[Parameter], code: u8) -> Option<Parameter> {
     let mut i = 0;
-    while i < defaults.len() {
-        if defaults[i].code == code {
-            return Some(defaults[i].clone());
+    while i < list.len() {
+        if list[i].code == code {
+            return Some(list[i].clone());
         }
         i += 1;
     }
@@ -274,11 +297,17 @@ fn explicit_default(defaults: &[Parameter], code: u8) -> Option<Parameter> {
 
 /// The values of the requested codes, first occurrence of each code, in
 /// request order, configuration codes only; and the set of every code the
-/// client requested. RFC 2131 section 4.3.1: a requested code without a
-/// default stays absent, so no later rule may supply it either. Each
-/// distinct code is looked up once: a repeated code is already decided.
+/// client requested. RFC 2131 section 4.3.1: a requested code without any
+/// configured or Host Requirements value stays absent, so no later rule may
+/// supply it either. Each distinct code is looked up once: a repeated code
+/// is already decided.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn take_requested(
     config: &ServerConfig,
+    existing: &[Parameter],
+    client: &[Parameter],
+    class: &[Parameter],
+    subnet: &[Parameter],
     pool: usize,
     requested: &[u8],
 ) -> (Vec<Parameter>, Codes) {
@@ -286,7 +315,17 @@ pub(super) fn take_requested(
     let mut asked = Codes::NONE;
     let mut i = 0;
     while i < requested.len() {
-        take_code(config, pool, requested[i], &mut out, &mut asked);
+        take_code(
+            config,
+            existing,
+            client,
+            class,
+            subnet,
+            pool,
+            requested[i],
+            &mut out,
+            &mut asked,
+        );
         i += 1;
     }
     (out, asked)
@@ -294,8 +333,13 @@ pub(super) fn take_requested(
 
 /// The first request of a code takes it; its value joins the selection
 /// when the code is a configuration code and it has one.
+#[allow(clippy::too_many_arguments)]
 fn take_code(
     config: &ServerConfig,
+    existing: &[Parameter],
+    client: &[Parameter],
+    class: &[Parameter],
+    subnet: &[Parameter],
     pool: usize,
     code: u8,
     out: &mut Vec<Parameter>,
@@ -308,7 +352,7 @@ fn take_code(
     if !configuration_code(code) {
         return;
     }
-    if let Some(p) = requested_value(config, pool, code) {
+    if let Some(p) = requested_value(config, existing, client, class, subnet, pool, code) {
         out.push(p);
     }
 }
@@ -445,13 +489,13 @@ pub(super) fn select_parameters(
     key: &ClientKey,
     pool: usize,
 ) -> Vec<Parameter> {
-    let (out, taken) = take_requested(config, pool, requested);
-    let (out, taken) = take_first(config, pool, Defaults::Dropped, existing, out, taken);
     let client = client_parameters(&config.client_parameters, key);
-    let (out, taken) = take_first(config, pool, Defaults::Kept, client, out, taken);
     let class = class_parameters(&config.class_parameters, class);
-    let (out, taken) = take_first(config, pool, Defaults::Kept, class, out, taken);
     let subnet = subnet_parameters(&config.subnet_parameters, pool);
+    let (out, taken) = take_requested(config, existing, client, class, subnet, pool, requested);
+    let (out, taken) = take_first(config, pool, Defaults::Dropped, existing, out, taken);
+    let (out, taken) = take_first(config, pool, Defaults::Kept, client, out, taken);
+    let (out, taken) = take_first(config, pool, Defaults::Kept, class, out, taken);
     let (out, _) = take_first(config, pool, Defaults::Kept, subnet, out, taken);
     out
 }

@@ -7,7 +7,7 @@
 use std::hint::black_box;
 
 use fictionet_bench_support::Counter;
-use fictionet_layer_tcp::{Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Tcp};
+use fictionet_layer_tcp::{Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Syns, Tcp};
 use fictionet_proto_tcp::segment::Network;
 
 /// A host's arenas in vectors, sized once when it is made.
@@ -92,10 +92,10 @@ fn main() {
     let mut wire = vec![0u8; 1600];
     for _ in 0..3 {
         while let Some(w) = a.pull(&mut wire, 1) {
-            b.take(&up, &wire[..w.0], 1);
+            b.take(&up, &wire[..w.0], Syns::Taken, 1);
         }
         while let Some(w) = b.pull(&mut wire, 1) {
-            a.take(&down, &wire[..w.0], 1);
+            a.take(&down, &wire[..w.0], Syns::Taken, 1);
         }
     }
     let data = vec![7u8; 1460];
@@ -105,12 +105,12 @@ fn main() {
             now += 1;
             a.rows[0].send(black_box(&data[..len])).unwrap();
             let w = a.pull(&mut wire, now).unwrap();
-            b.take(&up, black_box(&wire[..w.0]), now);
+            b.take(&up, black_box(&wire[..w.0]), Syns::Taken, now);
             let (x, y) = b.rows[0].readable();
             let k = x.len() + y.len();
             b.rows[0].consume(k);
             let w2 = b.pull(&mut wire, now).unwrap();
-            a.take(&down, black_box(&wire[..w2.0]), now);
+            a.take(&down, black_box(&wire[..w2.0]), Syns::Taken, now);
         }
         return;
     }
@@ -123,7 +123,7 @@ fn main() {
         let t1 = read();
         let w = a.pull(&mut wire, now).unwrap();
         let t2 = read();
-        b.take(&up, black_box(&wire[..w.0]), now);
+        b.take(&up, black_box(&wire[..w.0]), Syns::Taken, now);
         let t3 = read();
         let (x, y) = b.rows[0].readable();
         let k = x.len() + y.len();
@@ -131,7 +131,7 @@ fn main() {
         let t4 = read();
         let w2 = b.pull(&mut wire, now).unwrap();
         let t5 = read();
-        a.take(&down, black_box(&wire[..w2.0]), now);
+        a.take(&down, black_box(&wire[..w2.0]), Syns::Taken, now);
         let t6 = read();
         assert_eq!(n, len);
         assert_eq!(k, len);

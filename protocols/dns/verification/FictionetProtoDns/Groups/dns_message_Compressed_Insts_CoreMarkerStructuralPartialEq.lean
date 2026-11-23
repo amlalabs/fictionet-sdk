@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Compressed}]
     Source: 'protocols/dns/src/dns/message.rs' -/

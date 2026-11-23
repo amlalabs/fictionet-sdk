@@ -446,14 +446,14 @@ fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
                     panic!("an error for a transport");
                 };
                 assert_eq!(protocol, 17);
-                assert_eq!(e.quoted, &sent[20..], "the quoted UDP header");
-                assert_eq!(e.original_header, &sent[..20]);
-                assert_eq!((e.control.header, e.control.bytes), (&p[..20], &p[20..]));
+                assert_eq!(e.quoted(), &sent[20..], "the quoted UDP header");
+                assert_eq!(e.original_header(), &sent[..20]);
+                assert_eq!((e.header(), e.bytes()), (&p[..20], &p[20..]));
                 assert_eq!(
-                    (e.control.source, e.control.destination),
+                    (e.source(), e.destination()),
                     (Address::v4(YOU), Address::v4(ME))
                 );
-                let m = e.message;
+                let m = e.message();
                 assert_eq!((m.kind, m.code, m.rest), (3, code, rest.to_be_bytes()));
             }
             other => panic!("up, not {other:?}"),
@@ -478,11 +478,11 @@ fn an_icmpv6_packet_too_big_goes_up_to_the_transport_it_quotes() {
         panic!("an error for a transport");
     };
     assert_eq!(protocol, 6);
-    assert_eq!(e.quoted, &sent[40..]);
-    assert_eq!(e.original_header, &sent[..40]);
-    let m = e.message;
+    assert_eq!(e.quoted(), &sent[40..]);
+    assert_eq!(e.original_header(), &sent[..40]);
+    let m = e.message();
     assert_eq!((m.kind, m.rest), (2, 1280u32.to_be_bytes()));
-    assert_eq!(e.control.source, Address::v6(YOU6));
+    assert_eq!(e.source(), Address::v6(YOU6));
     // A refusal of it earns no error (RFC 4443 section 2.4 (e.1)).
     l.refused(0, PairRefusal::Neither(r));
     assert!(drain(&mut l, 0).is_empty());

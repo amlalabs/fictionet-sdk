@@ -5,9 +5,22 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require protoDhcp from "../../../protocols/dhcp/verification"
+require protoDhcpSpec from "../../../rfc/dhcp"
 
 package engineDhcp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineDhcp
+
+@[default_target] lean_lib DhcpEngineValues
+
+@[default_target] lean_lib DhcpEngineSend
+
+@[default_target] lean_lib DhcpEngineClient
+
+@[default_target] lean_lib DhcpEngineServer
+
+@[default_target] lean_lib DhcpEngineRfc
+
+@[default_target] lean_lib DhcpEngineCheck

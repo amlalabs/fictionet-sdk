@@ -80,7 +80,7 @@ theorem cfg_valid : cfg.Valid where
   routerId_ok := by
     simp only [cfg, v4IsThisNetwork, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback, v4IsClassE]
     decide
-  address6_ok := by simp only [cfg, v6net, v6Unspecified, v6Loopback, v6IsMulticast]; decide
+  address6_ok := by simp only [cfg, v6net, v6Unspecified, v6Loopback, v6IsMulticast, v6IsLinkLocal]; decide
   linkLocal_ok := by simp only [cfg, ll0, ll1, v6IsLinkLocal]; decide
   groups4_ok := by simp [cfg]
   groups6_ok := by simp [cfg]
@@ -548,14 +548,16 @@ theorem forward6_allowed : Arrives cfg st3 a4 dec4 st4 := by
       refine ⟨by decide +kernel, v6_not_mine, ?_⟩
       unfold Forward6
       intro b' dst none' transitErrs
-      have hbad : ¬ (v6IsMulticast dst.toNat = true ∨ dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback) := by
-        simp only [v6Unspecified, v6Loopback, v6IsMulticast]; decide +kernel
+      have hbad : ¬ (dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback ∨
+          (v6IsMulticast dst.toNat = true ∧ v6MulticastScope dst.toNat = 0)) := by
+        simp only [v6Unspecified, v6Loopback, v6IsMulticast, v6MulticastScope]; decide +kernel
       have hte : transitErrs = [] := by decide +kernel
-      have hll : v6IsLinkLocal dst.toNat = false := by decide +kernel
+      have hmcll : ¬ (v6IsMulticast dst.toNat = true ∨ v6IsLinkLocal dst.toNat = true) := by
+        simp only [v6IsMulticast, v6IsLinkLocal]; decide +kernel
       have hr : nextHops6 cfg dst = [0, 1].drop 1 := by decide +kernel
       rw [ite_eq_right_iff.mpr (fun h => absurd h hbad),
           ite_eq_right_iff.mpr (fun h => absurd hte h),
-          ite_eq_right_iff.mpr (by intro h; rw [hll] at h; cases h),
+          ite_eq_right_iff.mpr (fun h => absurd h hmcll),
           ite_eq_right_iff.mpr (by intro h; rw [hr] at h; cases h)]
       refine ⟨by rw [hr]; decide, _, rfl, ⟨v6pkt 63, ?_, rfl, rfl, rfl⟩⟩
       unfold Ipv6Forward

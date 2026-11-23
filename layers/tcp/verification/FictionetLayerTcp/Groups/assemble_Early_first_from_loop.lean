@@ -15,9 +15,9 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.seq_LIMIT
-public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
+public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.assemble_Early_remove_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_Early_merge_from_loop
@@ -95,8 +95,8 @@ def assemble.Early.add
 def arrive.Conn.hold_early
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) (bytes : Slice Std.U8)
-  (position : Std.U64) :
+  (self : conn.Conn B) («at» : Std.Usize) (text : Std.Usize)
+  (bytes : Slice Std.U8) (position : Std.U64) :
   Result (conn.Conn B)
   := do
   let offset ← position - self.recv.next
@@ -110,7 +110,7 @@ def arrive.Conn.hold_early
   if offset >= limit
   then ok { self with ack_owed := true }
   else
-    let i ← lift (UScalar.cast .U64 seg.text)
+    let i ← lift (UScalar.cast .U64 text)
     let i1 ← limit - offset
     let count ← seq.min64 i i1
     let i2 ← position + count
@@ -119,11 +119,11 @@ def arrive.Conn.hold_early
     then
       let count1 ← lift (UScalar.cast .Usize count)
       let i3 ← lift (UScalar.cast .Usize offset)
-      let i4 ← seg.at + count1
+      let i4 ← «at» + count1
       let s ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-          { start := seg.at, «end» := i4 }
+          { start := «at», «end» := i4 }
       let r ←
         ring.Ring.write_at coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self.recv.buffer i3 s
@@ -131,11 +131,11 @@ def arrive.Conn.hold_early
         {
           self
             with
-            recv := { self.recv with buffer := r, early := e },
-            ack_owed := true
+            ack_owed := true,
+            recv := { self.recv with buffer := r, early := e }
         }
     else
-      ok { self with recv := { self.recv with early := e }, ack_owed := true }
+      ok { self with ack_owed := true, recv := { self.recv with early := e } }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::take_text]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -150,7 +150,7 @@ def arrive.Conn.take_text
   then
     let self1 ←
       arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self seg bytes position
+        coreconvertAsMutBSliceU8Inst self seg.at seg.text bytes position
     ok (false, self1)
   else
     let i ← self.recv.next - position

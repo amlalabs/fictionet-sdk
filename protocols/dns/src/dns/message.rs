@@ -1000,10 +1000,10 @@ impl Message<'_> {
         let header = Header::new(
             self.id,
             self.flags,
-            u16::try_from(self.questions.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.answers.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
+            count_u16(self.questions.len())?,
+            count_u16(self.answers.len())?,
+            count_u16(self.authorities.len())?,
+            count_u16(self.additionals.len())?,
         );
         let chains = &mut scratch.chains;
         chains.build(bytes, 0);
@@ -1260,14 +1260,14 @@ const fn rdata_layout(kind: u16, class: u16) -> Option<DataLayout> {
         (15 | 18 | 21, _) => (2, 1, Tail::Fixed(0), Compressed::Allowed),
         (24, _) => (18, 1, Tail::Rest, Compressed::Allowed),
         (25 | 48 | 60 | 43 | 59, _) => (4, 0, Tail::Rest, Compressed::Refused),
-        (26, _) => (2, 2, Tail::Fixed(0), Compressed::Allowed),
+        (26, 1) => (2, 2, Tail::Fixed(0), Compressed::Allowed),
         (30, _) => (0, 1, Tail::Nxt, Compressed::Allowed),
-        (33, _) => (6, 1, Tail::Fixed(0), Compressed::Allowed),
+        (33, 1) => (6, 1, Tail::Fixed(0), Compressed::Allowed),
         (36, 1) => (2, 1, Tail::Fixed(0), Compressed::Refused),
         (39, _) => (0, 1, Tail::Fixed(0), Compressed::Refused),
         (46, _) => (18, 1, Tail::Rest, Compressed::Refused),
         (47, _) => (0, 1, Tail::Bitmaps, Compressed::Refused),
-        (64 | 65, _) => (2, 1, Tail::SvcParams, Compressed::Refused),
+        (64 | 65, 1) => (2, 1, Tail::SvcParams, Compressed::Refused),
         (250, _) => (0, 1, Tail::Tsig, Compressed::Refused),
         (257, _) => (0, 0, Tail::Caa, Compressed::Refused),
         _ => return None,
@@ -2464,9 +2464,19 @@ impl Piece {
                 let part = [k0, k1, c0, c1, t0, t1, t2, t3, l0, l1];
                 Some(copy_fixed(&part, at, out, written))
             }
-            Self::Bytes(span) => Some(copy_part(span.of(bytes)?, at, out, written)),
+            Self::Bytes(span) => match span.of(bytes) {
+                Some(part) => Some(copy_part(part, at, out, written)),
+                None => None,
+            },
         }
     }
+}
+
+const fn count_u16(length: usize) -> Result<u16, Error> {
+    if length > 0xffff {
+        return Err(Error::Length);
+    }
+    Ok(length as u16)
 }
 
 // Fixed octets: all of them when none is out yet and they fit, which
@@ -2615,7 +2625,10 @@ impl Pieces {
             2 => authorities,
             _ => additionals,
         };
-        records.get(self.index).copied()
+        match records.get(self.index) {
+            Some(record) => Some(*record),
+            None => None,
+        }
     }
 
     const fn finished(&mut self) {

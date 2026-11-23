@@ -10,10 +10,10 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
-public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_new_ack
+public import FictionetLayerTcp.Groups.conn_MSL_MS
+public import FictionetLayerTcp.Groups.congestion_loss_threshold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,8 +72,8 @@ def arrive.Conn.after_ack
           self
             with
             state := conn.State.FinWait2,
-            send := { self.send with fin := f },
-            changed := true
+            changed := true,
+            send := { self.send with fin := f }
         })
     | conn.State.FinWait2 =>
       ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
@@ -142,6 +142,8 @@ def arrive.Conn.arrive_ack
             self
               with
               state := s1,
+              ack_owed := true,
+              changed := true,
               send :=
                 {
                   self.send
@@ -151,9 +153,7 @@ def arrive.Conn.arrive_ack
                     wl2 := ack,
                     max_window := i1,
                     fin := f
-                },
-              ack_owed := true,
-              changed := true
+                }
           })
       else
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
@@ -181,6 +181,7 @@ def arrive.Conn.arrive_ack
               self
                 with
                 state := s1,
+                changed := true,
                 send :=
                   {
                     self.send
@@ -190,8 +191,7 @@ def arrive.Conn.arrive_ack
                       wl2 := ack,
                       max_window := i4,
                       fin := f
-                  },
-                changed := true
+                  }
             })
         else
           let self1 ←
@@ -203,6 +203,7 @@ def arrive.Conn.arrive_ack
                   self
                     with
                     state := s1,
+                    changed := true,
                     send :=
                       {
                         self.send
@@ -212,9 +213,8 @@ def arrive.Conn.arrive_ack
                           wl2 := ack,
                           max_window := i4,
                           fin := f
-                      },
-                    changed := true
-                } ack seg
+                      }
+                } ack seg.stamps
             else
               if ((ack = self.send.una) && (seg.text = 0#usize)) &&
                 (self.send.max > self.send.una)
@@ -225,6 +225,7 @@ def arrive.Conn.arrive_ack
                     self
                       with
                       state := s1,
+                      changed := true,
                       send :=
                         {
                           self.send
@@ -234,15 +235,15 @@ def arrive.Conn.arrive_ack
                             wl2 := ack,
                             max_window := i4,
                             fin := f
-                        },
-                      changed := true
-                  } seg
+                        }
+                  } seg.window
               else
                 ok
                   {
                     self
                       with
                       state := s1,
+                      changed := true,
                       send :=
                         {
                           self.send
@@ -252,8 +253,7 @@ def arrive.Conn.arrive_ack
                             wl2 := ack,
                             max_window := i4,
                             fin := f
-                        },
-                      changed := true
+                        }
                   }
           let self2 ←
             if (self.send.una <= ack) && (ack <= self1.send.max)
@@ -315,7 +315,7 @@ def arrive.Conn.arrive_ack
                 self
                   with
                   state := s, send := { self.send with max_window := i1 }
-              } ack seg
+              } ack seg.stamps
           else
             if ((ack = self.send.una) && (seg.text = 0#usize)) &&
               (self.send.max > self.send.una)
@@ -326,7 +326,7 @@ def arrive.Conn.arrive_ack
                   self
                     with
                     state := s, send := { self.send with max_window := i1 }
-                } seg
+                } seg.window
             else
               ok
                 {

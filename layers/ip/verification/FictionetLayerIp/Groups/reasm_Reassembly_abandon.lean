@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
@@ -21,7 +20,7 @@ public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
-public import FictionetLayerIp.Groups.reasm_all_marked_loop
+public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
@@ -82,8 +81,7 @@ def v6.gather
   (h : fictionet_proto_ip.ipv6.Packet) (at_f : Std.Usize) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
@@ -106,11 +104,11 @@ def v6.gather
       let («at», r) ←
         v4.slot_for memoryMemoryInst ip.reasm
           {
-            version := reasm.Version.V6,
             source := h.source,
             destination := h.destination,
-            protocol := 0#u8,
-            id := f.identification
+            id := f.identification,
+            version := reasm.Version.V6,
+            protocol := 0#u8
           } now v6.REASSEMBLY_MS
       if «at» = r.count
       then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })

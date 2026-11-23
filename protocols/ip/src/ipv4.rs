@@ -17,7 +17,7 @@
 //! fragment, Total Length the octets it is written in front of, and the
 //! header checksum.
 
-use fictionet_codec::checksum::internet;
+use fictionet_codec::checksum::{Internet, internet};
 
 use crate::ip::{Direction, check_v4_option_contents};
 
@@ -141,24 +141,12 @@ fn options_checked(p: &[u8], header_len: usize, direction: Direction) -> bool {
     )
 }
 
-/// The header of the datagram whose octets begin `p`, the link's payload
-/// (`rfc/ip`'s `decode4`). Octets after Total Length are the link's
-/// padding. `direction` is `Receive` for a reader of the datagram, and
-/// `Deliver` for the host it is addressed to.
-///
-/// # Errors
-///
-/// The first rule `decode4` finds broken, in its order: the fixed header
-/// there, the version, the IHL, the header there, its checksum, Total
-/// Length at least the header and there, the options.
-// Inlined across crates: the header it gives is then read in registers
-// where the caller uses it, not returned through memory.
-#[inline(always)]
-pub fn decode(p: &[u8], direction: Direction) -> Result<Header, Error> {
-    if p.len() < HEADER_MIN {
-        return Err(Error::Truncated);
-    }
-    let first = p[0];
+/// The header of `p` when the first octet is not `0x45` (bad version, bad
+/// IHL, or options present). Out of line so the common 20-octet header
+/// path stays in registers.
+#[cold]
+#[inline(never)]
+fn decode_other(p: &[u8], first: u8, direction: Direction) -> Result<Header, Error> {
     if first >> 4 != 4 {
         return Err(Error::BadVersion);
     }
@@ -183,6 +171,62 @@ pub fn decode(p: &[u8], direction: Direction) -> Result<Header, Error> {
         return Err(Error::Option);
     }
     Ok(fields(p, header_len, total_len))
+}
+
+/// The header of the datagram whose octets begin `p`, the link's payload
+/// (`rfc/ip`'s `decode4`). Octets after Total Length are the link's
+/// padding. `direction` is `Receive` for a reader of the datagram, and
+/// `Deliver` for the host it is addressed to.
+///
+/// # Errors
+///
+/// The first rule `decode4` finds broken, in its order: the fixed header
+/// there, the version, the IHL, the header there, its checksum, Total
+/// Length at least the header and there, the options.
+// Inlined across crates: the header it gives is then read in registers
+// where the caller uses it, not returned through memory.
+#[inline(always)]
+pub fn decode(p: &[u8], direction: Direction) -> Result<Header, Error> {
+    if p.len() < HEADER_MIN {
+        return Err(Error::Truncated);
+    }
+    let w0 = be32(p, 0);
+    let first = (w0 >> 24) as u8;
+    if first != 0x45 {
+        return decode_other(p, first, direction);
+    }
+    let w1 = be32(p, 4);
+    let w2 = be32(p, 8);
+    let source = be32(p, 12);
+    let destination = be32(p, 16);
+    let sum =
+        u64::from(w0) + u64::from(w1) + u64::from(w2) + u64::from(source) + u64::from(destination);
+    if Internet::of_total(sum).value() != 0 {
+        return Err(Error::BadChecksum);
+    }
+    let total_len = (w0 & 0xffff) as usize;
+    if total_len < HEADER_MIN {
+        return Err(Error::BadTotalLength);
+    }
+    if p.len() < total_len {
+        return Err(Error::Truncated);
+    }
+    let flags = (w1 & 0xffff) as u16;
+    Ok(Header {
+        header_len: HEADER_MIN,
+        total_len,
+        tos: ((w0 >> 16) & 0xff) as u8,
+        identification: (w1 >> 16) as u16,
+        reserved: flags & 0x8000 != 0,
+        dont_fragment: flags & 0x4000 != 0,
+        more_fragments: flags & 0x2000 != 0,
+        fragment_offset: flags & 0x1fff,
+        ttl: (w2 >> 24) as u8,
+        protocol: ((w2 >> 16) & 0xff) as u8,
+        checksum: (w2 & 0xffff) as u16,
+        source,
+        destination,
+    })
 }
 
 /// The fields of a header a host sends: no options, and not a fragment
@@ -211,8 +255,15 @@ fn put16(out: &mut [u8], at: usize, value: u16) {
 }
 
 /// Writes `value` big-endian from `at` of `out`, which holds it.
+#[inline(always)]
 fn put32(out: &mut [u8], at: usize, value: u32) {
     out[at..at + 4].copy_from_slice(&value.to_be_bytes());
+}
+
+/// Writes `value` big-endian from `at` of `out`, which holds it.
+#[inline(always)]
+fn put64(out: &mut [u8], at: usize, value: u64) {
+    out[at..at + 8].copy_from_slice(&value.to_be_bytes());
 }
 
 /// Writes the header of `header` into the front of `out`, a datagram of
@@ -222,7 +273,7 @@ fn put32(out: &mut [u8], at: usize, value: u32) {
 /// addresses and the header checksum (RFC 791 3.1). Gives `false`, and
 /// writes nothing, when `out` is shorter than the header or longer than
 /// Total Length can say.
-#[inline]
+#[inline(always)]
 pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
     if out.len() < HEADER_MIN {
         return false;
@@ -231,19 +282,33 @@ pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
         return false;
     }
     let total = out.len() as u16;
+    let ver_tos = 0x4500u16 | u16::from(header.tos);
     let flags: u16 = if header.dont_fragment { 0x4000 } else { 0 };
-    out[0] = 0x45;
-    out[1] = header.tos;
-    put16(out, 2, total);
-    put16(out, 4, header.identification);
-    put16(out, 6, flags);
-    out[8] = header.ttl;
-    out[9] = header.protocol;
-    put16(out, 10, 0);
-    put32(out, 12, header.source);
+    let ttl_proto = (u16::from(header.ttl) << 8) | u16::from(header.protocol);
+    let sum = Internet::of_total(
+        u64::from(ver_tos)
+            + u64::from(total)
+            + u64::from(header.identification)
+            + u64::from(flags)
+            + u64::from(ttl_proto)
+            + u64::from(header.source)
+            + u64::from(header.destination),
+    )
+    .value();
+    put64(
+        out,
+        0,
+        (u64::from(ver_tos) << 48)
+            | (u64::from(total) << 32)
+            | (u64::from(header.identification) << 16)
+            | u64::from(flags),
+    );
+    put64(
+        out,
+        8,
+        (u64::from(ttl_proto) << 48) | (u64::from(sum) << 32) | u64::from(header.source),
+    );
     put32(out, 16, header.destination);
-    let sum = internet(&out[..HEADER_MIN]);
-    put16(out, 10, sum);
     true
 }
 

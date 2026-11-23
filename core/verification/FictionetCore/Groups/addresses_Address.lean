@@ -24,7 +24,7 @@ namespace fictionet_core
 /-- [fictionet_core::addresses::Address]
     Source: 'core/src/addresses.rs'
     Visibility: public -/
-@[discriminant isize]
+@[discriminant u32]
 inductive addresses.Address where
 | V4 : Array Std.U8 4#usize → addresses.Address
 | V6 : Array Std.U8 16#usize → addresses.Address

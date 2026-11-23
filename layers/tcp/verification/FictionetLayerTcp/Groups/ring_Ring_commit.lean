@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +40,32 @@ def ring.Ring.commit
                  else ok room
   let i1 ← self.len + count1
   ok { self with len := i1 }
+
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::send_written]:
+    Source: 'layers/tcp/src/user.rs'
+    Visibility: public -/
+def user.Conn.send_written
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (count : Std.Usize) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
+  := do
+  let o ← user.Conn.send_refusal { self with owes := true }
+  match o with
+  | none =>
+    let i ←
+      ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self.send.buffer
+    if count > i
+    then
+      ok (core.result.Result.Err user.CallError.InsufficientResources,
+        { self with owes := true })
+    else
+      let r ←
+        ring.Ring.commit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self.send.buffer count
+      ok (core.result.Result.Ok (),
+        { self with owes := true, send := { self.send with buffer := r } })
+  | some e => ok (core.result.Result.Err e, { self with owes := true })
 
 end fictionet_layer_tcp

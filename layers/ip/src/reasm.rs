@@ -72,21 +72,23 @@ pub enum Version {
 /// identification"; RFC 8200 section 4.5: "the same Source Address,
 /// Destination Address, and Fragment Identification".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct Key {
-    /// The IP version.
-    pub version: Version,
     /// The source address.
     pub source: u128,
     /// The destination address.
     pub destination: u128,
-    /// The protocol (IPv4); zero for IPv6.
-    pub protocol: u8,
     /// The Identification.
     pub id: u32,
+    /// The IP version.
+    pub version: Version,
+    /// The protocol (IPv4); zero for IPv6.
+    pub protocol: u8,
 }
 
 /// One datagram in reassembly.
 #[derive(Clone, Copy, Debug)]
+#[repr(C)]
 pub struct Slot {
     /// Where it stands.
     pub phase: Phase,
@@ -189,6 +191,13 @@ impl<M: Memory> Reassembly<M> {
             earliest: u64::MAX,
         };
         reassembly.slots.as_mut().fill(FREE);
+        let mut at = 0;
+        while at < layout.slots {
+            let blocks = at * slot_bytes(layout.data_max) + HEAD + layout.data_max;
+            let end = blocks + layout.data_max.div_ceil(8);
+            reassembly.memory.as_mut()[blocks..end].fill(0);
+            at += 1;
+        }
         reassembly
     }
 
@@ -242,15 +251,18 @@ impl<M: Memory> Reassembly<M> {
         if at == self.count {
             return self.count;
         }
-        let blocks = self.base(at) + HEAD + self.data_max;
-        let end = blocks + self.data_max.div_ceil(8);
-        self.memory.as_mut()[blocks..end].fill(0);
-        self.slots.as_mut()[at] = Slot {
-            phase: Phase::Gathering,
-            key,
-            deadline,
-            ..FREE
-        };
+        let slot = &mut self.slots.as_mut()[at];
+        slot.phase = Phase::Gathering;
+        slot.key = key;
+        slot.deadline = deadline;
+        slot.head = 0;
+        slot.zero = 0;
+        slot.total = UNKNOWN;
+        slot.reach = 0;
+        slot.ecn = 0;
+        slot.cast = LinkCast::Unicast;
+        slot.next = 0;
+        slot.field = 0;
         if deadline < self.earliest {
             self.earliest = deadline;
         }
@@ -259,6 +271,12 @@ impl<M: Memory> Reassembly<M> {
 
     /// Frees slot `at`.
     pub fn free(&mut self, at: usize) {
+        let reach = self.slots.as_ref()[at].reach;
+        if reach > 0 {
+            let blocks = self.base(at) + HEAD + self.data_max;
+            let end = blocks + reach.div_ceil(8);
+            self.memory.as_mut()[blocks..end].fill(0);
+        }
         self.slots.as_mut()[at].phase = Phase::Free;
         self.recount();
     }
@@ -365,14 +383,13 @@ impl<M: Memory> Reassembly<M> {
 
     /// The same, to change.
     pub fn unit_mut(&mut self, at: usize) -> &mut [u8] {
-        let slot = self.slots.as_ref()[at];
-        let base = self.base(at);
-        let length = if slot.total == UNKNOWN {
-            slot.reach
-        } else {
-            slot.total
+        let (head, total, reach) = {
+            let slot = &self.slots.as_ref()[at];
+            (slot.head, slot.total, slot.reach)
         };
-        &mut self.memory.as_mut()[base + HEAD - slot.head..base + HEAD + length]
+        let base = self.base(at);
+        let length = if total == UNKNOWN { reach } else { total };
+        &mut self.memory.as_mut()[base + HEAD - head..base + HEAD + length]
     }
 
     /// Hands slot `at` up: it is held until `release`.
@@ -443,9 +460,10 @@ const fn same_key(a: &Key, b: &Key) -> bool {
         & (a.id == b.id)
 }
 
-/// Whether any block of `blocks` is marked.
-const fn any_marked(blocks: &[u8]) -> bool {
-    let mut at = 0;
+/// Whether any block of `blocks[from..]` is marked.
+#[inline]
+const fn any_marked_tail(blocks: &[u8], from: usize) -> bool {
+    let mut at = from;
     while at < blocks.len() {
         if blocks[at] != 0 {
             return true;
@@ -455,9 +473,33 @@ const fn any_marked(blocks: &[u8]) -> bool {
     false
 }
 
-/// Whether every block of `blocks` is marked.
-const fn all_marked(blocks: &[u8]) -> bool {
+/// Whether any block of `blocks` is marked.
+#[inline]
+const fn any_marked(blocks: &[u8]) -> bool {
     let mut at = 0;
+    while at + 8 <= blocks.len() {
+        let word = u64::from_le_bytes([
+            blocks[at],
+            blocks[at + 1],
+            blocks[at + 2],
+            blocks[at + 3],
+            blocks[at + 4],
+            blocks[at + 5],
+            blocks[at + 6],
+            blocks[at + 7],
+        ]);
+        if word != 0 {
+            return true;
+        }
+        at += 8;
+    }
+    any_marked_tail(blocks, at)
+}
+
+/// Whether every block of `blocks[from..]` is marked.
+#[inline]
+const fn all_marked_tail(blocks: &[u8], from: usize) -> bool {
+    let mut at = from;
     while at < blocks.len() {
         if blocks[at] == 0 {
             return false;
@@ -465,6 +507,29 @@ const fn all_marked(blocks: &[u8]) -> bool {
         at += 1;
     }
     true
+}
+
+/// Whether every block of `blocks` is marked.
+#[inline]
+const fn all_marked(blocks: &[u8]) -> bool {
+    let mut at = 0;
+    while at + 8 <= blocks.len() {
+        let word = u64::from_le_bytes([
+            blocks[at],
+            blocks[at + 1],
+            blocks[at + 2],
+            blocks[at + 3],
+            blocks[at + 4],
+            blocks[at + 5],
+            blocks[at + 6],
+            blocks[at + 7],
+        ]);
+        if word != 0x0101_0101_0101_0101 {
+            return false;
+        }
+        at += 8;
+    }
+    all_marked_tail(blocks, at)
 }
 
 /// The ECN codepoint a reassembled datagram carries (RFC 3168 section

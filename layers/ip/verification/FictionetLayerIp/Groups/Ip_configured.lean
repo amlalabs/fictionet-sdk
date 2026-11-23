@@ -49,7 +49,7 @@ def Ip.configured
               with
               last4 := (0#u32, none),
               last4_until := core.num.U64.MAX,
-              last6 := (0#u128, none),
+              last6 := (0#u128, 0#u128, none),
               last6_until := core.num.U64.MAX,
               payload_max := p
           }

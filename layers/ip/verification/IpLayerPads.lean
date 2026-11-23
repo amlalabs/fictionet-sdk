@@ -22,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 S
 
 /-- The IP layer's `Takes` instance, over caller memory `M`. -/
 local notation "ipTakes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
 /-- `Host.hop6_for` never answers `Err (Sending.Now _)`. -/
 private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -52,17 +52,43 @@ private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
             · simp at h
             · split at h
               · split at h
-                · cases hr : Host.route6 mem self d <;> rw [hr] at h <;> simp at h
+                · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
                 · simp at h
-              · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
-                | ret b =>
-                  rw [hb] at h
-                  cases b with
-                  | false => simp at h
-                  | true =>
-                    cases hr : Host.route6 mem self d <;> rw [hr] at h <;> simp at h
-                | vis _ _ => rw [hb] at h; simp at h
-                | div => rw [hb] at h; simp at h
+              · rcases hl6 : self.last6 with ⟨lsrc, ldst, lhop⟩
+                rw [hl6] at h
+                cases lhop with
+                | none =>
+                  cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
+                  | ret b =>
+                    rw [hb] at h
+                    cases b with
+                    | false => simp at h
+                    | true =>
+                      cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                  | vis _ _ => rw [hb] at h; simp at h
+                  | div => rw [hb] at h; simp at h
+                | some nh =>
+                  change (if ((decide (lsrc = core.num.U128.from_be_bytes s) && decide (ldst = d)) &&
+                      (decide (self.routes6_len = 0#usize) || decide (self.now < self.last6_until))) = true then do
+                    let a ← fictionet_core.addresses.Address.v6 nh
+                    ok (core.result.Result.Ok (some a))
+                  else do
+                    let b1 ← Host.holds6 mem self (core.num.U128.from_be_bytes s)
+                    if b1 = true then do
+                      let o1 ← Host.next_hop6 mem self d
+                      ok (core.result.Result.Ok o1)
+                    else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) = _ at h
+                  split at h
+                  · cases ha : fictionet_core.addresses.Address.v6 nh <;> rw [ha] at h <;> simp at h
+                  · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
+                    | ret b =>
+                      rw [hb] at h
+                      cases b with
+                      | false => simp at h
+                      | true =>
+                        cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                    | vis _ _ => rw [hb] at h; simp at h
+                    | div => rw [hb] at h; simp at h
           | vis _ _ => rw [hs3] at h; simp at h
           | div => rw [hs3] at h; simp at h
       | vis _ _ => rw [hs2] at h; simp at h
@@ -213,9 +239,8 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by
-  rcases s with ⟨⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now_, last4, l4u, last6, l6u, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
-  let hst : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
-    ⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now_, last4, l4u, last6, l6u, ident, lim, ic, (m4, m6)⟩
+  rcases s with ⟨⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now0, last4, l4u, last6, l6u, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
+  let hst : Host M A4 A6 R4 R6 Sl Re Ms Mb := ⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now0, last4, l4u, last6, l6u, ident, lim, ic, (m4, m6)⟩
   simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
     Host.header_for] at h
   cases hdst : rq.destination with
