@@ -380,6 +380,238 @@ theorem part_zero (l : Slice U8) (n : Usize) (hn : n.val ≤ l.val.length) :
   rw [hv]
   simp [Http1Bridge.range, hn]
 
+/-- What `response_done` does to the head before `response_head` reads it:
+`folded`, then the copy into the buffer and `unfold` when a line after the
+first starts with whitespace. As the translation writes it. -/
+def respFold {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
+    (length : Usize) (b : Bool) :
+    Result (Bool × Usize × Std.Array http1.lines.Row LINES × Std.Array U8 HEAD × Usize) := do
+  if b
+  then
+    do
+    let (b2, i1, a2) ←
+      if self.buffered
+      then ok (self.buffered, self.filled, self.buffer)
+      else
+        do
+        let (s1, to_slice_mut_back) ←
+          lift (Array.to_slice_mut self.buffer)
+        let s2 ← http1.class.part rest 0#usize length
+        let s3 ← http1.class.keep s1 0#usize s2
+        let a3 := to_slice_mut_back s3
+        ok (true, length, a3)
+    let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
+    let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.rows)
+    let (count1, s3, s4) ← http1.head.unfold s1 s2 self.scanner.count
+    let a3 := to_slice_mut_back1 s4
+    let a4 := to_slice_mut_back s3
+    ok (b2, i1, a3, a4, count1)
+  else
+    ok (self.buffered, self.filled, self.rows, self.buffer,
+      self.scanner.count)
+
+/-- What `response_head` is handed once `respFold` ran, whether the head was
+unfolded or not: the start-line and the field lines with each obs-fold
+replaced, as rows over the octets `Decoder::octets` names. -/
+theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
+    (d : http1.decoder.Decoder HEAD LINES) (rest bytes bytes' : Slice U8) (nn : Usize)
+    (b b1 : Bool) (i count' : Usize) (a : Std.Array http1.lines.Row LINES)
+    (a1 : Std.Array U8 HEAD) (st : Bytes) (fls : List Bytes)
+    (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
+      else ok rest) = ok bytes)
+    (hfill : d.buffered = true → d.filled.val = nn.val)
+    (hbv : b = (fls.drop 1).any startsWs)
+    (hrest : d.buffered = false → bytes = rest)
+    (hst : ((bytes.val.take d.scanner.start.end.val).drop d.scanner.start.start.val).map
+      (fun b : U8 => UInt8.ofNat b.val) = st)
+    (hcnt : d.scanner.count.val = fls.length)
+    (hrow : ∀ k (hk : k < fls.length), ∃ r, (Array.to_slice d.rows).val[k]? = some r ∧
+      r.start.val = st.length + 2 + off fls k ∧ r.end.val = r.start.val + fls[k].length ∧
+      r.next.val = 0 ∧ r.clean = fls[k].all valueOctet ∧
+      bytes.val[r.end.val]? = some 13#u8 ∧ seg bytes.val r.start.val r.end.val = fls[k])
+    (hnn : nn.val = st.length + 2 + (joinLines fls).length + 2) (hnm : nn.val ≤ respMax lim)
+    (hnb : nn.val ≤ bytes.val.length)
+    (hse : d.scanner.start.end.val = st.length)
+    (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
+    (hHU : HEAD.val + 2 ≤ Usize.max)
+    (hbr : respFold d rest nn b = ok (b1, i, a, a1, count'))
+    (hbytes' : (if b1 then http1.class.part (Array.to_slice a1) 0#usize i else ok rest) =
+      ok bytes') :
+    d.scanner.start.end.val ≤ bytes'.val.length ∧
+    ((bytes'.val.take d.scanner.start.end.val).drop d.scanner.start.start.val).map
+      (fun b : U8 => UInt8.ofNat b.val) = st ∧
+    count'.val ≤ (Array.to_slice a).val.length ∧ count'.val < 2 ^ 32 ∧
+    (unfoldLines fls).length = count'.val ∧
+    (∀ k, k < count'.val → ∃ row, (Array.to_slice a).val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes'.val.length ∧ row.next.val = 0 ∧
+      (unfoldLines fls)[k]? = some (((bytes'.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((bytes'.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x)) ∧
+    (d.buffered = true → b1 = true)  := by
+  unfold respFold at hbr
+  simp only [lift, bind_ok] at hbr
+  cases hbb : b
+  · -- no obs-fold: the scanner's rows, over the octets read
+    rw [hbb] at hbr
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hbr
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hbr
+    have hbb' : (fls.drop 1).any startsWs = false := by rw [← hbv, hbb]
+    rw [unfoldLines_plain fls hbb']
+    have hb' : bytes' = bytes := by
+      rw [hbytes] at hbytes'
+      simp only [ok.injEq] at hbytes'
+      exact hbytes'.symm
+    subst hb'
+    have hfl : fls.length ≤ nn.val := by
+      have := fields_fit fls
+      have : fls.length ≤ (fls.map List.length).sum + fls.length := Nat.le_add_left _ _
+      omega
+    refine ⟨by omega, hst, ?_, by omega, hcnt.symm, fun k hk => ?_, fun hb => hb⟩
+    · rcases Nat.eq_zero_or_pos fls.length with hz | hz
+      · omega
+      · obtain ⟨r, hr, -⟩ := hrow (fls.length - 1) (by omega)
+        have := (List.getElem?_eq_some_iff.mp hr).1
+        omega
+    · obtain ⟨r, hr, h1, h2, h3, h4, h5, h6⟩ := hrow k (by omega)
+      have he : r.end.val < bytes'.val.length := (List.getElem?_eq_some_iff.mp h5).1
+      rw [Fold.seg_map _ (by omega) (by omega)] at h6
+      refine ⟨r, hr, by omega, by omega, h3, ?_, ?_⟩
+      · rw [h6, List.getElem?_eq_getElem (show k < fls.length by omega)]
+      · rw [h6, h4]; rfl
+  · -- an obs-fold: the head, in the buffer, unfolded there
+    rw [hbb] at hbr
+    simp only [↓reduceIte] at hbr
+    have hbb' : (fls.drop 1).any startsWs = true := by rw [← hbv, hbb]
+    have hc2 : 2 ≤ fls.length := by
+      apply Nat.le_of_not_lt
+      intro hlt
+      rw [List.drop_eq_nil_of_le (show fls.length ≤ 1 by omega)] at hbb'
+      simp at hbb'
+    have hHl : (Array.to_slice d.buffer).val.length = HEAD.val := by
+      simp [Array.to_slice]
+    have hnH : nn.val ≤ HEAD.val := by omega
+    -- the octets `unfold` is given
+    rw [bind_ok_iff] at hbr
+    obtain ⟨⟨b2, i1, a2⟩, hA, hbr⟩ := hbr
+    have hA' : b2 = true ∧ i1 = nn ∧ ∀ j, j < nn.val → a2.val[j]? = bytes.val[j]? := by
+      cases hbu : d.buffered
+      · have hbr' := hrest hbu
+        subst hbr'
+        obtain ⟨s2', hs2', hs2v⟩ := part_zero bytes nn (by omega)
+        obtain ⟨s3', hs3', hs3v⟩ := Http1Bridge.keep_spec (Array.to_slice d.buffer) 0#usize s2'
+        have hs3l : s3'.val = bytes.val.take nn.val ++ d.buffer.val.drop nn.val := by
+          rw [hs3v]
+          unfold Http1Bridge.overwrite
+          have : (0#usize : Usize).val + s2'.val.length ≤ (Array.to_slice d.buffer).val.length := by
+            rw [hs2v, hHl]; simp; omega
+          rw [ite_eq_left_of_eq_true _ _ (eq_true this), hs2v]
+          simp [Array.to_slice]
+          omega
+        simp only [hbu, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut,
+          Aeneas.Std.uncurry_apply_pair] at hA
+        rw [bind_ok_iff] at hA
+        obtain ⟨s2'', hs2'', hA⟩ := hA
+        rw [hs2'] at hs2''
+        simp only [ok.injEq] at hs2''
+        subst hs2''
+        rw [bind_ok_iff] at hA
+        obtain ⟨s3'', hs3'', hA⟩ := hA
+        rw [hs3'] at hs3''
+        simp only [ok.injEq] at hs3''
+        subst hs3''
+        simp only [ok.injEq, Prod.mk.injEq] at hA
+        obtain ⟨rfl, rfl, rfl⟩ := hA
+        refine ⟨rfl, rfl, fun j hj => ?_⟩
+        rw [Array.from_slice_val d.buffer s3' (by rw [hs3l]; simp; omega), hs3l,
+          List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt hj]
+      · have hf := hfill hbu
+        have hfe : d.filled = nn := UScalar.eq_of_val_eq hf
+        simp only [hbu, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hA
+        obtain ⟨rfl, rfl, rfl⟩ := hA
+        refine ⟨rfl, hfe, fun j hj => ?_⟩
+        simp only [hbu, ↓reduceIte] at hbytes
+        obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice d.buffer) d.filled (by rw [hHl]; omega)
+        rw [hx] at hbytes
+        simp only [ok.injEq] at hbytes
+        subst hbytes
+        rw [hxv, List.getElem?_take_of_lt (by omega), Array.val_to_slice]
+    obtain ⟨hb2, hi1, hag⟩ := hA'
+    subst b2
+    subst i1
+    simp only [Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair] at hbr
+    -- the lines `unfold` reads
+    have hA2 : (Array.to_slice a2).val.length = HEAD.val := by
+      simp [Array.to_slice]
+    obtain ⟨hL, hlast, hfirst⟩ := resp_lines (Array.to_slice a2).val
+      (Array.to_slice d.rows).val d.scanner.count.val st fls nn.val bytes.val hcnt.symm
+      (by
+        rcases Nat.eq_zero_or_pos fls.length with hz | hz
+        · omega
+        · obtain ⟨r, hr, -⟩ := hrow (fls.length - 1) (by omega)
+          have := (List.getElem?_eq_some_iff.mp hr).1
+          omega)
+      hrow hnn hnb (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
+      (by rw [hA2]; omega) (by rw [hA2]; omega)
+    obtain ⟨kept, bytes3, rows3, hunf, hbl3, hkept, hdone, htop, hbot, hrl3⟩ :=
+      Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
+        fls hL
+    rw [hunf] at hbr
+    simp only [bind_ok, Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hbr
+    have hlast' := hlast (by omega)
+    have hfirst' := hfirst (by omega)
+    have hb3 : bytes3.val.length = HEAD.val := by rw [hbl3, hA2]
+    have hr3 : rows3.val.length = LINES.val := by
+      rw [hrl3]; simp [Array.to_slice]
+    have ha1 : (Array.to_slice (Array.from_slice a2 bytes3)).val = bytes3.val := by
+      rw [Array.val_to_slice, Array.from_slice_val a2 bytes3 hb3]
+    have ha : (Array.to_slice (Array.from_slice d.rows rows3)).val = rows3.val := by
+      rw [Array.val_to_slice, Array.from_slice_val d.rows rows3 hr3]
+    -- the octets `response_head` reads: the unfolded head
+    simp only [↓reduceIte] at hbytes'
+    obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice (Array.from_slice a2 bytes3)) nn
+      (by rw [ha1, hb3]; omega)
+    rw [hx] at hbytes'
+    simp only [ok.injEq] at hbytes'
+    subst hbytes'
+    rw [ha1] at hxv
+    have hxl : x.val.length = nn.val := by rw [hxv]; simp; omega
+    have hkf : kept.val ≤ fls.length := by
+      rw [hkept]; exact Fold.unfoldLines_length fls
+    have hfl' : fls.length ≤ nn.val := by
+      have := fields_fit fls
+      have : fls.length ≤ (fls.map List.length).sum + fls.length := Nat.le_add_left _ _
+      omega
+    refine ⟨by rw [hxl]; omega, ?_, ?_, by omega, hkept.symm, fun k hk => ?_, fun _ => rfl⟩
+    · -- the start-line is before the first line, which `unfold` leaves as it was
+      refine Eq.trans ?_ hst
+      congr 2
+      apply List.ext_getElem?
+      intro j
+      rw [List.getElem?_take, List.getElem?_take]
+      split_ifs with hj
+      · rw [hxv, List.getElem?_take_of_lt (by omega), hbot j (by omega), Array.val_to_slice]
+        exact hag j (by omega)
+      · rfl
+    · rw [ha, hr3]
+      have := hcnt
+      have : d.scanner.count.val ≤ (Array.to_slice d.rows).val.length := hL.count_le
+      simp [Array.to_slice] at this
+      omega
+    · obtain ⟨r, hr, h1, h2, h3, h4, h5⟩ := hdone k hk
+      obtain ⟨r', hr', h6⟩ := htop k hk
+      rw [hr] at hr'
+      simp only [Option.some.injEq] at hr'
+      subst hr'
+      have h6' : r.end.val ≤ nn.val := by omega
+      have hseg : Http1Bridge.Field.seg bytes3.val r.start.val r.end.val =
+          ((x.val.take r.end.val).drop r.start.val).map (fun b : U8 => UInt8.ofNat b.val) := by
+        rw [Fold.seg_map _ h1 h2, hxv, List.take_take, Nat.min_eq_left h6']
+      refine ⟨r, by rw [ha]; exact hr, h1, by rw [hxl]; exact h6', h3, ?_, ?_⟩
+      · rw [h4, hseg]
+      · rw [h5, hseg]; rfl
+
 /-- `response_done` on what the scanner found in the octets `bytes`, the
 first octets of `P`, with `ref` of the lines the same on both: the step
 reports `ResponseHead` or `RejectedResponse`, and `ResponseHead` exactly when
@@ -490,174 +722,9 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       omega
     have hUL := unfoldLines_fit fls
     -- what `response_head` is handed, whether the head was unfolded or not
-    have prep : d.scanner.start.end.val ≤ bytes'.val.length ∧
-        ((bytes'.val.take d.scanner.start.end.val).drop d.scanner.start.start.val).map
-          (fun b : U8 => UInt8.ofNat b.val) = st ∧
-        count'.val ≤ (Array.to_slice a).val.length ∧ count'.val < 2 ^ 32 ∧
-        (unfoldLines fls).length = count'.val ∧
-        (∀ k, k < count'.val → ∃ row, (Array.to_slice a).val[k]? = some row ∧
-          row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes'.val.length ∧ row.next.val = 0 ∧
-          (unfoldLines fls)[k]? = some (((bytes'.val.take row.end.val).drop row.start.val).map
-            (fun b : U8 => UInt8.ofNat b.val)) ∧
-          row.clean = (((bytes'.val.take row.end.val).drop row.start.val).map
-            (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x)) ∧
-        (d.buffered = true → b1 = true) := by
-      cases hbb : b
-      · -- no obs-fold: the scanner's rows, over the octets read
-        rw [hbb] at hbr
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hbr
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hbr
-        have hbb' : (fls.drop 1).any startsWs = false := by rw [← hbv, hbb]
-        rw [unfoldLines_plain fls hbb']
-        have hb' : bytes' = bytes := by
-          rw [hbytes] at hbytes'
-          simp only [ok.injEq] at hbytes'
-          exact hbytes'.symm
-        subst hb'
-        have hfl : fls.length ≤ nn.val := by
-          have := fields_fit fls
-          have : fls.length ≤ (fls.map List.length).sum + fls.length := Nat.le_add_left _ _
-          omega
-        refine ⟨by omega, hst, ?_, by omega, hcnt.symm, fun k hk => ?_, fun hb => hb⟩
-        · rcases Nat.eq_zero_or_pos fls.length with hz | hz
-          · omega
-          · obtain ⟨r, hr, -⟩ := hrow (fls.length - 1) (by omega)
-            have := (List.getElem?_eq_some_iff.mp hr).1
-            omega
-        · obtain ⟨r, hr, h1, h2, h3, h4, h5, h6⟩ := hrow k (by omega)
-          have he : r.end.val < bytes'.val.length := (List.getElem?_eq_some_iff.mp h5).1
-          rw [Fold.seg_map _ (by omega) (by omega)] at h6
-          refine ⟨r, hr, by omega, by omega, h3, ?_, ?_⟩
-          · rw [h6, List.getElem?_eq_getElem (show k < fls.length by omega)]
-          · rw [h6, h4]; rfl
-      · -- an obs-fold: the head, in the buffer, unfolded there
-        rw [hbb] at hbr
-        simp only [↓reduceIte] at hbr
-        have hbb' : (fls.drop 1).any startsWs = true := by rw [← hbv, hbb]
-        have hc2 : 2 ≤ fls.length := by
-          apply Nat.le_of_not_lt
-          intro hlt
-          rw [List.drop_eq_nil_of_le (show fls.length ≤ 1 by omega)] at hbb'
-          simp at hbb'
-        have hHl : (Array.to_slice d.buffer).val.length = HEAD.val := by
-          simp [Array.to_slice]
-        have hnH : nn.val ≤ HEAD.val := by omega
-        -- the octets `unfold` is given
-        rw [bind_ok_iff] at hbr
-        obtain ⟨⟨b2, i1, a2⟩, hA, hbr⟩ := hbr
-        have hA' : b2 = true ∧ i1 = nn ∧ ∀ j, j < nn.val → a2.val[j]? = bytes.val[j]? := by
-          cases hbu : d.buffered
-          · have hbr' := hrest hbu
-            subst hbr'
-            obtain ⟨s2', hs2', hs2v⟩ := part_zero bytes nn (by omega)
-            obtain ⟨s3', hs3', hs3v⟩ := Http1Bridge.keep_spec (Array.to_slice d.buffer) 0#usize s2'
-            have hs3l : s3'.val = bytes.val.take nn.val ++ d.buffer.val.drop nn.val := by
-              rw [hs3v]
-              unfold Http1Bridge.overwrite
-              have : (0#usize : Usize).val + s2'.val.length ≤ (Array.to_slice d.buffer).val.length := by
-                rw [hs2v, hHl]; simp; omega
-              rw [ite_eq_left_of_eq_true _ _ (eq_true this), hs2v]
-              simp [Array.to_slice]
-              omega
-            simp only [hbu, Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut,
-              Aeneas.Std.uncurry_apply_pair] at hA
-            rw [bind_ok_iff] at hA
-            obtain ⟨s2'', hs2'', hA⟩ := hA
-            rw [hs2'] at hs2''
-            simp only [ok.injEq] at hs2''
-            subst hs2''
-            rw [bind_ok_iff] at hA
-            obtain ⟨s3'', hs3'', hA⟩ := hA
-            rw [hs3'] at hs3''
-            simp only [ok.injEq] at hs3''
-            subst hs3''
-            simp only [ok.injEq, Prod.mk.injEq] at hA
-            obtain ⟨rfl, rfl, rfl⟩ := hA
-            refine ⟨rfl, rfl, fun j hj => ?_⟩
-            rw [Array.from_slice_val d.buffer s3' (by rw [hs3l]; simp; omega), hs3l,
-              List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt hj]
-          · have hf := hfill hbu
-            have hfe : d.filled = nn := UScalar.eq_of_val_eq hf
-            simp only [hbu, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hA
-            obtain ⟨rfl, rfl, rfl⟩ := hA
-            refine ⟨rfl, hfe, fun j hj => ?_⟩
-            simp only [hbu, ↓reduceIte] at hbytes
-            obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice d.buffer) d.filled (by rw [hHl]; omega)
-            rw [hx] at hbytes
-            simp only [ok.injEq] at hbytes
-            subst hbytes
-            rw [hxv, List.getElem?_take_of_lt (by omega), Array.val_to_slice]
-        obtain ⟨hb2, hi1, hag⟩ := hA'
-        subst b2
-        subst i1
-        simp only [Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair] at hbr
-        -- the lines `unfold` reads
-        have hA2 : (Array.to_slice a2).val.length = HEAD.val := by
-          simp [Array.to_slice]
-        obtain ⟨hL, hlast, hfirst⟩ := resp_lines (Array.to_slice a2).val
-          (Array.to_slice d.rows).val d.scanner.count.val st fls nn.val bytes.val hcnt.symm
-          (by
-            rcases Nat.eq_zero_or_pos fls.length with hz | hz
-            · omega
-            · obtain ⟨r, hr, -⟩ := hrow (fls.length - 1) (by omega)
-              have := (List.getElem?_eq_some_iff.mp hr).1
-              omega)
-          hrow hnn hnb (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
-          (by rw [hA2]; omega) (by rw [hA2]; omega)
-        obtain ⟨kept, bytes3, rows3, hunf, hbl3, hkept, hdone, htop, hbot, hrl3⟩ :=
-          Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
-            fls hL
-        rw [hunf] at hbr
-        simp only [bind_ok, Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hbr
-        have hlast' := hlast (by omega)
-        have hfirst' := hfirst (by omega)
-        have hb3 : bytes3.val.length = HEAD.val := by rw [hbl3, hA2]
-        have hr3 : rows3.val.length = LINES.val := by
-          rw [hrl3]; simp [Array.to_slice]
-        have ha1 : (Array.to_slice (Array.from_slice a2 bytes3)).val = bytes3.val := by
-          rw [Array.val_to_slice, Array.from_slice_val a2 bytes3 hb3]
-        have ha : (Array.to_slice (Array.from_slice d.rows rows3)).val = rows3.val := by
-          rw [Array.val_to_slice, Array.from_slice_val d.rows rows3 hr3]
-        -- the octets `response_head` reads: the unfolded head
-        simp only [↓reduceIte] at hbytes'
-        obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice (Array.from_slice a2 bytes3)) nn
-          (by rw [ha1, hb3]; omega)
-        rw [hx] at hbytes'
-        simp only [ok.injEq] at hbytes'
-        subst hbytes'
-        rw [ha1] at hxv
-        have hxl : x.val.length = nn.val := by rw [hxv]; simp; omega
-        have hkf : kept.val ≤ fls.length := by
-          rw [hkept]; exact Fold.unfoldLines_length fls
-        refine ⟨by rw [hxl]; omega, ?_, ?_, by omega, hkept.symm, fun k hk => ?_, fun _ => rfl⟩
-        · -- the start-line is before the first line, which `unfold` leaves as it was
-          refine Eq.trans ?_ hst
-          congr 2
-          apply List.ext_getElem?
-          intro j
-          rw [List.getElem?_take, List.getElem?_take]
-          split_ifs with hj
-          · rw [hxv, List.getElem?_take_of_lt (by omega), hbot j (by omega), Array.val_to_slice]
-            exact hag j (by omega)
-          · rfl
-        · rw [ha, hr3]
-          have := hcnt
-          have : d.scanner.count.val ≤ (Array.to_slice d.rows).val.length := hL.count_le
-          simp [Array.to_slice] at this
-          omega
-        · obtain ⟨r, hr, h1, h2, h3, h4, h5⟩ := hdone k hk
-          obtain ⟨r', hr', h6⟩ := htop k hk
-          rw [hr] at hr'
-          simp only [Option.some.injEq] at hr'
-          subst hr'
-          have h6' : r.end.val ≤ nn.val := by omega
-          have hseg : Http1Bridge.Field.seg bytes3.val r.start.val r.end.val =
-              ((x.val.take r.end.val).drop r.start.val).map (fun b : U8 => UInt8.ofNat b.val) := by
-            rw [Fold.seg_map _ h1 h2, hxv, List.take_take, Nat.min_eq_left h6']
-          refine ⟨r, by rw [ha]; exact hr, h1, by rw [hxl]; exact h6', h3, ?_, ?_⟩
-          · rw [h4, hseg]
-          · rw [h5, hseg]; rfl
+    have prep := resp_prep lim d rest bytes bytes' nn b b1 i count' a a1 st fls hbytes hfill
+      hbv hrest hst hcnt hrow hnn hnm hnb hse hroom h32 hHU
+      (by unfold respFold; simp only [lift, bind_ok]; exact hbr) hbytes'
     obtain ⟨hp1, hp2, hp3, hp4, hp5, hp6, hp7⟩ := prep
     have hUs : nn.val ≤ Usize.max := by omega
     obtain ⟨res, rows', read', hres, hiff, hreads⟩ := response_head_reads ch hC hka bytes'
