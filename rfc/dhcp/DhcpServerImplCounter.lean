@@ -98,6 +98,15 @@ theorem informAck_order : ServerOrderMust (.ackInform informMsg) informAck infor
   rw [inform_opts.1] at hl
   cases hl
 
+theorem informAck_no_config : ∀ c, isConfigParam c = true → informAck.has c = false := by
+  intro c hc
+  by_cases h53 : c = 53
+  · subst h53; exact absurd hc (by decide)
+  · by_cases h54 : c = 54
+    · subst h54; exact absurd hc (by decide)
+    · unfold Message.has informAck collect
+      simp [Ne.symm h53, Ne.symm h54]
+
 /-- The server of `DhcpServerRun` can answer `informMsg`, from any database:
 a DHCPACK sent to 'ciaddr' meets every reply rule. -/
 theorem inform_reply_ok (db : ServerDb) :
@@ -105,8 +114,8 @@ theorem inform_reply_ok (db : ServerDb) :
       (.ackInform informMsg, informAck, informAckBytes, informDest) := by
   refine ⟨⟨fun _ => none, select_none _ rfl _ inform_opts.1 inform_opts.2.1, informAck_conforms,
       informAck_send_must, informAck_times,
-      params_none _ _ (fun h => (by cases h)) inform_opts.1, informAck_bytes, informAck_order,
-      trivial⟩, ⟨by decide, rfl, rfl, rfl⟩, ?_, ?_, ⟨0xC0000201, rfl, rfl⟩,
+      params_none _ _ (fun h => (by cases h)) inform_opts.1 informAck_no_config, informAck_bytes,
+      informAck_order, trivial⟩, ⟨by decide, rfl, rfl, rfl⟩, ?_, ?_, ⟨0xC0000201, rfl, rfl⟩,
     ⟨0xC0000201, by decide +kernel, trivial⟩⟩
   · unfold DatagramSizeOk; rw [informAckBytes_length]; decide
   · rw [inform_opts.2.2.2, informAckBytes_length]; decide
