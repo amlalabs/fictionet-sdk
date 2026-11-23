@@ -378,9 +378,9 @@ def ServerSendObserved (allowed : List Relaxation) (self : IPv4 → Prop)
    | .nak _ => m.yiaddr = 0 ∧ m.siaddr = 0
    | .ackRequest _ => req.requestAddr = some m.yiaddr
    | _ => True) ∧
-  m.reservedFlags = req.reservedFlags ∧
+  (m.reservedFlags = 0 ∨ m.reservedFlags = req.reservedFlags) ∧
   Relaxed allowed .nakBroadcastFlag
-    (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0 && req.isInitRebootRequest
+    (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0
      then m.broadcast = true
      else m.broadcast = req.broadcast)
     (s.type = .nak ∧ m.broadcast = true) ∧

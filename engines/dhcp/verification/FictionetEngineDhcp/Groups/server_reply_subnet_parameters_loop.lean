@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.server_ClientKey
 public import FictionetEngineDhcp.Groups.server_Hold
-public import FictionetEngineDhcp.Groups.server_reply_explicit_default_loop
+public import FictionetEngineDhcp.Groups.server_reply_first_with_code_loop
 public import FictionetEngineDhcp.Groups.server_reply_Defaults
 public import FictionetEngineDhcp.Groups.server_reply_client_parameters_loop
 public import FictionetEngineDhcp.Groups.server_reply_class_parameters_loop
@@ -62,22 +62,24 @@ def server.reply.select_parameters
   (key : server.ClientKey) (pool : Std.Usize) :
   Result (alloc.vec.Vec Parameter)
   := do
-  let (out, taken) ← server.reply.take_requested config pool requested
+  let s := alloc.vec.Vec.deref config.client_parameters
+  let client ← server.reply.client_parameters s key
+  let s1 := alloc.vec.Vec.deref config.class_parameters
+  let class1 ← server.reply.class_parameters s1 «class»
+  let s2 := alloc.vec.Vec.deref config.subnet_parameters
+  let subnet ← server.reply.subnet_parameters s2 pool
+  let (out, taken) ←
+    server.reply.take_requested config existing client class1 subnet pool
+      requested
   let (out1, taken1) ←
     server.reply.take_first config pool server.reply.Defaults.Dropped existing
       out taken
-  let s := alloc.vec.Vec.deref config.client_parameters
-  let client ← server.reply.client_parameters s key
   let (out2, taken2) ←
     server.reply.take_first config pool server.reply.Defaults.Kept client out1
       taken1
-  let s1 := alloc.vec.Vec.deref config.class_parameters
-  let class1 ← server.reply.class_parameters s1 «class»
   let (out3, taken3) ←
     server.reply.take_first config pool server.reply.Defaults.Kept class1 out2
       taken2
-  let s2 := alloc.vec.Vec.deref config.subnet_parameters
-  let subnet ← server.reply.subnet_parameters s2 pool
   let (out4, _) ←
     server.reply.take_first config pool server.reply.Defaults.Kept subnet out3
       taken3
