@@ -63,7 +63,8 @@ scoped notation:max "outcomeOf " o:max =>
         | .NotLocal => .notLocal
         | .FamilyMismatch => .familyMismatch
         | .InUse => .inUse
-        | .NoEphemeralPort => .noEphemeralPort) : Udp.Host.BindOutcome)
+        | .NoEphemeralPort => .noEphemeralPort
+        | .TableFull => .tableFull) : Udp.Host.BindOutcome)
 
 theorem bind_rfc {M P : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
@@ -77,7 +78,7 @@ theorem bind_rfc {M P : Type}
       la.sameFamily ra = true)
     (hnotmem : (requestOf req).receivePort ∉ ports) :
     ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') ∧
-      Udp.Host.BindAllowed hosts ports f d (requestOf req) (outcomeOf o) ∧
+      Udp.Host.BindAllowed hosts ports f d (requestOf req) none (outcomeOf o) ∧
       (∀ p, o = .Bound p → portOf p = (requestOf req).receivePort ∧
         s'.port = req.port ∧ s'.address = req.address ∧ s'.remote = req.remote ∧
         s'.rx = s.rx ∧ s'.tx = s.tx) ∧
@@ -88,7 +89,7 @@ theorem bind_rfc {M P : Type}
       simp [Socket.bind, h0]
     refine ⟨_, _, e, ?_, fun _ hp => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hp,
       fun _ _ => rfl⟩
-    show Udp.Host.BindRefusalAllowed hosts ports f d _ .portZero
+    show Udp.Host.BindRefusalAllowed hosts ports f d _ none .portZero
     exact Or.inl (by simp [h0])
   · have e : Socket.bind refM mutM refP mutP s req =
         ok (.Bound { address := req.address, port := req.port, remote := req.remote },

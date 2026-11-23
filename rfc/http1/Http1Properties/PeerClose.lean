@@ -31,14 +31,14 @@ theorem peer_close_allowed :
   rw [splits_iff]
   simp only [allSplits, List.nil_append]
   refine ⟨?_, ?_, trivial⟩
-  · simp only [List.not_mem_nil, not_false_eq_true, true_and]
+  · simp only [List.not_mem_nil, not_false_eq_true, true_and, false_implies]
     refine ⟨fun h => ?_, ?_, ?_⟩
     · obtain ⟨_, _, _, h, _⟩ := h
       cases h
     · simp
     · simp only [reduceCtorEq, false_implies, implies_true, true_and, ServerEvent.recvRequest.injEq]
       exact ⟨fun j _ _ _ ⟨hj, _⟩ => ⟨hj.symm, fun ⟨_, _, _, _, hm, _⟩ => by simp at hm⟩,
-        fun i h => by simp [ServerEvent.continueDue] at h⟩
+        by simp, fun i h => by simp [ServerEvent.continueDue] at h⟩
   · simp [ServerEvent.switchesAt]
 
 end Http1Spec.Properties

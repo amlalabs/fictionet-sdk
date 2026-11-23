@@ -803,6 +803,8 @@ impl Interface {
             size6_max: sockets.udp.size6_max,
             send_error: None,
             send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
         };
         let mut sent = false;
         if self.stack.is_ip_medium() {
@@ -1410,6 +1412,8 @@ struct UdpState {
     size6_max: usize,
     send_error: Option<SendRefusal>,
     send_error_at: usize,
+    ephemeral_seed: u32,
+    ephemeral_binds: u32,
 }
 
 impl UdpState {
@@ -1423,6 +1427,8 @@ impl UdpState {
             size6_max: 0,
             send_error: None,
             send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
         }
     }
 }
@@ -1509,6 +1515,8 @@ impl<'a> SocketSet<'a> {
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
                 reports_owed: false,
+                deferred_mask: 0,
+                deferred_at: u64::MAX,
             },
             udp: UdpState::new(),
             tcp_count: 0,
@@ -1908,12 +1916,15 @@ impl<'a> SocketSet<'a> {
             size6_max: self.udp.size6_max,
             send_error: self.udp.send_error,
             send_error_at: self.udp.send_error_at,
+            ephemeral_seed: self.udp.ephemeral_seed,
+            ephemeral_binds: self.udp.ephemeral_binds,
         };
         let out = f(&mut udp);
         self.udp.turn = udp.turn;
         self.udp.chosen = udp.chosen;
         self.udp.send_error = udp.send_error;
         self.udp.send_error_at = udp.send_error_at;
+        self.udp.ephemeral_binds = udp.ephemeral_binds;
         out
     }
 
@@ -1931,6 +1942,8 @@ impl<'a> SocketSet<'a> {
             size6_max: self.udp.size6_max,
             send_error: self.udp.send_error,
             send_error_at: self.udp.send_error_at,
+            ephemeral_seed: self.udp.ephemeral_seed,
+            ephemeral_binds: self.udp.ephemeral_binds,
         };
         f(&udp)
     }
@@ -2061,6 +2074,7 @@ impl<'a> SocketSet<'a> {
         }
         any
     }
+
     #[inline]
     fn wake(&self) -> u64 {
         let a = if self.tcp_count > 0 {
@@ -2109,6 +2123,8 @@ impl SocketSet<'_> {
                 size6_max: 0,
                 send_error: None,
                 send_error_at: 0,
+                ephemeral_seed: 0,
+                ephemeral_binds: 0,
             };
             return match udp.arrive(now, below) {
                 Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
@@ -2159,6 +2175,10 @@ impl Upper for DirectSockets<'_, '_> {
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
         self.0.arrive_upper::<false>(now, above)
     }
+
+    fn link_resolved(&mut self) {
+        self.0.tcp.unblocked();
+    }
 }
 
 impl Upper for SocketSet<'_> {
@@ -2170,6 +2190,10 @@ impl Upper for SocketSet<'_> {
         above: fictionet_layer_ip::Above<'a>,
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
         self.arrive_upper::<true>(now, above)
+    }
+
+    fn link_resolved(&mut self) {
+        self.tcp.unblocked();
     }
 }
 

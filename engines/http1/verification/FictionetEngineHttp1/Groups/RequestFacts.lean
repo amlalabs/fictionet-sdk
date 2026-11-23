@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Version
-public import FictionetEngineHttp1.Groups.RequestTraits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +30,6 @@ structure RequestFacts where
 /-- [fictionet_engine_http1::Exchange]
     Source: 'engines/http1/src/lib.rs' -/
 structure Exchange (H : Type _) where
-  info : Info
   head : Option H
   request : RequestFacts
 

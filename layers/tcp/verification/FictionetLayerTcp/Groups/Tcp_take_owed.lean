@@ -7,10 +7,11 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.after
-public import FictionetLayerTcp.Groups.Tcp_offer_reset
+public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 @[expose] public section
@@ -44,7 +45,10 @@ def Tcp.take_owed
   let i := Slice.len places
   let i1 ← after self.owed_start i
   let i2 ← self.owed_len - 1#usize
-  ok (owed, { self with owed_start := i1, owed_len := i2 })
+  let i3 ← lift (~~~ DEFERRED_OWED)
+  let i4 ← lift (self.deferred_mask &&& i3)
+  ok (owed,
+    { self with owed_start := i1, owed_len := i2, deferred_mask := i4 })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::write_reset]:
     Source: 'layers/tcp/src/lib.rs' -/

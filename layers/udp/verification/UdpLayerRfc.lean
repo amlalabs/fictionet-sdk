@@ -2186,7 +2186,23 @@ theorem total_drop {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M
   rw [e1, e2, e3]
   omega
 
+theorem from_to_u32 (x : U32) : core.num.U32.from_be_bytes (core.num.U32.to_be_bytes x) = x := by
+  apply UScalar.eq_of_val_eq
+  rw [CodecMeaning.u32_from_be_bytes, CodecMeaning.u32_to_be_bytes, Wire.beNat_beBytes]
+  exact Nat.mod_eq_of_lt (by have := x.hBounds; scalar_tac)
+
+theorem from_to_u128 (x : U128) : core.num.U128.from_be_bytes (core.num.U128.to_be_bytes x) = x := by
+  apply UScalar.eq_of_val_eq
+  rw [CodecMeaning.u128_from_be_bytes, CodecMeaning.u128_to_be_bytes, Wire.beNat_beBytes]
+  exact Nat.mod_eq_of_lt (by have := x.hBounds; scalar_tac)
+
 /-! ## Send -/
+
+/-- The `initializing` flag `prepare` hands IP: set exactly when no IPv4
+address is configured and the datagram goes to an IPv4 destination (with
+`sendable`, the RFC 2131 / RFC 1122 3.2.1.3 (a) pre-address broadcast). -/
+def initializingOf (s4 : U32) (r : fictionet_core.addresses.Address) : Bool :=
+  if s4 = 0#u32 then (match r with | .V4 _ => true | .V6 _ => false) else false
 
 theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ x, resolved a s4 s6 = ok x := by
@@ -2195,16 +2211,83 @@ theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
   · by_cases h : core.num.U32.from_be_bytes x = 0#u32 <;> simp [h, lift]
   · by_cases h : core.num.U128.from_be_bytes x = 0#u128 <;> simp [h, lift]
 
-theorem source_ok_ok (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
-    ∃ b, source_ok l r s4 s6 = ok b := by
+theorem is_dhcp_init_broadcast_spec (l r : fictionet_core.addresses.Address)
+    (sp dp : U16) (s4 : U32) :
+    ∃ b, is_dhcp_init_broadcast l r sp dp s4 = ok b ∧
+      (b = true ↔ ∃ s d, l = .V4 s ∧ r = .V4 d ∧ s4 = 0#u32 ∧
+        core.num.U32.from_be_bytes s = 0#u32 ∧
+        core.num.U32.from_be_bytes d = core.num.U32.MAX ∧
+        sp = DHCP_CLIENT_PORT ∧ dp = DHCP_SERVER_PORT) := by
+  unfold is_dhcp_init_broadcast
+  by_cases h4 : s4 = 0#u32
+  · subst h4
+    have hz : ((0#u32 : U32) != 0#u32) = false := by simp
+    rcases l with s | s <;> rcases r with d | d
+    · refine ⟨_, by simp only [hz, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]; rfl, ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq, fictionet_core.addresses.Address.V4.injEq,
+        exists_and_left, exists_eq_left', true_and]
+      exact ⟨fun ⟨⟨⟨h2, h3⟩, h4⟩, h5⟩ => ⟨h2, h3, h4, h5⟩,
+        fun ⟨h2, h3, h4, h5⟩ => ⟨⟨⟨h2, h3⟩, h4⟩, h5⟩⟩
+    · exact ⟨false, by simp only [hz, Bool.false_eq_true, ↓reduceIte], by simp⟩
+    · exact ⟨false, by simp only [hz, Bool.false_eq_true, ↓reduceIte], by simp⟩
+    · exact ⟨false, by simp only [hz, Bool.false_eq_true, ↓reduceIte], by simp⟩
+  · have hne : (s4 != 0#u32) = true := by simp [h4]
+    refine ⟨false, by simp only [hne, ↓reduceIte], ?_⟩
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro _ _ _ _ h
+    exact absurd h h4
+
+theorem source_ok_ok (l r : fictionet_core.addresses.Address) (sp dp : U16)
+    (s4 : U32) (s6 : U128) :
+    ∃ b, source_ok l r sp dp s4 s6 = ok b := by
   unfold source_ok
   rcases l with x | x <;> rcases r with y | y
-  · obtain ⟨g, hg, -⟩ := group4_spec s4
-    exact ⟨_, by simp only [lift, bind_ok, hg]; rfl⟩
+  · by_cases h4 : s4 = 0#u32
+    · exact ⟨_, by simp only [lift, bind_ok, h4]; rfl⟩
+    · obtain ⟨g, hg, -⟩ := group4_spec s4
+      have hne : (s4 != 0#u32) = true := by simp [h4]
+      exact ⟨_, by simp only [lift, bind_ok, hne, ↓reduceIte, hg]; rfl⟩
   · exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
   · obtain ⟨g, hg, -⟩ := group6_spec s6
     exact ⟨_, by simp only [lift, bind_ok, hg]; rfl⟩
+
+/-- With an IPv4 address configured, `source_ok` does not read the ports. -/
+theorem source_ok_ports (l r : fictionet_core.addresses.Address) (sp sp' dp : U16)
+    (s4 : U32) (s6 : U128) (h4 : s4 ≠ 0#u32) :
+    source_ok l r sp dp s4 s6 = source_ok l r sp' dp s4 s6 := by
+  unfold source_ok
+  have hne : (s4 != 0#u32) = true := by simp [h4]
+  rcases l with x | x <;> rcases r with y | y <;> simp only [lift, bind_ok, hne, ↓reduceIte]
+
+/-- On a sendable datagram, the `initializing` flag `prepare` computes
+(`initializingOf`) is exactly `is_dhcp_init_broadcast` of the resolved source:
+with no IPv4 address configured, `source_ok` admits only the RFC 2131
+`0.0.0.0:68 -> 255.255.255.255:67` broadcast. -/
+theorem dhcp_init_of_sendable (l r addrR : fictionet_core.addresses.Address) (sp dp : U16)
+    (s4 : U32) (s6 : U128) (hsok : source_ok l r sp dp s4 s6 = ok true)
+    (hres : resolved l s4 s6 = ok addrR) :
+    is_dhcp_init_broadcast addrR r sp dp s4 = ok (initializingOf s4 r) := by
+  by_cases h4 : s4 = 0#u32
+  · subst h4
+    have hz : ((0#u32 : U32) != 0#u32) = false := by simp
+    rcases l with x | x <;> rcases r with d | d
+    · unfold source_ok at hsok
+      simp only [lift, bind_ok, hz, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq,
+        Bool.and_eq_true, decide_eq_true_eq] at hsok
+      obtain ⟨⟨⟨hx, hd⟩, hsp⟩, hdp⟩ := hsok
+      unfold resolved fictionet_core.addresses.Address.v4 at hres
+      simp only [lift, bind_ok, hx, ↓reduceIte, Result.ok.injEq] at hres
+      subst hres
+      unfold is_dhcp_init_broadcast initializingOf
+      simp [lift, from_to_u32, hd, hsp, hdp]
+    · unfold source_ok at hsok; simp at hsok
+    · unfold source_ok at hsok; simp at hsok
+    · unfold is_dhcp_init_broadcast initializingOf
+      rcases addrR with a | a <;> simp
+  · have hne : (s4 != 0#u32) = true := by simp [h4]
+    unfold is_dhcp_init_broadcast initializingOf
+    simp only [hne, ↓reduceIte, h4]
 
 theorem fits_family_ok (r : fictionet_core.addresses.Address) (len s4 s6 : Usize) :
     ∃ b, fits_family r len s4 s6 = ok b ∧
@@ -2228,16 +2311,43 @@ theorem sendable_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta)
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (self : Udp X M P R) (m : Meta) :
+    let sp := match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16
     ∃ b, Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok b ∧
-      (b = true ↔ (source_ok m.local m.remote self.source4 self.source6 = ok true ∧
+      (b = true ↔ (source_ok m.local m.remote sp m.port self.source4 self.source6 = ok true ∧
         fits_family m.remote m.len self.size4_max self.size6_max = ok true)) := by
-  obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
-  obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
-  unfold Udp.sendable
-  cases c
-  · exact ⟨false, by simp [hc], by simp [hc]⟩
-  · exact ⟨f, by simp [hc, hf], ⟨fun h => ⟨hc, by rw [hf, h]⟩,
-      fun ⟨_, h⟩ => by rw [hf, Result.ok.injEq] at h; exact h⟩⟩
+  dsimp only
+  by_cases h4 : self.source4 = 0#u32
+  · cases hme : m.entry with
+    | Outbound sp _ _ _ =>
+      obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote sp m.port self.source4 self.source6
+      obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
+      unfold Udp.sendable
+      simp only [ite_eq_left_of_eq_true _ _ (eq_true h4), hme, bind_ok]
+      cases c
+      · exact ⟨false, by simp [hc], by simp [hc]⟩
+      · exact ⟨f, by simp [hc, hf], ⟨fun h => ⟨hc, by rw [hf, h]⟩,
+          fun ⟨_, h⟩ => by rw [hf, Result.ok.injEq] at h; exact h⟩⟩
+    | Datagram _ _ _ =>
+      obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote 0#u16 m.port self.source4 self.source6
+      obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
+      unfold Udp.sendable
+      simp only [ite_eq_left_of_eq_true _ _ (eq_true h4), hme, bind_ok]
+      cases c
+      · exact ⟨false, by simp [hc], by simp [hc]⟩
+      · exact ⟨f, by simp [hc, hf], ⟨fun h => ⟨hc, by rw [hf, h]⟩,
+          fun ⟨_, h⟩ => by rw [hf, Result.ok.injEq] at h; exact h⟩⟩
+  · have hsp : ∀ sp, source_ok m.local m.remote sp m.port self.source4 self.source6 =
+        source_ok m.local m.remote 0#u16 m.port self.source4 self.source6 :=
+      fun sp => source_ok_ports _ _ _ _ _ _ _ h4
+    obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote 0#u16 m.port self.source4 self.source6
+    obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
+    rw [hsp]
+    unfold Udp.sendable
+    simp only [ite_eq_right_of_eq_false _ _ (eq_false h4), bind_ok]
+    cases c
+    · exact ⟨false, by simp [hc], by simp [hc]⟩
+    · exact ⟨f, by simp [hc, hf], ⟨fun h => ⟨hc, by rw [hf, h]⟩,
+        fun ⟨_, h⟩ => by rw [hf, Result.ok.injEq] at h; exact h⟩⟩
 
 theorem refuse_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
@@ -2321,12 +2431,15 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
             met.val[s.tx.start.val]? = some m ∧
             Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false
-      | some h => ∃ at' s met m i addrR rq, self1.chosen = at' ∧ at'.val < n.val ∧
+      | some h => ∃ at' s met m i addrR initializing rq, self1.chosen = at' ∧ at'.val < n.val ∧
           rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
           refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
           Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self1 m = ok true ∧
           HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
-          send_of addrR m.remote m.entry i = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
+          is_dhcp_init_broadcast addrR m.remote
+            (match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16)
+            m.port self1.source4 = ok initializing ∧
+          send_of addrR m.remote m.entry i initializing = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
   have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hlaw.1 self.rows i
     exact ⟨o, h⟩
@@ -2378,82 +2491,115 @@ theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
         simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
       obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
+      set sp := match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16 with hsp
+      have hinit := dhcp_init_of_sendable m.local m.remote addrR sp m.port self.source4 self.source6
+        (hbv.1 rfl).1 haddrR
+      set initializing := initializingOf self.source4 m.remote with hinitdef
       obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
         unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
-      obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i = ok rq := by
+      obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i initializing = ok rq := by
         unfold send_of; split <;> simp [hl]
       refine ⟨some ⟨i, rq, 0#usize⟩,
         { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        at', s, met, m, i, addrR, rq, rfl, hatn, hs, hne, hmet,
-        by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hrq, rfl⟩
+        at', s, met, m, i, addrR, initializing, rq, rfl, hatn, hs, hne, hmet,
+        by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hinit, hrq, rfl⟩
       · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        simp [hse, hns, hfirst, hb, hi, haddrR, hrq]
+        simp only [hse, hns, hfirst, hb, ↓reduceIte, haddrR, bind_ok]
+        rw [hinitdef] at hrq; unfold initializingOf at hrq
+        by_cases h4 : self.source4 = 0#u32
+        · simp only [ite_eq_left_of_eq_true _ _ (eq_true h4)] at hrq ⊢
+          cases hr : m.remote <;> simp only [hr] at hrq <;> simp [hi, hrq]
+        · simp only [ite_eq_right_of_eq_false _ _ (eq_false h4)] at hrq ⊢
+          simp [hi, hrq]
       · obtain ⟨b', hb', hbv'⟩ := sendable_spec refM mutM refP mutP rowsI { self with chosen := at' } m
         rw [hb']
         have : b' = true := hbv'.2 (hbv.1 rfl)
         rw [this]
 
-theorem from_to_u32 (x : U32) : core.num.U32.from_be_bytes (core.num.U32.to_be_bytes x) = x := by
-  apply UScalar.eq_of_val_eq
-  rw [CodecMeaning.u32_from_be_bytes, CodecMeaning.u32_to_be_bytes, Wire.beNat_beBytes]
-  exact Nat.mod_eq_of_lt (by have := x.hBounds; scalar_tac)
-
-theorem from_to_u128 (x : U128) : core.num.U128.from_be_bytes (core.num.U128.to_be_bytes x) = x := by
-  apply UScalar.eq_of_val_eq
-  rw [CodecMeaning.u128_from_be_bytes, CodecMeaning.u128_to_be_bytes, Wire.beNat_beBytes]
-  exact Nat.mod_eq_of_lt (by have := x.hBounds; scalar_tac)
-
 /-- A source `source_ok` accepts, as `resolved` gives it: of the remote's
-family, the interface's address, which is not zero and not a group address. -/
-theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128)
-    (hok : source_ok l r s4 s6 = ok true) (x : fictionet_core.addresses.Address)
+family, and either the interface's nonzero non-group address (`initializing = false`)
+or an RFC 2131 pre-address DHCPv4 broadcast (`0.0.0.0:68 -> 255.255.255.255:67`
+while `s4 = 0`, `initializing = true`). -/
+theorem source_facts (l r : fictionet_core.addresses.Address) (sp dp : U16) (s4 : U32) (s6 : U128)
+    (hok : source_ok l r sp dp s4 s6 = ok true) (x : fictionet_core.addresses.Address)
     (hx : resolved l s4 s6 = ok x) :
     (∃ A, SameIp x r A) ∧
-      (match (generalizing := false) x with
-        | .V4 u => core.num.U32.from_be_bytes u = s4 ∧ s4 ≠ 0#u32
-        | .V6 u => core.num.U128.from_be_bytes u = s6 ∧ s6 ≠ 0#u128) ∧
-      (toAddress x).groupAddress = false ∧ (toAddress x).zero = false := by
+      (((match (generalizing := false) x with
+          | .V4 u => core.num.U32.from_be_bytes u = s4 ∧ s4 ≠ 0#u32
+          | .V6 u => core.num.U128.from_be_bytes u = s6 ∧ s6 ≠ 0#u128) ∧
+        (toAddress x).groupAddress = false ∧ (toAddress x).zero = false ∧
+        is_dhcp_init_broadcast x r sp dp s4 = ok false) ∨
+       (∃ u d, x = .V4 u ∧ r = .V4 d ∧ s4 = 0#u32 ∧
+        core.num.U32.from_be_bytes u = 0#u32 ∧
+        core.num.U32.from_be_bytes d = core.num.U32.MAX ∧
+        sp = DHCP_CLIENT_PORT ∧ dp = DHCP_SERVER_PORT ∧
+        (toAddress x).zero = true ∧
+        is_dhcp_init_broadcast x r sp dp s4 = ok true)) := by
   unfold source_ok at hok
   rcases l with a | a <;> rcases r with y | y
-  · obtain ⟨g, hg, -⟩ := group4_spec s4
-    simp only [lift, bind_ok, hg, Result.ok.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
-      decide_eq_true_eq, Bool.or_eq_true, decide_eq_true_eq] at hok
-    obtain ⟨⟨hs0, hgf⟩, hn⟩ := hok
-    have hxv : x = .V4 (core.num.U32.to_be_bytes s4) ∨ (x = .V4 a ∧ core.num.U32.from_be_bytes a = s4) := by
+  · by_cases hs40 : s4 = 0#u32
+    · simp only [lift, bind_ok, hs40, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at hok
+      obtain ⟨⟨⟨hn0, hy⟩, hsp⟩, hdp⟩ := hok
       unfold resolved fictionet_core.addresses.Address.v4 at hx
-      by_cases h0 : core.num.U32.from_be_bytes a = 0#u32
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
-        exact Or.inl hx.symm
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
-        rcases hn with hn | hn
-        · exact absurd hn h0
-        · exact Or.inr ⟨hx.symm, hn⟩
-    have hnum : ∃ u, x = .V4 u ∧ core.num.U32.from_be_bytes u = s4 := by
-      rcases hxv with h | ⟨h, hn⟩
-      · exact ⟨_, h, from_to_u32 s4⟩
-      · exact ⟨a, h, hn⟩
-    obtain ⟨u, rfl, hu⟩ := hnum
-    refine ⟨⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, ⟨hu, hs0⟩, ?_, ?_⟩
-    · obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V4 u)
-      simp only [lift, bind_ok, hu, hg, Result.ok.injEq] at hg2
-      rw [← hg2v, ← hg2]
-      simpa using hgf
-    · cases hz : (toAddress (.V4 u)).zero
-      · rfl
-      · exfalso
-        apply hs0
-        apply UScalar.eq_of_val_eq
-        rw [← hu, CodecMeaning.u32_from_be_bytes]
-        have hall : ∀ b ∈ u.val, b = 0#u8 := by
-          intro b hb
-          have hmem : (⟨b.bv⟩ : UInt8) ∈ octs u.val := List.mem_map.2 ⟨b, hb, rfl⟩
-          simp only [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, List.all_eq_true,
-            beq_iff_eq] at hz
-          have h0 := hz _ hmem
+      simp only [lift, bind_ok, hs40, hn0, ↓reduceIte, Result.ok.injEq] at hx
+      subst hx
+      set u := core.num.U32.to_be_bytes 0#u32
+      have hu : core.num.U32.from_be_bytes u = 0#u32 := from_to_u32 0#u32
+      have hz : (toAddress (.V4 u)).zero = true := by
+        have huval : u.val = [0#u8, 0#u8, 0#u8, 0#u8] := by
+          rw [CodecMeaning.u32_to_be_bytes]; decide
+        simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, huval]
+      have hinit : is_dhcp_init_broadcast (.V4 u) (.V4 y) sp dp 0#u32 = ok true := by
+        obtain ⟨b, hb, hbv⟩ := is_dhcp_init_broadcast_spec (.V4 u) (.V4 y) sp dp 0#u32
+        rw [hb, hbv.2 ⟨u, y, rfl, rfl, rfl, hu, hy, hsp, hdp⟩]
+      exact ⟨⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
+        Or.inr ⟨u, y, rfl, rfl, hs40, hu, hy, hsp, hdp, hz, by rw [hs40]; exact hinit⟩⟩
+    · have hne4 : (s4 != 0#u32) = true := by simp [hs40]
+      obtain ⟨g, hg, -⟩ := group4_spec s4
+      simp only [lift, bind_ok, hne4, ↓reduceIte, hg, Result.ok.injEq, Bool.and_eq_true,
+        Bool.or_eq_true, decide_eq_true_eq] at hok
+      obtain ⟨hgf, hn⟩ := hok
+      have hxv : x = .V4 (core.num.U32.to_be_bytes s4) ∨ (x = .V4 a ∧ core.num.U32.from_be_bytes a = s4) := by
+        unfold resolved fictionet_core.addresses.Address.v4 at hx
+        by_cases h0 : core.num.U32.from_be_bytes a = 0#u32
+        · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+          exact Or.inl hx.symm
+        · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+          rcases hn with hn | hn
+          · exact absurd hn h0
+          · exact Or.inr ⟨hx.symm, hn⟩
+      have hnum : ∃ u, x = .V4 u ∧ core.num.U32.from_be_bytes u = s4 := by
+        rcases hxv with h | ⟨h, hn⟩
+        · exact ⟨_, h, from_to_u32 s4⟩
+        · exact ⟨a, h, hn⟩
+      obtain ⟨u, rfl, hu⟩ := hnum
+      have hinitF : is_dhcp_init_broadcast (.V4 u) (.V4 y) sp dp s4 = ok false := by
+        obtain ⟨b, hb, hbv⟩ := is_dhcp_init_broadcast_spec (.V4 u) (.V4 y) sp dp s4
+        cases b
+        · exact hb
+        · obtain ⟨_, _, _, _, hs0, -⟩ := hbv.1 rfl; exact absurd hs0 hs40
+      refine ⟨⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, Or.inl ⟨⟨hu, hs40⟩, ?_, ?_, hinitF⟩⟩
+      · obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V4 u)
+        simp only [lift, bind_ok, hu, hg, Result.ok.injEq] at hg2
+        rw [← hg2v, ← hg2]
+        simpa using hgf
+      · cases hz : (toAddress (.V4 u)).zero
+        · rfl
+        · exfalso
+          apply hs40
           apply UScalar.eq_of_val_eq
-          simpa [UInt8.toNat] using h0
-        have hlist : u.val = List.replicate 4 0#u8 := List.eq_replicate_iff.2 ⟨u.property, hall⟩
-        rw [hlist]; decide
+          rw [← hu, CodecMeaning.u32_from_be_bytes]
+          have hall : ∀ b ∈ u.val, b = 0#u8 := by
+            intro b hb
+            have hmem : (⟨b.bv⟩ : UInt8) ∈ octs u.val := List.mem_map.2 ⟨b, hb, rfl⟩
+            simp only [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, List.all_eq_true,
+              beq_iff_eq] at hz
+            have h0 := hz _ hmem
+            apply UScalar.eq_of_val_eq
+            simpa [UInt8.toNat] using h0
+          have hlist : u.val = List.replicate 4 0#u8 := List.eq_replicate_iff.2 ⟨u.property, hall⟩
+          rw [hlist]; decide
   · simp at hok
   · simp at hok
   · obtain ⟨g, hg, -⟩ := group6_spec s6
@@ -2475,7 +2621,7 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
       · exact ⟨_, h, from_to_u128 s6⟩
       · exact ⟨a, h, hn⟩
     obtain ⟨u, rfl, hu⟩ := hnum
-    refine ⟨⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, ⟨hu, hs0⟩, ?_, ?_⟩
+    refine ⟨⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, Or.inl ⟨⟨hu, hs0⟩, ?_, ?_, by unfold is_dhcp_init_broadcast; split <;> rfl⟩⟩
     · obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V6 u)
       simp only [lift, bind_ok, hu, hg, Result.ok.injEq] at hg2
       rw [← hg2v, ← hg2]
@@ -2520,7 +2666,9 @@ theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (self : Udp X M P R) (m : Meta) (h : Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false) :
-    source_ok m.local m.remote self.source4 self.source6 = ok false ∨
+    source_ok m.local m.remote
+      (match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16)
+      m.port self.source4 self.source6 = ok false ∨
       ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
         req.destination.isV4 = (match (generalizing := false) m.remote with
           | .V4 _ => true | .V6 _ => false) →
@@ -2532,7 +2680,9 @@ theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta
   obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI self m
   rw [h, Result.ok.injEq] at hb
   subst hb
-  obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
+  obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote
+    (match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16)
+    m.port self.source4 self.source6
   cases c
   · exact Or.inl hc
   · right
@@ -2708,7 +2858,9 @@ theorem send_rfc {X M P R : Type}
           ∃ i s met m, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
             s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
             met.val[s.tx.start.val]? = some m ∧
-            (source_ok m.local m.remote self.source4 self.source6 = ok false ∨
+            (source_ok m.local m.remote
+                (match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16)
+                m.port self.source4 self.source6 = ok false ∨
               ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
                 req.destination.isV4 = (match (generalizing := false) m.remote with
                   | .V4 _ => true | .V6 _ => false) →
@@ -2724,11 +2876,16 @@ theorem send_rfc {X M P R : Type}
             m.entry = .Outbound sp tos hl df ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
             h.requested.dont_fragment = df ∧ h.requested.destination = m.remote ∧
             resolved m.local self.source4 self.source6 = ok h.requested.source ∧
-            (match (generalizing := false) h.requested.source with
-              | .V4 u => core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32
-              | .V6 u => core.num.U128.from_be_bytes u = self.source6 ∧ self.source6 ≠ 0#u128) ∧
-            (∀ f : Udp.Host.SendFacts, (hostAddr h.requested.source) ∈ f.hostAddresses →
-              Udp.Host.SourceOk f (hostAddr h.requested.source)) ∧
+            (((match (generalizing := false) h.requested.source with
+                | .V4 u => core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32
+                | .V6 u => core.num.U128.from_be_bytes u = self.source6 ∧ self.source6 ≠ 0#u128) ∧
+              h.requested.initializing = false ∧
+              (∀ f : Udp.Host.SendFacts, (hostAddr h.requested.source) ∈ f.hostAddresses →
+                Udp.Host.SourceOk f (hostAddr h.requested.source))) ∨
+             (h.requested.initializing = true ∧ self.source4 = 0#u32 ∧
+              sp = DHCP_CLIENT_PORT ∧ m.port = DHCP_SERVER_PORT ∧
+              (∀ f : Udp.Host.SendFacts, f.initialization = true →
+                Udp.Host.SourceOk f (hostAddr h.requested.source)))) ∧
             (∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
               req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
               req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
@@ -2758,8 +2915,8 @@ theorem send_rfc {X M P R : Type}
     · exact Or.inl hall
     · exact Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm,
         unsendable_rfc refM mutM refP mutP rowsI self m huns⟩
-  · obtain ⟨at', s, met, m, i, addrR, rq, hch, hatn, hs, hne, hmet, hmm, hsend, hi, haddrR, hrq,
-      rfl⟩ := hm
+  · obtain ⟨at', s, met, m, i, addrR, initializing, rq, hch, hatn, hs, hne, hmet, hmm, hsend, hi,
+      haddrR, hinit, hrq, rfl⟩ := hm
     obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI self1 m
     rw [hsend, Result.ok.injEq] at hb
     subst hb
@@ -2775,7 +2932,7 @@ theorem send_rfc {X M P R : Type}
       (by rw [Nat.add_zero, Nat.mod_eq_of_lt hst']; exact hmm)
     obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
       unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
-    rw [hent] at hrq
+    rw [hent] at hrq hsok hinit
     simp [send_of, hl'] at hrq
     subst hrq
     have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
@@ -2783,7 +2940,8 @@ theorem send_rfc {X M P R : Type}
       rw [hfam, Result.ok.injEq] at hb2
       exact hb2v hb2.symm
     rw [hs4, hs6] at haddrR hsok
-    obtain ⟨⟨A, hA⟩, hnum, hgrp, hzero⟩ := source_facts m.local m.remote self.source4 self.source6 hsok
+    rw [hs4] at hinit
+    obtain ⟨⟨A, hA⟩, hsrc⟩ := source_facts m.local m.remote sp m.port self.source4 self.source6 hsok
       addrR haddrR
     have hfront := front_spec refM mutM refP mutP s.tx met hmet hne hst'
     rw [← hmeq] at hfront
@@ -2800,10 +2958,19 @@ theorem send_rfc {X M P R : Type}
       rw [hiv', hHv]
     refine ⟨by show PROTOCOL.val = 17; simp only [PROTOCOL]; rfl,
       at', s, met, pay, m, sp, tos, hl, df, hatn, hs, hne, hmet, hpay, hmm, hent, rfl, rfl, rfl, rfl,
-      haddrR, hnum, ?_, ?_, ?_, A, ?_, ?_⟩
-    · intro f hmem
-      rw [hostAddr_eq] at hmem ⊢
-      exact Or.inl ⟨hmem, hgrp, hzero⟩
+      haddrR, ?_, ?_, ?_, A, ?_, ?_⟩
+    · rcases hsrc with ⟨hnum, hgrp, hzero, hinitF⟩ | ⟨u, d, rfl, -, hs40, -, -, hsp, hdp, hzero, hinitT⟩
+      · left
+        have hini : initializing = false := by
+          rw [hinitF, Result.ok.injEq] at hinit; exact hinit.symm
+        refine ⟨hnum, hini, fun f hmem => ?_⟩
+        rw [hostAddr_eq] at hmem ⊢
+        exact Or.inl ⟨hmem, hgrp, hzero⟩
+      · right
+        have hini : initializing = true := by
+          rw [hinitT, Result.ok.injEq] at hinit; exact hinit.symm
+        refine ⟨hini, hs40, hsp, hdp, fun f hf => ?_⟩
+        exact Or.inr ⟨hf, Or.inl hzero⟩
     · intro f req h1 h2 h3 h4 h5 h6 hroute h7
       rw [hz4, hz6] at hfam
       revert h1 h7 hfam
@@ -2844,8 +3011,7 @@ theorem send_rfc {X M P R : Type}
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
       have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out =
-          ok ((⟨back (some ⟨s.port, s.address, s.remote, s.rx, q'⟩), t1, core.num.Usize.MAX, self1.source4,
-            self1.source6, self1.size4_max, self1.size6_max, self1.send_error, self1.send_error_at⟩ : Udp X M P R), out2) := by
+          ok ({ self1 with rows := back (some { s with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }, out2) := by
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [← hs4, ← hs6] at haddrR

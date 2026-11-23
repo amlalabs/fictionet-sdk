@@ -627,9 +627,10 @@ fn zero_window_probes_back_off() {
     }
 }
 
-/// While the host holds as many resets as it can, it takes no segment, so
-/// no reset it owes is lost (RFC 9293 section 3.10.7.1): the segment is
-/// left as one lost on the wire, and the next pull makes room.
+/// While the host holds as many closed-port resets as it can, unmatched
+/// closed-port segments are left untaken so no owed reset is lost (RFC 9293
+/// section 3.10.7.1), while data for an open established connection is STILL
+/// taken immediately without backpressure from the closed-port reset ring.
 #[test]
 fn no_segment_is_taken_while_resets_fill_the_queue() {
     let (mut a, mut b) = open_pair();
@@ -653,12 +654,15 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
     a.rows[0].send(&[3; 50]).unwrap();
     let mut text = vec![0u8; 1600];
     let (m, up2) = a.pull(&mut text, 2).unwrap();
-    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Untaken);
-    assert_eq!(b.rows[0].readable().0.len(), 0, "the row saw nothing");
+    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(
+        b.rows[0].readable().0.len(),
+        50,
+        "open row takes data even while closed-port RST ring is full"
+    );
     let mut out = vec![0u8; 1600];
     assert_eq!(b.pull(&mut out, 2).unwrap().0, 20, "a reset goes");
-    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
-    assert_eq!(b.rows[0].readable().0.len(), 50);
+    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Closed);
 }
 
 /// A SYN IP's facts have TCP ignore is dropped before any row sees it, with

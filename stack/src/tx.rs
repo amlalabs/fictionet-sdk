@@ -12,7 +12,7 @@ use fictionet_core::layer::{Layer, Sending, Takes};
 use fictionet_interface_datagrams::{IpSend, SendRefusal};
 use fictionet_interface_packets::Frame;
 use fictionet_layer_link::Medium as LinkMedium;
-use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
+use fictionet_layer_tcp::{Memory as TcpMemory, Prepared, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 use fictionet_proto_udp::datagram::{
     self as udp_datagram, Addresses as UdpAddresses, Checksum as UdpChecksum,
@@ -97,7 +97,7 @@ pub enum TcpEthStep {
     None,
     /// A refusal or oversized segment was handled; retry for the next segment.
     Retry,
-    /// Link resolution queued an ARP/ND frame; drain link and retry.
+    /// Link resolution queued an ARP/ND frame (or deferred a row); drain link and retry.
     DrainLink,
     /// Emit a TCP segment on Ethernet with MAC resolved.
     Emit(EthPlan),
@@ -329,6 +329,7 @@ impl Stack {
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                tcp.deferred(now);
                 TcpIpStep::None
             }
             Sending::Never(why) => {
@@ -367,6 +368,7 @@ impl Stack {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                tcp.deferred(now);
                 return TcpEthStep::None;
             }
             Sending::Never(why) => {
@@ -398,11 +400,21 @@ impl Stack {
             return TcpEthStep::Retry;
         }
         self.link.want(now, &ip_hdr.requested);
-        if self.link.owed_len > 0 {
+        if self.defer_tcp_eth(tcp, now) {
             TcpEthStep::DrainLink
         } else {
             TcpEthStep::None
         }
+    }
+
+    /// Cold tail of [`Self::prepare_tcp_eth`] after `link.want`: marks the
+    /// prepared TCP segment deferred and returns whether to drain link / retry.
+    #[cold]
+    #[inline(never)]
+    fn defer_tcp_eth<M: TcpMemory>(&self, tcp: &mut Tcp<M>, now: u64) -> bool {
+        let was_row = matches!(tcp.prepared, Prepared::Row(_));
+        tcp.deferred(now);
+        was_row | (self.link.owed_len > 0)
     }
 
     /// Emits a prepared TCP segment over Ethernet into `out`, zero-padding any

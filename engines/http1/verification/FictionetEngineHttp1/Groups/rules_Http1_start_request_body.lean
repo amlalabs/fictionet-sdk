@@ -4,13 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Work
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.RequestContext
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Command
-public import FictionetEngineHttp1.Groups.Work
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
@@ -23,7 +24,7 @@ public import FictionetEngineHttp1.Groups.rules_later
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_Http1_application_close
 public import FictionetEngineHttp1.Groups.rules_Http1_processed
-public import FictionetEngineHttp1.Groups.rules_Http1_blocks
+public import FictionetEngineHttp1.Groups.rules_Http1_process
 public import FictionetEngineHttp1.Groups.rules_Http1_send_close_delimited_end
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_send_data
@@ -56,9 +57,9 @@ def rules.Http1.start_request_body
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Std.Usize)
-  (number : Std.U64) (kind : fictionet_proto_http1.http1.head.BodyKind)
-  (wait : Bool) (expects : Bool) :
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : Std.U64)
+  (kind : fictionet_proto_http1.http1.head.BodyKind) (wait : Bool)
+  (expects : Bool) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let (self1, waiting) ←
@@ -78,7 +79,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := none,
                 waiting,
                 content_allowed := true,
@@ -96,7 +96,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := none,
                 waiting,
                 content_allowed := true,
@@ -114,7 +113,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := none,
                 waiting,
                 content_allowed := true,
@@ -132,7 +130,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := none,
                 waiting,
                 content_allowed := true,
@@ -150,7 +147,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := none,
                 waiting,
                 content_allowed := true,
@@ -168,7 +164,6 @@ def rules.Http1.start_request_body
             (Write.Body
               {
                 number,
-                row,
                 left := (some length),
                 waiting,
                 content_allowed := true,
@@ -199,7 +194,7 @@ def rules.Http1.client_request
     | Write.Ready => ok (Write.Ready, true)
     | Write.Body _ => ok (self.write, false)
     | Write.Ended => ok (Write.Ended, false)
-  if (self.server || self.requests.stop_requests) || (¬ b)
+  if self.server || (¬ b)
   then ok (false, { self with write := w })
   else
     let (r, b1) ←
@@ -211,1307 +206,26 @@ def rules.Http1.client_request
       | Read.Ended => ok (Read.Ended, false)
     if b1
     then
-      if self.requests.recovery_gate
+      let b2 ← connection.Rules.request_allowed self.rules
+      if b2
       then
-        if self.pending != 0#usize
+        let b3 ←
+          match kind with
+          | fictionet_proto_http1.http1.head.BodyKind.None => ok false
+          | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok true
+          | fictionet_proto_http1.http1.head.BodyKind.Switched => ok true
+          | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
+          | fictionet_proto_http1.http1.head.BodyKind.UntilClose => ok true
+          | fictionet_proto_http1.http1.head.BodyKind.Length _ => ok false
+        if b3
         then ok (false, { self with read := r, write := w })
         else
-          if self.unrepeatable != 0#usize
-          then ok (false, { self with read := r, write := w })
-          else
-            let b2 ←
-              match kind with
-              | fictionet_proto_http1.http1.head.BodyKind.None => ok false
-              | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok true
-              | fictionet_proto_http1.http1.head.BodyKind.Switched => ok true
-              | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
-              | fictionet_proto_http1.http1.head.BodyKind.UntilClose => ok true
-              | fictionet_proto_http1.http1.head.BodyKind.Length _ => ok false
-            if b2
-            then ok (false, { self with read := r, write := w })
-            else
-              let facts ← fields.facts_of fieldsHeadInst head
-              let empty ← rules.empty_body kind
-              if wait
-              then
-                if facts.expects
-                then
-                  if facts.expects
-                  then
-                    if empty
-                    then ok (false, { self with read := r, write := w })
-                    else
-                      if facts.coded
-                      then
-                        if self.config.peer_known_11 || self.connection.peer11
-                        then
-                          if self.pending >= PENDING
-                          then ok (false, { self with read := r, write := w })
-                          else
-                            let (o, self1) ←
-                              rules.Http1.encode_request
-                                coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst { self with read := r, write := w }
-                                head line room kind wait context
-                            match o with
-                            | none => ok (false, self1)
-                            | some t =>
-                              let (bytes, asked, traits) := t
-                              let (r1, b3) ←
-                                match self1.read with
-                                | Read.Head => ok (Read.Head, false)
-                                | Read.Body _ => ok (self1.read, true)
-                                | Read.Paused => ok (Read.Paused, false)
-                                | Read.Discard => ok (Read.Discard, false)
-                                | Read.Ended => ok (Read.Ended, false)
-                              let kept ←
-                                if facts.connection.upgrade
-                                then ok (some head)
-                                else ok none
-                              let (o1, self2) ←
-                                rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst { self1 with read := r1 }
-                                  {
-                                    asked,
-                                    close := facts.connection.close,
-                                    received := empty,
-                                    work := Work.Waiting,
-                                    upgrade := facts.connection.upgrade,
-                                    error := none,
-                                    traits,
-                                    expect :=
-                                      {
-                                        continue_due := false,
-                                        sent100 := false,
-                                        expects := facts.expects
-                                      }
-                                  } kept
-                              match o1 with
-                              | none => ok (false, self2)
-                              | some row =>
-                                let self3 ←
-                                  rules.Http1.active
-                                    coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst
-                                    {
-                                      self2
-                                        with
-                                        requests :=
-                                          {
-                                            self2.requests
-                                              with
-                                              stop_requests :=
-                                                facts.connection.close
-                                          },
-                                        history :=
-                                          {
-                                            self2.history
-                                              with
-                                              pipelined :=
-                                                (self2.history.pipelined
-                                                  ||
-                                                  ((self1.pending
-                                                  !=
-                                                  0#usize)
-                                                  ||
-                                                  b3))
-                                          }
-                                    }
-                                let self4 ←
-                                  if empty
-                                  then ok self3
-                                  else
-                                    rules.Http1.start_request_body
-                                      coreconvertAsRefBSliceU8Inst
-                                      coreconvertAsMutBSliceU8Inst
-                                      corecloneCloneInst fieldsHeadInst
-                                      fictionet_proto_http1http1sendKnowledgeInst
-                                      ClockInst self3 row self1.next_number
-                                      kind wait facts.expects
-                                let self5 ←
-                                  rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst self4 (Wire.Octets
-                                    (fictionet_core.byte_stream.octets.Octets.Range
-                                    bytes) false)
-                                ok (true, self5)
-                        else ok (false, { self with read := r, write := w })
-                      else
-                        if self.pending >= PENDING
-                        then ok (false, { self with read := r, write := w })
-                        else
-                          let (o, self1) ←
-                            rules.Http1.encode_request
-                              coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self with read := r, write := w }
-                              head line room kind wait context
-                          match o with
-                          | none => ok (false, self1)
-                          | some t =>
-                            let (bytes, asked, traits) := t
-                            let (r1, b3) ←
-                              match self1.read with
-                              | Read.Head => ok (Read.Head, false)
-                              | Read.Body _ => ok (self1.read, true)
-                              | Read.Paused => ok (Read.Paused, false)
-                              | Read.Discard => ok (Read.Discard, false)
-                              | Read.Ended => ok (Read.Ended, false)
-                            let kept ←
-                              if facts.connection.upgrade
-                              then ok (some head)
-                              else ok none
-                            let (o1, self2) ←
-                              rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst { self1 with read := r1 }
-                                {
-                                  asked,
-                                  close := facts.connection.close,
-                                  received := empty,
-                                  work := Work.Waiting,
-                                  upgrade := facts.connection.upgrade,
-                                  error := none,
-                                  traits,
-                                  expect :=
-                                    {
-                                      continue_due := false,
-                                      sent100 := false,
-                                      expects := facts.expects
-                                    }
-                                } kept
-                            match o1 with
-                            | none => ok (false, self2)
-                            | some row =>
-                              let self3 ←
-                                rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst
-                                  {
-                                    self2
-                                      with
-                                      requests :=
-                                        {
-                                          self2.requests
-                                            with
-                                            stop_requests :=
-                                              facts.connection.close
-                                        },
-                                      history :=
-                                        {
-                                          self2.history
-                                            with
-                                            pipelined :=
-                                              (self2.history.pipelined
-                                                ||
-                                                ((self1.pending
-                                                !=
-                                                0#usize)
-                                                ||
-                                                b3))
-                                        }
-                                  }
-                              let self4 ←
-                                if empty
-                                then ok self3
-                                else
-                                  rules.Http1.start_request_body
-                                    coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst self3 row self1.next_number kind
-                                    wait facts.expects
-                              let self5 ←
-                                rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self4 (Wire.Octets
-                                  (fictionet_core.byte_stream.octets.Octets.Range
-                                  bytes) false)
-                              ok (true, self5)
-                  else
-                    if facts.coded
-                    then
-                      if self.config.peer_known_11 || self.connection.peer11
-                      then
-                        if self.pending >= PENDING
-                        then ok (false, { self with read := r, write := w })
-                        else
-                          let (o, self1) ←
-                            rules.Http1.encode_request
-                              coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self with read := r, write := w }
-                              head line room kind wait context
-                          match o with
-                          | none => ok (false, self1)
-                          | some t =>
-                            let (bytes, asked, traits) := t
-                            let (r1, b3) ←
-                              match self1.read with
-                              | Read.Head => ok (Read.Head, false)
-                              | Read.Body _ => ok (self1.read, true)
-                              | Read.Paused => ok (Read.Paused, false)
-                              | Read.Discard => ok (Read.Discard, false)
-                              | Read.Ended => ok (Read.Ended, false)
-                            let kept ←
-                              if facts.connection.upgrade
-                              then ok (some head)
-                              else ok none
-                            let (o1, self2) ←
-                              rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst { self1 with read := r1 }
-                                {
-                                  asked,
-                                  close := facts.connection.close,
-                                  received := empty,
-                                  work := Work.Waiting,
-                                  upgrade := facts.connection.upgrade,
-                                  error := none,
-                                  traits,
-                                  expect :=
-                                    {
-                                      continue_due := false,
-                                      sent100 := false,
-                                      expects := facts.expects
-                                    }
-                                } kept
-                            match o1 with
-                            | none => ok (false, self2)
-                            | some row =>
-                              let self3 ←
-                                rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst
-                                  {
-                                    self2
-                                      with
-                                      requests :=
-                                        {
-                                          self2.requests
-                                            with
-                                            stop_requests :=
-                                              facts.connection.close
-                                        },
-                                      history :=
-                                        {
-                                          self2.history
-                                            with
-                                            pipelined :=
-                                              (self2.history.pipelined
-                                                ||
-                                                ((self1.pending
-                                                !=
-                                                0#usize)
-                                                ||
-                                                b3))
-                                        }
-                                  }
-                              let self4 ←
-                                if empty
-                                then ok self3
-                                else
-                                  rules.Http1.start_request_body
-                                    coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst self3 row self1.next_number kind
-                                    wait facts.expects
-                              let self5 ←
-                                rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self4 (Wire.Octets
-                                  (fictionet_core.byte_stream.octets.Octets.Range
-                                  bytes) false)
-                              ok (true, self5)
-                      else ok (false, { self with read := r, write := w })
-                    else
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                else ok (false, { self with read := r, write := w })
-              else
-                if facts.expects
-                then
-                  if empty
-                  then ok (false, { self with read := r, write := w })
-                  else
-                    if facts.coded
-                    then
-                      if self.config.peer_known_11 || self.connection.peer11
-                      then
-                        if self.pending >= PENDING
-                        then ok (false, { self with read := r, write := w })
-                        else
-                          let (o, self1) ←
-                            rules.Http1.encode_request
-                              coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self with read := r, write := w }
-                              head line room kind wait context
-                          match o with
-                          | none => ok (false, self1)
-                          | some t =>
-                            let (bytes, asked, traits) := t
-                            let (r1, b3) ←
-                              match self1.read with
-                              | Read.Head => ok (Read.Head, false)
-                              | Read.Body _ => ok (self1.read, true)
-                              | Read.Paused => ok (Read.Paused, false)
-                              | Read.Discard => ok (Read.Discard, false)
-                              | Read.Ended => ok (Read.Ended, false)
-                            let kept ←
-                              if facts.connection.upgrade
-                              then ok (some head)
-                              else ok none
-                            let (o1, self2) ←
-                              rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst { self1 with read := r1 }
-                                {
-                                  asked,
-                                  close := facts.connection.close,
-                                  received := empty,
-                                  work := Work.Waiting,
-                                  upgrade := facts.connection.upgrade,
-                                  error := none,
-                                  traits,
-                                  expect :=
-                                    {
-                                      continue_due := false,
-                                      sent100 := false,
-                                      expects := facts.expects
-                                    }
-                                } kept
-                            match o1 with
-                            | none => ok (false, self2)
-                            | some row =>
-                              let self3 ←
-                                rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst
-                                  {
-                                    self2
-                                      with
-                                      requests :=
-                                        {
-                                          self2.requests
-                                            with
-                                            stop_requests :=
-                                              facts.connection.close
-                                        },
-                                      history :=
-                                        {
-                                          self2.history
-                                            with
-                                            pipelined :=
-                                              (self2.history.pipelined
-                                                ||
-                                                ((self1.pending
-                                                !=
-                                                0#usize)
-                                                ||
-                                                b3))
-                                        }
-                                  }
-                              let self4 ←
-                                if empty
-                                then ok self3
-                                else
-                                  rules.Http1.start_request_body
-                                    coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst self3 row self1.next_number kind
-                                    wait facts.expects
-                              let self5 ←
-                                rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self4 (Wire.Octets
-                                  (fictionet_core.byte_stream.octets.Octets.Range
-                                  bytes) false)
-                              ok (true, self5)
-                      else ok (false, { self with read := r, write := w })
-                    else
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                else
-                  if facts.coded
-                  then
-                    if self.config.peer_known_11 || self.connection.peer11
-                    then
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                    else ok (false, { self with read := r, write := w })
-                  else
-                    if self.pending >= PENDING
-                    then ok (false, { self with read := r, write := w })
-                    else
-                      let (o, self1) ←
-                        rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
-                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                          fieldsHeadInst
-                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                          { self with read := r, write := w } head line room
-                          kind wait context
-                      match o with
-                      | none => ok (false, self1)
-                      | some t =>
-                        let (bytes, asked, traits) := t
-                        let (r1, b3) ←
-                          match self1.read with
-                          | Read.Head => ok (Read.Head, false)
-                          | Read.Body _ => ok (self1.read, true)
-                          | Read.Paused => ok (Read.Paused, false)
-                          | Read.Discard => ok (Read.Discard, false)
-                          | Read.Ended => ok (Read.Ended, false)
-                        let kept ←
-                          if facts.connection.upgrade
-                          then ok (some head)
-                          else ok none
-                        let (o1, self2) ←
-                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self1 with read := r1 }
-                            {
-                              asked,
-                              close := facts.connection.close,
-                              received := empty,
-                              work := Work.Waiting,
-                              upgrade := facts.connection.upgrade,
-                              error := none,
-                              traits,
-                              expect :=
-                                {
-                                  continue_due := false,
-                                  sent100 := false,
-                                  expects := facts.expects
-                                }
-                            } kept
-                        match o1 with
-                        | none => ok (false, self2)
-                        | some row =>
-                          let self3 ←
-                            rules.Http1.active coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst
-                              {
-                                self2
-                                  with
-                                  requests :=
-                                    {
-                                      self2.requests
-                                        with
-                                        stop_requests := facts.connection.close
-                                    },
-                                  history :=
-                                    {
-                                      self2.history
-                                        with
-                                        pipelined :=
-                                          (self2.history.pipelined
-                                            ||
-                                            ((self1.pending
-                                            !=
-                                            0#usize)
-                                            ||
-                                            b3))
-                                    }
-                              }
-                          let self4 ←
-                            if empty
-                            then ok self3
-                            else
-                              rules.Http1.start_request_body
-                                coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self3 row self1.next_number kind wait
-                                facts.expects
-                          let self5 ←
-                            rules.Http1.send coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst self4 (Wire.Octets
-                              (fictionet_core.byte_stream.octets.Octets.Range
-                              bytes) false)
-                          ok (true, self5)
-      else
-        if self.unrepeatable != 0#usize
-        then ok (false, { self with read := r, write := w })
-        else
-          let b2 ←
-            match kind with
-            | fictionet_proto_http1.http1.head.BodyKind.None => ok false
-            | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok true
-            | fictionet_proto_http1.http1.head.BodyKind.Switched => ok true
-            | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
-            | fictionet_proto_http1.http1.head.BodyKind.UntilClose => ok true
-            | fictionet_proto_http1.http1.head.BodyKind.Length _ => ok false
-          if b2
-          then ok (false, { self with read := r, write := w })
-          else
-            let facts ← fields.facts_of fieldsHeadInst head
-            let empty ← rules.empty_body kind
-            if wait
+          let facts ← fields.facts_of fieldsHeadInst head
+          let empty ← rules.empty_body kind
+          if wait
+          then
+            if facts.expects
             then
-              if facts.expects
-              then
-                if facts.expects
-                then
-                  if empty
-                  then ok (false, { self with read := r, write := w })
-                  else
-                    if facts.coded
-                    then
-                      if self.config.peer_known_11 || self.connection.peer11
-                      then
-                        if self.pending >= PENDING
-                        then ok (false, { self with read := r, write := w })
-                        else
-                          let (o, self1) ←
-                            rules.Http1.encode_request
-                              coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self with read := r, write := w }
-                              head line room kind wait context
-                          match o with
-                          | none => ok (false, self1)
-                          | some t =>
-                            let (bytes, asked, traits) := t
-                            let (r1, b3) ←
-                              match self1.read with
-                              | Read.Head => ok (Read.Head, false)
-                              | Read.Body _ => ok (self1.read, true)
-                              | Read.Paused => ok (Read.Paused, false)
-                              | Read.Discard => ok (Read.Discard, false)
-                              | Read.Ended => ok (Read.Ended, false)
-                            let kept ←
-                              if facts.connection.upgrade
-                              then ok (some head)
-                              else ok none
-                            let (o1, self2) ←
-                              rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst { self1 with read := r1 }
-                                {
-                                  asked,
-                                  close := facts.connection.close,
-                                  received := empty,
-                                  work := Work.Waiting,
-                                  upgrade := facts.connection.upgrade,
-                                  error := none,
-                                  traits,
-                                  expect :=
-                                    {
-                                      continue_due := false,
-                                      sent100 := false,
-                                      expects := facts.expects
-                                    }
-                                } kept
-                            match o1 with
-                            | none => ok (false, self2)
-                            | some row =>
-                              let self3 ←
-                                rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst
-                                  {
-                                    self2
-                                      with
-                                      requests :=
-                                        {
-                                          self2.requests
-                                            with
-                                            stop_requests :=
-                                              facts.connection.close
-                                        },
-                                      history :=
-                                        {
-                                          self2.history
-                                            with
-                                            pipelined :=
-                                              (self2.history.pipelined
-                                                ||
-                                                ((self1.pending
-                                                !=
-                                                0#usize)
-                                                ||
-                                                b3))
-                                        }
-                                  }
-                              let self4 ←
-                                if empty
-                                then ok self3
-                                else
-                                  rules.Http1.start_request_body
-                                    coreconvertAsRefBSliceU8Inst
-                                    coreconvertAsMutBSliceU8Inst
-                                    corecloneCloneInst fieldsHeadInst
-                                    fictionet_proto_http1http1sendKnowledgeInst
-                                    ClockInst self3 row self1.next_number kind
-                                    wait facts.expects
-                              let self5 ←
-                                rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self4 (Wire.Octets
-                                  (fictionet_core.byte_stream.octets.Octets.Range
-                                  bytes) false)
-                              ok (true, self5)
-                      else ok (false, { self with read := r, write := w })
-                    else
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                else
-                  if facts.coded
-                  then
-                    if self.config.peer_known_11 || self.connection.peer11
-                    then
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                    else ok (false, { self with read := r, write := w })
-                  else
-                    if self.pending >= PENDING
-                    then ok (false, { self with read := r, write := w })
-                    else
-                      let (o, self1) ←
-                        rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
-                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                          fieldsHeadInst
-                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                          { self with read := r, write := w } head line room
-                          kind wait context
-                      match o with
-                      | none => ok (false, self1)
-                      | some t =>
-                        let (bytes, asked, traits) := t
-                        let (r1, b3) ←
-                          match self1.read with
-                          | Read.Head => ok (Read.Head, false)
-                          | Read.Body _ => ok (self1.read, true)
-                          | Read.Paused => ok (Read.Paused, false)
-                          | Read.Discard => ok (Read.Discard, false)
-                          | Read.Ended => ok (Read.Ended, false)
-                        let kept ←
-                          if facts.connection.upgrade
-                          then ok (some head)
-                          else ok none
-                        let (o1, self2) ←
-                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self1 with read := r1 }
-                            {
-                              asked,
-                              close := facts.connection.close,
-                              received := empty,
-                              work := Work.Waiting,
-                              upgrade := facts.connection.upgrade,
-                              error := none,
-                              traits,
-                              expect :=
-                                {
-                                  continue_due := false,
-                                  sent100 := false,
-                                  expects := facts.expects
-                                }
-                            } kept
-                        match o1 with
-                        | none => ok (false, self2)
-                        | some row =>
-                          let self3 ←
-                            rules.Http1.active coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst
-                              {
-                                self2
-                                  with
-                                  requests :=
-                                    {
-                                      self2.requests
-                                        with
-                                        stop_requests := facts.connection.close
-                                    },
-                                  history :=
-                                    {
-                                      self2.history
-                                        with
-                                        pipelined :=
-                                          (self2.history.pipelined
-                                            ||
-                                            ((self1.pending
-                                            !=
-                                            0#usize)
-                                            ||
-                                            b3))
-                                    }
-                              }
-                          let self4 ←
-                            if empty
-                            then ok self3
-                            else
-                              rules.Http1.start_request_body
-                                coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self3 row self1.next_number kind wait
-                                facts.expects
-                          let self5 ←
-                            rules.Http1.send coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst self4 (Wire.Octets
-                              (fictionet_core.byte_stream.octets.Octets.Range
-                              bytes) false)
-                          ok (true, self5)
-              else ok (false, { self with read := r, write := w })
-            else
               if facts.expects
               then
                 if empty
@@ -1521,111 +235,6 @@ def rules.Http1.client_request
                   then
                     if self.config.peer_known_11 || self.connection.peer11
                     then
-                      if self.pending >= PENDING
-                      then ok (false, { self with read := r, write := w })
-                      else
-                        let (o, self1) ←
-                          rules.Http1.encode_request
-                            coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self with read := r, write := w } head
-                            line room kind wait context
-                        match o with
-                        | none => ok (false, self1)
-                        | some t =>
-                          let (bytes, asked, traits) := t
-                          let (r1, b3) ←
-                            match self1.read with
-                            | Read.Head => ok (Read.Head, false)
-                            | Read.Body _ => ok (self1.read, true)
-                            | Read.Paused => ok (Read.Paused, false)
-                            | Read.Discard => ok (Read.Discard, false)
-                            | Read.Ended => ok (Read.Ended, false)
-                          let kept ←
-                            if facts.connection.upgrade
-                            then ok (some head)
-                            else ok none
-                          let (o1, self2) ←
-                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst { self1 with read := r1 }
-                              {
-                                asked,
-                                close := facts.connection.close,
-                                received := empty,
-                                work := Work.Waiting,
-                                upgrade := facts.connection.upgrade,
-                                error := none,
-                                traits,
-                                expect :=
-                                  {
-                                    continue_due := false,
-                                    sent100 := false,
-                                    expects := facts.expects
-                                  }
-                              } kept
-                          match o1 with
-                          | none => ok (false, self2)
-                          | some row =>
-                            let self3 ←
-                              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst
-                                {
-                                  self2
-                                    with
-                                    requests :=
-                                      {
-                                        self2.requests
-                                          with
-                                          stop_requests :=
-                                            facts.connection.close
-                                      },
-                                    history :=
-                                      {
-                                        self2.history
-                                          with
-                                          pipelined :=
-                                            (self2.history.pipelined
-                                              ||
-                                              ((self1.pending
-                                              !=
-                                              0#usize)
-                                              ||
-                                              b3))
-                                      }
-                                }
-                            let self4 ←
-                              if empty
-                              then ok self3
-                              else
-                                rules.Http1.start_request_body
-                                  coreconvertAsRefBSliceU8Inst
-                                  coreconvertAsMutBSliceU8Inst
-                                  corecloneCloneInst fieldsHeadInst
-                                  fictionet_proto_http1http1sendKnowledgeInst
-                                  ClockInst self3 row self1.next_number kind
-                                  wait facts.expects
-                            let self5 ←
-                              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self4 (Wire.Octets
-                                (fictionet_core.byte_stream.octets.Octets.Range
-                                bytes) false)
-                            ok (true, self5)
-                    else ok (false, { self with read := r, write := w })
-                  else
-                    if self.pending >= PENDING
-                    then ok (false, { self with read := r, write := w })
-                    else
                       let (o, self1) ←
                         rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
                           coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1637,7 +246,8 @@ def rules.Http1.client_request
                       | none => ok (false, self1)
                       | some t =>
                         let (bytes, asked, traits) := t
-                        let (r1, b3) ←
+                        let i ← connection.Rules.impl.pending self1.rules
+                        let (r1, b4) ←
                           match self1.read with
                           | Read.Head => ok (Read.Head, false)
                           | Read.Body _ => ok (self1.read, true)
@@ -1648,17 +258,13 @@ def rules.Http1.client_request
                           if facts.connection.upgrade
                           then ok (some head)
                           else ok none
-                        let (o1, self2) ←
-                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self1 with read := r1 }
+                        let (o1, r2) ←
+                          connection.Rules.send_request self1.rules
                             {
                               asked,
                               close := facts.connection.close,
                               received := empty,
-                              work := Work.Waiting,
+                              work := connection.Work.Waiting,
                               upgrade := facts.connection.upgrade,
                               error := none,
                               traits,
@@ -1668,10 +274,129 @@ def rules.Http1.client_request
                                   sent100 := false,
                                   expects := facts.expects
                                 }
-                            } kept
+                            }
                         match o1 with
-                        | none => ok (false, self2)
-                        | some row =>
+                        | none =>
+                          ok (false,
+                            {
+                              self1
+                                with
+                                read := r1, rules := r2, overrun := true
+                            })
+                        | some number =>
+                          let (o2, self2) ←
+                            rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst { self1 with read := r1, rules := r2 }
+                              number kept
+                          let b5 := core.option.Option.is_none o2
+                          if b5
+                          then ok (false, self2)
+                          else
+                            let self3 ←
+                              rules.Http1.active coreconvertAsRefBSliceU8Inst
+                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                                fieldsHeadInst
+                                fictionet_proto_http1http1sendKnowledgeInst
+                                ClockInst
+                                {
+                                  self2
+                                    with
+                                    history :=
+                                      {
+                                        self2.history
+                                          with
+                                          pipelined :=
+                                            (self2.history.pipelined
+                                              ||
+                                              ((i
+                                              !=
+                                              0#usize)
+                                              ||
+                                              b4))
+                                      }
+                                }
+                            let self4 ←
+                              if empty
+                              then ok self3
+                              else
+                                rules.Http1.start_request_body
+                                  coreconvertAsRefBSliceU8Inst
+                                  coreconvertAsMutBSliceU8Inst
+                                  corecloneCloneInst fieldsHeadInst
+                                  fictionet_proto_http1http1sendKnowledgeInst
+                                  ClockInst self3 number kind wait
+                                  facts.expects
+                            let self5 ←
+                              rules.Http1.send coreconvertAsRefBSliceU8Inst
+                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                                fieldsHeadInst
+                                fictionet_proto_http1http1sendKnowledgeInst
+                                ClockInst self4 (Wire.Octets
+                                (fictionet_core.byte_stream.octets.Octets.Range
+                                bytes) false)
+                            ok (true, self5)
+                    else ok (false, { self with read := r, write := w })
+                  else
+                    let (o, self1) ←
+                      rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                        fieldsHeadInst
+                        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                        { self with read := r, write := w } head line room kind
+                        wait context
+                    match o with
+                    | none => ok (false, self1)
+                    | some t =>
+                      let (bytes, asked, traits) := t
+                      let i ← connection.Rules.impl.pending self1.rules
+                      let (r1, b4) ←
+                        match self1.read with
+                        | Read.Head => ok (Read.Head, false)
+                        | Read.Body _ => ok (self1.read, true)
+                        | Read.Paused => ok (Read.Paused, false)
+                        | Read.Discard => ok (Read.Discard, false)
+                        | Read.Ended => ok (Read.Ended, false)
+                      let kept ←
+                        if facts.connection.upgrade
+                        then ok (some head)
+                        else ok none
+                      let (o1, r2) ←
+                        connection.Rules.send_request self1.rules
+                          {
+                            asked,
+                            close := facts.connection.close,
+                            received := empty,
+                            work := connection.Work.Waiting,
+                            upgrade := facts.connection.upgrade,
+                            error := none,
+                            traits,
+                            expect :=
+                              {
+                                continue_due := false,
+                                sent100 := false,
+                                expects := facts.expects
+                              }
+                          }
+                      match o1 with
+                      | none =>
+                        ok (false,
+                          { self1 with read := r1, rules := r2, overrun := true
+                          })
+                      | some number =>
+                        let (o2, self2) ←
+                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst { self1 with read := r1, rules := r2 }
+                            number kept
+                        let b5 := core.option.Option.is_none o2
+                        if b5
+                        then ok (false, self2)
+                        else
                           let self3 ←
                             rules.Http1.active coreconvertAsRefBSliceU8Inst
                               coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1681,12 +406,6 @@ def rules.Http1.client_request
                               {
                                 self2
                                   with
-                                  requests :=
-                                    {
-                                      self2.requests
-                                        with
-                                        stop_requests := facts.connection.close
-                                    },
                                   history :=
                                     {
                                       self2.history
@@ -1694,11 +413,11 @@ def rules.Http1.client_request
                                         pipelined :=
                                           (self2.history.pipelined
                                             ||
-                                            ((self1.pending
+                                            ((i
                                             !=
                                             0#usize)
                                             ||
-                                            b3))
+                                            b4))
                                     }
                               }
                           let self4 ←
@@ -1710,8 +429,7 @@ def rules.Http1.client_request
                                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                                 fieldsHeadInst
                                 fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self3 row self1.next_number kind wait
-                                facts.expects
+                                ClockInst self3 number kind wait facts.expects
                           let self5 ←
                             rules.Http1.send coreconvertAsRefBSliceU8Inst
                               coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1726,109 +444,6 @@ def rules.Http1.client_request
                 then
                   if self.config.peer_known_11 || self.connection.peer11
                   then
-                    if self.pending >= PENDING
-                    then ok (false, { self with read := r, write := w })
-                    else
-                      let (o, self1) ←
-                        rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
-                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                          fieldsHeadInst
-                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                          { self with read := r, write := w } head line room
-                          kind wait context
-                      match o with
-                      | none => ok (false, self1)
-                      | some t =>
-                        let (bytes, asked, traits) := t
-                        let (r1, b3) ←
-                          match self1.read with
-                          | Read.Head => ok (Read.Head, false)
-                          | Read.Body _ => ok (self1.read, true)
-                          | Read.Paused => ok (Read.Paused, false)
-                          | Read.Discard => ok (Read.Discard, false)
-                          | Read.Ended => ok (Read.Ended, false)
-                        let kept ←
-                          if facts.connection.upgrade
-                          then ok (some head)
-                          else ok none
-                        let (o1, self2) ←
-                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                            fieldsHeadInst
-                            fictionet_proto_http1http1sendKnowledgeInst
-                            ClockInst { self1 with read := r1 }
-                            {
-                              asked,
-                              close := facts.connection.close,
-                              received := empty,
-                              work := Work.Waiting,
-                              upgrade := facts.connection.upgrade,
-                              error := none,
-                              traits,
-                              expect :=
-                                {
-                                  continue_due := false,
-                                  sent100 := false,
-                                  expects := facts.expects
-                                }
-                            } kept
-                        match o1 with
-                        | none => ok (false, self2)
-                        | some row =>
-                          let self3 ←
-                            rules.Http1.active coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst
-                              {
-                                self2
-                                  with
-                                  requests :=
-                                    {
-                                      self2.requests
-                                        with
-                                        stop_requests := facts.connection.close
-                                    },
-                                  history :=
-                                    {
-                                      self2.history
-                                        with
-                                        pipelined :=
-                                          (self2.history.pipelined
-                                            ||
-                                            ((self1.pending
-                                            !=
-                                            0#usize)
-                                            ||
-                                            b3))
-                                    }
-                              }
-                          let self4 ←
-                            if empty
-                            then ok self3
-                            else
-                              rules.Http1.start_request_body
-                                coreconvertAsRefBSliceU8Inst
-                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                                fieldsHeadInst
-                                fictionet_proto_http1http1sendKnowledgeInst
-                                ClockInst self3 row self1.next_number kind wait
-                                facts.expects
-                          let self5 ←
-                            rules.Http1.send coreconvertAsRefBSliceU8Inst
-                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                              fieldsHeadInst
-                              fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst self4 (Wire.Octets
-                              (fictionet_core.byte_stream.octets.Octets.Range
-                              bytes) false)
-                          ok (true, self5)
-                  else ok (false, { self with read := r, write := w })
-                else
-                  if self.pending >= PENDING
-                  then ok (false, { self with read := r, write := w })
-                  else
                     let (o, self1) ←
                       rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
                         coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1840,7 +455,8 @@ def rules.Http1.client_request
                     | none => ok (false, self1)
                     | some t =>
                       let (bytes, asked, traits) := t
-                      let (r1, b3) ←
+                      let i ← connection.Rules.impl.pending self1.rules
+                      let (r1, b4) ←
                         match self1.read with
                         | Read.Head => ok (Read.Head, false)
                         | Read.Body _ => ok (self1.read, true)
@@ -1851,17 +467,13 @@ def rules.Http1.client_request
                         if facts.connection.upgrade
                         then ok (some head)
                         else ok none
-                      let (o1, self2) ←
-                        rules.Http1.insert coreconvertAsRefBSliceU8Inst
-                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                          fieldsHeadInst
-                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                          { self1 with read := r1 }
+                      let (o1, r2) ←
+                        connection.Rules.send_request self1.rules
                           {
                             asked,
                             close := facts.connection.close,
                             received := empty,
-                            work := Work.Waiting,
+                            work := connection.Work.Waiting,
                             upgrade := facts.connection.upgrade,
                             error := none,
                             traits,
@@ -1871,10 +483,123 @@ def rules.Http1.client_request
                                 sent100 := false,
                                 expects := facts.expects
                               }
-                          } kept
+                          }
                       match o1 with
-                      | none => ok (false, self2)
-                      | some row =>
+                      | none =>
+                        ok (false,
+                          { self1 with read := r1, rules := r2, overrun := true
+                          })
+                      | some number =>
+                        let (o2, self2) ←
+                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst { self1 with read := r1, rules := r2 }
+                            number kept
+                        let b5 := core.option.Option.is_none o2
+                        if b5
+                        then ok (false, self2)
+                        else
+                          let self3 ←
+                            rules.Http1.active coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst
+                              {
+                                self2
+                                  with
+                                  history :=
+                                    {
+                                      self2.history
+                                        with
+                                        pipelined :=
+                                          (self2.history.pipelined
+                                            ||
+                                            ((i
+                                            !=
+                                            0#usize)
+                                            ||
+                                            b4))
+                                    }
+                              }
+                          let self4 ←
+                            if empty
+                            then ok self3
+                            else
+                              rules.Http1.start_request_body
+                                coreconvertAsRefBSliceU8Inst
+                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                                fieldsHeadInst
+                                fictionet_proto_http1http1sendKnowledgeInst
+                                ClockInst self3 number kind wait facts.expects
+                          let self5 ←
+                            rules.Http1.send coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst self4 (Wire.Octets
+                              (fictionet_core.byte_stream.octets.Octets.Range
+                              bytes) false)
+                          ok (true, self5)
+                  else ok (false, { self with read := r, write := w })
+                else
+                  let (o, self1) ←
+                    rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      { self with read := r, write := w } head line room kind
+                      wait context
+                  match o with
+                  | none => ok (false, self1)
+                  | some t =>
+                    let (bytes, asked, traits) := t
+                    let i ← connection.Rules.impl.pending self1.rules
+                    let (r1, b4) ←
+                      match self1.read with
+                      | Read.Head => ok (Read.Head, false)
+                      | Read.Body _ => ok (self1.read, true)
+                      | Read.Paused => ok (Read.Paused, false)
+                      | Read.Discard => ok (Read.Discard, false)
+                      | Read.Ended => ok (Read.Ended, false)
+                    let kept ←
+                      if facts.connection.upgrade
+                      then ok (some head)
+                      else ok none
+                    let (o1, r2) ←
+                      connection.Rules.send_request self1.rules
+                        {
+                          asked,
+                          close := facts.connection.close,
+                          received := empty,
+                          work := connection.Work.Waiting,
+                          upgrade := facts.connection.upgrade,
+                          error := none,
+                          traits,
+                          expect :=
+                            {
+                              continue_due := false,
+                              sent100 := false,
+                              expects := facts.expects
+                            }
+                        }
+                    match o1 with
+                    | none =>
+                      ok (false,
+                        { self1 with read := r1, rules := r2, overrun := true })
+                    | some number =>
+                      let (o2, self2) ←
+                        rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                          fieldsHeadInst
+                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                          { self1 with read := r1, rules := r2 } number kept
+                      let b5 := core.option.Option.is_none o2
+                      if b5
+                      then ok (false, self2)
+                      else
                         let self3 ←
                           rules.Http1.active coreconvertAsRefBSliceU8Inst
                             coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1884,12 +609,6 @@ def rules.Http1.client_request
                             {
                               self2
                                 with
-                                requests :=
-                                  {
-                                    self2.requests
-                                      with
-                                      stop_requests := facts.connection.close
-                                  },
                                 history :=
                                   {
                                     self2.history
@@ -1897,11 +616,11 @@ def rules.Http1.client_request
                                       pipelined :=
                                         (self2.history.pipelined
                                           ||
-                                          ((self1.pending
+                                          ((i
                                           !=
                                           0#usize)
                                           ||
-                                          b3))
+                                          b4))
                                   }
                             }
                         let self4 ←
@@ -1913,8 +632,7 @@ def rules.Http1.client_request
                               coreconvertAsMutBSliceU8Inst corecloneCloneInst
                               fieldsHeadInst
                               fictionet_proto_http1http1sendKnowledgeInst
-                              ClockInst self3 row self1.next_number kind wait
-                              facts.expects
+                              ClockInst self3 number kind wait facts.expects
                         let self5 ←
                           rules.Http1.send coreconvertAsRefBSliceU8Inst
                             coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -1924,6 +642,415 @@ def rules.Http1.client_request
                             (fictionet_core.byte_stream.octets.Octets.Range
                             bytes) false)
                         ok (true, self5)
+            else ok (false, { self with read := r, write := w })
+          else
+            if facts.expects
+            then
+              if empty
+              then ok (false, { self with read := r, write := w })
+              else
+                if facts.coded
+                then
+                  if self.config.peer_known_11 || self.connection.peer11
+                  then
+                    let (o, self1) ←
+                      rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                        fieldsHeadInst
+                        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                        { self with read := r, write := w } head line room kind
+                        wait context
+                    match o with
+                    | none => ok (false, self1)
+                    | some t =>
+                      let (bytes, asked, traits) := t
+                      let i ← connection.Rules.impl.pending self1.rules
+                      let (r1, b4) ←
+                        match self1.read with
+                        | Read.Head => ok (Read.Head, false)
+                        | Read.Body _ => ok (self1.read, true)
+                        | Read.Paused => ok (Read.Paused, false)
+                        | Read.Discard => ok (Read.Discard, false)
+                        | Read.Ended => ok (Read.Ended, false)
+                      let kept ←
+                        if facts.connection.upgrade
+                        then ok (some head)
+                        else ok none
+                      let (o1, r2) ←
+                        connection.Rules.send_request self1.rules
+                          {
+                            asked,
+                            close := facts.connection.close,
+                            received := empty,
+                            work := connection.Work.Waiting,
+                            upgrade := facts.connection.upgrade,
+                            error := none,
+                            traits,
+                            expect :=
+                              {
+                                continue_due := false,
+                                sent100 := false,
+                                expects := facts.expects
+                              }
+                          }
+                      match o1 with
+                      | none =>
+                        ok (false,
+                          { self1 with read := r1, rules := r2, overrun := true
+                          })
+                      | some number =>
+                        let (o2, self2) ←
+                          rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst { self1 with read := r1, rules := r2 }
+                            number kept
+                        let b5 := core.option.Option.is_none o2
+                        if b5
+                        then ok (false, self2)
+                        else
+                          let self3 ←
+                            rules.Http1.active coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst
+                              {
+                                self2
+                                  with
+                                  history :=
+                                    {
+                                      self2.history
+                                        with
+                                        pipelined :=
+                                          (self2.history.pipelined
+                                            ||
+                                            ((i
+                                            !=
+                                            0#usize)
+                                            ||
+                                            b4))
+                                    }
+                              }
+                          let self4 ←
+                            if empty
+                            then ok self3
+                            else
+                              rules.Http1.start_request_body
+                                coreconvertAsRefBSliceU8Inst
+                                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                                fieldsHeadInst
+                                fictionet_proto_http1http1sendKnowledgeInst
+                                ClockInst self3 number kind wait facts.expects
+                          let self5 ←
+                            rules.Http1.send coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst self4 (Wire.Octets
+                              (fictionet_core.byte_stream.octets.Octets.Range
+                              bytes) false)
+                          ok (true, self5)
+                  else ok (false, { self with read := r, write := w })
+                else
+                  let (o, self1) ←
+                    rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      { self with read := r, write := w } head line room kind
+                      wait context
+                  match o with
+                  | none => ok (false, self1)
+                  | some t =>
+                    let (bytes, asked, traits) := t
+                    let i ← connection.Rules.impl.pending self1.rules
+                    let (r1, b4) ←
+                      match self1.read with
+                      | Read.Head => ok (Read.Head, false)
+                      | Read.Body _ => ok (self1.read, true)
+                      | Read.Paused => ok (Read.Paused, false)
+                      | Read.Discard => ok (Read.Discard, false)
+                      | Read.Ended => ok (Read.Ended, false)
+                    let kept ←
+                      if facts.connection.upgrade
+                      then ok (some head)
+                      else ok none
+                    let (o1, r2) ←
+                      connection.Rules.send_request self1.rules
+                        {
+                          asked,
+                          close := facts.connection.close,
+                          received := empty,
+                          work := connection.Work.Waiting,
+                          upgrade := facts.connection.upgrade,
+                          error := none,
+                          traits,
+                          expect :=
+                            {
+                              continue_due := false,
+                              sent100 := false,
+                              expects := facts.expects
+                            }
+                        }
+                    match o1 with
+                    | none =>
+                      ok (false,
+                        { self1 with read := r1, rules := r2, overrun := true })
+                    | some number =>
+                      let (o2, self2) ←
+                        rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                          fieldsHeadInst
+                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                          { self1 with read := r1, rules := r2 } number kept
+                      let b5 := core.option.Option.is_none o2
+                      if b5
+                      then ok (false, self2)
+                      else
+                        let self3 ←
+                          rules.Http1.active coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst
+                            {
+                              self2
+                                with
+                                history :=
+                                  {
+                                    self2.history
+                                      with
+                                      pipelined :=
+                                        (self2.history.pipelined
+                                          ||
+                                          ((i
+                                          !=
+                                          0#usize)
+                                          ||
+                                          b4))
+                                  }
+                            }
+                        let self4 ←
+                          if empty
+                          then ok self3
+                          else
+                            rules.Http1.start_request_body
+                              coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst self3 number kind wait facts.expects
+                        let self5 ←
+                          rules.Http1.send coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst self4 (Wire.Octets
+                            (fictionet_core.byte_stream.octets.Octets.Range
+                            bytes) false)
+                        ok (true, self5)
+            else
+              if facts.coded
+              then
+                if self.config.peer_known_11 || self.connection.peer11
+                then
+                  let (o, self1) ←
+                    rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      { self with read := r, write := w } head line room kind
+                      wait context
+                  match o with
+                  | none => ok (false, self1)
+                  | some t =>
+                    let (bytes, asked, traits) := t
+                    let i ← connection.Rules.impl.pending self1.rules
+                    let (r1, b4) ←
+                      match self1.read with
+                      | Read.Head => ok (Read.Head, false)
+                      | Read.Body _ => ok (self1.read, true)
+                      | Read.Paused => ok (Read.Paused, false)
+                      | Read.Discard => ok (Read.Discard, false)
+                      | Read.Ended => ok (Read.Ended, false)
+                    let kept ←
+                      if facts.connection.upgrade
+                      then ok (some head)
+                      else ok none
+                    let (o1, r2) ←
+                      connection.Rules.send_request self1.rules
+                        {
+                          asked,
+                          close := facts.connection.close,
+                          received := empty,
+                          work := connection.Work.Waiting,
+                          upgrade := facts.connection.upgrade,
+                          error := none,
+                          traits,
+                          expect :=
+                            {
+                              continue_due := false,
+                              sent100 := false,
+                              expects := facts.expects
+                            }
+                        }
+                    match o1 with
+                    | none =>
+                      ok (false,
+                        { self1 with read := r1, rules := r2, overrun := true })
+                    | some number =>
+                      let (o2, self2) ←
+                        rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                          fieldsHeadInst
+                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                          { self1 with read := r1, rules := r2 } number kept
+                      let b5 := core.option.Option.is_none o2
+                      if b5
+                      then ok (false, self2)
+                      else
+                        let self3 ←
+                          rules.Http1.active coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst
+                            {
+                              self2
+                                with
+                                history :=
+                                  {
+                                    self2.history
+                                      with
+                                      pipelined :=
+                                        (self2.history.pipelined
+                                          ||
+                                          ((i
+                                          !=
+                                          0#usize)
+                                          ||
+                                          b4))
+                                  }
+                            }
+                        let self4 ←
+                          if empty
+                          then ok self3
+                          else
+                            rules.Http1.start_request_body
+                              coreconvertAsRefBSliceU8Inst
+                              coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                              fieldsHeadInst
+                              fictionet_proto_http1http1sendKnowledgeInst
+                              ClockInst self3 number kind wait facts.expects
+                        let self5 ←
+                          rules.Http1.send coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst self4 (Wire.Octets
+                            (fictionet_core.byte_stream.octets.Octets.Range
+                            bytes) false)
+                        ok (true, self5)
+                else ok (false, { self with read := r, write := w })
+              else
+                let (o, self1) ←
+                  rules.Http1.encode_request coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst { self with read := r, write := w } head line
+                    room kind wait context
+                match o with
+                | none => ok (false, self1)
+                | some t =>
+                  let (bytes, asked, traits) := t
+                  let i ← connection.Rules.impl.pending self1.rules
+                  let (r1, b4) ←
+                    match self1.read with
+                    | Read.Head => ok (Read.Head, false)
+                    | Read.Body _ => ok (self1.read, true)
+                    | Read.Paused => ok (Read.Paused, false)
+                    | Read.Discard => ok (Read.Discard, false)
+                    | Read.Ended => ok (Read.Ended, false)
+                  let kept ←
+                    if facts.connection.upgrade
+                    then ok (some head)
+                    else ok none
+                  let (o1, r2) ←
+                    connection.Rules.send_request self1.rules
+                      {
+                        asked,
+                        close := facts.connection.close,
+                        received := empty,
+                        work := connection.Work.Waiting,
+                        upgrade := facts.connection.upgrade,
+                        error := none,
+                        traits,
+                        expect :=
+                          {
+                            continue_due := false,
+                            sent100 := false,
+                            expects := facts.expects
+                          }
+                      }
+                  match o1 with
+                  | none =>
+                    ok (false,
+                      { self1 with read := r1, rules := r2, overrun := true })
+                  | some number =>
+                    let (o2, self2) ←
+                      rules.Http1.insert coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                        fieldsHeadInst
+                        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                        { self1 with read := r1, rules := r2 } number kept
+                    let b5 := core.option.Option.is_none o2
+                    if b5
+                    then ok (false, self2)
+                    else
+                      let self3 ←
+                        rules.Http1.active coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                          fieldsHeadInst
+                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                          {
+                            self2
+                              with
+                              history :=
+                                {
+                                  self2.history
+                                    with
+                                    pipelined :=
+                                      (self2.history.pipelined
+                                        ||
+                                        ((i
+                                        !=
+                                        0#usize)
+                                        ||
+                                        b4))
+                                }
+                          }
+                      let self4 ←
+                        if empty
+                        then ok self3
+                        else
+                          rules.Http1.start_request_body
+                            coreconvertAsRefBSliceU8Inst
+                            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                            fieldsHeadInst
+                            fictionet_proto_http1http1sendKnowledgeInst
+                            ClockInst self3 number kind wait facts.expects
+                      let self5 ←
+                        rules.Http1.send coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                          fieldsHeadInst
+                          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                          self4 (Wire.Octets
+                          (fictionet_core.byte_stream.octets.Octets.Range
+                          bytes) false)
+                      ok (true, self5)
+      else ok (false, { self with read := r, write := w })
     else ok (false, { self with read := r, write := w })
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::command]:

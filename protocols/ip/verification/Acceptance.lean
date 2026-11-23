@@ -3,6 +3,8 @@ import Ipv6HeaderRfc
 import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
+import Ipv4EncodeComplete
+import IpAuditClaudeWitnesses
 import Ipv4Write
 import Ipv4WriteFrag
 import Ipv4Rejoin
@@ -13,6 +15,7 @@ import IcmpChecksum
 import IcmpWrite
 import IcmpMessage
 import IcmpEncoder
+import IpAddress
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -135,6 +138,35 @@ def h0 : ip.Ipv4 :=
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
   (pin := 14053132128359481121)
+
+/-- `h0` with eight octets of data: the header of `rfc/ip`'s `loopWire`, a
+twenty-octet header with no options, not a fragment, and eight octets of
+data. -/
+def h8 : ip.Ipv4 := { h0 with payload_length := 8#u16 }
+
+#rfc_acceptance Ipv4EncodeComplete.ipv4_header_encode_complete
+  (witness := ⟨h8, sl [], trivial⟩)
+  (mutant ip.PutIpv4.new := fun _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    have hc := claim h8 (sl [])
+    rw [WP.spec_ok] at hc
+    obtain ⟨put, hp⟩ := hc _ _ AuditClaudeWitnesses.loopWire_encodes (by simp [h8, h0])
+      (by simp [h8, h0]) (by simp [h8, h0, Wire.Span.of, Wire.Span.len]; decide +kernel)
+      (by simp [h8]; decide +kernel) (by simp [h8, h0]; decide +kernel)
+      (by simp [h8, h0]; decide +kernel)
+    cases hp)
+  (pin := 9965231620569126891)
+
+#rfc_acceptance Ipv4EncodeComplete.ipv4_encoder_contract
+  (witness := trivial)
+  (mutant ip.PutIpv4.new := fun _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨enc, hcon, hrun⟩ := claim
+    obtain ⟨b', hb'⟩ := hcon.2 AuditClaudeWitnesses.loopDatagram
+      ⟨_, _, AuditClaudeWitnesses.loopWire_encodes, rfl⟩
+    have h := hrun AuditClaudeWitnesses.loopDatagram
+    split at h <;> simp at h <;> rw [← h] at hb' <;> cases hb')
+  (pin := 3079453593235985582)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -563,6 +595,75 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
     cases hb)
   (pin := 13104073749665010865)
 
+/-! ## The forms of an address
+
+Each mutant answers "no" for every address; it is refuted on an address of
+the form: 224.0.0.1, 255.255.255.255, 127.0.0.1, 240.0.0.0, 0.0.0.0 and
+ff02::1. -/
+
+#rfc_acceptance IpAddress.multicast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_multicast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 3758096385#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsMulticast; decide)) (by simp))
+  (pin := 2369424542313859123)
+
+#rfc_acceptance IpAddress.limited_broadcast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_limited_broadcast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 4294967295#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsLimitedBroadcast; decide)) (by simp))
+  (pin := 4301139619599833022)
+
+#rfc_acceptance IpAddress.loopback4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_loopback4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 2130706433#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsLoopback; decide)) (by simp))
+  (pin := 14818378604935563132)
+
+#rfc_acceptance IpAddress.class_e4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_class_e4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 4026531840#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsClassE v4IsLimitedBroadcast; decide)) (by simp))
+  (pin := 12373750501616665881)
+
+#rfc_acceptance IpAddress.this_network4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_this_network4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 0#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsThisNetwork; decide)) (by simp))
+  (pin := 3000191601683327511)
+
+#rfc_acceptance IpAddress.zero_broadcast4_rfc
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant address.is_zero_broadcast4 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 0#u32
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v4IsZeroBroadcast; decide)) (by simp))
+  (pin := 13172736717414976416)
+
+#rfc_acceptance IpAddress.all_nodes6_rfc
+  (witness := ⟨0#u128, trivial⟩)
+  (mutant address.is_all_nodes6 := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 338963523518870617245727861364146307073#u128
+    rw [WP.spec_ok] at h
+    exact absurd (h.mpr (by unfold v6IsAllNodes; decide)) (by simp))
+  (pin := 1867685288858684544)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -579,10 +680,12 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
   -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
+  -- RFC 1812 5.2.2 (`V4BadIhlReportable`) is decided by `icmp::reportable_v4_bad_ihl`.
   FictionetSpec.Ip.V4BadIhlReportable => IcmpEncoder.icmp4_bad_ihl_reportable
   FictionetSpec.Ip.Ipv4Valid => Ipv4Decode.ipv4_datagram_decode
-  FictionetSpec.Ip.Ipv4EncoderContract => not covered
+  -- The encoder that hands `PutIpv4::new` a datagram's fields and the octets of its options
+  -- area sends an encoding of every datagram it answers and answers every datagram that has one.
+  FictionetSpec.Ip.Ipv4EncoderContract => Ipv4EncodeComplete.ipv4_encoder_contract
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
   FictionetSpec.Ip.Ipv6HasError => Ipv6Walk.ipv6_packet_decode
   -- `Ipv6MustReject` and `Ipv6Valid` are not named: the theorem says an accepted packet has its meaning, so the walk found no error that stops it, but not that its recorded may-reject errors (PadN data, option alignment) are the only ones.
@@ -704,14 +807,14 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
   FictionetSpec.Ip.TimestampValue => not covered
   FictionetSpec.Ip.TunnelIngress => not covered
   FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect => not covered
-  FictionetSpec.Ip.v4IsClassE => not covered
-  FictionetSpec.Ip.v4IsLimitedBroadcast => not covered
-  FictionetSpec.Ip.v4IsLoopback => not covered
-  FictionetSpec.Ip.v4IsMulticast => not covered
-  FictionetSpec.Ip.v4IsThisNetwork => not covered
-  FictionetSpec.Ip.v4IsZeroBroadcast => not covered
+  FictionetSpec.Ip.v4IsClassE => IpAddress.class_e4_rfc
+  FictionetSpec.Ip.v4IsLimitedBroadcast => IpAddress.limited_broadcast4_rfc
+  FictionetSpec.Ip.v4IsLoopback => IpAddress.loopback4_rfc
+  FictionetSpec.Ip.v4IsMulticast => IpAddress.multicast4_rfc
+  FictionetSpec.Ip.v4IsThisNetwork => IpAddress.this_network4_rfc
+  FictionetSpec.Ip.v4IsZeroBroadcast => IpAddress.zero_broadcast4_rfc
   FictionetSpec.Ip.v4ReplyTargetForbidden => not covered
-  FictionetSpec.Ip.v6IsAllNodes => not covered
+  FictionetSpec.Ip.v6IsAllNodes => IpAddress.all_nodes6_rfc
   FictionetSpec.Ip.Icmp4ErrorContext.arrivalNetwork => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.requiredOptionAbsent => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.srcIsBroadcast => not covered

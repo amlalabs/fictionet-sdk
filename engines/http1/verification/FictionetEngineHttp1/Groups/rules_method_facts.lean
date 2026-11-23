@@ -7,11 +7,12 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_asked
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Work
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_exact_loop
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Work
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
@@ -92,52 +93,39 @@ def rules.Http1.server_rejected
     rules.Http1.received_request coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-  let (o, self1) ←
-    rules.Http1.insert coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  let (o, r) ←
+    connection.Rules.receive_request self.rules
       {
         asked,
         close := true,
         received := true,
-        work := Work.Waiting,
+        work := connection.Work.Waiting,
         upgrade := false,
         error := (some (reason, status)),
         traits := { modern := true, safe := false, idempotent := true },
         expect := { continue_due := false, sent100 := false, expects := false }
-      } none
+      }
   match o with
   | none =>
-    ok
-      {
-        self1
-          with
-          read := Read.Discard,
-          requests := { self1.requests with stop_requests := true }
-      }
-  | some row =>
-    let (o1, get_mut_back) ←
-      fictionet_core.table.Table.get_mut self1.exchanges row
+    let r1 ← connection.Rules.end_requests r
+    ok { self with read := Read.Discard, rules := r1, overrun := true }
+  | some number =>
+    let (o1, self1) ←
+      rules.Http1.insert coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+        { self with rules := r } number none
     match o1 with
-    | none =>
-      let t := get_mut_back none
-      ok
-        {
-          self1
-            with
-            read := Read.Discard,
-            exchanges := t,
-            requests := { self1.requests with stop_requests := true }
-        }
-    | some exchange =>
-      let t := get_mut_back (some { exchange with request })
-      ok
-        {
-          self1
-            with
-            read := Read.Discard,
-            exchanges := t,
-            requests := { self1.requests with stop_requests := true }
-        }
+    | none => ok { self1 with read := Read.Discard }
+    | some row =>
+      let (o2, get_mut_back) ←
+        fictionet_core.table.Table.get_mut self1.exchanges row
+      match o2 with
+      | none =>
+        let t := get_mut_back none
+        ok { self1 with read := Read.Discard, exchanges := t }
+      | some exchange =>
+        let t := get_mut_back (some { exchange with request })
+        ok { self1 with read := Read.Discard, exchanges := t }
 
 end fictionet_engine_http1

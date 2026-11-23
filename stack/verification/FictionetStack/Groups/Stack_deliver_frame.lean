@@ -39,7 +39,9 @@ def Stack.deliver_frame
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
       self.link self.last_now { bytes := frame }
   match a with
-  | fictionet_core.layer.Arrival.Done => ok ({ self with link }, upper)
+  | fictionet_core.layer.Arrival.Done =>
+    let upper1 ← UpperInst.link_resolved upper
+    ok ({ self with link }, upper1)
   | fictionet_core.layer.Arrival.Up packet =>
     let (o, ip, upper1) ←
       deliver_ip_packet UpperInst self.ip upper self.last_now packet

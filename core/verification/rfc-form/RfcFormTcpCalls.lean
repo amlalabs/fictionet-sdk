@@ -203,6 +203,17 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   up := CallsEv.up
   down := CallsEv.down
   time := CallsEv.time
+  controlOnly log b := match b with
+    | .host (.segment src dst s) =>
+        ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs ∧
+          (∀ p ∈ (held cs (toHostLog log)).tcbs,
+            ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
+               p.localSocket.port = (parseHeader s.bytes).dstPort ∧
+               p.remoteSocket.port = (parseHeader s.bytes).srcPort)) ∧
+          (∀ w ∈ (held cs (toHostLog log)).listening,
+            ¬ (w.port = (parseHeader s.bytes).dstPort ∧
+               (w.address = none ∨ w.address = some dst)))
+    | _ => False
 
 /-! ## Bridge theorems back to `HostForm.form` -/
 

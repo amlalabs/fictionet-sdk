@@ -21,6 +21,8 @@ set_option autoImplicit false
 /-- A recipient's limits on a chunked body (RFC 9110 5.4, 15.5.14; RFC 9110 8.6
 for a client, which gives up on a body it will not hold). -/
 structure BodyLimits where
+  /-- The most content the recipient takes: a server's limit (RFC 9110
+  15.5.14); for a client, the most it can count (RFC 9112 7.1). -/
   maxContent : Nat
   maxTrailer : Nat
   maxFieldLine : Nat
@@ -146,10 +148,20 @@ def trailerRun (server : Bool) (b : BodyLimits) (c t : Bytes) : ChunkRun :=
 /-! ## Chunks -/
 
 /-- Chunks from a chunk boundary. `c` is the content of the chunks before it.
-The fuel is one more than the octets left; each chunk consumes its CRLFs. A
-server bounds the content (RFC 9110 15.5.14); content over its limit is known at
-the chunk-size line, before the chunk's data. A client reads any size: the
-numbers here do not overflow (RFC 9110 8.6). -/
+The fuel is one more than the octets left; each chunk consumes its CRLFs. Both
+recipients bound the content; content over the limit is known at the chunk-size
+line, before the chunk's data. A server's limit is the content it takes
+(RFC 9110 15.5.14). A client's is the most it can count.
+
+RFC 9112 7.1: "very large chunk sizes may cause overflows or loss of
+precision if their values are not represented accurately in a receiving
+implementation. Therefore, recipients MUST anticipate potentially large
+hexadecimal numerals and prevent parsing errors due to integer conversion
+overflows or precision loss due to integer representation".
+
+A client gives up on a chunk it cannot count, and never misreads it. RFC 9112
+9.5: "A client, server, or proxy MAY close the transport connection at any
+time". -/
 def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → ChunkRun
   | 0, c, _ => .more c
   | fuel + 1, c, s =>
@@ -163,7 +175,7 @@ def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → Chun
       | none => .broken c .badChunked
       | some (size, _) =>
         if size == 0 then trailerRun server b c rest
-        else if server && decide (c.length + size > b.maxContent) then .broken c .contentTooLarge
+        else if decide (c.length + size > b.maxContent) then .broken c .contentTooLarge
         else
           let c' := c ++ rest.take size
           match rest.drop size with
@@ -177,6 +189,18 @@ def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → Chun
 client, with the recipient's limits. -/
 def chunkedRun (server : Bool) (b : BodyLimits) (s : Bytes) : ChunkRun :=
   chunksGo server b (s.length + 1) [] s
+
+/-- A client that can count five octets of content reads a chunk of five
+(RFC 9112 7.1): `5 CRLF hello CRLF 0 CRLF CRLF`. -/
+theorem chunkedRun_client_counts :
+    chunkedRun false ⟨5, 0, 0⟩ (str "5\r\nhello\r\n0\r\n\r\n") = .done (str "hello") [] [] := by
+  decide
+
+/-- A client that can count only four octets of content gives up on a chunk of
+five at its chunk-size line, rather than misread it (RFC 9112 7.1, 9.5). -/
+theorem chunkedRun_client_cannot_count :
+    chunkedRun false ⟨4, 0, 0⟩ (str "5\r\nhello\r\n0\r\n\r\n") = .broken [] .contentTooLarge := by
+  decide
 
 /-! ## What each answer means in the spec's terms -/
 
