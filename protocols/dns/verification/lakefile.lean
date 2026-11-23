@@ -74,3 +74,12 @@ package protoDns where
 
 -- What Message::emitter accepts once names and RDATA pass; what the fields stand for.
 @[default_target] lean_lib DnsEncAccept
+
+-- One record's checks against the RFC spec, and the section folds.
+@[default_target] lean_lib DnsEncLogicRec
+
+-- The spec-side facts: header bits, SRV shape, OPT, membership, RCODE.
+@[default_target] lean_lib DnsEncLogicSpec
+
+-- The emitter's checks are the RFC's limits and sender rules.
+@[default_target] lean_lib DnsEncLogic
