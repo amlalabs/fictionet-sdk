@@ -1834,7 +1834,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
         simp only [hgt, ↓reduceIte] at hok
         obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
           (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
-        rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hok
+        rw [htot, bind_ok] at hok
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
         obtain ⟨-, hs', ha'⟩ := hok
         subst seen' acc'
         obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
@@ -1917,7 +1918,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             simp only [hgt, ↓reduceIte] at hok
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
-            rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hok
+            rw [htot, bind_ok] at hok
+            simp only [Result.ok.injEq, Prod.mk.injEq] at hok
             obtain ⟨-, hs', ha'⟩ := hok
             subst seen' acc'
             obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
@@ -1982,8 +1984,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             intro w hbe h4
             obtain ⟨w', hw', hw'v⟩ := be32_spec val 0#usize (by simp; omega)
             rw [hw', Result.ok.injEq] at hbe; subst hbe
-            have hw0 : w.val = w32 val.val 0 := hw'v
-            rw [← hval_wire, DhcpOptionKind.word32_wire val 0 (by omega), hw0]
+            have hw0 : w'.val = w32 val.val 0 := hw'v
+            rw [← hval_wire, word32_wire val 0 (by omega), hw0]
           have hstep_tail : ∀ (acc1 : dhcp.ValidatedOptions),
               acc1.has_52 = acc.has_52 → acc1.has_53 = acc.has_53 →
               acc1.total_cost = acc.total_cost →
@@ -1997,10 +1999,11 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
               (do
                 let cost ← dhcp.min_tlv_cost e.len
                 let i6 ← dhcp.MAX_MESSAGE - acc1.total_cost
-                if cost > i6 then ok (.Err .NoRoom, seen1, acc1)
+                if cost > i6 then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, seen1, acc1)
                 else do
                   let i7 ← acc1.total_cost + cost
-                  ok (.Ok (), seen1, { acc1 with total_cost := i7 })) = ok (.Ok (), seen', acc') →
+                  ok (core.result.Result.Ok (), seen1, { acc1 with total_cost := i7 })) =
+                ok (core.result.Result.Ok (), seen', acc') →
               ValAccInv fixed options values seen' acc' (i.val + 1) := by
             intro acc1 h52eq h53eq htceq h1eq h28eq hoth hrest
             rw [htceq] at hrest
@@ -2012,7 +2015,8 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             simp only [hgt, ↓reduceIte] at hrest
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
-            rw [htot, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hrest
+            rw [htot, bind_ok] at hrest
+            simp only [Result.ok.injEq, Prod.mk.injEq] at hrest
             obtain ⟨-, hs', ha'⟩ := hrest
             subst seen' acc'
             obtain ⟨htot_sum, htot_le, hkind_e⟩ := extract_cost cost tot hmc hle htotv
