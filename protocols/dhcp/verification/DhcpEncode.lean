@@ -55,26 +55,15 @@ theorem fail_ne_ok {α : Type} (e : Error) (y : α) : (Result.fail e : Result α
   cases this
 
 theorem usize_add_of_ok {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
-  change UScalar.tryMk .Usize (x.val + y.val) = ok z at h
-  unfold UScalar.tryMk UScalar.tryMkOpt ofOption at h
-  split at h
-  · rename_i hlt
-    rw [Result.ok.injEq] at h; subst h
-    obtain ⟨hlt', hmk⟩ := hlt
-    rw [← hmk]
-    exact Nat.mod_eq_of_lt hlt'
-  · exact absurd h (fail_ne_ok _ _)
+  have he := UScalar.add_equiv x y
+  rw [h, Result.match.ok] at he
+  exact he.2.1
 
 theorem usize_mul_of_ok {x y z : Usize} (h : x * y = ok z) : z.val = x.val * y.val := by
-  change UScalar.tryMk .Usize (x.val * y.val) = ok z at h
-  unfold UScalar.tryMk UScalar.tryMkOpt ofOption at h
-  split at h
-  · rename_i hlt
-    rw [Result.ok.injEq] at h; subst h
-    obtain ⟨hlt', hmk⟩ := hlt
-    rw [← hmk]
-    exact Nat.mod_eq_of_lt hlt'
-  · exact absurd h (fail_ne_ok _ _)
+  have he := UScalar.mul_equiv x y
+  have h' : UScalar.mul x y = ok z := h
+  rw [h', Result.match.ok] at he
+  exact he.2.1
 
 theorem slice_idx {α : Type _} (s : Slice α) (i : Usize) (h : i.val < s.val.length) :
     Slice.index_usize s i = ok (s.val[i.val]'h) := by
@@ -1473,7 +1462,7 @@ private theorem write_chunks_loop_spec (code : U8) (value : Slice U8) :
             rw [splitChunks, ← hd]
             congr 1
             · rw [wire, hsv, List.slice, ← List.map_take]
-              congr 1; simp [hi2v', htake_val]
+              congr 1; simp [hi2v', htake_val]; omega
             · congr 1
               rw [← List.map_drop, List.drop_drop]
               by_cases hle255 : value.val.length - at_.val ≤ 255
@@ -1495,8 +1484,8 @@ private theorem write_chunks_loop_spec (code : U8) (value : Slice U8) :
             · rw [List.getElem_append_left (by rw [DhcpValues.slice_length _ _ _ (by omega)]; exact hj)]
               simp [List.slice]
             · rw [List.getElem_append_right (by rw [DhcpValues.slice_length _ _ _ (by omega)]; omega)]
-              simp only [DhcpValues.slice_length _ _ _ (by omega), List.slice, List.getElem_take,
-                List.getElem_drop]
+              simp only [List.slice, List.getElem_take, List.getElem_drop, List.length_take,
+                List.length_drop]
               congr 1; omega
         rw [hsplit_slice, List.map_append]
         congr 1; congr 1
