@@ -192,7 +192,7 @@ theorem step2 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s2 (.select offer 200) s3
         unfold clientOptionRule Req.mustHold
         split <;> decide +revert +kernel
       · exact ⟨by decide +kernel, by decide +kernel, by decide +kernel, fun _ => rfl, rfl⟩
-    · exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
+    · exact ⟨rfl, rfl, fun _ => rfl, fun h => absurd rfl h, rfl⟩
     · unfold DatagramSizeOk; decide +kernel
     · decide +kernel
     · intro; rfl
@@ -283,25 +283,67 @@ theorem pol_grows (k : Nat) (h : target k < target (k + 1)) :
 theorem pol_varies (k : Nat) : pol k 0 ≠ pol k 1 := by
   simp [pol]
 
+theorem filter_parity_ge (A c d : Nat) (hc : c ≠ 0) : ∀ (m : Nat),
+    m ≤ ((List.range (2 * m)).filter (fun w => (A + c * (w % 2)) != d)).length
+  | 0 => Nat.zero_le _
+  | m + 1 => by
+    have ih := filter_parity_ge A c d hc m
+    have e : 2 * (m + 1) = 2 * m + 1 + 1 := by omega
+    rw [e, List.range_succ, List.range_succ, List.filter_append, List.filter_append,
+      List.length_append, List.length_append]
+    simp only [List.filter_cons, List.filter_nil]
+    have h1 : (2 * m) % 2 = 0 := by omega
+    have h2 : (2 * m + 1) % 2 = 1 := by omega
+    rw [h1, h2]
+    by_cases hA : A = d
+    · subst hA
+      simp [hc]; omega
+    · simp [hA]; omega
+
+theorem pol_spread (k d : Nat) :
+    2 ^ 30 ≤ ((List.range (2 ^ 32)).filter (fun w => pol k (UInt32.ofNat w) != d)).length := by
+  have hw : ∀ w : Nat, pol k (UInt32.ofNat w) = 4000 * 2 ^ (min k 4) + 1000 * (w % 2) := by
+    intro w
+    unfold pol
+    simp only [UInt32.toNat_ofNat']
+    rw [Nat.mod_mod_of_dvd w (by decide)]
+  simp only [hw]
+  have e : (2 : Nat) ^ 32 = 2 * 2 ^ 31 := by norm_num
+  rw [e]
+  have h := filter_parity_ge (4000 * 2 ^ (min k 4)) 1000 d (by decide) (2 ^ 31)
+  have hle : (2 : Nat) ^ 30 ≤ 2 ^ 31 := by norm_num
+  omega
+
 /-- The strategy meets the randomness MUSTs (`ClientRandomMust`): a
-randomized exponential backoff (`BackoffMust`, with expected delays 4 s
-doubled up to 64 s within one second), and a one-to-one 'xid' map. -/
+randomized exponential backoff (`BackoffMust`, with mean delays 4 s
+doubled up to 64 s, jitter ±1 s, and half the words at each offset), and a
+one-to-one 'xid' map. -/
 theorem pol_random : ClientRandomMust pol id := by
-  refine ⟨⟨some (2 ^ 32 * 64000), 2 ^ 32 * 4000, 2, 1, ?_⟩, fun a b h => h⟩
+  refine ⟨⟨some 64000, 4000, 2, 1, 1000, ?_⟩, fun a b h => h⟩
   dsimp only
-  refine ⟨by positivity, fun c hc => ?_, Nat.one_pos, Nat.one_lt_two, fun k => ?_, fun k hk => ?_,
-    fun k => ⟨0, 1, pol_varies k⟩⟩
-  · cases hc
-    exact Nat.mul_lt_mul_of_pos_left (by norm_num) (by positivity)
-  · rw [target_eq]; exact pol_close k
-  · rw [target_eq, target_eq] at hk; exact pol_grows k hk
+  have hmean : ∀ k, min (4000 * 2 ^ k / 1 ^ k) ((some 64000).getD (4000 * 2 ^ k / 1 ^ k)) =
+      4000 * 2 ^ (min k 4) := by
+    intro k
+    have := target_general 1 k
+    simpa only [Nat.one_mul] using this
+  refine ⟨by decide, fun c hc => by cases hc; decide, Nat.one_pos, Nat.one_lt_two,
+    by decide, by decide, fun k w => ?_, fun k => ?_, fun k hk => ?_, pol_spread⟩
+  · rw [hmean k]
+    unfold pol
+    have hm : w.toNat % 2 ≤ 1 := by omega
+    omega
+  · rw [hmean k, pol_mass]
+    constructor <;> omega
+  · rw [hmean k, hmean (k + 1)] at hk
+    rw [pol_mass, pol_mass]
+    omega
 
 
 /-- The retransmission context after each prefix of the run: the DHCPDISCOVER
-is outstanding after the start, the collected offer answers it, and the
-DHCPREQUEST is outstanding after the selection. -/
+is outstanding after the start and remains so while collecting offers in
+SELECTING, and the DHCPREQUEST is outstanding after the selection. -/
 theorem ctx1 : clientRetryContext (run.take 1) = some (0, 0, 0) := by decide +kernel
-theorem ctx2 : clientRetryContext (run.take 2) = none := by decide +kernel
+theorem ctx2 : clientRetryContext (run.take 2) = some (0, 0, 0) := by decide +kernel
 theorem ctx3 : clientRetryContext (run.take 3) = some (2, 0, 200) := by decide +kernel
 
 /-- The run meets every client rule. -/
@@ -331,13 +373,10 @@ theorem dora_run_ok : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none src pol id run := by
     have hi0 : i = 0 := by omega
     have hj1 : j = 1 := by omega
     subst hi0 hj1
-    refine ⟨fun id h => ?_, fun _ l h => ?_⟩
-    · change discoverMessage.opts 61 = some id at h
-      have h61 : discoverMessage.opts 61 = none := by decide +kernel
-      rw [h61] at h; cases h
-    · change discoverMessage.opts 55 = some l at h
-      have h55 : discoverMessage.opts 55 = none := by decide +kernel
-      rw [h55] at h; cases h
+    refine ⟨by decide +revert, fun _ l h _ => ?_⟩
+    change discoverMessage.opts 55 = some l at h
+    have h55 : discoverMessage.opts 55 = none := by decide +kernel
+    rw [h55] at h; cases h
   · intro i hi
     have hi' : i < 3 := by simp [run] at hi; omega
     rcases i with _ | _ | _ | i
@@ -371,7 +410,10 @@ theorem dora_run_ok : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none src pol id run := by
       exact absurd (show 0 + 4000 ≤ 100 from h) (by decide)
     · unfold ClientRetryDeadlineMust
       rw [ctx2]
-      trivial
+      intro _
+      refine ⟨(show (200 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
+        fun h => ?_⟩
+      exact absurd (show 0 + 4000 ≤ 200 from h) (by decide)
     · unfold ClientRetryDeadlineMust
       rw [ctx3]
       intro _

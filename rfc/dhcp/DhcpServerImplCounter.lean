@@ -62,9 +62,9 @@ theorem inform_opts : informMsg.opts 55 = none ∧ informMsg.opts 60 = none ∧
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem informAck_send_must : ServerSendMust self (.ackInform informMsg) informAck := by
-  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, trivial, rfl, ?_, rfl, rfl,
-    by decide +kernel, ?_, ?_, ⟨0xC0000201, by decide +kernel, rfl⟩, trivial⟩
-  · show (if (false && informMsg.giaddr != 0 && informMsg.isInitRebootRequest) = true then _ else _)
+  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, trivial, Or.inl rfl, ?_,
+    rfl, rfl, by decide +kernel, ?_, ?_, ⟨0xC0000201, by decide +kernel, rfl⟩, trivial⟩
+  · show (if (false && informMsg.giaddr != 0) = true then _ else _)
     exact rfl
   · intro c
     unfold serverOptionRule Req.mustHold
@@ -117,16 +117,15 @@ def informHigh : Message := { informMsg with reservedFlags := 0x8000 }
 
 theorem informHigh_same : cfg.effectiveRequest informHigh = cfg.effectiveRequest informMsg := rfl
 
-/-- No reply to `informHigh` meets the rules: Table 3 copies the reserved
-bits into the reply, and no datagram reads with reserved bits 0x8000. -/
-theorem informHigh_no_reply (db : ServerDb) (x : ServerSend × Message × Bytes × Dest)
-    (hx : x.1 = .ackInform informHigh) : ¬ ServerReplyOk self cfg iface db informHigh x := by
+/-- No reply to `informHigh` that copies its 0x8000 reserved bits meets
+the wire rules: no datagram reads with reserved bits at or above 2^15. -/
+theorem informHigh_copy_no_reply (db : ServerDb) (x : ServerSend × Message × Bytes × Dest)
+    (_hx : x.1 = .ackInform informHigh) (hcopy : x.2.1.reservedFlags = informHigh.reservedFlags) :
+    ¬ ServerReplyOk self cfg iface db informHigh x := by
   intro h
-  obtain ⟨⟨_, _, ⟨rd, hd, hm, _⟩, hsend, _⟩, _⟩ := h
-  have hr := hsend.2.2.2.2.2.2.2.2.2.1
-  rw [hx] at hr
+  obtain ⟨⟨_, _, ⟨rd, hd, hm, _⟩, _, _⟩, _⟩ := h
   have hlt := decode_reserved_lt hd
-  rw [hm, hr] at hlt
+  rw [hm, hcopy] at hlt
   exact absurd hlt (by decide)
 
 /-- `informHigh` is never received: no datagram reads as it
@@ -146,7 +145,7 @@ theorem serverImplOk_empty_state (self' : IPv4 → Prop) (cfg' : ServerConfig)
   fun h => h.1.elim (fun st => st.elim)
 
 #print axioms inform_reply_ok
-#print axioms informHigh_no_reply
+#print axioms informHigh_copy_no_reply
 #print axioms serverImplOk_empty_state
 #print axioms informHigh_not_received
 
