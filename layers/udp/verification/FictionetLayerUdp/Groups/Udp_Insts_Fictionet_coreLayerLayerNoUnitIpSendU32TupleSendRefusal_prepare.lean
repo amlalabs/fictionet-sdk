@@ -11,7 +11,6 @@ public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.Udp_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,41 +28,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
-  Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows))
-  := do
-  let o ← Udp.next_sender memoryMemoryInst self
-  match o with
-  | none => ok (none, { self with chosen := core.num.Usize.MAX })
-  | some «at» =>
-    let o1 ← Udp.first memoryMemoryInst self «at»
-    match o1 with
-    | none => ok (none, self)
-    | some m =>
-      let b ← Udp.sendable memoryMemoryInst self m
-      if b
-      then
-        let i ← HEADER + m.len
-        let a ← resolved m.local self.source4 self.source6
-        let is ← send_of a m.remote m.entry i
-        ok (some { len := i, requested := is, least := 0#usize },
-          { self with chosen := «at» })
-      else
-        let self1 ← Udp.refuse memoryMemoryInst self «at»
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop
-          memoryMemoryInst self1
-partial_fixpoint
-
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
@@ -78,8 +42,23 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   := do
   match self.send_error with
   | none =>
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop
-      memoryMemoryInst self
+    let o ← Udp.next_sender memoryMemoryInst self
+    match o with
+    | none => ok (none, { self with chosen := core.num.Usize.MAX })
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self «at»
+      match o1 with
+      | none => ok (none, { self with chosen := core.num.Usize.MAX })
+      | some m =>
+        let b ← Udp.sendable memoryMemoryInst self m
+        if b
+        then
+          let i ← HEADER + m.len
+          let a ← resolved m.local self.source4 self.source6
+          let is ← send_of a m.remote m.entry i
+          ok (some { len := i, requested := is, least := 0#usize },
+            { self with chosen := «at» })
+        else ok (none, { self with chosen := core.num.Usize.MAX })
   | some _ => ok (none, { self with chosen := core.num.Usize.MAX })
 
 end fictionet_layer_udp

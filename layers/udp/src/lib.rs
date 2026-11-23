@@ -675,13 +675,15 @@ const fn source_invalid(source: &Address, d: Datagram<&[u8]>) -> bool {
 
 /// Whether the source names no single host (RFC 1122 section 3.2.2: "a
 /// zero address, a loopback address, a broadcast address, a multicast
-/// address, or a Class E address"; RFC 4443 section 2.4 (e.6): the
+/// address, or a Class E address"; RFC 1122 section 3.2.1.3 (b):
+/// "{ 0, <Host-number> } ... MUST NOT be sent, except as a source address
+/// as part of an initialization procedure"; RFC 4443 section 2.4 (e.6): the
 /// unspecified address, a multicast address, or an anycast address).
 const fn not_single_host(source: &Address, d: Datagram<&[u8]>) -> bool {
     match *source {
         Address::V4(a) => {
             let n = u32::from_be_bytes(a);
-            (n == 0)
+            ((n >> 24) == 0)
                 | ((n >> 24) == 127)
                 | group4(n)
                 | d.source_directed_broadcast
@@ -1382,8 +1384,19 @@ impl<M: Memory> Udp<M> {
     }
 }
 
+/// The IP address family a receive port constrains datagrams to, if any
+/// (`Udp.Host.ReceivePort.family`).
+const fn port_family(address: Option<Address>, remote: Option<(Address, u16)>) -> Option<bool> {
+    match (address, remote) {
+        (Some(Address::V4(_)), _) | (None, Some((Address::V4(_), _))) => Some(true),
+        (Some(Address::V6(_)), _) | (None, Some((Address::V6(_), _))) => Some(false),
+        (None, None) => None,
+    }
+}
+
 /// Whether two receive ports overlap: the same port, an address both
-/// cover, and a remote both accept (`Udp.Host.ReceivePort.Overlaps`).
+/// cover, a remote both accept, and compatible IP address families
+/// (`Udp.Host.ReceivePort.Overlaps`).
 const fn overlaps(port: &ReceivePort, req: &BindRequest) -> bool {
     let address = match (port.address, req.address) {
         (None, _) | (_, None) => true,
@@ -1395,7 +1408,27 @@ const fn overlaps(port: &ReceivePort, req: &BindRequest) -> bool {
             (mine_port == asked_port) & bound_to(Some(mine), &asked)
         }
     };
-    (port.port == req.port) & address & remote
+    let family = match (
+        port_family(port.address, port.remote),
+        port_family(req.address, req.remote),
+    ) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    };
+    (port.port == req.port) & address & remote & family
+}
+
+/// Effective `MMS_S` from a `PathNotice` MTU, floored at the IPv4 (68) or
+/// IPv6 (1280) minimum MTU less the fixed IP header length (RFC 1191 3;
+/// RFC 8201 5.2).
+const fn pmtu_mms(v4: bool, mtu: u32) -> usize {
+    if v4 {
+        let clamped = if mtu < 68 { 68 } else { mtu };
+        (clamped - 20) as usize
+    } else {
+        let clamped = if mtu < 1280 { 1280 } else { mtu };
+        (clamped - 40) as usize
+    }
 }
 
 impl<'a, M: Memory> Takes<'a> for Udp<M> {
@@ -1417,7 +1450,23 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
-            Up::PathMtu { notice, .. } => Arrival::Up(FromUdp::PathMtu(notice)),
+            Up::PathMtu { notice, .. } => {
+                match notice.destination {
+                    Address::V4(_) => {
+                        let mms = pmtu_mms(true, notice.mtu);
+                        if mms < self.size4_max {
+                            self.size4_max = mms;
+                        }
+                    }
+                    Address::V6(_) => {
+                        let mms = pmtu_mms(false, notice.mtu);
+                        if mms < self.size6_max {
+                            self.size6_max = mms;
+                        }
+                    }
+                }
+                Arrival::Up(FromUdp::PathMtu(notice))
+            }
             Up::ProbeDue { .. } => Arrival::Done,
         }
     }
@@ -1431,7 +1480,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn held_refused(&self, _why: RecvError) {}
 
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
-    /// 4.1.4); otherwise nothing.
+    /// 4.1.4), or refuses a queued datagram that can no longer be sent after
+    /// a PMTU decrease (RFC 1191 6.2; RFC 8201 5.2); otherwise nothing.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
@@ -1446,7 +1496,22 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
                     result: SendResult::Refused(why),
                 })
             }
-            None => Pulled::Nothing,
+            None => match self.next_sender() {
+                Some(at) => match self.first(at) {
+                    Some(m) => {
+                        if self.sendable(&m) {
+                            Pulled::Nothing
+                        } else {
+                            self.refuse(at);
+                            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                                UdpSendRefusal::DoesNotFit,
+                            )))
+                        }
+                    }
+                    None => Pulled::Nothing,
+                },
+                None => Pulled::Nothing,
+            },
         }
     }
 }
@@ -1463,12 +1528,13 @@ impl<M: Memory> Layer for Udp<M> {
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
-    /// The next datagram a socket queued that UDP may send; each one before
-    /// it that UDP may not send is dropped. Returns `None` while a SEND error
-    /// awaits `pull`.
+    /// The next datagram a socket queued that UDP may send. Returns `None`
+    /// while a SEND error awaits `pull`, when no socket has a queued datagram,
+    /// or when the next queued datagram no longer fits and awaits `pull` to
+    /// report `SendRefusal::DoesNotFit`.
     #[allow(
         clippy::inline_always,
-        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+        reason = "straight-line check keeps prepare inlined in the fused pass"
     )]
     #[inline(always)]
     fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
@@ -1476,29 +1542,29 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        loop {
-            let Some(at) = self.next_sender() else {
-                self.chosen = usize::MAX;
-                return None;
-            };
-            let Some(m) = self.first(at) else {
-                return None;
-            };
-            if self.sendable(&m) {
-                self.chosen = at;
-                return Some(Header {
-                    len: HEADER + m.len,
-                    requested: send_of(
-                        resolved(m.local, self.source4, self.source6),
-                        m.remote,
-                        m.entry,
-                        HEADER + m.len,
-                    ),
-                    least: 0,
-                });
-            }
-            self.refuse(at);
+        let Some(at) = self.next_sender() else {
+            self.chosen = usize::MAX;
+            return None;
+        };
+        let Some(m) = self.first(at) else {
+            self.chosen = usize::MAX;
+            return None;
+        };
+        if !self.sendable(&m) {
+            self.chosen = usize::MAX;
+            return None;
         }
+        self.chosen = at;
+        Some(Header {
+            len: HEADER + m.len,
+            requested: send_of(
+                resolved(m.local, self.source4, self.source6),
+                m.remote,
+                m.entry,
+                HEADER + m.len,
+            ),
+            least: 0,
+        })
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
