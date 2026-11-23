@@ -397,7 +397,7 @@ variable {a : Agreed} {net : Network} {cfg : LocalConfig}
 theorem phase_noPeerSyn {p : List Event} (h : peerSyn p = none) :
     phase a p = .start ∨ phase a p = .synSent := by
   unfold phase established
-  simp only [h, Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  simp only [h, Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
   split <;> simp
 
 theorem synced_peerSyn {p : List Event} (h : synced a p = true) : (peerSyn p).isSome = true := by
@@ -717,7 +717,7 @@ theorem noIss_send {p : List Event} {x : Tx} (hn : NoIss a p) (hev : EventOk net
         simp only at howed
         rcases howed with hq | ⟨h, -⟩
         · cases q with
-          | ack rc => exact ⟨hq.2.2.2.1, hq.2.2.2.2.2.2.1, rc, rest, rfl⟩
+          | ack rc => exact ⟨hq.2.2.2.1, hq.2.2.2.2.2.1, rc, rest, rfl⟩
           | ackData => exact absurd (by rw [ho]; simp) hn.noAckData
           | synAck => rw [hq.1] at hsyn; cases hsyn
           | rst o => rw [hq.2.2.2.1] at hrst; cases hrst
@@ -915,8 +915,9 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
     · rw [ourSyns_received]; exact hn.syns
     · have hph : phase a p ≠ .synSent := by
         unfold phase established
-        rw [hn.synAcked, hn.syns]
-        simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil]
+        rw [hn.synAcked, hn.syns, hn.fin]
+        simp only [Option.isSome_none, Bool.and_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+          List.isEmpty_nil]
         split <;> simp
       rw [ResetProgress.owedReplies_append]
       unfold owedStep

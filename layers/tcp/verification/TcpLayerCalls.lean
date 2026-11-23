@@ -57,8 +57,8 @@ local notation "RFCERR " e:max => (match e with
   | user.CallError.InvalidRemote => TcpProtoSpec.CallError.invalidRemote
   | user.CallError.InsufficientResources => TcpProtoSpec.CallError.insufficientResources)
 
-local notation "LIVE " tr:max =>
-  List.any tr TcpProtoSpec.Entry.openCall = true ∧ TcpProtoSpec.ended (TcpProtoSpec.proj tr) = false
+local notation "LIVE " a:max tr:max =>
+  TcpProtoSpec.connectionLive a tr = true
 
 local notation "endsPair " e:max =>
   ({ localSocket :=
@@ -147,9 +147,9 @@ theorem call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (∀ r, o = some r → r.generation ≠ nm.generation → ans = .Gone .ConnectionDoesNotExist) ∧
     (∀ r, o = some r → r.generation = nm.generation →
       TcpProtoSpec.RefusedOk net a tr →
-      (r.state = .Closed → ¬ (LIVE tr)) →
+      (r.state = .Closed → ¬ (LIVE a tr)) →
       (r.state = .Listen → TcpProtoSpec.listening tr = true) →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
       (r.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
       (r.send.fin ≠ .None → r.state ≠ .Closed ∧ r.state ≠ .Listen) →
       (r.state = .FinWait1 ∨ r.state = .FinWait2 ∨ r.state = .Closing ∨
@@ -347,12 +347,12 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (prior : TcpProtoSpec.RefusedOk net a tr) :
     (o = none →
       res = .Err .InsufficientResources ∧
-      (¬ (LIVE tr) →
+      (¬ (LIVE a tr) →
         TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
       ends.remote_port ≠ 0#u16 →
       (match ends.network with | .V4 _ d => d ≠ 0#u32 | .V6 _ d => d ≠ 0#u128) →
       net = net⟦ends.network⟧ →
@@ -429,14 +429,14 @@ theorem listen_call_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     (prior : TcpProtoSpec.RefusedOk net a tr) :
     (o = none →
       res = .Err .InsufficientResources ∧
-      (¬ (LIVE tr) →
+      (¬ (LIVE a tr) →
         TcpProtoSpec.RefusedOk net a
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
-      (r.state = .Closed → ¬ (LIVE tr)) →
+      (r.state = .Closed → ¬ (LIVE a tr)) →
       (r.state = .Listen → TcpProtoSpec.listening tr = true) →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
       (r.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
       (r.send.fin ≠ .None → r.state ≠ .Closed ∧ r.state ≠ .Listen) →
       (r.state = .FinWait1 ∨ r.state = .FinWait2 ∨ r.state = .Closing ∨

@@ -21,5 +21,6 @@ package rfcForm where
 @[default_target] lean_lib RfcFormIpHost
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost
+@[default_target] lean_lib RfcFormTcpR3Witnesses
 @[default_target] lean_lib RfcFormRouter
 
