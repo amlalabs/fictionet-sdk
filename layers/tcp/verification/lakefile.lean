@@ -94,3 +94,6 @@ package layerTcp where
 
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
+
+-- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
+@[default_target] lean_lib TcpLayerTopTimersDeferred
