@@ -87,8 +87,8 @@ def State.Initial (q : State) : Prop :=
     q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = []
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
-(RFC 791 3.3, "the user addressed does not exist"; RFC 1122 3.2.2.1, "the
-designated transport protocol is not supported"), or the transport has no
+("the user addressed does not exist", RFC 791 3.3; "the designated transport
+protocol is not supported", RFC 1122 3.2.2.1), or the transport has no
 port for it (RFC 1122 4.1.3.1). -/
 inductive HandBack where
   | noTransport
@@ -135,8 +135,8 @@ RFC 1122 3.2.2.8:
   implemented, the following rules MUST be followed.
 -/
 /-- What RFC 1122 and RFC 4443 leave to the host and the host fixes once:
-whether it implements ICMP Timestamp (RFC 1122 3.2.2.8, MAY; "a fixed node
-setting", `Icmp4AllowedAction`), whether it implements processing of the IPv4
+whether it implements ICMP Timestamp (RFC 1122 3.2.2.8, MAY; a fixed node
+setting, `Icmp4AllowedAction`), whether it implements processing of the IPv4
 Timestamp option (RFC 1122 3.2.1.8 (e), OPTIONAL; defaults to `timestamps`),
 which ICMPv6 types it hands to a protocol that defines them (RFC 4443 2.4 (b)),
 and the parameters of its ICMPv6 error rate limit (RFC 4443 2.4 (f), MUST). -/
@@ -265,9 +265,9 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
 /-- One or more frames carrying an IPv6 Echo Reply `out` within path limit
 `limit`: either a single frame `[f]` fitting `limit` (`ident = none`), or a
 valid RFC 8200 4.5 / RFC 7112 5 source fragmentation of `out` (`Ipv6Split` +
-`Ipv6Fragmentation`, `ident = some i`) into frames fitting `limit` (RFC 4443
-4.2: "the Echo Reply can be larger than the Path MTU and therefore may need to
-be fragmented by the originating node"). -/
+`Ipv6Fragmentation`, `ident = some i`) into frames fitting `limit` (for RFC 4443
+4.2, the Echo Reply can be larger than the Path MTU and therefore may need to
+be fragmented by the originating node). -/
 def Carries6Reply (cfg : HostConfig) (limit : Nat) (out : List UInt8)
     (fs : List StackBoundary.Frame) (ident : Option (BitVec 32)) : Prop :=
   (ident = none ∧ ∃ f, fs = [f] ∧ f.bytes = out ∧ f.bytes.length ≤ limit ∧ f.tos = trafficClass6 out) ∨

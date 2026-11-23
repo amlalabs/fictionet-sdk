@@ -1806,7 +1806,7 @@ theorem hasIss_same {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32} {
 is chosen, SND.NXT is ISS + 1 plus the new data octets the log sent
 (`sentNew`), plus one once this side's FIN went out, and that FIN sits at
 ISS + 1 + `sentNew`. RFC 9293 §3.10.1: "Set SND.UNA to ISS, SND.NXT to
-ISS+1"; §3.4: "each segment is bound to as many consecutive sequence
+ISS+1" (RFC 9293 §3.10.1); RFC 9293 §3.4.3: "each segment is bound to as many consecutive sequence
 numbers as there are octets of data and SYN or FIN flags in the segment". -/
 theorem nxt_sentNew {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {tr : List (Entry Message)} (hshape : ShapeOk tr)

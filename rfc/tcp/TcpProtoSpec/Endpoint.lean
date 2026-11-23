@@ -158,7 +158,7 @@ end Icmp
     Quench messages (MUST-55).  See [11] for discussion.
 -/
 
-/-- RFC 9293 §3.9.2.2: "Source Quench: TCP implementations MUST silently
+/-- RFC 9293 §3.9.2.2, Source Quench: "TCP implementations MUST silently
 discard any received ICMP Source Quench messages (MUST-55)." -/
 def IcmpError.sourceQuench {Message : Type} (e : IcmpError Message) : Bool :=
   !e.ipv6 && e.type == 4
@@ -174,9 +174,9 @@ def IcmpError.sourceQuench {Message : Type} (e : IcmpError Message) : Bool :=
     2.
 -/
 
-/-- RFC 9293 §3.9.2.2: "Soft Errors: For IPv4 ICMP, these include:
+/-- RFC 9293 §3.9.2.2, Soft Errors: "For IPv4 ICMP, these include:
 Destination Unreachable -- codes 0, 1, 5; Time Exceeded -- codes 0, 1; and
-Parameter Problem. For ICMPv6, these include: Destination Unreachable --
+Parameter Problem." "For ICMPv6, these include: Destination Unreachable --
 codes 0, 3; Time Exceeded -- codes 0, 1; and Parameter Problem -- codes 0,
 1, 2." -/
 def IcmpError.soft {Message : Type} (e : IcmpError Message) : Bool :=
@@ -900,8 +900,8 @@ def rtoBackoffFrom (rto : RtoProfile) (cur : Rat) : Nat → Rat
 * RFC 9293 §3.8.3 (c): "a threshold R2 greater than R1".
 * RFC 9293 §3.8.3 (MUST-23): `r2Syn` provides at least 3 minutes (180000 ms)
   of SYN retransmission.
-* RFC 9293 §3.8.4: the interval "MUST default to no less than two hours
-  (MUST-28)".
+* The keep-alive interval "MUST default to no less than two hours
+  (MUST-28)" (RFC 9293 §3.8.4).
 * RFC 9293 §§3.8.6.2.1, 3.8.6.2.2: Fs and Fr are fractions ("Fs is a
   fraction", "Fr is a fraction"). -/
 def EndpointConfig.Valid (c : EndpointConfig) : Prop :=
@@ -1334,14 +1334,15 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
 
 /-- One endpoint log entry's effect on the RTO state.
 
-* RFC 6298 §2.2: "When the first RTT measurement R is made, the host MUST
-  set SRTT <- R, RTTVAR <- R/2, RTO <- SRTT + max (G, K*RTTVAR) where K = 4."
-* §2.3: "When a subsequent RTT measurement R' is made, a host MUST set
-  RTTVAR <- (1 - beta) * RTTVAR + beta * |SRTT - R'|, SRTT <- (1 - alpha) *
-  SRTT + alpha * R'. The value of SRTT used in the update to RTTVAR is its
-  value before updating SRTT itself using the second assignment." "After
-  the computation, a host MUST update RTO <- SRTT + max (G, K*RTTVAR)".
-* §4: "if the K*RTTVAR term in the RTO calculation equals zero, the variance
+* RFC 6298 §2 (2.2): "When the first RTT measurement R is made, the host MUST
+  set" `SRTT <- R`, `RTTVAR <- R/2`, and `RTO <- SRTT + max (G, K*RTTVAR)`
+  where `K = 4`.
+* RFC 6298 §2 (2.3): "When a subsequent RTT measurement R' is made, a host MUST
+  set" `RTTVAR <- (1 - beta) * RTTVAR + beta * |SRTT - R'|` and `SRTT <- (1 -
+  alpha) * SRTT + alpha * R'`. "The value of SRTT used in the update to RTTVAR
+  is its value before updating SRTT itself using the second assignment."
+  "After the computation, a host MUST update" `RTO <- SRTT + max (G, K*RTTVAR)` (RFC 6298 §2).
+* RFC 6298 §4: "if the K*RTTVAR term in the RTO calculation equals zero, the variance
   term MUST be rounded to G seconds".
 * §§2.4, 2.5: the floor and maximum (`RtoProfile.bound`).
 * §5: "a TCP implementation MAY clear SRTT and RTTVAR after backing off the
@@ -1512,7 +1513,8 @@ def dupAcks (a : Agreed) (tr : List (Entry Message)) : Nat :=
 segments it sends, its reports, RTT samples, the clearing of SRTT and
 RTTVAR, and negative advice. RFC 5681 §3.2 step 3 has a segment sent
 before cwnd is set ("The lost segment starting at SND.UNA MUST be
-retransmitted and cwnd set to ssthresh plus 3*SMSS"), and RFC 3042 §2 has
+retransmitted and cwnd set to ssthresh plus 3*SMSS", RFC 5681 §3.2 step 3),
+and RFC 3042 §2 has
 segments sent on a duplicate ACK with cwnd unchanged ("The congestion
 window (cwnd) MUST NOT be changed when these new segments are
 transmitted"). -/
@@ -1590,7 +1592,7 @@ def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
 /-- One loss recovery episode of RFC 5681 §4.3: SND.NXT when the loss was
 detected (the end of "the window of data in question"), the number of
 segments outstanding then, the FlightSize then, and the window of data
-before it (the previous episode's end), for "loss in two successive
+before it (the previous episode's end), for "Loss in two successive
 windows of data". -/
 structure LossEpisode where
   recover : UInt32
@@ -1598,7 +1600,7 @@ structure LossEpisode where
   flight : Nat
 
 /-- The window of data immediately succeeding a completed loss recovery
-episode (`[start, windowEnd)`), tracked for RFC 5681 §4.3 "loss in two
+episode (`[start, windowEnd)`), tracked for RFC 5681 §4.3 "Loss in two
 successive windows of data". -/
 structure PrevLossWindow where
   start : UInt32
@@ -1672,7 +1674,7 @@ def repairs (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
 
 /-- A retransmission made by a loss recovery algorithm during an episode of
 RFC 5681 §4.3 (for example on a partial acknowledgment), "without waiting
-for the retransmission timer to expire" as fast retransmit does (§3.2). -/
+for the retransmission timer to expire" (RFC 5681 §3.2) as fast retransmit does. -/
 def recoveryRetransmit (a : Agreed) (tr : List (Entry Message)) : Bool :=
   (lossEpisode a tr).1.isSome
 
@@ -1882,7 +1884,7 @@ the first instance of the packet or a later instance). The only case when
 TCP can safely take RTT samples from retransmitted segments is when the TCP
 timestamp option [JBB92] is employed, since the timestamp option removes
 the ambiguity regarding which instance of the data segment triggered the
-acknowledgment." RFC 9293 §3.8.1: "The RTO MUST be computed according to
+acknowledgment" (RFC 6298 §3). RFC 9293 §3.8.1: "The RTO MUST be computed according to
 the algorithm in [10], including Karn's algorithm for taking RTT samples
 (MUST-18)."
 
@@ -2056,7 +2058,7 @@ number of transmissions of the same segment reaches or exceeds threshold
 R1, pass negative advice (see Section 3.3.1.4 of [19]) to the IP layer, to
 trigger dead-gateway diagnosis." "SYN retransmissions MUST be handled in
 the general way just described for data retransmissions, including
-notification of the application layer." §3.9.1.8: "the conditions that are
+notification of the application layer" (RFC 9293 §3.8.3). RFC 9293 §3.9.1.8: "the conditions that are
 reported asynchronously to the application MUST include: ... Excessive
 retransmissions (see Section 3.8.3)" (MUST-47). RFC 9293 §3.8.6.1 (MUST-37):
 answered zero-window probes do not represent delivery failure.
@@ -2300,10 +2302,10 @@ def KeepAliveOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) 
 -/
 
 /-- RFC 5681 §3.1: "IW, the initial value of cwnd, MUST be set using the
-following guidelines as an upper bound. If SMSS > 2190 bytes: IW = 2 * SMSS
-bytes and MUST NOT be more than 2 segments; If (SMSS > 1095 bytes) and
+following guidelines as an upper bound." "If SMSS > 2190 bytes: IW = 2 * SMSS
+bytes and MUST NOT be more than 2 segments"; "If (SMSS > 1095 bytes) and
 (SMSS <= 2190 bytes): IW = 3 * SMSS bytes and MUST NOT be more than 3
-segments; if SMSS <= 1095 bytes: IW = 4 * SMSS bytes and MUST NOT be more
+segments"; "if SMSS <= 1095 bytes: IW = 4 * SMSS bytes and MUST NOT be more
 than 4 segments". -/
 def initialWindowSegments (mss : Nat) : Nat :=
   if mss > 2190 then 2 else if mss > 1095 then 3 else 4
@@ -2663,26 +2665,27 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   transmitted SYN MUST be one segment consisting of at most SMSS bytes".
 * An ACK of new data: in fast recovery, "When the next ACK arrives that
   acknowledges previously unacknowledged data, a TCP MUST set cwnd to
-  ssthresh (the value set in step 2)" (§3.2 step 6); otherwise "During slow
+  ssthresh (the value set in step 2)" (RFC 5681 §3.2 step 6); otherwise "During slow
   start, a TCP increments cwnd by at most SMSS bytes for each ACK received
-  that cumulatively acknowledges new data", and in congestion avoidance
-  "MUST NOT increment cwnd by more than SMSS bytes".
+  that cumulatively acknowledges new data" (RFC 5681 §3.1), and in congestion avoidance
+  "MUST NOT increment cwnd by more than SMSS bytes" (RFC 5681 §3.1).
 * The first and second duplicate ACKs: "the TCP sender MUST NOT change cwnd
-  to reflect these two segments" (§3.2 step 1).
+  to reflect these two segments" (RFC 5681 §3.2 step 1).
 * The third: "When the third duplicate ACK is received, a TCP MUST set
   ssthresh to no more than the value given in equation (4). When [RFC3042]
   is in use, additional data sent in limited transmit MUST NOT be included
-  in this calculation." "cwnd set to ssthresh plus 3*SMSS" (steps 2, 3).
+  in this calculation." (RFC 5681 §3.2 step 2) "cwnd set to ssthresh plus
+  3*SMSS" (RFC 5681 §3.2 step 3).
 * Later ones: "For each additional duplicate ACK received (after the
-  third), cwnd MUST be incremented by SMSS" (step 4).
+  third), cwnd MUST be incremented by SMSS" (RFC 5681 §3.2 step 4).
 * A timer expiry: "When a TCP sender detects segment loss using the
   retransmission timer and the given segment has not yet been resent by way
   of the retransmission timer, the value of ssthresh MUST be set to no more
-  than the value given in equation (4)"; "when ... the given segment has
+  than the value given in equation (4)" (RFC 5681 §3.1); "when ... the given segment has
   already been retransmitted by way of the retransmission timer at least
-  once, the value of ssthresh is held constant"; "upon a timeout ... cwnd
-  MUST be set to no more than the loss window, LW, which equals 1
-  full-sized segment".
+  once, the value of ssthresh is held constant" (RFC 5681 §3.1); "upon a
+  timeout ... cwnd MUST be set to no more than the loss window, LW, which equals 1
+  full-sized segment" (RFC 5681 §3.1).
 * Anything else (an ECN-Echo, RFC 3168 §6.1.2; an idle restart, §4.1)
   only lowers cwnd and ssthresh.
 
@@ -2888,11 +2891,11 @@ def firstDataAcked (a : Agreed) (p : List Event) : Bool :=
 /-- RFC 5681 §2: "At any given time, a TCP MUST NOT send data with a sequence
 number higher than the sum of the highest acknowledged sequence number and
 the minimum of cwnd and rwnd." §3.1: the initial window MUST NOT be more than
-2, 3, or 4 segments before the first data-acknowledging ACK. §3.2 step 1: on
+2, 3, or 4 segments before the first data-acknowledging ACK. RFC 5681 §3.2 step 1: on
 the first and second duplicate ACKs a TCP may send previously unsent data
 while "the total FlightSize would remain less than or equal to cwnd plus
 2*SMSS"; "a sender using SACK [RFC2018] MUST NOT send new data unless the
-incoming duplicate acknowledgment contains new SACK information." Zero-window
+incoming duplicate acknowledgment contains new SACK information." (RFC 5681 §3.2 step 1) Zero-window
 probes (MUST-36) and retransmissions of originally-in-window bytes past a
 retracted rwnd (RFC 7323 §2.4 rule 4 / RFC 9293 §3.8.6 MAY-7, still bounded
 by cwnd) are exempted from the rwnd cap. -/
@@ -3088,7 +3091,7 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
 /-- Whether a congestion reduction has already occurred in the current flight
 window: either bytes from that window remain unacknowledged
 (`ackedStreamOffset < off`) or no new data has been transmitted since that
-reduction (`sentNew ≤ off`), in unbounded `Nat` (RFC 3168 §6.1.2 "no more
+reduction (`sentNew ≤ off`), in unbounded `Nat` (RFC 3168 §6.1.2 "more
 than once every window of data"). -/
 def reducedThisWindow (a : Agreed) (tr : List (Entry Message)) : Bool :=
   match lastReductionOffset a tr with
@@ -3475,9 +3478,9 @@ def SendDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
      *  Return "error: connection closing" and do not service request.
 -/
 
-/-- RFC 9293 §3.9.1.4: CLOSE means "I have no more to send", and §3.10.2: a
+/-- CLOSE means "I have no more to send" (RFC 9293 §3.9.1.4), and a
 SEND once the connection is closing is answered "error: connection closing"
-and not serviced. No SEND is accepted after the application's CLOSE. -/
+(RFC 9293 §3.10.2) and not serviced. No SEND is accepted after the application's CLOSE. -/
 def SendAfterCloseOk (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .user _ (.send _ _ _) => pe.1.any Entry.closeCall = false
@@ -4080,11 +4083,11 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   is more than RECEIVE had returned before the CLOSE.
 * Resource management's request that the connection be aborted
   (`Entry.reclaimed`): "system resource management concerns allow
-  connection resources to be reclaimed" (§5, the note on RFC 6429; §3.8.6.1
-  "The behavior is subject to the implementation's resource management
-  concerns"); RFC 6429 §1, resource management "may request that
+  connection resources to be reclaimed" (RFC 9293 §5); "The behavior is
+  subject to the implementation's resource management concerns" (RFC 9293
+  §3.8.6.1); resource management "may request that
   connections be aborted ... The TCP implementation needs to, of course,
-  comply by aborting such connections". The request is carried out as an
+  comply by aborting such connections" (RFC 6429 §1; and RFC 9293 §5 notes RFC 6429). The request is carried out as an
   ABORT (`AbortCallOk`, `CallsCarriedOutInRun`, `EndpointFinished`). -/
 def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .abort)) →
@@ -4944,17 +4947,17 @@ def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
   between successive probes (SHLD-30).
 -/
 
-/-- RFC 6298 §2.1: "Until a round-trip time (RTT) measurement has been made
+/-- RFC 6298 §2 (2.1): "Until a round-trip time (RTT) measurement has been made
 for a segment sent between the sender and receiver, the sender SHOULD set
 RTO <- 1 second"; "A TCP implementation MAY still use this value (or any
-other value > 1 second)". §2.3: "The above SHOULD be computed using
-alpha=1/8 and beta=1/4". §2.4: "Whenever RTO is computed, if it is less than
-1 second, then the RTO SHOULD be rounded up to 1 second." RFC 9293 §3.8.3:
-"The value of R1 SHOULD correspond to at least 3 retransmissions, at the
-current RTO (SHLD-10). The value of R2 SHOULD correspond to at least 100
-seconds (SHLD-11)." §3.8.6.2.1: "The override timeout should be in the
-range 0.1 - 1.0 seconds." §3.8.6.1: "SHOULD increase exponentially the
-interval between successive probes (SHLD-30)". -/
+other value > 1 second)". (2.3): "The above SHOULD be computed using
+alpha=1/8 and beta=1/4". (2.4): "Whenever RTO is computed, if it is less than
+1 second, then the RTO SHOULD be rounded up to 1 second." (RFC 6298 §2) "The
+value of R1 SHOULD correspond to at least 3 retransmissions, at the current
+RTO (SHLD-10). The value of R2 SHOULD correspond to at least 100 seconds
+(SHLD-11)." (RFC 9293 §3.8.3) "The override timeout should be in the range 0.1
+- 1.0 seconds." (RFC 9293 §3.8.6.2.1) "SHOULD increase exponentially the interval
+between successive probes (SHLD-30)" (RFC 9293 §3.8.6.1). -/
 def EndpointConfig.Recommended (c : EndpointConfig) : Prop :=
   c.rto.alpha = 1 / 8 ∧ c.rto.beta = 1 / 4 ∧ 1000 ≤ c.rto.initial ∧ 1000 ≤ c.rto.floor ∧
   (∀ n, c.r1 = .count n → 4 ≤ n) ∧ (∀ n, c.r1Syn = .count n → 4 ≤ n) ∧
@@ -5010,7 +5013,7 @@ def R2LongOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
         outlined in 5.5).
 -/
 
-/-- RFC 6298 §§5.1-5.4, "the RECOMMENDED algorithm for managing the
+/-- RFC 6298 §5 (5.1-5.4), "the RECOMMENDED algorithm for managing the
 retransmission timer", together with RFC 3168 §6.1.2's `cwnd = 1*SMSS` ECN-Echo
 timer backoff: the timer expires either (a) with data outstanding, at least one
 current RTO after it was last started on a non-empty segment (`0 < segLen`),
@@ -5655,10 +5658,10 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
 
 /-- ICMP (RFC 9293 §3.9.2.2; RFC 5927 §§4.1, 5.1; RFC 7323 §5.7): soft errors
 passing RFC 5927 §4.1 sequence validation (`e.seqInFlight`), "it SHOULD make
-the information available to the application (SHLD-25)"; hard errors passing
+the information available to the application (SHLD-25)" (RFC 9293 §3.9.2.2); hard errors passing
 sequence validation (excluding IPv4 Type 3 Code 4 Fragmentation Needed when
 PAWS/PMTUD is active), "TCP implementations SHOULD abort the connection
-(SHLD-26)". After a validated hard error, the next entries are this side's
+(SHLD-26)" (RFC 9293 §3.9.2.2). After a validated hard error, the next entries are this side's
 reset where ABORT sends one and the deletion for an abort. -/
 def IcmpRecommendedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t e, tr[i]? = some (.icmp t e) → i + 1 < tr.length →
