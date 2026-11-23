@@ -1,6 +1,7 @@
 import RfcAcceptance
 import UdpRfc
 import UdpDatagram
+import UdpContext
 
 /-! # RFC acceptance: UDP headers and datagrams
 
@@ -222,25 +223,223 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     decide +kernel)
   (pin := 12209635120198153405)
 
+/-- IPv6 addresses ::1 -> ::2, translated. -/
+def exNet6 : datagram.Addresses :=
+  .V6 (Std.Array.make 16#usize (List.replicate 15 0#u8 ++ [1#u8]) rfl)
+    (Std.Array.make 16#usize (List.replicate 15 0#u8 ++ [2#u8]) rfl)
+
+/-- IPv6 addresses ::1 -> ::2, in the spec. -/
+def exAddrs6 : Udp.IpAddrs :=
+  .v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [2]) rfl rfl
+
+/-- IPv6 receiver with default empty tunnel configuration and valid source. -/
+def exRecv6 : Udp.RecvCtx := { addrs := exAddrs6, sourceInvalid := false }
+
+/-- An 8-octet datagram from port 1234 to port 53 with zero checksum. -/
+def exZeroV6Bytes : List U8 := [4#u8, 210#u8, 0#u8, 53#u8, 0#u8, 8#u8, 0#u8, 0#u8]
+
+/-- Empty tunnel receive view on `Unit`. -/
+def noRecvTunnels : datagram.ReceiveTunnels Unit :=
+  ⟨fun _ _ => ok false, fun _ _ _ => ok false⟩
+
+/-- Empty tunnel send view on `Unit`. -/
+def noSendTunnels : datagram.SendTunnels Unit :=
+  ⟨fun _ _ => ok none, fun _ _ => ok none⟩
+
+/-- Empty local port view on `Unit`. -/
+def noLocalPorts : datagram.LocalPorts Unit :=
+  ⟨fun _ _ => ok false⟩
+
+/-- Receive context for the worked IPv4 datagram. -/
+def exRecvCtx4 : datagram.ReceiveContext :=
+  ⟨exNet, .Valid, .Accept, .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)⟩
+
+/-- Send context for the worked IPv4 datagram, checksums on. -/
+def exSendCtx4 : datagram.SendContext := ⟨exNet, .On, .Default⟩
+
+/-- Quoted IPv6 packet from ::1 port 1234 to ::2 port 53, translated and in the spec. -/
+def exQuote6 : datagram.IcmpQuote := ⟨exNet6, 1234#u16, 53#u16⟩
+def exSpecQuote6 : Udp.IcmpQuote := ⟨exAddrs6, 1234, 53⟩
+
+/-- A slice of arbitrary elements. -/
+def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : Slice α :=
+  Slice.from l (by have := h; scalar_tac)
+
+#rfc_acceptance UdpContext.tunnel_enabled_rfc
+  (witness := ⟨slOf [], Udp.noTunnelPorts, 53#u16, .nil, trivial⟩)
+  (mutant datagram.tunnel_enabled := fun _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim (slOf []) Udp.noTunnelPorts 53#u16 .nil
+    rw [Result.ok.injEq] at hb
+    subst hb
+    have ht := hiff.1 rfl
+    exact Bool.false_ne_true ht)
+  (pin := 10614004846728114553)
+
+#rfc_acceptance UdpContext.zero_checksum_permitted_rfc
+  (witness := ⟨Unit, noRecvTunnels, (), exNet6, exRecv6, ⟨by decide +kernel, by decide +kernel⟩,
+    53#u16, fun _ => rfl, trivial⟩)
+  (mutant datagram.zero_checksum_permitted := fun _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noRecvTunnels () exNet6 exRecv6
+      ⟨by decide +kernel, by decide +kernel⟩ 53#u16 (fun _ => rfl)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    rcases hiff.1 rfl with h4 | ht
+    · cases h4
+    · exact Bool.false_ne_true ht)
+  (pin := 17243022514968943223)
+
+#rfc_acceptance UdpContext.zero_checksum_addresses_valid_rfc
+  (witness := ⟨Unit, noRecvTunnels, (), exNet6, exRecv6, ⟨by decide +kernel, by decide +kernel⟩,
+    53#u16, fun _ => rfl, trivial⟩)
+  (mutant datagram.zero_checksum_addresses_valid := fun _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noRecvTunnels () exNet6 exRecv6
+      ⟨by decide +kernel, by decide +kernel⟩ 53#u16 (fun _ => rfl)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    rcases hiff.1 rfl with h4 | ht
+    · cases h4
+    · exact Bool.false_ne_true ht)
+  (pin := 17490938187799236095)
+
+#rfc_acceptance UdpContext.zero_checksum_error_rfc
+  (witness := ⟨Unit, noRecvTunnels, (), sl exZeroV6Bytes, exNet6, exRecv6,
+    ⟨by decide +kernel, by decide +kernel⟩, fun _ => rfl, trivial⟩)
+  (mutant datagram.is_zero_checksum_error := fun _ _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noRecvTunnels () (sl exZeroV6Bytes) exNet6 exRecv6
+      ⟨by decide +kernel, by decide +kernel⟩ (fun _ => rfl)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    have hze : Udp.ZeroChecksumError exRecv6
+        ((sl exZeroV6Bytes).val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) :=
+      ⟨⟨1234, 53, 8, 0⟩, by decide +kernel, rfl, rfl, fun h => Bool.false_ne_true h⟩
+    exact Bool.false_ne_true (hiff.2 hze))
+  (pin := 6647549637265911134)
+
+#rfc_acceptance UdpContext.specific_destination_valid_rfc
+  (witness := ⟨exNet, .Other, .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl),
+    slOf [], exRecv, ⟨by decide +kernel, by decide +kernel⟩, rfl, by decide +kernel, rfl, trivial⟩)
+  (mutant datagram.specific_destination_valid := fun _ _ _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff, -⟩ := claim exNet .Other
+      (.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)) (slOf []) exRecv
+      ⟨by decide +kernel, by decide +kernel⟩ rfl (by decide +kernel) rfl
+    rw [Result.ok.injEq] at hb
+    subst hb
+    have hsd : Udp.SpecificDestinationValid exRecv := by
+      unfold Udp.SpecificDestinationValid exRecv exAddrs
+      decide +kernel
+    exact Bool.false_ne_true (hiff.2 hsd))
+  (pin := 747196238233757059)
+
+#rfc_acceptance UdpContext.receive_rfc
+  (witness := ⟨Unit, noRecvTunnels, (), sl exBytes, exRecvCtx4, exRecv,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, by decide +kernel,
+    (by unfold Udp.SpecificDestinationValid exRecv exAddrs; decide +kernel),
+    fun _ => rfl, fun _ => rfl, trivial⟩)
+  (mutant datagram.receive := fun _ _ _ _ => ok (.Reject ⟨.InvalidSource, false, false⟩))
+  (refutes := fun claim => by
+    obtain ⟨o, ho, -, -, hm⟩ := claim Unit noRecvTunnels () (sl exBytes) exRecvCtx4 exRecv
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl (by decide +kernel)
+      (by unfold Udp.SpecificDestinationValid exRecv exAddrs; decide +kernel)
+      (fun _ => rfl) (fun _ => rfl)
+    rw [Result.ok.injEq] at ho
+    subst ho
+    exact Bool.false_ne_true hm.1)
+  (pin := 11124299855501306055)
+
+#rfc_acceptance UdpContext.may_omit_checksum_rfc
+  (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, exSend, 1234#u16, 53#u16, fun _ => 0#u32,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, fun _ => rfl, fun _ => rfl,
+    (fun _ _ h _ => by rcases h with h | h <;> cases h), trivial⟩)
+  (mutant datagram.may_omit_checksum := fun _ _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noSendTunnels () exSendCtx4 exSend 1234#u16 53#u16
+      (fun _ => 0#u32) ⟨by decide +kernel, by decide +kernel⟩ rfl rfl (fun _ => rfl) (fun _ => rfl)
+      (fun _ _ h _ => by rcases h with h | h <;> cases h)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    obtain ⟨-, hdisj⟩ := hiff.1 rfl
+    rcases hdisj with ⟨-, hoff⟩ | ⟨hv6, -⟩
+    · cases hoff
+    · cases hv6)
+  (pin := 18411773388475854989)
+
+#rfc_acceptance UdpContext.write_recommended_rfc
+  (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, slOf [], 0#usize,
+    ⟨1234#u16, 53#u16, .Computed⟩, sl exBlank, exSend, fun _ => 0#u32,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl,
+    (fun _ _ h _ => by rcases h with h | h <;> cases h), trivial⟩)
+  (mutant datagram.write_recommended := fun _ _ _ _ _ _ o => ok (false, o))
+  (refutes := fun claim => by
+    obtain ⟨w, o', hw, hiff, -⟩ := claim Unit noSendTunnels () exSendCtx4 (slOf []) 0#usize
+      ⟨1234#u16, 53#u16, .Computed⟩ (sl exBlank) exSend (fun _ => 0#u32)
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+      (fun _ _ h _ => by rcases h with h | h <;> cases h)
+    rw [Result.ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    have hok : Udp.headerLen ≤ (sl exBlank).length ∧
+        Udp.Datagram.Fits ⟨(1234#u16 : Std.U16).val, (53#u16 : Std.U16).val,
+          ((sl exBlank).val.drop Udp.headerLen).map fun b : U8 => (⟨b.bv⟩ : UInt8)⟩ ∧
+        (1234#u16 : Std.U16).val ≠ 0 ∧
+        (datagram.Checksum.Computed = .Omitted →
+          Udp.MayOmitChecksum exSend (1234#u16 : Std.U16).val (53#u16 : Std.U16).val) :=
+      ⟨by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
+        by decide +kernel, fun h => by cases h⟩
+    exact Bool.false_ne_true (hiff.2 hok))
+  (pin := 12302776608518999806)
+
+#rfc_acceptance UdpContext.quote_originated_rfc
+  (witness := ⟨Unit, noLocalPorts, (), exQuote6, slOf [], exSpecQuote6, [], (fun _ => False),
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, fun _ => ⟨false, rfl, by simp⟩, trivial⟩)
+  (mutant datagram.quote_originated := fun _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Unit noLocalPorts () exQuote6 (slOf []) exSpecQuote6 []
+      (fun _ => False) ⟨by decide +kernel, by decide +kernel⟩ rfl rfl
+      (fun _ => ⟨false, rfl, by simp⟩)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    exact (hiff.1 rfl).2)
+  (pin := 14421985577173924354)
+
+#rfc_acceptance UdpContext.icmp_act_allowed_rfc
+  (witness := ⟨Unit, noLocalPorts, (), exQuote6, .Omitted, slOf [], exSpecQuote6, [],
+    (fun _ => False), ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl,
+    fun _ => ⟨false, rfl, by simp⟩, trivial⟩)
+  (mutant datagram.icmp_act_allowed := fun _ _ _ _ _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hact, -⟩ := claim Unit noLocalPorts () exQuote6 .Omitted (slOf []) exSpecQuote6
+      [] (fun _ => False) ⟨by decide +kernel, by decide +kernel⟩ rfl rfl
+      (fun _ => ⟨false, rfl, by simp⟩)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    exact (hact rfl rfl rfl).2)
+  (pin := 6625183673955946114)
+
 /- The crate reads and writes the eight header octets (RFC 768 Format and
-Fields, `UdpRfc`) and whole datagrams (`UdpDatagram`): the octets IP
-delivered read as a header, the first Length octets and the data, the
-checksum over the pseudo-header, and a datagram written with its checksum.
-`layers/udp` does the rest of reception and sending through these. So:
-`RejectAllowed` is not covered as a whole. Its header and length reasons
-(`truncatedHeader`, `lengthBelowMinimum`, `lengthExceedsPayload`) are stated
-by `read_rfc` and its `checksumMismatch` by `verify_rfc`. The others
-(`zeroChecksumIPv6`, `zeroChecksumAddresses`, `noChecksumRefused`,
-`invalidSource`) need the receive context: the ports enabled for a zero
-checksum, the application's choice and IP's verdict on the source.
-`EncodesRecommended` adds that the sender picks a nonzero source port, which
-is the engine's choice. `pseudoHeader` and `zeroChecksumField` are stated
-inside `computedChecksum`, and `layout` inside `Encodes`; the helper
-constants `headerLen`, `be16` and `beBytes` are not rules. None of these is
-counted apart. The receive and send rules over the IP context
-(`AcceptAllowed`, `Receive`, the zero-checksum, tunnel, ICMP and
-specific-destination rules, `MayOmitChecksum`) are host behavior in
-`layers/udp`. -/
+Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware
+UDP receive, send, tunnel-port, specific-destination and ICMPv6 origin rules
+(`UdpContext`). Every operational rule of `UdpProtoSpec` is covered (26 of 28).
+
+Only two rules remain `not covered` in the codec, because both bind the
+external encapsulated tunnel protocol's design and deployment rather than UDP:
+* `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):
+  "This section defines requirements and recommendations for protocols and
+  tunnel encapsulations that make use of a zero UDP checksum" — corruption-rate
+  assessment, inner integrity verification, non-IP CRC / unprotected delivery
+  design, header-corruption state safety, and general-Internet fallback. As
+  `UdpProtoSpec` states, these are supplied by the transported protocol's own
+  specification and deployment assessment, not decided by UDP. In `layers/udp`
+  (`UdpLayerTop.udp_meets_rfc`), tunnel mode is disabled by default
+  (`sendTunnelPorts := Udp.noTunnelPorts`, `settings := {}`).
+* `Udp.TunnelRecommendations` (RFC 6936 section 5 items 2, 6, 7):
+  "An integrity mechanism is always RECOMMENDED at the transported protocol
+  layer", and keepalive messages with zero / calculated checksums for protocols
+  with control feedback. These bind the encapsulated tunnel protocol rather
+  than UDP. -/
 #rfc_coverage (spec := UdpProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
   Udp.parseHeader => UdpRfc.read_rfc
@@ -254,21 +453,21 @@ specific-destination rules, `MayOmitChecksum`) are host behavior in
   Udp.ChecksumMatches => UdpDatagram.verify_rfc
   Udp.Encodes => UdpDatagram.write_rfc
   Udp.Datagram.Fits => UdpDatagram.write_rfc
-  Udp.RejectAllowed => not covered
-  Udp.EncodesRecommended => not covered
-  Udp.AcceptAllowed => not covered
-  Udp.Receive => not covered
-  Udp.ReceiveRecommended => not covered
-  Udp.ZeroChecksumPermitted => not covered
-  Udp.ZeroChecksumAddressesValid => not covered
-  Udp.ZeroChecksumError => not covered
-  Udp.SpecificDestinationValid => not covered
-  Udp.IpDelivery => not covered
-  Udp.MayOmitChecksum => not covered
-  Udp.TunnelEnabled => not covered
+  Udp.RejectAllowed => UdpContext.receive_rfc
+  Udp.EncodesRecommended => UdpContext.write_recommended_rfc
+  Udp.AcceptAllowed => UdpContext.receive_rfc
+  Udp.Receive => UdpContext.receive_rfc
+  Udp.ReceiveRecommended => UdpContext.receive_rfc
+  Udp.ZeroChecksumPermitted => UdpContext.zero_checksum_permitted_rfc
+  Udp.ZeroChecksumAddressesValid => UdpContext.zero_checksum_addresses_valid_rfc
+  Udp.ZeroChecksumError => UdpContext.zero_checksum_error_rfc
+  Udp.SpecificDestinationValid => UdpContext.specific_destination_valid_rfc
+  Udp.IpDelivery => UdpContext.specific_destination_valid_rfc
+  Udp.MayOmitChecksum => UdpContext.may_omit_checksum_rfc
+  Udp.TunnelEnabled => UdpContext.tunnel_enabled_rfc
   Udp.TunnelRequirements => not covered
   Udp.TunnelRecommendations => not covered
-  Udp.IcmpQuote.Originated => not covered
-  Udp.IcmpActAllowed => not covered
+  Udp.IcmpQuote.Originated => UdpContext.quote_originated_rfc
+  Udp.IcmpActAllowed => UdpContext.icmp_act_allowed_rfc
 
 end UdpAcceptance

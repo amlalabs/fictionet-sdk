@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_Header
+public import FictionetProtoUdp.Groups.udp_Header_Insts_CoreCmpPartialEqHeader_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_proto_udp
 def udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : udp.Header) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.Insts.CoreCmpEq : core.cmp.Eq udp.Header := {
+  partialEqInst := udp.Header.Insts.CoreCmpPartialEqHeader
+  assert_fields_are_eq := udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_udp
