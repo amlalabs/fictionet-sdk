@@ -43,8 +43,9 @@ def ip6B : Link.Nd.Ip6 := #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 def ip6Bv : BitVec 128 := 0xFE80000000000000000000000000000B#128
 
 /-- What the consequences need of a stack's configuration: its hardware
-address, its IPv4 address and prefix, its IPv6 address, the MTU of its link
-and the floor of its retransmission timeout (RFC 6298 (2.4)). -/
+address, its IPv4 address and prefix, its IPv6 address, the MTU of its link,
+the floor of its retransmission timeout (RFC 6298 (2.4)), and R2 for data
+and for a SYN, in milliseconds (RFC 9293 3.8.3 (c), MUST-23). -/
 structure Host where
   mac : Link.Eth.Mac
   ip4 : BitVec 32
@@ -52,12 +53,15 @@ structure Host where
   ip6 : Link.Nd.Ip6
   mtu : Nat
   rtoFloorMs : Nat
+  r2Ms : Nat
 
-/-- A: the stack under test. -/
-def hostA : Host := ⟨macA, ipA, 24, ip6A, 1500, 1000⟩
+/-- A: the stack under test. R2 is the configuration's default, 180 s for
+data and for a SYN (`DEFAULT_R2_MS`, `MIN_R2_SYN_MS`,
+`layers/tcp/src/conn.rs`). -/
+def hostA : Host := ⟨macA, ipA, 24, ip6A, 1500, 1000, 180000⟩
 
 /-- B, when it is a stack too (D12). -/
-def hostB : Host := ⟨macB, ipB, 24, ip6B, 1500, 1000⟩
+def hostB : Host := ⟨macB, ipB, 24, ip6B, 1500, 1000, 180000⟩
 
 /-! ## Reading a frame -/
 

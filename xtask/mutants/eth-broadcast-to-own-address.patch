@@ -1,0 +1,19 @@
+rule: RFC 894 / RFC 1122 section 2.3.2: an IPv4 broadcast is sent to the Ethernet broadcast address; the mutant sends it to the station's own address
+counterexample: the acceptance witness: next hop 255.255.255.255, empty ARP table, our address individual (bit 0 of octet 0 clear): SendsIpv4 requires the broadcast destination; the mutant writes our own address
+crate: layer-link
+package: layers/link/verification
+theorem: LinkStationSend.wrap_sends
+
+diff --git a/layers/link/src/lib.rs b/layers/link/src/lib.rs
+index 397f26e97b..62cd64cfe5 100644
+--- a/layers/link/src/lib.rs
++++ b/layers/link/src/lib.rs
+@@ -466,7 +466,7 @@ impl<M: Memory> Link<M> {
+         match *hop {
+             Address::V4(a) => {
+                 if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
+-                    return Some(BROADCAST);
++                    return Some(self.address);
+                 }
+                 if a[0] >> 4 == 14 {
+                     return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);

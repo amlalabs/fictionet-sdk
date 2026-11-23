@@ -1,0 +1,18 @@
+rule: RFC 826: the reply swaps the request's sender fields into its target fields; the mutant's reply names our own protocol address as the target, not the requester's
+crate: layer-link
+package: layers/link/verification
+theorem: LinkStationSend.wrap_sends
+
+diff --git a/layers/link/src/lib.rs b/layers/link/src/lib.rs
+index 397f26e97b..55b5989263 100644
+--- a/layers/link/src/lib.rs
++++ b/layers/link/src/lib.rs
+@@ -406,7 +406,7 @@ impl<M: Memory> Link<M> {
+             let _ = self.owe(Owed::Arp(ArpOut {
+                 operation: 2,
+                 target_link: sender_link,
+-                target: sender,
++                target: target,
+                 sender: target,
+             }));
+         }
