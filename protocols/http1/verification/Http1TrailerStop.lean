@@ -337,7 +337,11 @@ theorem no_doneOver (W : Bytes) (n : Nat) : (ref (trLB server mt ml) W).out ≠ 
 /-- An LF with no CR before it, where the scanner stopped: the LF is the octet
 at `s.pos`; nothing before it settles the section; the octets with the LF are
 over the limits exactly when a server's scanner says so; a client's never
-does. -/
+does.
+
+`hfound` is what the scan gives with `Halt` (`StopAt`): the rows the scanner
+kept are the reference's. `Halt` alone allows a scanner in the bare-CR phase
+at an LF that ends a line, short of the bare LF the reference stopped at. -/
 theorem stop_bare (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W : Bytes) (s : MS)
     (h : (ref (trLB server mt ml) W).out = .bareLF ∨ (ref (trLB server mt ml) W).out = .bareLFOver)
     (hhalt : Halt (trLB server mt ml) W ((ref (trLB server mt ml) W).out, s))
@@ -357,7 +361,7 @@ theorem stop_bare (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W : Byt
   obtain ⟨hlf, hncr⟩ := hlfcl h
   have habs := hinv.2.1
   obtain ⟨-, -, hpend, -, -, -, -⟩ := hinv
-  obtain ⟨ls', t', hsp', -, -, hph', -, -, -, -, -, hrows', -⟩ := habs
+  obtain ⟨ls', t', hsp', -, -, hph', -, -, -, -, -, hrows', -⟩ := id habs
   have hqlen : (W.take s.pos).length = s.pos := by simp; omega
   have hlt : s.pos < W.length := (List.getElem?_eq_some_iff.mp hlf).1
   have htk := take_succ_of W s.pos bLF hlf
@@ -446,8 +450,9 @@ theorem stop_bare (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W : Byt
     rw [hqlen] at hlen
     rw [htk, tlq_bare b hsp' hne hc', hqlen, hbt, hbl, hov, bareVerdict_tr, tr_lineOver,
       ← hlen]
-    cases decide (s.pos + 1 > mt) || Http1Rfc.Lines.lineOverS ml (ls'.any Http1Rfc.Lines.proper1) t' <;>
-      simp
+    generalize Http1Rfc.Lines.lineOverS ml (ls'.any Http1Rfc.Lines.proper1) t' = L
+    generalize decide (s.pos + 1 > mt) = D
+    cases L <;> cases D <;> simp
   · subst hsv
     rw [bareVerdict_tr]
     simp
@@ -457,10 +462,9 @@ theorem stop_bare (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W : Byt
 shows is bare, one more, the prefixes are before the empty line, and the `K`
 octets are over the limits. -/
 theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W : Bytes) (s : MS)
-    (h : (ref (trLB server mt ml) W).out = .tooLarge)
+    (_h : (ref (trLB server mt ml) W).out = .tooLarge)
     (hhalt : Halt (trLB server mt ml) W (.tooLarge, s))
-    (hst : s.started = true) (hpos : s.pos ≤ W.length)
-    (hlone : ¬ (s.phase = .cr ∧ s.line + 1 = s.pos ∧ s.sect + mt + 1 = s.pos)) :
+    (hst : s.started = true) (hpos : s.pos ≤ W.length) :
     ∃ K, (K = s.pos ∨ (K = s.pos + 1 ∧ s.phase = .bare ∧ (W.take s.pos).getLast? = some bCR ∧
         s.sect + mt + 1 ≤ s.pos ∧ ∃ x, W[s.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR)) ∧
       K ≤ W.length ∧ Open W K ∧ tlq b (W.take K) = true ∧
@@ -473,7 +477,7 @@ theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W :
   have htl := htl rfl
   have habs := hinv.2.1
   obtain ⟨-, -, hpend, -, -, -, hlast⟩ := hinv
-  obtain ⟨ls', t', hsp', -, hl', hph', -, -, hsect, hprop, -, -, -⟩ := habs
+  obtain ⟨ls', t', hsp', -, hl', hph', -, -, hsect, hprop, -, -, -⟩ := id habs
   rw [tr_sec] at hsect
   have hqlen : (W.take s.pos).length = s.pos := by simp; omega
   -- nothing before the scanner's last octet settles the section
@@ -514,6 +518,7 @@ theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W :
       unfold closeVerdict at hvpos
       rw [tr_started] at hvpos
       simp at hvpos
+      split at hvpos <;> cases hvpos
     exact ⟨hl0, hlast ls'' l hs'' (tr_started _) hl0⟩
   have hNq : NoDec (trLB server mt ml) (W.take s.pos) ((W.take s.pos).length - 1) := by
     rw [hqlen]; exact (noDec_take _ W s.pos _ (by omega)).mpr hN1
@@ -532,8 +537,9 @@ theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W :
   rw [hbt, hbl, hov, hqlen] at htlq
   by_cases hT : tlq b (W.take s.pos) = true
   · exact ⟨s.pos, Or.inl rfl, hpos, hOpen, hT, hN1, hE, hcrc⟩
-  rcases htl with hsec | hlo
+  rcases htl with ⟨hsec, hlone⟩ | hlo
   · rw [hsect, tr_maxSection] at hsec
+    rw [tr_countsEnd, tr_maxSection, hsect] at hlone
     -- within the limits at `s.pos`, which passes the section's limit: a CR
     -- alone on its line, at the limit
     have hT' : decide ((s.pos - if t' = [bCR] then 1 else 0) > mt) = false := by
@@ -550,11 +556,13 @@ theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W :
     have hlast' : (W.take s.pos).getLast? = some bCR := by
       rw [(split_shape _ _ _ hsp').1]; simp
     unfold PhaseOk at hph'
-    cases hphase : s.phase <;> rw [hphase] at hph'
+    have hph4 : s.phase = .plain ∨ s.phase = .control ∨ s.phase = .cr ∨ s.phase = .bare := by
+      cases s.phase <;> simp
+    rcases hph4 with hphase | hphase | hphase | hphase <;> rw [hphase] at hph'
     · have := List.all_eq_true.mp hph'.1 bCR (by simp)
       rw [fieldByte_cr] at this; cases this
     · exact absurd (by simp) hph'.1
-    · exact absurd ⟨hphase, by simp at hl'; omega, by omega⟩ hlone
+    · exact absurd ⟨rfl, hphase, by simp at hl'; omega, by rw [hph'.2.2.2]; simp, by omega⟩ hlone
     · rcases hbcl hphase hlast' with hlt | ⟨x, hx, hxl, hxc⟩
       · have : s.firstCr = 0 := by rw [hph'.2.2.1]; rfl
         simp at hl'; omega
@@ -569,7 +577,7 @@ theorem stop_tooLarge (hbt : b.maxTrailer = mt) (hbl : b.maxFieldLine = ml) (W :
         have : (W.take (s.pos + 1)).length = s.pos + 1 := by simp; omega
         rw [this]
         simp; omega
-  · rw [lineOver_open _ W s ls' t' hsp' hpos (by rw [hqlen]; exact hl') hph' hprop (by omega),
+  · rw [lineOver_open _ W s ls' t' hsp' hpos hl' hph' hprop (by omega),
       tr_lineOver] at hlo
     rw [htlq, hlo] at hT
     simp at hT
@@ -580,3 +588,10 @@ theorem ready_cr (B : LB) (q : Bytes) (s : MS) (h : Ready B q s) :
   exact abs_cr B q s h.1
 
 end Http1TrailerStop
+
+#print axioms Http1TrailerStop.stop_more
+#print axioms Http1TrailerStop.stop_done
+#print axioms Http1TrailerStop.no_doneOver
+#print axioms Http1TrailerStop.stop_bare
+#print axioms Http1TrailerStop.stop_tooLarge
+#print axioms Http1TrailerStop.ready_cr

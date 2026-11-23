@@ -463,7 +463,7 @@ theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
     intro i
     by_cases hi : i < ls.length
     · obtain ⟨row, hr, h1, h2, -, -, -⟩ :=
-        row_line st rows s hrel bytes h32 ls t hsplit hpos hls i hi
+        row_line st rows s hrel bytes h32 ls t (split_shape _ _ _ hsplit).1 hpos hls.2.2.2.2.2 i hi
       have hc1 : (UScalar.cast .Usize row.start : Usize).val = off ls i := by
         rw [Http1Bridge.Field.cast_usize_u32, h1]
       have hc2 : (UScalar.cast .Usize row.end : Usize).val = off ls i + ls[i].length := by

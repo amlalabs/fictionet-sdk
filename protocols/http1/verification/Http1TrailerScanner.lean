@@ -430,16 +430,15 @@ theorem seg_take (bytes : Slice U8) (p a b : Nat) (hab : a ≤ b) (hbp : b ≤ p
 finished lines are `ls`: where line `i` is, its octets, and its flags. -/
 theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
     (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
-    (ls : List Bytes) (t : Bytes) (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
-    (hpos : s.pos ≤ bytes.val.length) (hls : LsOk (trLB server mt ml) ls s)
+    (ls : List Bytes) (X : Bytes) (hq : (sb bytes).take s.pos = joinLines ls ++ X)
+    (hpos : s.pos ≤ bytes.val.length)
+    (hrows : s.rows = (placed (trLB server mt ml) ls).2.map (fun p => rowM p.1 p.2))
     (i : Nat) (hi : i < ls.length) :
     ∃ row, (Array.to_slice rows).val[i]? = some row ∧ row.start.val = off ls i ∧
       row.end.val = off ls i + ls[i].length ∧
       Http1Bridge.Field.seg bytes.val row.start.val row.end.val = ls[i] ∧
       row.clean = ls[i].all Http1Bridge.fieldByte ∧ row.bare_cr = ls[i].contains bCR := by
-  obtain ⟨-, -, -, -, -, hrows⟩ := hls
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcnt, hrr⟩ := hrel
-  have hsp := split_shape _ _ _ hsplit
   have hlen : ((sb bytes).take s.pos).length = s.pos := by
     rw [List.length_take, sb_length]; omega
   have hfl : (Http1Rfc.Lines.fieldsFrom ls 0).length = ls.length := by
@@ -450,8 +449,8 @@ theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.
   have hsr : s.rows[i] = rowM (off ls i) ls[i] := by
     simp only [hrows, tr_placed, List.getElem_map, hfi, Nat.zero_add]
   rw [hsr] at hR
-  obtain ⟨hla, hlb, hlc⟩ := Http1Rfc.Lines.line_at ls t i hi
-  rw [← hsp.1, hlen] at hla
+  obtain ⟨hla, hlb, hlc⟩ := Http1Rfc.Lines.line_at ls X i hi
+  rw [← hq, hlen] at hla
   obtain ⟨h1, h2, h3, h4, -⟩ := hR
   have hlo : off ls i < 4294967296 := by omega
   have hle : off ls i + ls[i].length < 4294967296 := by omega
@@ -460,7 +459,7 @@ theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.
   · rw [h2]; simp [rowM, Nat.mod_eq_of_lt hle]
   · rw [h1, h2]
     simp only [rowM, Nat.mod_eq_of_lt hlo, Nat.mod_eq_of_lt hle]
-    rw [seg_take bytes s.pos _ _ (by omega) (by omega) hpos, hsp.1]
+    rw [seg_take bytes s.pos _ _ (by omega) (by omega) hpos, hq]
     rw [show off ls i + ls[i].length - off ls i = ls[i].length by omega]
     exact hlb
   · rw [h3]; rfl
@@ -695,7 +694,7 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
     intro i hi
     rw [hcntls] at hi
     obtain ⟨row, hr, h1, h2, h3, h4, h5⟩ :=
-      row_line st rows s hrel bytes h32 ls t hsplit hpos hls i.val hi
+      row_line st rows s hrel bytes h32 ls t hsp.1 hpos hls.2.2.2.2.2 i.val hi
     have hle := (Http1Rfc.Lines.line_at ls t i.val hi).1
     rw [← hsp.1, hlenq] at hle
     rw [trailer_line_ok_spec bytes _ i row hr (by omega) (by omega) (by rw [h3]; exact h4)

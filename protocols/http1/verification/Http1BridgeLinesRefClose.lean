@@ -20,7 +20,9 @@ start of a line with nothing read of it. Short of it, once the start-line is
 read (or for a section without one): the octets looked at as `Inv0` says;
 after a CR that turned out bare, the octet after that CR either looked at or
 the next, neither LF nor CR; at an LF with no CR before it, that LF; and the
-section over its limit there, or the unfinished line over the line limit. -/
+section over its limit there (not by a CR alone on its line, which a section
+that does not count its closing CRLF does not count yet), or the unfinished
+line over the line limit. -/
 def Halt (B : LB) (w : Bytes) (r : Out × MS) : Prop :=
   (∀ n, (r.1 = .done n ∨ r.1 = .doneOver n) →
     r.2.line = r.2.pos ∧ r.2.phase = .plain ∧ r.2.dirty = false ∧ r.2.bare = false) ∧
@@ -30,7 +32,9 @@ def Halt (B : LB) (w : Bytes) (r : Out × MS) : Prop :=
       r.2.line + r.2.firstCr + 1 < r.2.pos ∨
         ∃ x, w[r.2.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR) ∧
     ((r.1 = .bareLF ∨ r.1 = .bareLFOver) → w[r.2.pos]? = some bLF ∧ r.2.phase ≠ .cr) ∧
-    (r.1 = .tooLarge → r.2.sect + B.maxSection + 1 ≤ r.2.pos ∨
+    (r.1 = .tooLarge → (r.2.sect + B.maxSection + 1 ≤ r.2.pos ∧
+        ¬ (B.countsEnd = false ∧ r.2.phase = .cr ∧ r.2.line + 1 = r.2.pos ∧ r.2.bare = false ∧
+          r.2.sect + B.maxSection + 1 = r.2.pos)) ∨
       Http1BridgeLinesModel.lineOver B r.2 (length r.2) (octet w r.2.line) = true))
 
 /-- A settled scan: not `more`, the reference's verdict, start-line and
