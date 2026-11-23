@@ -208,3 +208,27 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcSendBody
 
 @[default_target] lean_lib Http1RfcSendBodyWitness
+
+@[default_target] lean_lib Http1FeedRuns
+
+@[default_target] lean_lib Http1DecoderRun
+
+@[default_target] lean_lib Http1ChunkFrame
+
+@[default_target] lean_lib Http1DecoderChunks
+
+@[default_target] lean_lib Http1TrailerRef
+
+@[default_target] lean_lib Http1TrailerLines
+
+@[default_target] lean_lib Http1DecoderChunked
+
+@[default_target] lean_lib Http1RfcHeadAccept
+
+@[default_target] lean_lib Http1DecoderHeadBound
+
+@[default_target] lean_lib Http1DecoderHead
+
+@[default_target] lean_lib Http1DecoderHeadRead
+
+@[default_target] lean_lib Http1DecoderHeadFeed
