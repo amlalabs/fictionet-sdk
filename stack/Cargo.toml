@@ -1,0 +1,24 @@
+# The Aeneas-translatable fused TCP/IP/UDP/link stack core.
+# Pure `#![no_std]`, zero `alloc`, zero `unsafe`, zero device closures.
+[package]
+name = "fictionet-stack"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Fictionet's Aeneas-translatable fused TCP/IP/UDP/link stack core."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../core" }
+fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-proto-udp = { path = "../protocols/udp" }
