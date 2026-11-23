@@ -54,3 +54,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerInformReply
 
 @[default_target] lean_lib DhcpEngineServerBudget
+
+@[default_target] lean_lib DhcpEngineServerFit
