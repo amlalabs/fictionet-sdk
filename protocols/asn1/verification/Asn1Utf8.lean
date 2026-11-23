@@ -1,5 +1,5 @@
 import Asn1Time
-import Asn1Ucs
+import CharsetsRepertoire
 
 /-!
 # The translated UTF8String check meets X.690 8.23.10
@@ -495,7 +495,7 @@ theorem utf8_eq (s : asn1.Check) (b : U8) (hb : (s.code.val + 1) * 64 ^ s.digits
         · rw [ite_true_of _ _ (hmin.2 hlt)]
           refine ⟨_, _, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun st' h => ?_⟩
           simp [ustep, abs, h1, hc, hlt] at h
-        · rw [ite_false_of _ _ (fun h => hlt (hmin.1 h)), Asn1Ucs.is_ucs_eq]
+        · rw [ite_false_of _ _ (fun h => hlt (hmin.1 h)), CharsetsRepertoire.is_ucs_eq]
           simp only [bind_tc_ok, bind_ok]
           by_cases hu : Charsets.IsUcs (s.code.val * 64 + b.val % 64)
           · have hu' : Charsets.isUcs a.val = true := by rw [hav]; exact (Charsets.isUcs_iff _).2 hu

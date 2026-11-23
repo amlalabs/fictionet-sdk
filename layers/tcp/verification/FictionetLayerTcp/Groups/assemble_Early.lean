@@ -31,13 +31,21 @@ structure assemble.Early where
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Receiving (B : Type _) where
-  irs : Std.U64
   next : Std.U64
   edge : Std.U64
-  urgent : Std.U64
-  fin : Bool
   buffer : ring.Ring B
-  early : assemble.Early
+  irs : Std.U64
+  urgent : Std.U64
   unacknowledged : Std.U8
+  fin : Bool
+  early : assemble.Early
+
+/-- [fictionet_layer_tcp::conn::SendCold]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.SendCold where
+  urgent : Std.U64
+  urgent_active : Bool
+  sacked : assemble.Early
 
 end fictionet_layer_tcp

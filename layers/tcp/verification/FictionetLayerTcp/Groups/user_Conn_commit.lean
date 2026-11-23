@@ -32,6 +32,6 @@ def user.Conn.commit
   let r ←
     ring.Ring.commit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send.buffer count
-  ok { self with send := { self.send with buffer := r }, owes := true }
+  ok { self with owes := true, send := { self.send with buffer := r } }
 
 end fictionet_layer_tcp

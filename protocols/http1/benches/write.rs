@@ -10,7 +10,7 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_proto_http1::http1::{
-    BodyKind, ClientSendCtx, Encoder, Known, SendContext, ServerSendCtx, Version,
+    BodyKind, ClientSendCtx, Encoder, Known, Limits, SendContext, ServerSendCtx, Version,
 };
 use std::fmt;
 use std::hint::black_box;
@@ -94,6 +94,15 @@ const fn server() -> SendContext<'static> {
         closes: false,
     })
 }
+
+/// The limits this side reads within, which its trailer sections keep to.
+const LIMITS: Limits = Limits {
+    max_target: 8192,
+    max_header: 65536,
+    max_method: 32,
+    max_trailer: 8192,
+    max_field_line: 8192,
+};
 
 type Sender = Encoder<Known, 32>;
 
@@ -360,7 +369,7 @@ const CASES: &[Case] = &[
 
 #[divan::bench(args = CASES)]
 fn write(bencher: Bencher, case: &Case) {
-    let mut encoder = Box::new(Sender::new(Known));
+    let mut encoder = Box::new(Sender::new(Known, LIMITS));
     let mut out = Out::new();
     let call: fn(&mut Sender, &mut Out) -> usize = match (case.workload, case.writer) {
         ("request head", "encoder") => encoder_request,
@@ -418,7 +427,7 @@ fn write(bencher: Bencher, case: &Case) {
         // one whose chunked head is written, outside the timing.
         bench.run_with(
             || {
-                let mut fresh = Sender::new(Known);
+                let mut fresh = Sender::new(Known, LIMITS);
                 let mut room = [0u8; 512];
                 fresh
                     .request_line(&mut room, b"POST", TARGET, Version::HTTP_11)

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_Layout
+public import FictionetLayerUdp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_layer_udp
 def memory.Layout.Insts.CoreCmpEq.assert_fields_are_eq
   (self : memory.Layout) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Layout}]
+    Source: 'layers/udp/src/memory.rs' -/
+@[reducible]
+def memory.Layout.Insts.CoreCmpEq : core.cmp.Eq memory.Layout := {
+  partialEqInst := memory.Layout.Insts.CoreCmpPartialEqLayout
+  assert_fields_are_eq := memory.Layout.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_layer_udp

@@ -545,6 +545,24 @@ fn main() {
                 w.idle(&mut |_| {});
             }
         }
+        "loop-udp-smol" => {
+            let mut w = smol::World::new(n, smoltcp::phy::Medium::Ip);
+            for _ in 0..calls {
+                assert_eq!(w.datagram(), 64);
+            }
+        }
+        "loop-eth-ours" => {
+            let mut w = ours::World::new(n, fictionet_net::phy::Medium::Ethernet);
+            for _ in 0..calls {
+                assert_eq!(w.segment(len), len);
+            }
+        }
+        "loop-eth-smol" => {
+            let mut w = smol::World::new(n, smoltcp::phy::Medium::Ethernet);
+            for _ in 0..calls {
+                assert_eq!(w.segment(len), len);
+            }
+        }
         "loop-udp-ours" => {
             let mut w = ours::World::new(n, fictionet_net::phy::Medium::Ip);
             for _ in 0..calls {

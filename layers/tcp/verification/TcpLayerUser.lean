@@ -100,9 +100,10 @@ theorem calls_sockets {B : Type} (c : conn.Conn B) (n : Nat)
 
 /-! ## The calls against `rfc/tcp` -/
 
-/-- The live connection of an endpoint log: OPENed and not ended. -/
-local notation "LIVE " tr:max =>
-  (List.any tr TcpProtoSpec.Entry.openCall = true ∧ TcpProtoSpec.ended (TcpProtoSpec.proj tr) = false)
+/-- The live connection of an endpoint log: OPENed (or reopened from
+TIME-WAIT) and not ended (`TcpProtoSpec.connectionLive`). -/
+local notation "LIVE " a:max tr:max =>
+  (TcpProtoSpec.connectionLive a tr = true)
 
 /-- The RFC's error for the row's. -/
 local notation "RFCERR " e:max =>
@@ -111,7 +112,10 @@ local notation "RFCERR " e:max =>
     | user.CallError.ConnectionClosing => TcpProtoSpec.CallError.connectionClosing
     | user.CallError.ConnectionAlreadyExists => TcpProtoSpec.CallError.connectionAlreadyExists
     | user.CallError.RemoteSocketUnspecified => TcpProtoSpec.CallError.remoteSocketUnspecified
-    | user.CallError.InvalidRemote => TcpProtoSpec.CallError.invalidRemote : TcpProtoSpec.CallError)
+    | user.CallError.InvalidRemote => TcpProtoSpec.CallError.invalidRemote
+    | user.CallError.InsufficientResources => TcpProtoSpec.CallError.insufficientResources
+    | user.CallError.PortInUse => TcpProtoSpec.CallError.connectionAlreadyExists :
+      TcpProtoSpec.CallError)
 
 /-- The refusals of SEND: closing on a live connection, does-not-exist with
 none, remote-socket-unspecified while listening. -/
@@ -155,26 +159,26 @@ theorem open_passive_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
 refusal of SEND, CLOSE, ABORT and a passive OPEN is one the RFC allows,
 given an endpoint log the row reads as (see the module's notes). -/
 theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
-    (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
-    (prior : TcpProtoSpec.RefusedOk net tr)
-    (closedR : c.state = conn.State.Closed → ¬ LIVE tr)
+    (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
+    (prior : TcpProtoSpec.RefusedOk net a tr)
+    (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
     (listenR : c.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
-      LIVE tr ∧ TcpProtoSpec.listening tr = false)
+      LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
     (finHeld : c.send.fin ≠ conn.Fin.None →
       c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
     (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
       c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
       c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None)
-    (data : TcpProtoSpec.Bytes) (localAddress : Option Nat) :
-    (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (data : TcpProtoSpec.Bytes) (localAddress : Option AddressesRoutes.Address) :
+    (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.send data false true) (RFCERR e)])) ∧
-    (∀ e, user.Conn.close_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.close_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.close (RFCERR e)])) ∧
-    (∀ e, user.Conn.abort_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.abort_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t TcpProtoSpec.UserCall.abort (RFCERR e)])) ∧
-    (∀ e, user.Conn.open_passive_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.open_passive_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress) (RFCERR e)])) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro e h
@@ -287,11 +291,12 @@ a multicast or limited broadcast address (`Network.remoteGroup`); and it
 is refused so wherever the remote is one ("MUST reject"). The log's
 network is the OPEN's addresses. -/
 theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
-    (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (localAddress : Option Nat)
+    (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
+    (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)
-    (prior : TcpProtoSpec.RefusedOk net tr)
+    (prior : TcpProtoSpec.RefusedOk net a tr)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
-      LIVE tr ∧ TcpProtoSpec.listening tr = false)
+      LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (port : ends.remote_port ≠ 0#u16)
     (remote : match ends.network with
       | .V4 _ d => d ≠ 0#u32
@@ -299,7 +304,7 @@ theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Netwo
     (addresses : net = match ends.network with
       | .V4 s d => TcpProtoSpec.Network.ipv4 s.bv d.bv
       | .V6 s d => TcpProtoSpec.Network.ipv6 s.bv d.bv) :
-    (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net
+    (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
         (RFCERR e)])) ∧
     ((c.state = conn.State.Closed ∨ c.state = conn.State.Listen) → net.remoteGroup = true →
@@ -317,7 +322,7 @@ theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Netwo
     have hcases := open_active_refusals c ends e _ hu hg port h
     rcases hcases with ⟨rfl, h1, h2⟩ | ⟨rfl, hrg⟩
     · exact heldR h1 h2
-    · exact Or.inr hrg
+    · exact Or.inr (by simp [TcpProtoSpec.Network.remoteInvalid, hrg])
   · intro hs hgrp
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs

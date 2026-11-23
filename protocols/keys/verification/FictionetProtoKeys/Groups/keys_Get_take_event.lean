@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
+public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
@@ -9,8 +10,6 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Open
-public import FictionetProtoKeys.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoKeys.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_Get_give
@@ -31,9 +30,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::take_event]:
@@ -79,7 +75,8 @@ def keys.Get.take_event
     Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Get.validate_loop
-  (self : keys.Get) (piece : fictionet_core.piece.Piece (Slice Std.U8))
+  (self : keys.Get)
+  (piece : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed)
   (stopped : Bool) (result : core.result.Result Unit keys.Error) :
   Result ((core.result.Result Unit keys.Error) × keys.Get)
   := do
@@ -92,8 +89,8 @@ def keys.Get.validate_loop
       if self.done
       then
         let b1 ←
-          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+          fictionet_core.piece.Piece.is_empty
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece
         if b1
         then keys.Get.validate_loop self piece true result
         else
@@ -103,8 +100,8 @@ def keys.Get.validate_loop
         let (o, self1, piece1) ←
           keys.Get.Insts.Fictionet_codecMachineSMU8.step
             (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) self 0#u64 piece
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) self
+            0#u64 piece
         let progress := core.option.Option.is_some o
         let (o1, self2) ← keys.Get.take_event self1
         match o1 with
@@ -131,8 +128,8 @@ def keys.Get.validate
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let piece ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) val
+      fictionet_core.piece.Piece.new
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 val
     keys.Get.validate_loop self piece false (core.result.Result.Ok ())
   | core.ops.control_flow.ControlFlow.Break residual =>
     let result ←

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetLayerUdp.Groups.group4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,10 +28,19 @@ def specific
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result (Option fictionet_core.addresses.Address)
   := do
-  match d.specific with
-  | fictionet_interface_datagrams.Specific.Destination => ok (some destination)
-  | fictionet_interface_datagrams.Specific.Own4 a =>
-    ok (some (fictionet_core.addresses.Address.V4 a))
-  | fictionet_interface_datagrams.Specific.Unknown => ok none
+  match destination with
+  | fictionet_core.addresses.Address.V4 dst =>
+    let i ← lift (core.num.U32.from_be_bytes dst)
+    let b ← group4 i
+    if b || d.directed_broadcast
+    then
+      match d.specific with
+      | fictionet_interface_datagrams.Specific.Destination =>
+        ok (some destination)
+      | fictionet_interface_datagrams.Specific.Own4 a =>
+        ok (some (fictionet_core.addresses.Address.V4 a))
+      | fictionet_interface_datagrams.Specific.Unknown => ok none
+    else ok (some destination)
+  | fictionet_core.addresses.Address.V6 _ => ok (some destination)
 
 end fictionet_layer_udp

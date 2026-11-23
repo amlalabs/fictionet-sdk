@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
@@ -83,9 +84,9 @@ def icmp.Conn.path_mtu
           {
             self
               with
+              owes := true,
               ends := { self.ends with network := n },
-              agreed := { self.agreed with send_mss := mss, stamps := s },
-              owes := true
+              agreed := { self.agreed with send_mss := mss, stamps := s }
           }
       else
         ok
@@ -141,12 +142,40 @@ def icmp.Conn.icmp_error
           if false && opening
           then ok (icmp.Effect.Abort, { self with state := s })
           else
-            ok (icmp.Effect.Kept,
-              {
-                self
-                  with
-                  state := s, changed := true, soft_error := (some message)
-              })
+            let b1 ←
+              match self.reports.enabled with
+              | conn.ReportSwitch.Off => ok false
+              | conn.ReportSwitch.On => ok true
+            if b1
+            then
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s,
+                    changed := true,
+                    soft_error := (some message),
+                    reports :=
+                      {
+                        self.reports
+                          with
+                          icmp :=
+                            {
+                              active := true,
+                              ipv6 := v6,
+                              kind := message.kind,
+                              code := message.code
+                            },
+                          pending := true
+                      }
+                })
+            else
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s, changed := true, soft_error := (some message)
+                })
         | icmp.Reading.TooBig mtu =>
           let self1 ←
             icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
@@ -169,12 +198,40 @@ def icmp.Conn.icmp_error
           if true && opening
           then ok (icmp.Effect.Abort, { self with state := s })
           else
-            ok (icmp.Effect.Kept,
-              {
-                self
-                  with
-                  state := s, changed := true, soft_error := (some message)
-              })
+            let b1 ←
+              match self.reports.enabled with
+              | conn.ReportSwitch.Off => ok false
+              | conn.ReportSwitch.On => ok true
+            if b1
+            then
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s,
+                    changed := true,
+                    soft_error := (some message),
+                    reports :=
+                      {
+                        self.reports
+                          with
+                          icmp :=
+                            {
+                              active := true,
+                              ipv6 := v6,
+                              kind := message.kind,
+                              code := message.code
+                            },
+                          pending := true
+                      }
+                })
+            else
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s, changed := true, soft_error := (some message)
+                })
         | icmp.Reading.Soft =>
           let (s, opening) ←
             match self.state with
@@ -192,11 +249,39 @@ def icmp.Conn.icmp_error
           if false && opening
           then ok (icmp.Effect.Abort, { self with state := s })
           else
-            ok (icmp.Effect.Kept,
-              {
-                self
-                  with
-                  state := s, changed := true, soft_error := (some message)
-              })
+            let b1 ←
+              match self.reports.enabled with
+              | conn.ReportSwitch.Off => ok false
+              | conn.ReportSwitch.On => ok true
+            if b1
+            then
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s,
+                    changed := true,
+                    soft_error := (some message),
+                    reports :=
+                      {
+                        self.reports
+                          with
+                          icmp :=
+                            {
+                              active := true,
+                              ipv6 := v6,
+                              kind := message.kind,
+                              code := message.code
+                            },
+                          pending := true
+                      }
+                })
+            else
+              ok (icmp.Effect.Kept,
+                {
+                  self
+                    with
+                    state := s, changed := true, soft_error := (some message)
+                })
 
 end fictionet_layer_tcp

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.group4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

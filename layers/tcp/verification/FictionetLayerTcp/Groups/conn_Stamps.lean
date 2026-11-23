@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Scaling
+public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Sack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,5 +39,26 @@ structure conn.Agreed where
   receive_shift : Std.U8
   stamps : conn.Stamps
   scaling : conn.Scaling
+  sack : conn.Sack
+  ecn : conn.Ecn
+
+/-- [fictionet_layer_tcp::conn::TimeWaitSaved]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.TimeWaitSaved where
+  active : Bool
+  time_wait_at : Std.U64
+  recv_next : Std.U64
+  send_max : Std.U64
+  ts_recent : Std.U32
+  agreed : conn.Agreed
+
+/-- [fictionet_layer_tcp::conn::ReopenState]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.ReopenState where
+  saved : conn.TimeWaitSaved
+  from_tw : Bool
+  prev_max : Std.U64
 
 end fictionet_layer_tcp

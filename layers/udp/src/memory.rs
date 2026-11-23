@@ -34,6 +34,36 @@ pub struct Config {
     pub payload_bytes: usize,
 }
 
+/// Host-level parameters of the UDP layer: the interface's local addresses,
+/// first-hop `MMS_S` limits, and RFC 6056 ephemeral-port seed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostConfig {
+    /// The interface's IPv4 source address (`0` when unconfigured, e.g. before
+    /// `DHCPv4` completes).
+    pub source4: u32,
+    /// The interface's IPv6 source address (`0` when unconfigured).
+    pub source6: u128,
+    /// The largest IPv4 UDP datagram (header included) IP sends whole without
+    /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
+    pub size4_max: usize,
+    /// The largest IPv6 UDP datagram (header included) IP sends whole without
+    /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
+    pub size6_max: usize,
+    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
+    pub ephemeral_seed: u32,
+}
+
+impl HostConfig {
+    /// An unconfigured host with no addresses or send limits yet.
+    pub const ZERO: Self = Self {
+        source4: 0,
+        source6: 0,
+        size4_max: 0,
+        size6_max: 0,
+        ephemeral_seed: 0,
+    };
+}
+
 /// What a configuration needs: one count per arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -71,27 +101,33 @@ pub struct Arenas<M: Memory> {
 }
 
 /// Whether every row of `rows` that holds a socket has queues at least as
-/// large as `layout` says.
+/// large as `layout` says, and bounded by `usize::MAX / 2` so queue index
+/// arithmetic never overflows.
 pub fn queues_fit<E, P, R>(rows: &R, layout: &Layout) -> bool
 where
     E: AsRef<[Meta]> + AsMut<[Meta]>,
     P: AsRef<[u8]> + AsMut<[u8]>,
     R: Rows<Socket<E, P>>,
 {
+    let half = usize::MAX / 2;
     let count = rows.count();
     let mut at = 0;
     while at < count {
         if let Some(row) = rows.row(at) {
-            if row.rx.meta.as_ref().len() < layout.entries {
+            let rx_m = row.rx.meta.as_ref().len();
+            let tx_m = row.tx.meta.as_ref().len();
+            let rx_p = row.rx.payload.as_ref().len();
+            let tx_p = row.tx.payload.as_ref().len();
+            if (rx_m < layout.entries) | (rx_m > half) {
                 return false;
             }
-            if row.tx.meta.as_ref().len() < layout.entries {
+            if (tx_m < layout.entries) | (tx_m > half) {
                 return false;
             }
-            if row.rx.payload.as_ref().len() < layout.payload_bytes {
+            if (rx_p < layout.payload_bytes) | (rx_p > half) {
                 return false;
             }
-            if row.tx.payload.as_ref().len() < layout.payload_bytes {
+            if (tx_p < layout.payload_bytes) | (tx_p > half) {
                 return false;
             }
         }

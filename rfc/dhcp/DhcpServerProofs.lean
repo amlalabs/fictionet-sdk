@@ -24,21 +24,45 @@ Properties of the server step of `DhcpBehavior` (RFC 2131 §3.1, §3.2, §3.4,
 
 namespace Dhcp
 
-/-- The database after a DHCPDECLINE: the declined address marked not
-available (§4.3.3), the bindings as they were. -/
-def declined (db : ServerDb) (req : Message) : ServerDb :=
-  { db with unavailable := fun a => db.unavailable a ∨ req.requestedIp = some a }
+/-- The database after a DHCPDECLINE: if the message names this server
+(option 54), mark the declined address not available (§4.3.3) with timestamp
+`now` and mark any matching binding released; otherwise leave the database
+unchanged. -/
+noncomputable def declined (self : IPv4 → Prop) (now : Nat) (db : ServerDb) (k : ClientKey)
+    (req : Message) : ServerDb :=
+  open Classical in
+  match req.serverId with
+  | some sid =>
+    if self sid then
+      { db with
+        unavailable := fun a => db.unavailable a ∨ req.requestedIp = some a
+        declinedAt := fun a => if req.requestedIp = some a then some now else db.declinedAt a
+        binding := fun k' =>
+          if k' = k then
+            match db.binding k with
+            | some b => if req.requestedIp = some b.addr then some { b with released := true } else some b
+            | none => none
+          else db.binding k' }
+    else db
+  | none => db
 
-/-- The database after a DHCPRELEASE: the client's binding for the released
-address marked released (§4.3.4: "the server marks the network address as not
-allocated"), everything else as it was. -/
-def released (db : ServerDb) (k : ClientKey) (req : Message) : ServerDb :=
-  { db with binding := fun k' =>
-      if k' = k then
-        match db.binding k with
-        | some b => if b.addr = req.ciaddr then some { b with released := true } else some b
-        | none => none
-      else db.binding k' }
+/-- The database after a DHCPRELEASE: if the message names this server
+(option 54), mark the client's binding for the released address released
+(§4.3.4); otherwise leave the database unchanged. -/
+noncomputable def released (self : IPv4 → Prop) (db : ServerDb) (k : ClientKey) (req : Message) :
+    ServerDb :=
+  open Classical in
+  match req.serverId with
+  | some sid =>
+    if self sid then
+      { db with binding := fun k' =>
+          if k' = k then
+            match db.binding k with
+            | some b => if b.addr = req.ciaddr then some { b with released := true } else some b
+            | none => none
+          else db.binding k' }
+    else db
+  | none => db
 
 /-- On every request, from every database, some reply and new database meet
 every server rule. -/
@@ -49,7 +73,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
   have silent : ∀ db', ServerStep self cfg now iface db req none db' →
       ∃ reply db'', ServerStepOk self cfg now iface db req reply db'' :=
     fun db' h => ⟨none, db', h, fun _ hx => by cases hx⟩
-  have same : db.sameLeases db := ⟨rfl, rfl⟩
+  have same : db.sameLeases db := ⟨rfl, rfl, rfl⟩
   cases hop : req.op with
   | bootReply =>
     apply silent db
@@ -73,33 +97,45 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
         apply silent db
         unfold ServerStep; rw [hop, hmt]
         dsimp only
-        cases hs : req.serverId with
-        | some sid => exact ⟨fun _ => Or.inl ⟨rfl, same⟩, fun _ => ⟨rfl, same⟩⟩
-        | none => exact ⟨fun _ _ _ => rfl, Or.inl ⟨rfl, same⟩⟩
+        cases h54 : req.has 54
+        · simp [same]
+        · cases hs : req.serverId <;> simp [same]
       | decline =>
-        apply silent (declined db req)
+        apply silent (declined self now db (cfg.key req iface) req)
         unfold ServerStep; rw [hop, hmt]
-        refine ⟨rfl, fun _ => Iff.rfl, ?_, fun _ _ => rfl⟩
-        show match db.binding (cfg.key req iface) with
-          | none => db.binding (cfg.key req iface) = none
-          | some b => if req.requestedIp = some b.addr then
-              db.binding (cfg.key req iface) = some b ∨ db.binding (cfg.key req iface) = none ∨
-                db.binding (cfg.key req iface) = some { b with released := true }
-            else db.binding (cfg.key req iface) = some b
-        cases hb : db.binding (cfg.key req iface) with
-        | none => rfl
-        | some b => by_cases hr : req.requestedIp = some b.addr <;> simp [hr]
+        refine ⟨rfl, ?_⟩
+        cases hs : req.serverId with
+        | none => unfold declined; rw [hs]; exact same
+        | some sid =>
+          refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, same]⟩
+          unfold declined; rw [hs]
+          simp only [hself, ↓reduceIte]
+          refine ⟨fun _ => trivial, fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
+          cases hb : db.binding (cfg.key req iface) with
+          | none => simp
+          | some b =>
+            dsimp only
+            split
+            · right; simp
+            · simp
       | release =>
-        apply silent (released db (cfg.key req iface) req)
+        apply silent (released self db (cfg.key req iface) req)
         unfold ServerStep; rw [hop, hmt]
-        refine ⟨rfl, rfl, ?_, fun k' hk => by simp [released, hk]⟩
-        cases hb : db.binding (cfg.key req iface) with
-        | none => simp [released, hb]
-        | some b =>
-          dsimp only
-          split
-          · rename_i ha; right; simp [released, hb, ha]
-          · rename_i ha; simp [released, hb, ha]
+        refine ⟨rfl, ?_⟩
+        cases hs : req.serverId with
+        | none => unfold released; rw [hs]; exact same
+        | some sid =>
+          refine ⟨fun hself => ?_, fun hn => by unfold released; rw [hs]; simp [hn, same]⟩
+          unfold released; rw [hs]
+          simp only [hself, ↓reduceIte]
+          refine ⟨trivial, trivial, ?_, fun k' hk => by simp [hk]⟩
+          cases hb : db.binding (cfg.key req iface) with
+          | none => simp
+          | some b =>
+            dsimp only
+            split
+            · right; simp
+            · simp
       | inform =>
         by_cases hx : ∃ x : ServerSend × Message × Bytes × Dest, x.1 = .ackInform req ∧
             ServerReplyOk self cfg iface db req x
@@ -118,28 +154,31 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
 
 /-! ## Doing nothing does not meet the rules -/
 
-/-- A DHCPDECLINE marks the address it names not available, whatever the
-server answers (§4.3.3: "The server MUST mark the network address as not
-available"). -/
+/-- A DHCPDECLINE naming this server marks the address it names not available
+(§4.3.3: "The server MUST mark the network address as not available"). -/
 theorem decline_marks {self : IPv4 → Prop} {cfg : ServerConfig} {now : Nat} {iface : IPv4}
-    {db db' : ServerDb} {req : Message} {reply : Option (ServerSend × Message)} {a : IPv4}
+    {db db' : ServerDb} {req : Message} {reply : Option (ServerSend × Message)} {a sid : IPv4}
     (hop : req.op = .bootRequest) (ht : req.msgType = some .decline)
+    (hs : req.serverId = some sid) (hself : self sid)
     (ha : req.requestedIp = some a) (h : ServerStep self cfg now iface db req reply db') :
     db'.unavailable a := by
   unfold ServerStep at h
   rw [hop, ht] at h
-  exact (h.2.1 a).2 (Or.inr ha)
+  dsimp only at h
+  rw [hs] at h
+  exact ((h.2.1 hself).1 a).2 (Or.inr ha)
 
 /-- A server that leaves its database as it was fails the rules on a
-DHCPDECLINE of an address it had not marked. -/
+DHCPDECLINE addressed to it of an address it had not marked. -/
 theorem idle_fails_decline (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (iface : IPv4)
-    (db : ServerDb) (req : Message) (a : IPv4) (hop : req.op = .bootRequest)
-    (ht : req.msgType = some .decline) (ha : req.requestedIp = some a) (hn : ¬ db.unavailable a)
+    (db : ServerDb) (req : Message) (a sid : IPv4) (hop : req.op = .bootRequest)
+    (ht : req.msgType = some .decline) (hs : req.serverId = some sid) (hself : self sid)
+    (ha : req.requestedIp = some a) (hn : ¬ db.unavailable a)
     (reply : Option (ServerSend × Message)) : ¬ ServerStep self cfg now iface db req reply db :=
-  fun h => hn (decline_marks hop ht ha h)
+  fun h => hn (decline_marks hop ht hs hself ha h)
 
 /-- A DHCPDECLINE of 192.0.2.10, as RFC 2131 Table 5 has a client send it
-('requested IP address' MUST). -/
+('requested IP address' MUST, 'server identifier' MUST). -/
 def exDecline : Message :=
   { Examples.discoverMessage with
     opts := collect [(53, [4]), (50, [192, 0, 2, 10]), (54, [192, 0, 2, 1])] }
@@ -148,10 +187,10 @@ def exDecline : Message :=
 worked DHCPDECLINE. -/
 theorem idle_fails_decline_premise :
     exDecline.op = .bootRequest ∧ exDecline.msgType = some .decline ∧
-      exDecline.requestedIp = some 0xC000020A ∧
+      exDecline.serverId = some 0xC0000201 ∧ exDecline.requestedIp = some 0xC000020A ∧
       ¬ ({ binding := fun _ => none, unavailable := fun _ => False, offered := fun _ => none } :
         ServerDb).unavailable 0xC000020A :=
-  ⟨rfl, by decide +kernel, by decide +kernel, id⟩
+  ⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel, id⟩
 
 /-- A server that can answer a DHCPINFORM with a reply that meets every rule
 answers it: silence is not allowed (§4.3.5: "The server responds to a
@@ -174,7 +213,7 @@ theorem discover_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (no
     (ht : req.msgType = some .discover) : ServerStepOk self cfg now iface db req none db := by
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, ht]
-  exact ⟨⟨rfl, rfl⟩, Or.inl rfl⟩
+  exact ⟨⟨rfl, rfl, rfl⟩, Or.inl rfl⟩
 
 /-- §4.2: silence on a DHCPREQUEST meets the rules. -/
 theorem request_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat)
@@ -183,9 +222,13 @@ theorem request_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (now
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, ht]
   dsimp only
-  cases hs : req.serverId with
-  | some sid => exact ⟨fun _ => Or.inl ⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
-  | none => exact ⟨fun _ _ _ => rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+  cases h54 : req.has 54
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨fun _ _ _ => rfl, Or.inl ⟨rfl, rfl, rfl, rfl⟩⟩
+  · simp only [↓reduceIte]
+    cases hs : req.serverId with
+    | some sid => exact ⟨fun _ => Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+    | none => exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- §4.3.2: "If the DHCP server has no record of this client, then it MUST
 remain silent": an INIT-REBOOT DHCPREQUEST from a client with no binding, for
@@ -193,14 +236,17 @@ an address on the right network, gets no reply. -/
 theorem initReboot_unknown_silent {self : IPv4 → Prop} {cfg : ServerConfig} {now : Nat}
     {iface : IPv4} {db db' : ServerDb} {req : Message} {reply : Option (ServerSend × Message)}
     (hop : req.op = .bootRequest) (ht : req.msgType = some .request)
-    (hs : req.serverId = none) (hi : req.isInitRebootRequest = true)
+    (hi : req.isInitRebootRequest = true)
     (hb : db.binding (cfg.key req iface) = none)
     (hn : ∀ r, req.requestedIp = some r → cfg.onSubnet (netOf req iface) r)
     (h : ServerStep self cfg now iface db req reply db') : reply = none := by
   unfold ServerStep at h
   rw [hop, ht] at h
   dsimp only at h
-  rw [hs] at h
+  have h54 : req.has 54 = false := by
+    simp [Message.isInitRebootRequest] at hi
+    exact hi.2.1
+  simp only [h54, Bool.false_eq_true, ↓reduceIte] at h
   exact h.1 hi hb hn
 
 #print axioms server_step_total

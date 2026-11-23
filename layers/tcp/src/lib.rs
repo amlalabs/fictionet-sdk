@@ -25,54 +25,152 @@ mod ring;
 mod seq;
 mod user;
 
-pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
+pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Early, RUNS};
-pub use congestion::{Congestion, Recovery};
+pub use congestion::{
+    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, cubic_duplicate_ack,
+    cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
+    cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
+};
 pub use conn::{
-    Agreed, Answered, Bound, Conn, Ends, Fin, Idle, Isn, KeepAlive, MSL_MS, Nagle, Opened, Reset,
-    Scaling, Stamps, State, Timers,
+    Agreed, Answered, Bound, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport, Conn,
+    DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport,
+    Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, RecvCold, ReopenState,
+    Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Stamps, State,
+    TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, Memory, layout};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
-pub use seq::reached;
-pub use seq::{CYCLE, FAR, lift_seq, wire};
+pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
 pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
 
+use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
 };
-use fictionet_interface_streams::{Call, Notice};
+use fictionet_interface_streams::{Call, Called, Notice};
 
-/// What IP hands TCP: a datagram in the packet it came in, or an ICMP
-/// error.
-pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+/// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
+/// in.
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// TCP's SEND to IP, the segment written in place behind IP's header: the
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
 pub type ToIp = IpSend<u32, ()>;
 
-/// What TCP tells the layer above of a stream (`interfaces/streams`): the
-/// octets ready where they sit, its reports, a refused call. The rows'
-/// calls carry it today; nothing goes up through the trait.
-pub type ToUser<'a> = Notice<&'a [u8], CallError>;
+/// A report handed up asynchronously by `Tcp::pull`, tagged with the
+/// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowReport {
+    /// The connection's local name.
+    pub name: Name,
+    /// The asynchronous report.
+    pub report: Report,
+}
+
+/// Additional parameters for `Call::Send` (RFC 9293 section 3.9.1.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendParams {
+    /// URGENT flag (RFC 9293 section 3.8.5, MUST-30/31).
+    pub urgent: bool,
+}
+
+impl SendParams {
+    /// Default SEND parameters (non-urgent).
+    pub const NONE: Self = Self { urgent: false };
+}
+
+/// What TCP tells the layer above of a stream (`interfaces/streams`): its
+/// asynchronous reports (`Notice::Report`) and refused calls.
+pub type ToUser = Notice<RowReport, CallError>;
 
 /// A call on a stream from the layer above (`interfaces/streams`).
 ///
-/// RFC 9293 3.9.1: SEND and RECEIVE of octets written and read in place,
-/// CLOSE, ABORT. The rows take them as calls, outside the layer's trait:
-/// nothing above TCP sends a unit through it (its `Request` is
-/// `NoRequest`).
-pub type FromUser = Call<()>;
+/// RFC 9293 3.9.1: SEND (with optional URGENT flag) and RECEIVE of octets
+/// written and read in place, CLOSE, ABORT.
+pub type FromUser = Call<SendParams>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
+/// What IP's facts about a datagram let TCP do with a SYN it carries
+/// (RFC 9293 section 3.9.2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Syns {
+    /// Take it.
+    Taken,
+    /// Ignore it: "An incoming SYN with an invalid source address MUST be
+    /// ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
+    /// implementation MUST silently discard an incoming SYN segment that is
+    /// addressed to a broadcast or multicast address (MUST-57)".
+    Ignored,
+}
+
+/// What IP's verdicts on the datagram `d` let TCP do with a SYN it carries.
+///
+/// A SYN is ignored when IP says it is addressed to a broadcast address (a
+/// directed broadcast, or a frame not sent to this host alone) or comes
+/// from a source invalid as a source (a directed broadcast, or an IPv6
+/// anycast address). The addresses themselves TCP tests on the segment's
+/// network (`syn_ignored`).
+#[must_use]
+pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
+    let link = d.link;
+    let to_broadcast = d.directed_broadcast | !matches!(link, LinkCast::Unicast);
+    let from_invalid = d.source_directed_broadcast | d.source_anycast;
+    if to_broadcast | from_invalid {
+        Syns::Ignored
+    } else {
+        Syns::Taken
+    }
+}
+
+/// Whether a segment with control bits `flags` over `network` is a SYN TCP
+/// ignores (RFC 9293 section 3.9.2.3, MUST-57 and MUST-63).
+///
+/// It is when IP's verdicts `syns` say so, or when either address is a
+/// multicast or limited broadcast address (a group source is invalid as a
+/// source).
+#[must_use]
+#[inline]
+pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
+    if !has(flags, SYN) {
+        return false;
+    }
+    syn_ignored_at(syns, network)
+}
+
+/// `syn_ignored` of a SYN. Out of line: a SYN is rare, and the test on
+/// every other segment stays one instruction where it is made.
+#[inline(never)]
+const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
+    if matches!(syns, Syns::Ignored) {
+        return true;
+    }
+    let (source, destination) = addresses_of(network);
+    source.is_group() | destination.is_group()
+}
+
+/// A local connection name, RFC 9293 section 3.9.1.1's.
+///
+/// "A local connection name will be returned to the user by the TCP
+/// implementation": the row that holds the connection and how many OPENs
+/// the row had carried out then. A name from an earlier OPEN of the row names no connection
+/// (MUST-41: every OPEN makes a new connection record).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name {
+    /// The row's place.
+    pub row: usize,
+    /// The row's OPEN count when it was named.
+    pub generation: u64,
+}
 
 /// A reset the host owes for a segment no connection took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,8 +192,14 @@ pub const RESETS: usize = 4;
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrived {
+    /// Not taken: the host holds as many resets as it can, and sends one
+    /// at the next pull. The segment is lost, as one lost on the wire.
+    Untaken,
     /// Not a segment `rfc/tcp` decodes: dropped.
     Dropped,
+    /// A SYN IP's facts have TCP ignore (`Syns::Ignored`): dropped before
+    /// any row sees it.
+    Ignored,
     /// Taken by the row at this index.
     Row(usize),
     /// For no row: answered by the CLOSED rules.
@@ -134,6 +238,9 @@ pub struct Tcp<M: Memory> {
     /// The row's segment `prepare` chose, built, kept in place for `emit`
     /// to write.
     pub built: Built,
+    /// Fast-path flag: true only when at least one row has a pending upward
+    /// report for `pull` (0 extra work on steady-state hot path).
+    pub reports_owed: bool,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -222,6 +329,8 @@ pub const fn addresses_of(network: &Network) -> (Address, Address) {
 /// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
 /// `isn_hash`).
 #[must_use]
+#[cold]
+#[inline(never)]
 pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     let offset = isn_hash(
@@ -291,13 +400,20 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
 /// segment written in place behind IP's header.
 #[must_use]
 pub const fn send_of(network: &Network, len: usize) -> ToIp {
+    send_of_with(network, len, 0, None)
+}
+
+/// The SEND of a segment over `network` with per-connection `tos` (Diffserv /
+/// ECN, RFC 9293 MUST-48, RFC 3168) and `hop_limit` (TTL, RFC 9293 MUST-49).
+#[must_use]
+pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Option<u8>) -> ToIp {
     let (source, destination) = addresses_of(network);
     IpSend {
         source,
         destination,
         protocol: PROTOCOL,
-        tos: 0,
-        hop_limit: None,
+        tos,
+        hop_limit,
         dont_fragment: true,
         options: (),
         payload: length(len),
@@ -330,16 +446,25 @@ const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
 }
 
+/// Big-endian 32 bits at `at` in `bytes`.
+#[inline]
+const fn be32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
 impl<M: Memory> Tcp<M> {
     /// A host for `config` on the arenas `arenas`, the key of its ISNs
-    /// `key`; `None` when an arena is smaller than `layout(config)` says.
+    /// `key`; `None` when an arena is smaller than `layout(config)` says,
+    /// or the owed arena has no place (a host that can hold no reset could
+    /// take no segment).
     #[must_use]
     pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
         let need = layout(config);
         if arenas.rows.count() < need.rows {
             return None;
         }
-        if arenas.owed.as_ref().len() < need.owed {
+        let owed = arenas.owed.as_ref().len();
+        if owed < need.owed || owed == 0 {
             return None;
         }
         if !memory::buffers_fit(&arenas.rows, &need) {
@@ -354,12 +479,18 @@ impl<M: Memory> Tcp<M> {
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
+            reports_owed: false,
         })
     }
 
     /// The row whose connection the segment with `ends` belongs to: a
     /// synchronizing or synchronized row with those ends, or else a row in
     /// LISTEN on the local port.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take keeps Ends in registers and avoids stack STLF"
+    )]
+    #[inline(always)]
     #[must_use]
     pub fn find(&self, ends: &Ends) -> Option<usize> {
         let count = self.rows.count();
@@ -368,6 +499,44 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 match matches_row(row, ends) {
+                    Match::Connection => return Some(at),
+                    Match::Listener => {
+                        if listener == count {
+                            listener = at;
+                        }
+                    }
+                    Match::No => {}
+                }
+            }
+            at += 1;
+        }
+        if listener < count {
+            Some(listener)
+        } else {
+            None
+        }
+    }
+
+    /// Like [`find`](Self::find), comparing against the incoming `network`
+    /// (peer as source) and ports in place without copying `Network` into
+    /// `Ends` on the hot path.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
+    )]
+    #[inline(always)]
+    fn find_for(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let count = self.rows.count();
+        let mut listener = count;
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                match matches_peer(row, network, source_port, destination_port) {
                     Match::Connection => return Some(at),
                     Match::Listener => {
                         if listener == count {
@@ -403,8 +572,8 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// An ICMP error `e` about a segment this host sent, read in `packet`,
-    /// the packet it came in: for the connection that sent it (RFC 1122
+    /// An ICMP error `e` about a segment this host sent, read in the packet
+    /// it came in: for the connection that sent it (RFC 1122
     /// section 4.2.3.9: "TCP MUST act on an ICMP error message passed up
     /// from the IP layer, directing it to the connection that created the
     /// error"), found by the quoted header's addresses and the quoted
@@ -412,12 +581,12 @@ impl<M: Memory> Tcp<M> {
     /// number (RFC 792 quotes eight octets).
     #[cold]
     #[inline(never)]
-    pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
-        let quoted = e.quoted;
+    pub fn report(&mut self, e: Errored<&[u8]>) {
+        let quoted = e.quoted();
         if quoted.len() < 8 {
             return;
         }
-        let Some((source, destination)) = quoted_ends(e.original_header) else {
+        let Some((source, destination)) = quoted_ends(e.original_header()) else {
             return;
         };
         let Some(network) = network_of(source, destination) else {
@@ -435,17 +604,26 @@ impl<M: Memory> Tcp<M> {
         let Some(at) = self.connection(&ends) else {
             return;
         };
-        let v6 = matches!(e.control.source, Address::V6(_));
-        if let Some(row) = self.rows.row_mut(at)
-            && matches!(row.icmp_error(e.message, v6, quoted_seq), Effect::Abort)
-        {
-            // A hard error in SYN-SENT: the connection is aborted (RFC 1122
-            // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
-            let _ = row.abort();
+        let message = e.message();
+        let v6 = e.ipv6();
+        let reported = if let Some(row) = self.rows.row_mut(at) {
+            if matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort) {
+                // A hard error in SYN-SENT: the connection is aborted (RFC 1122
+                // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
+                let _ = row.abort();
+            }
+            row.reports.pending
+        } else {
+            false
+        };
+        if reported {
+            self.reports_owed = true;
         }
     }
 
     /// Queues a reset for `ends`, unless the queue is full.
+    #[cold]
+    #[inline(never)]
     fn owe(&mut self, ends: Ends, reply: Reply) {
         let places = self.owed.as_mut();
         let size = places.len();
@@ -476,26 +654,232 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
-    /// address the source), at `now`.
-    pub fn take(&mut self, network: &Network, bytes: &[u8], now: u64) -> Arrived {
+    /// address the source), at `now`, a SYN among them taken or ignored as
+    /// `syns` says. While the host holds as many resets as it can it takes
+    /// no segment: one taken might owe another reset, which would be lost.
+    ///
+    /// Established, in-order ACK/data segments with standard 20-byte or
+    /// 32-byte Timestamps headers take the speculative fused path: header
+    /// fields are validated in registers using the connection's precomputed
+    /// `tx_base_sum`, payload octets are copied directly into the receive
+    /// ring's free tail while folding into the checksum (committed only if
+    /// the checksum verifies to zero), and pure ACKs verify in registers
+    /// without invoking `segment::decode`. Every other segment takes
+    /// `take_general` with identical RFC 9293/7323/5961 semantics.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
+    pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+        if self.owed_len == self.owed.as_ref().len() {
+            return Arrived::Untaken;
+        }
+        if bytes.len() >= 20 {
+            let w0 = be32(bytes, 0);
+            let source_port = (w0 >> 16) as u16;
+            let destination_port = (w0 & 0xffff) as u16;
+            let seq_wire = be32(bytes, 4);
+            let ack_wire = be32(bytes, 8);
+            let w3 = be32(bytes, 12);
+            let data_offset = (w3 >> 28) as usize;
+            let flags = ((w3 >> 16) & 0xff) as u8;
+            let window = (w3 & 0xffff) as u16;
+            let w4 = be32(bytes, 16);
+            let header_len = data_offset * 4;
+            if ((data_offset == 5) | (data_offset == 8))
+                & (header_len <= bytes.len())
+                & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
+                && let Some(at) = self.find_for(network, source_port, destination_port)
+                && let Some(row) = self.rows.row_mut(at)
+                && (bytes.len() <= row.tx_max_len)
+                    & matches!(row.state, State::Established)
+                    & (seq_wire == wire(row.recv.next))
+                    & (row.recv.early.len == 0)
+                    & matches!(row.send.fin, Fin::None)
+                    & matches!(row.idle, Idle::Off)
+                    & !reached(row.timers.wake, now)
+            {
+                let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
+                    let o0 = be32(bytes, 20);
+                    let o1 = be32(bytes, 24);
+                    let o2 = be32(bytes, 28);
+                    let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
+                    let (ok_ts, ts) = if o0 == 0x0101_080a {
+                        (true, Some((o1, o2)))
+                    } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
+                        (
+                            true,
+                            Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
+                        )
+                    } else {
+                        (false, None)
+                    };
+                    (ok_ts & !row.paws_rejects_fields(flags, ts), sum, ts)
+                } else {
+                    (true, 0, None)
+                };
+                if opt_ok {
+                    let hdr_total = row.tx_base_sum
+                        + (bytes.len() as u64)
+                        + u64::from(seq_wire)
+                        + u64::from(ack_wire)
+                        + u64::from(w3)
+                        + u64::from(w4)
+                        + opt_sum;
+                    let text = bytes.len() - header_len;
+                    if text > 0 {
+                        let text64 = text as u64;
+                        if (ack_wire == wire(row.send.una))
+                            & (row.send.una <= row.send.max)
+                            & (text64 <= row.receive_window())
+                            & (text64 <= row.room())
+                        {
+                            let mut sum = Internet::of_total(hdr_total);
+                            row.recv
+                                .buffer
+                                .copy_into_free(&mut sum, &bytes[header_len..]);
+                            if sum.value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.update_window_scaled(row.recv.next, row.send.una, offered);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            row.recv.buffer.len += text;
+                            row.recv.next += text64;
+                            row.changed = true;
+                            row.text_taken();
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    } else {
+                        let ack = lift_seq(row.send.una, ack_wire);
+                        if (row.send.una < ack) & (ack <= row.send.max) {
+                            if Internet::of_total(hdr_total).value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.advance_una(ack, stamps);
+                            row.update_window_scaled(row.recv.next, ack, offered);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    }
+                }
+            }
+        }
+        self.take_general(network, bytes, syns, false, now)
+    }
+
+    /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
+    /// (RFC 3168 section 6.1).
+    pub fn take_with_ce(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
+        if !ce {
+            return self.take(network, bytes, syns, now);
+        }
+        if self.owed_len == self.owed.as_ref().len() {
+            return Arrived::Untaken;
+        }
+        self.take_general(network, bytes, syns, true, now)
+    }
+
+    /// General RFC 9293 segment reception path for handshake, control,
+    /// out-of-order, non-standard option, and unmatched segments.
+    #[cold]
+    #[inline(never)]
+    fn take_general(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };
         let seg = seg_of(&decoded, bytes.len());
-        let ends = ends_of(
-            network,
-            decoded.fields.source_port,
-            decoded.fields.destination_port,
-        );
-        let Some(at) = self.find(&ends) else {
-            self.owe(ends, arrive::reset_for(&seg));
+        if syn_ignored(seg.flags, syns, network) {
+            return Arrived::Ignored;
+        }
+        let source_port = decoded.fields.source_port;
+        let destination_port = decoded.fields.destination_port;
+        let Some(at) = self.find_for(network, source_port, destination_port) else {
+            let ends = ends_of(network, source_port, destination_port);
+            self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
-        let reply = match self.rows.row_mut(at) {
-            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, now),
-            None => Reply::None,
+        let (reply, reported) = match self.rows.row_mut(at) {
+            Some(row) => {
+                let r = arrive_row_with(
+                    row,
+                    &decoded,
+                    seg,
+                    bytes,
+                    network,
+                    source_port,
+                    destination_port,
+                    ce,
+                    now,
+                );
+                (r, row.reports.pending)
+            }
+            None => (Reply::None, false),
         };
-        self.owe(ends, reply);
+        if reported {
+            self.reports_owed = true;
+        }
+        if !matches!(reply, Reply::None) {
+            let ends = ends_of(network, source_port, destination_port);
+            self.owe(ends, reply);
+        }
         Arrived::Row(at)
     }
 
@@ -508,19 +892,38 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
+        match self.prepared {
+            Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => Some((len, row.ends.network)),
+                None => None,
+            },
+            Prepared::Nothing => None,
+        }
+    }
+
+    /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
+    /// and returns only its wire length so callers can read its `Network` in
+    /// place without copying the 48-byte enum through the stack.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
+    fn choose_len(&mut self, now: u64) -> Option<usize> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
-            return Some((
-                segment::FIXED_LEN,
-                self.owed.as_ref()[self.owed_start].ends.network,
-            ));
+            return Some(segment::FIXED_LEN);
         }
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            if let Some(chosen) = self.offer(at, now) {
-                return Some(chosen);
+            if let Some(len) = self.offer(at, now) {
+                return Some(len);
             }
             seen += 1;
             at += 1;
@@ -533,19 +936,22 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
-    /// for `emit`: its length and addresses. A row found to owe none is
-    /// marked so, and passed over until something makes it owe one.
+    /// for `emit`: its length. A row found to owe none is marked so, and
+    /// passed over until something makes it owe one.
     #[allow(
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
     #[inline(always)]
-    fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
+    fn offer(&mut self, at: usize, now: u64) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
         if reached(row.timers.wake, now) {
             row.tick(now);
+            if row.reports.pending {
+                self.reports_owed = true;
+            }
         }
         if !row.owes {
             return None;
@@ -557,14 +963,15 @@ impl<M: Memory> Tcp<M> {
             return None;
         }
         self.prepared = Prepared::Row(at);
-        Some((self.built.length(), row.ends.network))
+        Some(self.built.length())
     }
 
     /// The reset an ABORT left owed on the row at `at`, moved to the host's
     /// owed segments and chosen. Out of line: an abort is rare, and the walk
     /// over rows stays a few instructions where it is made.
+    #[cold]
     #[inline(never)]
-    fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
+    fn offer_reset(&mut self, at: usize) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
@@ -574,7 +981,7 @@ impl<M: Memory> Tcp<M> {
         row.reset = Reset::None;
         self.owe(ends, Reply::Reset(seq));
         self.prepared = Prepared::Reset;
-        Some((segment::FIXED_LEN, ends.network))
+        Some(segment::FIXED_LEN)
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -648,6 +1055,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Writes the first reset owed into `out`, twenty octets.
+    #[cold]
+    #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
         let outgoing = Outgoing {
@@ -693,17 +1102,164 @@ impl<M: Memory> Tcp<M> {
         wake
     }
 
+    /// Whether another row (excluding `skip`) already holds an active TCB
+    /// with `ends`.
+    #[must_use]
+    pub fn connect_conflicts(&self, skip: usize, ends: &Ends) -> bool {
+        let count = self.rows.count();
+        let mut i = 0;
+        while i < count {
+            if i != skip
+                && let Some(row) = self.rows.row(i)
+            {
+                let st = row.state;
+                if !matches!(st, State::Closed | State::Listen) & same_ends(&row.ends, ends) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Whether another row (excluding `skip`) conflicts with a passive OPEN
+    /// on `(port, bound)` (RFC 9293 section 3.9.1.1, MUST-41 and MUST-42):
+    /// conflicts only with an existing listener on overlapping `(port, bound)`
+    /// (rows in `SYN-SENT` or `SYN-RECEIVED` on `port` are explicitly
+    /// permitted by MUST-42).
+    #[must_use]
+    pub fn listen_conflicts(&self, skip: usize, port: u16, bound: Bound) -> bool {
+        let count = self.rows.count();
+        let mut i = 0;
+        while i < count {
+            if i != skip
+                && let Some(row) = self.rows.row(i)
+                && row_listen_conflicts(row, port, bound)
+            {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
     /// Opens the row at `at` actively to `ends` at `now`.
     ///
     /// # Errors
     ///
-    /// As `Conn::open_active`; `ConnectionDoesNotExist` when there is no
-    /// such row.
-    pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<(), CallError> {
-        match self.rows.row_mut(at) {
-            Some(row) => row.open_active(ends, now),
-            None => Err(CallError::ConnectionDoesNotExist),
+    /// As `Conn::open_active`; `InsufficientResources` when there is no
+    /// such row to hold the connection; `ConnectionAlreadyExists` when
+    /// another row already holds `ends`.
+    pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<Name, CallError> {
+        if self.rows.row(at).is_none() {
+            return Err(CallError::InsufficientResources);
         }
+        if self.connect_conflicts(at, &ends) {
+            return Err(CallError::ConnectionAlreadyExists);
+        }
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(CallError::InsufficientResources);
+        };
+        match row.open_active(ends, now) {
+            Ok(()) => Ok(Name {
+                row: at,
+                generation: row.generation,
+            }),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A passive OPEN on the row at `at`, on the local port `port` for
+    /// connections to `bound` (section 3.10.1, MUST-41, MUST-42).
+    ///
+    /// # Errors
+    ///
+    /// As `Conn::open_passive`; `InsufficientResources` when there is no
+    /// such row to hold the connection; `PortInUse` when another live
+    /// non-SYN row already holds the port with overlapping address binding.
+    pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
+        if self.rows.row(at).is_none() {
+            return Err(CallError::InsufficientResources);
+        }
+        if self.listen_conflicts(at, port, bound) {
+            return Err(CallError::PortInUse);
+        }
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(CallError::InsufficientResources);
+        };
+        match row.open_passive(port, bound) {
+            Ok(()) => Ok(Name {
+                row: at,
+                generation: row.generation,
+            }),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A call of the application on the connection `name` at `now` (RFC
+    /// 9293 sections 3.9.1.2 to 3.9.1.4 and 3.9.1.6, `interfaces/streams`'
+    /// `Call`): SEND of the octets written in place (with optional URGENT
+    /// flag), RECEIVE of the octets read in place, CLOSE, ABORT. Answered
+    /// `Taken` when carried out, `Refused` with RFC 9293 section 3.10's
+    /// error when refused, `Gone` when the name names no connection.
+    pub fn call(
+        &mut self,
+        now: u64,
+        name: &Name,
+        call: &Call<SendParams>,
+    ) -> Called<Call<SendParams>, CallError> {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return Called::Gone(CallError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return Called::Gone(CallError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let done = match call {
+            Call::Send { count, params } => row.send_written_urgent(*count as usize, params.urgent),
+            Call::Receive { count } => row.receive_read(*count as usize),
+            Call::Close => row.close(),
+            Call::Abort => row.abort(),
+        };
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
+        match done {
+            Ok(()) => Called::Taken,
+            Err(e) => Called::Refused(e),
+        }
+    }
+
+    /// Pulls the next pending upward asynchronous report across all rows
+    /// (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8). Out of line so
+    /// steady-state `Takes::pull` pays zero cycles when `!self.reports_owed`.
+    #[cold]
+    #[inline(never)]
+    pub fn pull_report(&mut self) -> Pulled<ToUser> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at)
+                && row.reports.pending
+            {
+                let generation = row.generation;
+                if let Some(report) = row.take_report() {
+                    return Pulled::Up(Notice::Report(RowReport {
+                        name: Name {
+                            row: at,
+                            generation,
+                        },
+                        report,
+                    }));
+                }
+            }
+            at += 1;
+        }
+        self.reports_owed = false;
+        Pulled::Nothing
     }
 
     /// Runs every row's timers due at `now`.
@@ -711,13 +1267,45 @@ impl<M: Memory> Tcp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(row) = self.rows.row_mut(at)
+            let reported = if let Some(row) = self.rows.row_mut(at)
                 && reached(row.timers.wake, now)
             {
                 row.tick(now);
+                row.reports.pending
+            } else {
+                false
+            };
+            if reported {
+                self.reports_owed = true;
             }
             at += 1;
         }
+    }
+}
+
+/// Whether two listening address bindings overlap.
+#[must_use]
+pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
+    match (a, b) {
+        (Bound::Any, _) | (_, Bound::Any) => true,
+        (Bound::V4(x), Bound::V4(y)) => x == y,
+        (Bound::V6(x), Bound::V6(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Whether `row` conflicts with a passive OPEN on `(port, bound)` under
+/// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
+/// SYN-RECEIVED never conflict).
+#[must_use]
+pub const fn row_listen_conflicts<B>(row: &Conn<B>, port: u16, bound: Bound) -> bool {
+    if row.ends.local_port != port {
+        return false;
+    }
+    let st = row.state;
+    match st {
+        State::Listen => bounds_overlap(row.bound, bound),
+        _ => false,
     }
 }
 
@@ -729,6 +1317,76 @@ enum Match {
     Listener,
     /// Neither.
     No,
+}
+
+/// How `row` stands to an arriving segment over `network` (peer as source)
+/// with `source_port` and `destination_port`.
+#[inline]
+const fn matches_peer<B>(
+    row: &Conn<B>,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+) -> Match {
+    let state = row.state;
+    if matches!(state, State::Listen) {
+        if (row.ends.local_port == destination_port) & bound_to_peer(row.bound, network) {
+            return Match::Listener;
+        }
+        return Match::No;
+    }
+    if matches!(state, State::Closed) {
+        return Match::No;
+    }
+    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+        return Match::No;
+    }
+    match (row.ends.network, *network) {
+        (
+            Network::V4 {
+                source: local,
+                destination: remote,
+            },
+            Network::V4 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        (
+            Network::V6 {
+                source: local,
+                destination: remote,
+            },
+            Network::V6 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        _ => Match::No,
+    }
+}
+
+/// Whether a listener bound to `bound` takes an arriving segment whose peer
+/// network (peer as source, local as destination) is `network`.
+const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
+    match (bound, network) {
+        (Bound::Any, _) => true,
+        (Bound::V4(a), Network::V4 { destination, .. }) => a == *destination,
+        (Bound::V6(a), Network::V6 { destination, .. }) => a == *destination,
+        _ => false,
+    }
 }
 
 /// How `row` stands to a segment with `ends`.
@@ -761,6 +1419,21 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
+/// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
+/// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
+#[cold]
+#[inline(never)]
+fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32], now: u64) {
+    let mut iss = isn(key, &row.ends, now);
+    if row.reopen.from_tw {
+        let prev_last = wire(sub0(row.reopen.prev_max, 1));
+        if !lt32(prev_last, iss) {
+            iss = wire(row.reopen.prev_max).wrapping_add(1);
+        }
+    }
+    row.seat_iss(iss);
+}
+
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
 /// it into `built`: answers whether there is one. A row found to owe none
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
@@ -774,7 +1447,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
 ) -> bool {
     if row.syn_unsent() {
-        row.seat_iss(isn(key, &row.ends, now));
+        seat_syn_iss(row, key, now);
     }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
@@ -794,17 +1467,28 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     let Some(b) = row.build(&plan) else {
         return false;
     };
-    *built = b;
+    built.plan.seq = b.plan.seq;
+    built.plan.text = b.plan.text;
+    built.plan.flags = b.plan.flags;
+    built.header = b.header;
+    built.window = b.window;
     true
 }
 
-/// The segment for `row`, by its state.
-fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
+/// The segment for `row`, by its state, with decoded options and IP's CE flag.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cold general arrival path avoids constructing Ends until needed"
+)]
+fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
     decoded: &segment::Decoded,
-    seg: &Seg,
+    seg: Seg,
     bytes: &[u8],
-    ends: Ends,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+    ce: bool,
     now: u64,
 ) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
@@ -817,22 +1501,46 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     }
     row.heard(now);
     match row.state {
-        State::Listen => listen(row, decoded, seg, ends, now),
+        State::Listen => {
+            let ends = ends_of(network, source_port, destination_port);
+            listen(
+                row,
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                ends,
+                now,
+            )
+        }
         State::SynSent => {
             let shift = row.agreed.receive_shift;
-            row.arrive_syn_sent(decoded, seg, shift)
+            row.arrive_syn_sent(
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                shift,
+            )
         }
         State::Closed => arrive::reset_for(seg),
-        _ => row.arrive_open(seg, bytes),
+        _ => {
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
     }
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
 /// ACK answered with a reset, a SYN taken.
+#[cold]
+#[inline(never)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
-    decoded: &segment::Decoded,
-    seg: &Seg,
+    mss: Option<u16>,
+    window_scale: Option<u8>,
+    sack_permitted: segment::Permitted,
+    seg: Seg,
     ends: Ends,
     now: u64,
 ) -> Reply {
@@ -843,9 +1551,35 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(decoded, seg, ends, now);
+        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
     }
     Reply::None
+}
+
+/// Whether the IP header of `d` carries the ECN Congestion Experienced
+/// codepoint (`0b11`, RFC 3168 section 5).
+#[inline]
+const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
+    let p = d.packet;
+    if p.len() < 2 {
+        return false;
+    }
+    let tos = match network {
+        Network::V4 { .. } => p[1],
+        Network::V6 { .. } => ((p[0] & 0x0f) << 4) | (p[1] >> 4),
+    };
+    (tos & 3) == 3
+}
+
+/// Computes per-connection IP TOS and Hop Limit for a row with `COLD_TX` set,
+/// outlined off the steady-state TX path and returning scalars in registers.
+#[cold]
+#[inline(never)]
+const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &Conn<B>,
+    plan: &Plan,
+) -> (u8, Option<u8>) {
+    (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)
 }
 
 /// TCP as a layer over IP: it takes segments with their datagram's
@@ -854,7 +1588,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// calls go to its rows.
 impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Below = FromIp<'a>;
-    type Above = ToUser<'a>;
+    type Above = ToUser;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = CallError;
 
@@ -870,12 +1604,17 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         &mut self,
         now: u64,
         below: FromIp<'a>,
-    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination) {
-                    let _ = self.take(&network, d.datagram(), now);
+                    let syns = syns_of(&d);
+                    if ce_of(&network, &d) {
+                        let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
+                    } else {
+                        let _ = self.take(&network, d.datagram(), syns, now);
+                    }
                 }
             }
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
@@ -886,20 +1625,25 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
 
     fn refused(&mut self, _now: u64, _why: CallError) {}
 
-    fn held(&'a self) -> Option<ToUser<'a>> {
+    fn held(&'a self) -> Option<ToUser> {
         None
     }
 
     fn held_refused(&self, _why: CallError) {}
 
-    /// What TCP hands up with no segment, it answers to calls.
+    /// Asynchronous upward reports (MUST-12 close cause, MUST-32 urgent,
+    /// MUST-47 soft ICMP and R1 excessive retransmission). Fast-path check
+    /// on `reports_owed` costs zero cycles when no report is pending.
     #[allow(
         clippy::inline_always,
-        reason = "asked before every prepare: it answers nothing and must cost nothing"
+        reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[inline(always)]
-    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
-        Pulled::Nothing
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser> {
+        if !self.reports_owed {
+            return Pulled::Nothing;
+        }
+        self.pull_report()
     }
 }
 
@@ -923,14 +1667,29 @@ impl<M: Memory> Layer for Tcp<M> {
     )]
     #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
-        match self.choose(now) {
-            Some((len, network)) => Some(Header {
-                len,
-                requested: send_of(&network, len),
-                least: 0,
-            }),
-            None => None,
-        }
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
+        let requested = match self.prepared {
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => {
+                    let (tos, hop_limit) = if (row.cold_mask & COLD_TX) != 0 {
+                        tx_ip_fields(row, &self.built.plan)
+                    } else {
+                        (0, None)
+                    };
+                    send_of_with(&row.ends.network, len, tos, hop_limit)
+                }
+                None => return None,
+            },
+            Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network, len),
+            Prepared::Nothing => return None,
+        };
+        Some(Header {
+            len,
+            requested,
+            least: 0,
+        })
     }
 
     #[inline]

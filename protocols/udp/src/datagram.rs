@@ -10,7 +10,8 @@
 //! field it is asked for.
 
 use crate::udp::{self, HEADER_LEN, Header};
-use fictionet_codec::checksum::internet;
+use fictionet_codec::checksum::{Internet, internet};
+use fictionet_codec::parse::Bytewise;
 
 /// UDP's protocol number in IPv4 and its Next Header value in IPv6, in the
 /// pseudo-header (RFC 768 Fields; RFC 8200 section 8.1).
@@ -23,6 +24,7 @@ pub const LENGTH_MAX: usize = 65535;
 /// pseudo-header carries (RFC 768 Fields; RFC 8200 section 8.1, where the
 /// destination is the final one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Addresses {
     /// IPv4 source and destination.
     V4 {
@@ -101,77 +103,82 @@ pub fn read(bytes: &[u8]) -> Result<Datagram<'_>, Refusal> {
     })
 }
 
-/// The one's complement sum of the pseudo-header of the datagram `octets`
-/// between `addresses` and of its header with the Checksum field zero.
-///
-/// The pseudo-header is for IPv4 source, destination, a zero octet, the
-/// protocol and the 16-bit length, and for IPv6 source, destination, the
-/// 32-bit length, three zero octets and the Next Header value (RFC 768
-/// Fields; RFC 8200 section 8.1). `octets` holds at least the 8 octets of a
-/// header.
-fn head_sum(addresses: &Addresses, octets: &[u8]) -> u16 {
-    let [l3, l2, l1, l0] = (octets.len() as u32).to_be_bytes();
-    let [h0, h1, h2, h3, h4, h5] = [
-        octets[0], octets[1], octets[2], octets[3], octets[4], octets[5],
-    ];
+/// Four big-endian octets as a 32-bit number widened to `u64`.
+const fn quad_be(b: [u8; 4]) -> u64 {
+    u32::from_be_bytes(b) as u64
+}
+
+/// Sixteen big-endian octets as the sum of their four 32-bit words, equal
+/// modulo 65535 to the sum of their eight 16-bit words.
+const fn quads16_be(b: [u8; 16]) -> u64 {
+    quad_be([b[0], b[1], b[2], b[3]])
+        + quad_be([b[4], b[5], b[6], b[7]])
+        + quad_be([b[8], b[9], b[10], b[11]])
+        + quad_be([b[12], b[13], b[14], b[15]])
+}
+
+/// The pseudo-header of a UDP datagram of `length` octets between
+/// `addresses`, as a number equal modulo 65535 to the sum of its 16-bit
+/// words (RFC 768 Fields; RFC 8200 section 8.1).
+const fn pseudo_sum(addresses: &Addresses, length: usize) -> u64 {
     match addresses {
         Addresses::V4 {
             source,
             destination,
         } => {
-            let [s0, s1, s2, s3] = *source;
-            let [d0, d1, d2, d3] = *destination;
-            !internet(&[
-                s0, s1, s2, s3, d0, d1, d2, d3, 0, PROTOCOL, l1, l0, h0, h1, h2, h3, h4, h5, 0, 0,
-            ])
+            quad_be(*source) + quad_be(*destination) + (PROTOCOL as u64) + ((length as u16) as u64)
         }
         Addresses::V6 {
             source,
             destination,
         } => {
-            let [
-                s0,
-                s1,
-                s2,
-                s3,
-                s4,
-                s5,
-                s6,
-                s7,
-                s8,
-                s9,
-                s10,
-                s11,
-                s12,
-                s13,
-                s14,
-                s15,
-            ] = *source;
-            let [
-                d0,
-                d1,
-                d2,
-                d3,
-                d4,
-                d5,
-                d6,
-                d7,
-                d8,
-                d9,
-                d10,
-                d11,
-                d12,
-                d13,
-                d14,
-                d15,
-            ] = *destination;
-            !internet(&[
-                s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, d0, d1, d2,
-                d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, l3, l2, l1, l0, 0, 0, 0,
-                PROTOCOL, h0, h1, h2, h3, h4, h5, 0, 0,
-            ])
+            quads16_be(*source)
+                + quads16_be(*destination)
+                + (PROTOCOL as u64)
+                + ((length as u32) as u64)
         }
     }
+}
+
+/// The checksum state over the pseudo-header and UDP header (with zero
+/// Checksum field) for a datagram of `length` octets from `source` to
+/// `destination` between `addresses`.
+#[inline]
+#[must_use]
+pub const fn begin(
+    addresses: &Addresses,
+    source: u16,
+    destination: u16,
+    length: usize,
+) -> Internet {
+    Internet::of_total(
+        pseudo_sum(addresses, length)
+            + (source as u64)
+            + (destination as u64)
+            + ((length as u16) as u64),
+    )
+}
+
+/// Writes the 8-octet UDP header into the front of `out` in one 64-bit
+/// store, using `sum` for the Checksum field when `checksum` is `Computed`.
+#[inline]
+pub fn seal(
+    source: u16,
+    destination: u16,
+    length: u16,
+    checksum: Checksum,
+    sum: &Internet,
+    out: &mut [u8],
+) {
+    let field = match checksum {
+        Checksum::Computed => transmitted(sum.value()),
+        Checksum::Omitted => 0,
+    };
+    let word = (u64::from(source) << 48)
+        + (u64::from(destination) << 32)
+        + (u64::from(length) << 16)
+        + u64::from(field);
+    out[..HEADER_LEN].copy_from_slice(&word.to_be_bytes());
 }
 
 /// The checksum of the datagram `octets` between `addresses`.
@@ -179,17 +186,17 @@ fn head_sum(addresses: &Addresses, octets: &[u8]) -> u16 {
 /// It is the 16-bit one's complement of the one's complement sum of the
 /// pseudo-header, the header and the data, padded at the end, with the
 /// Checksum field taken as zero (RFC 768 Fields; RFC 9293 section 3.1).
-/// The pseudo-header and the header take an even number of octets, so the
-/// data's sum adds to theirs (RFC 1071 section 2(C)): two 16-bit sums add
-/// to at most 17 bits, and one fold takes the carry back in.
 ///
 /// `octets` holds at least the 8 octets of a header.
+#[inline]
 #[must_use]
 pub fn computed(addresses: &Addresses, octets: &[u8]) -> u16 {
-    let head = u32::from(head_sum(addresses, octets));
-    let data = u32::from(!internet(&octets[HEADER_LEN..]));
-    let total = head + data;
-    !(((total & 0xffff) + (total >> 16)) as u16)
+    let w0 = u64::from(u16::from_be_bytes([octets[0], octets[1]]));
+    let w1 = u64::from(u16::from_be_bytes([octets[2], octets[3]]));
+    let w2 = u64::from(u16::from_be_bytes([octets[4], octets[5]]));
+    let mut sum = Internet::of_total(pseudo_sum(addresses, octets.len()) + w0 + w1 + w2);
+    sum.run(&octets[HEADER_LEN..]);
+    sum.value()
 }
 
 /// The Checksum field for a computed checksum.
@@ -206,10 +213,15 @@ pub const fn transmitted(computed: u16) -> u16 {
 /// That is, its Checksum field is the one a sender places for it. A zero
 /// field never is: it says no checksum was generated. `octets` holds at
 /// least the 8 octets of a header.
+#[inline]
 #[must_use]
 pub fn verify(addresses: &Addresses, octets: &[u8]) -> bool {
     let field = u16::from_be_bytes([octets[6], octets[7]]);
-    field == transmitted(computed(addresses, octets))
+    if field == 0 {
+        return false;
+    }
+    let sum = pseudo_sum(addresses, octets.len()) + u64::from(!internet(octets));
+    Internet::of_total(sum).value() == 0
 }
 
 /// Writes a datagram's header in front of its data.
@@ -236,18 +248,682 @@ pub fn write(
     if LENGTH_MAX < length {
         return false;
     }
-    let [s0, s1] = source.to_be_bytes();
-    let [d0, d1] = destination.to_be_bytes();
-    let [l0, l1] = (length as u16).to_be_bytes();
-    octets[..HEADER_LEN].copy_from_slice(&[s0, s1, d0, d1, l0, l1, 0, 0]);
-    let field = match checksum {
-        Checksum::Computed => transmitted(computed(addresses, octets)),
-        Checksum::Omitted => 0,
-    };
-    let [c0, c1] = field.to_be_bytes();
-    octets[6] = c0;
-    octets[7] = c1;
+    let mut sum = begin(addresses, source, destination, length);
+    if matches!(checksum, Checksum::Computed) {
+        sum.run(&octets[HEADER_LEN..]);
+    }
+    seal(source, destination, length as u16, checksum, &sum, octets);
     true
+}
+
+/// An IPv4 or IPv6 address (RFC 768; RFC 8200).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpAddress {
+    /// A 32-bit IPv4 address.
+    V4([u8; 4]),
+    /// A 128-bit IPv6 address.
+    V6([u8; 16]),
+}
+
+/// The specific-destination address supplied by IP for a received datagram
+/// (RFC 1122 sections 3.2.1.3 and 4.1.3.5; RFC 2131 section 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecificDestination {
+    /// No IPv4 address is assigned to the arrival interface.
+    None,
+    /// An IPv4 specific-destination address.
+    V4([u8; 4]),
+    /// An IPv6 specific-destination address.
+    V6([u8; 16]),
+}
+
+/// Whether the IP layer classified an IPv4 destination as a subnet-directed
+/// broadcast (RFC 1122 section 3.2.1.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BroadcastKind {
+    /// Not a subnet-directed broadcast.
+    Other,
+    /// A subnet-directed broadcast.
+    DirectedBroadcast,
+}
+
+/// Whether the IP layer considers a received datagram's source address valid
+/// for UDP (RFC 1122 section 4.1.3.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceAddress {
+    /// The source address is valid.
+    Valid,
+    /// The source address is invalid (e.g. broadcast or multicast).
+    Invalid,
+}
+
+/// Whether an IPv4 application asks to discard datagrams without a checksum
+/// (RFC 1122 section 4.1.3.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoChecksumPolicy {
+    /// Pass datagrams with a zero Checksum field up (RFC 768 default).
+    Accept,
+    /// Discard IPv4 datagrams with a zero Checksum field.
+    Refuse,
+}
+
+/// Whether an IPv4 application turned UDP checksum generation off
+/// (RFC 1122 section 4.1.3.4, where checksumming defaults to on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ipv4Checksum {
+    /// Generate UDP checksums (default).
+    On,
+    /// Omit UDP checksums over IPv4 unless overridden per datagram.
+    Off,
+}
+
+/// Per-datagram checksum override (RFC 6936 section 4, item 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChecksumRequirement {
+    /// Follow the port and address-family settings.
+    Default,
+    /// Require a calculated checksum on this individual datagram.
+    Required,
+}
+
+/// One port or port range enabled for IPv6 zero-checksum tunnel mode
+/// (RFC 6936 section 4, items 3 and 6; section 5, item 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TunnelRange {
+    /// Lowest port in the enabled range (inclusive).
+    pub low: u16,
+    /// Highest port in the enabled range (inclusive).
+    pub high: u16,
+    /// Opaque identifier of the transported tunnel protocol.
+    pub protocol: u32,
+}
+
+/// Per-port IPv6 zero-checksum tunnel receive view (RFC 8200 section 8.1;
+/// RFC 6936 section 4, items 5 and 6; RFC 8085 section 3.4.1).
+pub trait ReceiveTunnels {
+    /// Whether `destination_port` is explicitly enabled to receive IPv6
+    /// datagrams with a zero UDP checksum.
+    fn port_enabled(&self, destination_port: u16) -> bool;
+
+    /// Whether the tunnel application enabled on `destination_port` finds
+    /// `addresses` valid for a zero-checksum IPv6 datagram (RFC 8085 3.4.1).
+    fn addresses_valid(&self, destination_port: u16, addresses: &Addresses) -> bool;
+}
+
+/// Per-port IPv6 zero-checksum tunnel send view (RFC 6936 section 4, item 3;
+/// section 5, item 1).
+pub trait SendTunnels {
+    /// Protocol identifier if `port` is enabled at the sending endpoint, or
+    /// `None` if not enabled.
+    fn sender_protocol(&self, port: u16) -> Option<u32>;
+
+    /// Protocol identifier if `destination_port` is enabled at the receiving
+    /// endpoint of the flow, or `None` if not enabled.
+    fn receiver_protocol(&self, destination_port: u16) -> Option<u32>;
+}
+
+/// Local sending-port view used to verify whether a packet quoted in an
+/// `ICMPv6` error originated from this node (RFC 6936 section 4, item 10).
+pub trait LocalPorts {
+    /// Whether this node sends from `source_port`.
+    fn sends_from(&self, source_port: u16) -> bool;
+}
+
+/// Default empty tunnel configuration: no port is enabled for IPv6
+/// zero-checksum mode (RFC 6936 section 4, items 2 and 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoTunnels;
+
+impl ReceiveTunnels for NoTunnels {
+    fn port_enabled(&self, _destination_port: u16) -> bool {
+        false
+    }
+
+    fn addresses_valid(&self, _destination_port: u16, _addresses: &Addresses) -> bool {
+        false
+    }
+}
+
+impl SendTunnels for NoTunnels {
+    fn sender_protocol(&self, _port: u16) -> Option<u32> {
+        None
+    }
+
+    fn receiver_protocol(&self, _destination_port: u16) -> Option<u32> {
+        None
+    }
+}
+
+/// Receive context supplied by IP and the application (RFC 768 IP Interface;
+/// RFC 1122 sections 4.1.3.4 to 4.1.3.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReceiveContext {
+    /// Source and destination addresses from the IP header.
+    pub addresses: Addresses,
+    /// Whether IP considers the source address valid for UDP.
+    pub source: SourceAddress,
+    /// Application policy for IPv4 datagrams without a checksum.
+    pub no_checksum: NoChecksumPolicy,
+    /// Specific-destination address supplied by IP.
+    pub specific_destination: SpecificDestination,
+}
+
+/// Why a received UDP datagram was discarded (RFC 768; RFC 1122 4.1.3.4,
+/// 4.1.3.6; RFC 8200 8.1; RFC 6936 section 4; RFC 8085 3.4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReceiveError {
+    /// Fewer than 8 octets: no complete header (RFC 768 Format).
+    TruncatedHeader,
+    /// Length below 8 (RFC 768 Fields).
+    LengthBelowMinimum,
+    /// Length larger than the octets IP delivered (RFC 768 Fields).
+    LengthExceedsPayload,
+    /// Nonzero checksum failed verification (RFC 1122 4.1.3.4).
+    ChecksumMismatch,
+    /// Zero checksum on an IPv6 port not enabled for tunnel mode (RFC 8200 8.1).
+    ZeroChecksumIpv6,
+    /// Zero checksum on an enabled IPv6 tunnel port whose address check failed
+    /// (RFC 8085 3.4.1).
+    ZeroChecksumAddresses,
+    /// Zero checksum over IPv4 refused by the application (RFC 1122 4.1.3.4).
+    NoChecksumRefused,
+    /// Invalid IP source address (RFC 1122 4.1.3.6).
+    InvalidSource,
+}
+
+/// A discard decision with its logging observations (RFC 8200 8.1; RFC 6936
+/// section 4, items 8 and 9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rejection {
+    /// The selected discard reason.
+    pub error: ReceiveError,
+    /// Whether the discard is added to the standard log.
+    pub logged: bool,
+    /// Whether the prohibited IPv6 zero-checksum error is logged separately.
+    pub zero_checksum_logged: bool,
+}
+
+/// An accepted UDP datagram ready for delivery (RFC 768 User Interface;
+/// RFC 1122 4.1.3.5).
+pub struct Received<'a> {
+    /// Reply source port, or `None` when the header Source Port field is zero.
+    pub source_port: Option<u16>,
+    /// Destination port.
+    pub destination_port: u16,
+    /// Data octets after the 8-octet header, up to Length.
+    pub data: &'a [u8],
+    /// Addresses from the IP header.
+    pub addresses: Addresses,
+    /// Whether the datagram carried a verified nonzero checksum.
+    pub checksummed: bool,
+    /// Specific-destination address passed up from IP.
+    pub specific_destination: SpecificDestination,
+}
+
+/// The outcome of receiving one UDP datagram.
+pub enum ReceiveOutcome<'a> {
+    /// The datagram is accepted for delivery.
+    Accept(Received<'a>),
+    /// The datagram is discarded.
+    Reject(Rejection),
+}
+
+/// Send context supplied by IP and the application (RFC 768 IP Interface;
+/// RFC 1122 4.1.3.4; RFC 8200 8.1; RFC 6936 section 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendContext {
+    /// Actual Source and Destination Address fields of the sending IP header,
+    /// before Routing header destination selection.
+    pub addresses: Addresses,
+    /// IPv4 application checksum setting (defaults to on).
+    pub ipv4_checksum: Ipv4Checksum,
+    /// Per-datagram checksum requirement (RFC 6936 section 4, item 4).
+    pub require_checksum: ChecksumRequirement,
+}
+
+/// Ports and checksum choice for sending one UDP datagram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendRequest {
+    /// Source port (nonzero under RFC 8085 section 5.1).
+    pub source_port: u16,
+    /// Destination port.
+    pub destination_port: u16,
+    /// Requested Checksum field behavior.
+    pub checksum: Checksum,
+}
+
+/// Quoted packet fields carried by an `ICMPv6` error message (RFC 4443
+/// section 2.4 (c); RFC 6936 section 4, item 10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IcmpQuote {
+    /// Source and destination IP addresses of the quoted packet.
+    pub addresses: Addresses,
+    /// Quoted UDP source port.
+    pub source_port: u16,
+    /// Quoted UDP destination port.
+    pub destination_port: u16,
+}
+
+/// Bytewise equality of two 4-octet IPv4 addresses.
+const fn eq_v4(a: [u8; 4], b: [u8; 4]) -> bool {
+    u32::from_be_bytes(a) == u32::from_be_bytes(b)
+}
+
+/// Bytewise equality of two 16-octet IPv6 addresses.
+const fn eq_v6(a: [u8; 16], b: [u8; 16]) -> bool {
+    let mut i = 0;
+    while i < 16 {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether `port` is covered by any enabled tunnel port range
+/// (RFC 8200 section 8.1; RFC 6936 section 4, items 3 and 6).
+#[must_use]
+pub const fn tunnel_enabled(entries: &[TunnelRange], port: u16) -> bool {
+    let mut i = 0;
+    while i < entries.len() {
+        let entry = entries[i];
+        if (entry.low <= port) & (port <= entry.high) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The protocol identifier of the first tunnel port range covering `port`,
+/// or `None` if no range covers `port` (RFC 6936 section 4, items 3 and 6).
+#[must_use]
+pub const fn tunnel_protocol(entries: &[TunnelRange], port: u16) -> Option<u32> {
+    let mut i = 0;
+    while i < entries.len() {
+        let entry = entries[i];
+        if (entry.low <= port) & (port <= entry.high) {
+            return Some(entry.protocol);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether a zero Checksum field is permitted on reception for `addresses` and
+/// `destination_port` (RFC 768; RFC 8200 section 8.1; RFC 6936 section 4,
+/// items 5 and 6).
+#[must_use]
+pub fn zero_checksum_permitted<T: ReceiveTunnels>(
+    addresses: &Addresses,
+    destination_port: u16,
+    tunnels: &T,
+) -> bool {
+    match addresses {
+        Addresses::V4 { .. } => true,
+        Addresses::V6 { .. } => tunnels.port_enabled(destination_port),
+    }
+}
+
+/// Whether the tunnel application's address check passes for a zero-checksum
+/// packet on `destination_port` (RFC 8085 section 3.4.1).
+///
+/// Always `true` for IPv4, which has no tunnel zero-checksum address check.
+#[must_use]
+pub fn zero_checksum_addresses_valid<T: ReceiveTunnels>(
+    addresses: &Addresses,
+    destination_port: u16,
+    tunnels: &T,
+) -> bool {
+    match addresses {
+        Addresses::V4 { .. } => true,
+        Addresses::V6 { .. } => tunnels.addresses_valid(destination_port, addresses),
+    }
+}
+
+/// Whether `bytes` carries a prohibited IPv6 zero checksum.
+///
+/// Follows RFC 8200 section 8.1 and RFC 6936 section 4, item 8: at least 8
+/// octets, a zero Checksum field, IPv6, and a destination port not enabled for
+/// zero-checksum mode.
+#[must_use]
+pub fn is_zero_checksum_error<T: ReceiveTunnels>(
+    bytes: &[u8],
+    addresses: &Addresses,
+    tunnels: &T,
+) -> bool {
+    if !matches!(addresses, Addresses::V6 { .. }) {
+        return false;
+    }
+    if bytes.len() < HEADER_LEN {
+        return false;
+    }
+    let checksum = u16::from_be_bytes([bytes[6], bytes[7]]);
+    if checksum != 0 {
+        return false;
+    }
+    let dst_port = u16::from_be_bytes([bytes[2], bytes[3]]);
+    !tunnels.port_enabled(dst_port)
+}
+
+/// Whether `entry` is the IPv4 address `target`.
+const fn is_v4_eq(entry: &IpAddress, target: [u8; 4]) -> bool {
+    match *entry {
+        IpAddress::V4(addr) => eq_v4(addr, target),
+        IpAddress::V6(_) => false,
+    }
+}
+
+/// Whether `entry` is the IPv6 address `target`.
+const fn is_v6_eq(entry: &IpAddress, target: [u8; 16]) -> bool {
+    match *entry {
+        IpAddress::V4(_) => false,
+        IpAddress::V6(addr) => eq_v6(addr, target),
+    }
+}
+
+/// Whether `entry` is an IPv4 address.
+const fn is_v4_addr(entry: &IpAddress) -> bool {
+    matches!(*entry, IpAddress::V4(_))
+}
+
+/// Whether `target` appears as an IPv4 address in `addresses`.
+const fn contains_v4(addresses: &[IpAddress], target: [u8; 4]) -> bool {
+    let mut i = 0;
+    while i < addresses.len() {
+        if is_v4_eq(&addresses[i], target) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `target` appears as an IPv6 address in `addresses`.
+const fn contains_v6(addresses: &[IpAddress], target: [u8; 16]) -> bool {
+    let mut i = 0;
+    while i < addresses.len() {
+        if is_v6_eq(&addresses[i], target) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether any address in `addresses` is an IPv4 address.
+const fn has_any_v4(addresses: &[IpAddress]) -> bool {
+    let mut i = 0;
+    while i < addresses.len() {
+        if is_v4_addr(&addresses[i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `specific_destination` satisfies the IP-to-UDP delivery contract
+/// for `addresses` arriving on an interface with `interface_addresses`
+/// (RFC 1122 sections 3.2.1.3 and 4.1.3.5; RFC 2131 section 2).
+#[must_use]
+pub const fn specific_destination_valid(
+    addresses: &Addresses,
+    broadcast: BroadcastKind,
+    specific_destination: SpecificDestination,
+    interface_addresses: &[IpAddress],
+) -> bool {
+    match addresses {
+        Addresses::V6 { destination, .. } => match specific_destination {
+            SpecificDestination::V6(sd) => eq_v6(sd, *destination),
+            SpecificDestination::None | SpecificDestination::V4(_) => false,
+        },
+        Addresses::V4 { destination, .. } => {
+            let is_directed = matches!(broadcast, BroadcastKind::DirectedBroadcast);
+            let is_limited = eq_v4(*destination, [255, 255, 255, 255]);
+            let first = destination[0];
+            let is_multicast = (224 <= first) & (first < 240);
+            if is_directed | is_limited | is_multicast {
+                match specific_destination {
+                    SpecificDestination::V4(sd) => contains_v4(interface_addresses, sd),
+                    SpecificDestination::None => !has_any_v4(interface_addresses),
+                    SpecificDestination::V6(_) => false,
+                }
+            } else {
+                match specific_destination {
+                    SpecificDestination::V4(sd) => eq_v4(sd, *destination),
+                    SpecificDestination::None | SpecificDestination::V6(_) => false,
+                }
+            }
+        }
+    }
+}
+
+/// Builds a rejection outcome with recommended zero-checksum logging
+/// (RFC 8200 section 8.1; RFC 6936 section 4, items 8 and 9).
+const fn reject(error: ReceiveError, zero_checksum_logged: bool) -> ReceiveOutcome<'static> {
+    ReceiveOutcome::Reject(Rejection {
+        error,
+        logged: false,
+        zero_checksum_logged,
+    })
+}
+
+/// Whether `context` refuses IPv4 datagrams that carry no checksum
+/// (RFC 1122 section 4.1.3.4).
+const fn refuses_no_checksum(context: &ReceiveContext) -> bool {
+    let policy = context.no_checksum;
+    match context.addresses {
+        Addresses::V4 { .. } => matches!(policy, NoChecksumPolicy::Refuse),
+        Addresses::V6 { .. } => false,
+    }
+}
+
+/// Receives one UDP datagram from `bytes` under `context` and `tunnels`
+/// (RFC 768; RFC 1122 4.1.3.4 to 4.1.3.6; RFC 8200 8.1; RFC 6936 section 4;
+/// RFC 8085 3.4.1).
+///
+/// Follows the recommended logging rules: prohibited IPv6 zero checksums set
+/// `zero_checksum_logged` independently of the selected discard reason, and
+/// `ZeroChecksumIpv6` discards are kept out of the standard log.
+#[must_use]
+pub fn receive<'a, T: ReceiveTunnels>(
+    bytes: &'a [u8],
+    context: &ReceiveContext,
+    tunnels: &T,
+) -> ReceiveOutcome<'a> {
+    let zero_log = is_zero_checksum_error(bytes, &context.addresses, tunnels);
+    let source = context.source;
+    if matches!(source, SourceAddress::Invalid) {
+        return reject(ReceiveError::InvalidSource, zero_log);
+    }
+    let datagram = match read(bytes) {
+        Ok(d) => d,
+        Err(Refusal::Short) => return reject(ReceiveError::TruncatedHeader, zero_log),
+        Err(Refusal::Length) => return reject(ReceiveError::LengthBelowMinimum, zero_log),
+        Err(Refusal::Exceeds) => return reject(ReceiveError::LengthExceedsPayload, zero_log),
+    };
+    let checksum_field = datagram.header.checksum.get();
+    let dst_port = datagram.header.destination.get();
+    let src_port = datagram.header.source.get();
+    let reply_port = if src_port == 0 { None } else { Some(src_port) };
+    if checksum_field == 0 {
+        if !zero_checksum_permitted(&context.addresses, dst_port, tunnels) {
+            return reject(ReceiveError::ZeroChecksumIpv6, zero_log);
+        }
+        if !zero_checksum_addresses_valid(&context.addresses, dst_port, tunnels) {
+            return reject(ReceiveError::ZeroChecksumAddresses, zero_log);
+        }
+        if refuses_no_checksum(context) {
+            return reject(ReceiveError::NoChecksumRefused, zero_log);
+        }
+        return ReceiveOutcome::Accept(Received {
+            source_port: reply_port,
+            destination_port: dst_port,
+            data: datagram.data,
+            addresses: context.addresses,
+            checksummed: false,
+            specific_destination: context.specific_destination,
+        });
+    }
+    if !verify(&context.addresses, datagram.octets) {
+        return reject(ReceiveError::ChecksumMismatch, zero_log);
+    }
+    ReceiveOutcome::Accept(Received {
+        source_port: reply_port,
+        destination_port: dst_port,
+        data: datagram.data,
+        addresses: context.addresses,
+        checksummed: true,
+        specific_destination: context.specific_destination,
+    })
+}
+
+/// Derives the pseudo-header addresses at an originating node from the IP
+/// header addresses and any active IPv6 Routing header (RFC 8200 sections 4.4
+/// and 8.1).
+#[must_use]
+pub const fn routing_addresses(
+    addresses: &Addresses,
+    route: &[[u8; 16]],
+    segments_left: usize,
+) -> Addresses {
+    if segments_left == 0 {
+        return *addresses;
+    }
+    if route.is_empty() {
+        return *addresses;
+    }
+    match *addresses {
+        Addresses::V6 { source, .. } => Addresses::V6 {
+            source,
+            destination: route[route.len() - 1],
+        },
+        Addresses::V4 { .. } => *addresses,
+    }
+}
+
+/// Whether omitting the UDP checksum is permitted on transmission.
+///
+/// Follows RFC 768, RFC 1122 4.1.3.4, RFC 8200 8.1, RFC 6936 section 4 items
+/// 3-4, and RFC 6936 section 5 item 1.
+#[must_use]
+pub fn may_omit_checksum<T: SendTunnels>(
+    context: &SendContext,
+    tunnels: &T,
+    source_port: u16,
+    destination_port: u16,
+) -> bool {
+    let req = context.require_checksum;
+    if matches!(req, ChecksumRequirement::Required) {
+        return false;
+    }
+    match context.addresses {
+        Addresses::V4 { .. } => {
+            let v4 = context.ipv4_checksum;
+            matches!(v4, Ipv4Checksum::Off)
+        }
+        Addresses::V6 { .. } => {
+            let Some(recv_proto) = tunnels.receiver_protocol(destination_port) else {
+                return false;
+            };
+            let src_match = match tunnels.sender_protocol(source_port) {
+                Some(send_proto) => send_proto == recv_proto,
+                None => false,
+            };
+            if src_match {
+                return true;
+            }
+            match tunnels.sender_protocol(destination_port) {
+                Some(send_proto) => send_proto == recv_proto,
+                None => false,
+            }
+        }
+    }
+}
+
+/// Writes a UDP datagram following RFC 8085 section 5.1 (nonzero source port),
+/// RFC 8200 section 8.1 (Routing header final destination), and the checksum
+/// omission rules (`may_omit_checksum`).
+///
+/// Returns `false` (leaving `octets` unchanged) if `request.source_port == 0`,
+/// if `request.checksum` is [`Checksum::Omitted`] where omission is not
+/// permitted, or if `octets` does not fit a UDP datagram.
+#[must_use]
+pub fn write_recommended<T: SendTunnels>(
+    context: &SendContext,
+    route: &[[u8; 16]],
+    segments_left: usize,
+    tunnels: &T,
+    request: SendRequest,
+    octets: &mut [u8],
+) -> bool {
+    if request.source_port == 0 {
+        return false;
+    }
+    let ck = request.checksum;
+    match ck {
+        Checksum::Computed => {}
+        Checksum::Omitted => {
+            if !may_omit_checksum(
+                context,
+                tunnels,
+                request.source_port,
+                request.destination_port,
+            ) {
+                return false;
+            }
+        }
+    }
+    let checksum_addrs = routing_addresses(&context.addresses, route, segments_left);
+    write(
+        &checksum_addrs,
+        request.source_port,
+        request.destination_port,
+        ck,
+        octets,
+    )
+}
+
+/// Whether the packet quoted in an `ICMPv6` error message originated from this
+/// node: its source address is in `local_addresses` and `ports` sends from its
+/// source port (RFC 6936 section 4, item 10).
+#[must_use]
+pub fn quote_originated<T: LocalPorts>(
+    quote: &IcmpQuote,
+    local_addresses: &[IpAddress],
+    ports: &T,
+) -> bool {
+    let owned = match quote.addresses {
+        Addresses::V4 { source, .. } => contains_v4(local_addresses, source),
+        Addresses::V6 { source, .. } => contains_v6(local_addresses, source),
+    };
+    if !owned {
+        return false;
+    }
+    ports.sends_from(quote.source_port)
+}
+
+/// Whether this node is allowed to act on an ICMP error quoting `quote`
+/// (RFC 6936 section 4, item 10).
+///
+/// For IPv6 packets that carried a zero UDP checksum (`Checksum::Omitted`),
+/// the node must first verify that the quoted packet originated from it.
+#[must_use]
+pub fn icmp_act_allowed<T: LocalPorts>(
+    quote: &IcmpQuote,
+    checksum: Checksum,
+    local_addresses: &[IpAddress],
+    ports: &T,
+) -> bool {
+    if !matches!(quote.addresses, Addresses::V6 { .. }) {
+        return true;
+    }
+    if !matches!(checksum, Checksum::Omitted) {
+        return true;
+    }
+    quote_originated(quote, local_addresses, ports)
 }
 
 #[cfg(test)]
@@ -358,5 +1034,357 @@ mod tests {
     fn a_computed_zero_goes_out_as_all_ones() {
         assert_eq!(transmitted(0), 0xffff);
         assert_eq!(transmitted(0x1234), 0x1234);
+    }
+
+    struct SingleTunnel {
+        port: u16,
+        valid_addrs: bool,
+    }
+
+    impl ReceiveTunnels for SingleTunnel {
+        fn port_enabled(&self, destination_port: u16) -> bool {
+            destination_port == self.port
+        }
+
+        fn addresses_valid(&self, destination_port: u16, _addresses: &Addresses) -> bool {
+            destination_port == self.port && self.valid_addrs
+        }
+    }
+
+    struct PairTunnels {
+        send: &'static [TunnelRange],
+        recv: &'static [TunnelRange],
+    }
+
+    impl SendTunnels for PairTunnels {
+        fn sender_protocol(&self, port: u16) -> Option<u32> {
+            tunnel_protocol(self.send, port)
+        }
+
+        fn receiver_protocol(&self, destination_port: u16) -> Option<u32> {
+            tunnel_protocol(self.recv, destination_port)
+        }
+    }
+
+    struct OnePort(u16);
+
+    impl LocalPorts for OnePort {
+        fn sends_from(&self, source_port: u16) -> bool {
+            source_port == self.0
+        }
+    }
+
+    #[test]
+    fn tunnel_range_lookup() {
+        let ranges = [
+            TunnelRange {
+                low: 4789,
+                high: 4789,
+                protocol: 1,
+            },
+            TunnelRange {
+                low: 6080,
+                high: 6082,
+                protocol: 2,
+            },
+        ];
+        assert!(tunnel_enabled(&ranges, 4789));
+        assert_eq!(tunnel_protocol(&ranges, 4789), Some(1));
+        assert!(!tunnel_enabled(&ranges, 4790));
+        assert_eq!(tunnel_protocol(&ranges, 4790), None);
+        assert!(tunnel_enabled(&ranges, 6081));
+        assert_eq!(tunnel_protocol(&ranges, 6081), Some(2));
+        assert!(!tunnel_enabled(&[], 53));
+    }
+
+    #[test]
+    fn specific_destination_rules() {
+        let iface = [
+            IpAddress::V4([192, 0, 2, 1]),
+            IpAddress::V6([0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
+        ];
+        let v6_only = [IpAddress::V6([
+            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+        ])];
+        // Unicast IPv4: must match header destination.
+        assert!(specific_destination_valid(
+            &V4,
+            BroadcastKind::Other,
+            SpecificDestination::V4([198, 51, 100, 7]),
+            &iface
+        ));
+        assert!(!specific_destination_valid(
+            &V4,
+            BroadcastKind::Other,
+            SpecificDestination::V4([192, 0, 2, 1]),
+            &iface
+        ));
+        // Multicast IPv4: must be an assigned interface IPv4 address.
+        let mcast = Addresses::V4 {
+            source: [192, 0, 2, 1],
+            destination: [224, 0, 0, 1],
+        };
+        assert!(specific_destination_valid(
+            &mcast,
+            BroadcastKind::Other,
+            SpecificDestination::V4([192, 0, 2, 1]),
+            &iface
+        ));
+        assert!(!specific_destination_valid(
+            &mcast,
+            BroadcastKind::Other,
+            SpecificDestination::V4([224, 0, 0, 1]),
+            &iface
+        ));
+        // Broadcast on interface without IPv4 address (DHCP): None valid.
+        let bcast = Addresses::V4 {
+            source: [192, 0, 2, 1],
+            destination: [255, 255, 255, 255],
+        };
+        assert!(specific_destination_valid(
+            &bcast,
+            BroadcastKind::Other,
+            SpecificDestination::None,
+            &v6_only
+        ));
+        assert!(!specific_destination_valid(
+            &bcast,
+            BroadcastKind::Other,
+            SpecificDestination::None,
+            &iface
+        ));
+        // IPv6: must match header destination.
+        assert!(specific_destination_valid(
+            &V6,
+            BroadcastKind::Other,
+            SpecificDestination::V6([0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]),
+            &v6_only
+        ));
+    }
+
+    #[test]
+    fn receive_ipv4_acceptance_and_invalid_source() {
+        let mut buf = [0u8; 11];
+        buf[8..11].copy_from_slice(b"abc");
+        assert!(write(&V4, 1234, 53, Checksum::Computed, &mut buf));
+        let ctx4 = ReceiveContext {
+            addresses: V4,
+            source: SourceAddress::Valid,
+            no_checksum: NoChecksumPolicy::Accept,
+            specific_destination: SpecificDestination::V4([198, 51, 100, 7]),
+        };
+        match receive(&buf, &ctx4, &NoTunnels) {
+            ReceiveOutcome::Accept(d) => {
+                assert_eq!(d.source_port, Some(1234));
+                assert_eq!(d.destination_port, 53);
+                assert_eq!(d.data, b"abc");
+                assert!(d.checksummed);
+            }
+            ReceiveOutcome::Reject(_) => panic!("valid IPv4 datagram must be accepted"),
+        }
+        let bad_src = ReceiveContext {
+            source: SourceAddress::Invalid,
+            ..ctx4
+        };
+        assert!(matches!(
+            receive(&buf, &bad_src, &NoTunnels),
+            ReceiveOutcome::Reject(Rejection {
+                error: ReceiveError::InvalidSource,
+                logged: false,
+                zero_checksum_logged: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn receive_ipv6_zero_checksum_and_logging() {
+        let mut v6_zero = [0u8; 11];
+        v6_zero[8..11].copy_from_slice(b"abc");
+        assert!(write(&V6, 0, 53, Checksum::Omitted, &mut v6_zero));
+        let ctx6 = ReceiveContext {
+            addresses: V6,
+            source: SourceAddress::Valid,
+            no_checksum: NoChecksumPolicy::Refuse,
+            specific_destination: SpecificDestination::V6([
+                0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
+            ]),
+        };
+        assert!(matches!(
+            receive(&v6_zero, &ctx6, &NoTunnels),
+            ReceiveOutcome::Reject(Rejection {
+                error: ReceiveError::ZeroChecksumIpv6,
+                logged: false,
+                zero_checksum_logged: true,
+            })
+        ));
+        let short_len_v6_zero = [0, 0, 0, 53, 0, 7, 0, 0];
+        assert!(matches!(
+            receive(&short_len_v6_zero, &ctx6, &NoTunnels),
+            ReceiveOutcome::Reject(Rejection {
+                error: ReceiveError::LengthBelowMinimum,
+                logged: false,
+                zero_checksum_logged: true,
+            })
+        ));
+        let tun_ok = SingleTunnel {
+            port: 53,
+            valid_addrs: true,
+        };
+        match receive(&v6_zero, &ctx6, &tun_ok) {
+            ReceiveOutcome::Accept(d) => {
+                assert_eq!(d.source_port, None);
+                assert!(!d.checksummed);
+            }
+            ReceiveOutcome::Reject(_) => panic!("enabled tunnel port must accept"),
+        }
+        let tun_bad_addr = SingleTunnel {
+            port: 53,
+            valid_addrs: false,
+        };
+        assert!(matches!(
+            receive(&v6_zero, &ctx6, &tun_bad_addr),
+            ReceiveOutcome::Reject(Rejection {
+                error: ReceiveError::ZeroChecksumAddresses,
+                logged: false,
+                zero_checksum_logged: false,
+            })
+        ));
+    }
+
+    static SEND_RANGES: [TunnelRange; 1] = [TunnelRange {
+        low: 1234,
+        high: 1234,
+        protocol: 7,
+    }];
+    static RECV_RANGES: [TunnelRange; 1] = [TunnelRange {
+        low: 4789,
+        high: 4789,
+        protocol: 7,
+    }];
+    static OTHER_RANGES: [TunnelRange; 1] = [TunnelRange {
+        low: 4789,
+        high: 4789,
+        protocol: 8,
+    }];
+
+    #[test]
+    fn send_omission_and_routing_addresses() {
+        let matching = PairTunnels {
+            send: &SEND_RANGES,
+            recv: &RECV_RANGES,
+        };
+        let mismatched = PairTunnels {
+            send: &SEND_RANGES,
+            recv: &OTHER_RANGES,
+        };
+        let ctx6 = SendContext {
+            addresses: V6,
+            ipv4_checksum: Ipv4Checksum::Off,
+            require_checksum: ChecksumRequirement::Default,
+        };
+        assert!(may_omit_checksum(&ctx6, &matching, 1234, 4789));
+        assert!(!may_omit_checksum(&ctx6, &mismatched, 1234, 4789));
+        assert!(!may_omit_checksum(&ctx6, &NoTunnels, 1234, 4789));
+        let req_ck = SendContext {
+            require_checksum: ChecksumRequirement::Required,
+            ..ctx6
+        };
+        assert!(!may_omit_checksum(&req_ck, &matching, 1234, 4789));
+        let hop1 = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+        let final_dst = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4];
+        let route = [hop1, final_dst];
+        assert_eq!(
+            routing_addresses(&V6, &route, 2),
+            Addresses::V6 {
+                source: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                destination: final_dst,
+            }
+        );
+        assert_eq!(routing_addresses(&V6, &route, 0), V6);
+    }
+
+    #[test]
+    fn write_recommended_enforces_nonzero_source_and_omission() {
+        let matching = PairTunnels {
+            send: &SEND_RANGES,
+            recv: &RECV_RANGES,
+        };
+        let ctx6 = SendContext {
+            addresses: V6,
+            ipv4_checksum: Ipv4Checksum::Off,
+            require_checksum: ChecksumRequirement::Default,
+        };
+        let mut out = [0u8; 11];
+        assert!(!write_recommended(
+            &ctx6,
+            &[],
+            0,
+            &matching,
+            SendRequest {
+                source_port: 0,
+                destination_port: 4789,
+                checksum: Checksum::Computed,
+            },
+            &mut out
+        ));
+        assert!(!write_recommended(
+            &ctx6,
+            &[],
+            0,
+            &NoTunnels,
+            SendRequest {
+                source_port: 1234,
+                destination_port: 4789,
+                checksum: Checksum::Omitted,
+            },
+            &mut out
+        ));
+        assert!(write_recommended(
+            &ctx6,
+            &[],
+            0,
+            &matching,
+            SendRequest {
+                source_port: 1234,
+                destination_port: 4789,
+                checksum: Checksum::Omitted,
+            },
+            &mut out
+        ));
+        assert_eq!(&out[6..8], &[0, 0]);
+    }
+
+    #[test]
+    fn icmp_zero_checksum_origin_check() {
+        let local = [IpAddress::V6([
+            0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+        ])];
+        let quote = IcmpQuote {
+            addresses: V6,
+            source_port: 1234,
+            destination_port: 4789,
+        };
+        assert!(quote_originated(&quote, &local, &OnePort(1234)));
+        assert!(!quote_originated(&quote, &local, &OnePort(9999)));
+        assert!(!quote_originated(&quote, &[], &OnePort(1234)));
+        assert!(icmp_act_allowed(
+            &quote,
+            Checksum::Omitted,
+            &local,
+            &OnePort(1234)
+        ));
+        assert!(!icmp_act_allowed(
+            &quote,
+            Checksum::Omitted,
+            &[],
+            &OnePort(1234)
+        ));
+        // Non-zero checksum or IPv4 is not gated by RFC 6936 section 4 item 10.
+        assert!(icmp_act_allowed(
+            &quote,
+            Checksum::Computed,
+            &[],
+            &OnePort(9999)
+        ));
     }
 }

@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetLayerUdp.Groups.group4
+public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.group4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,11 +36,40 @@ def not_single_host
     let i ← n >>> 24#i32
     let b ← group4 n
     let i1 ← n >>> 28#i32
-    ok (((((n = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
+    ok (((((i = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
       || (i1 = 15#u32))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← lift (core.num.U128.from_be_bytes a)
     let b ← group6 n
     ok (((n = 0#u128) || b) || d.source_anycast)
+
+/-- [fictionet_layer_udp::unanswerable]:
+    Source: 'layers/udp/src/lib.rs' -/
+def unanswerable
+  (source : fictionet_core.addresses.Address)
+  (destination : fictionet_core.addresses.Address)
+  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
+  Result Bool
+  := do
+  let group ←
+    match destination with
+    | fictionet_core.addresses.Address.V4 a =>
+      do
+      let i ← lift (core.num.U32.from_be_bytes a)
+      group4 i
+    | fictionet_core.addresses.Address.V6 a =>
+      do
+      let i ← lift (core.num.U128.from_be_bytes a)
+      group6 i
+  let (lc, b) ←
+    match d.link with
+    | fictionet_interface_packets.LinkCast.Unicast =>
+      ok (fictionet_interface_packets.LinkCast.Unicast, true)
+    | fictionet_interface_packets.LinkCast.Multicast =>
+      ok (fictionet_interface_packets.LinkCast.Multicast, false)
+    | fictionet_interface_packets.LinkCast.Broadcast =>
+      ok (fictionet_interface_packets.LinkCast.Broadcast, false)
+  let b1 ← not_single_host source { d with link := lc }
+  ok (((group || d.directed_broadcast) || (¬ b)) || b1)
 
 end fictionet_layer_udp

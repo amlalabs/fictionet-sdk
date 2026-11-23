@@ -13,7 +13,7 @@ public import FictionetProtoHttp3.Groups.http3_ReadPriority_number
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecMachineSourceResultFedPriorityError_next
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseParsePriorityError_show
-public import FictionetProtoHttp3.Groups.http3_Priority_EMPTY
+public import FictionetProtoHttp3.Groups.http3_Priority_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPriority}::end]:

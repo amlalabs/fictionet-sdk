@@ -25,10 +25,11 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 def output.Plan.Insts.CoreCmpPartialEqPlan.eq
   (self : output.Plan) (other : output.Plan) : Result Bool := do
-  if self.flags = other.flags
-  then if self.seq = other.seq
-       then ok (self.text = other.text)
-       else ok false
+  if self.seq = other.seq
+  then
+    if self.text = other.text
+    then ok (self.flags = other.flags)
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::cmp::PartialEq<fictionet_layer_tcp::output::Plan> for fictionet_layer_tcp::output::Plan}]

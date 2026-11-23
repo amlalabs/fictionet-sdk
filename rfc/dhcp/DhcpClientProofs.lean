@@ -45,7 +45,7 @@ def ClientInv (s : ClientState) : Prop :=
 theorem clientInv_step {s s' : ClientState} {e : ClientEvent} {out : List (ClientSend × Message)}
     (h : ClientInv s) (hs : ClientStep s e s' out) : ClientInv s' := by
   cases hs with
-  | reboot l now dst budget m _ _ hn =>
+  | reboot l now dst budget m _ _ _ hn =>
     refine ⟨fun _ l' hl' => ?_, fun hp => by simp at hp⟩
     simp only [Option.some.injEq] at hl'
     subst hl'
@@ -146,13 +146,10 @@ theorem recv_inUse_total {s : ClientState} (hp : s.phase = .requesting ∨ s.pha
       s.phase = .rebinding := by rcases hp with h | h <;> simp [h]
   by_cases hmatch : s.matches m
   · by_cases ha : m.msgType = some .ack
-    · cases hs : m.serverId with
-      | some srv => exact ⟨_, _, .ackDecline s m now srv m hp hmatch ha hs⟩
-      | none =>
-        refine ⟨_, _, .unusableAck s m true now hp4 hmatch ha ?_⟩
-        rintro ⟨l, hl, _⟩
-        rw [hl.2.1] at hs
-        cases hs
+    · by_cases hl : ∃ l, s.LeaseOf m l
+      · obtain ⟨l, hl⟩ := hl
+        exact ⟨_, _, .ackDecline s m now l.server m hp hmatch ha ⟨l, hl⟩ hl.1.2.1⟩
+      · exact ⟨_, _, .unusableAck s m true now hp4 hmatch ha hl⟩
     · by_cases hn : m.msgType = some .nak
       · exact ⟨_, _, .nak s m true now hp4 hmatch hn⟩
       · exact ⟨_, _, .discard s m true now (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
@@ -239,7 +236,7 @@ theorem usable_ack_binds {s s' : ClientState} {m : Message} {now : Nat} {l : Lea
       revert e1 e2
       cases m.durationOpt 51 with
       | none => intro e; exact e.elim
-      | some d => cases d <;> intro e1 e2 <;> rw [e1, e2]
+      | some d => cases d <;> intro e1 e2 <;> simp_all
     rw [hsame, hx'] at hx
     cases hx
 
@@ -272,7 +269,7 @@ theorem usable_ack_renews {s s' : ClientState} {m : Message} {now : Nat} {l : Le
       revert e1 e2
       cases m.durationOpt 51 with
       | none => intro e; exact e.elim
-      | some d => cases d <;> intro e1 e2 <;> rw [e1, e2]
+      | some d => cases d <;> intro e1 e2 <;> simp_all
     rw [hsame, hx'] at hx
     cases hx
 
@@ -375,7 +372,7 @@ theorem expiry_ends_use_premise :
     exBound.usesAddress = true ∧ exBound.lease = some exLease ∧
       exLease.expiry = some 3600000 ∧
       ClientStepOk 1 [2, 0, 0, 0, 0, 1] none exBound (.expire 3600000)
-        { exBound with phase := .init, lease := none, chosen := none } [] := by
+        { exBound with phase := .init, lease := none, remembered := none, chosen := none } [] := by
   refine ⟨rfl, rfl, rfl, ⟨.expire exBound exLease 3600000 (Or.inl rfl) rfl rfl, ⟨rfl, rfl⟩,
     ?_, ?_, fun _ h => by cases h⟩⟩
   · intro _ _ _ _ _ _; rfl

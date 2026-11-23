@@ -86,6 +86,16 @@ structure Config where
   /-- Maximum scheduling slack (milliseconds) past a Neighbor Discovery timer
   deadline (`DELAY_FIRST_PROBE_TIME`, `RetransTimer`, router invalidation). -/
   timerSlack : Nat := 1000
+  /-- Bare IP medium with no Ethernet framing, ARP, or Neighbor Discovery. -/
+  bareIp : Bool := false
+  /-- Optional IPv4 address table capacity (`none` = unbounded). -/
+  maxAddrs4 : Option Nat := none
+  /-- Optional IPv6 address table capacity (`none` = unbounded). -/
+  maxAddrs6 : Option Nat := none
+  /-- Optional upward report queue capacity (`none` = unbounded). -/
+  maxOwedUp : Option Nat := none
+  /-- Whether finite address lifetimes on `AddressRequest.install` are supported. -/
+  supportsLifetimes : Bool := true
 
 /-- The interface's link-local address formed from its hardware address
 (RFC 2464 sections 4 and 5): the one a duplicate may disable IP on
@@ -511,6 +521,10 @@ inductive Ev where
   | deviceRefusedOwn (f : StackBoundary.SendRefusal)
   /-- Something owed to IP, handed up. -/
   | up (u : Up)
+  /-- A packet arriving on a bare IP medium (no Ethernet framing). -/
+  | bareIpIn (b : Bytes) (out : Option (StackBoundary.IpInput Bytes))
+  /-- A packet sent on a bare IP medium (no Ethernet framing). -/
+  | bareIpOut (f : StackBoundary.Frame)
 
 /-- The status report for an IPv6 address `a` in state `q`. -/
 def State.reportOf (q : State) (a : List UInt8) : Option StackBoundary.AddressReport :=
@@ -778,38 +792,60 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .address4 rq, q' =>
       match rq with
       | .install a =>
-        q' = if a.length = 4 ∧ ¬ ((etherTypeIPv4, a) ∈ q.addrs4) then
+        q' = if a.length = 4 ∧ ¬ ((etherTypeIPv4, a) ∈ q.addrs4) ∧
+            !(c.maxAddrs4.any (· ≤ q.addrs4.length)) then
           { q with addrs4 := q.addrs4 ++ [(etherTypeIPv4, a)] }
         else q
       | .withdraw a =>
         q' = { q with addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a)) }
   | .request t rq own' reports, q' => q.arp.clock ≤ t ∧
-      AddressRequestAllowed c.transmits t q.nd.own rq own' reports ∧
       ∃ m, missedAt c q.nd t m ∧
-      q' = { q.at t with
-        dups := match rq with
-          | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
-        nd := { q.nd with
-          own := own'
-          owedNa := filterAssignedNa own' (match rq with
-            | .install a anycast .. =>
-                q.nd.owedNa.filter fun s =>
-                  if s.target.toList == a then
-                    q.nd.own.any fun o => o.address == s.target && o.anycast == anycast &&
-                      match o.status with | .assigned _ => true | .tentative _ => false
-                  else true
-            | .withdraw _ => q.nd.owedNa)
-          owedUp := q.nd.owedUp ++ reports.map Up.report
-          started := match rq with
-            | .install a .. => fun x => if x.toList = a then t else q.nd.started x
-            | .withdraw _ => q.nd.started
-          dadTimes := match rq with
-            | .install a .. => fun x => if x.toList = a then [] else q.nd.dadTimes x
-            | .withdraw _ => q.nd.dadTimes
-          enabled := match rq, q.nd.enabled with
-            | .install .., none => some t
-            | _, e => e
-          missedDeadline := m } }
+      (((match rq with
+         | .install a _ pref val =>
+             (¬ ∃ addr : Ip6, addr.toList = a ∧
+               isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false) ∨
+             (c.supportsLifetimes = false ∧ (pref.isSome ∨ val.isSome)) ∨
+             (c.maxAddrs6.any (· ≤ q.nd.own.length + (q.dups.map Prod.fst).eraseDups.length) = true ∧
+              !(q.nd.own.any fun o => o.address.toList == a) ∧
+              !(q.dups.any fun d => d.1.toList == a))
+         | .withdraw _ => False) ∧
+        own' = q.nd.own ∧ reports = [] ∧
+        q' = { q.at t with nd := { q.nd with missedDeadline := m } }) ∨
+       (AddressRequestAllowed c.transmits t q.nd.own rq own' reports ∧
+        (match rq with
+         | .install a _ pref val =>
+             (∃ addr : Ip6, addr.toList = a ∧
+               isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false) ∧
+             (c.supportsLifetimes = true ∨ (pref.isNone ∧ val.isNone)) ∧
+             (c.maxAddrs6.any (· ≤ q.nd.own.length + (q.dups.map Prod.fst).eraseDups.length) = false ∨
+              (q.nd.own.any fun o => o.address.toList == a) = true ∨
+              (q.dups.any fun d => d.1.toList == a) = true)
+         | .withdraw _ => True) ∧
+        q' = { q.at t with
+          dups := match rq with
+            | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
+          nd := { q.nd with
+            own := own'
+            owedNa := filterAssignedNa own' (match rq with
+              | .install a anycast .. =>
+                  q.nd.owedNa.filter fun s =>
+                    if s.target.toList == a then
+                      q.nd.own.any fun o => o.address == s.target && o.anycast == anycast &&
+                        match o.status with | .assigned _ => true | .tentative _ => false
+                    else true
+              | .withdraw _ => q.nd.owedNa)
+            owedUp := if c.maxOwedUp.any (· ≤ q.nd.owedUp.length) then q.nd.owedUp
+              else q.nd.owedUp ++ reports.map Up.report
+            started := match rq with
+              | .install a .. => fun x => if x.toList = a then t else q.nd.started x
+              | .withdraw _ => q.nd.started
+            dadTimes := match rq with
+              | .install a .. => fun x => if x.toList = a then [] else q.nd.dadTimes x
+              | .withdraw _ => q.nd.dadTimes
+            enabled := match rq, q.nd.enabled with
+              | .install .., none => if c.bareIp then none else some t
+              | _, e => e
+            missedDeadline := m } }))
   | .confirm t cf, q' => q.arp.clock ≤ t ∧
       ∃ m, missedAt c q.nd t m ∧
       ((∃ a : Ip6, a.toList = cf.neighbor ∧
@@ -823,6 +859,16 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deviceRefusedOwn _, q' => q' = q
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
+  | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
+      out = match b with
+        | b0 :: _ =>
+          if b0.toNat / 16 = 4 then some (.ipv4 b .unicast)
+          else if b0.toNat / 16 = 6 then some (.ipv6 b false)
+          else none
+        | [] => none
+  | .bareIpOut f, q' => c.bareIp = true ∧ q' = q ∧
+      ((f.nextHop.length = 4 ∧ f.bytes.length ≤ maxClientData) ∨
+       (f.nextHop.length = 16 ∧ f.bytes.length ≤ q.nd.vars.linkMtu))
 
 /-- Nothing owed (`Finished`). When IPv6 operation has been disabled on the
 interface (RFC 4862 section 5.4.5), IPv4 station obligations and owed upward
@@ -867,11 +913,11 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (fun
       | .station (.bad b _) | .station (.ip b _ _) | .station (.arp b _ _ _ _)
       | .station (.arpBad b _ _) | .station (.arpIgnored b _) | .ipv6DisabledDrop b _
-      | .nd b .. => [.frame b]
+      | .nd b .. | .bareIpIn b _ => [.frame b]
       | .deviceRefusedSend _ _ f | .deviceRefusedOwn f => [.deviceRefused f]
       | _ => [])
     (fun
-      | .station (.send f _) | .send6 _ f .. => [.send f]
+      | .station (.send f _) | .send6 _ f .. | .bareIpOut f => [.send f]
       | .sendRefused h n _ | .deviceRefusedSend h n _ => [.sendRequest h n]
       | .station .taken => [.taken]
       | .address4 rq => [.address4 rq]
@@ -881,7 +927,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .queryParameters _ => [.queryParameters]
       | _ => [])
     (fun
-      | .station (.ip _ _ out) => out.toList.map Up.ip
+      | .station (.ip _ _ out) | .bareIpIn _ out => out.toList.map Up.ip
       | .address4 _ | .request .. | .confirm .. => [.answerDone]
       | .queryReport _ rep => [.answerReport rep]
       | .queryParameters p => [.answerParameters p]
@@ -892,6 +938,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .station (.reply _ w) | .station (.request _ _ _ _ w) | .station (.send _ w) => [.frame w]
       | .na _ _ _ _ _ _ _ w | .ns _ _ _ _ _ _ _ w | .dadNs _ _ _ _ _ _ w | .rs _ _ _ _ _ w
       | .send6 _ _ _ _ w => [.frame w]
+      | .bareIpOut f => [.frame f.bytes]
       | .deviceRefusedSend .. | .deviceRefusedOwn _ => [.deviceRequest]
       | _ => [])
     (fun
@@ -919,7 +966,14 @@ open Link.Examples
 
 /-- Y of `RfcFormLinkStation`'s checks, with RFC 4861's default variables,
 one Duplicate Address Detection solicitation, no multicast loopback. -/
-def y : Config := ⟨Station.Checks.y, ⟨1500, 0, 30000, 30000, 1000⟩, 1, false, 600, 198, 1000⟩
+def y : Config :=
+  { station := Station.Checks.y
+    vars₀ := ⟨1500, 0, 30000, 30000, 1000⟩
+    transmits := 1
+    loopback := false
+    maxRtrAdvInterval := 600
+    minRtrAdvInterval := 198
+    timerSlack := 1000 }
 
 /-- The run of a one-event log: the state the event leaves. -/
 theorem runs_single {c : Config} {e : Ev} {q : State}
@@ -1005,8 +1059,13 @@ def xRecognition : Recognition where
 
 /-- Station X, holding `xLl` for IPv6, with the one-minute ARP timeout. -/
 def x : Config :=
-  ⟨⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩⟩, ⟨1500, 0, 30000, 30000, 1000⟩,
-    1, false, 600, 198, 1000⟩
+  { station := ⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩⟩
+    vars₀ := ⟨1500, 0, 30000, 30000, 1000⟩
+    transmits := 1
+    loopback := false
+    maxRtrAdvInterval := 600
+    minRtrAdvInterval := 198
+    timerSlack := 1000 }
 
 /-- `xLl`, assigned, with infinite lifetimes. -/
 def xOwn : OwnAddress := ⟨xLl, false, .assigned false, none, none⟩
@@ -1136,6 +1195,70 @@ theorem answered_done : Done x answered := by
   · simp only [answered, State.at, n1, NdState.setEntry, n0]
     exact ⟨by decide, by decide⟩
 
+/-! ### Capacity limits, unsupported lifetimes, and bare IP pass-through -/
+
+/-- Configuration with a 1-entry IPv4/IPv6 address table and no finite-lifetime support. -/
+def xCap1 : Config :=
+  { x with maxAddrs4 := some 1, maxAddrs6 := some 1, maxOwedUp := some 1, supportsLifetimes := false }
+
+/-- Below capacity, installing a new IPv4 address cannot be a no-op. -/
+theorem addr4_below_cap_cannot_noop :
+    ¬ Step xCap1 { State.initial xCap1 with addrs4 := [] }
+        (.address4 (.install [10, 0, 0, 1]))
+        { State.initial xCap1 with addrs4 := [] } := by
+  intro h
+  simp [Step, xCap1] at h
+
+/-- At capacity, installing a fresh IPv4 address is a no-op. -/
+theorem addr4_at_cap_noops :
+    Step xCap1 { State.initial xCap1 with addrs4 := [(etherTypeIPv4, [10, 0, 0, 1])] }
+      (.address4 (.install [10, 0, 0, 2]))
+      { State.initial xCap1 with addrs4 := [(etherTypeIPv4, [10, 0, 0, 1])] } := by
+  simp [Step, xCap1]
+
+/-- At IPv6 capacity, installing a fresh IPv6 address is a no-op. -/
+theorem addr6_at_cap_noops :
+    Step xCap1 { State.initial xCap1 with nd := n0 }
+      (.request 0 (.install yLl.toList false none none) n0.own [])
+      { State.initial xCap1 with nd := n0 } := by
+  refine ⟨Nat.le_refl _, false, ?_, Or.inl ⟨Or.inr (Or.inr ?_), rfl, rfl, rfl⟩⟩
+  · have hno : ¬ n0.Overdue xCap1 0 := by
+      rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩⟩ <;>
+        simp [n0, xOwn, State.initial, NdState.test] at h
+    simp only [missedAt, hno, or_false]
+    simp [n0, State.initial]
+  · refine ⟨by simp [xCap1, n0, State.initial], ?_, by simp [State.initial]⟩
+    decide +kernel
+
+/-- Below IPv6 capacity, installing a valid IPv6 address cannot leave `own` unchanged. -/
+theorem addr6_below_cap_cannot_noop :
+    ¬ Step xCap1 (State.initial xCap1)
+        (.request 0 (.install yLl.toList false none none) [] [])
+        (State.initial xCap1) := by
+  rintro ⟨-, m, -, hnoop | ⟨hallow, -, -⟩⟩
+  · obtain ⟨hcond, -⟩ := hnoop
+    rcases hcond with hinv | hlife | hcap
+    · exact hinv ⟨yLl, rfl, by decide, by decide, by decide⟩
+    · simp at hlife
+    · simp [xCap1, State.initial] at hcap
+  · rcases hallow with ⟨addr, hlist, -, -, -, hbranch⟩ | ⟨hinv, -⟩
+    · split at hbranch <;> simp [State.initial] at hbranch
+    · exact hinv ⟨yLl, rfl, by decide, by decide, by decide⟩
+
+/-- Bare IP pass-through is accepted when `bareIp = true`. -/
+theorem bare_ip_in_allowed :
+    Step { x with bareIp := true } (State.initial { x with bareIp := true })
+      (.bareIpIn [0x45, 0] (some (.ipv4 [0x45, 0] .unicast)))
+      (State.initial { x with bareIp := true }) := by
+  simp [Step]
+
+/-- Bare IP pass-through is refused on an Ethernet configuration (`bareIp = false`). -/
+theorem bare_ip_in_refused_on_eth :
+    ¬ Step x (State.initial x)
+        (.bareIpIn [0x45, 0] (some (.ipv4 [0x45, 0] .unicast)))
+        (State.initial x) := by
+  simp [Step, x]
+
 end Checks
 
 end Calls
@@ -1149,3 +1272,9 @@ end Link
 #print axioms Link.Calls.Checks.owed_not_done
 #print axioms Link.Calls.Checks.step_na
 #print axioms Link.Calls.Checks.answered_done
+#print axioms Link.Calls.Checks.addr4_below_cap_cannot_noop
+#print axioms Link.Calls.Checks.addr4_at_cap_noops
+#print axioms Link.Calls.Checks.addr6_at_cap_noops
+#print axioms Link.Calls.Checks.addr6_below_cap_cannot_noop
+#print axioms Link.Calls.Checks.bare_ip_in_allowed
+#print axioms Link.Calls.Checks.bare_ip_in_refused_on_eth

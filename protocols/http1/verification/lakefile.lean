@@ -146,6 +146,9 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcStartWitness
 
+@[default_target] lean_lib Http1RfcRequestLine
+@[default_target] lean_lib Http1RfcScheme
+
 @[default_target] lean_lib Http1RfcRefute
 
 @[default_target] lean_lib Http1RfcEncode
@@ -166,6 +169,20 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcHeadWitness
 
+@[default_target] lean_lib Http1RfcHeadVerdict
+
+@[default_target] lean_lib Http1BridgeLinesStep
+
+@[default_target] lean_lib Http1RfcLinesServer
+
+@[default_target] lean_lib Http1RfcLinesServer2
+
+@[default_target] lean_lib Http1RfcLinesServer3
+
+@[default_target] lean_lib Http1RfcLinesServer4
+
+@[default_target] lean_lib Http1RfcLinesServer5
+
 @[default_target] lean_lib Http1RfcClList
 
 @[default_target] lean_lib Http1RfcCl
@@ -173,3 +190,49 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcContentLength
 
 @[default_target] lean_lib Http1RfcFraming
+
+@[default_target] lean_lib Http1RfcClose
+
+@[default_target] lean_lib Http1RfcChunkExt
+
+@[default_target] lean_lib Http1RfcBodyWitness
+
+@[default_target] lean_lib Http1BridgeH16
+
+@[default_target] lean_lib Http1RfcH16
+
+@[default_target] lean_lib Http1RfcClass
+
+@[default_target] lean_lib Http1DecoderBody
+
+@[default_target] lean_lib Http1RfcSendBody
+
+@[default_target] lean_lib Http1RfcSendBodyWitness
+
+@[default_target] lean_lib Http1FeedRuns
+
+@[default_target] lean_lib Http1DecoderRun
+
+@[default_target] lean_lib Http1ChunkFrame
+
+@[default_target] lean_lib Http1DecoderChunks
+
+@[default_target] lean_lib Http1TrailerRef
+
+@[default_target] lean_lib Http1TrailerLines
+
+@[default_target] lean_lib Http1DecoderChunked
+
+@[default_target] lean_lib Http1RfcHeadAccept
+
+@[default_target] lean_lib Http1DecoderHeadBound
+
+@[default_target] lean_lib Http1DecoderHead
+
+@[default_target] lean_lib Http1DecoderHeadRead
+
+@[default_target] lean_lib Http1DecoderHeadFeed
+
+@[default_target] lean_lib Http1DecoderHeadStep
+
+@[default_target] lean_lib Http1DecoderHeadRun

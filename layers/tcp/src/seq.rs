@@ -52,11 +52,11 @@ pub const fn wire(position: u64) -> u32 {
 #[inline(always)]
 #[must_use]
 pub const fn lift_seq(base: u64, s: u32) -> u64 {
-    let d = ((s as u64) + CYCLE - (base & 0xffff_ffff)) & 0xffff_ffff;
+    let d = s.wrapping_sub(base as u32) as u64;
     if d < HALF {
-        base + d
+        base.wrapping_add(d)
     } else {
-        sub0(base + d, CYCLE)
+        sub0(base, CYCLE.wrapping_sub(d))
     }
 }
 
@@ -64,8 +64,8 @@ pub const fn lift_seq(base: u64, s: u32) -> u64 {
 #[inline]
 #[must_use]
 pub const fn lt32(s: u32, t: u32) -> bool {
-    let d = ((t as u64) + CYCLE - (s as u64)) & 0xffff_ffff;
-    (0 < d) & (d < HALF)
+    let d = t.wrapping_sub(s);
+    (0 < d) & (d < 0x8000_0000)
 }
 
 /// RFC 9293 section 3.10.7.4 (`TcpSpec.inWindow`): `position` lies in the
@@ -73,7 +73,7 @@ pub const fn lt32(s: u32, t: u32) -> bool {
 #[inline]
 #[must_use]
 pub const fn in_window(next: u64, window: u64, position: u64) -> bool {
-    (next <= position) & (position < next + window)
+    (next <= position) & (position < next.wrapping_add(window))
 }
 
 /// Whether the deadline `at` has come by `now`.

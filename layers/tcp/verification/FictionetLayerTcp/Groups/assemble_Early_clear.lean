@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
@@ -52,62 +51,10 @@ def arrive.Conn.listen_again
       self
         with
         state := conn.State.Listen,
-        send := { self.send with buffer := r, fin := conn.Fin.None },
-        recv := { self.recv with fin := false, buffer := r1, early := e },
+        ack_owed := false,
         timers := conn.Timers.NONE,
-        ack_owed := false
+        send := { self.send with buffer := r, fin := conn.Fin.None },
+        recv := { self.recv with buffer := r1, fin := false, early := e }
     }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::reset]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
-def arrive.Conn.reset
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
-  := do
-  let (s, b) ←
-    match self.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-    | conn.State.Established => ok (conn.State.Established, false)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let (o, b1) ←
-    match self.opened with
-    | conn.Opened.Active => ok (conn.Opened.Active, false)
-    | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-  if b && b1
-  then
-    let self1 ←
-      arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with state := s, opened := o }
-    ok { self1 with changed := true }
-  else
-    let self1 ←
-      arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with state := s, opened := o }
-    let r ←
-      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.send.buffer
-    let r1 ←
-      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.recv.buffer
-    let e ← assemble.Early.clear self1.recv.early
-    ok
-      {
-        self1
-          with
-          send := { self1.send with buffer := r },
-          recv := { self1.recv with buffer := r1, early := e },
-          changed := true
-      }
 
 end fictionet_layer_tcp

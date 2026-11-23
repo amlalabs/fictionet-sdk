@@ -53,8 +53,10 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
       _root_.Link.Nd.isLoopback o.address = false ∧
       _root_.Link.Nd.isMulticast o.address = false) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
-  obtain ⟨_, hall, m, hm, rfl⟩ := hstep
+  obtain ⟨_, m, hm, hdisj⟩ := hstep
   have hm_f : m = false := missedAt_false hm hnm hnod
+  rcases hdisj with ⟨_, _, _, rfl⟩ | ⟨hall, _, rfl⟩
+  · exact ⟨hm_f, fun ⟨hen, hc⟩ => hnod ⟨hen, hc⟩⟩
   refine ⟨hm_f, fun ⟨hen, hc⟩ => ?_⟩
   cases rq with
   | install a anycast preferred valid =>
@@ -257,8 +259,7 @@ private theorem step_confirm_preserves_not_overdue {c : _root_.Link.Calls.Config
 /-- Bridge for `LinkLayerTop.TopDeps.request_spec`. -/
 theorem request_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (rq : fictionet_interface_packets.AddressRequest)
-    (hadmit : linkApi.admits s (.Address rq)) :
+    (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' es q',
       discovery.Link.request Mem s s.now rq = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -270,10 +271,10 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
         (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q' ∧
       (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) := by
-  obtain ⟨s', own', reports, q', hreq, hstep, _, inv'⟩ := LinkLayerNdCore.request_spec inv rq hadmit
+  obtain ⟨s', own', reports, q', hreq, hstep, _, inv'⟩ := LinkLayerNdCore.request_spec inv rq
   have hs'_now : s'.now.val = s.now.val := by
     have hclk : q'.arp.clock = s.now.val := by
-      rcases hstep with ⟨_, _, _, _, rfl⟩; rfl
+      rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩⟩ <;> rfl
     rw [← inv'.clock_eq, hclk]
   refine ⟨s', [.request s.now.val (readAddressRequest rq) own' reports], q', hreq,
     runs_single hstep, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],

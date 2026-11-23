@@ -10,6 +10,8 @@ public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
+public import FictionetProtoX509.Groups.x509_Field_text
 public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_show_event_closure_2
@@ -29,9 +31,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}]
@@ -80,9 +79,10 @@ def x509.Get.show_event
         ok (place.at, «at», end1)
       | fictionet_codec.ber.Extent.Indefinite =>
         ok (place.at, «at», place.at.end)
+    let s1 ← x509.Label.text «name»
     let view1 ←
       fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        «name») { at1 with «end» }
+        s1) { at1 with «end» }
     let v ← fictionet_codec.view.Place.bytes { place with «at» := s } at1
     fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
       (toStr "header")) at1 v

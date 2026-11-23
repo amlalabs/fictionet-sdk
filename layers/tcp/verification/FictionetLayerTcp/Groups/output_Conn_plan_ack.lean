@@ -44,21 +44,7 @@ def output.Conn.plan_ack
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
   if self.ack_owed && (¬ b)
-  then ok (some { flags := arrive.ACK, seq := self.send.max, text := 0#u64 })
+  then ok (some { seq := self.send.max, text := 0#u64, flags := arrive.ACK })
   else ok none
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_syn]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.plan_syn
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (flags : Std.U8) :
-  Result (Option output.Plan)
-  := do
-  if self.send.next = self.send.iss
-  then ok (some { flags, seq := self.send.iss, text := 0#u64 })
-  else
-    output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
 
 end fictionet_layer_tcp

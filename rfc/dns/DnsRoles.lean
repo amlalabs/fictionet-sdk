@@ -46,8 +46,15 @@ attribute [local simp] Message.records Message.additionalRRs Message.opt? Messag
 @[simp] def server3 : Endpoint := ⟨[192, 0, 2, 3], 53⟩
 
 /-- Decodes with the profile RFC 3597 4 requires, vouches for nothing,
-replies from its one address. -/
-def plainResponder : Responder := ⟨false, fun _ => False, fun _ => True, [server3.addr]⟩
+replies from its one address, and serves `ex.` (`configured`). -/
+def plainResponder : Responder :=
+  { opq := false
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [server3.addr]
+    zones := [(zone, 1, configured)]
+    held := configured
+    recursionAvailable := false }
 
 /-- `www.ex. A` with EDNS payload 1232. -/
 @[simp] def qe : Message := ⟨hdr 30 false 0 false false 0, [wwwQ], [], [], [edns 1232]⟩
@@ -75,20 +82,22 @@ theorem nonEdns_qe_re : NonEdnsResponse qe re := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, sr_re⟩
   simp +decide [ResponseQuestions]
 
-def t1 : Served := ⟨.udp, client 40200, server3, b qe, some (server3, client 40200, b re)⟩
-def t2 : Served := ⟨.udp, other, server3, b q3, some (server3, other, b re3)⟩
-def t3 : Served := ⟨.udp, client 40201, server3, b q2, some (server3, client 40201, b r2)⟩
+def t1 : Served := ⟨.udp, client 40200, server3, b qe, some (server3, client 40200, b re), false⟩
+def t2 : Served := ⟨.udp, other, server3, b q3, some (server3, other, b re3), false⟩
+def t3 : Served := ⟨.udp, client 40201, server3, b q2, some (server3, client 40201, b r2), false⟩
 
 /-- The non-EDNS responder's run: three queries over UDP. -/
 def plainRun : ResponderRun := ⟨[t1, t2, t3], []⟩
 
 theorem served_t1 : NonEdnsServedOk plainResponder t1 := by
-  refine ⟨fun _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t1, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
-    fun _ => ⟨re, enc_re, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
+    fun _ => ⟨re, enc_re, by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl, by show (b re).length ≤ 512; decide +kernel, ?_, ?_⟩, ?_⟩
   · intro q hq
     have : decodeWith false (b qe) = .ok qe := dec_qe
     simp only [plainResponder, t1, this, Except.ok.injEq] at hq
@@ -105,14 +114,16 @@ theorem served_t1 : NonEdnsServedOk plainResponder t1 := by
     cases hn
 
 theorem served_t2 : NonEdnsServedOk plainResponder t2 := by
-  refine ⟨fun _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
   obtain ⟨e, he⟩ := dec_q3
   have he' : decodeWith false (b q3) = .error e := he
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
-    fun _ => ⟨re3, enc_re3, ?_, fun _ => ?_⟩, ?_⟩
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
+    fun _ => ⟨re3, enc_re3, by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl, by show (b re3).length ≤ 512; decide +kernel, ?_, fun _ => ?_⟩, ?_⟩
   · intro q hq
     simp only [plainResponder, t2, he'] at hq
     cases hq
@@ -126,11 +137,13 @@ theorem served_t2 : NonEdnsServedOk plainResponder t2 := by
     cases hq
 
 theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
-  refine ⟨(fun _ _ h => by simp only [plainResponder, t3, count_q2] at h; cases h), ?_⟩
+  refine ⟨(fun _ _ _ h => by simp only [plainResponder, t3, count_q2] at h; cases h),
+    fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t3, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
     (fun h => by simp only [plainResponder, t3, count_q2] at h; cases h), ?_⟩
   intro q hq _
   have : decodeWith false (b q2) = .ok q2 := dec_q2
@@ -138,7 +151,10 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
   subst hq
   have hl : channelLimit t3.on q2 = 512 := by decide
   rw [hl]
-  exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl⟩
+  exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
+    rfl, ⟨false, recursion_r2⟩, aaOnly_r2, complete_r2, additional_r2,
+    (fun h => by simp [plainResponder] at h),
+    fun _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩⟩
 
 /-- The responder without EDNS meets RFC 6891 7 over its whole run. -/
 theorem plainRun_ok : NonEdnsResponderRunOk plainResponder plainRun := by
@@ -157,8 +173,9 @@ theorem plainRun_ok : NonEdnsResponderRunOk plainResponder plainRun := by
 7's "MUST respond". -/
 theorem plain_silent : ¬ NonEdnsServedOk plainResponder { t1 with reply := none } := by
   intro h
-  have := h.1 (by decide +kernel) (by decide +kernel) (by rw [show ({ t1 with reply := none } :
-    Served).query = b qe from rfl, show plainResponder.opq = false from rfl, count_qe])
+  have := h.1 (fun _ hc => by cases hc) (by decide +kernel) (by decide +kernel)
+    (by rw [show ({ t1 with reply := none } : Served).query = b qe from rfl,
+      show plainResponder.opq = false from rfl, count_qe])
   cases this
 
 /-- Answering it with an OPT record breaks "MUST NOT include an OPT record". -/
@@ -202,7 +219,7 @@ theorem sr_rR : SenderRules rR := by sender_rules
 theorem enc_rR : Encodes rR (b rR) := ⟨⟨rR, dec_rR, rfl⟩, lit_rR, sr_rR⟩
 
 theorem rt_qR_rR : ResponseTo qR rR := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rR⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rR⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
 theorem tr_qR : Truncation 512 qR rR (some (b rR)) rR (b rR) :=
@@ -293,21 +310,29 @@ theorem not_contains_wwwSub {n : Name} (h : Name.Equiv n wwwSubN) : ¬ zoneP.Con
   decide
 
 theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
-  refine ⟨zoneStructureP, ?_, ?_⟩
+  refine ⟨zoneStructureP, ?_, ?_, ?_, ?_⟩
   · rintro _ ⟨qn, hqn, hz, -⟩
     simp at hqn
     subst hqn
     exact absurd hz (not_contains_wwwSub rfl)
-  · intro _ qn hqn hz
+  · intro qn hqn _ n han hz
     simp at hqn
     subst hqn
-    exact absurd hz (not_contains_wwwSub rfl)
+    exact absurd hz (not_contains_wwwSub (answerName_nil han))
+  · intro _ qn hqn _ _ _ n han hz
+    simp at hqn
+    subst hqn
+    exact absurd hz (not_contains_wwwSub (answerName_nil han))
+  · intro _ qn hqn _ n han hz
+    simp at hqn
+    subst hqn
+    exact absurd hz (not_contains_wwwSub (answerName_nil han))
 
 theorem wildcard_rR : ZoneWildcardRules zoneP 1 configuredP qR rR := by
-  intro qn hqn _ hz
+  intro qn hqn _ n han hz
   simp at hqn
   subst hqn
-  exact absurd hz (not_contains_wwwSub rfl)
+  exact absurd hz (not_contains_wwwSub (answerName_nil han))
 
 /-- The referral is not a negative answer from `ex.`: the name it reaches
 lies below the cut (RFC 2308 3 binds the zone that holds the name). -/
@@ -343,13 +368,20 @@ theorem glue_needed : NeededInResponse qR rR glueA :=
     rfl, rfl, nsSubN, rfl, rfl, by decide⟩)
 
 /-- The server that holds the parent zone: profile and trust as the first
-world's server. -/
-def referralResponder : Responder := ⟨true, fun _ => False, fun _ => True, [server4.addr]⟩
+world's server, serving `zoneP` (`configuredP`). -/
+def referralResponder : Responder :=
+  { opq := true
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [server4.addr]
+    zones := [(zoneP, 1, configuredP)]
+    held := configuredP
+    recursionAvailable := false }
 
-def sR : Served := ⟨.udp, client 40400, server4, b qR, some (server4, client 40400, b rR)⟩
+def sR : Served := ⟨.udp, client 40400, server4, b qR, some (server4, client 40400, b rR), false⟩
 
 theorem served_sR : ServedOk referralResponder sR := by
-  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, _⟩ => ?_, ?_⟩
+  refine ⟨fun _ h => ?_, fun _ q hq _ ⟨o, ho, _⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
   · exfalso
     obtain ⟨-, -, h⟩ := h
     have hc : (optScan true (b qR)).count = 0 := by decide +kernel
@@ -363,7 +395,8 @@ theorem served_sR : ServedOk referralResponder sR := by
   · intro rs rd rb h
     simp only [sR, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, referralResponder]),
+    refine ⟨⟨rfl, fun _ h => by cases h⟩,
+      (fun _ => by simp +decide [UdpReplyAddressing, referralResponder]),
       (fun _ h => by cases h),
       fun err h => (by simp only [referralResponder, sR, decT_qR] at h; cases h), ?_⟩
     intro q h
@@ -371,7 +404,11 @@ theorem served_sR : ServedOk referralResponder sR := by
     subst h
     have hl : channelLimit sR.on qR = 512 := by decide
     rw [hl]
-    exact ⟨rR, some (b rR), rR, tr_qR, adResponseRule_of_ad_false _ rfl⟩
+    exact ⟨rR, some (b rR), rR, tr_qR, adResponseRule_of_ad_false _ rfl,
+      rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
+      (by unfold AnswerRRSetsComplete; decide), additional_rR,
+      (fun h => by simp [referralResponder] at h),
+      fun _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩⟩
 
 /-- Every rule the first world states for the answers of its server holds
 for the referral, in the parent zone, together with `ReferralTruncation`,
@@ -429,17 +466,17 @@ theorem lit_rf : rf.literalSpelling (b rf) = true := by decide +kernel
 theorem sr_qf' : SenderRules qf' := by sender_rules
 theorem enc_qf' : Encodes qf' (b qf') := ⟨⟨qf', dec_qf', rfl⟩, lit_qf', sr_qf'⟩
 theorem qsr_qf' : QuerySenderRules qf' :=
-  ⟨sr_qf', rfl, by decide, fun o h => by simp at h; subst h; rfl⟩
+  ⟨sr_qf', rfl, by decide, fun o h => by simp at h; subst h; rfl, fun r hr => by simp at hr⟩
 theorem sr_rf' : SenderRules rf' := by sender_rules
 theorem enc_rf' : Encodes rf' (b rf') := ⟨⟨rf', dec_rf', rfl⟩, lit_rf', sr_rf'⟩
 theorem sr_rf : SenderRules rf := by sender_rules
 theorem enc_rf : Encodes rf (b rf) := ⟨⟨rf, dec_rf, rfl⟩, lit_rf, sr_rf⟩
 
 theorem rt_qf'_rf' : ResponseTo qf' rf' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf'⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf'⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_qf_rf : ResponseTo qf rf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
 theorem tr_qf' : Truncation 4096 qf' rf' (some (b rf')) rf' (b rf') :=
@@ -448,18 +485,26 @@ theorem tr_qf : Truncation 1232 qf rf (some (b rf)) rf (b rf) :=
   truncation_whole rt_qf_rf (by decide) enc_rf (by decide +kernel)
 
 /-- The forwarder as a responder to its client: decodes with the required
-profile, vouches for nothing, replies from its one address. -/
-def fwdResponder : Responder := ⟨false, fun _ => False, fun _ => True, [fwd.addr]⟩
+profile, vouches for nothing, replies from its one address, serves no zones,
+and holds the forwarded `wwwA` record. -/
+def fwdResponder : Responder :=
+  { opq := false
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [fwd.addr]
+    zones := []
+    held := [wwwA]
+    recursionAvailable := false }
 
 /-- The client's transaction with the forwarder. -/
-def f1 : Served := ⟨.udp, client 40300, fwd, b qf, some (fwd, client 40300, b rf)⟩
+def f1 : Served := ⟨.udp, client 40300, fwd, b qf, some (fwd, client 40300, b rf), false⟩
 /-- The forwarder's transaction with the server, which the first world's
 server answers. -/
-def f2 : Served := ⟨.udp, fwdOut, server, b qf', some (server, fwdOut, b rf')⟩
+def f2 : Served := ⟨.udp, fwdOut, server, b qf', some (server, fwdOut, b rf'), false⟩
 
 theorem served_f1 : ServedOk fwdResponder f1 := by
   have hd : decodeWith false (b qf) = .ok qf := dec_qf
-  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, hv⟩ => ?_, ?_⟩
+  refine ⟨fun _ h => ?_, fun _ q hq _ ⟨o, ho, hv⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
   · exfalso
     obtain ⟨-, -, h⟩ := h
     have hc : (optScan false (b qf)).count = 1 := by decide +kernel
@@ -475,28 +520,41 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
   · intro rs rd rb h
     simp only [f1, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, fwdResponder]), (fun _ h => by cases h),
+    refine ⟨⟨rfl, fun _ h => by cases h⟩,
+      (fun _ => by simp +decide [UdpReplyAddressing, fwdResponder]), (fun _ h => by cases h),
       fun err h => (by simp only [fwdResponder, f1, hd] at h; cases h), ?_⟩
     intro q h
     simp only [fwdResponder, f1, hd, Except.ok.injEq] at h
     subst h
     have hl : channelLimit f1.on qf = 1232 := by decide
     rw [hl]
-    exact ⟨rf, some (b rf), rf, tr_qf, adResponseRule_of_ad_false _ rfl⟩
+    exact ⟨rf, some (b rf), rf, tr_qf, adResponseRule_of_ad_false _ rfl,
+      rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
+      (by unfold AnswerRRSetsComplete; decide),
+      (by unfold AdditionalAddresses; intro x hx; simp [rf] at hx; subst hx; simp [additionalTarget]),
+      (fun h => by simp [fwdResponder] at h), fun _ _ _ z hz => by simp [fwdResponder] at hz⟩
 
 theorem served_f2 : ServedOk responder f2 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [f2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
     fun err h => (by simp only [responder, f2, decT_qf'] at h; cases h), ?_⟩
   intro q h
   simp only [responder, f2, decT_qf', Except.ok.injEq] at h
   subst h
   have hl : channelLimit f2.on qf' = 4096 := by decide
   rw [hl]
-  exact ⟨rf', some (b rf'), rf', tr_qf', adResponseRule_of_ad_false _ rfl⟩
+  exact ⟨rf', some (b rf'), rf', tr_qf', adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl (by unfold RecursionResponseRules; decide)
+      (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
+      (additional_of (by decide)) (fun h => by simp [responder] at h)
+      (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
+      (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
+      (negSoa_of_not (by decide)
+        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))⟩
 
 /-- RFC 6891 6.2.6 and 6.1.1 for both hops: the forwarder's query and its
 answer carry its own OPT (payload 4096, VERSION 0), and each changed message

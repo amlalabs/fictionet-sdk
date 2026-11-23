@@ -43,6 +43,7 @@ public import FictionetProtoTcp.Groups.segment_TIMESTAMPS_HEAD
 public import FictionetProtoTcp.Groups.segment_SACK_PERMITTED_HEAD
 public import FictionetProtoTcp.Groups.segment_SACK_HEAD
 public import FictionetProtoTcp.Groups.segment_sack_sum_loop
+public import FictionetProtoTcp.Groups.segment_begin_established
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
 public import FictionetProtoTcp.Groups.tcp_flags_FIN

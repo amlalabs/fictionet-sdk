@@ -138,8 +138,13 @@ impl Internet {
     /// of them, or none when the two lengths differ.
     // `first` translates to an axiom, and a joined `&& let` copies the rest of
     // the function into each branch of the translation.
-    #[allow(clippy::collapsible_if, clippy::get_first)]
-    #[inline]
+    #[allow(
+        clippy::collapsible_if,
+        clippy::get_first,
+        clippy::inline_always,
+        reason = "inlining keeps Internet in registers (zero STLF) and constant-folds odd == None after begin"
+    )]
+    #[inline(always)]
     pub fn copy(&mut self, from: &[u8], to: &mut [u8]) -> usize {
         if from.len() != to.len() {
             return 0;
@@ -172,30 +177,34 @@ impl Internet {
 
 /// Copies `from` into `to`, as long, and answers the sum of the
 /// little-endian 16-bit words of `from`, an odd last byte left out, as a
-/// number that folds as that sum does (`total_le`): 128 bytes at a time,
-/// each block copied and then summed while it is in cache in one chain of
-/// adds with carry (`add_words`), then 64 bytes the same way when they are
-/// there, then the rest as `copy_rest` copies and sums it. A block of 128
-/// takes the loop's own steps once for 16 words.
-#[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
+/// number that folds as that sum does (`total_le`).
+///
+/// For runs of `SHORT_BYTES` (128) or more, copying whole and summing `from`
+/// through `total_blocks` lets the copy use wide vector stores and the
+/// checksum run the carry-free SSE2/NEON `sum_le` loop over L1-resident
+/// `from` with zero store-to-load forwarding hazard. Shorter runs copy and
+/// sum in one pass without a call.
 #[inline]
 fn copy_total_le(from: &[u8], to: &mut [u8]) -> u64 {
-    let mut blocks = from.chunks_exact(128);
+    if from.len() >= SHORT_BYTES {
+        return copy_long_le(from, to);
+    }
     let mut total = 0u64;
     let mut at = 0usize;
-    while let Some(block) = blocks.next() {
-        if let Ok(bytes) = <[u8; 128]>::try_from(block) {
-            to[at..at + 128].copy_from_slice(&bytes);
-        }
-        total = add_words(total, block, 16);
-        at += 128;
-    }
     if let Some(span) = span_at(from, at, 64) {
         to[at..at + 64].copy_from_slice(span);
         total = add_words(total, span, 8);
         at += 64;
     }
     copy_rest(from, to, total, at)
+}
+
+/// Copies and sums a run of `SHORT_BYTES` or more out of line so short runs
+/// save no registers for the vector loop.
+#[inline(never)]
+fn copy_long_le(from: &[u8], to: &mut [u8]) -> u64 {
+    to.copy_from_slice(from);
+    total_blocks(from)
 }
 
 /// Copies the bytes of `from` from `at`, fewer than 64 of them, into `to`,

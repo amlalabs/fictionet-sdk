@@ -30,6 +30,7 @@ impl<M: Memory> Link<M> {
     /// An IPv6 packet `p` from the link: true when it holds a Neighbor
     /// Discovery message, which is taken here (acted on when valid and for
     /// this interface, else silently discarded) and not handed up.
+    #[cold]
     #[inline(never)]
     pub fn discovery(&mut self, now: u64, _from: [u8; 6], p: &[u8]) -> bool {
         let Some(envelope) = ndwire::envelope(p) else {
@@ -562,6 +563,8 @@ impl<M: Memory> Link<M> {
     /// retransmitted by the entry's timer. Nothing while the interface has
     /// no assigned address to send it from. The unit that waits for it
     /// stays in the layer above.
+    #[cold]
+    #[inline(never)]
     pub fn resolve6(&mut self, now: u64, address: u128) {
         if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
@@ -620,6 +623,7 @@ impl<M: Memory> Link<M> {
     /// A packet to `destination` goes to the neighbour `address`: the
     /// Destination Cache keeps its next hop (RFC 4861 section 5.2), and a
     /// STALE entry turns DELAY (section 7.3.3).
+    #[cold]
     #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128, destination: u128) {
         if !nd::is_multicast(address) & !nd::is_multicast(destination) & (destination != 0) {
@@ -659,8 +663,16 @@ impl<M: Memory> Link<M> {
     pub fn request(&mut self, now: u64, request: AddressRequest) {
         match request {
             AddressRequest::Install {
-                address, anycast, ..
-            } => self.install(now, address, anycast),
+                address,
+                anycast,
+                preferred_lifetime,
+                valid_lifetime,
+            } => {
+                if preferred_lifetime.is_some() | valid_lifetime.is_some() {
+                    return;
+                }
+                self.install(now, address, anycast);
+            }
             AddressRequest::Withdraw(address) => self.withdraw(address),
         }
     }
@@ -877,6 +889,7 @@ impl<M: Memory> Link<M> {
     /// The timers that ran out by `now`: tests, neighbours, routers and
     /// Router Solicitations; then the next one. Out of line: `prepare`
     /// calls it only when one is due.
+    #[cold]
     #[inline(never)]
     pub fn timers(&mut self, now: u64) {
         let mut at = 0;

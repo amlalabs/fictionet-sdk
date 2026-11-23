@@ -10,8 +10,16 @@ use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Up
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, Slot, header_ok4, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
+    lookup6, prefer6, scope6, select_source4, select_source6,
 };
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ipv4;
+
+/// The header the IPv4 codec reads of `p`, as a host it is for reads it.
+fn header4(p: &[u8]) -> Option<ipv4::Header> {
+    ipv4::decode(p, Direction::Deliver).ok()
+}
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -39,6 +47,8 @@ struct Heap;
 impl Memory for Heap {
     type Addresses4 = Vec<Cidr4>;
     type Addresses6 = Vec<Cidr6>;
+    type Routes4 = Vec<Route4>;
+    type Routes6 = Vec<Route6>;
     type Slots = Vec<Slot>;
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
@@ -51,6 +61,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
     Arenas {
         addresses4: vec![NO_CIDR4; need.addresses4],
         addresses6: vec![NO_CIDR6; need.addresses6],
+        routes4: vec![NO_ROUTE4; need.routes4],
+        routes6: vec![NO_ROUTE6; need.routes6],
         slots: vec![FREE; need.slots],
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
@@ -191,7 +203,80 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
     ] {
         assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
-    assert!(header_ok4(&good).is_some());
+    assert!(header4(&good).is_some());
+}
+
+/// IPv4 from the link as `link`.
+fn arrive4_as<'a>(
+    l: &mut Ip<Heap>,
+    link: LinkCast,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+    l.arrive(0, ToIp::Packet(IpInput::Ipv4 { bytes: p, link }))
+}
+
+#[test]
+fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
+    let mut l = ip();
+    // RFC 1122 3.2.1.3: loopback, directed-broadcast, limited-broadcast and
+    // class E sources are invalid.
+    for from in [0x7f00_0001, 0x0a00_00ff, u32::MAX, 0xf000_0001] {
+        let p = v4(17, from, ME, &[1; 8]);
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    }
+    // RFC 1122 3.2.1.3 (g): a loopback destination never arrives from a link.
+    let p = v4(17, YOU, 0x7f00_0001, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    // RFC 1122 3.3.6: a unicast destination sent as a link-layer broadcast.
+    let p = v4(17, YOU, ME, &[1; 8]);
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Done
+    ));
+    let p = v4(17, YOU, u32::MAX, &[1; 8]);
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Up(_)
+    ));
+}
+
+#[test]
+fn what_ip_says_of_a_datagram_follows_rfc_1122() {
+    let mut l = ip();
+    // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.
+    let p = v4(17, YOU, ME, &[1; 8]);
+    let Up::Upward(Upward::Transport { d, .. }) =
+        handed(arrive4_as(&mut l, LinkCast::Multicast, &p))
+    else {
+        panic!("a datagram");
+    };
+    assert!(d.reply_allowed);
+    // A this-network source does not define a single host.
+    let p = v4(17, 0x0000_0005, ME, &[1; 8]);
+    let up = handed(arrive4(&mut l, &p));
+    let Up::Upward(Upward::Transport { d, .. }) = up else {
+        panic!("a datagram");
+    };
+    assert!(!d.reply_allowed);
+    l.refused(0, PairRefusal::Neither(up));
+    assert!(l.prepare(0).is_none(), "no error to a this-network source");
+    // RFC 1122 3.3.6: {0, 0} is a broadcast a host SHOULD accept.
+    let p = v4(17, YOU, 0, &[1; 8]);
+    let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4(&mut l, &p)) else {
+        panic!("a datagram");
+    };
+    assert!(d.directed_broadcast && !d.reply_allowed);
+}
+
+#[test]
+fn a_send_with_mixed_versions_gets_no_header() {
+    let l = ip();
+    let mut d = send(ME, YOU);
+    d.source = Address::v6(ME6);
+    assert!(matches!(
+        l.header(&d),
+        Sending::Never(SendRefusal::Arguments)
+    ));
 }
 
 #[test]
@@ -219,7 +304,7 @@ fn an_echo_is_answered_with_its_data() {
     assert_eq!(h.requested.next_hop, Address::v4(YOU));
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
-    let reply = header_ok4(&out).expect("a well-formed reply");
+    let reply = header4(&out).expect("a well-formed reply");
     assert_eq!(
         (reply.source, reply.destination, reply.protocol),
         (ME, YOU, 1)
@@ -236,6 +321,55 @@ fn an_echo_is_answered_with_its_data() {
             r
         }[..]
     );
+}
+
+/// An Echo Request of `data` with its checksum.
+fn echo_request(data: &[u8]) -> Vec<u8> {
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(data);
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    echo
+}
+
+#[test]
+fn an_echo_from_this_network_is_not_answered() {
+    // RFC 1122 3.2.1.3: {0, n} is a source only, never a reply's
+    // destination.
+    let mut l = ip();
+    let p = v4(1, 0x0000_0005, ME, &echo_request(b"hi"));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn an_echo_too_long_to_send_whole_is_answered_cut() {
+    // RFC 1122 3.2.2.6: a reply that would need fragmentation is
+    // "truncated to maximum transmission size ... and sent".
+    let limits = Limits::new(1500, 1504);
+    let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    let data: Vec<u8> = (0..100u8).collect();
+    let p = v4(1, YOU, ME, &echo_request(&data));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a reply is owed");
+    assert_eq!(h.len, 68);
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    let reply = header4(&out).expect("a well-formed reply");
+    assert_eq!(
+        (reply.total_len, reply.source, reply.destination),
+        (68, ME, YOU)
+    );
+    assert_eq!(
+        (out[20], out[21], &out[24..28]),
+        (0, 0, &[0x12, 0x34, 0, 1][..])
+    );
+    assert_eq!(&out[28..], &data[..40]);
+    assert_eq!(internet(&out[20..]), 0);
 }
 
 #[test]
@@ -283,9 +417,9 @@ fn headers_are_written_for_the_transports() {
     );
     let mut out = vec![0u8; 40];
     l.wrap(0, &d, &mut out);
-    let w = header_ok4(&out).unwrap();
+    let w = header4(&out).unwrap();
     assert_eq!(
-        (w.total, w.protocol, w.source, w.destination),
+        (w.total_len, w.protocol, w.source, w.destination),
         (40, 6, ME, YOU)
     );
     let far = send(ME, 0x0808_0808);
@@ -336,6 +470,49 @@ fn a_send_ip_can_never_make_is_refused_with_sends_error() {
         matches!(l.header(&mixed), Sending::Never(SendRefusal::Arguments)),
         "two families"
     );
+    let mut zero_ttl = send(ME, YOU);
+    zero_ttl.hop_limit = Some(0);
+    assert!(
+        matches!(l.header(&zero_ttl), Sending::Never(SendRefusal::Arguments)),
+        "RFC 1122 3.2.1.7: TTL must not be zero"
+    );
+    assert!(
+        matches!(
+            l.header(&send(YOU, YOU)),
+            Sending::Never(SendRefusal::Arguments)
+        ),
+        "RFC 1122 3.2.1.3: source must be one of the host's addresses"
+    );
+    assert!(
+        matches!(
+            l.header(&send(ME, 0x7f00_0001)),
+            Sending::Never(SendRefusal::Arguments)
+        ),
+        "RFC 1122 3.2.1.3 (g): loopback destination"
+    );
+}
+
+#[test]
+fn source_quench_is_discarded_and_unknown_icmp6_error_goes_up() {
+    let mut l = ip();
+    // RFC 6633 section 8: ICMP Source Quench (type 4) MUST be silently discarded.
+    let mut sq = vec![4, 0, 0, 0, 0, 0, 0, 0];
+    sq.extend_from_slice(&v4(17, ME, YOU, &[0; 8]));
+    let sum = internet(&sq);
+    sq[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(matches!(
+        arrive4(&mut l, &v4(1, YOU, ME, &sq)),
+        Arrival::Done
+    ));
+    // RFC 4443 section 2.4 (a): unknown ICMPv6 error (< 128) MUST go up.
+    let mut err6 = vec![100, 0, 0, 0, 0, 0, 0, 0];
+    err6.extend_from_slice(&v6(17, ME6, YOU6, &[0; 8]));
+    let csum = fictionet_proto_ip::icmp::checksum6(YOU6, ME6, &err6);
+    err6[2..4].copy_from_slice(&csum.to_be_bytes());
+    assert!(matches!(
+        arrive6(&mut l, &v6(58, YOU6, ME6, &err6)),
+        Arrival::Up(Up::Upward(Upward::Error { protocol: 17, .. }))
+    ));
 }
 
 #[test]
@@ -387,6 +564,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
         addresses4: 2,
         addresses6: 1,
+        routes4: 2,
+        routes6: 2,
         slots: 3,
         data_max: 1001,
         messages: 2,
@@ -407,6 +586,12 @@ fn arenas_smaller_than_the_layout_are_refused() {
         },
         |a: &mut Arenas<Heap>| {
             a.addresses6.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.routes4.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.routes6.pop();
         },
         |a: &mut Arenas<Heap>| {
             a.slots.pop();
@@ -454,4 +639,162 @@ fn the_icmp_ring_is_its_arenas_size() {
         sent += 1;
     }
     assert_eq!(sent, 1);
+}
+
+#[test]
+fn static_routes4_lpm_and_expiry() {
+    let mut l = ip();
+    let gw_default = 0x0a00_00fe;
+    let gw_16 = 0x0a00_0010;
+    let gw_24 = 0x0a00_0024;
+    l.host.config.gateway4 = gw_default;
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc0a8_0000,
+        prefix_len: 16,
+        gateway: gw_16,
+        expires_at: u64::MAX,
+    }));
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc0a8_0500,
+        prefix_len: 24,
+        gateway: gw_24,
+        expires_at: 1000,
+    }));
+    l.host.set_now(500);
+    assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_24)));
+    assert_eq!(l.host.next_hop4(0xc0a8_0609), Some(Address::v4(gw_16)));
+    assert_eq!(l.host.next_hop4(0x0101_0101), Some(Address::v4(gw_default)));
+    // Once now >= expires_at (1000), /24 expires and falls back to /16.
+    l.host.set_now(1000);
+    assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_16)));
+    assert_eq!(
+        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 999),
+        Some(gw_24)
+    );
+    assert_eq!(
+        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 1000),
+        Some(gw_16)
+    );
+}
+
+#[test]
+fn static_routes6_lpm_and_expiry() {
+    let mut l = ip();
+    let gw_32 = 0xfe80_0000_0000_0000_0000_0000_0000_0032;
+    let gw_48 = 0xfe80_0000_0000_0000_0000_0000_0000_0048;
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_0000_0000_0000_0000_0000_0000,
+        prefix_len: 32,
+        gateway: gw_32,
+        expires_at: u64::MAX,
+    }));
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_abcd_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: gw_48,
+        expires_at: 2000,
+    }));
+    let dst = 0x2001_0db8_abcd_0001_0000_0000_0000_0005;
+    assert_eq!(l.host.next_hop6_at(dst, 1999), Some(Address::v6(gw_48)));
+    assert_eq!(l.host.next_hop6_at(dst, 2000), Some(Address::v6(gw_32)));
+    assert_eq!(
+        lookup6(l.host.routes6(), l.host.routes6_len, dst, 1999),
+        Some(gw_48)
+    );
+    assert_eq!(
+        lookup6(l.host.routes6(), l.host.routes6_len, dst, 2000),
+        Some(gw_32)
+    );
+}
+
+#[test]
+fn any_ip_accepts_routed_unicast_v4_and_v6() {
+    let mut l = ip();
+    let remote_v4 = 0xc633_6405;
+    let pkt4 = v4(17, YOU, remote_v4, b"hello");
+    // Without any_ip, non-local destination is dropped.
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
+    l.host.config.any_ip = true;
+    // Still dropped without a route pointing to our own address.
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    // Now accepted as unicast!
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Up(_)));
+    // Link-layer broadcast still rejected (RFC 1122 3.3.6).
+    let bcast = l.arrive(
+        0,
+        ToIp::Packet(IpInput::Ipv4 {
+            bytes: &pkt4,
+            link: LinkCast::Broadcast,
+        }),
+    );
+    assert!(matches!(bcast, Arrival::Done));
+
+    // IPv6 any_ip
+    let remote_v6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
+    let pkt6 = v6(17, YOU6, remote_v6, b"hello6");
+    assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Done));
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: ME6,
+        expires_at: u64::MAX,
+    }));
+    assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Up(_)));
+}
+
+#[test]
+fn rfc6724_source_selection_and_multihomed_v4() {
+    let ll = Cidr6 {
+        address: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let g1 = Cidr6 {
+        address: 0x2001_0db8_0001_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let g2 = Cidr6 {
+        address: 0x2001_0db8_0002_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let addrs6 = [ll, g1, g2];
+    assert_eq!(scope6(ll.address), 0x02);
+    assert_eq!(scope6(g1.address), 0x0e);
+    assert_eq!(common_prefix_len6(ll.address, 64, ll.address + 1), 64);
+    // Rule 1: same address
+    assert_eq!(select_source6(&addrs6, 3, g2.address), Some(g2.address));
+    assert!(prefer6(g2, g1, g2.address));
+    // Rule 2: appropriate scope (link-local dst prefers link-local src; global dst prefers global src)
+    assert_eq!(
+        select_source6(&addrs6, 3, 0xfe80_0000_0000_0000_0000_0000_0000_0099),
+        Some(ll.address)
+    );
+    assert_eq!(
+        select_source6(&addrs6, 3, 0x2606_4700_0000_0000_0000_0000_0000_1111),
+        Some(g1.address)
+    );
+    // Rule 8: longest matching prefix among equal-scope candidates
+    assert_eq!(
+        select_source6(&addrs6, 3, 0x2001_0db8_0002_0000_0000_0000_0000_0042),
+        Some(g2.address)
+    );
+
+    // Multi-homed IPv4 source selection
+    let a1 = Cidr4 {
+        address: 0x0a00_0001,
+        prefix: 8,
+    };
+    let a2 = Cidr4 {
+        address: 0x0a01_0201,
+        prefix: 24,
+    };
+    let addrs4 = [a1, a2];
+    assert_eq!(select_source4(&addrs4, 2, 0x0a01_0299), Some(a2.address));
+    assert_eq!(select_source4(&addrs4, 2, 0x0a99_0001), Some(a1.address));
+    assert_eq!(select_source4(&addrs4, 2, 0x0101_0101), Some(a1.address));
 }

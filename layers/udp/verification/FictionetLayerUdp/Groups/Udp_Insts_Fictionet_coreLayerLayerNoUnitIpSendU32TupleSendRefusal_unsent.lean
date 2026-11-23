@@ -29,13 +29,18 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (_now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal) :
+  (_now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   := do
   let self1 ←
     Udp.refuse memoryMemoryInst { self with chosen := core.num.Usize.MAX }
       self.chosen
   let i ← self.chosen + 1#usize
-  ok { self1 with turn := i }
+  ok
+    {
+      self1
+        with
+        turn := i, send_error := (some why), send_error_at := self.chosen
+    }
 
 end fictionet_layer_udp

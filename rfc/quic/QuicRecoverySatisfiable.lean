@@ -211,8 +211,9 @@ enabled 15 of 16) sends the inverse of the value it last received: 0. -/
 theorem spin_satisfiable : SpinBitOk .client true policy 3 spinEvents false :=
   ⟨⟨⟨by decide, by decide, trivial⟩, by decide, fun _ => ⟨rfl, rfl, by decide⟩⟩, fun _ => by decide⟩
 
-/-- RFC 9000 17.4: "When the spin bit is enabled, ... sets the spin bit in
-the packet header to the currently stored value": sending the other value
+/-- RFC 9000 17.4: "If the spin bit is enabled for the connection, the
+endpoint ... sets the spin bit in the packet header to the currently stored
+value when a 1-RTT packet is sent on that path": sending the other value
 breaks the rule. -/
 theorem spin_wrong_fails : ¬ SpinBitOk .client true policy 3 spinEvents true := by
   rintro ⟨-, h⟩

@@ -21,7 +21,7 @@ inductive Relaxation where
   /-- Google Public DNS 8.8.8.8 answers the DDR query for
   `_dns.resolver.arpa` (RFC 9462 section 4) with no OPT record although the
   query carries one (dig 9.18.39 from AWS us-east-1, 2026-11-19; trace
-  `DnsTrace.Traces.Real.Google3.rgg91`). RFC 6891 section 7: "If an OPT
+  `DnsTrace.Traces.Real.Google3.rgg91`). RFC 6891 section 6.1.1: "If an OPT
   record is present in a received request, compliant responders MUST include
   an OPT record in their respective responses." Limited to queries for that
   name (`DdrQuery`). -/
@@ -64,14 +64,15 @@ def ResponseVersionRcode (allowed : List Relaxation) (o : Opt) (r : Message) : P
 `ResponseOpt` and `ResponseVersionRcode`; every other clause as in
 `ResponseTo`. -/
 def ObservedResponseTo (allowed : List Relaxation) (q r : Message) : Prop :=
+  q.header.qr = false ∧
   r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
   ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+  (StandardQuestionOverflow q → r.rcode = Rcode.formErr) ∧
   (q.opt? = none → r.opt? = none) ∧
   (∀ o, q.opt? = some o →
     ResponseOpt allowed q r o ∧
-    (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
-      else ResponseVersionRcode allowed o r)) ∧
+    (¬ StandardQuestionOverflow q → ResponseVersionRcode allowed o r)) ∧
   ResponseRRSetRules r ∧
   SenderRules r
 
@@ -84,20 +85,16 @@ theorem observedResponseTo_nil (q r : Message) :
 theorem ObservedResponseTo.mono {allowed allowed' : List Relaxation} {q r : Message}
     (hsub : ∀ x ∈ allowed, x ∈ allowed') (h : ObservedResponseTo allowed q r) :
     ObservedResponseTo allowed' q r := by
-  obtain ⟨h1, h2, h3, h4, hq, h5, h6, h7, h8⟩ := h
-  refine ⟨h1, h2, h3, h4, hq, h5, fun o ho => ?_, h7, h8⟩
+  obtain ⟨h0, h1, h2, h3, h4, hq, hov, h5, h6, h7, h8⟩ := h
+  refine ⟨h0, h1, h2, h3, h4, hq, hov, h5, fun o ho => ?_, h7, h8⟩
   obtain ⟨hopt, hv⟩ := h6 o ho
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun hno => ?_⟩
   · rcases hopt with h | ⟨hm, hd, hn⟩
     · exact Or.inl h
     · exact Or.inr ⟨hsub _ hm, hd, hn⟩
-  · split
-    · simpa [*] using hv
-    · rename_i hov
-      simp only [hov, ite_false] at hv
-      rcases hv with h | ⟨hm, hn, he⟩
-      · exact Or.inl h
-      · exact Or.inr ⟨hsub _ hm, hn, he⟩
+  · rcases hv hno with h | ⟨hm, hn, he⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨hsub _ hm, hn, he⟩
 
 /-- Every RFC response is an observed response, whatever is allowed. -/
 theorem ResponseTo.observed {q r : Message} (allowed : List Relaxation)

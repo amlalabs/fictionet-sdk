@@ -21,9 +21,99 @@ namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Addresses]
     Source: 'protocols/udp/src/datagram.rs'
     Visibility: public -/
-@[discriminant isize]
+@[discriminant u32]
 inductive datagram.Addresses where
 | V4 : Array Std.U8 4#usize → Array Std.U8 4#usize → datagram.Addresses
 | V6 : Array Std.U8 16#usize → Array Std.U8 16#usize → datagram.Addresses
+
+/-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Addresses}::clone]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Addresses.Insts.CoreCloneClone.clone
+  (self : datagram.Addresses) : Result datagram.Addresses := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Addresses}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Addresses.Insts.CoreCloneClone : core.clone.Clone
+  datagram.Addresses := {
+  clone := datagram.Addresses.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Addresses}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Addresses.Insts.CoreMarkerCopy : core.marker.Copy
+  datagram.Addresses := {
+  cloneInst := datagram.Addresses.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Addresses}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Addresses.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq datagram.Addresses := {
+}
+
+/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Addresses> for fictionet_proto_udp::datagram::Addresses}::eq]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Addresses.Insts.CoreCmpPartialEqAddresses.eq
+  (self : datagram.Addresses) (other : datagram.Addresses) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | datagram.Addresses.V4 __self_0 __self_1 =>
+      match other with
+      | datagram.Addresses.V4 __arg1_0 __arg1_1 =>
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+            __arg1_0
+        if b
+        then
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_1
+            __arg1_1
+        else ok false
+      | datagram.Addresses.V6 _ _ => fail panic
+    | datagram.Addresses.V6 __self_0 __self_1 =>
+      match other with
+      | datagram.Addresses.V4 _ _ => fail panic
+      | datagram.Addresses.V6 __arg1_0 __arg1_1 =>
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+            __arg1_0
+        if b
+        then
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_1
+            __arg1_1
+        else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Addresses> for fictionet_proto_udp::datagram::Addresses}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Addresses.Insts.CoreCmpPartialEqAddresses : core.cmp.PartialEq
+  datagram.Addresses datagram.Addresses := {
+  eq := datagram.Addresses.Insts.CoreCmpPartialEqAddresses.eq
+}
+
+/-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Addresses}::assert_fields_are_eq]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Addresses.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : datagram.Addresses) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Addresses}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Addresses.Insts.CoreCmpEq : core.cmp.Eq datagram.Addresses := {
+  partialEqInst := datagram.Addresses.Insts.CoreCmpPartialEqAddresses
+  assert_fields_are_eq :=
+    datagram.Addresses.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_udp

@@ -828,8 +828,8 @@ instance decStartsWithSizeUpdateAtMost (L : Hpack.Limits) (block : Bytes) (m : N
 /-- §4.3, §4.3.1: rules on the complete field block `block`, decoded in the
 context `x` under the receiver's HPACK limits `L`.
 
-* §4.3: "A decoding error in a field block MUST be treated as a connection
-  error (Section 5.4.1) of type COMPRESSION_ERROR." The error is required
+* RFC 9113 §4.3: "A decoding error in a field block MUST be treated as a
+  connection error (Section 5.4.1) of type COMPRESSION_ERROR." The error is required
   when RFC 7541 allows the decoder no result (`Hpack.DecoderAllowed .ok`),
   and allowed whenever RFC 7541 allows the decoding error
   (`Hpack.DecoderAllowed .decodingError`): a block that decodes only by
@@ -960,9 +960,9 @@ structure Conn where
   /-- §4.3, RFC 7541 §2.2: the encoding context for the blocks this endpoint
   sends, which is the peer's decoding context: the same parts, with the
   maximum the peer's SETTINGS_HEADER_TABLE_SIZE allows as of the last
-  SETTINGS frame this endpoint acknowledged ("Any change to the maximum value
-  set using SETTINGS_HEADER_TABLE_SIZE takes effect when the endpoint
-  acknowledges settings"). -/
+  SETTINGS frame this endpoint acknowledged (RFC 9113 §4.3.1: "Any change to
+  the maximum value set using SETTINGS_HEADER_TABLE_SIZE takes effect when the
+  endpoint acknowledges settings"). -/
   encoder : Hpack.Ctx
   /-- §6.8: a GOAWAY was received. -/
   goawayReceived : Bool
@@ -1361,6 +1361,10 @@ def prefaceViolations (c : Conn) (h : FrameHeader) : List Violation :=
 
 /- RFC 9113 §4.3, verbatim:
 
+   A receiving endpoint reassembles the field block by concatenating its
+   fragments and then decompresses the block to reconstruct the field
+   section.
+
    Field block fragments can only be sent as the frame payload of
    HEADERS, PUSH_PROMISE, or CONTINUATION frames because these frames
    carry data that can modify the compression context maintained by a
@@ -1369,15 +1373,11 @@ def prefaceViolations (c : Conn) (h : FrameHeader) : List Violation :=
    decompression even if the frames are to be discarded.  A receiver
    MUST terminate the connection with a connection error (Section 5.4.1)
    of type COMPRESSION_ERROR if it does not decompress a field block.
-
-   A receiving endpoint reassembles the field block by concatenating its
-   fragments and then decompresses the block to reconstruct the field
-   section.
 -/
 
 /-- §4.3, §4.3.1: a frame that completes a field block: the reassembled block
-("A receiving endpoint reassembles the field block by concatenating its
-fragments and then decompresses the block") is decoded in this endpoint's
+(RFC 9113 §4.3: "A receiving endpoint reassembles the field block by
+concatenating its fragments and then decompresses the block") is decoded in this endpoint's
 decoding context under its HPACK limits (RFC 7541 §5.1: "Integer encodings
 that exceed implementation limits -- in value or octet length -- MUST be
 treated as decoding errors"). -/
@@ -1605,15 +1605,6 @@ def stateViolations (c : Conn) (t : FrameType) (s : Nat) (view : Option Settings
 
 /- RFC 9113 §6.6, verbatim:
 
-   Since PUSH_PROMISE reserves a stream, ignoring a PUSH_PROMISE frame
-   causes the stream state to become indeterminate.  A receiver MUST
-   treat the receipt of a PUSH_PROMISE on a stream that is neither
-   "open" nor "half-closed (local)" as a connection error
-   (Section 5.4.1) of type PROTOCOL_ERROR.  However, an endpoint that
-   has sent RST_STREAM on the associated stream MUST handle PUSH_PROMISE
-   frames that might have been created before the RST_STREAM frame is
-   received and processed.
-
    Promised Stream ID:  An unsigned 31-bit integer that identifies the
       stream that is reserved by the PUSH_PROMISE.  The promised stream
       identifier MUST be a valid choice for the next stream sent by the
@@ -1622,6 +1613,15 @@ def stateViolations (c : Conn) (t : FrameType) (s : Nat) (view : Option Settings
    Promised streams are not required to be used in the order they are
    promised.  The PUSH_PROMISE only reserves stream identifiers for
    later use.
+
+   Since PUSH_PROMISE reserves a stream, ignoring a PUSH_PROMISE frame
+   causes the stream state to become indeterminate.  A receiver MUST
+   treat the receipt of a PUSH_PROMISE on a stream that is neither
+   "open" nor "half-closed (local)" as a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.  However, an endpoint that
+   has sent RST_STREAM on the associated stream MUST handle PUSH_PROMISE
+   frames that might have been created before the RST_STREAM frame is
+   received and processed.
 -/
 /- RFC 9113 §6.5.2, verbatim:
 
@@ -2650,15 +2650,15 @@ def Conn.afterRecv (c : Conn) (h : FrameHeader) (p : Bytes) : Response → Conn
 
 /- RFC 9113 §5.4.1, verbatim:
 
+   A connection error is any error that prevents further processing of
+   the frame layer or corrupts any connection state.
+
    An endpoint that encounters a connection error SHOULD first send a
    GOAWAY frame (Section 6.8) with the stream identifier of the last
    stream that it successfully received from its peer.  The GOAWAY frame
    includes an error code (Section 7) that indicates why the connection
    is terminating.  After sending the GOAWAY frame for an error
    condition, the endpoint MUST close the TCP connection.
-
-   A connection error is any error that prevents further processing of
-   the frame layer or corrupts any connection state.
 -/
 
 /-- §3.4, §4.3, §4.3.1, §5.1, §5.4.1, §6.5.3, §6.7, §6.8, §6.9.1: the state

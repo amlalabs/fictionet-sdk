@@ -14,12 +14,12 @@ continuity, sends disable_active_migration. `endpoint_satisfiable` meets
 every mandatory rule of `QuicEndpoint` at once.
 
 Three of those rules also take a property of a source of values that one
-run cannot show (RFC 9000 5.1 "Connection IDs MUST NOT contain any
-information that can be used by an external observer ... to correlate
-them"; 8.1.3 "MUST NOT include information that would allow values to be
-linked by an observer"; 8.1.4 "MUST be difficult to guess", "integrity
-protection", "replay of tokens is prevented or limited"; 5.2.3 "MUST avoid
-the creation of a stateless reset oracle"). The theorem holds for every
+run cannot show ("Connection IDs MUST NOT contain any information that can
+be used by an external observer ... to correlate them" (RFC 9000 5.1); "MUST
+NOT include information that would allow values to be linked by an observer"
+(RFC 9000 8.1.3); "MUST be difficult to guess" (RFC 9000 8.1.4), "integrity
+protection", "replay of tokens is prevented or limited" (RFC 9000 8.1.4);
+"MUST avoid the creation of a stateless reset oracle" (RFC 9000 5.2.3)). The theorem holds for every
 source that has them: they are its hypotheses, never chosen here.
 
 Each rule binds: a run that breaks the part a run can show fails it
@@ -66,7 +66,7 @@ theorem cids_fails (uncorrelated : Prop) :
 theorem retirement_ok : RetirementTrackingOk [0] [0, 1] := by unfold RetirementTrackingOk; decide
 
 /-- RFC 9000 5.1.2: "An endpoint MUST NOT forget a connection ID without
-retiring it." -/
+retiring it". -/
 theorem retirement_fails : ¬ RetirementTrackingOk [0] [1] := by unfold RetirementTrackingOk; decide
 
 theorem load_balancing_ok {noOracle : Prop} : LoadBalancingOk false true false noOracle :=
@@ -163,7 +163,7 @@ theorem scheme_ok {hardToGuess integrityProtected replayLimited : Prop} (g : har
   · cases k
   · decide
 
-/-- RFC 9000 8.1.3: "Tokens sent in NEW_TOKEN frames MUST include information
+/-- RFC 9000 8.1.4: "Tokens sent in NEW_TOKEN frames MUST include information
 that allows the server to verify that the client IP address has not changed
 from when the token was issued": a scheme whose NEW_TOKEN token carries no
 address breaks the rule, whatever else holds. -/

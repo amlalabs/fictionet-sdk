@@ -68,30 +68,33 @@ def Tcp.new
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
         arenas.owed
-    let i1 := Slice.len s
-    if i1 < need.owed
+    let owed := Slice.len s
+    if owed < need.owed
     then ok none
     else
-      let b ←
-        memory.buffers_fit
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst arenas.rows
-          need
-      if b
-      then
-        let b1 ← output.Built.NONE
-        ok (some
-          {
-            rows := arenas.rows,
-            owed := arenas.owed,
-            owed_start := 0#usize,
-            owed_len := 0#usize,
-            key,
-            turn := 0#usize,
-            prepared := Prepared.Nothing,
-            built := b1
-          })
-      else ok none
+      if owed = 0#usize
+      then ok none
+      else
+        let b ←
+          memory.buffers_fit
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
+            arenas.rows need
+        if b
+        then
+          ok (some
+            {
+              rows := arenas.rows,
+              owed := arenas.owed,
+              owed_start := 0#usize,
+              owed_len := 0#usize,
+              key,
+              turn := 0#usize,
+              prepared := Prepared.Nothing,
+              built := output.Built.NONE,
+              reports_owed := false
+            })
+        else ok none
 
 end fictionet_layer_tcp

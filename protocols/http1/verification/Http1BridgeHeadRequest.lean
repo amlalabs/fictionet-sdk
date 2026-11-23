@@ -82,21 +82,24 @@ theorem host_ok_spec (bytes : Slice U8) (rows : Slice http1.lines.Row)
 
 /-- `request_facts` writes the closing, Connection, Upgrade, Expect and host
 facts and leaves the version, the body kind and the codings as they were. It
-returns as long as the field readers it calls return, which the bridge of
-`field.rs` proves for every index. -/
+returns as long as the field readers it calls return at the section's first
+line of each field, which the bridge of `field.rs` proves. -/
 theorem request_facts_keeps (bytes : Slice U8) (rows : Slice http1.lines.Row)
     («section» : http1.head.Section) (line : http1.start.RequestLine) (base : Usize)
     (read : http1.head.RequestHead)
-    (hconn : ∀ i, ∃ o, http1.field.connection bytes rows i false = ok o)
-    (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows i = ok b)
-    (hexp : ∀ i, ∃ e, http1.field.expect bytes rows i false = ok e) :
+    (hconn : ∀ i, http1.head.first_of «section» http1.field.CONNECTION = ok i →
+      ∃ o, http1.field.connection bytes rows i false = ok o)
+    (hupg : ∀ i, http1.head.first_of «section» http1.field.UPGRADE = ok i →
+      ∃ b, http1.field.upgrade bytes rows i = ok b)
+    (hexp : ∀ i, http1.head.first_of «section» http1.field.EXPECT = ok i →
+      ∃ e, http1.field.expect bytes rows i false = ok e) :
     ∃ read', http1.head.request_facts bytes rows «section» line base read = ok read' ∧
       read'.version = read.version ∧ read'.kind = read.kind ∧ read'.codings = read.codings := by
   unfold http1.head.request_facts
   simp only [lines_of_spec, first_of_spec, is_10_eq, bind_ok]
-  obtain ⟨o, ho⟩ := hconn (UScalar.cast .Usize («section».first.val[http1.field.CONNECTION.val]?.getD 0#u32))
-  obtain ⟨b, hb⟩ := hupg (UScalar.cast .Usize («section».first.val[http1.field.UPGRADE.val]?.getD 0#u32))
-  obtain ⟨e, he⟩ := hexp (UScalar.cast .Usize («section».first.val[http1.field.EXPECT.val]?.getD 0#u32))
+  obtain ⟨o, ho⟩ := hconn _ (first_of_spec «section» http1.field.CONNECTION)
+  obtain ⟨b, hb⟩ := hupg _ (first_of_spec «section» http1.field.UPGRADE)
+  obtain ⟨e, he⟩ := hexp _ (first_of_spec «section» http1.field.EXPECT)
   rw [ho]
   simp only [bind_ok]
   obtain ⟨p, hp⟩ : ∃ p, http1.head.persists o line.version = ok p := by
@@ -177,7 +180,8 @@ reference's words:
   and every line a field line exactly when `parseFieldsStrict` reads them;
 * on a head that decodes to `rl` and `fs`: `framing` agrees with `framingF`
   (`framing_spec`), and `host_ok` gives `hostOkB` (`host_ok_spec`);
-* the field readers `request_facts` calls return;
+* on a head that decodes, the field readers `request_facts` calls return at
+  the section's first line of each field;
 * the limits are the configuration's. -/
 theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
@@ -208,9 +212,15 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
           (framingF ch ⟨true, [], 200, fs⟩))
     (hhost : ∀ rl fs, decodeHead start fls = some (rl, fs) →
       http1.head.host_ok bytes rows1 «section» line.version = ok (hostOkB rl.version fs))
-    (hconn : ∀ i, ∃ o, http1.field.connection bytes rows1 i false = ok o)
-    (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows1 i = ok b)
-    (hexp : ∀ i, ∃ e, http1.field.expect bytes rows1 i false = ok e)
+    (hconn : ∀ rl fs, decodeHead start fls = some (rl, fs) →
+      ∀ i, http1.head.first_of «section» http1.field.CONNECTION = ok i →
+        ∃ o, http1.field.connection bytes rows1 i false = ok o)
+    (hupg : ∀ rl fs, decodeHead start fls = some (rl, fs) →
+      ∀ i, http1.head.first_of «section» http1.field.UPGRADE = ok i →
+        ∃ b, http1.field.upgrade bytes rows1 i = ok b)
+    (hexp : ∀ rl fs, decodeHead start fls = some (rl, fs) →
+      ∀ i, http1.head.first_of «section» http1.field.EXPECT = ok i →
+        ∃ e, http1.field.expect bytes rows1 i false = ok e)
     (hmethod : config.limits.max_method.val = maxMethod) :
     ∃ v rows' read', http1.head.request_head bytes lines rows config extent read =
         ok (v, rows', read') ∧ VerdictAgrees v (headVerdict ch maxTarget maxMethod understood tooLarge start fls) := by
@@ -266,7 +276,8 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
             cases framed; simp only at hk; subst hk; rfl
           obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
             (UScalar.cast .Usize lines.start.start)
-            { read1 with kind := kind, codings := framed.codings } hconn hupg hexp
+            { read1 with kind := kind, codings := framed.codings } (hconn rl fs hd) (hupg rl fs hd)
+            (hexp rl fs hd)
           obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec ch.maxContent understood
             framed fs (.ok k') hfa (hostOkB rl.version fs)
           simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]
@@ -310,7 +321,8 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
             cases framed; simp only at hk; subst hk; rfl
           obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
             (UScalar.cast .Usize lines.start.start)
-            { read1 with codings := framed.codings } hconn hupg hexp
+            { read1 with codings := framed.codings } (hconn rl fs hd) (hupg rl fs hd)
+            (hexp rl fs hd)
           obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec ch.maxContent understood
             framed fs (.error (framingErr e)) hfa (hostOkB rl.version fs)
           simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]

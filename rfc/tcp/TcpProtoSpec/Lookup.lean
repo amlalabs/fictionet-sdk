@@ -1,7 +1,7 @@
 import TcpProtoSpec
 
 /-!
-# Which record an arriving segment reaches (RFC 9293 §§3.3.1, 3.9.1.1, 3.10.7)
+# Which record an arriving segment reaches (RFC 9293 §§3.4.1, 3.9.1.1, 3.10.7)
 
 A host keeps connection records. A connection is named by its pair of
 sockets; a record in LISTEN by what its passive OPEN asked for: a local
@@ -23,14 +23,53 @@ The rules that follow inside the record (`ListenOk` in LISTEN, the
 connection's log rules after it) are stated elsewhere in `rfc/tcp`.
 -/
 
+/- RFC 9293 §3.4.1, verbatim:
+
+     A connection is defined by a pair of sockets.
+-/
+
+/- RFC 9293 §3.9.1.1, verbatim:
+
+     A local connection name will be returned to the user by the TCP
+     implementation.  The local connection name can then be used as a
+     shorthand term for the connection defined by the <local socket,
+     remote socket> pair.
+-/
+
 /- RFC 9293 §3.3.1, verbatim:
 
-     To allow for many processes within a single host to use TCP
-     communication facilities simultaneously, the TCP endpoint provides a
-     set of addresses or ports within each host.  Concatenated with the
-     network and host addresses from the internet communication layer,
-     this forms a socket.  A pair of sockets uniquely identifies each
-     connection.
+     Before we can discuss the operation of the TCP implementation in
+     detail, we need to introduce some detailed terminology.  The
+     maintenance of a TCP connection requires maintaining state for
+     several variables.  We conceive of these variables being stored in a
+     connection record called a Transmission Control Block or TCB.  Among
+     the variables stored in the TCB are the local and remote IP addresses
+     and port numbers, the IP security level, and compartment of the
+     connection (see Appendix A.1), pointers to the user's send and
+     receive buffers, pointers to the retransmit queue and to the current
+     segment.  In addition, several variables relating to the send and
+     receive sequence numbers are stored in the TCB.
+-/
+
+/- RFC 9293 §4 (Glossary), verbatim:
+
+     connection
+             A logical communication path identified by a pair of sockets.
+
+     socket (or socket number, or socket address, or socket identifier)
+             An address that specifically includes a port identifier, that
+             is, the concatenation of an Internet Address with a TCP port.
+-/
+
+/- RFC 793 §1.5, verbatim:
+
+     To allow for many processes within a single Host to use TCP
+     communication facilities simultaneously, the TCP provides a set of
+     addresses or ports within each host.  Concatenated with the network
+     and host addresses from the internet communication layer, this forms
+     a socket.  A pair of sockets uniquely identifies each connection.
+     That is, a socket may be simultaneously used in multiple
+     connections.
 -/
 
 /- RFC 9293 §3.9.1.1, verbatim:
@@ -39,7 +78,7 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
      LISTEN for an incoming connection.  A passive OPEN may have either a
      fully specified remote socket to wait for a particular connection or
      an unspecified remote socket to wait for any call.
-
+     [...]
      A passive OPEN call with a specified "local IP address" parameter
      will await an incoming connection request to that address.  If the
      parameter is unspecified, a passive OPEN will await an incoming
@@ -70,14 +109,13 @@ namespace Lookup
 
 variable {A : Type}
 
-/-- RFC 9293 §3.3.1: an address and a port. -/
+/-- RFC 9293 §4: a socket, "the concatenation of an Internet Address with a TCP port". -/
 structure Socket (A : Type) where
   address : A
   port : UInt16
   deriving DecidableEq
 
-/-- RFC 9293 §3.3.1: "A pair of sockets uniquely identifies each
-connection." -/
+/-- RFC 9293 §3.4.1: "A connection is defined by a pair of sockets." -/
 structure Pair (A : Type) where
   localSocket : Socket A
   remoteSocket : Socket A
@@ -120,7 +158,7 @@ inductive Went (A : Type) where
   /-- Processed in CLOSED, with this reply. -/
   | closed (reply : Option Segment)
 
-/-- RFC 9293 §§3.3.1, 3.9.1.1 and 3.10.7: a segment `e` that arrived for
+/-- RFC 9293 §§3.4.1, 3.9.1.1 and 3.10.7: a segment `e` that arrived for
 `pair` at a host holding `r` went to the TCB of its pair when one exists;
 else to a record in LISTEN that awaits it; else, the TCB not existing, it
 was processed in CLOSED. A SYN MUST-57 or MUST-63 has TCP ignore may be

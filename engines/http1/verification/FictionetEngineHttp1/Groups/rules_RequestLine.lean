@@ -10,11 +10,11 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_request_target
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
+public import FictionetEngineHttp1.Groups.connection_RequestTraits
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.RequestContext
-public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
@@ -57,8 +57,8 @@ def rules.Http1.encode_request
   (kind : fictionet_proto_http1.http1.head.BodyKind) (wait : Bool)
   (context : RequestContext) :
   Result ((Option ((fictionet_core.piece.Piece B) ×
-    fictionet_proto_http1.http1.head.Asked × RequestTraits)) × (Http1 B H K C
-    HEAD LINES PENDING USER WIRE))
+    fictionet_proto_http1.http1.head.Asked × connection.RequestTraits)) ×
+    (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let octets ← fieldsHeadInst.octets head
   let «name» ← fields.part octets line.method.start line.method.end

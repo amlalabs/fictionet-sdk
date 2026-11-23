@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_maximum
 public import FictionetCore.Groups.rtt_Interval
+public import FictionetCore.Groups.rtt_next_wide
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.rtt_TcpSample
 public import FictionetCore.Groups.rtt_TimerOutcome
@@ -23,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::Tcp]
@@ -72,12 +70,15 @@ def rtt.Tcp.measure
   (cfg : rtt.TcpConfig) (state : rtt.Tcp) (sample : Std.U64) :
   Result rtt.Tcp
   := do
-  let estimate ←
-    match state.estimate with
-    | none => rtt.first sample
-    | some old => rtt.next old sample
-  let i ← rtt.timeout cfg estimate
-  ok { state with estimate := (some estimate), rto := i, backoffs := 0#u8 }
+  match state.estimate with
+  | none =>
+    let estimate ← rtt.first sample
+    let i ← rtt.timeout cfg estimate
+    ok { state with estimate := (some estimate), rto := i, backoffs := 0#u8 }
+  | some estimate =>
+    let estimate1 ← rtt.next estimate sample
+    let i ← rtt.timeout cfg estimate1
+    ok { state with estimate := (some estimate1), rto := i, backoffs := 0#u8 }
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::observe]:
     Source: 'core/src/rtt.rs'

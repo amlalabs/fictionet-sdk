@@ -7,8 +7,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCodec.Groups.parse_rest
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoKeys.Groups.keys_Put
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::copy_part]:
     Source: 'protocols/keys/src/keys.rs' -/
@@ -41,24 +36,24 @@ def keys.copy_part
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
       fictionet_codec.parse.Span) s next
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← fictionet_codec.parse.Span.of val source
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let part ← fictionet_codec.parse.rest val1 offset
-      let i := Slice.len part
+  match o with
+  | none => ok (none, out)
+  | some span =>
+    let o1 ← fictionet_codec.parse.Span.of span source
+    match o1 with
+    | none => ok (none, out)
+    | some part =>
+      let part1 ← fictionet_codec.parse.rest part offset
+      let i := Slice.len part1
       let i1 := Slice.len out
       let count ← lift (core.cmp.impls.OrdUsize.min i i1)
-      let i2 := Slice.len part
+      let i2 := Slice.len part1
       let o2 ←
         core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-          Std.U8) part { «end» := count }
-      let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
+          Std.U8) part1 { «end» := count }
+      match o2 with
+      | none => ok (none, out)
+      | some «from» =>
         let (o3, get_mut_back) ←
           core.slice.Slice.get_mut
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
@@ -68,24 +63,9 @@ def keys.copy_part
                   ok (none, out1)
         | some «to» =>
           let to1 ←
-            core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» val2
+            core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» «from»
           let out1 := get_mut_back (some to1)
           ok (some (count, count = i2), out1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            (Std.Usize × Bool) residual
-        ok (o3, out)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o2 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          (Std.Usize × Bool) residual
-      ok (o2, out)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (Std.Usize × Bool) residual
-    ok (o1, out)
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}::emit]: loop 0:
     Source: 'protocols/keys/src/keys.rs'

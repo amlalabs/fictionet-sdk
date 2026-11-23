@@ -22,6 +22,8 @@
 mod icmp;
 mod memory;
 mod reasm;
+mod routes;
+pub mod tx_frag;
 mod v4;
 mod v6;
 
@@ -30,15 +32,24 @@ pub use memory::{Arenas, Layout, Limits, Memory, layout};
 pub use reasm::{
     DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
 };
-pub use v4::{HEADER as HEADER4, V4, header_ok4};
-pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
+pub use routes::{
+    NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, is_unicast4, is_unicast6,
+    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+};
+pub use tx_frag::{
+    FragmentPlan, MAX_PAYLOAD as TX_FRAG_MAX_PAYLOAD, MIN_MTU as TX_FRAG_MIN_MTU, TxFrag,
+    fragment_count, max_fragment_payload, plan_fragment, write_fragment_at,
+};
+pub use v4::HEADER as HEADER4;
+pub use v6::{HEADER as HEADER6, Problem};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
+    Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken, ToIp};
+use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
 ///
@@ -46,7 +57,7 @@ use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken, ToIp};
 /// (its octets in the frame, or in IP's reassembly memory for a datagram
 /// that came in fragments), or an ICMP error for the transport of the
 /// datagram it quotes, its octets in its packet.
-pub type Above<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+pub type Above<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// A refusal from the transports: no transport takes the protocol (the
 /// record handed back), or the transport has no port for the datagram.
@@ -160,11 +171,14 @@ pub struct Config {
     /// recommended that the value lie between 60 seconds and 120
     /// seconds"). IPv6's is RFC 8200 section 4.5's sixty seconds.
     pub reassembly_timeout_ms: u64,
+    /// When `true`, accept non-local unicast destinations whose longest-prefix
+    /// unexpired static route points to one of this host's own addresses.
+    pub any_ip: bool,
 }
 
 impl Config {
-    /// No addresses, no routes, a hop limit of 64, the MTU `mtu` and a
-    /// reassembly timeout of sixty seconds.
+    /// No addresses, no routes, a hop limit of 64, the MTU `mtu`, a
+    /// reassembly timeout of sixty seconds, and `any_ip` disabled.
     #[must_use]
     pub const fn new(mtu: usize) -> Self {
         Self {
@@ -173,11 +187,13 @@ impl Config {
             hop_limit: 64,
             mtu,
             reassembly_timeout_ms: 60_000,
+            any_ip: false,
         }
     }
 }
 
 /// The mask of a prefix of `prefix` bits of 32.
+#[inline(always)]
 #[must_use]
 pub const fn mask4(prefix: u8) -> u32 {
     if prefix == 0 {
@@ -201,9 +217,11 @@ pub const fn mask6(prefix: u8) -> u128 {
     }
 }
 
-/// The host's IP state apart from reassembly: the configuration, the
-/// addresses, the identification counter, the ICMP messages owed, the
-/// error rate limit, and the last IPv4 route looked up.
+/// The host's IP state apart from reassembly.
+///
+/// Holds the configuration, addresses, static route tables, identification
+/// counter, ICMP messages owed, error rate limit, and last IPv4/IPv6 routes
+/// looked up.
 pub struct Host<M: Memory> {
     /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
@@ -218,7 +236,9 @@ pub struct Host<M: Memory> {
     pub v6_len: usize,
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
-    pub last4: (u32, Option<Address>),
+    pub last4: (u32, Option<u32>),
+    /// The last IPv6 `(source, destination)` pair routed, and its next hop.
+    pub last6: (u128, u128, Option<u128>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -231,15 +251,36 @@ pub struct Host<M: Memory> {
     /// carry: within the length field (RFC 791 3.1, RFC 8200 3) and the
     /// link's MTU less the header. Kept by `configured`.
     pub payload_max: (u32, u32),
+    /// How many static IPv4 routes are active in the table.
+    pub routes4_len: usize,
+    /// How many static IPv6 routes are active in the table.
+    pub routes6_len: usize,
+    /// Current time in milliseconds used for route expiry checks.
+    pub now: u64,
+    /// Expiry bound for `last4` when static IPv4 routes are installed.
+    pub last4_until: u64,
+    /// Expiry bound for `last6` when static IPv6 routes are installed.
+    pub last6_until: u64,
+    /// Static IPv4 CIDR routes, first `routes4_len` (cold tail).
+    pub routes4: M::Routes4,
+    /// Static IPv6 CIDR routes, first `routes6_len` (cold tail).
+    pub routes6: M::Routes6,
 }
 
 impl<M: Memory> Host<M> {
-    /// The host on `config`, with no addresses, in the address arenas
-    /// `v4` and `v6`, owing the ICMP messages of `owed`. (The ICMP queue is
-    /// not named `icmp` here: in the Lean translation a parameter named
-    /// like a module hides the module.)
+    /// The host on `config`, with no addresses and no static routes, in the
+    /// address arenas `v4` and `v6`, route arenas `rt4` and `rt6`, owing the
+    /// ICMP messages of `owed`. (Parameters are not named like modules so they
+    /// never shadow module namespaces in the Lean translation.)
     #[must_use]
-    pub fn new(config: Config, v4: M::Addresses4, v6: M::Addresses6, owed: Icmp<M>) -> Self {
+    pub fn new(
+        config: Config,
+        v4: M::Addresses4,
+        v6: M::Addresses6,
+        rt4: M::Routes4,
+        rt6: M::Routes6,
+        owed: Icmp<M>,
+    ) -> Self {
         let mut host = Self {
             config,
             v4,
@@ -247,14 +288,40 @@ impl<M: Memory> Host<M> {
             v6,
             v6_len: 0,
             last4: (0, None),
+            last6: (0, 0, None),
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
+            routes4_len: 0,
+            routes6_len: 0,
+            now: 0,
+            last4_until: u64::MAX,
+            last6_until: u64::MAX,
+            routes4: rt4,
+            routes6: rt6,
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
+        host.routes4.as_mut().fill(NO_ROUTE4);
+        host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// Updates the host's clock used for route expiry checks, invalidating
+    /// cached next hops if their expiry bound has been reached.
+    #[cold]
+    #[inline(never)]
+    pub const fn set_now(&mut self, now: u64) {
+        self.now = now;
+        if now >= self.last4_until {
+            self.last4 = (0, None);
+            self.last4_until = u64::MAX;
+        }
+        if now >= self.last6_until {
+            self.last6 = (0, 0, None);
+            self.last6_until = u64::MAX;
+        }
     }
 
     /// The IPv4 addresses held.
@@ -267,6 +334,18 @@ impl<M: Memory> Host<M> {
     #[must_use]
     pub fn addresses6(&self) -> &[Cidr6] {
         &self.v6.as_ref()[..self.v6_len]
+    }
+
+    /// The static IPv4 routes held.
+    #[must_use]
+    pub fn routes4(&self) -> &[Route4] {
+        &self.routes4.as_ref()[..self.routes4_len]
+    }
+
+    /// The static IPv6 routes held.
+    #[must_use]
+    pub fn routes6(&self) -> &[Route6] {
+        &self.routes6.as_ref()[..self.routes6_len]
     }
 
     /// Adds `cidr` to the IPv4 addresses; answers whether its arena had
@@ -293,27 +372,96 @@ impl<M: Memory> Host<M> {
         true
     }
 
-    /// The IPv4 next hop for `destination`, from the last one looked up
-    /// when it went to the same place.
-    #[must_use]
-    pub fn route4(&self, destination: u32) -> Option<Address> {
-        let (last, hop) = self.last4;
-        if (last == destination) & hop.is_some() {
-            return hop;
+    /// Adds a static IPv4 route; answers whether its arena had room.
+    pub fn add_route4(&mut self, route: Route4) -> bool {
+        let places = self.routes4.as_mut();
+        if self.routes4_len >= places.len() {
+            return false;
         }
-        self.next_hop4(destination)
+        places[self.routes4_len] = route;
+        self.routes4_len += 1;
+        self.last4 = (0, None);
+        self.last4_until = u64::MAX;
+        true
     }
 
-    /// The IPv4 next hop for `destination`: the destination when it is on
-    /// the link of one of the interface's prefixes (or a broadcast or
-    /// multicast), else the gateway; `None` without one.
+    /// Removes all static IPv4 routes.
+    pub const fn clear_routes4(&mut self) {
+        self.routes4_len = 0;
+        self.last4 = (0, None);
+        self.last4_until = u64::MAX;
+    }
+
+    /// Adds a static IPv6 route; answers whether its arena had room.
+    pub fn add_route6(&mut self, route: Route6) -> bool {
+        let places = self.routes6.as_mut();
+        if self.routes6_len >= places.len() {
+            return false;
+        }
+        places[self.routes6_len] = route;
+        self.routes6_len += 1;
+        self.last6 = (0, 0, None);
+        self.last6_until = u64::MAX;
+        true
+    }
+
+    /// Removes all static IPv6 routes.
+    pub const fn clear_routes6(&mut self) {
+        self.routes6_len = 0;
+        self.last6 = (0, 0, None);
+        self.last6_until = u64::MAX;
+    }
+
+    /// Selects the best IPv4 source address for `destination` (multi-homed
+    /// longest matching connected prefix, else first valid interface address).
     #[must_use]
-    pub fn next_hop4(&self, destination: u32) -> Option<Address> {
+    pub fn source_for4(&self, destination: u32) -> Option<u32> {
+        select_source4(self.v4.as_ref(), self.v4_len, destination)
+    }
+
+    /// Selects the best IPv6 source address for `destination` under RFC 6724
+    /// section 5 (Rules 1, 2, and 8).
+    #[must_use]
+    pub fn source_for6(&self, destination: u128) -> Option<u128> {
+        select_source6(self.v6.as_ref(), self.v6_len, destination)
+    }
+
+    /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
+    /// the last one looked up when it went to the same place.
+    #[inline(always)]
+    #[must_use]
+    pub fn route4_v4(&self, destination: u32) -> Option<u32> {
+        if let Some(hop) = self.last4.1
+            && self.last4.0 == destination
+        {
+            return Some(hop);
+        }
+        self.next_hop4_v4(destination)
+    }
+
+    /// The IPv4 next hop for `destination`, as a raw IPv4 address, at
+    /// `self.now`: on-link prefixes, then longest-prefix unexpired static
+    /// route, then default gateway.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_v4(&self, destination: u32) -> Option<u32> {
+        self.next_hop4_v4_at(destination, self.now)
+    }
+
+    /// The IPv4 next hop for `destination`, as a raw IPv4 address, at time
+    /// `now`: the destination when it is on the link of one of the interface's
+    /// prefixes (or a broadcast or multicast), else the longest-prefix
+    /// unexpired static route, else the default gateway; `None` without one.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_v4_at(&self, destination: u32, now: u64) -> Option<u32> {
         if destination == u32::MAX {
-            return Some(Address::v4(u32::MAX));
+            return Some(u32::MAX);
         }
         if destination >> 28 == 14 {
-            return Some(Address::v4(destination));
+            return Some(destination);
         }
         let addresses = self.v4.as_ref();
         let mut at = 0;
@@ -322,23 +470,86 @@ impl<M: Memory> Host<M> {
             let mask = mask4(cidr.prefix);
             if (cidr.address & mask) == (destination & mask) {
                 if (destination | mask) == u32::MAX {
-                    return Some(Address::v4(u32::MAX));
+                    return Some(u32::MAX);
                 }
-                return Some(Address::v4(destination));
+                return Some(destination);
             }
             at += 1;
+        }
+        if self.routes4_len > 0
+            && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
+        {
+            return Some(gw);
         }
         if self.config.gateway4 == 0 {
             return None;
         }
-        Some(Address::v4(self.config.gateway4))
+        Some(self.config.gateway4)
     }
 
-    /// The IPv6 next hop for `destination`: the destination when it is
-    /// link-local, multicast or on one of the interface's prefixes, else
-    /// the default router; `None` without one (RFC 4861 section 5.2).
+    /// Updates the cached IPv4 next hop and its expiry bound for `destination`
+    /// at `self.now`.
+    #[cold]
+    #[inline(never)]
+    fn cache_hop4(&mut self, destination: u32) {
+        self.last4 = (destination, self.next_hop4_v4_at(destination, self.now));
+        self.last4_until = if self.routes4_len > 0 {
+            routes::earliest_expiry4(self.routes4.as_ref(), self.routes4_len, self.now)
+        } else {
+            u64::MAX
+        };
+    }
+
+    /// The IPv4 next hop for `destination` at time `now`.
     #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_at(&self, destination: u32, now: u64) -> Option<Address> {
+        match self.next_hop4_v4_at(destination, now) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
+        }
+    }
+
+    /// The IPv4 next hop for `destination`, from the last one looked up
+    /// when it went to the same place.
+    #[inline(always)]
+    #[must_use]
+    pub fn route4(&self, destination: u32) -> Option<Address> {
+        match self.route4_v4(destination) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
+        }
+    }
+
+    /// The IPv4 next hop for `destination`: the destination when it is on
+    /// the link of one of the interface's prefixes (or a broadcast or
+    /// multicast), else the gateway; `None` without one.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4(&self, destination: u32) -> Option<Address> {
+        match self.next_hop4_v4(destination) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
+        }
+    }
+
+    /// The IPv6 next hop for `destination` at `self.now`: link-local,
+    /// multicast, or on-link prefixes, then longest-prefix unexpired static
+    /// route, then default router (RFC 4861 section 5.2).
+    #[must_use]
+    #[inline(never)]
     pub fn next_hop6(&self, destination: u128) -> Option<Address> {
+        self.next_hop6_at(destination, self.now)
+    }
+
+    /// The IPv6 next hop for `destination` at time `now`: the destination when
+    /// it is link-local, multicast or on one of the interface's prefixes, else
+    /// the longest-prefix unexpired static route, else the default router;
+    /// `None` without one (RFC 4861 section 5.2).
+    #[must_use]
+    pub fn next_hop6_at(&self, destination: u128, now: u64) -> Option<Address> {
         if destination >> 120 == 0xff {
             return Some(Address::v6(destination));
         }
@@ -355,10 +566,30 @@ impl<M: Memory> Host<M> {
             }
             at += 1;
         }
+        if self.routes6_len > 0
+            && let Some(gw) = lookup6(self.routes6.as_ref(), self.routes6_len, destination, now)
+        {
+            return Some(Address::v6(gw));
+        }
         if self.config.gateway6 == 0 {
             return None;
         }
         Some(Address::v6(self.config.gateway6))
+    }
+
+    /// Whether `address` is one of the interface's IPv4 addresses.
+    #[inline(always)]
+    #[must_use]
+    pub fn holds4(&self, address: u32) -> bool {
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        while at < self.v4_len {
+            if addresses[at].address == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
     }
 
     /// Whether `address` is one of the interface's IPv6 addresses: an
@@ -379,26 +610,50 @@ impl<M: Memory> Host<M> {
         false
     }
 
+    /// The IPv6 next hop for a datagram from `source` to `destination`, as a
+    /// raw IPv6 address: none from an address the interface does not hold.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop6_v6(&self, source: u128, destination: u128) -> Option<u128> {
+        if !self.holds6(source) {
+            return None;
+        }
+        match self.next_hop6(destination) {
+            Some(Address::V6(bytes)) => Some(u128::from_be_bytes(bytes)),
+            _ => None,
+        }
+    }
+
     /// The IPv6 next hop for a datagram from `source` to `destination`:
     /// none from an address the interface does not hold.
     #[must_use]
+    #[cold]
     #[inline(never)]
     pub fn hop6(&self, source: &Address, destination: u128) -> Option<Address> {
         let Address::V6(s) = *source else {
             return None;
         };
-        if !self.holds6(u128::from_be_bytes(s)) {
+        let src = u128::from_be_bytes(s);
+        if let Some(hop) = self.last6.2
+            && (self.last6.0 == src) & (self.last6.1 == destination)
+        {
+            return Some(Address::v6(hop));
+        }
+        if !self.holds6(src) {
             return None;
         }
         self.next_hop6(destination)
     }
 
     /// The IPv6 next hop for `send` to `destination`, or what `header_for`
-    /// answers instead: never for a source of the other family or the
-    /// unspecified source outside address initialization; later for a
-    /// source the interface does not hold yet, which is tentative while
-    /// Duplicate Address Detection runs (RFC 4862 5.4). Out of line, so the
-    /// IPv4 header stays a few instructions where it is asked.
+    /// answers instead: never for a source of the other family, an
+    /// extension-header or `IPsec` next-header value, the unspecified source
+    /// outside address initialization, or a source the interface does not
+    /// hold (RFC 4862 5.4: a tentative address is not assigned to an
+    /// interface). Out of line, so the IPv4 header stays a few instructions
+    /// where it is asked.
+    #[cold]
     #[inline(never)]
     fn hop6_for(
         &self,
@@ -408,13 +663,30 @@ impl<M: Memory> Host<M> {
         let Address::V6(s) = send.source else {
             return Err(Sending::Never(SendRefusal::Arguments));
         };
+        if matches!(send.protocol, 0 | 43 | 44 | 46 | 50 | 51 | 59 | 60) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
+        let scope = ((destination >> 112) as u8) & 0x0f;
+        if (destination == 0) | (destination == 1) | ((destination >> 120 == 0xff) & (scope == 0)) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         let source = u128::from_be_bytes(s);
+        if (source == 1) | (source >> 120 == 0xff) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         if source == 0 {
             if !send.initializing {
                 return Err(Sending::Never(SendRefusal::Arguments));
             }
-        } else if !self.holds6(source) {
-            return Err(Sending::Later);
+        } else {
+            if let Some(hop) = self.last6.2
+                && (self.last6.0 == source) & (self.last6.1 == destination)
+            {
+                return Ok(Some(Address::v6(hop)));
+            }
+            if !self.holds6(source) {
+                return Err(Sending::Later);
+            }
         }
         Ok(self.next_hop6(destination))
     }
@@ -423,12 +695,12 @@ impl<M: Memory> Host<M> {
     /// the next hop the link takes it to, with the datagram's length and its
     /// TOS (RFC 1122 2.4). Never, with SEND's error (RFC 1122 3.4; RFC 791
     /// 3.3: "Error = error in arguments or local network error"), for a
-    /// send that breaks IP's rules (a source of the other family, or the
-    /// unspecified source outside address initialization, RFC 1122 3.2.1.3
-    /// (a)), a destination with no route, or a datagram longer than its
-    /// length field says or the link carries (this host does not fragment
-    /// what it sends). Later for an IPv6 source the interface does not
-    /// hold yet.
+    /// send that breaks IP's rules (a source of the other family, a zero
+    /// TTL on IPv4, a source not assigned to this host or a this-network
+    /// source outside address initialization, a this-network or loopback
+    /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
+    /// no route, or a datagram longer than its length field says or the
+    /// link carries (this host does not fragment what it sends).
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -441,14 +713,26 @@ impl<M: Memory> Host<M> {
                 let Address::V4(s) = send.source else {
                     return Sending::Never(SendRefusal::Arguments);
                 };
-                if (u32::from_be_bytes(s) == 0) & !send.initializing {
+                let ttl = match send.hop_limit {
+                    Some(h) => h,
+                    None => self.config.hop_limit,
+                };
+                if ttl == 0 {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                (
-                    v4::HEADER,
-                    self.payload_max.0,
-                    self.route4(u32::from_be_bytes(d)),
-                )
+                let source = u32::from_be_bytes(s);
+                if source >> 24 == 0 {
+                    if !send.initializing {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
+                } else if !self.holds4(source) {
+                    return Sending::Never(SendRefusal::Arguments);
+                }
+                let destination = u32::from_be_bytes(d);
+                if (destination >> 24 == 0) | (destination >> 24 == 127) {
+                    return Sending::Never(SendRefusal::Arguments);
+                }
+                (v4::HEADER, self.payload_max.0, self.route4(destination))
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
@@ -470,6 +754,70 @@ impl<M: Memory> Host<M> {
             },
             least: 0,
         })
+    }
+
+    /// Validates an IPv4 send request and stages `payload` into `tx` for
+    /// RFC 791 section 3.2 fragmentation over the host's configured MTU,
+    /// allocating one IPv4 Identification shared across all fragments.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SendRefusal::Arguments`] for non-IPv4, zero TTL, invalid
+    /// source, or `0/8` / `127/8` destination; [`SendRefusal::NoRoute`] when
+    /// no route exists; [`SendRefusal::TooLarge`] when `send.dont_fragment`
+    /// is set, `mtu < 68`, or `payload` exceeds `65,515` or the `tx` arena.
+    #[cold]
+    #[inline(never)]
+    pub fn stage_ipv4_fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
+        &mut self,
+        tx: &mut TxFrag<B>,
+        send: &Send,
+        payload: &[u8],
+    ) -> Result<usize, SendRefusal> {
+        let (Address::V4(s), Address::V4(d)) = (send.source, send.destination) else {
+            return Err(SendRefusal::Arguments);
+        };
+        let ttl = match send.hop_limit {
+            Some(h) => h,
+            None => self.config.hop_limit,
+        };
+        if ttl == 0 {
+            return Err(SendRefusal::Arguments);
+        }
+        let source = u32::from_be_bytes(s);
+        if source >> 24 == 0 {
+            if !send.initializing {
+                return Err(SendRefusal::Arguments);
+            }
+        } else if !self.holds4(source) {
+            return Err(SendRefusal::Arguments);
+        }
+        let destination = u32::from_be_bytes(d);
+        if (destination >> 24 == 0) | (destination >> 24 == 127) {
+            return Err(SendRefusal::Arguments);
+        }
+        let Some(next_hop) = self.route4(destination) else {
+            return Err(SendRefusal::NoRoute);
+        };
+        if send.dont_fragment {
+            return Err(SendRefusal::TooLarge);
+        }
+        let id = self.identification;
+        let header = ipv4::Outgoing {
+            tos: send.tos,
+            identification: id,
+            dont_fragment: false,
+            ttl,
+            protocol: send.protocol,
+            source,
+            destination,
+        };
+        let count = match tx.stage(header, next_hop, self.config.mtu, payload) {
+            Ok(c) => c,
+            Err(e) => return Err(e),
+        };
+        self.identification = id.wrapping_add(1);
+        Ok(count)
     }
 }
 
@@ -494,6 +842,8 @@ impl<M: Memory> Ip<M> {
         let Arenas {
             addresses4,
             addresses6,
+            routes4,
+            routes6,
             slots,
             reassembly,
             messages,
@@ -501,7 +851,7 @@ impl<M: Memory> Ip<M> {
         } = arenas;
         let owed = Icmp::new(messages, message_bytes, &need);
         Some(Self {
-            host: Host::new(config, addresses4, addresses6, owed),
+            host: Host::new(config, addresses4, addresses6, routes4, routes6, owed),
             reasm: Reasm::new(reassembly, slots, &need),
         })
     }
@@ -509,6 +859,9 @@ impl<M: Memory> Ip<M> {
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
+        self.host.last4_until = u64::MAX;
+        self.host.last6 = (0, 0, None);
+        self.host.last6_until = u64::MAX;
         self.host.payload_max = payload_limits(self.host.config.mtu);
     }
 
@@ -542,11 +895,18 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     type Refusal = Taken;
     type UpperRefusal = Refusal<'a>;
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "fusing IPv4 arrival with Chain::arrive avoids spilling Arrival onto the stack"
+    )]
+    #[inline(always)]
     fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         match below {
             ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
             ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => {
+                if self.host.routes6_len != 0 {
+                    self.host.set_now(now);
+                }
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
             ToIp::Packet(IpInput::Failure(_))
@@ -558,6 +918,8 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
 
     /// A transport refused a datagram that came in a frame: Destination
     /// Unreachable about the packet the refusal hands back.
+    #[cold]
+    #[inline(never)]
     fn refused(&mut self, now: u64, why: Refusal<'a>) {
         let Some((d, which)) = refusal_of(why) else {
             return;
@@ -577,11 +939,12 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         if at >= self.reasm.count {
             return None;
         }
-        let slot = self.reasm.slot(at);
+        let version = self.reasm.slots.as_ref()[at].key.version;
+        let cast = self.reasm.slots.as_ref()[at].cast;
         let unit = self.reasm.unit(at);
-        match slot.key.version {
-            Version::V4 => v4::held(&self.host, slot.cast, unit),
-            Version::V6 => v6::held(slot.cast, unit),
+        match version {
+            Version::V4 => v4::held(&self.host, cast, unit),
+            Version::V6 => v6::held(cast, unit),
         }
     }
 
@@ -610,7 +973,7 @@ impl<M: Memory> Layer for Ip<M> {
     type Requested = Frame<u32>;
     type Unsendable = SendRefusal;
 
-    #[inline]
+    #[inline(always)]
     fn header(&self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
         self.host.header_for(request)
     }
@@ -619,12 +982,17 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
+        if (self.host.routes4_len | self.host.routes6_len) != 0 {
+            self.host.set_now(now);
+        }
         if self.reasm.wake() <= now {
             self.expire(now);
         }
         self.host.icmp.front()
     }
 
+    #[cold]
+    #[inline(never)]
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         self.host.icmp.pop_into(out);
     }
@@ -636,8 +1004,8 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.icmp.pop();
     }
 
-    #[inline]
-    fn wrap(&mut self, _now: u64, request: &Send, out: &mut [u8]) {
+    #[inline(always)]
+    fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
         let host = &mut self.host;
         let hops = match request.hop_limit {
             Some(h) => h,
@@ -647,17 +1015,26 @@ impl<M: Memory> Layer for Ip<M> {
             (Address::V4(s), Address::V4(d)) => {
                 let destination = u32::from_be_bytes(d);
                 if host.last4.0 != destination {
-                    host.last4 = (destination, host.next_hop4(destination));
+                    host.cache_hop4(destination);
                 }
                 let id = host.identification;
                 host.identification = id.wrapping_add(1);
-                let source = u32::from_be_bytes(s);
-                v4::write_header(out, request.protocol, hops, id, source, destination);
-                out[1] = request.tos;
+                let header = ipv4::Outgoing {
+                    tos: request.tos,
+                    identification: id,
+                    dont_fragment: request.dont_fragment,
+                    ttl: hops,
+                    protocol: request.protocol,
+                    source: u32::from_be_bytes(s),
+                    destination,
+                };
+                let _ = ipv4::write(out, &header);
             }
             (Address::V6(s), Address::V6(d)) => {
-                let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
-                v6::write_header(out, request.protocol, hops, source, destination);
+                if host.routes6_len != 0 {
+                    host.set_now(now);
+                }
+                wrap6(host, request.tos, request.protocol, hops, s, d, out);
             }
             _ => {}
         }
@@ -678,6 +1055,8 @@ impl<M: Memory> Holds for Ip<M> {
     /// The transports are done with the datagram reassembly completed:
     /// Destination Unreachable about it if they refused it, and the slot
     /// let go.
+    #[cold]
+    #[inline(never)]
     fn release(&mut self, now: u64, refused: Option<Option<Refused>>) {
         let at = self.reasm.holding;
         if at < self.reasm.count
@@ -692,6 +1071,41 @@ impl<M: Memory> Holds for Ip<M> {
         }
         self.reasm.release();
     }
+}
+
+/// Out-of-line IPv6 header wrap so `Ip::wrap`'s IPv4 fast path stays tiny
+/// and inlines into `Interface::poll`.
+#[cold]
+#[inline(never)]
+fn wrap6<M: Memory>(
+    host: &mut Host<M>,
+    tos: u8,
+    protocol: u8,
+    hops: u8,
+    s: [u8; 16],
+    d: [u8; 16],
+    out: &mut [u8],
+) {
+    let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
+    if host.last6.0 != source
+        || host.last6.1 != destination
+        || (host.routes6_len != 0 && host.now >= host.last6_until)
+    {
+        host.last6 = (source, destination, host.next_hop6_v6(source, destination));
+        if host.routes6_len > 0 {
+            host.last6_until =
+                routes::earliest_expiry6(host.routes6.as_ref(), host.routes6_len, host.now);
+        }
+    }
+    let header = ipv6::Outgoing {
+        traffic_class: tos,
+        flow_label: 0,
+        next_header: protocol,
+        hop_limit: hops,
+        source,
+        destination,
+    };
+    let _ = ipv6::write(out, &header);
 }
 
 /// How the link addressed an IPv6 packet's frame: to a group (broadcast

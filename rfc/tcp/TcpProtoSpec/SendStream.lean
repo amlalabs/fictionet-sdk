@@ -397,7 +397,7 @@ variable {a : Agreed} {net : Network} {cfg : LocalConfig}
 theorem phase_noPeerSyn {p : List Event} (h : peerSyn p = none) :
     phase a p = .start ∨ phase a p = .synSent := by
   unfold phase established
-  simp only [h, Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  simp only [h, Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
   split <;> simp
 
 theorem synced_peerSyn {p : List Event} (h : synced a p = true) : (peerSyn p).isSome = true := by
@@ -489,7 +489,7 @@ theorem synAcked_peerSyn : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk
                 revert hact
                 rw [hproc]
                 split <;> (try split) <;> simp_all
-      · exact absurd hsa ih
+      · split at hsa <;> exact absurd hsa ih
   | sent x =>
     rw [peerSyn_notReceived _ _ rfl]
     apply ih
@@ -592,9 +592,8 @@ theorem syn_not_synAcked {p : List Event} {x : Tx} (h : SendRules cfg a p x)
     · rcases hnoack hsyn ha with hp | hp <;>
       · unfold phase established at hp
         simp [hps, hsa'] at hp
-    · have hp := (hack hsyn ha).1
-      unfold phase established at hp
-      simp [hps, hsa'] at hp
+    · have hp := (hack hsyn ha).2.1
+      rw [hsa'] at hp; cases hp
 
 /-- The sequence number the ISS is, `s`, together with any `y` names an
 offset of `y` from `s`. -/
@@ -717,7 +716,7 @@ theorem noIss_send {p : List Event} {x : Tx} (hn : NoIss a p) (hev : EventOk net
         simp only at howed
         rcases howed with hq | ⟨h, -⟩
         · cases q with
-          | ack rc => exact ⟨hq.2.2.2.1, hq.2.2.2.2.2.2.1, rc, rest, rfl⟩
+          | ack rc => exact ⟨hq.2.2.2.1, hq.2.2.2.2.2.1, rc, rest, rfl⟩
           | ackData => exact absurd (by rw [ho]; simp) hn.noAckData
           | synAck => rw [hq.1] at hsyn; cases hsyn
           | rst o => rw [hq.2.2.2.1] at hrst; cases hrst
@@ -915,13 +914,16 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
     · rw [ourSyns_received]; exact hn.syns
     · have hph : phase a p ≠ .synSent := by
         unfold phase established
-        rw [hn.synAcked, hn.syns]
-        simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil]
+        rw [hn.synAcked, hn.syns, hn.fin]
+        simp only [Option.isSome_none, Bool.and_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+          List.isEmpty_nil]
         split <;> simp
       rw [ResetProgress.owedReplies_append]
       unfold owedStep
       simp only
       intro hm
+      split at hm
+      · cases hm
       apply hn.noAckData
       split at hm
       · rename_i q hd
@@ -941,9 +943,16 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       · obtain ⟨t, ht⟩ := haw haw'; cases ht
       by_cases hpa' : pendingAbort a p = true
       · obtain ⟨t, ht⟩ := hpa hpa'; cases ht
+      by_cases hclr : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = true
+      · left
+        rw [ResetProgress.ended_append]
+        simp only [Bool.or_eq_true, beq_iff_eq] at hclr
+        rcases hclr with (h | h) | h <;> simp [ended, h]
+      have hclrf : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = false :=
+        Bool.eq_false_iff.mpr hclr
       rw [ResetProgress.owedReplies_append]
       unfold owedStep
-      simp only
+      simp only [hclrf, Bool.false_eq_true, ↓reduceIte]
       cases hd : demandedReply a p r with
       | none =>
         simp only
@@ -1109,7 +1118,7 @@ theorem hasIss_skip {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32} {
         cases hr : x.seg.header.flags.rst
         · simp only [hr, Bool.false_or] at hskip
           simp only [keepAliveForm, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hskip
-          simp [hskip.1.1.1.2]
+          simp [hskip.1.1.1.1.2]
         · simp
       simp [this]
   rw [hnew, Nat.add_zero]
@@ -1451,19 +1460,24 @@ theorem hasIss_received {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt3
   have hspan := hi.span
   have huLe := hi.uLe
   have hstnxt : (sndState a (p ++ [.received r])).nxt = (sndState a p).nxt := by
-    rw [ZeroWindow.sndState_append]; unfold sndStep; simp only; split <;> rfl
+    rw [ZeroWindow.sndState_append]; unfold sndStep; simp only; split_ifs <;> rfl
   have hstwnd : ∀ w, (sndState a (p ++ [.received r])).wnd = some w → w.2.2 < 2 ^ 30 := by
     intro w hw
     have hor : (sndState a (p ++ [.received r])).wnd = (sndState a p).wnd ∨
         (sndState a (p ++ [.received r])).wnd =
-          some (r.seg.header.seq, r.seg.header.ack, peerWindow r.seg (sndShiftNow a p)) := by
+          some (r.seg.header.seq, r.seg.header.ack, peerWindow r.seg (sndShiftNow a p)) ∨
+        (sndState a (p ++ [.received r])).wnd =
+          some (r.seg.header.seq, r.seg.header.ack, peerWindow r.seg 0) := by
       rw [ZeroWindow.sndState_append]; unfold sndStep; simp only
       split_ifs <;> simp
-    rcases hor with h | h
+    rcases hor with h | h | h
     · rw [h] at hw; exact hi.wnd w hw
     · rw [h] at hw
       rw [← Option.some.inj hw]
       exact peerWindow_lt r.seg hsh
+    · rw [h] at hw
+      rw [← Option.some.inj hw]
+      exact peerWindow_lt r.seg (Nat.zero_le maxShift)
   by_cases hc : (r.d.action == .process && r.seg.header.flags.ack && (sndState a p).iss.isSome) = true
   · have huna' : (sndState a (p ++ [.received r])).una =
         if (lt32 (sndState a p).una r.seg.header.ack && le32 r.seg.header.ack (sndState a p).nxt) = true
@@ -1525,14 +1539,16 @@ theorem hasIss_received {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt3
       · intro h' hh'
         rw [sentOctets_received, hU, lt32_self] at hh'
         exact hi.octets h' hh'
-  · have hst : sndState a (p ++ [.received r]) = sndState a p := by
-      rw [ZeroWindow.sndState_append]; unfold sndStep; simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨U, ?_, ?_, by rw [hst]; exact hi.una, by rw [hfs]; exact huLe, hspan,
-      by rw [hst]; exact hi.uZero, ?_, hstwnd⟩
-    · rw [hst, hfs]; exact hi.nxt
+  · have huna : (sndState a (p ++ [.received r])).una = (sndState a p).una := by
+      rw [ZeroWindow.sndState_append]; unfold sndStep; simp only [hc, Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    have hsa : (sndState a (p ++ [.received r])).synAcked = (sndState a p).synAcked := by
+      rw [ZeroWindow.sndState_append]; unfold sndStep; simp only [hc, Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    refine ⟨U, ?_, ?_, by rw [huna]; exact hi.una, by rw [hfs]; exact huLe, hspan,
+      by rw [hsa]; exact hi.uZero, ?_, hstwnd⟩
+    · rw [hstnxt, hfs]; exact hi.nxt
     · rw [hfs]; exact hi.fin
     · intro h' hh'
-      rw [sentOctets_received, hst, lt32_self] at hh'
+      rw [sentOctets_received, huna, lt32_self] at hh'
       exact hi.octets h' hh'
 
 /-- Entries that are not segments change none of it. -/
@@ -1798,7 +1814,7 @@ theorem hasIss_same {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32} {
 is chosen, SND.NXT is ISS + 1 plus the new data octets the log sent
 (`sentNew`), plus one once this side's FIN went out, and that FIN sits at
 ISS + 1 + `sentNew`. RFC 9293 §3.10.1: "Set SND.UNA to ISS, SND.NXT to
-ISS+1"; §3.4: "each segment is bound to as many consecutive sequence
+ISS+1" (RFC 9293 §3.10.1); RFC 9293 §3.4.3: "each segment is bound to as many consecutive sequence
 numbers as there are octets of data and SYN or FIN flags in the segment". -/
 theorem nxt_sentNew {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {tr : List (Entry Message)} (hshape : ShapeOk tr)
@@ -1999,10 +2015,12 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
                 · exact hs _ hact hp
                 · split at hact
                   · exact hs _ hact hp
-                  · rcases hact with hact | ⟨-, hrf, -⟩ | ⟨-, -, -, hact⟩
-                    · rw [hp] at hact; cases hact
-                    · cases hrf
+                  · split at hact
                     · exact hs _ hact hp
+                    · rcases hact with hact | ⟨-, hrf, -⟩ | ⟨-, -, -, hact⟩
+                      · rw [hp] at hact; cases hact
+                      · cases hrf
+                      · exact hs _ hact hp
 
 /-- Every SYN segment this side sent carries the ISS (§3.10.1, §3.10.7.2:
 "<SEQ=ISS><CTL=SYN>", "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"). -/

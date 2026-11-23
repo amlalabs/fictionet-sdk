@@ -485,8 +485,8 @@ RFC 7518 3.4:
      Examples using these algorithms are shown in Appendices A.3 and A.4
      of [JWS].
 -/
-/-- §11.3.1: "A verifier MUST reject a key whose kty or, where present, crv
-    disagrees with its alg." Ed25519 is an OKP key on curve Ed25519 (RFC 8037
+/-- draft-hardt-oauth-aauth-protocol-11 §11.3.1: "A verifier MUST reject a
+    key whose kty or, where present, crv disagrees with its alg". Ed25519 is an OKP key on curve Ed25519 (RFC 8037
     §3.1, RFC 9864 §2.2) and ES256 an EC key on P-256 (RFC 7518 §3.4). The
     symmetric key type `oct` agrees with no usable algorithm. For another
     registered algorithm `otherAgrees` gives its registration's key type. -/

@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,35 +31,60 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.lt32 (s : Std.U32) (t : Std.U32) : Result Bool := do
-  let i ← lift (UScalar.cast .U64 t)
-  let i1 ← i + seq.CYCLE
-  let i2 ← lift (UScalar.cast .U64 s)
-  let i3 ← i1 - i2
-  let d ← lift (i3 &&& 4294967295#u64)
-  ok ((0#u64 < d) && (d < seq.HALF))
+  let d ← lift (core.num.U32.wrapping_sub t s)
+  ok ((0#u32 < d) && (d < 2147483648#u32))
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.paws_rejects
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::can_reopen_time_wait]:
+    Source: 'layers/tcp/src/arrive.rs'
+    Visibility: public -/
+def arrive.Conn.can_reopen_time_wait
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : conn.Conn B) (seg : arrive.Seg) :
   Result Bool
   := do
-  let b ← arrive.has seg.flags arrive.RST
+  let b ←
+    match self.state with
+    | conn.State.Closed => ok false
+    | conn.State.Listen => ok false
+    | conn.State.SynSent => ok false
+    | conn.State.SynReceived => ok false
+    | conn.State.Established => ok false
+    | conn.State.FinWait1 => ok false
+    | conn.State.FinWait2 => ok false
+    | conn.State.CloseWait => ok false
+    | conn.State.Closing => ok false
+    | conn.State.LastAck => ok false
+    | conn.State.TimeWait => ok true
   if b
-  then ok false
-  else
-    let b1 ←
-      match self.agreed.stamps with
-      | conn.Stamps.Off => ok false
-      | conn.Stamps.On => ok true
-    if b1
-    then
-      match seg.stamps with
-      | none => ok false
-      | some p => let (value, _) := p
-                  seq.lt32 value self.ts_recent
-    else ok false
+  then
+    let b1 ← arrive.has seg.flags arrive.SYN
+    let b2 ← arrive.has seg.flags arrive.ACK
+    let b3 ← arrive.has seg.flags arrive.RST
+    if ((¬ b1) || b2) || b3
+    then ok false
+    else
+      let b4 ←
+        match self.agreed.stamps with
+        | conn.Stamps.Off => ok false
+        | conn.Stamps.On => ok true
+      if b4
+      then
+        match seg.stamps with
+        | none => ok false
+        | some p =>
+          let (tsval, _) := p
+          let b5 ← seq.lt32 self.ts_recent tsval
+          if b5
+          then ok true
+          else
+            let i ← seq.wire self.recv.next
+            let b6 ← seq.lt32 i seg.seq
+            if (tsval = self.ts_recent) && b6
+            then ok true
+            else ok false
+      else let i ← seq.wire self.recv.next
+           seq.lt32 i seg.seq
+  else ok false
 
 end fictionet_layer_tcp

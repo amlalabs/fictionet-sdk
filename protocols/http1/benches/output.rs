@@ -10,7 +10,7 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_proto_http1::http1::{
-    BodyKind, ClientSendCtx, Encoder, Known, SendContext, ServerSendCtx, Version,
+    BodyKind, ClientSendCtx, Encoder, Known, Limits, SendContext, ServerSendCtx, Version,
 };
 use std::hint::black_box;
 
@@ -72,6 +72,15 @@ const ANSWER: Head = Head {
     words: [b"200", b"OK", b""],
     fields: &[(b"Content-Length", b"0"), (b"Content-Type", b"text/plain")],
     request: false,
+};
+
+/// The limits this side reads within, which its trailer sections keep to.
+const LIMITS: Limits = Limits {
+    max_target: 8192,
+    max_header: 65536,
+    max_method: 32,
+    max_trailer: 8192,
+    max_field_line: 8192,
 };
 
 type Writer = Encoder<Known, 64>;
@@ -209,7 +218,7 @@ impl std::fmt::Display for Case {
 fn write(bencher: Bencher, case: &Case) {
     let head = head_named(case.0);
     let mut room = vec![0u8; 1024];
-    let mut writer = Writer::new(Known);
+    let mut writer = Writer::new(Known, LIMITS);
     let mut reference = vec![0u8; 1024];
     let expected = copy(&mut reference, head);
     let write_one = |room: &mut [u8], writer: &mut Writer| match case.1 {

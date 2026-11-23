@@ -4,8 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetLayerTcp.Groups.conn_Scaling
+public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
@@ -24,7 +27,15 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
+public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
+public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
+public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -54,6 +65,52 @@ def ring.Ring.new
   := do
   ok { storage, start := 0#usize, len := 0#usize }
 
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Sending<B>}::empty]:
+    Source: 'layers/tcp/src/conn.rs' -/
+def conn.Sending.empty
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (tx : B) :
+  Result (conn.Sending B)
+  := do
+  let r ←
+    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst tx
+  ok
+    {
+      iss := seq.CYCLE,
+      una := seq.CYCLE,
+      next := seq.CYCLE,
+      max := seq.CYCLE,
+      window := 0#u64,
+      wl1 := seq.CYCLE,
+      wl2 := seq.CYCLE,
+      max_window := 0#u64,
+      buffer := r,
+      fin := conn.Fin.None
+    }
+
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Receiving<B>}::empty]:
+    Source: 'layers/tcp/src/conn.rs' -/
+def conn.Receiving.empty
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (rx : B) :
+  Result (conn.Receiving B)
+  := do
+  let r ←
+    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst rx
+  ok
+    {
+      next := seq.CYCLE,
+      edge := seq.CYCLE,
+      buffer := r,
+      irs := seq.CYCLE,
+      urgent := seq.CYCLE,
+      unacknowledged := 0#u8,
+      fin := false,
+      early := assemble.Early.EMPTY
+    }
+
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::closed]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
@@ -65,44 +122,33 @@ def conn.Conn.closed
   := do
   let rtt_config ←
     fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
+  let s ←
+    conn.Sending.empty coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst tx
   let r ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst tx
-  let r1 ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst rx
+    conn.Receiving.empty coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst rx
   let t ← fictionet_core.rtt.Tcp.new rtt_config
   let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4
   ok
     {
       state := conn.State.Closed,
-      opened := conn.Opened.Active,
-      isn := conn.Isn.Seated,
+      owes := false,
+      ack_owed := false,
+      changed := false,
+      nagle := conn.Nagle.On,
+      idle := conn.Idle.Off,
+      resend := conn.Resend.No,
+      keep_alive_owed := conn.KeepAlive.No,
+      ts_recent := 0#u32,
+      cold_mask := 0#u8,
+      now := 0#u64,
+      last_ack_sent := seq.CYCLE,
+      last_send := 0#u64,
+      ack_delay_ms := 0#u64,
       ends := conn.NO_ENDS,
-      bound := conn.Bound.Any,
-      reset := conn.Reset.None,
-      send :=
-        {
-          iss := seq.CYCLE,
-          una := seq.CYCLE,
-          next := seq.CYCLE,
-          max := seq.CYCLE,
-          window := 0#u64,
-          wl1 := seq.CYCLE,
-          wl2 := seq.CYCLE,
-          max_window := 0#u64,
-          buffer := r,
-          fin := conn.Fin.None
-        },
-      recv :=
-        {
-          irs := seq.CYCLE,
-          next := seq.CYCLE,
-          edge := seq.CYCLE,
-          urgent := seq.CYCLE,
-          fin := false,
-          buffer := r1,
-          early := assemble.Early.EMPTY,
-          unacknowledged := 0#u8
-        },
+      tx_base_sum := 0#u64,
+      tx_max_len := 0#usize,
       agreed :=
         {
           send_mss := conn.DEFAULT_MSS_V4,
@@ -110,34 +156,43 @@ def conn.Conn.closed
           send_shift := 0#u8,
           receive_shift := 0#u8,
           stamps := conn.Stamps.Off,
-          scaling := conn.Scaling.Off
+          scaling := conn.Scaling.Off,
+          sack := conn.Sack.Off,
+          ecn := conn.Ecn.Off
         },
-      ts_recent := 0#u32,
-      last_ack_sent := seq.CYCLE,
       timers := conn.Timers.NONE,
+      send := s,
+      recv := r,
+      congestion := c,
       rtt := t,
       rtt_config,
-      congestion := c,
-      ack_owed := false,
-      ack_delay_ms := 0#u64,
-      nagle := conn.Nagle.On,
-      last_send := 0#u64,
-      now := 0#u64,
-      changed := false,
-      owes := false,
+      opened := conn.Opened.Active,
+      isn := conn.Isn.Seated,
+      probes_unanswered := 0#u8,
+      probe_answered := conn.Answered.No,
+      bound := conn.Bound.Any,
+      reset := conn.Reset.None,
       keep_alive_ms := seq.FAR,
       user_timeout_ms := seq.FAR,
       last_heard := 0#u64,
       keep_alive_from := 0#u64,
-      probes_unanswered := 0#u8,
-      keep_alive_owed := conn.KeepAlive.No,
       outstanding_since := 0#u64,
-      probe_answered := conn.Answered.No,
-      idle := conn.Idle.Off,
-      resend := conn.Resend.No,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
-      soft_error := none
+      soft_error := none,
+      generation := 0#u64,
+      retrans := conn.RetransLimits.DEFAULT,
+      karn := conn.KarnRtt.OFF,
+      tos := 0#u8,
+      hop_limit := none,
+      reports := conn.Reports.EMPTY,
+      challenge := conn.ChallengeLimit.DEFAULT,
+      reopen := conn.ReopenState.NONE,
+      ecn := conn.EcnState.OFF,
+      send_cold := conn.SendCold.EMPTY,
+      recv_cold := conn.RecvCold.EMPTY,
+      cc := conn.Cc.DEFAULT,
+      offer_timestamps := false
     }
 
 end fictionet_layer_tcp

@@ -417,7 +417,8 @@ def cast (dst : Mac) : StackBoundary.LinkCast :=
 IP anything. A type frame of type 0800 carries an IPv4 datagram and one of
 type 86DD an IPv6 packet (RFC 894; RFC 2464 section 3); IP gets the frame's
 data whole, pad included, since the pad "is not part of the IP packet and is
-not included in the total length field of the IP header" and only IP can
+not included in the total length field of the IP header" (RFC 894, Frame
+Format) and only IP can
 tell it apart (`Frame.client`). The IPv4 input carries the destination's
 class; the IPv6 input whether it was addressed to a group address, broadcast
 included (RFC 1122 section 2.4; RFC 4443 2.4 (e.4), (e.5) treat link
@@ -599,18 +600,18 @@ RFC 1112 section 6.4, verbatim:
 its TOS `f.tos`. The TOS is taken, as RFC 1122 section 2.4 requires of the
 interface, and changes nothing on Ethernet: RFC 894 frames have no field for
 it, and RFC 1122 section 3.2.1.6 says RFC 795's link-layer mappings of TOS
-"SHOULD NOT be implemented".
+"SHOULD NOT be implemented" (RFC 1122 section 3.2.1.6).
 * A frame: an RFC 894 frame of the datagram (`Ipv4Encodes`, type 0800, zero
   pad), from the station's own address, to the Ethernet address the
-  translation table gives the pair <0800, next hop> ("If it finds the pair,
-  it gives the corresponding 48.bit Ethernet address back to the caller
-  (hardware driver) which then transmits the packet"), or, for a broadcast
-  IP address (`isBroadcast`, defaulting to the limited broadcast address
-  255.255.255.255, whose host part is all ones under any mask, and allowing
-  subnet-directed broadcasts when parameterized), to the broadcast Ethernet
-  address (RFC 894: "should be mapped"), or, for an IP host group address
-  (class D: its first four bits 1110), to the Ethernet multicast address
-  01-00-5E-00-00-00 with the low-order 23 bits of the IP address in its
+  translation table gives the pair <0800, next hop> ("If it finds the pair, it
+  gives the corresponding 48.bit Ethernet address back to the caller (hardware
+  driver) which then transmits the packet", RFC 826, Packet Generation), or,
+  for a broadcast IP address (`isBroadcast`, defaulting to the limited
+  broadcast address 255.255.255.255, whose host part is all ones under any
+  mask, and allowing subnet-directed broadcasts when parameterized), to the
+  broadcast Ethernet address (RFC 894: "should be mapped"), or, for an IP host
+  group address (class D: its first four bits 1110), to the Ethernet multicast
+  address 01-00-5E-00-00-00 with the low-order 23 bits of the IP address in its
   low-order 23 bits (RFC 1112 section 6.4).
 * A request: the next hop is neither broadcast nor an IP host group
   (which map directly without ARP), the pair is not in the table, and the
@@ -908,8 +909,8 @@ RFC 4862 section 5.5.3, verbatim:
 
       3.  Otherwise, reset the valid lifetime of the corresponding
           address to 2 hours.
-
-`updatedValid` is rules 1 to 3 in milliseconds, with an infinite
+-/
+/- `updatedValid` is rules 1 to 3 in milliseconds, with an infinite
 lifetime as `none`, greater than every finite one. -/
 /-- RFC 4862 section 5.5.3 lifetime comparison with infinity greater than finite. -/
 def lifetimeLe : Lifetime → Lifetime → Bool
@@ -943,14 +944,14 @@ RFC 4861 section 5.2, verbatim:
    selects a router from the Default Router List (following the rules
    described in Section 6.3.6).
 
-RFC 4861 section 7.2.2, verbatim:
+RFC 4861 section 7.2, verbatim:
 
    Address resolution is never
    performed on multicast addresses.
 -/
 /-- A next hop the link can resolve for this destination. "Address
 resolution is never performed on multicast addresses" (RFC 4861 section
-7.2.2), and the unspecified address is no neighbor's (RFC 4291 section
+7.2), and the unspecified address is no neighbor's (RFC 4291 section
 2.5.2), so a packet to a unicast destination needs a unicast next hop. A
 multicast destination needs no resolution (RFC 2464 section 7). -/
 def resolvableHop (destination hop : Ip6) : Bool :=

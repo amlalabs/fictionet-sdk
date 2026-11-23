@@ -163,22 +163,7 @@ local macro "linkApi!" : term =>
       (Q := fictionet_interface_packets.LinkCall)
       (A := fictionet_interface_packets.LinkAnswer)
       (fun s now q => fictionet_layer_link.Link.call memInst! s now q)
-      (fun s q => match q with
-        | .Address4 (.Install a) =>
-            (∃ i < s.addresses_len.val, s.addresses.val[i]? = some a) ∨ s.addresses_len.val < 4
-        | .Address4 (.Withdraw _) => True
-        | .Address (.Install address anycast preferred valid) =>
-            address ≠ 0#u128 ∧
-            address ≠ 1#u128 ∧
-            address.val / 2 ^ 120 ≠ 0xff ∧
-            preferred = none ∧ valid = none ∧
-            ((∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map fictionet_layer_link.nd.Own.address = some address) ∨
-              s.nd.own_len.val < 4) ∧
-            ((s.nd.dad_transmits = 0#u8 ∨ anycast = true) → s.owed_up_len.val < 16)
-        | .Address (.Withdraw _) => True
-        | .Confirm _ => True
-        | .Report _ => True
-        | .Parameters => True))
+      (fun _ _ => True))
 
 local macro "linkCfg!" address:term:max individual:term:max reachable:term:max : term =>
   `(_root_.Link.Calls.Config.mk
@@ -384,7 +369,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
       split <;> rfl
     | withdraw _ => subst hs; rfl
   | request t _ _ _ =>
-    obtain ⟨hle, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    obtain ⟨hle, _, -, hrest⟩ := hs
+    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact ⟨hle, rfl⟩
   | confirm t _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
     rcases hrest with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;> exact ⟨hle, rfl⟩
@@ -394,6 +380,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     subst hs; rfl
   | up _ =>
     obtain ⟨_, _, -, rfl⟩ := hs; rfl
+  | bareIpIn _ _ | bareIpOut _ =>
+    obtain ⟨-, rfl, -⟩ := hs; rfl
 
 /-- Along any run from `State.initial c`, `q.arp.clock` equals `(rfc c).latest l`. -/
 theorem runs_clock_eq_latest {c : _root_.Link.Calls.Config}
@@ -746,7 +734,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | resolve _ _ | send6 _ _ _ _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _
-    | deviceRefusedOwn _ | up _ =>
+    | deviceRefusedOwn _ | up _ | bareIpIn _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
   exact cleanAt_of_not_overdue inv' (le_of_eq hs'_now) hclean_nd.1 hclean_nd.2
 
@@ -1666,7 +1654,8 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
   | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _
   | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
   | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _ | queryParameters _
-  | sendRefused _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ | up _ =>
+  | sendRefused _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ | up _
+  | bareIpIn _ _ | bareIpOut _ =>
     simp only [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
     simp at hb ha hu hd
 
@@ -3602,81 +3591,83 @@ private theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     unfold discovery.Link.withdraw at h
     obtain ⟨s1, hd, h⟩ := bind_ok_elim h
     exact solicitAtInv_of_rsFields ((hwo s1 s' addr h).trans (drop_owed_na_now_rs hd).2) hsol
-  | Install addr anyc _ _ =>
-    unfold discovery.Link.install at h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
+  | Install addr anyc pref val =>
     split at h
     · rw [ok.injEq] at h; rw [← h]; exact hsol
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-      have h1 : rsFields s1.nd = rsFields s.nd := by
-        split at hs1
-        · rw [ok.injEq] at hs1; rw [← hs1]
-        · exact (drop_owed_na_now_rs hs1).2
-      obtain ⟨s2, hwo2, h⟩ := bind_ok_elim h
-      have h2 : rsFields s2.nd = rsFields s.nd := (hwo s1 s2 addr hwo2).trans h1
+    · unfold discovery.Link.install at h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
-      · rw [ok.injEq] at h; rw [← h]; exact solicitAtInv_of_rsFields h2 hsol
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-        have hsol3 : SolicitAtInv s3 := by
-          split at hs3
-          · obtain ⟨_, -, hs3⟩ := bind_ok_elim hs3
-            obtain ⟨i2, n, hdraw, hs3⟩ := bind_pair_ok_elim hs3
-            have hdraw_en : n.enabled_at = now := by
-              unfold nd.Nd.draw at hdraw
-              obtain ⟨_, _, -, hdraw⟩ := bind_pair_ok_elim hdraw
-              rw [ok.injEq, Prod.mk.injEq] at hdraw; rw [← hdraw.2]
-            obtain ⟨delay, -, hs3⟩ := bind_ok_elim hs3
-            obtain ⟨i3, hi3, hs3⟩ := bind_ok_elim hs3
-            obtain ⟨i4, hi4, hs3⟩ := bind_ok_elim hs3
-            have hsc := schedule_now_rs hs3
-            have hi3_val : i3.val = min U64.max (now.val + delay.val) := by
-              simp only [lift, ok.injEq] at hi3; subst hi3
-              exact u64_saturating_add_val now delay
-            have hi4_val : i4.val = activeAt (now.val + delay.val) := by
-              unfold discovery.active_at at hi4
-              have hmax := u64_max_val; have hnat := u64_max_nat
-              split at hi4
-              · rename_i heq
-                obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
-                  (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
-                rw [hm1, ok.injEq] at hi4; subst hi4
-                have hi3_max : i3.val = U64.max := by rw [heq, hmax]
-                have hge : U64.max ≤ now.val + delay.val := by omega
-                unfold activeAt; have : (1#u64).val = 1 := rfl; omega
-              · rename_i hne
-                rw [ok.injEq] at hi4; subst hi4
-                have hne_v : i3.val ≠ U64.max := fun e => hne (UScalar.eq_of_val_eq (by rw [e, hmax]))
-                have hlt : i3.val < U64.max := by have := i3.hBounds; simp [UScalarTy.numBits] at *; omega
-                unfold activeAt; omega
-            have hrs3 : rsFields s3.nd = (0#u8, i4, now, delay, .Never) := by
-              have h := hsc.2
-              simpa [rsFields, hdraw_en] using h
-            unfold rsFields at hrs3; simp only [Prod.mk.injEq] at hrs3
-            obtain ⟨hs3_0, hs3_sa, hs3_ea, hs3_d, -⟩ := hrs3
-            intro _
-            left; refine ⟨hs3_0, ?_⟩
-            rw [hs3_sa, hs3_ea, hs3_d]; exact hi4_val
-          · rw [ok.injEq] at hs3; rw [← hs3]
-            exact solicitAtInv_of_rsFields (by simpa [rsFields] using h2) hsol
-        obtain ⟨own, s4, hno4, h⟩ := bind_pair_ok_elim h
-        have h4 : rsFields s4.nd = rsFields s3.nd := hno s3 s4 own addr anyc hno4
-        obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+      · rw [ok.injEq] at h; rw [← h]; exact hsol
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+        have h1 : rsFields s1.nd = rsFields s.nd := by
+          split at hs1
+          · rw [ok.injEq] at hs1; rw [← hs1]
+          · exact (drop_owed_na_now_rs hs1).2
+        obtain ⟨s2, hwo2, h⟩ := bind_ok_elim h
+        have h2 : rsFields s2.nd = rsFields s.nd := (hwo s1 s2 addr hwo2).trans h1
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         split at h
-        · obtain ⟨_, s5, how, h⟩ := bind_pair_ok_elim h
-          rw [ok.injEq] at h; rw [← h]
-          have h5 : rsFields s5.nd = rsFields s4.nd := by simpa [rsFields] using (owe_up_now_rs how).2
-          exact solicitAtInv_of_rsFields (h5.trans h4) hsol3
-        · rw [ok.injEq] at h; rw [← h]
-          exact solicitAtInv_of_rsFields (by simpa [rsFields] using h4) hsol3
+        · rw [ok.injEq] at h; rw [← h]; exact solicitAtInv_of_rsFields h2 hsol
+        · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+          obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+          have hsol3 : SolicitAtInv s3 := by
+            split at hs3
+            · obtain ⟨_, -, hs3⟩ := bind_ok_elim hs3
+              obtain ⟨i2, n, hdraw, hs3⟩ := bind_pair_ok_elim hs3
+              have hdraw_en : n.enabled_at = now := by
+                unfold nd.Nd.draw at hdraw
+                obtain ⟨_, _, -, hdraw⟩ := bind_pair_ok_elim hdraw
+                rw [ok.injEq, Prod.mk.injEq] at hdraw; rw [← hdraw.2]
+              obtain ⟨delay, -, hs3⟩ := bind_ok_elim hs3
+              obtain ⟨i3, hi3, hs3⟩ := bind_ok_elim hs3
+              obtain ⟨i4, hi4, hs3⟩ := bind_ok_elim hs3
+              have hsc := schedule_now_rs hs3
+              have hi3_val : i3.val = min U64.max (now.val + delay.val) := by
+                simp only [lift, ok.injEq] at hi3; subst hi3
+                exact u64_saturating_add_val now delay
+              have hi4_val : i4.val = activeAt (now.val + delay.val) := by
+                unfold discovery.active_at at hi4
+                have hmax := u64_max_val; have hnat := u64_max_nat
+                split at hi4
+                · rename_i heq
+                  obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
+                    (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
+                  rw [hm1, ok.injEq] at hi4; subst hi4
+                  have hi3_max : i3.val = U64.max := by rw [heq, hmax]
+                  have hge : U64.max ≤ now.val + delay.val := by omega
+                  unfold activeAt; have : (1#u64).val = 1 := rfl; omega
+                · rename_i hne
+                  rw [ok.injEq] at hi4; subst hi4
+                  have hne_v : i3.val ≠ U64.max := fun e => hne (UScalar.eq_of_val_eq (by rw [e, hmax]))
+                  have hlt : i3.val < U64.max := by have := i3.hBounds; simp [UScalarTy.numBits] at *; omega
+                  unfold activeAt; omega
+              have hrs3 : rsFields s3.nd = (0#u8, i4, now, delay, .Never) := by
+                have h := hsc.2
+                simpa [rsFields, hdraw_en] using h
+              unfold rsFields at hrs3; simp only [Prod.mk.injEq] at hrs3
+              obtain ⟨hs3_0, hs3_sa, hs3_ea, hs3_d, -⟩ := hrs3
+              intro _
+              left; refine ⟨hs3_0, ?_⟩
+              rw [hs3_sa, hs3_ea, hs3_d]; exact hi4_val
+            · rw [ok.injEq] at hs3; rw [← hs3]
+              exact solicitAtInv_of_rsFields (by simpa [rsFields] using h2) hsol
+          obtain ⟨own, s4, hno4, h⟩ := bind_pair_ok_elim h
+          have h4 : rsFields s4.nd = rsFields s3.nd := hno s3 s4 own addr anyc hno4
+          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          split at h
+          · obtain ⟨_, s5, how, h⟩ := bind_pair_ok_elim h
+            rw [ok.injEq] at h; rw [← h]
+            have h5 : rsFields s5.nd = rsFields s4.nd := by simpa [rsFields] using (owe_up_now_rs how).2
+            exact solicitAtInv_of_rsFields (h5.trans h4) hsol3
+          · rw [ok.injEq] at h; rw [← h]
+            exact solicitAtInv_of_rsFields (by simpa [rsFields] using h4) hsol3
 
 theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     {out out' : Slice U8} {b : Bool}
@@ -4967,7 +4958,6 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
   request_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∀ (rq : fictionet_interface_packets.AddressRequest),
-    linkApi.admits s (.Address rq) →
     ∃ s' es q',
       discovery.Link.request Mem s s.now rq = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -5621,14 +5611,9 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         · exact hcl.2.1 h2
     exact cleanAt_of_nd_eq hcl_t (le_refl _)
       (by change { q.nd with missedDeadline := false } = q.nd; exact nd_with_missed_false hcl.1) hm_f rfl rfl
-  have hadm1 : linkApi.admits s1 call := by
-    cases call with
-    | Address4 r => cases r <;> exact hadm
-    | Address r => cases r <;> exact hadm
-    | Confirm _ | Report _ | Parameters => trivial
   cases call with
   | Address4 rq =>
-    obtain ⟨s2, q2, haddr4, hstep2, inv2⟩ := address4_spec inv1 rq hadm1
+    obtain ⟨s2, q2, haddr4, hstep2, inv2⟩ := address4_spec inv1 rq
     have hcall : linkApi.call s now (.Address4 rq) = ok (.Done, s2) := by
       change fictionet_layer_link.Link.call Mem s now (.Address4 rq) = _
       unfold fictionet_layer_link.Link.call
@@ -5645,26 +5630,26 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         by_cases hm : a ∈ s1.addresses.val.take s1.addresses_len.val
         · simp only [hm, decide_true, ↓reduceIte, ok.injEq] at haddr4; subst haddr4; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
         · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte, mem_addrs_mut, array_as_mut_eq, Std.bind_ok] at haddr4
-          have hlt4 : s1.addresses_len.val < 4 := by
-            rcases hadm1 with ⟨i, hi, hg⟩ | hlt
-            · exfalso; apply hm
-              rw [← List.getElem?_take_of_lt hi] at hg; exact List.mem_of_getElem? hg
-            · exact hlt
-          have hlt : s1.addresses_len < s1.addresses.to_slice.len := by
-            simp [Slice.len, Slice.length, Array.val_to_slice, s1.addresses.property]; scalar_tac
           change (if s1.addresses_len < s1.addresses.to_slice.len then do let places1 ← s1.addresses.to_slice.update s1.addresses_len a; let i1 ← s1.addresses_len + 1#usize; let i2 ← fictionet_layer_link.Link.next_arp Mem { s1 with addresses := arrayMutBack s1.addresses places1, addresses_len := i1 }; ok { s1 with addresses := arrayMutBack s1.addresses places1, addresses_len := i1, arp_due := i2 } else ok { s1 with addresses := arrayMutBack s1.addresses s1.addresses.to_slice }) = ok s2 at haddr4
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at haddr4
-          obtain ⟨pl1, hpl1, -⟩ := LinkStationSend.ok_of_spec
-            (Slice.update_spec s1.addresses.to_slice s1.addresses_len a
-              (by simp [Slice.length, Array.val_to_slice, s1.addresses.property]; exact hlt4))
-          obtain ⟨nl, hnl, -⟩ := LinkStationSend.ok_of_spec
-            (Usize.add_spec (x := s1.addresses_len) (y := 1#usize) (by scalar_tac))
-          simp only [hpl1, hnl, bind_tc_ok, Std.bind_ok] at haddr4
-          let s_tmp : ArrayLink := { s1 with addresses := arrayMutBack s1.addresses pl1, addresses_len := nl }
-          obtain ⟨due, hdue, -, -⟩ := next_arp_spec s_tmp
-          change (do let due ← fictionet_layer_link.Link.next_arp Mem s_tmp; ok { s_tmp with arp_due := due }) = ok s2 at haddr4
-          simp only [hdue, bind_tc_ok, Std.bind_ok, ok.injEq] at haddr4; subst haddr4
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+          by_cases hlt4 : s1.addresses_len.val < 4
+          · have hlt : s1.addresses_len < s1.addresses.to_slice.len := by
+              simp [Slice.len, Slice.length, Array.val_to_slice, s1.addresses.property]; scalar_tac
+            rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at haddr4
+            obtain ⟨pl1, hpl1, -⟩ := LinkStationSend.ok_of_spec
+              (Slice.update_spec s1.addresses.to_slice s1.addresses_len a
+                (by simp [Slice.length, Array.val_to_slice, s1.addresses.property]; exact hlt4))
+            obtain ⟨nl, hnl, -⟩ := LinkStationSend.ok_of_spec
+              (Usize.add_spec (x := s1.addresses_len) (y := 1#usize) (by scalar_tac))
+            simp only [hpl1, hnl, bind_tc_ok, Std.bind_ok] at haddr4
+            let s_tmp : ArrayLink := { s1 with addresses := arrayMutBack s1.addresses pl1, addresses_len := nl }
+            obtain ⟨due, hdue, -, -⟩ := next_arp_spec s_tmp
+            change (do let due ← fictionet_layer_link.Link.next_arp Mem s_tmp; ok { s_tmp with arp_due := due }) = ok s2 at haddr4
+            simp only [hdue, bind_tc_ok, Std.bind_ok, ok.injEq] at haddr4; subst haddr4
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · have hnot_lt : ¬ (s1.addresses_len < s1.addresses.to_slice.len) := by
+              simp [Slice.len, Slice.length, Array.val_to_slice, s1.addresses.property]; intro h; exact hlt4 (by scalar_tac)
+            rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), ok.injEq] at haddr4; subst haddr4
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | Withdraw a =>
         unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4 at haddr4
         dsimp only at haddr4
@@ -5723,7 +5708,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     exact ⟨.Done, s2, es_all, hcall, hrel', hat, hon⟩
   | Address rq =>
     obtain ⟨s2, es2, q2, hreq, hrun2, hb2, ha2, hu2, hd2, ht2, inv2, hcl2⟩ :=
-      deps.request_spec inv1 rq hadm1
+      deps.request_spec inv1 rq
     have hsol2 : SolicitAtInv s2 := request_preserves_solicitAtInv hreq hsol1
     have hcall : linkApi.call s now (.Address rq) = ok (.Done, s2) := by
       change fictionet_layer_link.Link.call Mem s now (.Address rq) = _
@@ -6346,7 +6331,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hsol1 : SolicitAtInv s1 := by
         have hw_rs : rsFields s1.nd = rsFields s.nd := by
           change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') at hwr
-          unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at hwr
+          unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved at hwr
           rw [inv.medium] at hwr
           have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
             have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
@@ -6355,7 +6340,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           cases od with
           | none => rw [ok.injEq, Prod.mk.injEq] at hwr; rw [← hwr.1]
           | some _ =>
-            dsimp only at hwr
+            rw [inv.medium] at hwr
+            simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth] at hwr
             obtain ⟨s2, _, hbr, hwr⟩ := bind_pair_ok_elim hwr
             obtain ⟨_, -, hbr⟩ := bind_ok_elim hbr
             obtain ⟨s2', hw6, hbr⟩ := bind_ok_elim hbr
