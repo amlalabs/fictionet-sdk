@@ -813,7 +813,7 @@ private theorem sampleEng_udp_route :
     array_make1_idx0 samplePending1 (by decide)
   have hpt : slots.Slots.any (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
       (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending 1#usize 1#usize)
-      sampleEngWithLookup.lookups { handle := 1#u64, port := 5300#u16 } = ok false := by
+      sampleEngWithLookup.lookups { port := 5300#u16 } = ok false := by
     unfold slots.Slots.any slots.Slots.find
     apply bind_step (x := 1#usize)
     · unfold slots.Slots.find_from_loop
@@ -826,7 +826,8 @@ private theorem sampleEng_udp_route :
       apply bind_step (x := false)
       · unfold table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending
           table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
-        simp [samplePending1, sampleLookup]
+          table.any table.any_loop
+        simp [samplePending1]
       · apply ite_step_f (by decide)
         apply bind_step h01
         unfold slots.Slots.find_from_loop
@@ -871,9 +872,9 @@ private theorem sampleEng_udp_route :
   unfold tick.Dns.udp_route
   apply bind_step hbu
   apply ite_step_t rfl
-  apply bind_step hrow0
   apply bind_step hpt
   apply ite_step_f (by decide)
+  apply bind_step hrow0
   apply bind_step (x := 1#usize)
   · unfold lookup.server_count; simp [samplePending1, sampleLookup]
   · unfold tick.Dns.udp_route_loop
