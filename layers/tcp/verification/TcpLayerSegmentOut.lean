@@ -625,8 +625,7 @@ theorem build_facts (c : conn.Conn B) (pl : output.Plan) (b : output.Built)
   obtain ⟨t, -, h⟩ := bind_ok_inv h
   obtain ⟨nf, -, h⟩ := bind_ok_inv h
   split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨o, -, h⟩ := bind_ok_inv h
+  · obtain ⟨o, -, h⟩ := bind_ok_inv h
     cases o with
     | none => simp at h
     | some _ => obtain rfl := Option.some.inj (ok_inj h); rfl
@@ -635,8 +634,7 @@ theorem build_facts (c : conn.Conn B) (pl : output.Plan) (b : output.Built)
     obtain ⟨i1, -, h⟩ := bind_ok_inv h
     split at h
     · obtain rfl := Option.some.inj (ok_inj h); rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨o, -, h⟩ := bind_ok_inv h
+    · obtain ⟨o, -, h⟩ := bind_ok_inv h
       cases o with
       | none => simp at h
       | some _ => obtain rfl := Option.some.inj (ok_inj h); rfl

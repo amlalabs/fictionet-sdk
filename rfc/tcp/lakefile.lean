@@ -48,4 +48,5 @@ package protoTcpSpec where
     `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress, `TcpProtoSpec.Replies,
     `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun, `TcpProtoSpec.SendStream,
     `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
-    `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses]
+    `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
+    `TcpProtoSpec.TcpAuditClaudeWitnesses]

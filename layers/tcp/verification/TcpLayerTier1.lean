@@ -1714,7 +1714,9 @@ theorem plan_row_reopen_isn_rfc {B : Type}
   unfold plan_row at h_plan
   rw [h_unsent, bind_ok] at h_plan
   obtain ⟨row1, hrow1_blk, h_plan⟩ := bind_ok_inv h_plan
-  simp only [↓reduceIte, h_ftw] at hrow1_blk
+  simp only [↓reduceIte] at hrow1_blk
+  unfold seat_syn_iss at hrow1_blk
+  simp only [h_ftw] at hrow1_blk
   obtain ⟨iss, _, hrow1_blk⟩ := bind_ok_inv hrow1_blk
   obtain ⟨iss1, hiss1_blk, hrow1⟩ := bind_ok_inv hrow1_blk
   obtain ⟨prev_sub, hprev_sub, hprev_sub_v⟩ := sub0_eq row.reopen.prev_max 1#u64

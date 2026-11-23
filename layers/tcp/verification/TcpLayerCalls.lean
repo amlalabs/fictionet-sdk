@@ -387,7 +387,7 @@ theorem connect_rfc {M Bf Rw Ow Msg : Type} {mem : memory.Memory M Bf Rw Ow}
     refine ⟨(Prod.mk.inj (ok_inj hconn)).1.symm, fun hnl => ?_⟩
     unfold TcpProtoSpec.RefusedOk
     rw [TcpLayerUser.forall_snoc]
-    exact ⟨prior, hnl⟩
+    exact ⟨prior, Or.inl hnl⟩
   · intro r ho heldR hport hrem haddr
     rw [ho] at hconn
     simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at hconn
@@ -2091,7 +2091,7 @@ theorem prepare_emit_reset_rfc {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw 
         simp only [TcpLayerHost.addresses_of_v6, hp, bind_ok] at hip
         rw [← ok_inj hip]
         simp [PROTOCOL]
-    let s1 : Tcp M Bf Rw Ow := { s with prepared := .Reset, chosen_tos := 0#u8, chosen_hop_limit := none }
+    let s1 : Tcp M Bf Rw Ow := { s with prepared := .Reset }
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len

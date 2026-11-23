@@ -226,9 +226,6 @@ theorem offer_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (now : U64) o s'
         simp only [uncurry] at h
         split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
           finp
         · finp
       · have q1 := offer_reset_queue lw _ _ _ _ h
