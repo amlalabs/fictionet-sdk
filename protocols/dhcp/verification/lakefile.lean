@@ -30,7 +30,23 @@ package protoDhcp where
 
 @[default_target] lean_lib DhcpOptionKind
 
+@[default_target] lean_lib DhcpEncodeBase
+
+@[default_target] lean_lib DhcpEncodeValidate
+
+@[default_target] lean_lib DhcpEncodeAreas
+
+@[default_target] lean_lib DhcpEncodeAlloc
+
 @[default_target] lean_lib DhcpEncode
+
+@[default_target] lean_lib DhcpEncodePackDP
+
+@[default_target] lean_lib DhcpEncodePackComplete
+
+@[default_target] lean_lib DhcpEncodeWitness
+
+@[default_target] lean_lib DhcpEncodeComplete
 
 @[default_target] lean_lib DhcpOrder
 
