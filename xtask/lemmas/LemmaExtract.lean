@@ -218,6 +218,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   | .ok env => readIn env items jobs
   | .error _ =>
     for item in items do
+      -- A failed or finished import clears the flag; set it again.
+      enableInitializersExecution
       let env ← importModules #[{ module := item.module, importAll := true }] {} (loadExts := true)
       readIn env #[item] jobs
   return 0
