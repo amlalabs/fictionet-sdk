@@ -220,11 +220,12 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
                   have hs2_up : s2.owed_up_len.val = x.owed_up_len.val + 1 := by rw [hs2_eq, hs3_len]
                   have hs2_ol : s2.owed_len.val ≤ x.owed_len.val := by rw [hs3_ow.2] at hs2_len; exact hs2_len
                   by_cases hlt8 : at0 < 8#usize
-                  · rw [ite_eq_left hlt8, mem_cache_ref, Std.bind_ok] at ha_ok
+                  · simp only [ite_eq_left hlt8, array_as_ref_eq, Std.bind_ok, bind_tc_ok] at ha_ok
                     obtain ⟨ev, hev, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s2.nd.cache.to_slice at0 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                     obtain ⟨sl5, hsl5, -⟩ := LinkStationSend.ok_of_spec (Slice.update_spec s2.nd.cache.to_slice at0 nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
-                    simp only [hev, Std.bind_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, hsl5, ok.injEq] at ha_ok
-                    subst ha_ok; exact ⟨by omega, hs2_ol⟩
+                    simp only [hev, Std.bind_ok, bind_tc_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair, hsl5, ok.injEq] at ha_ok
+                    subst ha_ok; try dsimp only
+                    exact ⟨by omega, hs2_ol⟩
                   · rw [ite_eq_right hlt8, ok.injEq] at ha_ok; subst ha_ok; exact ⟨by omega, hs2_ol⟩
                 | Keep | Send =>
                   unfold discovery.Link.apply6 at ha_ok
@@ -237,8 +238,9 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
                     · simp only [ite_eq_left hlt8, array_as_ref_eq, Std.bind_ok, bind_tc_ok] at ha_ok
                       obtain ⟨ev, hev, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec x.nd.cache.to_slice at0 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                       obtain ⟨sl5, hsl5, -⟩ := LinkStationSend.ok_of_spec (Slice.update_spec x.nd.cache.to_slice at0 nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
-                      simp only [hev, Std.bind_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, hsl5, ok.injEq] at ha_ok
-                      subst ha_ok; exact ⟨by omega, le_refl _⟩
+                      simp only [hev, Std.bind_ok, bind_tc_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair, hsl5, ok.injEq] at ha_ok
+                      subst ha_ok; try dsimp only
+                      exact ⟨by omega, le_refl _⟩
                     · rw [ite_eq_right hlt8, ok.injEq] at ha_ok; subst ha_ok; exact ⟨by omega, le_refl _⟩
                   | some en =>
                     have hfin_up : ∀ (s0 : ArrayLink) (p : nd.Neighbour6) (pl0 : Usize),
