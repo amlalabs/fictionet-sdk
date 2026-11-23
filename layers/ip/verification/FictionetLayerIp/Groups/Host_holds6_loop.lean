@@ -128,8 +128,7 @@ def Host.hop6
       then Host.next_hop6 memoryMemoryInst self destination
       else ok none
     | some hop =>
-      if ((i = src) && (i1 = destination)) && ((self.routes6_len = 0#usize) ||
-        (self.now < self.last6_until))
+      if (i = src) && (i1 = destination)
       then let a ← fictionet_core.addresses.Address.v6 hop
            ok (some a)
       else
@@ -215,8 +214,7 @@ def Host.hop6_for
               else
                 ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
             | some hop =>
-              if ((i4 = source) && (i5 = destination)) && ((self.routes6_len =
-                0#usize) || (self.now < self.last6_until))
+              if (i4 = source) && (i5 = destination)
               then
                 let a ← fictionet_core.addresses.Address.v6 hop
                 ok (core.result.Result.Ok (some a))

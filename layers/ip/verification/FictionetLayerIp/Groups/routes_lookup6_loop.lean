@@ -88,7 +88,7 @@ def Host.next_hop6_at_loop
   {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (c : Config) (i : Std.Usize) (t : Clause0_Routes6) (i1 : Std.Usize)
+  (c : Config) (i : Std.Usize) (i1 : Std.Usize) (t : Clause0_Routes6)
   (destination : Std.U128) (now : Std.U64) (addresses : Slice Cidr6)
   («at» : Std.Usize) :
   Result (Option fictionet_core.addresses.Address)
@@ -104,7 +104,7 @@ def Host.next_hop6_at_loop
          ok (some a)
     else
       let at1 ← «at» + 1#usize
-      Host.next_hop6_at_loop memoryMemoryInst c i t i1 destination now
+      Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now
         addresses at1
   else
     if i1 > 0#usize
@@ -157,7 +157,7 @@ def Host.next_hop6_at
         memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
           self.v6
       Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
-        self.routes6 self.routes6_len destination now addresses 0#usize
+        self.routes6_len self.routes6 destination now addresses 0#usize
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop6]:
     Source: 'layers/ip/src/lib.rs'

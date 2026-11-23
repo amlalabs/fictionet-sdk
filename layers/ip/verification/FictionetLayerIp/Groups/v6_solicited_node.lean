@@ -61,14 +61,15 @@ def v6.Host.for_us6_loop
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
-  (t1 : Clause0_Addresses6) (i1 : Std.Usize) (t2 : Clause0_Routes4)
-  (i2 : Std.Usize) (t3 : Clause0_Routes6) (i3 : Std.Usize) (i4 : Std.U64)
-  (p : (Std.U32 × (Option Std.U32))) (i5 : Std.U64)
-  (t4 : (Std.U128 × Std.U128 × (Option Std.U128))) (i6 : Std.U64)
-  (i7 : Std.U16) (l : icmp.Limit)
-  (i8 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.U32 × (Option Std.U32)))
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (i2 : Std.U16)
+  (l : icmp.Limit)
+  (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (destination : Std.U128)
+  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (destination : Std.U128)
   (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
@@ -80,8 +81,8 @@ def v6.Host.for_us6_loop
     then ok true
     else
       let at1 ← «at» + 1#usize
-      v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 t2 i2 t3 i3 i4 p i5 t4
-        i6 i7 l i8 p1 destination addresses at1
+      v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l i3 p1 i4 i5
+        i6 i7 i8 t3 t4 destination addresses at1
   else
     if c.any_ip
     then
@@ -92,19 +93,19 @@ def v6.Host.for_us6_loop
           v4_len := i,
           v6 := t1,
           v6_len := i1,
-          routes4 := t2,
-          routes4_len := i2,
-          routes6 := t3,
-          routes6_len := i3,
-          now := i4,
           last4 := p,
-          last4_until := i5,
-          last6 := t4,
-          last6_until := i6,
-          identification := i7,
+          last6 := t2,
+          identification := i2,
           limit := l,
-          icmp := i8,
-          payload_max := p1
+          icmp := i3,
+          payload_max := p1,
+          routes4_len := i4,
+          routes6_len := i5,
+          now := i6,
+          last4_until := i7,
+          last6_until := i8,
+          routes4 := t3,
+          routes6 := t4
         } destination
     else ok false
 partial_fixpoint
@@ -131,10 +132,10 @@ def v6.Host.for_us6
       memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
         self.v6
     v6.Host.for_us6_loop memoryMemoryInst self.config self.v4 self.v4_len
-      self.v6 self.v6_len self.routes4 self.routes4_len self.routes6
-      self.routes6_len self.now self.last4 self.last4_until self.last6
-      self.last6_until self.identification self.limit self.icmp
-      self.payload_max destination addresses 0#usize
+      self.v6 self.v6_len self.last4 self.last6 self.identification self.limit
+      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
+      self.last4_until self.last6_until self.routes4 self.routes6 destination
+      addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'

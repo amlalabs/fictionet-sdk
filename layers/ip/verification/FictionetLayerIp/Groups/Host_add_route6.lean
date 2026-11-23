@@ -53,10 +53,10 @@ def Host.add_route6
       {
         self
           with
-          routes6 := t,
-          routes6_len := i1,
           last6 := (0#u128, 0#u128, none),
-          last6_until := core.num.U64.MAX
+          routes6_len := i1,
+          last6_until := core.num.U64.MAX,
+          routes6 := t
       })
 
 end fictionet_layer_ip

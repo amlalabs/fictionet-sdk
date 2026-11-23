@@ -279,9 +279,9 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
       v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-        host.routes4 host.routes4_len host.routes6 host.routes6_len host.now
-        host.last4 host.last4_until host.last6 host.last6_until host.identification
-        host.limit host.icmp host.payload_max d s k ⦃ b =>
+        host.last4 host.last6 host.identification host.limit host.icmp host.payload_max
+        host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+        host.routes4 host.routes6 d s k ⦃ b =>
         b = ((s.val.take host.v6_len.val).drop k.val).any
           (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
             (natBytes 16 d.val == solicitedOf c.address)) ⦄ := by

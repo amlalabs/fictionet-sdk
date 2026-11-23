@@ -33,20 +33,20 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   v4_len : Std.Usize
   v6 : Clause0_Addresses6
   v6_len : Std.Usize
-  routes4 : Clause0_Routes4
-  routes4_len : Std.Usize
-  routes6 : Clause0_Routes6
-  routes6_len : Std.Usize
-  now : Std.U64
   last4 : (Std.U32 × (Option Std.U32))
-  last4_until : Std.U64
   last6 : (Std.U128 × Std.U128 × (Option Std.U128))
-  last6_until : Std.U64
   identification : Std.U16
   limit : icmp.Limit
   icmp : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes
   payload_max : (Std.U32 × Std.U32)
+  routes4_len : Std.Usize
+  routes6_len : Std.Usize
+  now : Std.U64
+  last4_until : Std.U64
+  last6_until : Std.U64
+  routes4 : Clause0_Routes4
+  routes6 : Clause0_Routes6
 
 end fictionet_layer_ip

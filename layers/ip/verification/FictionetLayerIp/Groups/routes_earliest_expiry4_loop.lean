@@ -67,18 +67,18 @@ def Host.cache_hop4
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) (now : Std.U64) :
+  Clause0_MessageBytes) (destination : Std.U32) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let o ← Host.next_hop4_v4_at memoryMemoryInst self destination now
+  let o ← Host.next_hop4_v4_at memoryMemoryInst self destination self.now
   if self.routes4_len > 0#usize
   then
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
         self.routes4
-    let i ← routes.earliest_expiry4 s self.routes4_len now
+    let i ← routes.earliest_expiry4 s self.routes4_len self.now
     ok { self with last4 := (destination, o), last4_until := i }
   else
     ok { self with last4 := (destination, o), last4_until := core.num.U64.MAX }

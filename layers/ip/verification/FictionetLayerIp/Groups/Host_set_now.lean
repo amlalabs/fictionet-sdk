@@ -37,6 +37,22 @@ def Host.set_now
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  ok { self with now }
+  let (p, i) ←
+    if now >= self.last4_until
+    then ok ((0#u32, none), core.num.U64.MAX)
+    else ok (self.last4, self.last4_until)
+  if now >= self.last6_until
+  then
+    ok
+      {
+        self
+          with
+          last4 := p,
+          last6 := (0#u128, 0#u128, none),
+          now,
+          last4_until := i,
+          last6_until := core.num.U64.MAX
+      }
+  else ok { self with last4 := p, now, last4_until := i }
 
 end fictionet_layer_ip

@@ -234,25 +234,11 @@ pub struct Host<M: Memory> {
     pub v6: M::Addresses6,
     /// How many.
     pub v6_len: usize,
-    /// Static IPv4 CIDR routes, first `routes4_len`.
-    pub routes4: M::Routes4,
-    /// How many static IPv4 routes are active in the table.
-    pub routes4_len: usize,
-    /// Static IPv6 CIDR routes, first `routes6_len`.
-    pub routes6: M::Routes6,
-    /// How many static IPv6 routes are active in the table.
-    pub routes6_len: usize,
-    /// Current time in milliseconds used for route expiry checks.
-    pub now: u64,
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
     pub last4: (u32, Option<u32>),
-    /// Expiry bound for `last4` when static IPv4 routes are installed.
-    pub last4_until: u64,
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
-    /// Expiry bound for `last6` when static IPv6 routes are installed.
-    pub last6_until: u64,
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -265,6 +251,20 @@ pub struct Host<M: Memory> {
     /// carry: within the length field (RFC 791 3.1, RFC 8200 3) and the
     /// link's MTU less the header. Kept by `configured`.
     pub payload_max: (u32, u32),
+    /// How many static IPv4 routes are active in the table.
+    pub routes4_len: usize,
+    /// How many static IPv6 routes are active in the table.
+    pub routes6_len: usize,
+    /// Current time in milliseconds used for route expiry checks.
+    pub now: u64,
+    /// Expiry bound for `last4` when static IPv4 routes are installed.
+    pub last4_until: u64,
+    /// Expiry bound for `last6` when static IPv6 routes are installed.
+    pub last6_until: u64,
+    /// Static IPv4 CIDR routes, first `routes4_len` (cold tail).
+    pub routes4: M::Routes4,
+    /// Static IPv6 CIDR routes, first `routes6_len` (cold tail).
+    pub routes6: M::Routes6,
 }
 
 impl<M: Memory> Host<M> {
@@ -287,19 +287,19 @@ impl<M: Memory> Host<M> {
             v4_len: 0,
             v6,
             v6_len: 0,
-            routes4: rt4,
-            routes4_len: 0,
-            routes6: rt6,
-            routes6_len: 0,
-            now: 0,
             last4: (0, None),
-            last4_until: u64::MAX,
             last6: (0, 0, None),
-            last6_until: u64::MAX,
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
+            routes4_len: 0,
+            routes6_len: 0,
+            now: 0,
+            last4_until: u64::MAX,
+            last6_until: u64::MAX,
+            routes4: rt4,
+            routes6: rt6,
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -308,9 +308,20 @@ impl<M: Memory> Host<M> {
         host
     }
 
-    /// Updates the host's clock used for route expiry checks.
+    /// Updates the host's clock used for route expiry checks, invalidating
+    /// cached next hops if their expiry bound has been reached.
+    #[cold]
+    #[inline(never)]
     pub const fn set_now(&mut self, now: u64) {
         self.now = now;
+        if now >= self.last4_until {
+            self.last4 = (0, None);
+            self.last4_until = u64::MAX;
+        }
+        if now >= self.last6_until {
+            self.last6 = (0, 0, None);
+            self.last6_until = u64::MAX;
+        }
     }
 
     /// The IPv4 addresses held.
@@ -416,14 +427,12 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
-    /// the last one looked up when it went to the same place and has not
-    /// expired.
+    /// the last one looked up when it went to the same place.
     #[inline(always)]
     #[must_use]
     pub fn route4_v4(&self, destination: u32) -> Option<u32> {
-        let fresh = (self.routes4_len == 0) | (self.now < self.last4_until);
         if let Some(hop) = self.last4.1
-            && (self.last4.0 == destination) & fresh
+            && self.last4.0 == destination
         {
             return Some(hop);
         }
@@ -478,13 +487,14 @@ impl<M: Memory> Host<M> {
         Some(self.config.gateway4)
     }
 
-    /// Updates the cached IPv4 next hop and its expiry bound for `destination`.
+    /// Updates the cached IPv4 next hop and its expiry bound for `destination`
+    /// at `self.now`.
     #[cold]
     #[inline(never)]
-    fn cache_hop4(&mut self, destination: u32, now: u64) {
-        self.last4 = (destination, self.next_hop4_v4_at(destination, now));
+    fn cache_hop4(&mut self, destination: u32) {
+        self.last4 = (destination, self.next_hop4_v4_at(destination, self.now));
         self.last4_until = if self.routes4_len > 0 {
-            routes::earliest_expiry4(self.routes4.as_ref(), self.routes4_len, now)
+            routes::earliest_expiry4(self.routes4.as_ref(), self.routes4_len, self.now)
         } else {
             u64::MAX
         };
@@ -625,9 +635,8 @@ impl<M: Memory> Host<M> {
             return None;
         };
         let src = u128::from_be_bytes(s);
-        let fresh = (self.routes6_len == 0) | (self.now < self.last6_until);
         if let Some(hop) = self.last6.2
-            && (self.last6.0 == src) & (self.last6.1 == destination) & fresh
+            && (self.last6.0 == src) & (self.last6.1 == destination)
         {
             return Some(Address::v6(hop));
         }
@@ -670,9 +679,8 @@ impl<M: Memory> Host<M> {
                 return Err(Sending::Never(SendRefusal::Arguments));
             }
         } else {
-            let fresh = (self.routes6_len == 0) | (self.now < self.last6_until);
             if let Some(hop) = self.last6.2
-                && (self.last6.0 == source) & (self.last6.1 == destination) & fresh
+                && (self.last6.0 == source) & (self.last6.1 == destination)
             {
                 return Ok(Some(Address::v6(hop)));
             }
@@ -893,12 +901,14 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     )]
     #[inline(always)]
     fn arrive(&mut self, now: u64, below: IpInput<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
-        if (self.host.routes4_len > 0) | (self.host.routes6_len > 0) {
-            self.host.now = now;
-        }
         match below {
             IpInput::Ipv4 { bytes, link } => v4::arrive(self, now, link, bytes),
-            IpInput::Ipv6 { bytes, multicast } => v6::arrive(self, now, cast6(multicast), bytes),
+            IpInput::Ipv6 { bytes, multicast } => {
+                if self.host.routes6_len != 0 {
+                    self.host.set_now(now);
+                }
+                v6::arrive(self, now, cast6(multicast), bytes)
+            }
             IpInput::Failure(_) => Arrival::Done,
         }
     }
@@ -969,8 +979,8 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
-        if (self.host.routes4_len > 0) | (self.host.routes6_len > 0) {
-            self.host.now = now;
+        if (self.host.routes4_len | self.host.routes6_len) != 0 {
+            self.host.set_now(now);
         }
         if self.reasm.wake() <= now {
             self.expire(now);
@@ -994,9 +1004,6 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(always)]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
         let host = &mut self.host;
-        if (host.routes4_len > 0) | (host.routes6_len > 0) {
-            host.now = now;
-        }
         let hops = match request.hop_limit {
             Some(h) => h,
             None => host.config.hop_limit,
@@ -1004,9 +1011,8 @@ impl<M: Memory> Layer for Ip<M> {
         match (request.source, request.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 let destination = u32::from_be_bytes(d);
-                let stale = (host.routes4_len > 0) & (host.now >= host.last4_until);
-                if (host.last4.0 != destination) | stale {
-                    host.cache_hop4(destination, now);
+                if host.last4.0 != destination {
+                    host.cache_hop4(destination);
                 }
                 let id = host.identification;
                 host.identification = id.wrapping_add(1);
@@ -1022,6 +1028,9 @@ impl<M: Memory> Layer for Ip<M> {
                 let _ = ipv4::write(out, &header);
             }
             (Address::V6(s), Address::V6(d)) => {
+                if host.routes6_len != 0 {
+                    host.set_now(now);
+                }
                 wrap6(host, request.tos, request.protocol, hops, s, d, out);
             }
             _ => {}
@@ -1075,8 +1084,10 @@ fn wrap6<M: Memory>(
     out: &mut [u8],
 ) {
     let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
-    let stale = (host.routes6_len > 0) & (host.now >= host.last6_until);
-    if (host.last6.0 != source) | (host.last6.1 != destination) | stale {
+    if host.last6.0 != source
+        || host.last6.1 != destination
+        || (host.routes6_len != 0 && host.now >= host.last6_until)
+    {
         host.last6 = (source, destination, host.next_hop6_v6(source, destination));
         if host.routes6_len > 0 {
             host.last6_until =
