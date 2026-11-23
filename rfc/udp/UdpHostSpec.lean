@@ -328,10 +328,17 @@ def Arrival.addrs (a : Arrival) : Option IpAddrs := ipAddrsOf a.source a.destina
   able to control whether UDP datagrams without checksums should be
   discarded or passed to the application."
 * `tunnelPorts`: the ports enabled to receive a zero IPv6 checksum (RFC 6936
-  section 4, item 6). -/
+  section 4, item 6).
+* `receiveBuffer`: optional per-socket receive buffer capacity in octets of
+  received IP options plus UDP data (`none` for an unbounded buffer). When
+  configured to at least the RFC minimum (`minReceiveBuffer`), a single
+  arriving datagram whose options plus data exceed that capacity overflows
+  even an empty receive buffer (`ReceiveSettings.ExceedsBuffer`, RFC 768
+  Introduction, RFC 1122 3.3.2, RFC 8200 5, RFC 8085 5). -/
 structure ReceiveSettings where
   refuseNoChecksum : Bool := false
   tunnelPorts : TunnelPorts := noTunnelPorts
+  receiveBuffer : Option Nat := none
 
 /-- The wire rules' receive context for an arrival, with `addrs` the source
 and destination of its IP header (`Arrival.addrs`). The source is invalid by
@@ -524,6 +531,44 @@ inductive ArrivalResult where
   | reject (e : RecvError) (logged zeroLogged : Bool)
   | unclaimed (portUnreachable : Bool)
 
+/-- Minimum UDP receive buffer capacity in octets of IP options plus UDP
+data so an empty receive buffer never drops a mandatory minimum-size
+datagram:
+* IPv4: `548 = 576 - 20 - 8` octets.
+  RFC 1122 3.3.2: "We designate the largest datagram size that can be
+  reassembled by EMTU_R (\"Effective MTU to receive\"); this is sometimes
+  called the \"reassembly buffer size\".  EMTU_R MUST be greater than or
+  equal to 576, SHOULD be either configurable or indefinite, and SHOULD be
+  greater than or equal to the MTU of the connected network(s)."
+* IPv6: `1452 = 1500 - 40 - 8` octets.
+  RFC 8200 5: "A node must be able to accept a fragmented packet that,
+  after reassembly, is as large as 1500 octets.  A node is permitted to
+  accept fragmented packets that reassemble to more than 1500 octets." -/
+def minReceiveBuffer (isV4 : Bool) : Nat := if isV4 then 548 else 1452
+
+/-- An arriving datagram exceeds the configured per-socket receive buffer
+capacity (`s.receiveBuffer = some cap`), with `cap` at least the RFC minimum
+for its IP family (`minReceiveBuffer`), so even an empty receive buffer of
+`cap` octets overflows on this single datagram.
+
+RFC 768 Introduction: "The protocol is transaction oriented, and delivery
+and duplicate protection are not guaranteed."
+RFC 8085 5: "It can also occur at the destination, where receive calls fail
+to return all the data that was sent when the application issues them too
+infrequently (i.e., such that the receive buffer overflows)."
+
+When `s.receiveBuffer = none`, this is `False` and a receive buffer
+overflows only when it holds an unconsumed datagram (`State.Waiting`).
+When `cap < minReceiveBuffer`, this is `False`: a host cannot drop
+mandatory minimum-size datagrams into an empty receive buffer by configuring
+an undersized buffer. -/
+def ReceiveSettings.ExceedsBuffer (s : ReceiveSettings) (a : Arrival) (d : Delivered) : Prop :=
+  match s.receiveBuffer with
+  | none => False
+  | some cap =>
+      let isV4 := match d.addrs with | .v4 .. => true | .v6 .. => false
+      minReceiveBuffer isV4 ≤ cap ∧ cap < a.options.length + d.data.length
+
 /-- Every outcome the RFCs allow for an arrival, given the host's state and
 the settings.
 
@@ -577,13 +622,14 @@ the IP layer"): a datagram IP never hands up is no arrival here.
 
 Each is stated in `ctx`, the wire rules' context for the datagram's IP header
 (`ArrivalAllowed`). -/
-def ArrivalAllowedIn (st : State) (ctx : RecvCtx) (a : Arrival) :
+def ArrivalAllowedIn (st : State) (s : ReceiveSettings) (ctx : RecvCtx) (a : Arrival) :
     ArrivalResult → Prop
   | .deliver p d options tos =>
       Receive ctx a.bytes (.accept d) ∧ p ∈ st.ports ∧ p.Receives d ∧
         options = a.options ∧ (tos = none ∨ tos = some a.tos)
   | .lost p d =>
-      Receive ctx a.bytes (.accept d) ∧ p ∈ st.ports ∧ p.Receives d ∧ st.Waiting p
+      Receive ctx a.bytes (.accept d) ∧ p ∈ st.ports ∧ p.Receives d ∧
+        (st.Waiting p ∨ s.ExceedsBuffer a d)
   | .reject e logged zeroLogged => Receive ctx a.bytes (.reject e logged zeroLogged)
   | .unclaimed portUnreachable =>
       (∃ d, Receive ctx a.bytes (.accept d) ∧ ∀ p ∈ st.ports, ¬ p.Receives d) ∧
@@ -592,7 +638,7 @@ def ArrivalAllowedIn (st : State) (ctx : RecvCtx) (a : Arrival) :
 /-- Every outcome the RFCs allow for an arrival (`ArrivalAllowedIn`), in the
 context of the datagram's IP header (`Arrival.ctx`). -/
 def ArrivalAllowed (st : State) (s : ReceiveSettings) (a : Arrival) (r : ArrivalResult) : Prop :=
-  ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st ctx a r
+  ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st s ctx a r
 
 /-- The allowed outcomes with the SHOULDs added.
 * RFC 1122 4.1.3.1: "If a datagram arrives addressed to a UDP port for which
@@ -602,7 +648,7 @@ def ArrivalAllowed (st : State) (s : ReceiveSettings) (a : Arrival) (r : Arrival
   logging of `Udp.ReceiveRecommended`. -/
 def ArrivalRecommended (st : State) (s : ReceiveSettings) (a : Arrival)
     (r : ArrivalResult) : Prop :=
-  ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st ctx a r ∧
+  ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st s ctx a r ∧
   match r with
   | .reject e logged zeroLogged =>
       ReceiveRecommended ctx a.bytes (.reject e logged zeroLogged)
@@ -669,16 +715,16 @@ def IcmpError.ports (e : IcmpError Message) : Option (Nat × Nat) :=
   | a :: b :: c :: d :: _ => some (be16 a b, be16 c d)
   | _ => none
 
-/-- The reported datagram had a zero Checksum field, or the quote is too short
-(fewer than 8 octets) to inspect the Checksum field (RFC 768: "An all zero
+/-- The reported datagram had a zero Checksum field (RFC 768: "An all zero
 transmitted checksum value means that the transmitter generated no checksum").
-Conservatively returning `true` on quotes shorter than 8 octets prevents a
-truncated ICMPv6 quote (4–7 octets) from bypassing RFC 6936 section 4, item 10's
-origination check. -/
+When fewer than 8 UDP octets are quoted, the Checksum field is not present in
+the quote, so ordinary non-tunnel ports can still receive the ICMP error by
+port identification (RFC 1122 4.1.3.3; RFC 4443 2.4 (a)) without falsely
+triggering RFC 6936 section 4, item 10. -/
 def IcmpError.zeroChecksum (e : IcmpError Message) : Bool :=
   match e.quoted with
   | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-  | _ => true
+  | _ => false
 
 /-- The receive port sent the reported datagram: the original IP header's
 protocol is UDP (17), the quoted Source Port is its port, the original source
@@ -1696,5 +1742,116 @@ example : ¬ SourceOk (exFacts false) (.v4 [0, 0, 0, 0] rfl) := by
 
 /-- RFC 8085 5.1: a receive port on port zero is not the recommended bind. -/
 example : ¬ BindRecommended (.bound ⟨none, 0, none⟩) := fun h => h rfl
+
+/-! ## Concrete witnesses for `ReceiveSettings.receiveBuffer` (`ExceedsBuffer`) -/
+
+private def exBufPort : ReceivePort := ⟨none, 53, none⟩
+
+private def exBufAddrs : IpAddrs := .v4 [192, 0, 2, 1] [198, 51, 100, 2] rfl rfl
+
+private def mkV4ZeroCksumArrival (hi lo : UInt8) (payloadLen : Nat) : Arrival :=
+  { source := [192, 0, 2, 1]
+    destination := [198, 51, 100, 2]
+    specificDestination := some [198, 51, 100, 2]
+    bytes := [4, 210, 0, 53, hi, lo, 0, 0] ++ List.replicate payloadLen 0x61
+    options := []
+    tos := 0
+    replyAllowed := true
+    directedBroadcast := false
+    interfaceAddresses := [[198, 51, 100, 2]]
+    link := .unicast
+    sourceDirectedBroadcast := false
+    fromOutside := true
+    sourceAnycast := false }
+
+private def mkV4ZeroCksumDelivered (payloadLen : Nat) : Delivered :=
+  { srcPort := some 1234
+    dstPort := 53
+    data := List.replicate payloadLen 0x61
+    addrs := exBufAddrs
+    checksummed := false
+    specificDestination := some [198, 51, 100, 2] }
+
+private theorem mkV4ZeroCksum_accept (s : ReceiveSettings) (hs : s.refuseNoChecksum = false)
+    (hi lo : UInt8) (payloadLen : Nat) (hbe : be16 hi lo = 8 + payloadLen) :
+    let a := mkV4ZeroCksumArrival hi lo payloadLen
+    let ctx := a.ctxAt s exBufAddrs
+    a.ctx s = some ctx ∧ Receive ctx a.bytes (.accept (mkV4ZeroCksumDelivered payloadLen)) := by
+  intro a ctx
+  have hctx : a.ctx s = some ctx := by
+    simp [Arrival.ctx, Arrival.addrs, ipAddrsOf, a, mkV4ZeroCksumArrival, ctx, exBufAddrs]
+  refine ⟨hctx, ?_⟩
+  let h : Header := ⟨1234, 53, 8 + payloadLen, 0⟩
+  have hbytes : a.bytes = [4, 210, 0, 53, hi, lo, 0, 0] ++ List.replicate payloadLen 0x61 := rfl
+  have hparse : parseHeader a.bytes = some h := by
+    rw [hbytes]
+    simp only [parseHeader, List.cons_append]
+    congr 1
+    rw [Header.mk.injEq]
+    exact ⟨by decide, by decide, hbe, by decide⟩
+  have hblen : a.bytes.length = 8 + payloadLen := by
+    rw [hbytes, List.length_append, List.length_replicate]
+    rfl
+  have hdata : datagramData a.bytes h = List.replicate payloadLen 0x61 := by
+    rw [datagramData, datagramBytes]
+    have htake : a.bytes.take h.length = a.bytes :=
+      List.take_of_length_le (by rw [hblen])
+    rw [htake, hbytes]
+    exact List.drop_left' rfl
+  refine ⟨h, hparse, ⟨by simp [h, headerLen], by rw [hblen]⟩, ?_,
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, ?_, rfl⟩,
+    rfl, rfl, hdata.symm, rfl, rfl, ?_⟩
+  · show InvalidSource { directedBroadcast := false, fromOutside := true, anycast := false }
+      (srcOf exBufAddrs) = false
+    decide
+  · simp [RefusesNoChecksum, ctx, Arrival.ctxAt, exBufAddrs, IpAddrs.isV6, hs]
+  · show SpecificDestinationValid ctx
+    simp [SpecificDestinationValid, ctx, Arrival.ctxAt, exBufAddrs, a, mkV4ZeroCksumArrival]
+
+/-- Positive witness (`ReceiveSettings.receiveBuffer`): with an 8192-octet
+receive buffer (`net`'s real configuration, `548 ≤ 8192`), an empty receive
+port (`held = []`) may drop (`.lost`) a valid 8193-octet datagram because
+`8192 < 0 + 8193` exceeds the configured receive buffer capacity. -/
+theorem receiveBuffer_pos_oversize_lost :
+    ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 8192 }
+      (mkV4ZeroCksumArrival 32 9 8193) (.lost exBufPort (mkV4ZeroCksumDelivered 8193)) := by
+  obtain ⟨hctx, hacc⟩ := mkV4ZeroCksum_accept { receiveBuffer := some 8192 } rfl 32 9 8193 (by decide)
+  refine ⟨_, hctx, hacc, List.mem_singleton_self _, ⟨rfl, Or.inl rfl, trivial⟩, Or.inr ⟨?_, ?_⟩⟩
+  · simp only [minReceiveBuffer, mkV4ZeroCksumDelivered, exBufAddrs]
+    decide
+  · dsimp only [mkV4ZeroCksumArrival, mkV4ZeroCksumDelivered]
+    rw [List.length_nil, List.length_replicate]
+    decide
+
+/-- Negative witness 1 (`ReceiveSettings.receiveBuffer`): with the same
+8192-octet receive buffer and empty receive port (`held = []`), `ArrivalAllowed`
+rejects `.lost` for a valid 548-octet datagram that fits (`548 ≤ 8192`): it
+MUST be delivered. -/
+theorem receiveBuffer_neg_fits_not_lost :
+    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 8192 }
+        (mkV4ZeroCksumArrival 2 44 548) (.lost exBufPort (mkV4ZeroCksumDelivered 548)) := by
+  rintro ⟨ctx, _, _, _, _, hw | he⟩
+  · obtain ⟨_, hmem, _⟩ := hw
+    cases hmem
+  · have hlt := he.2
+    dsimp only [mkV4ZeroCksumArrival, mkV4ZeroCksumDelivered] at hlt
+    rw [List.length_nil, List.length_replicate] at hlt
+    exact absurd hlt (by decide)
+
+/-- Negative witness 2 (`ReceiveSettings.receiveBuffer`): configuring a tiny
+100-octet receive buffer below RFC 1122 3.3.2's 548-octet IPv4 minimum does NOT
+permit dropping a mandatory-minimum 500-octet datagram into an empty buffer. -/
+theorem receiveBuffer_neg_below_rfc_min_not_lost :
+    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 100 }
+        (mkV4ZeroCksumArrival 1 252 500) (.lost exBufPort (mkV4ZeroCksumDelivered 500)) := by
+  rintro ⟨ctx, _, _, _, _, hw | he⟩
+  · obtain ⟨_, hmem, _⟩ := hw
+    cases hmem
+  · have hmin : minReceiveBuffer true ≤ 100 := he.1
+    exact absurd hmin (by decide)
+
+#print axioms receiveBuffer_pos_oversize_lost
+#print axioms receiveBuffer_neg_fits_not_lost
+#print axioms receiveBuffer_neg_below_rfc_min_not_lost
 
 end Udp.Host

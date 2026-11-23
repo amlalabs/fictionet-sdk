@@ -810,7 +810,8 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
         u.arrive(0, below_error(error(&right_remote))),
         Arrival::Up(FromUdp::Icmp { handle: 0, .. })
     ));
-    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (RFC 6936 §4 item 10).
+    // Truncated 4-byte ICMPv6 quote on an ordinary (non-tunnel) port passes up
+    // because ports are identifiable (RFC 4443 §2.4(a), RFC 1122 §4.1.3.3).
     u.rows[0].close();
     let _ = u.rows[0].bind(&BindRequest {
         address: None,
@@ -830,23 +831,34 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
         p.extend_from_slice(quoted);
         p
     };
-    for q in [
-        &[0u8, 53, 0x0f, 0xa0][..],
-        &[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0][..],
-    ] {
-        let p = error6_packet(q);
-        let e6 = Errored {
-            packet: &p[..],
-            start: 0,
-            upper: 48,
-            end: p.len() as u32,
-            protocol: 17,
-            hop_limit: 64,
-            fragment_header: false,
-            specific: Specific::Destination,
-        };
-        assert!(matches!(u.arrive(0, below_error(e6)), Arrival::Done));
-    }
+    let p_short = error6_packet(&[0u8, 53, 0x0f, 0xa0]);
+    let e6_short = Errored {
+        packet: &p_short[..],
+        start: 0,
+        upper: 48,
+        end: p_short.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    assert!(matches!(
+        u.arrive(0, below_error(e6_short)),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+    // Zero-checksum 8-byte ICMPv6 quote is discarded (RFC 6936 §4 item 10).
+    let p_zero = error6_packet(&[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0]);
+    let e6_zero = Errored {
+        packet: &p_zero[..],
+        start: 0,
+        upper: 48,
+        end: p_zero.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    assert!(matches!(u.arrive(0, below_error(e6_zero)), Arrival::Done));
     // Nonzero checksum 8-byte ICMPv6 quote passes up.
     let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
     let p_good = error6_packet(&good_q);

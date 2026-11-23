@@ -31,6 +31,8 @@ package protoIp where
 
 @[default_target] lean_lib Ipv4Write
 
+@[default_target] lean_lib Ipv4WriteFrag
+
 @[default_target] lean_lib Ipv4Rejoin
 
 @[default_target] lean_lib Ipv6Walk
@@ -42,3 +44,7 @@ package protoIp where
 @[default_target] lean_lib IcmpChecksum
 
 @[default_target] lean_lib IcmpWrite
+
+@[default_target] lean_lib IcmpMessage
+
+@[default_target] lean_lib IcmpEncoder
