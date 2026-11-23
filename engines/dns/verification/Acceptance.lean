@@ -63,7 +63,7 @@ def sampleCfg : Config 1#usize 1#usize where
   udp_receive := 1232#u16
   udp_minimum := 2000#u32
   no_history := 5000#u32
-  retry_limit := 1#u32
+  retry_limit := 2#u32
   tcp_wait := 5000#u64
   server_idle := 1000#u64
   sources := Array.make 1#usize [ep53] (by decide)
@@ -327,6 +327,53 @@ def sampleEngBusyConn : Dns Unit 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize
     (Array.make 1#usize [sampleConn] (by decide)) 1#usize
     ⟨Array.make 1#usize [some sampleAskedOn7] (by decide), 0#usize, 1#usize⟩ 5000#u64 0#u64
 
+def exLowerNm : names.Name :=
+  ⟨4#u8, Array.make 255#usize (exLowerList ++ List.replicate 251 0#u8)
+    (by rw [List.length_append, List.length_replicate]; decide)⟩
+
+def samplePendingEx : Pending 1#usize 1#usize :=
+  { samplePending1 with
+    current := exLowerNm
+    request := { sampleLookup with question := ⟨exLowerNm, 1#u16, 1#u16⟩ } }
+
+/-- 20-byte response: ID=1, QR=1, QDCOUNT=1, QNAME="EX." (uppercase), QTYPE=A(1), QCLASS=IN(1). -/
+def oneQdUpperBytes : List U8 :=
+  [0#u8, 1#u8, 0x80#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   2#u8, 69#u8, 88#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+def oneQdUpperSl : Slice U8 := sl oneQdUpperBytes (by simp [oneQdUpperBytes]; scalar_tac)
+
+def oneQdUpperMsg : message.Message (Slice U8) 1#usize :=
+  { emptyQdMsg with octets := oneQdUpperSl, question_at := 12#u16, question_end := 20#u16 }
+
+/-- 20-byte response: ID=1, QR=1, QDCOUNT=1, QNAME="EX.", QTYPE=TXT(16), QCLASS=IN(1). -/
+def oneQdTxtBytes : List U8 :=
+  [0#u8, 1#u8, 0x80#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   2#u8, 69#u8, 88#u8, 0#u8, 0#u8, 16#u8, 0#u8, 1#u8]
+
+def oneQdTxtSl : Slice U8 := sl oneQdTxtBytes (by simp [oneQdTxtBytes]; scalar_tac)
+
+def oneQdTxtMsg : message.Message (Slice U8) 1#usize :=
+  { emptyQdMsg with octets := oneQdTxtSl, question_at := 12#u16, question_end := 20#u16 }
+
+def exLowerQ : Dns.Question := ⟨exLowerN, ⟨1, by decide⟩, ⟨1, by decide⟩⟩
+def exUpperQ : Dns.Question := ⟨exUpperN, ⟨1, by decide⟩, ⟨1, by decide⟩⟩
+def exUpperTxtQ : Dns.Question := ⟨exUpperN, ⟨16, by decide⟩, ⟨1, by decide⟩⟩
+
+def exLowerDnsQ : Dns.Message := { sampleDnsQ with question := [exLowerQ] }
+def exUpperDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperQ] }
+def exUpperTxtDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperTxtQ] }
+
+def samplePending0RemWait : Pending 1#usize 1#usize :=
+  { samplePending1 with remaining := 0#u32, next := 5000#u64 }
+
+def sampleEngWaitInFlight : Dns Unit 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
+  mkDns Unit sampleCfg
+    ⟨Array.make 1#usize [samplePending0RemWait] (by decide),
+      Array.make 1#usize [0#u16] (by decide), 1#usize⟩
+    (Array.repeat 1#usize Connection.ZERO) 0#usize
+    (emptyQueue (Asked Unit) 1#usize) 1000#u64 5#u64
+
 /-! ## Helper lemmas for witnesses and refutations -/
 
 private theorem ok_of_wp {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -532,7 +579,7 @@ private theorem sampleCfg_new_exists :
     show sampleCfg.udp_receive = 1232#u16 from rfl,
     show sampleCfg.udp_minimum = 2000#u32 from rfl,
     show sampleCfg.no_history = 5000#u32 from rfl,
-    show sampleCfg.retry_limit = 1#u32 from rfl,
+    show sampleCfg.retry_limit = 2#u32 from rfl,
     show sampleCfg.tcp_wait = 5000#u64 from rfl,
     show sampleCfg.source_count = 1#usize from rfl,
     show sampleCfg.excluded_count = 1#usize from rfl,
@@ -542,7 +589,7 @@ private theorem sampleCfg_new_exists :
     show sampleCfg.held_max = 1#u32 from rfl,
     CLOCK_LIMIT, HIGH_PORTS, lift, bind_ok, bind_tc_ok,
     h1c64, h1u64, hmul, hadd, hq, hq1, hp, hs, hs1,
-    show ¬ (1#u32 = 0#u32) by decide, show ¬ (1#u64 = 0#u64) by decide,
+    show ¬ (1#u32 = 0#u32) by decide, show ¬ (2#u32 = 0#u32) by decide, show ¬ (1#u64 = 0#u64) by decide,
     show ¬ (1232#u16 < 512#u16) by decide, show ¬ (1#u64 > 1#u64) by decide,
     show ¬ (1#usize > 64#usize) by decide,
     show ¬ (2000#u32 < 2000#u32) by decide, show ¬ (2000#u32 > 5000#u32) by decide,
@@ -639,6 +686,26 @@ private theorem samplePending1_all_in : lookup.all_in_round samplePending1 1#u32
     apply ite_step_t rfl
     apply bind_step samplePending1_in_round
     exact ite_step_f (by decide) rfl
+
+private theorem samplePending1_eligible2 : lookup.eligible samplePending1 0#usize 2#u32 = ok true := by
+  have hrem : lookup.removed samplePending1 0#usize = ok false := by
+    unfold lookup.removed
+    simp only [samplePending1, show ¬ (0#usize >= 64#usize) by decide, ↓reduceIte,
+      u64_shr0_eq 0#usize (by decide), bind_ok, lift]
+    rfl
+  have hsends : lookup.sends samplePending1 0#usize false = ok 0#u32 := by
+    unfold lookup.sends
+    simp [samplePending1, Array.index_usize, Slice.index_usize, Array.repeat_val]
+  unfold lookup.eligible
+  simp only [hrem, bind_ok, Bool.false_eq_true, ↓reduceIte,
+    show samplePending1.tcp = false from rfl, hsends]
+  rfl
+
+private theorem samplePending1_is_next2 : lookup.is_next samplePending1 0#usize 2#u32 false = ok true := by
+  unfold lookup.is_next
+  simp only [samplePending1_eligible2, bind_ok, ↓reduceIte,
+    show samplePending1.preferred = none from rfl, Bool.false_eq_true, samplePending1_in_round]
+  rfl
 
 private theorem samplePending1_is_next : lookup.is_next samplePending1 0#usize 1#u32 false = ok true := by
   unfold lookup.is_next
@@ -812,7 +879,7 @@ private theorem sampleEng_udp_route :
   · unfold tick.Dns.udp_route_loop
     apply ite_step_t (by decide)
     apply bind_step hrow0
-    apply bind_step samplePending1_is_next
+    apply bind_step samplePending1_is_next2
     apply ite_step_t rfl
     apply bind_step hsrc
     rfl
@@ -937,6 +1004,78 @@ private theorem sampleEng_close_idle_ok :
       apply bind_step hq
       rfl
     · rfl
+
+private theorem emptyQueue_holds (T : Type) :
+    QueueProofs.Holds (emptyQueue T 1#usize) [] := by
+  refine ⟨rfl, by simp, ⟨fun _ => by simp [emptyQueue], fun k _ hk => ?_⟩, fun k hk => by simp at hk⟩
+  have hk0 : k = 0 := by
+    have h1 : (1#usize).val = 1 := rfl
+    simp [emptyQueue, h1] at hk; omega
+  subst hk0
+  simp [emptyQueue, QueueProofs.pos, Array.repeat_val]
+
+private theorem exLowerNm_take :
+    (exLowerNm.wire.val.take exLowerNm.len.val).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) =
+      Dns.Name.flat exLowerN := by
+  have hrw : exLowerNm.wire.val = exLowerList ++ List.replicate 251 0#u8 := by
+    simp only [exLowerNm, Array.make_val]
+  rw [hrw, show exLowerNm.len.val = 4 from rfl,
+    List.take_append_of_le_length (by simp [exLowerList])]
+  decide
+
+private theorem sampleEngWithLookup_clear0 :
+    tick.Dns.clear_queries sampleEngWithLookup 0#usize = ok sampleEngWithLookup := by
+  unfold tick.Dns.clear_queries
+  have hrow0 : sampleEngWithLookup.lookups.rows.index_usize 0#usize = ok samplePending1 :=
+    array_make1_idx0 samplePending1 (by decide)
+  simp only [hrow0, bind_ok,
+    show (samplePending1.attempt_count != 0#usize) = false by decide,
+    Bool.false_eq_true, ↓reduceIte]
+
+private theorem sampleEngWithLookupSl_listening_udp :
+    server.Dns.listening sampleEngWithLookupSl (.Udp ep53 epSrv) = ok true := by
+  unfold server.Dns.listening Config.listens table.any table.any_loop
+  simp only [show (0#usize < sampleEngWithLookupSl.config.listener_count) by decide,
+    show (0#usize < 1#usize) by decide, ↓reduceIte,
+    show sampleEngWithLookupSl.config.listeners.index_usize 0#usize = ok ep53 from
+      array_make1_idx0 ep53 (by decide), bind_ok]
+  have htest : table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test ep53 ep53 = ok true := by
+    unfold table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test Endpoint.same
+    obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc ep53 ep53
+    have hrt : r = true := hiff.mpr rfl
+    subst hrt
+    simp [hr]
+  simp [table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint, htest]
+
+private theorem sampleEngWithLookupSl_size_ok_multiQd :
+    server.Dns.server_size_ok sliceOctets sampleEngWithLookupSl (.Udp ep53 epSrv) multiQdMsg 12#usize = ok true := by
+  have h00 : (0#usize : Usize) + 0#usize = ok 0#usize := usize_add_eq 0#usize 0#usize 0#usize rfl
+  have hc0 : (UScalar.cast .Usize 0#u16 : Usize) = 0#usize := UScalar.eq_of_val_eq (by scalar_tac)
+  have hno : message.Message.has_opt sliceOctets multiQdMsg = ok false := by
+    unfold message.Message.has_opt message.Message.opt_ttl message.Message.opt_ttl_loop
+    simp only [multiQdMsg, lift, hc0, h00, bind_ok, show ¬ (0#usize < 0#usize) by decide, ↓reduceIte]
+    rfl
+  obtain ⟨ok_, hok, hno_iff, -⟩ := DnsEngineServer.server_size_ok_rfc sliceOctets sampleEngWithLookupSl
+    (.Udp ep53 epSrv) multiQdMsg 12#usize false hno (by decide)
+  have ht : ok_ = true := (hno_iff rfl).mpr (by decide)
+  rwa [ht] at hok
+
+private theorem sampleEngWithLookupSl_reply_route_udp :
+    server.Dns.reply_route sampleEngWithLookupSl (.Udp ep53 epSrv) = ok (some (.Udp ep53 epSrv)) := by
+  have huc : Config.is_unicast sampleEngWithLookupSl.config ep53 = ok true := by
+    unfold Config.is_unicast table.any table.any_loop
+    simp only [show (0#usize < sampleEngWithLookupSl.config.unicast_count) by decide,
+      show (0#usize < 1#usize) by decide, ↓reduceIte,
+      show sampleEngWithLookupSl.config.unicast.index_usize 0#usize = ok addr192 from
+        array_make1_idx0 addr192 (by decide), bind_ok]
+    unfold table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress
+      table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress.test Address.is_of
+    obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
+      { addr := addr192.addr, wide := addr192.wide, port := 0#u16 } ep53
+    have hrt : r = true := hiff.mpr rfl
+    subst hrt; simp [hr]
+  unfold server.Dns.reply_route
+  simp [huc]
 
 /-! ## Section 1: Configuration, endpoints, ports and retry timing (`DnsEngineConfig`) -/
 
@@ -1158,6 +1297,45 @@ private theorem sampleEng_close_idle_ok :
     cases hf)
   (pin := 13245996781770557420)
 
+#rfc_acceptance DnsEngineReply.question_fits_one_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, .Udp ep53 epSrv,
+    samplePendingEx, oneQdUpperSl, exLowerQ, exUpperQ, rfl, by decide, by decide, by decide, by decide,
+    exLowerN_valid, exUpperN_valid, by decide, exLowerNm_take, by decide, by decide, by decide, rfl, rfl, trivial⟩)
+  (mutant reply.question_fits := fun _ _ _ _ => ok false)
+  (refutes := by
+    intro h
+    obtain ⟨fits, hfits, hqm, -⟩ := h sliceOctets oneQdUpperMsg (.Udp ep53 epSrv) samplePendingEx
+      oneQdUpperSl exLowerQ exUpperQ rfl (by decide) (by decide) (by decide) (by decide)
+      exLowerN_valid exUpperN_valid (by decide) exLowerNm_take (by decide) (by decide) (by decide) rfl rfl
+    rw [ok.injEq] at hfits; subst hfits
+    have hm : Dns.QuestionMatches exLowerQ exUpperQ := ⟨by unfold Dns.Name.Equiv; decide, rfl, rfl⟩
+    exact absurd (hqm.mpr hm) (by decide))
+  (pin := 13023459540879993259)
+
+#rfc_acceptance DnsEngineReply.reply_matches_udp_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, samplePendingEx,
+    ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, 20#usize, oneQdUpperSl,
+    exLowerDnsQ, exUpperDnsR, exLowerQ, exUpperQ, rfl, by decide, by decide, by decide, by decide,
+    exLowerN_valid, exUpperN_valid, by decide, exLowerNm_take, by decide, by decide, by decide,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial⟩)
+  (mutant reply.question_fits := fun _ _ _ _ => ok true)
+  (refutes := by
+    intro h
+    obtain ⟨b1, b2, hb1, hb2, hfwd, -⟩ := h sliceOctets oneQdTxtMsg samplePendingEx
+      ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize oneQdTxtSl
+      exLowerDnsQ exUpperTxtDnsR exLowerQ exUpperTxtQ rfl (by decide) (by decide) (by decide) (by decide)
+      exLowerN_valid exUpperN_valid (by decide) exLowerNm_take (by decide) (by decide) (by decide)
+      rfl rfl rfl rfl rfl rfl rfl rfl
+    rw [ok.injEq] at hb2; subst hb2
+    obtain ⟨b1', hb1', hb1_iff⟩ := DnsEngineReply.answers_udp_rfc ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize
+    rw [hb1', ok.injEq] at hb1; subst hb1
+    have hb1t : b1' = true := hb1_iff.mpr ⟨rfl, rfl, rfl, by decide⟩
+    subst hb1t
+    obtain ⟨hrm, -⟩ := hfwd rfl
+    have hqt := hrm.2.2.2.2.2.2.1.2.1
+    exact absurd hqt (by decide))
+  (pin := 4920223843619720494)
+
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
 #rfc_acceptance DnsEngineRetry.lookup_valid_rfc
@@ -1243,31 +1421,67 @@ private theorem sampleEng_close_idle_ok :
     rcases hrange with h53 | hge <;> exact absurd (by assumption) (by decide))
   (pin := 15656446708610736335)
 
+#rfc_acceptance DnsEngineRetry.expire_waits_in_flight_rfc
+  (witness := ⟨Unit, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sampleEngWaitInFlight, 0#usize, 0#usize, ⟨1, 2, by decide, by decide⟩, rfl,
+    by unfold slots.Slots.slot; simp only [show (0#usize < sampleEngWaitInFlight.lookups.count) by decide,
+      show (0#usize < 1#usize) by decide, ↓reduceIte,
+      show sampleEngWaitInFlight.lookups.order.index_usize 0#usize = ok 0#u16 from
+        array_make1_idx0 0#u16 (by decide), lift,
+      UScalar.eq_of_val_eq (by scalar_tac : (UScalar.cast .Usize 0#u16 : Usize).val = (0#usize).val), bind_ok],
+    by decide, rfl, by decide, by decide, trivial⟩)
+  (mutant tick.Dns.expire := fun self _ => ok (true, self))
+  (refutes := by
+    intro h
+    obtain ⟨hexp, -⟩ := h sampleEngWaitInFlight 0#usize 0#usize ⟨1, 2, by decide, by decide⟩ rfl
+      (by unfold slots.Slots.slot; simp only [show (0#usize < sampleEngWaitInFlight.lookups.count) by decide,
+        show (0#usize < 1#usize) by decide, ↓reduceIte,
+        show sampleEngWaitInFlight.lookups.order.index_usize 0#usize = ok 0#u16 from
+          array_make1_idx0 0#u16 (by decide), lift,
+        UScalar.eq_of_val_eq (by scalar_tac : (UScalar.cast .Usize 0#u16 : Usize).val = (0#usize).val), bind_ok])
+      (by decide) rfl (by decide) (by decide)
+    rw [ok.injEq, Prod.mk.injEq] at hexp
+    cases hexp.1)
+  (pin := 16948023439415888380)
+
 #rfc_acceptance DnsEngineRetry.expire_exhausted_rfc
   (witness := ⟨Unit, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
-    sampleEngExhausted, 0#usize, 0#usize, ⟨1, 2, by decide, by decide⟩, 1, 1,
+    sampleEngExhausted, 0#usize, 0#usize, 1, by decide, by decide,
     by unfold slots.Slots.slot; simp only [show (0#usize < sampleEngExhausted.lookups.count) by decide,
       show (0#usize < 1#usize) by decide, ↓reduceIte,
       show sampleEngExhausted.lookups.order.index_usize 0#usize = ok 0#u16 from
         array_make1_idx0 0#u16 (by decide), lift,
       UScalar.eq_of_val_eq (by scalar_tac : (UScalar.cast .Usize 0#u16 : Usize).val = (0#usize).val), bind_ok],
-    by decide, rfl, rfl, by decide, sampleEng_finish_ok, trivial⟩)
+    by decide, rfl, by decide, by decide, sampleEng_finish_ok, trivial⟩)
   (mutant tick.Dns.expire := fun self _ => ok (false, self))
   (refutes := by
     intro h
-    obtain ⟨stopped, self', hexp, hret, -⟩ := h sampleEngExhausted 0#usize 0#usize
-      ⟨1, 2, by decide, by decide⟩ 1 1
+    obtain ⟨stopped, why, self', hexp, -, hret, -⟩ := h sampleEngExhausted 0#usize 0#usize 1
+      (by decide) (by decide)
       (by unfold slots.Slots.slot; simp only [show (0#usize < sampleEngExhausted.lookups.count) by decide,
         show (0#usize < 1#usize) by decide, ↓reduceIte,
         show sampleEngExhausted.lookups.order.index_usize 0#usize = ok 0#u16 from
           array_make1_idx0 0#u16 (by decide), lift,
         UScalar.eq_of_val_eq (by scalar_tac : (UScalar.cast .Usize 0#u16 : Usize).val = (0#usize).val), bind_ok])
-      (by decide) rfl rfl (by decide) sampleEng_finish_ok
+      (by decide) rfl (by decide) (by decide) sampleEng_finish_ok
     rw [ok.injEq, Prod.mk.injEq] at hexp
     obtain ⟨rfl, rfl⟩ := hexp
     obtain ⟨hc, -⟩ := hret.2.2 rfl (Or.inr rfl)
     cases hc)
-  (pin := 5637236060167253896)
+  (pin := 3057337091012674624)
+
+#rfc_acceptance DnsEngineRetry.retry_tcp_rfc
+  (witness := ⟨Unit, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sampleEngWithLookup, 0#usize, 0#usize, sampleEngWithLookup, tcDnsMsg, 512, by decide,
+    sampleEngWithLookup_clear0, by decide, by decide, by decide, trivial⟩)
+  (mutant retry.Dns.retry_tcp := fun self _ _ => ok self)
+  (refutes := by
+    intro h
+    obtain ⟨s', hs', htcp, -⟩ := h sampleEngWithLookup 0#usize 0#usize sampleEngWithLookup
+      tcDnsMsg 512 (by decide) sampleEngWithLookup_clear0 (by decide) (by decide) (by decide)
+    rw [ok.injEq] at hs'; subst hs'
+    exact absurd htcp (by decide))
+  (pin := 11637334418865496036)
 
 /-! ## Section 5: Server side (`DnsEngineServer`) -/
 
@@ -1297,72 +1511,62 @@ private theorem sampleEng_close_idle_ok :
   (pin := 11348115280614301715)
 
 #rfc_acceptance DnsEngineServer.immediate_error_overflow_rfc
-  (witness := ⟨Slice U8, 1#usize, sliceOctets, multiQdMsg, multiQdSl, multiQdDnsQ, badVersDnsR,
+  (witness := ⟨Slice U8, 1#usize, sliceOctets, multiQdMsg, multiQdSl, multiQdDnsQ,
     rfl, by decide, by decide, by decide, ⟨rfl, by decide⟩, trivial⟩)
   (mutant message.Message.immediate_error := fun _ _ => ok (some 16#u16))
   (refutes := by
     intro h
-    obtain ⟨rc, hrc, herr⟩ := h sliceOctets multiQdMsg multiQdSl multiQdDnsQ badVersDnsR
+    obtain ⟨hrc, -⟩ := h sliceOctets multiQdMsg multiQdSl multiQdDnsQ
       rfl (by decide) (by decide) (by decide) ⟨rfl, by decide⟩
-    rw [ok.injEq, Option.some.injEq] at hrc; subst hrc
-    have hfe := herr (by decide) ⟨rfl, by decide⟩
-    exact absurd hfe (by decide))
-  (pin := 15182570026125661380)
+    rw [ok.injEq, Option.some.injEq] at hrc
+    exact absurd hrc (by decide))
+  (pin := 16524753507933273799)
+
+#rfc_acceptance DnsEngineServer.serve_query_overflow_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookupSl, .Udp ep53 epSrv, .Udp ep53 epSrv, multiQdMsg, 12#usize,
+    multiQdSl, multiQdDnsQ, [], rfl, by decide, by decide, by decide, ⟨rfl, by decide⟩,
+    sampleEngWithLookupSl_listening_udp, sampleEngWithLookupSl_size_ok_multiQd,
+    sampleEngWithLookupSl_reply_route_udp, emptyQueue_holds _, by decide, trivial⟩)
+  (mutant server.Dns.serve_query := fun _ self _ _ _ => ok self)
+  (refutes := by
+    intro h
+    obtain ⟨s', hs', hholds', -⟩ := h sliceOctets sampleEngWithLookupSl (.Udp ep53 epSrv) (.Udp ep53 epSrv)
+      multiQdMsg 12#usize multiQdSl multiQdDnsQ [] rfl (by decide) (by decide) (by decide) ⟨rfl, by decide⟩
+      sampleEngWithLookupSl_listening_udp sampleEngWithLookupSl_size_ok_multiQd
+      sampleEngWithLookupSl_reply_route_udp (emptyQueue_holds _) (by decide)
+    rw [ok.injEq] at hs'; subst hs'
+    have h0 := hholds'.1
+    simp [sampleEngWithLookupSl, mkDns, emptyQueue] at h0)
+  (pin := 12464931377289943318)
 
 #rfc_acceptance DnsEngineServer.close_if_idle_rfc
   (witness :=
     let ⟨s', hs'⟩ := sampleEng_close_idle_ok
     ⟨Unit, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
-      sampleEngIdleConn, 0#usize, true, s', hs', rfl, trivial⟩)
+      sampleEngIdleConn, 0#usize, true, s', [], [], emptyQueue_holds _, emptyQueue_holds _,
+      by decide, fun p hp => by simp [sampleEngIdleConn, mkDns] at hp,
+      hs', rfl, trivial⟩)
   (mutant tick.Dns.close_if_idle := fun self _ => ok (true, self))
   (refutes := by
     intro h
-    obtain ⟨_, s1, hout, -⟩ := h sampleEngBusyConn 0#usize true sampleEngBusyConn rfl rfl
+    have hAskedBusy : QueueProofs.Holds sampleEngBusyConn.asked [sampleAskedOn7] := by
+      refine ⟨rfl, by simp, ⟨fun _ => by simp [sampleEngBusyConn, mkDns],
+        fun k hk1 hk2 => by
+          have h1 : (1#usize).val = 1 := rfl
+          simp [sampleEngBusyConn, mkDns, h1] at hk1 hk2; omega⟩, fun k hk => ?_⟩
+      have hk0 : k = 0 := by simp at hk; omega
+      subst hk0
+      simp [sampleEngBusyConn, mkDns, QueueProofs.pos, Array.make_val]
+    obtain ⟨_, _, _, _, hAskedNil, -, -⟩ := h sampleEngBusyConn 0#usize true sampleEngBusyConn
+      [sampleAskedOn7] [] hAskedBusy (emptyQueue_holds _) (by decide)
+      (fun p hp => by simp [sampleEngBusyConn, mkDns] at hp) rfl rfl
     have hkey : (sampleEngBusyConn.connections.val[(0#usize).val]'(by
         rw [sampleEngBusyConn.connections.property]; decide)).key = 7#u64 := by
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
-    rw [hkey] at hout
-    have hbusy : ∃ s2, wake.Dns.outstanding sampleEngBusyConn 7#u64 = ok (true, s2) := by
-      have h1 : (1#usize).val = 1 := by scalar_tac
-      have h10 : 1#usize - 1#usize = ok 0#usize := usize_sub_eq 1#usize 1#usize 0#usize (by decide) rfl
-      have hholds : QueueProofs.Holds sampleEngBusyConn.asked [sampleAskedOn7] := by
-        refine ⟨rfl, by simp, ⟨fun _ => by simp [sampleEngBusyConn, mkDns],
-          fun k hk1 hk2 => by simp at hk1; omega⟩, fun k hk => ?_⟩
-        have hk0 : k = 0 := by simp at hk; omega
-        subst hk0
-        simp [sampleEngBusyConn, mkDns, QueueProofs.pos, Array.make_val]
-      obtain ⟨q1, hpop_eq, hholds1⟩ := QueueProofs.pop_spec sampleEngBusyConn.asked [sampleAskedOn7] hholds
-      obtain ⟨r, q2, hpush_eq, hcase⟩ := QueueProofs.push_spec q1 [] hholds1 sampleAskedOn7
-      have hr : r = core.result.Result.Ok () := by
-        rcases hcase with ⟨_, hr, _⟩ | ⟨hle, _, _⟩
-        · exact hr
-        · exfalso; simp at hle
-      subst hr
-      have hqany : table.queue_any (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked Unit)
-          sampleEngBusyConn.asked 7#u64 = ok (true, q2) := by
-        unfold table.queue_any
-        apply bind_step (x := 1#usize) rfl
-        unfold table.queue_any_loop
-        apply ite_step_t (by decide)
-        apply bind_step hpop_eq
-        apply bind_step (x := (q2, true))
-        · apply bind_step (x := true)
-          · unfold table.Uses.Insts.Fictionet_engine_dnsTableTestAsked
-              table.Uses.Insts.Fictionet_engine_dnsTableTestAsked.test
-            simp [sampleAskedOn7, Route.is_tcp]
-          · apply bind_step hpush_eq
-            rfl
-        · apply bind_step h10
-          unfold table.queue_any_loop
-          exact ite_step_f (by decide) rfl
-      refine ⟨{ sampleEngBusyConn with asked := q2 }, ?_⟩
-      unfold wake.Dns.outstanding
-      apply bind_step hqany
-      exact ite_step_t rfl rfl
-    obtain ⟨s2, hs2⟩ := hbusy
-    rw [hs2, ok.injEq, Prod.mk.injEq] at hout
-    cases hout.1)
-  (pin := 15925928351881647635)
+    rw [hkey] at hAskedNil
+    exact absurd hAskedNil (by decide))
+  (pin := 8133600309435452484)
 
 /-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
 
@@ -1378,15 +1582,15 @@ private theorem sampleEng_close_idle_ok :
   Dns.Name.AtOrBelow => DnsEngineNames.zones_below_rfc
   Dns.TcReplyHandling => DnsEngineReply.classify_header_tc_rfc
   Dns.EdnsFallbackRecommended => DnsEngineReply.edns_fallback_rfc
-  Dns.ResponseMatches => DnsEngineReply.question_fits_empty_rfc
-  Dns.ResolverResponseMatches => DnsEngineReply.question_fits_empty_rfc
-  Dns.Pairwise₂ => DnsEngineReply.question_fits_empty_rfc
-  Dns.QuestionMatches => DnsEngineReply.question_fits_empty_rfc
+  Dns.ResponseMatches => DnsEngineReply.reply_matches_udp_rfc
+  Dns.ResolverResponseMatches => DnsEngineReply.reply_matches_udp_rfc
+  Dns.Pairwise₂ => DnsEngineReply.question_fits_one_rfc
+  Dns.QuestionMatches => DnsEngineReply.question_fits_one_rfc
   Dns.AxfrQueryTransportOk => DnsEngineRetry.lookup_valid_rfc
   Dns.UdpReplyAddressing => DnsEngineServer.reply_route_udp_rfc
   Dns.UdpRequestFits => DnsEngineServer.server_size_ok_rfc
-  Dns.StandardQuestionOverflow => DnsEngineServer.immediate_error_overflow_rfc
-  Dns.StandardQuestionError => DnsEngineServer.immediate_error_overflow_rfc
+  Dns.StandardQuestionOverflow => DnsEngineServer.serve_query_overflow_rfc
+  Dns.StandardQuestionError => DnsEngineServer.serve_query_overflow_rfc
   Dns.ClientSessionIdle => DnsEngineServer.close_if_idle_rfc
   Dns.Resolver.TimeoutOk => DnsEngineConfig.udp_delay_rfc
   Dns.Resolver.MinIntervalOk => DnsEngineConfig.new_config_rfc
@@ -1438,12 +1642,14 @@ private theorem sampleEng_close_idle_ok :
   Dns.CountsFit => not covered
   Dns.CutDataUsable => not covered
   Dns.DeadServerCache => not covered
+  Dns.DeadServerCacheUpdate => not covered
   Dns.DeadServerIndication => not covered
   Dns.DeniedName => not covered
   Dns.Denies => not covered
   Dns.Encodes => not covered
   Dns.Exceeds => not covered
   Dns.ExternalTargetsValid => not covered
+  Dns.FailureCacheAdmit => not covered
   Dns.FormErrReply => not covered
   Dns.ForwarderNoBinaryLabels => not covered
   Dns.ForwarderTransactions => not covered
@@ -1499,6 +1705,7 @@ private theorem sampleEng_close_idle_ok :
   Dns.SelectGlue => not covered
   Dns.SenderRules => not covered
   Dns.ServerFailureCache => not covered
+  Dns.ServerFailureCacheUpdate => not covered
   Dns.ServerResponseRules => not covered
   Dns.SoaMnameRule => not covered
   Dns.SourceAddressUnpredictableRecommended => not covered

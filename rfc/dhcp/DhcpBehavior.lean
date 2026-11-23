@@ -146,6 +146,10 @@ structure ServerDb where
   /-- §4.3.1: "The server may choose to record the address as offered to
   the client": the client an address is on record as offered to. -/
   offered : IPv4 → Option ClientKey
+  /-- Server clock moment (in seconds) when an address was marked unavailable
+  by a DHCPDECLINE (§4.3.3), used to govern optional probation clearing on
+  server tick steps (`ServerTickStep`). -/
+  declinedAt : IPv4 → Option Nat := fun _ => none
 
 /- RFC text (verbatim):
 RFC 2131 4.3.2:
@@ -169,7 +173,7 @@ committed any network address assignments on the basis of a DHCPOFFER" and
 "may use an implementation-specific timeout mechanism to decide when to
 reuse an offered address" (§4.3.2), so the MUSTs leave it free. -/
 def ServerDb.sameLeases (db db' : ServerDb) : Prop :=
-  db'.binding = db.binding ∧ db'.unavailable = db.unavailable
+  db'.binding = db.binding ∧ db'.unavailable = db.unavailable ∧ db'.declinedAt = db.declinedAt
 
 /- RFC text (verbatim):
 RFC 2131 4.3.1:
@@ -296,6 +300,10 @@ structure ServerConfig where
   /-- §4.3.2: addresses whose leases the server has "local administrative
   authority" to extend. -/
   authority : IPv4 → Prop
+  /-- §4.3.3: optional probation period (in seconds) after which a tick step
+  (`ServerTickStep`) may clear a DHCPDECLINE unavailability mark. `none` keeps
+  declined addresses unavailable until administrative clearing. -/
+  declineProbation : Option Nat := none
 
 /- RFC text (verbatim):
 RFC 2131 4.3.1:
@@ -687,6 +695,7 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
     (req.ciaddr ≠ 0 → ¬ cfg.authority req.ciaddr →
       ∃ b, db.active now k = some b ∧ b.addr = req.ciaddr ∧ b.expiry = b'.expiry)) ∧
   db'.unavailable = db.unavailable ∧
+  db'.declinedAt = db.declinedAt ∧
   -- RFC 2131 section 4.3.4 recommends retaining initialization history;
   -- it does not require keeping released or expired records forever.
   -- Eviction may remove only a closed record, never another active lease.
@@ -874,6 +883,7 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     | some sid =>
       (self sid →
         (∀ a, db'.unavailable a ↔ (db.unavailable a ∨ req.requestedIp = some a)) ∧
+        (∀ a, db'.declinedAt a = if req.requestedIp = some a then some now else db.declinedAt a) ∧
         (match db.binding k with
          | none => db'.binding k = none
          | some b => if req.requestedIp = some b.addr then
@@ -891,6 +901,7 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     | some sid =>
       (self sid →
         db'.unavailable = db.unavailable ∧
+        db'.declinedAt = db.declinedAt ∧
         (match db.binding k with
          | some b => if b.addr = req.ciaddr then
              db'.binding k = none ∨ db'.binding k = some { b with released := true }
@@ -1161,11 +1172,111 @@ def ServerImplOk {σ : Type} (self : IPv4 → Prop) (cfg : ServerConfig)
     let x := step st now iface db a
     let y := step st now iface db b
     serverReplyMeaning x.1 = serverReplyMeaning y.1 ∧
-      x.2.binding = y.2.binding ∧ x.2.unavailable = y.2.unavailable) ∧
+      x.2.binding = y.2.binding ∧ x.2.unavailable = y.2.unavailable ∧
+      x.2.declinedAt = y.2.declinedAt) ∧
   (∀ st now iface db db' req, (∃ b rd, decode b = .ok rd ∧ rd.msg = req) →
     req.msgType = some .inform →
     serverReplyMeaning (step st now iface db req).1 =
       serverReplyMeaning (step st now iface db' req).1)
+
+/- RFC text (verbatim):
+RFC 2131 1.6:
+  o Guarantee that any specific network address will not be in
+    use by more than one DHCP client at a time,
+
+RFC 2131 3.1:
+  4. The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.
+
+RFC 2131 4.3.2:
+  Because the servers have not committed any network address assignments on
+  the basis of a DHCPOFFER, servers are free to reuse offered
+  network addresses in response to subsequent requests.  As an
+  implementation detail, servers SHOULD NOT reuse offered addresses
+  and may use an implementation-specific timeout mechanism to decide
+  when to reuse an offered address.
+
+RFC 2131 4.3.3:
+  If the server receives a DHCPDECLINE message, the client has
+  discovered through some other means that the suggested network
+  address is already in use.  The server MUST mark the network address
+  as not available and SHOULD notify the local system administrator of
+  a possible configuration problem.
+-/
+/-- A time-driven server tick at server clock `now` (in seconds): active
+unexpired bindings MUST be preserved intact; expired or released bindings may
+be kept, marked released/inactive, or evicted; held offers may be kept or
+reclaimed; and a decline mark (§4.3.3) may be cleared only once the configured
+probation period (`cfg.declineProbation = some d`) has elapsed since the
+decline (`t0 + d ≤ now`). -/
+def ServerTickStep (cfg : ServerConfig) (now : Nat) (db db' : ServerDb) : Prop :=
+  (∀ k b, db.active now k = some b → db'.binding k = some b) ∧
+  (∀ k, db.active now k = none →
+    db'.binding k = db.binding k ∨ db'.binding k = none ∨
+    ∃ b, db.binding k = some b ∧ db'.binding k = some { b with released := true }) ∧
+  (∀ a, db'.unavailable a → db.unavailable a) ∧
+  (∀ a, db.unavailable a → ¬ db'.unavailable a →
+    ∃ d t0, cfg.declineProbation = some d ∧ db.declinedAt a = some t0 ∧ t0 + d ≤ now) ∧
+  (∀ a, db'.unavailable a → db'.declinedAt a = db.declinedAt a) ∧
+  (∀ a, ¬ db'.unavailable a → db'.declinedAt a = none) ∧
+  (∀ a, db'.offered a = db.offered a ∨ db'.offered a = none)
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (trace event type).
+-/
+/-- One event in a server run: a received message step or a time-driven tick. -/
+inductive ServerRunEvent
+  | recv (rxIface : IPv4) (req : Message) (reply : Option (ServerSend × Message × Bytes × Dest))
+  | tick
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (trace record type).
+-/
+/-- One step of a server's run: clock time (seconds), database before, event,
+and database after. -/
+structure ServerRunStep where
+  now : Nat
+  db : ServerDb
+  ev : ServerRunEvent
+  db' : ServerDb
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (dispatch to `ServerStepOk` or `ServerTickStep`).
+-/
+/-- One step of a server run obeys `ServerStepOk` on a received message or
+`ServerTickStep` on a time-driven tick. -/
+def ServerRunStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (r : ServerRunStep) : Prop :=
+  match r.ev with
+  | .recv rxIface req reply => ServerStepOk self cfg r.now rxIface r.db req reply r.db'
+  | .tick => ServerTickStep cfg r.now r.db r.db'
+
+/- RFC text (verbatim):
+RFC 2131 1.6:
+  o Guarantee that any specific network address will not be in
+    use by more than one DHCP client at a time,
+
+RFC 2131 3.1:
+  4. The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.
+
+RFC 2131 4.3.3:
+  If the server receives a DHCPDECLINE message, the client has
+  discovered through some other means that the suggested network
+  address is already in use.  The server MUST mark the network address
+  as not available and SHOULD notify the local system administrator of
+  a possible configuration problem.
+-/
+/-- A server run over a sequence of message and tick steps is correct when
+each step's resulting database feeds the next step (`run[i].db' = run[i+1].db`),
+server time does not move backwards, and every step obeys `ServerRunStepOk`. -/
+def ServerRunOk (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) : Prop :=
+  (∀ i (h : i + 1 < run.length), run[i].db' = run[i + 1].db) ∧
+  (∀ i (h : i + 1 < run.length), run[i].now ≤ run[i + 1].now) ∧
+  (∀ r ∈ run, ServerRunStepOk self cfg r)
 
 /- RFC text (verbatim):
 RFC 2131 4.2:
