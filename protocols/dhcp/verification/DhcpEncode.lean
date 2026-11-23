@@ -1863,6 +1863,7 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             | nil =>
               have hx : x = b0 := by simpa [hvlist] using hb0_eq
               rw [wire, hvlist, hx, hbeq]
+              simp only [ovb]
               cases fixed.overload <;> rfl
         refine ⟨hseen1_inv, ?_, hnodup1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, htot_sum, htot_le⟩
         · intro j hj hlt
@@ -1905,11 +1906,10 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             have hfc : dhcp.MessageType.from_client mt = ok (Dhcp.MessageType.fromClient (typeOf mt)) := by
               cases mt <;> rfl
             simp only [hfc, bind_ok] at hok
-            by_cases hdir : (fixed.header.op = 1#u8) != Dhcp.MessageType.fromClient (typeOf mt)
-            · simp only [hdir, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
-            have hdir_eq : decide (fixed.header.op = 1#u8) = Dhcp.MessageType.fromClient (typeOf mt) := by
-              by_contra h; exact hdir (bne_iff_ne.mpr h)
-            simp only [hdir, Bool.false_eq_true, ↓reduceIte] at hok
+            by_cases hdir_eq : decide (fixed.header.op = 1#u8) = Dhcp.MessageType.fromClient (typeOf mt)
+            swap
+            · simp only [hdir_eq, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hok
+            simp only [hdir_eq, ↓reduceIte] at hok
             obtain ⟨cost, hmc, hok⟩ := bind_eq_ok hok
             rw [hremc, bind_ok] at hok
             by_cases hgt : remc.val < cost.val
@@ -2009,9 +2009,10 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
             rw [htceq] at hrest
             obtain ⟨cost, hmc, hrest⟩ := bind_eq_ok hrest
             rw [hremc, bind_ok] at hrest
-            by_cases hgt : remc.val < cost.val
+            by_cases hgt : cost > remc
             · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hrest
-            have hle : cost.val ≤ 65507 - acc.total_cost.val := by omega
+            have hle : cost.val ≤ 65507 - acc.total_cost.val := by
+              have : ¬ remc.val < cost.val := hgt; omega
             simp only [hgt, ↓reduceIte] at hrest
             obtain ⟨tot, htot, htotv⟩ := Library.ok_of_spec
               (Usize.add_spec (x := acc.total_cost) (y := cost) (by have := usize_max_ge_2_32; scalar_tac))
