@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetProtoIp.Groups.ipv4_put64
+public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_write_header
-public import FictionetLayerIp.Groups.v4_put32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,9 +34,9 @@ def wrap6
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (protocol : Std.U8)
-  (hops : Std.U8) (s : Array Std.U8 16#usize) (d : Array Std.U8 16#usize)
-  (out : Slice Std.U8) :
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (tos : Std.U8)
+  (protocol : Std.U8) (hops : Std.U8) (s : Array Std.U8 16#usize)
+  (d : Array Std.U8 16#usize) (out : Slice Std.U8) :
   Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) × (Slice
     Std.U8))
@@ -51,7 +51,16 @@ def wrap6
       let o1 ← Host.next_hop6_v6 memoryMemoryInst host source destination
       ok (source, destination, o1)
     else ok host.last6
-  let out1 ← v6.write_header out protocol hops source destination
+  let (_, out1) ←
+    fictionet_proto_ip.ipv6.write out
+      {
+        traffic_class := tos,
+        flow_label := 0#u32,
+        next_header := protocol,
+        hop_limit := hops,
+        source,
+        destination
+      }
   ok ({ host with last6 := (i2, i3, o) }, out1)
 
 /-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::wrap]:
@@ -89,10 +98,18 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           ok (destination, o1)
         else ok host.last4
       let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
-      let source ← lift (core.num.U32.from_be_bytes s)
-      let out1 ←
-        v4.write_header_tos out request.tos request.protocol hops
-          host.identification source destination
+      let i3 ← lift (core.num.U32.from_be_bytes s)
+      let (_, out1) ←
+        fictionet_proto_ip.ipv4.write out
+          {
+            tos := request.tos,
+            identification := host.identification,
+            dont_fragment := request.dont_fragment,
+            ttl := hops,
+            protocol := request.protocol,
+            source := i3,
+            destination
+          }
       ok
         ({
            self
@@ -105,7 +122,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     | fictionet_core.addresses.Address.V4 _ => ok ({ self with host }, out)
     | fictionet_core.addresses.Address.V6 d =>
       let (host1, out1) ←
-        wrap6 memoryMemoryInst host request.protocol hops s d out
+        wrap6 memoryMemoryInst host request.tos request.protocol hops s d out
       ok ({ self with host := host1 }, out1)
 
 end fictionet_layer_ip

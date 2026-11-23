@@ -21,6 +21,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_cubic_idle_restart
@@ -229,8 +230,12 @@ def output.Conn.sent
         if (i3 > 0#u64) && (i45 = seq.FAR)
         then
           do
-          let i63 ← lift (core.num.U64.saturating_add now rto)
-          ok (i63, { rl1 with una_since := now, r1_advised := false }, true)
+          let i63 ← lift (i38 &&& conn.COLD_RX)
+          let b10 ← if i63 != 0#u8
+                      then ok false
+                      else ok rl1.r1_advised
+          let i64 ← lift (core.num.U64.saturating_add now rto)
+          ok (i64, { rl1 with una_since := now, r1_advised := b10 }, true)
         else ok (i45, rl1, timer_changed2)
       ok (s2, b5, b6, b7, n1, i36, r6, ka1, i37, i38, i39, i40, i41, i42, e1,
         i43, i44, a2, i62, i46, i47, i48, i49, i50, s3, r7, c2, t1, tc1, o3,

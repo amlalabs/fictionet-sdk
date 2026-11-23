@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied
-public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
+public import FictionetCodec.Groups.parse_byte_at
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_MAX_NAME
 public import FictionetProtoSsh.Groups.ssh_Content
@@ -25,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::signal_byte]:
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
@@ -37,95 +33,65 @@ def ssh_connection.signal_byte
   | 0#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 65#u8, 66#u8, 82#u8, 84#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 1#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 65#u8, 76#u8, 82#u8, 77#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 2#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 3#usize [ 70#u8, 80#u8, 69#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 3#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 3#usize [ 72#u8, 85#u8, 80#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 4#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 3#usize [ 73#u8, 76#u8, 76#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 5#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 3#usize [ 73#u8, 78#u8, 84#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 6#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 75#u8, 73#u8, 76#u8, 76#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 7#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 80#u8, 73#u8, 80#u8, 69#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 8#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 81#u8, 85#u8, 73#u8, 84#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 9#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 83#u8, 69#u8, 71#u8, 86#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 10#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 84#u8, 69#u8, 82#u8, 77#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 11#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 85#u8, 83#u8, 82#u8, 49#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | 12#uscalar =>
     let s ←
       lift (Array.to_slice (Array.make 4#usize [ 85#u8, 83#u8, 82#u8, 50#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    fictionet_codec.parse.byte_at s offset
   | _ => ok none
+
+/-- [fictionet_proto_ssh::ssh_connection::signal_byte_is]:
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+def ssh_connection.signal_byte_is
+  (index : Std.U32) (offset : Std.Usize) (byte : Std.U8) : Result Bool := do
+  let o ← ssh_connection.signal_byte index offset
+  match o with
+  | none => ok false
+  | some want => ok (want = byte)
 
 /-- [fictionet_proto_ssh::ssh_connection::signal_name]: loop 2:
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
@@ -139,11 +105,8 @@ def ssh_connection.signal_name_loop0_loop0_loop0
       offset
   match o with
   | none => ok same
-  | some _ =>
-    let o1 ← ssh_connection.signal_byte index offset
-    let b ←
-      core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8
-        o1 o
+  | some byte =>
+    let b ← ssh_connection.signal_byte_is index offset byte
     let offset1 ← lift (core.num.Usize.saturating_add offset 1#usize)
     ssh_connection.signal_name_loop0_loop0_loop0 offset1 bytes index (same &&
       b)

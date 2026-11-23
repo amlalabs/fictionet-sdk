@@ -119,7 +119,7 @@ theorem ackBytes_length : ackBytes.length = 256 := by decide +kernel
 /-! ## The DHCPOFFER -/
 
 theorem offer_send_must : ServerSendMust self (.offer discoverMessage) offer := by
-  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, rfl, rfl, rfl, rfl,
+  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, Or.inl rfl, rfl, rfl, rfl,
     by decide +kernel, ?_, ?_, ⟨0xC0000201, by decide +kernel, rfl⟩, by decide +kernel⟩
   · intro c
     unfold serverOptionRule Req.mustHold
@@ -194,7 +194,8 @@ theorem server_offers : ServerStepOk self cfg 0 iface db0 discoverMessage
   unfold ServerStep
   rw [show discoverMessage.op = .bootRequest from rfl,
     show discoverMessage.msgType = some .discover by decide +kernel]
-  refine ⟨⟨rfl, rfl⟩, Or.inr ⟨offer, rfl, ⟨id, fun k' _ b hb => ?_⟩, ?_⟩⟩
+  refine ⟨⟨rfl, rfl⟩, Or.inr ⟨offer, rfl, by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial,
+    ⟨id, fun k' _ b hb => ?_⟩, ?_⟩⟩
   · simp [ServerDb.active, db0] at hb
   · refine ⟨.seconds 3600, by decide +kernel, fun _ => ?_⟩
     simp [ServerDb.active, db0, cfg, durLe]
@@ -202,7 +203,7 @@ theorem server_offers : ServerStepOk self cfg 0 iface db0 discoverMessage
 /-! ## The DHCPACK -/
 
 theorem ack_send_must : ServerSendMust self (.ackRequest request) ack := by
-  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, by decide +kernel, rfl,
+  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, by decide +kernel, Or.inl rfl,
     rfl, rfl, rfl, by decide +kernel, ?_, ?_, ⟨0xC0000201, by decide +kernel, rfl⟩,
     by decide +kernel⟩
   · intro c
@@ -280,9 +281,12 @@ theorem server_acks : ServerStepOk self cfg 0 iface db0 request
   rw [show request.op = .bootRequest from rfl,
     show request.msgType = some .request by decide +kernel]
   dsimp only
-  rw [show request.serverId = some 0xC0000201 by decide +kernel]
+  rw [show request.has 54 = true by decide +kernel,
+    show request.serverId = some 0xC0000201 by decide +kernel]
+  simp only [↓reduceIte]
   refine ⟨fun _ => Or.inr (Or.inr ⟨ack, rfl, ?_⟩), fun h => absurd rfl h⟩
-  refine ⟨⟨id, fun k' _ b hb => ?_⟩, ⟨binding, by simp [db1], rfl, rfl, rfl, ⟨.seconds 3600,
+  refine ⟨by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial, ⟨id, fun k' _ b hb => ?_⟩,
+    ⟨binding, by simp [db1], rfl, rfl, rfl, ⟨.seconds 3600,
     by decide +kernel, by simp [relTo, durLe, binding]⟩, fun c v _ h => (by simp [binding, h]),
     fun h => absurd (show request.ciaddr = 0 from rfl) h⟩, rfl, fun k' hk => ?_⟩
   · simp [ServerDb.active, db0] at hb

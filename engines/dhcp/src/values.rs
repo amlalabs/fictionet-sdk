@@ -10,6 +10,8 @@
 enum Kind {
     /// No rule: not a configuration parameter.
     Undefined,
+    /// Option 1: a non-zero contiguous CIDR subnet mask (four octets).
+    SubnetMask,
     /// One address, four octets.
     Addr,
     /// Addresses: a multiple of four octets, at least `min`.
@@ -43,7 +45,7 @@ enum Kind {
 /// `Dhcp.kindOf`, for configuration codes.
 fn kind(code: u8) -> Kind {
     match code {
-        1 => Kind::Addr,
+        1 => Kind::SubnetMask,
         2 => Kind::Word,
         3..=11 => Kind::Addrs(4),
         12 => Kind::HostName,
@@ -126,12 +128,13 @@ fn stripped(value: &[u8]) -> usize {
     n
 }
 
-/// Every octet of `value[..n]` is below 128 (NVT ASCII).
+/// Every octet of `value[..n]` is non-zero and below 128 (NVT ASCII without embedded NULs).
 fn ascii(value: &[u8], n: usize) -> bool {
     let mut ok = true;
     let mut i = 0;
     while i < n {
-        ok &= value[i] < 128;
+        let b = value[i];
+        ok &= (b > 0) & (b < 128);
         i += 1;
     }
     ok
@@ -238,6 +241,15 @@ pub fn valid(code: u8, value: &[u8]) -> bool {
     let n = value.len();
     match kind(code) {
         Kind::Undefined => false,
+        Kind::SubnetMask => {
+            if n == 4 {
+                let w = be32(value, 0);
+                let inv = !w;
+                (w != 0) & ((inv & inv.wrapping_add(1)) == 0)
+            } else {
+                false
+            }
+        }
         Kind::Addr => n == 4,
         Kind::Addrs(min) => (n >= min) & (n % 4 == 0),
         Kind::Pairs => (n >= 8) & (n % 8 == 0),
@@ -271,10 +283,11 @@ pub fn valid(code: u8, value: &[u8]) -> bool {
             }
         }
         Kind::Text(nvt) => {
-            if n == 0 {
+            let s = stripped(value);
+            if s == 0 {
                 false
             } else if nvt {
-                ascii(value, n)
+                ascii(value, s)
             } else {
                 true
             }
@@ -296,11 +309,8 @@ pub fn valid(code: u8, value: &[u8]) -> bool {
             }
         }
         Kind::HostName => {
-            if n == 0 {
-                false
-            } else {
-                host_chars(value, stripped(value))
-            }
+            let s = stripped(value);
+            if s == 0 { false } else { host_chars(value, s) }
         }
         Kind::Netbios => {
             if n == 0 {

@@ -10,8 +10,6 @@
 //! QPACK on the wire: the messages, with their parsers and
 //! encoders, and no I/O; and the decoder of one connection.
 
-extern crate alloc;
-
 #[cfg(test)]
 #[macro_use]
 extern crate std;

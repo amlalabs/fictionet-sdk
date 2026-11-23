@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_Put
@@ -28,9 +27,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::Ed448PrivateKey]
@@ -129,17 +125,8 @@ def keys.Ed448PrivateKey.found
     | keys.Kind.X25519PrivateKey => ok none
     | keys.Kind.X448PrivateKey => ok none
     | keys.Kind.Ed448PrivateKey =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        ok (some { seed := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          keys.Ed448PrivateKey residual
+      let s ← Array.index_usize fields 0#usize
+      ok (some { seed := s })
     | keys.Kind.AlgorithmIdentifier => ok none
     | keys.Kind.Attributes => ok none
     | keys.Kind.Attribute => ok none

@@ -24,21 +24,59 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
-theorem decoder_errors_rfc (maxCap blocked held : Usize) (L : decoder.Limits) (x : decoder.Excess)
-    (hmax : maxCap.val / 32 + 1 ≤ Usize.max) (hheld : held.val < Usize.max)
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
+theorem decoder_errors_rfc {O R S H LO LL : Type}
+    (rO : core.convert.AsRef O (Slice U8)) (mO : core.convert.AsMut O (Slice U8))
+    (vO : O → Slice U8) (hrO : ∀ s, rO.as_ref s = ok (vO s))
+    (hmO : ∀ s, ∃ back, mO.as_mut s = ok (vO s, back) ∧
+      ∀ y : Slice U8, y.length = (vO s).length → vO (back y) = y)
+    (rR : core.convert.AsRef R (Slice fictionet_proto_hpack.table.Row))
+    (mR : core.convert.AsMut R (Slice fictionet_proto_hpack.table.Row))
+    (vR : R → Slice fictionet_proto_hpack.table.Row) (hrR : ∀ s, rR.as_ref s = ok (vR s))
+    (hmR : ∀ s, ∃ back, mR.as_mut s = ok (vR s, back) ∧
+      ∀ y : Slice fictionet_proto_hpack.table.Row, y.length = (vR s).length → vR (back y) = y)
+    (rS : core.convert.AsRef S (Slice U8)) (mS : core.convert.AsMut S (Slice U8))
+    (vS : S → Slice U8) (hrS : ∀ s, rS.as_ref s = ok (vS s))
+    (hmS : ∀ s, ∃ back, mS.as_mut s = ok (vS s, back) ∧
+      ∀ y : Slice U8, y.length = (vS s).length → vS (back y) = y)
+    (rH : core.convert.AsRef H (Slice decoder.Held)) (mH : core.convert.AsMut H (Slice decoder.Held))
+    (vH : H → Slice decoder.Held) (hrH : ∀ s, rH.as_ref s = ok (vH s))
+    (hmH : ∀ s, ∃ back, mH.as_mut s = ok (vH s, back) ∧
+      ∀ y : Slice decoder.Held, y.length = (vH s).length → vH (back y) = y)
+    (rLO : core.convert.AsRef LO (Slice U8)) (mLO : core.convert.AsMut LO (Slice U8))
+    (vLO : LO → Slice U8) (hrLO : ∀ s, rLO.as_ref s = ok (vLO s))
+    (hmLO : ∀ s, ∃ back, mLO.as_mut s = ok (vLO s, back) ∧
+      ∀ y : Slice U8, y.length = (vLO s).length → vLO (back y) = y)
+    (rLL : core.convert.AsRef LL (Slice decoder.Line)) (mLL : core.convert.AsMut LL (Slice decoder.Line))
+    (vLL : LL → Slice decoder.Line) (hrLL : ∀ s, rLL.as_ref s = ok (vLL s))
+    (hmLL : ∀ s, ∃ back, mLL.as_mut s = ok (vLL s, back) ∧
+      ∀ y : Slice decoder.Line, y.length = (vLL s).length → vLL (back y) = y)
+    (octets : O) (ring : R) (scratch : S) (held : H) (blocked : Usize) (L : decoder.Limits)
+    (x : decoder.Excess)
+    (hring : (vR ring).length = (vO octets).length / 32 + 1)
+    (hscratch : (vS scratch).length = (vO octets).length)
+    (hheld : (vH held).length < Usize.max)
     (hL : 9 ≤ L.octets_max.val ∧ L.octets_max.val + 2 ≤ Usize.max) :
-    ∃ (R : decoder.Decoder → Qpack.DecoderState → Prop) (F : decoder.Lines → Prop),
-      (∃ d, decoder.Decoder.new maxCap blocked held L x = ok (some d) ∧
-        R d (Qpack.DecoderState.initial maxCap.val blocked.val)) ∧
-      (∀ budget, ∃ out, decoder.Lines.with_budget budget = ok out ∧ F out) ∧
-      (∀ d st, R d st → ∀ bytes : Slice U8, 2 * bytes.val.length ≤ Usize.max →
+    ∃ (Rel : decoder.Decoder O R S H → Qpack.DecoderState → Prop) (F : decoder.Lines LO LL → Prop),
+      (∃ d, decoder.Decoder.new rO mO rR mR rS mS rH mH octets ring scratch held blocked L x =
+          ok (some d) ∧
+        Rel d (Qpack.DecoderState.initial (vO octets).length blocked.val)) ∧
+      (∀ (lines : LO) (rows : LL), (vLL rows).length = (vLO lines).length / 32 →
+        ∃ out, decoder.Lines.new rLO mLO rLL mLL lines rows = ok (some out) ∧ F out) ∧
+      (∀ d st, Rel d st → ∀ bytes : Slice U8, 2 * bytes.val.length ≤ Usize.max →
         st.table.insertCount + bytes.val.length < 2 ^ 62 →
-        ∃ r d', decoder.Decoder.encoder_stream d bytes = ok (r, d') ∧
-          ∀ n, r = .Ok n → ∃ st', R d' st') ∧
-      (∀ d st, R d st → ∀ (stream : U64) (sec : Slice U8), 2 * sec.val.length ≤ Usize.max →
+        ∃ r d', decoder.Decoder.encoder_stream rO mO rR mR rS mS rH mH d bytes = ok (r, d') ∧
+          ∀ n, r = .Ok n → ∃ st', Rel d' st') ∧
+      (∀ d st, Rel d st → ∀ (stream : U64) (sec : Slice U8), 2 * sec.val.length ≤ Usize.max →
         ∀ out, F out →
-        ∃ o d' out', decoder.Decoder.decode_section d stream sec out = ok (o, d', out') ∧ F out' ∧
-          (∃ st', R d' st') ∧
+        ∃ o d' out', decoder.Decoder.decode_section rO mO rR mR rS mS rH mH rLO mLO rLL mLL d stream
+          sec out = ok (o, d', out') ∧ F out' ∧
+          (∃ st', Rel d' st') ∧
           ∀ s, o = .Failed s → ∀ actual : Qpack.QpackError,
             actual.code = .decompressionFailed → actual.scope ≠ .either →
             (s = .Connection → actual.scope = .connection) →
@@ -49,11 +87,14 @@ theorem decoder_errors_rfc (maxCap blocked held : Usize) (L : decoder.Limits) (x
                 ⟨decoder.Excess.rec false true x⟩ st stream.val
                 (sec.val.map fun b => UInt8.ofNat b.val) = .error expected ∧
               expected.allows actual) ∧
-      (∀ d st, R d st → ∀ stream : U64, ∃ d', decoder.Decoder.abandon d stream = ok d' ∧
-        ∃ st', R d' st') := by
-  obtain ⟨R, F, hinit, hbud, henc, hdec, hab⟩ := decoder_rfc maxCap blocked held L x hmax hheld hL
-  refine ⟨R, F, hinit, fun b => ?_, ?_, ?_, ?_⟩
-  · obtain ⟨o, h1, h2, -⟩ := hbud b
+      (∀ d st, Rel d st → ∀ stream : U64, ∃ d',
+        decoder.Decoder.abandon rO mO rR mR rS mS rH mH d stream = ok d' ∧
+        ∃ st', Rel d' st') := by
+  obtain ⟨Rel, F, hinit, hbud, henc, hdec, hab⟩ := decoder_rfc rO mO vO hrO hmO rR mR vR hrR hmR
+    rS mS vS hrS hmS rH mH vH hrH hmH rLO mLO vLO hrLO hmLO rLL mLL vLL hrLL hmLL octets ring
+    scratch held blocked L x hring hscratch hheld hL
+  refine ⟨Rel, F, hinit, fun lines rows hrows => ?_, ?_, ?_, ?_⟩
+  · obtain ⟨o, h1, h2, -⟩ := hbud lines rows hrows
     exact ⟨o, h1, h2⟩
   · intro d st hR bytes hb hc
     obtain ⟨r, d', he, hm⟩ := henc d st hR bytes hb hc

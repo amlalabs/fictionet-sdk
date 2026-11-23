@@ -19,7 +19,10 @@ use std::path::PathBuf;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_proto_qpack::decoder::{Decoder, Excess, Limits, Lines, Outcome};
+use fictionet_proto_qpack::decoder::{Excess, Limits, Outcome};
+
+#[path = "../tests/memory/mod.rs"]
+mod memory;
 
 fn main() {
     fictionet_bench_support::main();
@@ -98,9 +101,9 @@ const fn set_capacity(capacity: usize) -> [u8; 3] {
 }
 
 /// Decodes one file; gives the lines and their octets.
-fn decode(file: &File, pending: &mut Vec<u8>, out: &mut Lines) -> (u64, u64) {
+fn decode(file: &File, pending: &mut Vec<u8>, out: &mut memory::VecLines) -> (u64, u64) {
     let mut decoder =
-        Decoder::new(file.capacity, file.blocked, 128, LIMITS, Excess::Reject).expect("decoder");
+        memory::decoder(file.capacity, file.blocked, 128, LIMITS, Excess::Reject).expect("decoder");
     if file.capacity > 0 {
         let set = set_capacity(file.capacity);
         assert_eq!(decoder.encoder_stream(&set), Ok(set.len()));
@@ -132,7 +135,7 @@ fn decode(file: &File, pending: &mut Vec<u8>, out: &mut Lines) -> (u64, u64) {
 fn ours(bencher: Bencher, name: &str) {
     let file = file(name);
     let mut pending = Vec::with_capacity(1 << 16);
-    let mut out = Lines::with_budget(1 << 16);
+    let mut out = memory::lines(1 << 16);
     let want = expected();
     assert_eq!(decode(&file, &mut pending, &mut out), want, "{name}");
     let mut sum = 0;

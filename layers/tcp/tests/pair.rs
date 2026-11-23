@@ -1102,9 +1102,10 @@ fn non_timestamp_rtt_and_karn() {
 }
 
 /// Gap 3 (RFC 9293 MUST-48/49): per-connection TOS and Hop Limit are carried
-/// onto `send_of_with` and exposed via `chosen_tos` / `chosen_hop_limit`.
+/// onto `send_of_with` through `Layer::prepare`.
 #[test]
 fn per_connection_tos_and_hop_limit() {
+    use fictionet_core::layer::Layer;
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1118,10 +1119,9 @@ fn per_connection_tos_and_hop_limit() {
     a.rows[0].set_tos(0xb8);
     assert!(a.rows[0].set_hop_limit(Some(42)));
     assert!(!a.rows[0].set_hop_limit(Some(0)), "zero hop limit rejected");
-    let mut out = vec![0u8; 1600];
-    let _ = a.pull(&mut out, 0).unwrap();
-    assert_eq!(a.chosen_tos, 0xb8);
-    assert_eq!(a.chosen_hop_limit, Some(42));
+    let hdr = a.prepare(0).expect("prepared SYN");
+    assert_eq!(hdr.requested.tos, 0xb8);
+    assert_eq!(hdr.requested.hop_limit, Some(42));
 }
 
 /// Gap 4 (RFC 9293 MUST-12/32/47): upward `Notice::Report` delivers urgent
@@ -1211,7 +1211,10 @@ fn host_open_collision_and_must42() {
     };
     let mut h = host(3, 55);
     assert!(h.connect(0, ends, 0).is_ok());
-    assert_eq!(h.connect(1, ends, 0), Err(CallError::ConnectionAlreadyExists));
+    assert_eq!(
+        h.connect(1, ends, 0),
+        Err(CallError::ConnectionAlreadyExists)
+    );
     // MUST-42: passive OPEN on same port as SYN-SENT is permitted.
     assert!(h.listen(1, 8080, Bound::Any).is_ok());
     // Duplicate passive OPEN on overlapping bound is refused.
@@ -1341,7 +1344,10 @@ fn sack_and_ecn_end_to_end() {
     let (n2, net2) = a.pull(&mut out, 10).unwrap();
     b.take_with_ce(&net2, &out[..n2], Syns::Taken, true, 15);
     assert_eq!(b.rows[0].recv.early.len, 1, "out-of-order block queued");
-    assert!(b.rows[0].ecn.ece_owed, "CE must trigger ECE echo on receiver");
+    assert!(
+        b.rows[0].ecn.ece_owed,
+        "CE must trigger ECE echo on receiver"
+    );
 
     // Pull SACK+ECE ACK from `b` and feed to `a`.
     let (ack_len, ack_net) = b.pull(&mut out, 15).unwrap();

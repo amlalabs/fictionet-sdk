@@ -20,17 +20,23 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
-theorem name_le_of_mem {t : fictionet_proto_hpack.table.Table} {es : List Hpack.Field}
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
+theorem name_le_of_mem {t : fictionet_proto_hpack.table.Table O R} {es : List Hpack.Field}
     {e : Hpack.Field} (h : HpackRefines.TableHolds t es) (he : e ∈ es) :
-    e.name.length ≤ t.octets.length ∧ e.value.length ≤ t.octets.length := by
+    e.name.length ≤ (so.view t.octets).length ∧ e.value.length ≤ (so.view t.octets).length := by
   have hs := HpackRefines.entrySize_le_of_mem he
   have hf := h.fits
   simp only [Hpack.entrySize] at hs
   constructor <;> omega
 
-theorem ring_pair_spec (wire : List U8) (t : fictionet_proto_hpack.table.Table)
+theorem ring_pair_spec (wire : List U8) (t : fictionet_proto_hpack.table.Table O R)
     (es : List Hpack.Field) (h : HpackRefines.TableHolds t es) (newer : U64) :
-    ∃ r, decoder.ring_pair t newer = ok r ∧
+    ∃ r, decoder.ring_pair so.r so.m sr.r sr.m t newer = ok r ∧
       match r with
       | none => es.length ≤ newer.val
       | some p => ∃ e, es[newer.val]? = some e ∧ PieceHolds wire t p.name e.name ∧
@@ -67,7 +73,7 @@ theorem ring_pair_spec (wire : List U8) (t : fictionet_proto_hpack.table.Table)
       obtain ⟨s, hs, hsv⟩ := ok_of_spec (HpackRefines.table_value_start_spec h hr hmem)
       simp only [hs, bind_ok]
       obtain ⟨hlen1, hlen2⟩ := name_le_of_mem h hmem
-      have pos : 0 < t.octets.length := by
+      have pos : 0 < (so.view t.octets).length := by
         have := HpackRefines.entrySize_le_of_mem hmem
         have := h.fits
         simp only [Hpack.entrySize] at *

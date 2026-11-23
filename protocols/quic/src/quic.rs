@@ -204,7 +204,10 @@ mod varint {
     impl TryFrom<VarInt> for usize {
         type Error = Flaw;
         fn try_from(value: VarInt) -> Result<Self, Flaw> {
-            Self::try_from(value.value).map_err(|_| Flaw::Size)
+            match fictionet_codec::parse::count_of(value.value) {
+                Some(count) => Ok(count),
+                None => Err(Flaw::Size),
+            }
         }
     }
 

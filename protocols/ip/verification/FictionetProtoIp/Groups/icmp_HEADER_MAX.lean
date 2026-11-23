@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::HEADER_MAX]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'protocols/ip/src/icmp.rs'
+    Visibility: public -/
 @[global_simps, irreducible] def icmp.HEADER_MAX : Std.Usize := 20#usize
 
 end fictionet_proto_ip

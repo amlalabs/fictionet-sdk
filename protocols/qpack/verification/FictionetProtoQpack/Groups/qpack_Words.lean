@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCore.Groups.Time
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoHuffman.Groups.huffman_Decode
@@ -12,19 +11,13 @@ public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecM
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoHuffman.Groups.huffman_Decode_end
 public import FictionetProtoHuffman.Groups.huffman_Decode_new
-public import FictionetProtoHuffman.Groups.huffman_Error
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
-public import FictionetProtoQpack.Groups.core_num_U8_checked_shl
-public import FictionetProtoQpack.Groups.core_option_OptionResult_transpose
-public import FictionetProtoQpack.Groups.core_result_Result_or
-public import FictionetProtoQpack.Groups.core_slice_Slice_split_last
-public import FictionetProtoQpack.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoQpack.Groups.qpack_to_usize
+public import FictionetProtoQpack.Groups.qpack_huffman_set
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,9 +33,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Words]
@@ -114,22 +104,16 @@ def qpack.Words.finish_byte
       if self.coded
       then
         let (r, d) ← fictionet_proto_huffman.huffman.Decode.end self.decode
-        let r1 ←
-          core.result.Result.or r (core.result.Result.Err qpack.Error.Huffman)
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
+        match r with
+        | core.result.Result.Ok _ =>
           ok (core.result.Result.Ok (some
             {
               value := { start := self.start, «end» := self.used },
               huffman := self.coded
             }), { self with decode := d })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option fictionet_proto_hpack.hpack.Literal)
-              (core.convert.FromSame qpack.Error) residual
-          ok (r2, { self with decode := d })
+        | core.result.Result.Err _ =>
+          ok (core.result.Result.Err qpack.Error.Huffman,
+            { self with decode := d })
       else
         ok (core.result.Result.Ok (some
           {
@@ -139,109 +123,146 @@ def qpack.Words.finish_byte
     else ok (core.result.Result.Ok none, self)
   else ok (core.result.Result.Ok none, self)
 
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.advance_byte.closure_2 := Unit
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def
-  qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
-  (c : qpack.Words.advance_byte.closure_2) (tupled_args : Std.U8) :
-  Result Unit
-  := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
-  : core.ops.function.FnOnce qpack.Words.advance_byte.closure_2 Std.U8 Unit
-  := {
-  call_once :=
-    qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
-}
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.advance_byte.closure_1 := Unit
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def
-  qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : qpack.Words.advance_byte.closure_1)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result qpack.Error
-  := do
-  ok qpack.Error.TooLong
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#1}}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def
-  qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce qpack.Words.advance_byte.closure_1
-  core.num.error.TryFromIntError qpack.Error := {
-  call_once :=
-    qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.advance_byte.closure := Std.U8
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def
-  qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
-  (c : qpack.Words.advance_byte.closure) (tupled_args : Std.U8) :
-  Result Bool
-  := do
-  let i ← lift (c &&& tupled_args)
-  ok (i != 0#u8)
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure}<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
-  core.ops.function.FnOnce qpack.Words.advance_byte.closure Std.U8 Bool := {
-  call_once :=
-    qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
-}
-
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte]: loop 0:
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::body_byte]: loop 0:
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
-def qpack.Words.advance_byte_loop
-  (d : fictionet_proto_huffman.huffman.Decode)
-  (valid : core.result.Result Unit fictionet_proto_huffman.huffman.Error)
-  (reading : Bool) :
-  Result (fictionet_proto_huffman.huffman.Decode × (core.result.Result Unit
-    fictionet_proto_huffman.huffman.Error))
+def qpack.Words.body_byte_loop
+  (d : fictionet_proto_huffman.huffman.Decode) (valid : Bool) (reading : Bool)
+  :
+  Result (fictionet_proto_huffman.huffman.Decode × Bool)
   := do
   if reading
   then
-    let b ← core.result.Result.is_ok valid
-    if b
-    then
-      let (o, d1) ←
-        fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
-          d
-      match o with
-      | none => qpack.Words.advance_byte_loop d1 valid false
-      | some found =>
-        let valid1 ←
-          core.result.Result.map
-            qpack.Words.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
-            found ()
-        qpack.Words.advance_byte_loop d1 valid1 reading
-    else ok (d, valid)
+    let (o, d1) ←
+      fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
+        d
+    match o with
+    | none => qpack.Words.body_byte_loop d1 valid false
+    | some r =>
+      match r with
+      | core.result.Result.Ok _ => qpack.Words.body_byte_loop d1 valid reading
+      | core.result.Result.Err _ => qpack.Words.body_byte_loop d1 false false
   else ok (d, valid)
 partial_fixpoint
+
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::body_byte]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.Words.body_byte
+  (self : qpack.Words) (byte : Std.U8) :
+  Result ((core.result.Result Unit qpack.Error) × qpack.Words)
+  := do
+  if self.coded
+  then
+    let d ←
+      fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
+        self.decode byte
+    let (d1, valid) ← qpack.Words.body_byte_loop d true true
+    if valid
+    then
+      let o ← lift (U64.checked_sub self.left 1#u64)
+      let r ← core.option.Option.ok_or o qpack.Error.TooLong
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        ok (core.result.Result.Ok (), { self with decode := d1, left := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame qpack.Error) residual
+        ok (r1, { self with decode := d1 })
+    else
+      ok (core.result.Result.Err qpack.Error.Huffman,
+        { self with decode := d1 })
+  else
+    let o ← lift (U64.checked_sub self.left 1#u64)
+    let r ← core.option.Option.ok_or o qpack.Error.TooLong
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok (), { self with left := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame qpack.Error) residual
+      ok (r1, self)
+
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::length_byte]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.Words.length_byte
+  (self : qpack.Words) (byte : Std.U8) :
+  Result ((core.result.Result Unit qpack.Error) × qpack.Words)
+  := do
+  let b ←
+    if self.used = 1#usize
+    then qpack.huffman_set byte self.prefix
+    else ok self.coded
+  let i ←
+    fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
+      self.length byte
+  let (o, i1) ←
+    fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+      i
+  let r ← qpack.number_found o
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none =>
+      ok (core.result.Result.Ok (), { self with length := i1, coded := b })
+    | some length =>
+      let o1 ← qpack.to_usize length
+      let r1 ← core.option.Option.ok_or o1 qpack.Error.TooLong
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let o2 ← lift (Usize.checked_add self.used val1)
+        let r2 ← core.option.Option.ok_or o2 qpack.Error.TooLong
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                length := i1,
+                coded := b,
+                body := true,
+                left := length,
+                start := self.used
+            })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame qpack.Error) residual
+          ok (r3,
+            {
+              self
+                with
+                length := i1,
+                coded := b,
+                body := true,
+                left := length,
+                start := self.used
+            })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame qpack.Error) residual
+        ok (r2,
+          {
+            self
+              with
+              length := i1,
+              coded := b,
+              body := true,
+              left := length,
+              start := self.used
+          })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame qpack.Error) residual
+    ok (r1, { self with length := i1, coded := b })
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte]:
     Source: 'protocols/qpack/src/qpack.rs' -/
@@ -257,143 +278,30 @@ def qpack.Words.advance_byte
   | core.ops.control_flow.ControlFlow.Continue val =>
     if self.body
     then
-      if self.coded
-      then
-        let d ←
-          fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
-            self.decode byte
-        let (d1, valid) ←
-          qpack.Words.advance_byte_loop d (core.result.Result.Ok ()) true
-        let r1 ←
-          core.result.Result.or valid (core.result.Result.Err
-            qpack.Error.Huffman)
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let o1 ← lift (U64.checked_sub self.left 1#u64)
-          let r2 ← core.option.Option.ok_or o1 qpack.Error.TooLong
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            qpack.Words.finish_byte
-              { self with decode := d1, left := val1, used := val }
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option fictionet_proto_hpack.hpack.Literal)
-                (core.convert.FromSame qpack.Error) residual
-            ok (r3, { self with decode := d1, used := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option fictionet_proto_hpack.hpack.Literal)
-              (core.convert.FromSame qpack.Error) residual
-          ok (r2, { self with decode := d1, used := val })
-      else
-        let o1 ← lift (U64.checked_sub self.left 1#u64)
-        let r1 ← core.option.Option.ok_or o1 qpack.Error.TooLong
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          qpack.Words.finish_byte { self with left := val1, used := val }
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option fictionet_proto_hpack.hpack.Literal)
-              (core.convert.FromSame qpack.Error) residual
-          ok (r2, { self with used := val })
-    else
-      let b ←
-        if val = 1#usize
-        then
-          do
-          let i ← lift (core.convert.num.FromU32U8.from self.prefix)
-          let o1 ← core.num.U8.checked_shl 1#u8 i
-          core.option.Option.is_some_and
-            qpack.Words.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool
-            o1 byte
-        else ok self.coded
-      let parser ←
-        fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self.length byte
-      let (o1, parser1) ←
-        fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
-          parser
-      let r1 ← core.option.OptionResult.transpose o1
+      let (r1, self1) ← qpack.Words.body_byte { self with used := val } byte
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o2 with
-        | none =>
-          qpack.Words.finish_byte
-            { self with length := parser1, coded := b, used := val }
-        | some length =>
-          let r2 ←
-            Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from length
-          let r3 ←
-            core.result.Result.map_err
-              qpack.Words.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let o3 ← lift (Usize.checked_add val val2)
-            let r4 ← core.option.Option.ok_or o3 qpack.Error.TooLong
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              qpack.Words.finish_byte
-                {
-                  self
-                    with
-                    length := parser1,
-                    coded := b,
-                    body := true,
-                    left := length,
-                    start := val,
-                    used := val
-                }
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r5 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option fictionet_proto_hpack.hpack.Literal)
-                  (core.convert.FromSame qpack.Error) residual
-              ok (r5,
-                {
-                  self
-                    with
-                    length := parser1,
-                    coded := b,
-                    body := true,
-                    left := length,
-                    start := val,
-                    used := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option fictionet_proto_hpack.hpack.Literal)
-                (core.convert.FromSame qpack.Error) residual
-            ok (r4,
-              {
-                self
-                  with
-                  length := parser1,
-                  coded := b,
-                  body := true,
-                  left := length,
-                  start := val,
-                  used := val
-              })
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        qpack.Words.finish_byte self1
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option fictionet_proto_hpack.hpack.Literal)
-            qpack.Error.Insts.CoreConvertFromError residual
-        ok (r2, { self with length := parser1, coded := b, used := val })
+            (Option fictionet_proto_hpack.hpack.Literal) (core.convert.FromSame
+            qpack.Error) residual
+        ok (r2, self1)
+    else
+      let (r1, self1) ←
+        qpack.Words.length_byte { self with used := val } byte
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        qpack.Words.finish_byte self1
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option fictionet_proto_hpack.hpack.Literal) (core.convert.FromSame
+            qpack.Error) residual
+        ok (r2, self1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -457,35 +365,27 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise.run
       if self.coded
       then ok (0#usize, self)
       else
-        let r ←
-          Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from self.left
-        match r with
-        | core.result.Result.Ok left =>
+        let o ← qpack.to_usize self.left
+        match o with
+        | none => ok (0#usize, self)
+        | some left =>
           let i := Slice.len bytes
           let i1 ← lift (core.cmp.impls.OrdUsize.min i left)
           let i2 ←
             lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.used)
           let count ← lift (core.cmp.impls.OrdUsize.min i1 i2)
-          let o ←
-            core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-              Std.U8) bytes { «end» := count }
-          match o with
-          | none => ok (0#usize, self)
-          | some part =>
-            let o1 ← core.slice.Slice.split_last part
-            match o1 with
-            | none => ok (0#usize, self)
-            | some p =>
-              let (last, before) := p
-              let skipped := Slice.len before
-              let i3 ← lift (core.num.Usize.saturating_add self.used skipped)
-              let i4 ← lift (UScalar.cast .U64 skipped)
-              let i5 ← lift (core.num.U64.saturating_sub self.left i4)
-              let self1 ←
-                qpack.Words.Insts.Fictionet_codecParseBytewise.byte
-                  { self with left := i5, used := i3 } last
-              ok (count, self1)
-        | core.result.Result.Err _ => ok (0#usize, self)
+          if count = 0#usize
+          then ok (0#usize, self)
+          else
+            let skipped ← count - 1#usize
+            let last ← Slice.index_usize bytes skipped
+            let i3 ← lift (core.num.Usize.saturating_add self.used skipped)
+            let i4 ← lift (UScalar.cast .U64 skipped)
+            let i5 ← lift (core.num.U64.saturating_sub self.left i4)
+            let self1 ←
+              qpack.Words.Insts.Fictionet_codecParseBytewise.byte
+                { self with left := i5, used := i3 } last
+            ok (count, self1)
     else ok (0#usize, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}]

@@ -1204,6 +1204,55 @@ theorem jwt_accepted : ∃ verified final back,
     exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
   (pin := 3529708981252174076)
 
+/-- A JSON object view whose only member is `typ`, with the text value `X`. -/
+def typXJson : json.JsonObject Unit where
+  member _ _ key := ok (if key.val = JoseProtoSpec.utf8 "typ" then some 0#usize else none)
+  kind _ _ := ok .Other
+  span _ _ := ok ⟨0#usize, 0#usize⟩
+  strings _ _ := ok false
+  string_eq _ _ _ query := ok (decide (JoseProtoSpec.utf8 "X" = query.val))
+  has_string _ _ _ _ := ok false
+  copy_text _ _ _ output := ok (.Err .Json, output)
+  element _ _ _ := ok none
+  number_order _ _ _ _ := ok (.Err .Json)
+
+/-- The example header is accepted with the type `JWT`: a witness that the
+hypotheses of `check_header_typ_rfc` can hold. -/
+theorem hdrTyp_accepted : jwt.check_header hdrJson () none0 typJwt = ok (.Ok ()) := by
+  have alg : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") JoseVerifyExample.members =
+      some (.text (JoseProtoSpec.utf8 "Ed25519")) := by decide
+  have crit : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") JoseVerifyExample.members = none := by
+    decide
+  have noCty : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "cty") JoseVerifyExample.members = none := by
+    decide
+  refine (JoseFieldsRfc.check_header_rfc hdrJson () none0 typJwt JoseVerifyExample.members hdrValue
+    hdr_unique (fun fieldName => ⟨_, rfl, hdr_found _⟩) (fun _ _ => rfl)).mpr
+    ⟨⟨hdr_unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
+      Or.inl (by decide), by decide, by decide, crit, by decide,
+      by simp [JoseProtoSpec.DirectJwtContent, noCty], noCty⟩
+  cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
+
+#rfc_acceptance JoseFieldsRfc.check_header_typ_rfc
+  (witness := ⟨Unit, hdrJson, (), none0, typJwt, JoseVerifyExample.members, hdrValue, hdr_unique,
+    fun _ => ⟨_, rfl, hdr_found _⟩, fun _ _ => rfl, rfl, hdrTyp_accepted, trivial⟩)
+  (mutant jwt.check_header := fun _ _ _ _ => ok (.Ok ()))
+  (refutes := fun claim => by
+    have h := claim typXJson () none0 typJwt
+      [(JoseProtoSpec.utf8 "typ", .text (JoseProtoSpec.utf8 "X"))]
+      (fun _ => .text (JoseProtoSpec.utf8 "X"))
+      (by simp [JoseProtoSpec.NamesUnique])
+      (fun fieldName => by
+        by_cases h : fieldName.val = JoseProtoSpec.utf8 "typ"
+        · exact ⟨some 0#usize, by simp [typXJson, h], by simp [h, JoseProtoSpec.lookup]⟩
+        · have h' := Ne.symm h
+          exact ⟨none, by simp [typXJson, h], by simp [h', JoseProtoSpec.lookup]⟩)
+      (fun _ _ => by simp [typXJson])
+      rfl rfl
+    unfold JoseProtoSpec.TypRecommendation at h
+    revert h
+    decide)
+  (pin := 10527563364478637389)
+
 #rfc_coverage (spec := JoseProtoSpec, JoseRfc)
   JoseProtoSpec.decode64 => JosePublicRfc.verify_jws_rfc
   JoseProtoSpec.JoseObject => JosePublicRfc.decode_jwk_rfc
@@ -1236,7 +1285,7 @@ theorem jwt_accepted : ∃ verified final back,
   JoseProtoSpec.UseKeyOpsConsistent => JoseJwkRfc.key_members_rfc
   JoseProtoSpec.NamesUnique => JosePublicRfc.decode_jwk_rfc
   JoseProtoSpec.KeyUseProducer => not covered
-  JoseProtoSpec.TypRecommendation => not covered
+  JoseProtoSpec.TypRecommendation => JoseFieldsRfc.check_header_typ_rfc
   JoseProtoSpec.JwkSetValidation => not covered
   JoseProtoSpec.JwkSetEd25519Key => not covered
   JoseProtoSpec.ClaimsValidWithLeeway => JoseClaimsRfc.validate_claims_leeway_rfc

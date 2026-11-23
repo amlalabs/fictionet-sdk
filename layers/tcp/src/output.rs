@@ -376,22 +376,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         min64(self.window_offered() >> self.agreed.receive_shift, 65535) as u16
     }
 
-    /// Whether the segment needs the full header builder (SYN options,
-    /// SACK blocks, ECN flags, or URG pointer) rather than the fast
-    /// 20/32-byte established header writer.
+    /// Whether the segment needs the full header builder (SYN options or any
+    /// cold TX feature: SACK blocks, ECN flags, or URG pointer) rather than
+    /// the fast 20/32-byte established header writer.
     #[inline]
     const fn needs_full_header(&self, plan: &Plan) -> bool {
-        if plan.flags & SYN != 0 {
-            return true;
-        }
-        if (self.cold_mask & COLD_TX) == 0 {
-            return false;
-        }
-        let sack = matches!(self.agreed.sack, Sack::On)
-            & (plan.flags & ACK != 0)
-            & (self.recv.early.len > 0);
-        let ecn = matches!(self.agreed.ecn, Ecn::On) & (self.ecn.ece_owed | self.ecn.cwr_owed);
-        sack | ecn | self.send_cold.urgent_active
+        ((plan.flags & SYN) != 0) | ((self.cold_mask & COLD_TX) != 0)
     }
 
     /// The header of the planned segment with window field `window`,
@@ -469,8 +459,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 });
             }
         }
-        let outgoing = self.outgoing(plan, window);
-        match segment::header_len(&self.ends.network, &outgoing, 0, text) {
+        match self.full_header_len(plan, window, text) {
             Some(header) => Some(Built {
                 plan: *plan,
                 header,
@@ -478,6 +467,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }),
             None => None,
         }
+    }
+
+    /// Sizes a full-option header (SYN, SACK, ECN, or URG), out of line.
+    #[cold]
+    #[inline(never)]
+    const fn full_header_len(&self, plan: &Plan, window: u16, text: usize) -> Option<usize> {
+        let outgoing = self.outgoing(plan, window);
+        segment::header_len(&self.ends.network, &outgoing, 0, text)
     }
 
     /// Writes the built segment into `out`, as long as its header and
@@ -668,7 +665,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }
             if occupies & (self.timers.retransmit == FAR) {
                 self.retrans.una_since = now;
-                self.retrans.r1_advised = false;
+                if (self.cold_mask & crate::conn::COLD_RX) != 0 {
+                    self.retrans.r1_advised = false;
+                }
                 self.timers.retransmit = now.saturating_add(rto);
                 timer_changed = true;
             }

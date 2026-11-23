@@ -1014,6 +1014,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The IP TOS octet for an outgoing segment: the connection's Diffserv
     /// bits, plus ECT(0) (`0x02`) on non-retransmitted data segments when ECN
     /// was agreed (RFC 3168 section 6.1.4).
+    #[cold]
+    #[inline(never)]
     #[must_use]
     pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
         let ecn = self.agreed.ecn;

@@ -30,3 +30,4 @@ package protoIpSpec where
 @[default_target] lean_lib IpIpsec
 @[default_target] lean_lib IpSourceRoute
 @[default_target] lean_lib IpEncodeUnique
+@[default_target] lean_lib IpAuditR3Witnesses

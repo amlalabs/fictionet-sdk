@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_Put
@@ -28,9 +27,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::RsaPrivateKey]
@@ -185,129 +181,29 @@ def keys.RsaPrivateKey.found
     | keys.Kind.PrivateKeyInfo => ok none
     | keys.Kind.EcPrivateKey => ok none
     | keys.Kind.RsaPrivateKey =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice fields)
-        let o1 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-            fictionet_codec.parse.Span) s1 1#usize
-        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← lift (Array.to_slice fields)
-          let o2 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s2 2#usize
-          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let s3 ← lift (Array.to_slice fields)
-            let o3 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                fictionet_codec.parse.Span) s3 3#usize
-            let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val3 =>
-              let s4 ← lift (Array.to_slice fields)
-              let o4 ←
-                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s4 4#usize
-              let cf4 ←
-                core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val4 =>
-                let s5 ← lift (Array.to_slice fields)
-                let o5 ←
-                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                    fictionet_codec.parse.Span) s5 5#usize
-                let cf5 ←
-                  core.option.Option.Insts.CoreOpsTry_traitTry.branch o5
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val5 =>
-                  let s6 ← lift (Array.to_slice fields)
-                  let o6 ←
-                    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s6 6#usize
-                  let cf6 ←
-                    core.option.Option.Insts.CoreOpsTry_traitTry.branch o6
-                  match cf6 with
-                  | core.ops.control_flow.ControlFlow.Continue val6 =>
-                    let s7 ← lift (Array.to_slice fields)
-                    let o7 ←
-                      core.slice.Slice.get
-                        (core.slice.index.SliceIndexUsizeSlice
-                        fictionet_codec.parse.Span) s7 7#usize
-                    let cf7 ←
-                      core.option.Option.Insts.CoreOpsTry_traitTry.branch o7
-                    match cf7 with
-                    | core.ops.control_flow.ControlFlow.Continue val7 =>
-                      let s8 ← lift (Array.to_slice fields)
-                      let o8 ←
-                        core.slice.Slice.get
-                          (core.slice.index.SliceIndexUsizeSlice
-                          fictionet_codec.parse.Span) s8 8#usize
-                      let cf8 ←
-                        core.option.Option.Insts.CoreOpsTry_traitTry.branch o8
-                      match cf8 with
-                      | core.ops.control_flow.ControlFlow.Continue val8 =>
-                        let s9 ← lift (Array.to_slice fields)
-                        let o9 ←
-                          core.slice.Slice.get
-                            (core.slice.index.SliceIndexUsizeSlice
-                            fictionet_codec.parse.Span) s9 9#usize
-                        let cf9 ←
-                          core.option.Option.Insts.CoreOpsTry_traitTry.branch
-                            o9
-                        match cf9 with
-                        | core.ops.control_flow.ControlFlow.Continue val9 =>
-                          ok (some
-                            {
-                              version := val,
-                              modulus := val1,
-                              public_exponent := val2,
-                              private_exponent := val3,
-                              prime_one := val4,
-                              prime_two := val5,
-                              exponent_one := val6,
-                              exponent_two := val7,
-                              coefficient := val8,
-                              other_prime_infos := val9
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                            keys.RsaPrivateKey residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                          keys.RsaPrivateKey residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                        keys.RsaPrivateKey residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                      keys.RsaPrivateKey residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                    keys.RsaPrivateKey residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                  keys.RsaPrivateKey residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                keys.RsaPrivateKey residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-              keys.RsaPrivateKey residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            keys.RsaPrivateKey residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          keys.RsaPrivateKey residual
+      let s ← Array.index_usize fields 0#usize
+      let s1 ← Array.index_usize fields 1#usize
+      let s2 ← Array.index_usize fields 2#usize
+      let s3 ← Array.index_usize fields 3#usize
+      let s4 ← Array.index_usize fields 4#usize
+      let s5 ← Array.index_usize fields 5#usize
+      let s6 ← Array.index_usize fields 6#usize
+      let s7 ← Array.index_usize fields 7#usize
+      let s8 ← Array.index_usize fields 8#usize
+      let s9 ← Array.index_usize fields 9#usize
+      ok (some
+        {
+          version := s,
+          modulus := s1,
+          public_exponent := s2,
+          private_exponent := s3,
+          prime_one := s4,
+          prime_two := s5,
+          exponent_one := s6,
+          exponent_two := s7,
+          coefficient := s8,
+          other_prime_infos := s9
+        })
     | keys.Kind.OtherPrimeInfo => ok none
     | keys.Kind.Ed25519PrivateKey => ok none
     | keys.Kind.X25519PrivateKey => ok none
