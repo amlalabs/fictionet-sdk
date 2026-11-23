@@ -294,20 +294,32 @@ def arrive.Conn.advance_una_cold
     then ok self1
     else
       do
+      let (r1, fast) ←
+        match self1.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+        | congestion.Recovery.Timeout =>
+          ok (congestion.Recovery.Timeout, false)
       let self3 ←
         match self1.cc.algorithm with
         | congestion.Algorithm.Reno =>
           do
           let c ←
-            congestion.new_ack self1.congestion acked una ack self1.send.max
+            congestion.new_ack { self1.congestion with recovery := r1 } acked
+              una ack self1.send.max
           ok { self1 with congestion := c }
         | congestion.Algorithm.Cubic =>
           arrive.Conn.advance_una_cubic coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1 ack acked self1.send.max
-      arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self3
+            coreconvertAsMutESliceRunInst
+            { self1 with congestion := { self1.congestion with recovery := r1 }
+            } ack acked self1.send.max
+      if fast
+      then
+        arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self3
+      else ok self3
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self2

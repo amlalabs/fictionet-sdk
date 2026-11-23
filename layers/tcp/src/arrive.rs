@@ -1006,13 +1006,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !ece_block {
             let next = self.send.max;
             let algo = self.cc.algorithm;
+            let fast = matches!(self.congestion.recovery, Recovery::Fast);
             match algo {
                 Algorithm::Reno => {
                     self.congestion = congestion::new_ack(self.congestion, acked, una, ack, next);
                 }
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
             }
-            self.recovery_acked();
+            if fast {
+                self.recovery_acked();
+            }
         }
         self.refresh_cold_mask();
     }

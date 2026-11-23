@@ -433,13 +433,13 @@ LISTEN:
   so any `RstFormOk` reset it builds meets `ListenOk arr (.reply r)`;
 * takes a SYN (without RST or ACK) into `State.SynReceived` (`ListenOk arr .opens`);
 * ignores any other segment (`ListenOk arr .ignore`, row unchanged). -/
-theorem listen_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (row : conn.Conn B)
+theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B)
+    (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B E)
     (hdisc : TcpProtoSpec.discardsSyn arr = false)
     (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
-    (h : fictionet_layer_tcp.listen iR iM row d.options.mss d.options.window_scale
+    (h : fictionet_layer_tcp.listen iR iM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk arr .ignore) ∧
@@ -595,7 +595,7 @@ theorem bound_to_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.Netwo
       simp only [decide_eq_true_eq, Option.some.injEq, forall_eq', AddressesRoutes.Address.v6.injEq]
       exact (bv128_inj x s).symm
 
-theorem matches_row_spec {B : Type} (row : conn.Conn B) (ends : conn.Ends) :
+theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
       (m = .Connection ↔
         row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ endsPair row.ends = endsPair ends) ∧
@@ -653,7 +653,7 @@ theorem matches_row_spec {B : Type} (row : conn.Conn B) (ends : conn.Ends) :
     · refine ⟨.No, ?_, by simp [hc], by simp⟩
       simp [same_ends_iff, hc]
 
-theorem mem_tcbs_iff {B : Type} (rs : List (Option (conn.Conn B))) (p : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address) :
+theorem mem_tcbs_iff {B E : Type} (rs : List (Option (conn.Conn B E))) (p : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address) :
     p ∈ (rowsRecords rs).tcbs ↔
       ∃ i, i < rs.length ∧ ∃ r, rs[i]? = some (some r) ∧
         r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = p := by
@@ -675,7 +675,7 @@ theorem mem_tcbs_iff {B : Type} (rs : List (Option (conn.Conn B))) (p : TcpProto
       exact List.getElem_mem hi
     · cases hs : r.state <;> simp_all
 
-theorem mem_listening_iff {B : Type} (rs : List (Option (conn.Conn B)))
+theorem mem_listening_iff {B E : Type} (rs : List (Option (conn.Conn B E)))
     (l : TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address) :
     l ∈ (rowsRecords rs).listening ↔
       ∃ i, i < rs.length ∧ ∃ r, rs[i]? = some (some r) ∧

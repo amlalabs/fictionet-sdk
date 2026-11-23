@@ -265,9 +265,9 @@ private theorem list_getElem!_set_ne {α : Type} [Inhabited α]
         List.getElem!_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
 
 private theorem refresh_cold_mask_eq
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B)
-    (h : conn.Conn.refresh_cold_mask iR iM c = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     ∃ m, c' = { c with cold_mask := m } := by
   unfold conn.Conn.refresh_cold_mask at h
   obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
@@ -293,9 +293,9 @@ private theorem refresh_cold_mask_eq
   rw [← hc', ho_eq, he_eq, he1_eq, ha_eq]
 
 private theorem set_retransmit_spec
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (at_ : U64)
-    (h : conn.Conn.set_retransmit iR iM c at_ = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (at_ : U64)
+    (h : conn.Conn.set_retransmit iR iM eR eM c at_ = ok c') :
     ∃ t, c' = { c with timers := t } ∧ t.retransmit = at_ ∧ t.wake.val ≤ at_.val := by
   unfold conn.Conn.set_retransmit at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
@@ -315,9 +315,9 @@ private theorem set_retransmit_spec
   · rw [← ht']; dsimp only; omega
 
 private theorem rto_ms_congr_rtt
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c1 c2 : conn.Conn B) (hrtt : c1.rtt = c2.rtt) :
-    conn.Conn.rto_ms iR iM c1 = conn.Conn.rto_ms iR iM c2 := by
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c1 c2 : conn.Conn B E) (hrtt : c1.rtt = c2.rtt) :
+    conn.Conn.rto_ms iR iM eR eM c1 = conn.Conn.rto_ms iR iM eR eM c2 := by
   unfold conn.Conn.rto_ms
   rw [hrtt]
 
@@ -846,9 +846,9 @@ whenever `c.recv.early.len > 0` emits at least 1 block whose first entry
 `opts'.sack.val[0]?` is the wire encoding of the triggering block at
 `c.recv_cold.early_last` (or index `0` when `early_last ≥ len`). -/
 theorem fill_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (opts opts' : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool)
-    (h : output.Conn.fill_sack iR iM c opts stamps_on = ok opts') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (opts opts' : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool)
+    (h : output.Conn.fill_sack iR iM eR eM c opts stamps_on = ok opts') :
     opts'.sack_len.val ≤ (if stamps_on then 3 else 4) ∧
     opts'.sack_len.val ≤ c.recv.early.len.val ∧
     (0 < c.recv.early.len.val →
@@ -954,10 +954,10 @@ of at most `send_mss` octets lying within `[send.una, send.max]` (when
 an unsacked hole `[h_start, h_end)`, it retransmits selectively from `h_start`
 within `[h_start, h_end)`. -/
 theorem plan_resend_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (pl : output.Plan)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
     (hle : c.send.una.val ≤ c.send.max.val)
-    (h : output.Conn.plan_resend iR iM c = ok pl) :
+    (h : output.Conn.plan_resend iR iM eR eM c = ok pl) :
     pl.text.val ≤ c.agreed.send_mss.val ∧
     c.send.una.val ≤ pl.seq.val ∧
     pl.seq.val + pl.text.val ≤ c.send.max.val ∧
@@ -1047,9 +1047,9 @@ ECN timer hold (`ecn.timer_hold = false`), resets `resend = .No` and
 `send.next` to `iss` (in SYN states) or `una` (otherwise), and marks `cwr_owed`
 with `reduced_until = send.max` when ECN is agreed. -/
 theorem retransmit_timeout_clears_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (now : U64)
-    (h : output.Conn.retransmit_timeout iR iM c now = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (now : U64)
+    (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
     c'.send_cold.sacked.len = 0#usize ∧
     ((c'.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Aborted) ∨
      (c'.karn.active = false ∧
@@ -1091,7 +1091,7 @@ theorem retransmit_timeout_clears_sack_rfc
       · have := (Prod.mk.inj (ok_inj hecn)).2; subst this; simp
     obtain ⟨⟨b4, ru⟩, hcw, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ hself1
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨flight, -, h⟩ := bind_ok_inv h
     obtain ⟨⟨cc, cb⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨rtt', -, h⟩ := bind_ok_inv h
@@ -1156,9 +1156,9 @@ off; when ECN is on, it preserves the 6-bit Diffserv field (`tos &&& 252`) and
 marks ECT(0) (`tos &&& 3 = 2`) iff the segment carries fresh non-SYN, non-RST
 data (`text > 0`, no SYN/RST, `seq ≥ send.max`), otherwise Not-ECT (`0`). -/
 theorem tx_tos_ecn_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (seq text : U64) (flags tos : U8)
-    (h : conn.Conn.tx_tos iR iM c seq text flags = ok tos) :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seq text : U64) (flags tos : U8)
+    (h : conn.Conn.tx_tos iR iM eR eM c seq text flags = ok tos) :
     (c.agreed.ecn = conn.Ecn.Off → tos = c.tos) ∧
     (c.agreed.ecn = conn.Ecn.On →
       (tos &&& 252#u8) = (c.tos &&& 252#u8) ∧
@@ -1220,16 +1220,16 @@ otherwise it sets `cwr_owed = true` and `reduced_until = send.max`, and:
   and `TcpProtoSpec.lossThreshold (max - una) mss`) or CUBIC (refining an exact
   real-arithmetic `TcpProtoSpec.Cubic.EceDecreaseOk` transition within `< 1` byte). -/
 theorem handle_ece_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B)
-    (h : arrive.Conn.handle_ece iR iM c = ok c') :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : arrive.Conn.handle_ece iR iM eR eM c = ok c') :
     (c.send.una.val < c.ecn.reduced_until.val → c' = c) ∧
     (c.ecn.reduced_until.val ≤ c.send.una.val →
       c'.ecn.cwr_owed = true ∧
       c'.ecn.reduced_until = c.send.max ∧
       (c.congestion.cwnd.val ≤ c.congestion.mss.val →
         c'.ecn.timer_hold = true ∧
-        ∃ rto, conn.Conn.rto_ms iR iM c = ok rto ∧
+        ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
           c'.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
           c'.timers.wake.val ≤ c'.timers.retransmit.val) ∧
       (c.congestion.mss.val < c.congestion.cwnd.val →
@@ -1263,10 +1263,10 @@ theorem handle_ece_rfc
       obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM _ _ _ hself1
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ h
-      have hrto_c : conn.Conn.rto_ms iR iM c = ok rto := by
-        rw [rto_ms_congr_rtt iR iM c _ rfl]; exact hrto
+      obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM eR eM _ _ _ hself1
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
+      have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
+        rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
       rw [hm, ht_eq]
       refine ⟨rfl, rfl,
               fun _ => ⟨rfl, rto, hrto_c, hret, by rw [hret]; exact hwake⟩,
@@ -1278,7 +1278,7 @@ theorem handle_ece_rfc
       unfold congestion.flight at hflight
       have hfv := sub0_val hflight
       obtain ⟨⟨cc_out, cb_out⟩, halgo, h⟩ := bind_ok_inv h
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ h
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
       rw [hm]
       refine ⟨rfl, rfl, fun hle => by omega, fun _ => ⟨?_, ?_⟩⟩
       · intro hreno
@@ -1515,10 +1515,10 @@ outgoing segments:
   `send.window > 0`) with `agreed.ecn = .On` and `ecn.cwr_owed = true`: sets
   `CWR` (RFC 3168 §6.1.2). -/
 theorem ecn_syn_flags_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (pl : output.Plan) (win : U16)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (out : fictionet_proto_tcp.segment.Outgoing)
-    (h : output.Conn.outgoing iR iM c pl win = ok out) :
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok out) :
     ((TcpProtoSpec.Flags.ofNat pl.flags.val).syn = true →
       (TcpProtoSpec.Flags.ofNat pl.flags.val).ack = false →
       c.ecn.enabled = conn.Ecn.On →
@@ -1668,9 +1668,9 @@ and on SYN-ACK when SACK was agreed, and on established ACKs with held early
 runs when SACK was agreed emits SACK blocks bounded by 3 (with Timestamps) or 4
 (without Timestamps) with the triggering block first. -/
 theorem options_sack_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (flags : U8) (opts : fictionet_proto_tcp.segment.Summary)
-    (h : output.Conn.options iR iM c flags = ok opts) :
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (flags : U8) (opts : fictionet_proto_tcp.segment.Summary)
+    (h : output.Conn.options iR iM eR eM c flags = ok opts) :
     ((TcpProtoSpec.Flags.ofNat flags.val).syn = true →
       (opts.sack_permitted = fictionet_proto_tcp.segment.Permitted.Yes ↔
         ((TcpProtoSpec.Flags.ofNat flags.val).ack = false ∨ c.agreed.sack = conn.Sack.On))) ∧
@@ -1745,7 +1745,7 @@ theorem options_sack_rfc
         decide (c.recv.early.len > 0#usize)) = true then _ else _) = ok opts at h
     rw [hcond] at h
     simp only [↓reduceIte] at h
-    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM _ opts1 opts stamps_on h
+    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM eR eM _ opts1 opts stamps_on h
     dsimp only at hb1 hb2 hb3
     obtain ⟨hge1, hblk⟩ := hb3 hlen_pos
     have hst_ite : (if stamps_on = true then 3 else 4) =
@@ -1765,13 +1765,13 @@ theorem options_sack_rfc
 arrives on an ECN-agreed connection in `arrive_open_with` (without TIME-WAIT
 reopen), `c'.ecn.ece_owed = true` so subsequent ACKs echo `ECE`. -/
 theorem arrive_open_with_ce_ece_rfc
-    {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (now : U64)
     (reply : arrive.Reply)
-    (hno_reopen : arrive.Conn.can_reopen_time_wait iR iM c seg = ok false)
+    (hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
-    (h : arrive.Conn.arrive_open_with iR iM c decoded seg bytes ends true now = ok (reply, c')) :
+    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends true now = ok (reply, c')) :
     c'.agreed.ecn = conn.Ecn.On → c'.ecn.ece_owed = true := by
   unfold arrive.Conn.arrive_open_with at h
   rw [hno_reopen, bind_ok] at h
@@ -1803,7 +1803,7 @@ theorem arrive_open_with_ce_ece_rfc
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
     simp only [Bool.and_true, Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte] at h
     obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM _ _ hc3
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hc3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     rw [hm]
 

@@ -318,7 +318,7 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
 
 section Conn
 
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- RFC 6582 §3.2 step 3 on the connection without SACK
 (`Repair::Partial`): an ACK in fast recovery (`Conn::recovery_ack`) is
@@ -327,17 +327,17 @@ exactly when fast recovery goes on: a partial acknowledgment makes the next
 segment out the first unacknowledged one (`resend = First`, "retransmit the
 first unacknowledged segment") and stops the RTT sample
 (`karn.active = false`), and a full one owes none (`resend = No`). -/
-theorem conn_recovery_ack_rfc (x d : conn.Conn B) (acked ack : U64) (flight : Nat)
+theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Partial)
-    (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
+    (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.congestion⟧ ack.val acked.val flight
       (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
     (d.congestion.recovery = .Fast → d.resend = .First ∧ d.karn.active = false) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM x d acked ack h
+  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
-  obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM _ d h
+  obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
   cases hcr : c.recovery with
   | Fast =>
     have e := h2 hcr (hrep.trans hrepair)
@@ -353,16 +353,16 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B) (acked ack : U64) (flight : Na
 without SACK: `Conn::recovery_ack` for an ACK past `recover` changes only
 the congestion state, by `congestion.recovery_ack` (`FullAckOk`, fast
 recovery ends), and `resend`, to `No`. -/
-theorem conn_recovery_ack_full_rfc (x d : conn.Conn B) (acked ack : U64) (flight : Nat)
+theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfull : x.congestion.recover.val < ack.val)
-    (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
+    (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     TcpProtoSpec.NewReno.FullAckOk nr⟦x.congestion⟧ flight nr⟦d.congestion⟧ ∧
     d.congestion.recovery = .None ∧ d.resend = .No ∧
     ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
       d = { x with resend := .No, congestion := c } := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM x d acked ack h
+  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.congestion c acked ack flight hfull hc
-  obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM _ d h
+  obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
   have e := h1 (fun hf : c.recovery = .Fast => by rw [hnone] at hf; cases hf)
   subst e
   exact ⟨hspec, hnone, rfl, c, hc, rfl⟩
@@ -370,16 +370,16 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B) (acked ack : U64) (flight
 /-- On the connection with SACK (`Repair::Sack`, RFC 6675): a partial
 acknowledgment in fast recovery is `Conn::sack_recovery` applied to the
 state after `congestion.recovery_ack` (`recovery_ack_sack_rfc`). -/
-theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B) (acked ack : U64)
+theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B E) (acked ack : U64)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Sack)
     (hpartial : ¬ x.congestion.recover.val < ack.val)
-    (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
+    (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
-      arrive.Conn.sack_recovery iR iM { x with congestion := c } = ok d := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM x d acked ack h
+      arrive.Conn.sack_recovery iR iM eR eM { x with congestion := c } = ok d := by
+  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨-, -, -, -, hrep, hrec, -⟩ :=
     recovery_ack_sack_rfc x.congestion c acked ack hrepair hpartial hc
-  obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM _ d h
+  obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
   exact ⟨c, hc, h3 (hrec.trans hfast) (hrep.trans hrepair)⟩
 
 end Conn
