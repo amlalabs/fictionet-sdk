@@ -6,6 +6,7 @@ import Http1TrailerVerdict
 import Http1TrailerStop
 import Http1TrailerEnd
 import Http1DecoderRequest
+import Http1DecoderResponse
 
 /-! # The trailer section of a chunked body, over every cut of the stream
 
@@ -1677,6 +1678,14 @@ theorem trailer_done (hc : Ctx b d0) (hsrv : d0.server = true) (P C x : List U8)
   obtain ⟨hev, -, tr, hR, hrun⟩ := h
   exact ⟨hev, tr, hR, by rw [← hsrv]; exact hrun⟩
 
+/-- A client's call that ends the body ends it as the response reading asks
+(`Http1DecoderResponse.RespChunkDone`), with the stop the decoder keeps. -/
+theorem trailer_done_client (hc : Ctx b d0) (hsrv : d0.server = false) (P C x : List U8)
+    (o : Step) (d1 : Decoder HEAD LINES) (h : (trailerPart hc).Done P C x o d1) :
+    Http1DecoderResponse.RespChunkDone b d0.after P C x o d1 := by
+  obtain ⟨hev, hst, tr, hR, hrun⟩ := h
+  exact ⟨hev, hst, tr, hR, by rw [← hsrv]; exact hrun⟩
+
 /-- Every run of the decoder over a chunked body, from the state `enter`
 leaves after a chunked head, the octets after the head cut into segments
 anyhow (each shorter than `usize::MAX`): `Http1DecoderChunked.chunked_runs`
@@ -1709,4 +1718,5 @@ end Http1TrailerPart
 
 #print axioms Http1TrailerPart.trailerPart
 #print axioms Http1TrailerPart.trailer_done
+#print axioms Http1TrailerPart.trailer_done_client
 #print axioms Http1TrailerPart.decoder_chunked_runs
