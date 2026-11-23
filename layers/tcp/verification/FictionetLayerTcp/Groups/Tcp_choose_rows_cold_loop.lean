@@ -22,16 +22,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_rows_cold]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_rows_cold]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.choose_rows_cold_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
   Result ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
-    Clause0_Rows Clause0_Owed))
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   if seen < count
   then
@@ -53,15 +54,16 @@ def Tcp.choose_rows_cold_loop
   else ok (none, self)
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_rows_cold]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::choose_rows_cold]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.choose_rows_cold
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) :
   Result ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
-    Clause0_Rows Clause0_Owed))
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
