@@ -1,4 +1,5 @@
 rule: RFC 1982 / RFC 9293 section 3.4: sequence-number comparison modulo 2^32; the mutant computes "after" for "before" (used by the PAWS test of RFC 7323 section 5.3)
+counterexample: timestamps agreed, an in-window segment without RST with TSval = TS.Recent + 1: the mutant rejects it by PAWS where arrive_rfc requires it to be accepted
 crate: layer-tcp
 package: layers/tcp/verification
 theorem: TcpLayerArrive.arrive_rfc

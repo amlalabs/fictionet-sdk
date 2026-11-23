@@ -1,4 +1,5 @@
 rule: RFC 9293 section 3.10.7.4, eighth step: on a FIN, advance RCV.NXT over the FIN; the mutant does not, so the FIN is never acknowledged
+counterexample: ESTABLISHED, a FIN carrying text, in window, whose text is taken whole: arrive_rfc requires RCV.NXT to advance by the text plus one; the mutant advances by the text only
 crate: layer-tcp
 package: layers/tcp/verification
 theorem: TcpLayerArrive.arrive_rfc

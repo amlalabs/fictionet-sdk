@@ -1,4 +1,5 @@
 rule: RFC 768: a computed checksum of zero is transmitted as all ones (0xFFFF); the mutant transmits 0xFF00, one byte wrong
+counterexample: a datagram whose computed checksum is 0: RFC 768 transmits 0xFFFF, transmitted_rfc requires it; the mutant writes 0xFF00
 crate: proto-udp
 package: protocols/udp/verification
 package: layers/udp/verification

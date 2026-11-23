@@ -1,4 +1,5 @@
 rule: RFC 8200 section 8.1: an IPv6 UDP datagram with a zero checksum is discarded; the mutant accepts it
+counterexample: an IPv6 datagram with checksum 0 to an open port, with no tunnel ports (take_rfc fixes the settings to none): the spec requires a discard, the mutant delivers
 crate: layer-udp
 package: layers/udp/verification
 theorem: UdpLayerRfc.take_rfc

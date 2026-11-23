@@ -1,4 +1,5 @@
 rule: RFC 768: Length counts the header and the data; a datagram whose Length is more than the octets that arrived is refused; the mutant accepts it
+counterexample: 8 octets whose Length field is 9: read_rfc requires datagram.read to return ok; the mutant indexes past the end (bytes[..9]) and fails
 crate: proto-udp
 package: protocols/udp/verification
 package: layers/udp/verification

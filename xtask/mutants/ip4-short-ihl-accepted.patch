@@ -1,4 +1,5 @@
 rule: RFC 791 section 3.1: IHL is at least 5 (20 octets); the mutant accepts a header with IHL 4
+counterexample: an IPv4 header with IHL 4 (first octet 0x44): badIhl is a mandatory error, so ipv4_header_decode requires an Err; the mutant decodes it
 crate: proto-ip
 package: protocols/ip/verification
 package: layers/ip/verification

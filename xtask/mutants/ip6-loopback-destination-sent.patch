@@ -1,4 +1,5 @@
 rule: RFC 4291 section 2.5.3: a packet to the loopback address ::1 must never be sent on an interface; the mutant drops the ::1 test (the first test repeated in its place), so it sends to ::1 and changes nothing else
+counterexample: an IPv6 send to ::1 with dont_fragment false (ipSendOk forbids ::1 only with dont_fragment true), from a configured address, with a gateway: the RFC spec allows no frame to ::1 on the wire; the mutant sends one
 crate: layer-ip
 package: layers/ip/verification
 theorem: IpLayerTop.ip_meets_rfc
