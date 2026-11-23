@@ -198,21 +198,6 @@ theorem rd_exists_of {HEAD LINES : Usize} {d : http1.decoder.Decoder HEAD LINES}
   obtain ⟨d', o, h⟩ := h
   exact ⟨_, h⟩
 
-/-- In a head, a step is the one move `head` makes. -/
-theorem step_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
-    (hs : d.state = .Head) {r : Bool × http1.decoder.Decoder HEAD LINES × http1.decoder.Step}
-    (h : http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok r) :
-    ∃ o d', http1.decoder.Decoder.step d seg = ok (o, d') := by
-  obtain ⟨g, d1, o1⟩ := r
-  obtain ⟨rfl, -⟩ := Http1DecoderBody.head_ok _ _ _ rfl rfl h
-  refine ⟨o1, d1, ?_⟩
-  unfold http1.decoder.Decoder.step
-  rw [http1.decoder.Decoder.step_loop.eq_1]
-  simp only [↓reduceIte, http1.decoder.Decoder.advance, hs, h, bind_ok,
-    Aeneas.Std.uncurry_apply_pair]
-  rw [http1.decoder.Decoder.step_loop.eq_1]
-  simp
-
 /-- A step of the client's decoder in a response head returns, on any
 segment. -/
 theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
@@ -233,8 +218,8 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     unfold respMax at hroom
     omega
   suffices ∃ r, http1.decoder.Decoder.head d seg ⟨0#usize, none, none⟩ = ok r by
-    obtain ⟨r, hr⟩ := this
-    exact step_of_head d seg hd.state hr
+    obtain ⟨⟨g, d1, o1⟩, hr⟩ := this
+    exact ⟨o1, d1, step_of_head d seg hd.state hr⟩
   unfold http1.decoder.Decoder.head
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
   have hrs : rest = seg := slice_eq (by rw [hrv]; rfl)
@@ -278,7 +263,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     · obtain ⟨rfl, -⟩ := hmore hm
       simp only [Std.bind_ok, ↓reduceIte]
       exact ⟨_, rfl⟩
-    · obtain ⟨hout, hend⟩ := hset hm
+    · obtain ⟨hout, -, hend⟩ := hset hm
       cases found
       · exact absurd (by rw [← hout]; rfl) hm
       all_goals
