@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.piece_Piece_is_empty
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,10 +20,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::take_byte]:
     Source: 'core/src/piece.rs'
     Visibility: public -/
-def piece.Piece.Insts.Fictionet_coreSourceU8.next
+def piece.Piece.take_byte
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (self : piece.Piece B) :
   Result ((Option Std.U8) × (piece.Piece B))
@@ -47,22 +43,5 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
       match o1 with
       | none => ok (none, self)
       | some start => ok (o, { self with start })
-
-/-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs' -/
-@[reducible]
-def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) : Source
-  (piece.Piece B) Std.U8 := {
-  next := piece.Piece.Insts.Fictionet_coreSourceU8.next
-    coreconvertAsRefBSliceU8Inst
-  ready := piece.Piece.Insts.Fictionet_coreSourceU8.ready
-    coreconvertAsRefBSliceU8Inst
-  skip := piece.Piece.Insts.Fictionet_coreSourceU8.skip
-    coreconvertAsRefBSliceU8Inst
-  front := Source.front.default Std.U8
-  discard := Source.discard.default Std.U8
-  octets := Source.octets.default Std.U8
-}
 
 end fictionet_core

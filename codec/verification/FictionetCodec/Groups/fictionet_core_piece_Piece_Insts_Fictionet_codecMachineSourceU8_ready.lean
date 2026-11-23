@@ -18,16 +18,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_core
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
-    Source: 'core/src/piece.rs'
+namespace fictionet_codec
+/-- [fictionet_codec::machine::{impl fictionet_codec::machine::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
+    Source: 'codec/src/machine.rs'
     Visibility: public -/
-def piece.Piece.Insts.Fictionet_coreSourceU8.ready
+def fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.ready
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : piece.Piece B) :
+  Std.U8)) (self : fictionet_core.piece.Piece B) :
   Result (Slice Std.U8)
   := do
-  piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref coreconvertAsRefBSliceU8Inst
-    self
+  fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+    coreconvertAsRefBSliceU8Inst self
 
-end fictionet_core
+end fictionet_codec

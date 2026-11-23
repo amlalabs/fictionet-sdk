@@ -227,10 +227,10 @@ def byte_stream.octets.Octets.normalize_bounds
     let short1 ← byte_stream.octets.Short.keep short len
     ok (byte_stream.octets.Octets.Short short1)
 
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::skip]:
     Source: 'core/src/piece.rs'
     Visibility: public -/
-def piece.Piece.Insts.Fictionet_coreSourceU8.skip
+def piece.Piece.skip
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (self : piece.Piece B) (n : Std.Usize) :
   Result (piece.Piece B)
@@ -269,9 +269,7 @@ def byte_stream.octets.Octets.part
   | byte_stream.octets.Octets.Range whole =>
     let range ←
       piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst whole
-    let range1 ←
-      piece.Piece.Insts.Fictionet_coreSourceU8.skip
-        coreconvertAsRefBSliceU8Inst range start
+    let range1 ← piece.Piece.skip coreconvertAsRefBSliceU8Inst range start
     let length ← if start < «end»
                    then «end» - start
                    else ok 0#usize

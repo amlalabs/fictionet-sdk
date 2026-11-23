@@ -7,8 +7,8 @@ public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_ParseGetEventError_end_closure
-public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_coreSMU8
-public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_coreSourceResultFedEventError_next
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecMachineSMU8
+public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoKeys.Groups.keys_show_event
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,9 +39,9 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError.reset
 @[reducible]
 def keys.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse keys.Get keys.Event keys.Error := {
-  fictionet_coreSMSelfU8Inst := keys.Get.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    keys.Get.Insts.Fictionet_coreSourceResultFedEventError
+  machineSMSelfU8Inst := keys.Get.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    keys.Get.Insts.Fictionet_codecMachineSourceResultFedEventError
   «end» := keys.Get.Insts.Fictionet_codecParseParseEventError.end
   reset := keys.Get.Insts.Fictionet_codecParseParseEventError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

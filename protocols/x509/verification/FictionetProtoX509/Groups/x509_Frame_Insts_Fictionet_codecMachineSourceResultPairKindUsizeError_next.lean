@@ -21,10 +21,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
-/-- [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<(fictionet_proto_x509::x509::Kind, usize), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Frame}::next]:
+/-- [fictionet_proto_x509::x509::{impl fictionet_codec::machine::Source<core::result::Result<(fictionet_proto_x509::x509::Kind, usize), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Frame}::next]:
     Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
-def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
+def x509.Frame.Insts.Fictionet_codecMachineSourceResultPairKindUsizeError.next
   (self : x509.Frame) :
   Result ((Option (core.result.Result (x509.Kind × Std.Usize) x509.Error)) ×
     x509.Frame)

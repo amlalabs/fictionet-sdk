@@ -18,10 +18,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- Trait declaration: [fictionet_core::stack::demux::Routed]
-    Source: 'core/src/stack/demux.rs'
+/-- Trait declaration: [fictionet_core::layer::Routed]
+    Source: 'core/src/layer.rs'
     Visibility: public -/
-structure stack.demux.Routed (Self : Type _) where
+structure layer.Routed (Self : Type _) where
   protocol : Self → Result Std.U8
 
 end fictionet_core

@@ -17,11 +17,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_core
-/-- Trait declaration: [fictionet_core::Holds]
-    Source: 'core/src/lib.rs'
+namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::seq::in_window]:
+    Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
-structure Holds (Self : Type _) (T : Type _) where
-  holds : Self → Result Bool
+def seq.in_window
+  (next : Std.U64) (window : Std.U64) (position : Std.U64) : Result Bool := do
+  let i ← lift (core.num.U64.wrapping_add next window)
+  ok ((next <= position) && (position < i))
 
-end fictionet_core
+end fictionet_layer_tcp

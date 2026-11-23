@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoMptcp.Groups.mptcp_Error
 public import FictionetProtoMptcp.Groups.mptcp_Address
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultFedMptcpOptionError_next
+public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecMachineSourceResultFedMptcpOptionError_next
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseParseMptcpOptionError_show
 public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_codecParseParseMptcpOptionError_reset
 @[expose] public section
@@ -44,9 +44,9 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.end
 @[reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError :
   fictionet_codec.parse.Parse mptcp.Parser mptcp.MptcpOption mptcp.Error := {
-  fictionet_coreSMSelfU8Inst := mptcp.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError
+  machineSMSelfU8Inst := mptcp.Parser.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError
   «end» := mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.end
   reset := mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

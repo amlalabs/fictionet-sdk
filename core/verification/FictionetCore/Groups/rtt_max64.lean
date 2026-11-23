@@ -18,8 +18,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- [fictionet_core::stack::over::MACHINES]
-    Source: 'core/src/stack/over.rs' -/
-@[global_simps, irreducible] def stack.over.MACHINES : Std.U8 := 7#u8
+/-- [fictionet_core::rtt::max64]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.max64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a < b
+  then ok b
+  else ok a
 
 end fictionet_core

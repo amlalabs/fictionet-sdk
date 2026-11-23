@@ -18,10 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- [fictionet_core::endpoints::One]
-    Source: 'core/src/endpoints.rs'
+/-- [fictionet_core::layer::NoUnit]
+    Source: 'core/src/layer.rs'
     Visibility: public -/
-@[reducible]
-def endpoints.One (T : Type _) := Option T
+inductive layer.NoUnit where
 
 end fictionet_core

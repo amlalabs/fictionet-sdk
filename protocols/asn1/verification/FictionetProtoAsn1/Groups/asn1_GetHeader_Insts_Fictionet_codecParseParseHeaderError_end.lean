@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_coreSourceResultFedHeaderError_next
+public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecMachineSourceResultFedHeaderError_next
 public import FictionetProtoAsn1.Groups.asn1_length_value
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 @[expose] public section
@@ -46,9 +46,9 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.end
 @[reducible]
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse asn1.GetHeader asn1.Header asn1.Error := {
-  fictionet_coreSMSelfU8Inst := asn1.GetHeader.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError
+  machineSMSelfU8Inst := asn1.GetHeader.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError
   «end» := asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.end
   reset := asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
