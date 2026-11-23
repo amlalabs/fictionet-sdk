@@ -918,8 +918,7 @@ private theorem ipv6_encodes_tail_props (cfg : Ipv6Config) (pk : Ipv6Packet) (b 
 gap documented in `IpLayerGaps.lean`):
 * payload length fits in IPv4/IPv6 length field (`≤ 65515` for IPv4, `≤ 65535`
   for IPv6) so `TooLarge` refusals have a buildable datagram (`SendResultUp4`/`6`);
-* IPv4: no loopback destination (`127/8`, `layers/ip` has no loopback interface);
-  on matching V4/V4 endpoints, non-link-local, non-directed-broadcast, and
+* IPv4: on matching V4/V4 endpoints, non-link-local, non-directed-broadcast, and
   uniform-subnet condition (`firstHop4_of_hop4`);
 * IPv6: no RSVP protocol 46 (`layers/ip` writes no Hop-by-Hop Router Alert),
   no unheld non-zero source (which returns `Sending::Later` with no wake), and
@@ -930,7 +929,6 @@ def SendOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   match rq.destination with
   | .V4 d =>
     rq.payload.val ≤ 65515 ∧
-    (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127 ∧
     match rq.source with
     | .V4 s =>
       let src := core.num.U32.from_be_bytes s
@@ -1262,7 +1260,7 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases hdst_eq : rq.destination with
   | V4 da =>
     simp only [SendOk, hdst_eq] at hok_rq
-    obtain ⟨hpay_max, hdst_nlb, hok4⟩ := hok_rq
+    obtain ⟨hpay_max, hok4⟩ := hok_rq
     cases hsrc_eq : rq.source with
     | V6 sa =>
       have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
@@ -1464,6 +1462,25 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               unfold v4IsThisNetwork at hntn
               rw [hdg_dst] at hntn; exact hntn (by omega))
           · have hne0 : d24 ≠ 0#u32 := by intro h; exact hdst0 (by rw [← hd24v, h]; rfl)
+            -- RFC 1122 3.2.1.3(g): `{127, <any>}` "MUST NOT appear outside a host", and
+            -- `layers/ip` has no loopback interface, so a 127/8 destination is refused.
+            by_cases hdst_lb : dst32.val / 2 ^ 24 = 127
+            · have heq127 : d24 = 127#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst_lb]; rfl)
+              refine ⟨.Never .Arguments, by
+                  rw [hd24]; simp only [bind_ok, hne0, heq127, decide_false, decide_true,
+                    Bool.false_or, ↓reduceIte],
+                (by intro h; cases h), (fun _ h => by cases h), ?_⟩
+              intro f hf; injection hf with hf; subst hf
+              exact mkNever4Arg (fun ⟨dg, hb⟩ => by
+                have hdg_dst : dg.header.dst.toNat = dst32.val := by
+                  have h1 : dg.header.dst = addr4 (wire da.val) := by
+                    simpa [sendOf, hdst_eq, addrOf] using hb.2.2.2.2.1
+                  rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
+                  exact congrArg BitVec.toNat h1
+                have hnlb := (hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl).2
+                unfold v4IsLoopback at hnlb
+                rw [hdg_dst] at hnlb; exact hnlb (by omega))
+            have hdst_nlb : dst32.val / 2 ^ 24 ≠ 127 := hdst_lb
             have hne127 : d24 ≠ 127#u32 := by intro h; exact hdst_nlb (by rw [← hd24v, h]; rfl)
             have hdst_nz_u32 : dst32 ≠ 0#u32 := by
               intro h; apply hdst0; rw [h]; rfl

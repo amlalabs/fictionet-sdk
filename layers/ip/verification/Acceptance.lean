@@ -185,7 +185,7 @@ private theorem testRq_ok : ipSendOk hostCfg [hostV4] [hostV6] testRq := by
     rw [IpLayerWire.u32_from_be_bytes_val]; decide
   dsimp only [testRq]
   rw [hsrc, hdst]
-  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  refine ⟨by decide, by decide, by decide, by decide, by decide, ?_⟩
   intro e he
   simp only [List.mem_singleton] at he; subst he
   intro _; decide

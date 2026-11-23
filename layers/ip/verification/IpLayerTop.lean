@@ -381,7 +381,6 @@ scoped notation:max "ipSendOk " c:max e4:max e6:max rq:max =>
    match rrq.destination with
    | .V4 d =>
      rrq.payload.val ≤ 65515 ∧
-     (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127 ∧
      match rrq.source with
      | .V4 s =>
        let src := core.num.U32.from_be_bytes s

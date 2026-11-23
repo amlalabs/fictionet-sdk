@@ -703,19 +703,14 @@ theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
       apply WP.spec_mono (ih at1 pair.1 pair.2 (by omega))
       intro b hb
       rw [hb, hdrop, isDirect4Loop, ← hcidr, hat1]
-      dsimp only [pair]
-      cases hd1 : direct1
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-        cases hm : matched
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          by_cases hs : cidr.address = src
-          · simp only [hs, ↓reduceIte]
-            by_cases hsm : (cidr.address.bv &&& maskOf cidr.«prefix».val) = (dst.bv &&& maskOf cidr.«prefix».val)
-            · simp [hsm]
-            · simp [hsm]
-          · simp [hs]
-        · simp
-      · simp
+      dsimp only [pair, direct1]
+      cases matched <;>
+        by_cases hp : cidr.«prefix».val < 31 <;>
+        by_cases hdd : directed cidr = dst.bv <;>
+        by_cases hs : cidr.address = src <;>
+        first
+          | (subst hs; simp [hp, hdd])
+          | simp [hp, hdd, hs]
     · by_cases hdt : direct = true
       · subst hdt
         simp only [not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
@@ -1568,7 +1563,7 @@ private theorem addrs_valid_loop1_spec (addrs6 : Slice Cidr6) :
       simp only [List.mem_cons] at hx
       rcases hx with rfl | hxm
       · rw [← he]
-        simp only [Bool.or_eq_true, decide_eq_true_eq, ite_eq_right_iff, Bool.false_eq_true,
+        simp only [ok2, Bool.or_eq_true, decide_eq_true_eq, ite_eq_right_iff, Bool.false_eq_true,
           imp_false, not_or] at hok2t
         obtain ⟨⟨⟨hp128, hne255⟩, hne0⟩, hne1⟩ := hok2t
         exact ⟨by scalar_tac,
@@ -1627,7 +1622,9 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · refine ⟨false, { h with v4 := back s4 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
     unfold Host.add4
-    simp only [hmut, bind_ok, hge, ↓reduceIte]
+    rw [hmut, bind_ok]
+    show (if h.v4_len >= Slice.len s4 then _ else _) = _
+    simp only [hge, ↓reduceIte]
   · have hlt : h.v4_len.val < s4.length := by scalar_tac
     obtain ⟨s4', hupd, hs4'_eq⟩ := ok_of_spec (Slice.update_spec s4 h.v4_len cidr hlt)
     have hlen' : s4'.length = s4.length := by rw [hs4'_eq]; simp [Slice.set, Slice.length]
@@ -1640,7 +1637,9 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩⟩
     · unfold Host.add4
-      simp only [hmut, bind_ok, hge, ↓reduceIte, hupd, hi1]
+      rw [hmut, bind_ok]
+      show (if h.v4_len >= Slice.len s4 then _ else _) = _
+      simp only [hge, ↓reduceIte, hupd, hi1, bind_ok]
     rw [hi1v, hval']
     have htake : (s4.val.set h.v4_len.val cidr).take (h.v4_len.val + 1) =
         s4.val.take h.v4_len.val ++ [cidr] := by
@@ -1687,7 +1686,9 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · refine ⟨false, { h with v6 := back s6 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
     unfold Host.add6
-    simp only [hmut, bind_ok, hge, ↓reduceIte]
+    rw [hmut, bind_ok]
+    show (if h.v6_len >= Slice.len s6 then _ else _) = _
+    simp only [hge, ↓reduceIte]
   · have hlt : h.v6_len.val < s6.length := by scalar_tac
     obtain ⟨s6', hupd, hs6'_eq⟩ := ok_of_spec (Slice.update_spec s6 h.v6_len cidr hlt)
     have hlen' : s6'.length = s6.length := by rw [hs6'_eq]; simp [Slice.set, Slice.length]
@@ -1700,7 +1701,9 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩
     · unfold Host.add6
-      simp only [hmut, bind_ok, hge, ↓reduceIte, hupd, hi1]
+      rw [hmut, bind_ok]
+      show (if h.v6_len >= Slice.len s6 then _ else _) = _
+      simp only [hge, ↓reduceIte, hupd, hi1, bind_ok]
     rw [hi1v, hval']
     have htake : (s6.val.set h.v6_len.val cidr).take (h.v6_len.val + 1) =
         s6.val.take h.v6_len.val ++ [cidr] := by
@@ -1832,7 +1835,9 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
+    show (Std.bind (multicast.join_group4 h.groups4.to_slice h.groups4_len group) _) = _
     rw [hmjoin_eq, bind_ok]
+    rfl
   obtain ⟨hd, hne_all, hall⟩ := hm_post hb
   have hfrom : (Array.from_slice h.groups4 s1).val = s1.val :=
     Array.from_slice_val h.groups4 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
@@ -1953,7 +1958,9 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group6
     simp only [lift, Array.to_slice_mut, bind_ok]
+    show (Std.bind (multicast.join_group6 h.groups6.to_slice h.groups6_len group) _) = _
     rw [hmjoin_eq, bind_ok]
+    rfl
   obtain ⟨hff, hsc2, hne_all, hall⟩ := hm_post hb
   have hfrom : (Array.from_slice h.groups6 s1).val = s1.val :=
     Array.from_slice_val h.groups6 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
