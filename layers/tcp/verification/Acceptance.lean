@@ -198,7 +198,7 @@ def runRows (l : List assemble.Run) (h : l.length ≤ 4294967295 := by decide) :
   Slice.from_val _ _
 
 /-- A table of no runs on four places. -/
-def defEarly : assemble.Runs (Slice assemble.Run) :=
+def noRuns : assemble.Runs (Slice assemble.Run) :=
   { rows := runRows (List.replicate 4 { start := 0#u64, «end» := 0#u64 }), len := 0#usize }
 def defSendCold : conn.SendCold :=
   { urgent := 0#u64, urgent_active := false, rxt := 0#u64, room := 0#u64 }
@@ -226,7 +226,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
     { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
       urgent := 4294967297#u64, fin := false,
       buffer := { storage := sl [], start := 0#usize, len := 0#usize },
-      early := defEarly,
+      early := noRuns,
       unacknowledged := 0#u8 }
   agreed :=
     { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
@@ -273,7 +273,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
   reopen := defReopen
   ecn := defEcn
   send_cold := defSendCold
-  sacked := defEarly
+  sacked := noRuns
   recv_cold := defRecvCold
   cc := defCc
   offer_timestamps := false
@@ -429,7 +429,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
     { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
       urgent := 4294967297#u64, fin := false,
       buffer := { storage := sl [], start := 0#usize, len := 0#usize },
-      early := defEarly,
+      early := noRuns,
       unacknowledged := 0#u8 }
   agreed :=
     { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
@@ -476,7 +476,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
   reopen := defReopen
   ecn := defEcn
   send_cold := defSendCold
-  sacked := defEarly
+  sacked := noRuns
   recv_cold := defRecvCold
   cc := defCc
   offer_timestamps := false
