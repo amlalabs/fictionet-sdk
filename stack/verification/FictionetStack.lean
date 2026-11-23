@@ -41,6 +41,7 @@ public import FictionetStack.Groups.Stack_lower_wake
 public import FictionetStack.Groups.Stack_next_poll_ms
 public import FictionetStack.Groups.Stack_poll_delay_ms
 public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.Upper_link_resolved_default
 public import FictionetStack.Groups.deliver_ip_held
 public import FictionetStack.Groups.deliver_ip_packet
 public import FictionetStack.Groups.take_link_held
@@ -105,6 +106,7 @@ public import FictionetStack.Groups.tx_Stack_prepare_ip_loop
 public import FictionetStack.Groups.tx_Stack_emit_ip
 public import FictionetStack.Groups.tx_Stack_prepare_tcp_ip
 public import FictionetStack.Groups.tx_Stack_emit_tcp_ip
+public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 public import FictionetStack.Groups.tx_Stack_prepare_tcp_eth
 public import FictionetStack.Groups.tx_Stack_emit_tcp_eth
 public import FictionetStack.Groups.tx_Stack_prepare_udp_ip

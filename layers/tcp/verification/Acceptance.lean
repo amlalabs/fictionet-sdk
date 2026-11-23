@@ -814,6 +814,8 @@ def testHost : Tcp Unit (Slice U8) (Slice (Option (conn.Conn (Slice U8)))) (Slic
   prepared := .Nothing
   built := emptyBuilt
   reports_owed := false
+  deferred_mask := 0#u8
+  deferred_at := seq.FAR
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -1136,10 +1138,10 @@ theorem listen_missing :
   unfold Tcp.listen
   simp [missing_row, core.option.Option.is_none]
 
-theorem take_full :
-    Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Untaken, testHost) := by
-  unfold Tcp.take
-  simp [testMem, asRefOwed, testHost, sl1]
+theorem take_empty_dropped :
+    Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
+  unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode
+  simp [sl, fictionet_proto_tcp.segment.FIXED_LEN]
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [syns_of, plainDatagram]
@@ -1197,25 +1199,24 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
 #rfc_acceptance TcpLayerCalls.take_dispatch_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
     lawfulOwed, testHost, testHost, [some row], 1#usize, plainDatagram, v4, sl [], .Taken, 0#u64,
-    .Untaken, testHost_count, rfl, fun _ _ => by simp [testMem, sliceRows, testHost, sl1],
+    .Dropped, testHost_count, rfl, fun _ _ => by simp [testMem, sliceRows, testHost, sl1],
     fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩,
-    row_cache, plain_syns_of, take_full, trivial⟩)
-  (mutant Tcp.take := fun _ s _ _ _ _ => ok (.Dropped, s))
+    row_cache, plain_syns_of, take_empty_dropped, trivial⟩)
+  (mutant Tcp.take := fun _ s _ _ _ _ => ok (.Closed, s))
   (refutes := fun claim => by
-    have h := (claim (mem := testMem) lawfulOwed testHost testHost [some row] 1#usize
-      plainDatagram v4 (sl []) .Taken 0#u64 .Dropped testHost_count rfl
+    have h := claim (mem := testMem) lawfulOwed testHost testHost [some row] 1#usize
+      plainDatagram v4 (sl []) .Taken 0#u64 .Closed testHost_count rfl
       (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
-      row_cache plain_syns_of rfl).1
-      (by simp [testHost, lawfulOwed, sl1])
-    exact absurd h.1 (by simp))
-  (pin := 7277855177241209544)
+      row_cache plain_syns_of rfl
+    simp [TcpProtoSpec.decode, TcpProtoSpec.fixedHeaderLen, sl] at h)
+  (pin := 7559369993473694185)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
     lawfulOwed, testHost, 0#u64, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
     by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
-    by simp [testHost], by simp [sl, Slice.length], rfl, rfl, by decide,
+    by simp [testHost], rfl, by simp [sl, Slice.length], rfl, rfl, by decide,
     by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
     ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
      by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩,
@@ -1228,7 +1229,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     obtain ⟨-, hdr, s1, -, -, -, -, s2, out', r, hemit, -, henc, -⟩ :=
       claim (mem := testMem) lawfulOwed testHost 0#u64 (sl (List.replicate 20 0#u8)) ackSegR
         emptyAck (.Reset 0#u32) (by simp [testHost, lawfulOwed, sl1])
-        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) (by simp [sl, Slice.length])
+        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) rfl (by simp [sl, Slice.length])
         rfl rfl (by decide) (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide)
         ack_reset_for
         ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
@@ -1241,7 +1242,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 269161185101052944)
+  (pin := 3583082937151782396)
 
 /-! ## RFC 9438 fixed-point CUBIC congestion control (`TcpLayerCubic`) -/
 
@@ -2888,7 +2889,9 @@ def topHost : Tcp Unit (Slice U8) Unit (Slice Owed) :=
     turn := 0#usize,
     prepared := .Nothing,
     built := emptyBuilt,
-    reports_owed := false }
+    reports_owed := false,
+    deferred_mask := 0#u8,
+    deferred_at := seq.FAR }
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
 
@@ -2922,7 +2925,7 @@ theorem topHost_prepare_none :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    Tcp.choose_len Tcp.choose_len_loop
+    Tcp.choose_len Tcp.choose_len_loop1
   simp [topHost, topMem, emptyRows, bind_ok]
 
 theorem topHost_wake_far :
@@ -2930,7 +2933,7 @@ theorem topHost_wake_far :
       ok seq.FAR := by
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
     Tcp.earliest Tcp.earliest_loop
-  simp [topHost, topMem, emptyRows, bind_ok]
+  simp [topHost, topMem, emptyRows, lift, bind_ok]
 
 theorem topHost_pull_nothing :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
@@ -3399,7 +3402,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
       simp only [topMem, asRefOwed, topHost, sl1, Result.ok.injEq] at hp
       subst hp
       exact ⟨by simp [topHost, Slice.length], by simp [Slice.length]; scalar_tac⟩,
-    rfl, rfl,
+    rfl, rfl, rfl,
     fun i _ hi => by simp at hi,
     trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple :=
@@ -3418,7 +3421,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         simp only [topMem, asRefOwed, topHost, sl1, Result.ok.injEq] at hp
         subst hp
         exact ⟨by simp [topHost, Slice.length], by simp [Slice.length]; scalar_tac⟩)
-      rfl rfl
+      rfl rfl rfl
       (fun i _ hi => by simp at hi)
     -- Step 1: deliver a valid 20-byte IPv4 ACK in CLOSED; the mutant silently drops it.
     let b1 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -3471,14 +3474,14 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         rcases List.mem_append.mp he with h1 | h2
         · exact hat1 e h1
         · exact hat2 e h2)
-    obtain ⟨hon2, hfin2⟩ := hnone2 trivial
+    obtain ⟨hon2, hpull2⟩ := hnone2 trivial
     rw [hclk1] at hon2
     have hrec2_1 := hon2 hrec1
     have hrec2_0 := Machines.Rfc.Recoverable.mono hrec2_1
       (t := (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).latest (es1 ++ es2))
       (by rw [hlat2]; omega)
-    have hfin := hfin2 seq.FAR topHost_wake_far (by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax])
-      ⟨topHost, topHost_pull_nothing⟩ hrec2_0
+    have hfin := (hpull2 ⟨topHost, topHost_pull_nothing⟩).2 seq.FAR topHost_wake_far
+      (by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]) hrec2_0
     -- Extract Kept for `es := es1 ++ es2`.
     have k2 := hMeets.kept hRel2
     have hdown_nil : (es1 ++ es2).flatMap TcpProtoSpec.HostCalls.CallsEv.down = [] := by
@@ -3671,6 +3674,6 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
             simp [hxev, hxp, TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostCalls.CallsEv.below,
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostForm.Tagged.below,
               TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds, hrec_empty] at hfe hevok)
-  (pin := 6560743868042588007)
+  (pin := 11810332809937024810)
 
 end TcpLayerAcceptance

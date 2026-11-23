@@ -212,14 +212,17 @@ theorem take_owed_spec {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
     rw [hi, bind_ok]
     split <;> exact ⟨_, rfl⟩
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  have htake : Tcp.take_owed mem s = ok (o, { s with owed_start := a, owed_len := d }) := by
+  have htake : Tcp.take_owed mem s =
+      ok (o, { s with owed_start := a, owed_len := d, deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }) := by
     unfold Tcp.take_owed
     rw [lw.as_ref, bind_ok, ho, bind_ok]
     dsimp only
     rw [ha, bind_ok, hd, bind_ok]
+    simp only [lift, bind_ok]
   have hq' := TcpLayerQueue.take_owed_queue lw s _ o hq htake
   dsimp only
   rw [ha, bind_ok, hd, bind_ok]
+  simp only [lift, bind_ok]
   exact ⟨o, _, rfl, hov, hq'⟩
 
 /-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
