@@ -6,6 +6,7 @@ import DnsChars
 import DnsNameRun
 import DnsData
 import DnsMessage
+import DnsRows
 
 /-! # DNS: the RFC acceptance test
 
