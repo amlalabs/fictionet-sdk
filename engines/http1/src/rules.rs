@@ -1975,7 +1975,8 @@ impl<
         if exchange.expect.continue_due & (response.status != 100) {
             self.continue_now(exchange);
         }
-        self.rules.interim_sent(response.status, facts.connection.close);
+        self.rules
+            .interim_sent(response.status, facts.connection.close);
         self.active();
         self.send(Wire::Octets {
             bytes,
