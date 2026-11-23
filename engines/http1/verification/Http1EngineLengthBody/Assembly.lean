@@ -124,8 +124,9 @@ theorem client_tunnel_noreq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (st
   unfold rules.Http1.client_tunnel
   intro s' h
   ok_simp h
-  obtain ⟨s1, h1, s2, h2, h⟩ := h
-  have q1 := cl_remove_oldest_still aR aM cB hH kK cC s s1 h1
+  obtain ⟨number, -, r, -, s1, h1, s2, h2, h⟩ := h
+  have q0 : Still s { s with rules := r } := by still_rfl
+  have q1 := q0.trans (drop_oldest_quiet aR aM cB hH kK cC _ s1 h1)
   obtain ⟨hc, -, -⟩ := emit_spec aR aM cB hH kK cC _ _ s2 h2
   have n2 : ClQs NoReq { s1 with read := Read.Paused } s2 := by
     rcases hc with ⟨c, -⟩ | ⟨c, -⟩
@@ -163,7 +164,7 @@ theorem response_head_tunnel (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     · ok_simp h
       obtain ⟨b, hb, h⟩ := h
       split at h
-      · exact (cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ s' h).2.mono
+      · exact (cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ _ s' h).2.mono
           fun e he => noreq_of_nohead he
       · ok_simp h
         obtain ⟨bk, b1, hbk, h⟩ := h
@@ -187,7 +188,7 @@ theorem readable_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     split at h0
     · ok_simp h0; subst h0; simp
     · ok_simp h0
-      obtain ⟨ends, -, events, hev, h0⟩ := h0
+      obtain ⟨i, -, ends, -, events, hev, h0⟩ := h0
       have hev' : 6 ≤ events.val := by
         split at hev
         · rename_i hgt
@@ -310,7 +311,12 @@ theorem receive_data_go (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : R
   split at h
   · ok_simp h; subst h; exact ⟨rfl, rfl, [], Pushed.refl _, by simp⟩
   ok_simp h
-  obtain ⟨b, -, t, -, h⟩ := h
+  obtain ⟨rr, rd1, hif, h⟩ := h
+  have hrd1 : rd = rd1 := by
+    split at hif
+    · ok_simp hif; obtain ⟨r1, -, hif⟩ := hif; simp only [Prod.mk.injEq] at hif; exact hif.2
+    · ok_simp hif; simp only [Prod.mk.injEq] at hif; exact hif.2
+  subst hrd1
   split at h
   · ok_simp h
     obtain ⟨s1, h1, h⟩ := h
@@ -423,8 +429,8 @@ theorem decoded_go (x : Http1 B H K C HEAD LINES PENDING USER WIRE)
       have nr : ¬ ReadingM m s' := by
         rintro ⟨rd, hrd', -⟩
         rcases hrd with h1 | h1 | h1 <;> rw [h1] at hrd' <;> cases hrd'
-      have hes : es = [Event.RequestHead x.next_number] ∨
-          es = [Event.RequestHead x.next_number, Event.EndMessage x.next_number 0#usize] := by
+      have hes : es = [Event.RequestHead x.rules.next_number] ∨
+          es = [Event.RequestHead x.rules.next_number, Event.EndMessage x.rules.next_number 0#usize] := by
         rcases hpre with hpre | ⟨-, hpre⟩
         · exact Or.inl (prefix_one hpre hne0)
         · exact prefix_two hpre hne0
@@ -441,7 +447,7 @@ theorem decoded_go (x : Http1 B H K C HEAD LINES PENDING USER WIRE)
     · have hn0 := len_ne_zero hk he
       obtain ⟨hst, hstart⟩ := hreq rfl len hk hn0
       obtain ⟨rd, hrd, hnum, hto, hdis⟩ := hne he
-      have hes : es = [Event.RequestHead x.next_number] := by
+      have hes : es = [Event.RequestHead x.rules.next_number] := by
         rcases hpre with hpre | ⟨hh, -⟩
         · exact prefix_one hpre hne0
         · exact absurd hh he
@@ -494,7 +500,7 @@ theorem decoded_go (x : Http1 B H K C HEAD LINES PENDING USER WIRE)
       rcases List.mem_append.mp hm with hm | hm
       · exact hma m _ hm (by simp [HeadOf])
       · simp at hm
-    have hmf : m = x.first := by
+    have hmf : m = x.rules.first := by
       rcases List.mem_append.mp hm with hm | hm
       · exact absurd (by simp [HeadOf]) (hma m _ hm)
       · rcases List.mem_cons.mp hm with hm | hm

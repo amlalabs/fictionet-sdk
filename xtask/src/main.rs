@@ -1,7 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` checks those translations
 //! and builds the Lean packages, `cargo xtask rfc-quotes` checks the specs'
-//! RFC quotes against the vendored RFC texts, and the `ci-` commands run the
+//! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches
+//! the declarations of the built Lean modules, and the `ci-` commands run the
 //! merge queue.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -21,6 +22,7 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod ci;
+mod lemmas;
 mod mutants;
 mod pz;
 mod rfc_quotes;
@@ -54,8 +56,9 @@ fn run() -> io::Result<()> {
         Some("verify") => verify_command(root, arguments),
         Some("mutants") => mutants::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
+        Some("lemmas") => lemmas::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, mutants or rfc-quotes; use --help for usage",
+            "expected aeneas, verify, mutants, rfc-quotes or lemmas; use --help for usage",
         )),
     }
 }
@@ -333,7 +336,7 @@ fn target() -> io::Result<PathBuf> {
 }
 
 fn help() -> io::Result<()> {
-    writeln!(io::stdout().lock(), "{USAGE}")
+    writeln!(io::stdout().lock(), "{USAGE}\n{}", lemmas::USAGE)
 }
 
 /// The text `--help` prints.

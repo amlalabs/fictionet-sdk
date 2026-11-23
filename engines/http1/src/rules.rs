@@ -15,12 +15,13 @@ use fictionet_core::Piece;
 use fictionet_proto_http1::http1 as proto;
 use fictionet_proto_http1::http1::{After, Asked, BodyKind, Version};
 
+use crate::connection::{ExpectState, Info, Owed, RequestTraits, Work};
 use crate::fields::{
     Facts, Head, exact, facts_of, line, lists_protocol, member, offers_all, part, same, tail,
 };
 use crate::{
-    Below, Command, Error, Event, Exchange, ExpectState, Handoff, Held, Http1, Info, Is, Read,
-    ReceiveBoundary, Receiving, Refusal, RequestTraits, SendClose, Sending, Wire, Work, Write,
+    Below, Command, Error, Event, Exchange, Handoff, Held, Http1, Is, Read, ReceiveBoundary,
+    Receiving, Refusal, SendClose, Sending, Wire, Write,
 };
 use crate::{Octets, Short, StreamCommand, StreamEvent};
 use fictionet_codec::Down;
@@ -379,7 +380,7 @@ impl<
         if octets - self.wire_octets < self.config.piece {
             return false;
         }
-        let full = self.pending >= PENDING;
+        let full = self.rules.full();
         !(full && !self.server && matches!(self.write, Write::Ready))
     }
 
@@ -442,38 +443,11 @@ impl<
 
     // ---- The pending exchanges ----
 
-    const fn info(&self, row: usize) -> Option<Info> {
-        match self.exchanges.get(row) {
-            Some(exchange) => Some(exchange.info),
-            None => None,
-        }
-    }
-
-    /// The oldest request without a final response.
-    const fn oldest_info(&self) -> Option<Info> {
-        if self.pending == 0 {
-            return None;
-        }
-        self.info(self.oldest)
-    }
-
-    /// Whether row `row` still holds exchange `number`.
-    const fn holds(&self, row: usize, number: u64) -> bool {
-        match self.exchanges.key(row) {
-            Some(key) => *key == number,
-            None => false,
-        }
-    }
-
-    /// Adds an exchange after the newest and gives its row.
-    fn insert(&mut self, info: Info, head: Option<H>) -> Option<usize> {
-        let number = self.next_number;
-        let repeatable = info.traits.idempotent;
-        let failed = info.error.is_some();
+    /// Adds the table row of exchange `number`, just added to `rules`.
+    fn insert(&mut self, number: u64, head: Option<H>) -> Option<usize> {
         if let Ok(row) = self.exchanges.insert(
             number,
             Exchange {
-                info,
                 head,
                 request: RequestFacts {
                     method: Vec::new(),
@@ -483,17 +457,8 @@ impl<
                 },
             },
         ) {
-            if self.pending == 0 {
+            if self.rules.pending() == 1 {
                 self.oldest = row;
-                self.first = number;
-            }
-            self.pending += 1;
-            self.next_number = number.wrapping_add(1);
-            if !repeatable {
-                self.unrepeatable += 1;
-            }
-            if failed {
-                self.errors += 1;
             }
             Some(row)
         } else {
@@ -502,40 +467,25 @@ impl<
         }
     }
 
-    /// Takes the oldest exchange out: its final response has started.
-    fn remove_oldest(&mut self) {
-        let info = match self.exchanges.remove(self.oldest) {
-            Some((_, exchange)) => exchange.info,
-            None => return,
-        };
-        if info.error.is_some() && (self.errors != 0) {
-            self.errors -= 1;
-        }
-        if !info.traits.idempotent && (self.unrepeatable != 0) {
-            self.unrepeatable -= 1;
-        }
-        if self.pending != 0 {
-            self.pending -= 1;
-        }
-        self.first = self.first.wrapping_add(1);
+    /// Takes the table row of the oldest exchange out, after `rules` took
+    /// the exchange out: its final response has started.
+    fn drop_oldest(&mut self) {
+        let _ = self.exchanges.remove(self.oldest);
         self.oldest = 0;
-        if self.pending != 0
-            && let Some(row) = self.exchanges.find(&Is(self.first))
+        if self.rules.pending() != 0
+            && let Some(row) = self.exchanges.find(&Is(self.rules.first()))
         {
             self.oldest = row;
         }
     }
 
-    /// Takes every exchange out (`pending := []`).
+    /// Takes every table row out.
     fn clear_pending(&mut self) {
         let mut row = 0usize;
         while row < PENDING {
             let _ = self.exchanges.remove(row);
             row += 1;
         }
-        self.pending = 0;
-        self.errors = 0;
-        self.unrepeatable = 0;
     }
 
     // ---- The current head ----
@@ -729,14 +679,15 @@ impl<
         if !self.server {
             self.cancel_requests();
             let current = matches!(self.read, Read::Body(_)) | self.abandoned.is_some();
-            let from = if current && (self.first != 0) {
-                self.first - 1
+            let first = self.rules.first();
+            let from = if current && (first != 0) {
+                first - 1
             } else {
-                self.first
+                first
             };
             let event = Event::Recovery {
                 from,
-                until: self.first.wrapping_add(self.pending as u64),
+                until: first.wrapping_add(self.rules.pending() as u64),
                 was_pipelined: self.history.pipelined,
                 failed_pipeline: self.history.pipelined && !self.history.last_complete_closed,
                 explicitly_closed: self.history.last_complete_closed,
@@ -747,7 +698,7 @@ impl<
         self.read = Read::Ended;
         self.write = Write::Ended;
         self.clear_pending();
-        self.requests.stop_requests = true;
+        self.rules.close();
         self.send(Wire::Close);
         self.emit(Event::Closed);
     }
@@ -762,8 +713,7 @@ impl<
         } else {
             Read::Discard
         };
-        self.requests.stop_requests = true;
-        self.requests.stop_processing = true;
+        self.rules.half_close();
         if !ended {
             self.send(Wire::Finish);
         }
@@ -779,7 +729,7 @@ impl<
     /// Whether the connection may close by a local choice
     /// (`MayCloseLocally`): a server still owes every error response.
     pub(crate) const fn may_close_locally(&self) -> bool {
-        !self.server || (self.errors == 0)
+        !self.server || self.rules.may_close()
     }
 
     /// A side that stops reading a message before its end reports that
@@ -804,10 +754,11 @@ impl<
 
     /// Hands the connection to its next owner (`handOver`).
     fn hand_over(&mut self, hand: Handoff) {
-        if !self.server && (self.pending != 0) {
+        if !self.server && (self.rules.pending() != 0) {
+            let first = self.rules.first();
             let event = Event::Recovery {
-                from: self.first,
-                until: self.first.wrapping_add(self.pending as u64),
+                from: first,
+                until: first.wrapping_add(self.rules.pending() as u64),
                 was_pipelined: self.history.pipelined,
                 failed_pipeline: false,
                 explicitly_closed: true,
@@ -816,7 +767,7 @@ impl<
         }
         self.connection.live = false;
         self.handed = true;
-        self.requests.stop_requests = true;
+        self.rules.end_requests();
         self.emit(Event::HandedOff {
             number: hand.number,
             tunnel: hand.tunnel,
@@ -942,7 +893,7 @@ impl<
         if self.parked != 0 {
             return false;
         }
-        let ends = self.pending + 2;
+        let ends = self.rules.pending() + 2;
         let events = if ends > HEAD_EVENTS {
             ends
         } else {
@@ -988,7 +939,7 @@ impl<
         }
         // RFC 9112 9.5: with every exchange in use the next request stays
         // with the stream.
-        if !self.reading.started && self.server && (self.pending >= PENDING) {
+        if !self.reading.started && self.server && self.rules.full() {
             return false;
         }
         if let Read::Body(rd) = self.read
@@ -1041,7 +992,7 @@ impl<
         if !self.reading.started {
             if self.server {
                 self.decoder.request();
-            } else if let Some(exchange) = self.oldest_info() {
+            } else if let Some(exchange) = self.rules.oldest() {
                 self.decoder.response(exchange.asked);
             } else {
                 self.extra();
@@ -1190,7 +1141,6 @@ impl<
         let modern = head.version.at_least_11();
         let empty = empty_body(head.kind);
         let connect = matches!(asked, Asked::Connect);
-        let number = self.next_number;
         let info = Info {
             asked,
             close: head.close,
@@ -1209,7 +1159,11 @@ impl<
                 expects: head.expect_continue,
             },
         };
-        let Some(row) = self.insert(info, None) else {
+        let Some(number) = self.rules.receive_request(info) else {
+            self.overrun = true;
+            return;
+        };
+        let Some(row) = self.insert(number, None) else {
             return;
         };
         let request = self.received_request();
@@ -1223,7 +1177,6 @@ impl<
         } else {
             Read::Body(Receiving {
                 number,
-                row,
                 close: head.close,
                 to_close: false,
                 discard: false,
@@ -1234,10 +1187,6 @@ impl<
                 },
             })
         };
-        if head.close {
-            self.process_limit = Some(number);
-            self.requests.stop_requests = true;
-        }
         self.active();
         self.emit(Event::RequestHead { number });
         if empty {
@@ -1275,13 +1224,17 @@ impl<
             },
         };
         let request = self.received_request();
-        if let Some(row) = self.insert(info, None)
-            && let Some(exchange) = self.exchanges.get_mut(row)
-        {
-            exchange.request = request;
+        if let Some(number) = self.rules.receive_request(info) {
+            if let Some(row) = self.insert(number, None)
+                && let Some(exchange) = self.exchanges.get_mut(row)
+            {
+                exchange.request = request;
+            }
+        } else {
+            self.overrun = true;
+            self.rules.end_requests();
         }
         self.read = Read::Discard;
-        self.requests.stop_requests = true;
     }
 
     /// `Move.receiveData`: content of the message being read, in the cut
@@ -1289,10 +1242,8 @@ impl<
     /// segment for the next call.
     fn receive_data(&mut self, rd: Receiving) -> bool {
         let Some(span) = self.carry else { return false };
-        if self.server & self.holds(rd.row, rd.number)
-            && let Some(exchange) = self.exchanges.get_mut(rd.row)
-        {
-            exchange.info.expect.continue_due = false;
+        if self.server {
+            self.rules.content(rd.number);
         }
         if rd.discard {
             self.carry = None;
@@ -1339,13 +1290,10 @@ impl<
 
     /// `finishReceive`: the message is complete; what is read next.
     fn finish_receive(&mut self, rd: Receiving, trailers: usize) {
-        let pending = self.holds(rd.row, rd.number);
+        let pending = self.rules.is_pending(rd.number);
         if self.server {
-            if pending && let Some(exchange) = self.exchanges.get_mut(rd.row) {
-                exchange.info.received = true;
-                exchange.info.expect.continue_due = false;
-            }
-            self.read = if self.requests.stop_requests {
+            self.rules.content_end(rd.number);
+            self.read = if self.rules.stop_requests() {
                 Read::Discard
             } else if rd.after.connect && !pending {
                 Read::Head
@@ -1385,22 +1333,8 @@ impl<
     /// a client records the response incomplete and closes (RFC 9112 8).
     fn fail_body(&mut self, rd: Receiving, reason: Error, status: u16) {
         if self.server {
-            if self.holds(rd.row, rd.number) {
-                let mut added = false;
-                if let Some(exchange) = self.exchanges.get_mut(rd.row) {
-                    exchange.info.close = true;
-                    exchange.info.expect.continue_due = false;
-                    if exchange.info.error.is_none() {
-                        exchange.info.error = Some((reason, status));
-                        added = true;
-                    }
-                }
-                if added {
-                    self.errors += 1;
-                }
-            }
+            self.rules.content_failed(rd.number, reason, status);
             self.read = Read::Discard;
-            self.requests.stop_requests = true;
             self.emit(Event::Error {
                 number: rd.number,
                 reason,
@@ -1428,7 +1362,7 @@ impl<
     const fn server_eof(&mut self) {
         self.read = Read::Ended;
         self.connection.peer_ended = true;
-        self.requests.stop_requests = true;
+        self.rules.end_requests();
     }
 
     /// `Move.bodyEof`: the stream ended inside a body with a known end.
@@ -1481,13 +1415,13 @@ impl<
     const fn paused_eof(&mut self) {
         self.read = Read::Ended;
         self.connection.peer_ended = true;
-        self.requests.stop_requests = true;
+        self.rules.end_requests();
     }
 
     /// A response head arrived: which of the client's rules it is.
     fn response_head(&mut self) {
         let head = *self.decoder.response_head();
-        let Some(exchange) = self.oldest_info() else {
+        let Some(exchange) = self.rules.oldest() else {
             return;
         };
         let facts = self.head_facts();
@@ -1505,7 +1439,10 @@ impl<
             return;
         }
         if matches!(status, 100..=199) {
-            self.client_interim(status, modern, facts.connection.close, faulty);
+            // RFC 9112 9.3: no further requests after an HTTP/1.0 response
+            // without "keep-alive"; the connection stays open for the
+            // final response (RFC 9110 15.2).
+            self.client_interim(status, modern, facts.connection.close, faulty, head.after);
             return;
         }
         if matches!(head.kind, BodyKind::Tunnel) {
@@ -1525,8 +1462,16 @@ impl<
 
     /// `Move.clientInterim` (`receiveInterim`): an informational response
     /// to the oldest request. A 100 releases the wait for it.
-    fn client_interim(&mut self, status: u16, modern: bool, close: bool, faulty: bool) {
-        let number = self.first;
+    fn client_interim(
+        &mut self,
+        status: u16,
+        modern: bool,
+        close: bool,
+        faulty: bool,
+        after: After,
+    ) {
+        let ends = matches!(after, After::Close);
+        let number = self.rules.first();
         if status == 100
             && let Write::Body(w) = self.write
             && w.number == number
@@ -1536,7 +1481,7 @@ impl<
         }
         self.active();
         self.connection.peer11 |= modern;
-        self.requests.stop_requests |= close;
+        self.rules.interim_received(close | ends);
         self.emit(Event::Interim {
             number,
             status,
@@ -1563,12 +1508,11 @@ impl<
         closes: bool,
         explicit: bool,
     ) {
-        let number = self.first;
+        let number = self.rules.first();
         let to_close = matches!(kind, BodyKind::UntilClose);
         let cl = exchange.close | closes | to_close;
-        self.remove_oldest();
-        self.requests.recovery_gate = false;
-        self.requests.stop_requests |= cl;
+        self.rules.final_received(cl);
+        self.drop_oldest();
         self.connection.peer11 |= modern;
         self.active();
         if cl {
@@ -1584,7 +1528,6 @@ impl<
         }
         let rd = Receiving {
             number,
-            row: 0,
             close: false,
             to_close,
             discard: false,
@@ -1616,15 +1559,15 @@ impl<
     /// protocols the request offered. The hand-over waits for the request
     /// body to be sent (RFC 9110 7.8).
     fn client_upgrade(&mut self) {
-        let number = self.first;
-        self.remove_oldest();
+        let number = self.rules.first();
+        self.rules.switched();
+        self.drop_oldest();
         self.emit(Event::Interim {
             number,
             status: 101,
             effective: 101,
         });
         self.read = Read::Paused;
-        self.requests.stop_requests = true;
         let hand = Handoff {
             number,
             tunnel: false,
@@ -1639,7 +1582,7 @@ impl<
     /// `Move.clientInvalidUpgrade`: a 101 the request did not ask for.
     fn client_invalid_upgrade(&mut self) {
         self.emit(Event::Error {
-            number: self.first,
+            number: self.rules.first(),
             reason: Error::InvalidSwitch,
         });
         self.close();
@@ -1648,8 +1591,9 @@ impl<
     /// `Move.clientTunnel`: a 2xx to CONNECT. Everything after the head
     /// belongs to the tunnel (RFC 9110 9.3.6).
     fn client_tunnel(&mut self, status: u16) {
-        let number = self.first;
-        self.remove_oldest();
+        let number = self.rules.first();
+        self.rules.switched();
+        self.drop_oldest();
         self.read = Read::Paused;
         self.emit(Event::ResponseHead {
             number,
@@ -1665,9 +1609,9 @@ impl<
     /// `Move.clientRejected`: a response the client drops and closes on
     /// (RFC 9112 6.3 item 5).
     fn client_rejected(&mut self, framing: Option<proto::FramingError>) {
-        if self.pending != 0 {
+        if self.rules.pending() != 0 {
             self.emit(Event::Error {
-                number: self.first,
+                number: self.rules.first(),
                 reason: response_error(framing),
             });
         }
@@ -1678,8 +1622,8 @@ impl<
     /// request still waiting is incomplete (RFC 9112 8, 9.3.1).
     fn client_eof(&mut self) {
         self.connection.peer_ended = true;
-        let mut number = self.first;
-        let mut left = self.pending;
+        let mut number = self.rules.first();
+        let mut left = self.rules.pending();
         while left != 0 {
             self.emit(Event::Error {
                 number,
@@ -1781,14 +1725,14 @@ impl<
         wait: bool,
         context: RequestContext,
     ) -> bool {
-        if self.server | self.requests.stop_requests | !matches!(self.write, Write::Ready) {
+        if self.server | !matches!(self.write, Write::Ready) {
             return false;
         }
         if !matches!(self.read, Read::Head | Read::Body(_)) {
             return false;
         }
-        // RFC 9112 9.3.2 (`CanPipeline`).
-        if self.requests.recovery_gate && (self.pending != 0) || (self.unrepeatable != 0) {
+        // RFC 9112 9.3, 9.3.2, 9.6 (`CanSendRequest`, `CanPipeline`).
+        if !self.rules.request_allowed() {
             return false;
         }
         if matches!(
@@ -1805,16 +1749,12 @@ impl<
         if facts.coded && !(self.config.peer_known_11 | self.connection.peer11) {
             return false;
         }
-        if self.pending >= PENDING {
-            return false;
-        }
         let Some((bytes, asked, traits)) =
             self.encode_request(&head, line, room, kind, wait, context)
         else {
             return false;
         };
-        let piped = (self.pending != 0) | matches!(self.read, Read::Body(_));
-        let number = self.next_number;
+        let piped = (self.rules.pending() != 0) | matches!(self.read, Read::Body(_));
         let info = Info {
             asked,
             close: facts.connection.close,
@@ -1834,14 +1774,17 @@ impl<
         } else {
             None
         };
-        let Some(row) = self.insert(info, kept) else {
+        let Some(number) = self.rules.send_request(info) else {
+            self.overrun = true;
             return false;
         };
-        self.requests.stop_requests = facts.connection.close;
+        if self.insert(number, kept).is_none() {
+            return false;
+        }
         self.history.pipelined |= piped;
         self.active();
         if !empty {
-            self.start_request_body(row, number, kind, wait, facts.expects);
+            self.start_request_body(number, kind, wait, facts.expects);
         }
         self.send(Wire::Octets {
             bytes: Octets::Range(bytes),
@@ -1851,14 +1794,7 @@ impl<
     }
 
     /// Open the sender body state after admitting a request with content.
-    const fn start_request_body(
-        &mut self,
-        row: usize,
-        number: u64,
-        kind: BodyKind,
-        wait: bool,
-        expects: bool,
-    ) {
+    const fn start_request_body(&mut self, number: u64, kind: BodyKind, wait: bool, expects: bool) {
         let waiting = if wait {
             later(self.now, self.config.continue_wait)
         } else {
@@ -1866,7 +1802,6 @@ impl<
         };
         self.write = Write::Body(Sending {
             number,
-            row,
             left: match kind {
                 BodyKind::Length(length) => Some(length),
                 _ => None,
@@ -1942,15 +1877,12 @@ impl<
         if !self.server | !matches!(self.write, Write::Ready) {
             return false;
         }
-        let Some(exchange) = self.oldest_info() else {
+        let Some(exchange) = self.rules.oldest() else {
             return false;
         };
-        if exchange.error.is_some() {
-            return false;
-        }
         let facts = facts_of(head);
         if status == 101 {
-            return self.server_upgrade(exchange, facts, head, response, room);
+            return self.server_upgrade(facts, head, response, room);
         }
         if matches!(status, 100..=199) {
             return self.server_interim(exchange, facts, head, response, room);
@@ -1996,6 +1928,9 @@ impl<
         let Some(request) = self.exchanges.get(self.oldest) else {
             return None;
         };
+        let Some(exchange) = self.rules.oldest() else {
+            return None;
+        };
         let date = self.clock.date(Time(self.now));
         let ctx = response_context(
             &request.request,
@@ -2003,7 +1938,7 @@ impl<
             response.context,
             &date,
             closes,
-            request.info.received,
+            exchange.received,
         );
         let Ok(length) = self
             .encoder
@@ -2026,21 +1961,21 @@ impl<
         response: ResponseMessage,
         room: B,
     ) -> bool {
-        if !exchange.traits.modern | !matches!(response.kind, BodyKind::None) {
+        if !matches!(response.kind, BodyKind::None) {
             return false;
         }
-        if facts.connection.close & !self.may_close_locally() {
+        if !self.rules.interim_allowed(facts.connection.close) {
             return false;
         }
         let Some(bytes) = self.encode_response(head, response, room, facts.connection.close) else {
             return false;
         };
-        if response.status == 100
-            && let Some(oldest) = self.exchanges.get_mut(self.oldest)
-        {
-            oldest.info.expect.sent100 = true;
-            oldest.info.expect.continue_due = false;
+        // RFC 9110 10.1.1: the 100 a request waits for is immediate, so
+        // it goes before any other interim response.
+        if exchange.expect.continue_due & (response.status != 100) {
+            self.continue_now(exchange);
         }
+        self.rules.interim_sent(response.status);
         self.active();
         self.send(Wire::Octets {
             bytes,
@@ -2086,15 +2021,16 @@ impl<
             || facts.connection.close
             || matches!(kind, BodyKind::UntilClose)
             || matches!((facts.coded, response.version.minor), (true, 0));
-        if cl & !self.may_close_locally() {
+        if !self.rules.final_allowed(cl) {
             return false;
         }
         let Some(bytes) = self.encode_response(head, response, room, cl) else {
             return false;
         };
-        let number = self.first;
+        let number = self.rules.first();
+        self.rules.final_sent(cl);
         self.resume_after_connect(matches!(exchange.asked, Asked::Connect));
-        self.remove_oldest();
+        self.drop_oldest();
         self.start_response(number, cl, kind, status != 205, bytes);
         true
     }
@@ -2110,8 +2046,6 @@ impl<
         bytes: Octets<B>,
     ) {
         self.active();
-        self.requests.stop_requests |= cl;
-        self.requests.stop_processing |= cl;
         if cl {
             self.read = Read::Discard;
         }
@@ -2128,7 +2062,6 @@ impl<
         }
         self.write = Write::Body(Sending {
             number,
-            row: 0,
             left: match kind {
                 BodyKind::Length(length) => Some(length),
                 _ => None,
@@ -2148,7 +2081,7 @@ impl<
     /// HTTP once it is answered.
     const fn resume_after_connect(&mut self, connect: bool) {
         if connect & matches!(self.read, Read::Paused) {
-            self.read = if self.requests.stop_requests {
+            self.read = if self.rules.stop_requests() {
                 Read::Discard
             } else {
                 Read::Head
@@ -2162,28 +2095,27 @@ impl<
     /// the engine checks them against the retained offer.
     fn server_upgrade(
         &mut self,
-        exchange: Info,
         facts: Facts,
         head: &H,
         response: ResponseMessage,
         room: B,
     ) -> bool {
-        let asked_for =
-            exchange.traits.modern & exchange.upgrade & facts.connection.upgrade & facts.protocols;
+        let asked_for = facts.connection.upgrade & facts.protocols;
         if !asked_for | !matches!(response.kind, BodyKind::Switched) {
             return false;
         }
         if !self.response_selects_offered(head) {
             return false;
         }
-        if (exchange.expect.expects && !exchange.expect.sent100) || !self.may_close_locally() {
+        if !self.rules.upgrade_allowed() {
             return false;
         }
         let Some(bytes) = self.encode_response(head, response, room, false) else {
             return false;
         };
-        let number = self.first;
-        self.remove_oldest();
+        let number = self.rules.first();
+        self.rules.switched();
+        self.drop_oldest();
         self.send(Wire::Octets {
             bytes,
             content: false,
@@ -2197,14 +2129,15 @@ impl<
 
     /// `Move.serverTunnel`: a 2xx to CONNECT (RFC 9110 9.3.6).
     fn server_tunnel(&mut self, head: &H, response: ResponseMessage, room: B) -> bool {
-        if !matches!(response.kind, BodyKind::Tunnel) | !self.may_close_locally() {
+        if !matches!(response.kind, BodyKind::Tunnel) | !self.rules.tunnel_allowed() {
             return false;
         }
         let Some(bytes) = self.encode_response(head, response, room, false) else {
             return false;
         };
-        let number = self.first;
-        self.remove_oldest();
+        let number = self.rules.first();
+        self.rules.switched();
+        self.drop_oldest();
         self.send(Wire::Octets {
             bytes,
             content: false,
@@ -2329,10 +2262,8 @@ impl<
     /// client's waiting hand-over completes.
     fn finish_sending(&mut self, w: Sending) {
         self.active();
-        if !self.server & self.holds(w.row, w.number)
-            && let Some(exchange) = self.exchanges.get_mut(w.row)
-        {
-            exchange.info.received = true;
+        if !self.server {
+            self.rules.request_sent(w.number);
         }
         if w.close.closing {
             self.half_close();
@@ -2358,74 +2289,19 @@ impl<
 
     /// `Move.process` (`CanProcess`): the server starts on a request.
     /// Requests overlap only when all of them are safe (RFC 9112 9.3.2).
-    fn process(&mut self, number: u64) -> bool {
-        if !self.server | self.requests.stop_processing {
-            return false;
-        }
-        if let Some(limit) = self.process_limit
-            && number > limit
-        {
-            return false;
-        }
-        let Some(row) = self.exchanges.find(&Is(number)) else {
-            return false;
-        };
-        let Some(wanted) = self.info(row) else {
-            return false;
-        };
-        if !matches!(wanted.work, Work::Waiting) | wanted.error.is_some() {
-            return false;
-        }
-        let mut allowed = true;
-        let mut at = 0usize;
-        while at < PENDING {
-            allowed &= !self.blocks(at, number, wanted.traits.safe);
-            at += 1;
-        }
-        if !allowed {
-            return false;
-        }
-        if let Some(exchange) = self.exchanges.get_mut(row) {
-            exchange.info.work = Work::Running;
-        }
-        true
-    }
-
-    /// Whether the exchange in row `at` keeps request `number` from being
-    /// processed now (`CanProcess`, its last two clauses): it is earlier
-    /// and not finished, or it is running, and the two are not both safe.
-    const fn blocks(&self, at: usize, number: u64, safe: bool) -> bool {
-        let key = match self.exchanges.key(at) {
-            Some(key) => *key,
-            None => return false,
-        };
-        let Some(info) = self.info(at) else {
-            return false;
-        };
-        if info.traits.safe & safe {
-            return false;
-        }
-        ((key < number) & !matches!(info.work, Work::Finished)) | matches!(info.work, Work::Running)
-    }
-
-    /// `Move.processed`.
-    fn processed(&mut self, number: u64) -> bool {
+    const fn process(&mut self, number: u64) -> bool {
         if !self.server {
             return false;
         }
-        let Some(row) = self.exchanges.find(&Is(number)) else {
+        self.rules.process(number)
+    }
+
+    /// `Move.processed`.
+    const fn processed(&mut self, number: u64) -> bool {
+        if !self.server {
             return false;
-        };
-        match self.exchanges.get_mut(row) {
-            Some(exchange) => {
-                if !matches!(exchange.info.work, Work::Running) {
-                    return false;
-                }
-                exchange.info.work = Work::Finished;
-                true
-            }
-            None => false,
         }
+        self.rules.processed(number)
     }
 
     /// `Move.applicationClose`: the application closes. A server first
@@ -2455,20 +2331,15 @@ impl<
             return Some(Own::Tick);
         }
         if self.server & matches!(self.write, Write::Ready) {
-            match self.oldest_info() {
-                Some(exchange) => {
-                    if exchange.error.is_some() {
-                        return Some(Own::SendError);
-                    }
-                    if exchange.expect.continue_due {
-                        return Some(Own::ContinueNow);
-                    }
-                }
-                None => {
+            match self.rules.owed() {
+                Owed::Error => return Some(Own::SendError),
+                Owed::Continue => return Some(Own::ContinueNow),
+                Owed::Idle => {
                     if self.connection.peer_ended | matches!(self.read, Read::Discard) {
                         return Some(Own::FinishServer);
                     }
                 }
+                Owed::Nothing => {}
             }
         }
         if self.timed_out() {
@@ -2486,12 +2357,12 @@ impl<
         match work {
             Own::Tick => self.tick(),
             Own::SendError => {
-                if let Some(exchange) = self.oldest_info() {
+                if let Some(exchange) = self.rules.oldest() {
                     self.send_error(exchange);
                 }
             }
             Own::ContinueNow => {
-                if let Some(exchange) = self.oldest_info() {
+                if let Some(exchange) = self.rules.oldest() {
                     self.continue_now(exchange);
                 }
             }
@@ -2511,11 +2382,8 @@ impl<
 
     /// `Move.continueNow` (`sendContinue`): 100 for a request that waits
     /// for it, without waiting for the application (RFC 9110 10.1.1).
-    fn continue_now(&mut self, _exchange: Info) {
-        if let Some(oldest) = self.exchanges.get_mut(self.oldest) {
-            oldest.info.expect.continue_due = false;
-            oldest.info.expect.sent100 = true;
-        }
+    fn continue_now(&mut self, exchange: Info) {
+        self.rules.interim_sent(100);
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
@@ -2526,7 +2394,7 @@ impl<
             automatic_context(),
             &date,
             false,
-            request.info.received,
+            exchange.received,
         );
         let mut head = Short::new();
         let out = head.room();
@@ -2574,7 +2442,7 @@ impl<
             &mut self.encoder,
             &request.request,
             date,
-            request.info.received,
+            exchange.received,
             status,
             kind,
         ) else {
@@ -2587,9 +2455,10 @@ impl<
                 content: false,
             });
         }
-        let number = self.first;
+        let number = self.rules.first();
+        self.rules.final_sent(true);
         self.resume_after_connect(matches!(exchange.asked, Asked::Connect));
-        self.remove_oldest();
+        self.drop_oldest();
         self.start_response(number, true, kind, true, Octets::Short(head));
     }
 

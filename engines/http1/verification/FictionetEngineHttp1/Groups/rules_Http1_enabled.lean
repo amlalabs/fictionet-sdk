@@ -13,7 +13,6 @@ public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
-public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 @[expose] public section
