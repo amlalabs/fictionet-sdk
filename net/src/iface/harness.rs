@@ -6,6 +6,9 @@
 //! layer writes it for IP (`Tcp::pull`), encoded and decoded by
 //! `fictionet_proto_tcp::segment`.
 
+use std::vec;
+use std::vec::Vec;
+
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, Summary, Timestamps};
 
 use super::{Context, IpAddrs, Routes, SocketHandle, SocketSet};
@@ -221,12 +224,9 @@ impl TestSocket {
     pub fn send(&mut self, time: u64, repr: &Repr) {
         let now = self.at(time);
         let octets = repr.encode(&inbound());
-        let _ = self.set.transports.first.take(
-            &inbound(),
-            &octets,
-            fictionet_layer_tcp::Syns::Taken,
-            now,
-        );
+        let _ = self
+            .set
+            .with_tcp(|t| t.take(&inbound(), &octets, fictionet_layer_tcp::Syns::Taken, now));
         // A SYN taken in LISTEN: this end's ISS fixed before the SYN,ACK
         // goes, as smoltcp's tests have it.
         let conn = &self.set.get::<Socket<'static>>(self.handle).conn;
@@ -238,7 +238,7 @@ impl TestSocket {
     /// When the TCP layer next has work (smoltcp's `poll_at`): 0 for now,
     /// `u64::MAX` for never.
     pub fn wake(&self) -> u64 {
-        self.set.transports.first.earliest()
+        self.set.with_tcp_ref(|t| t.earliest())
     }
 
     /// Whether a row takes a segment from `source` to `destination`.
@@ -256,7 +256,7 @@ impl TestSocket {
             local_port: repr.dst_port,
             remote_port: repr.src_port,
         };
-        self.set.transports.first.find(&ends).is_some()
+        self.set.with_tcp_ref(|t| t.find(&ends).is_some())
     }
 
     /// Whether a row of the layer takes `repr` (smoltcp's `accepts`).
@@ -266,7 +266,7 @@ impl TestSocket {
             local_port: repr.dst_port,
             remote_port: repr.src_port,
         };
-        self.set.transports.first.find(&ends).is_some()
+        self.set.with_tcp_ref(|t| t.find(&ends).is_some())
     }
 
     /// The next segment this end sends at `time` (ms), if any.
@@ -274,7 +274,7 @@ impl TestSocket {
     pub fn pull(&mut self, time: u64) -> Option<Repr> {
         let now = self.at(time);
         let mut out = vec![0u8; 2048];
-        let (len, network) = self.set.transports.first.pull(&mut out, now)?;
+        let (len, network) = self.set.with_tcp(|t| t.pull(&mut out, now))?;
         assert_eq!(network, outbound(), "addresses");
         Some(Repr::decode(&network, &out[..len]))
     }

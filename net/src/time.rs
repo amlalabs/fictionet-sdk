@@ -54,6 +54,7 @@ impl Instant {
 
     /// The system clock now, counted from the Unix epoch, as smoltcp's
     /// `Instant::now` counts it.
+    #[cfg(feature = "std")]
     #[must_use]
     pub fn now() -> Self {
         Self::from(std::time::SystemTime::now())
@@ -90,6 +91,7 @@ impl Instant {
     }
 }
 
+#[cfg(feature = "std")]
 impl From<std::time::SystemTime> for Instant {
     fn from(other: std::time::SystemTime) -> Self {
         let since = other
@@ -249,13 +251,13 @@ impl ops::Div<u32> for Duration {
     }
 }
 
-impl From<std::time::Duration> for Duration {
-    fn from(other: std::time::Duration) -> Self {
+impl From<core::time::Duration> for Duration {
+    fn from(other: core::time::Duration) -> Self {
         Self::from_micros(u64::try_from(other.as_micros()).unwrap_or(u64::MAX))
     }
 }
 
-impl From<Duration> for std::time::Duration {
+impl From<Duration> for core::time::Duration {
     fn from(val: Duration) -> Self {
         Self::from_micros(val.total_micros())
     }
