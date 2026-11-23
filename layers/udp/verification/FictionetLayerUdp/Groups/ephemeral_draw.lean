@@ -17,12 +17,20 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::RequestControl]
-    Source: 'engines/http1/src/lib.rs' -/
-structure RequestControl where
-  stop_requests : Bool
-  stop_processing : Bool
-  recovery_gate : Bool
+namespace fictionet_layer_udp
+/-- [fictionet_layer_udp::ephemeral_draw]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def ephemeral_draw (seed : Std.U32) (step : Std.U32) : Result Std.U32 := do
+  let i ← lift (core.num.U32.wrapping_mul step 2654435769#u32)
+  let z ← lift (core.num.U32.wrapping_add seed i)
+  let i1 ← z >>> 16#i32
+  let i2 ← lift (z ^^^ i1)
+  let z1 ← lift (core.num.U32.wrapping_mul i2 2246822507#u32)
+  let i3 ← z1 >>> 13#i32
+  let i4 ← lift (z1 ^^^ i3)
+  let z2 ← lift (core.num.U32.wrapping_mul i4 3266489909#u32)
+  let i5 ← z2 >>> 16#i32
+  ok (z2 ^^^ i5)
 
-end fictionet_engine_http1
+end fictionet_layer_udp

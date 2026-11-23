@@ -32,9 +32,20 @@ def Udp.sendable
   (m : Meta) :
   Result Bool
   := do
-  let b ← source_ok m.local m.remote self.source4 self.source6
+  let (m1, src_port) ←
+    if self.source4 = 0#u32
+    then
+      do
+      let (e, i) ←
+        match m.entry with
+        | Entry.Outbound source_port _ _ _ => ok (m.entry, source_port)
+        | Entry.Datagram _ _ _ => ok (m.entry, 0#u16)
+      ok ({ m with entry := e }, i)
+    else ok (m, 0#u16)
+  let b ←
+    source_ok m1.local m1.remote src_port m1.port self.source4 self.source6
   if b
-  then fits_family m.remote m.len self.size4_max self.size6_max
+  then fits_family m1.remote m1.len self.size4_max self.size6_max
   else ok false
 
 end fictionet_layer_udp
