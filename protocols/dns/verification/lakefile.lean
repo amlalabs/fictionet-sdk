@@ -97,3 +97,11 @@ package protoDns where
 @[default_target] lean_lib DnsEncWalkNames
 -- The encoder's sender checks, one function at a time.
 @[default_target] lean_lib DnsEncSender
+-- One record's checks against the RFC spec, and the section folds.
+@[default_target] lean_lib DnsEncLogicRec
+
+-- The spec-side facts: header bits, SRV shape, OPT, membership, RCODE.
+@[default_target] lean_lib DnsEncLogicSpec
+
+-- The emitter's checks are the RFC's limits and sender rules.
+@[default_target] lean_lib DnsEncLogic
