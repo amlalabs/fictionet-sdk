@@ -1724,14 +1724,14 @@ private theorem find_loop_spec (count : Usize) (key : reasm.Key) (slots : Slice 
       by_cases hhit : (sl.phase.isActive && b) = true
       · obtain ⟨hact, hbe⟩ := Bool.and_eq_true _ _ |>.mp hhit
         refine ⟨k, ?_, le_refl _, by omega, fun j h1 h2 => by omega, fun _ => ?_⟩
-        · rw [hstep]; simp only [hhit, ↓reduceIte]
+        · refine hstep.trans ?_; simp only [hhit, ↓reduceIte]
         · exact ⟨hksl', by rw [← hslv]; exact hact, by rw [← hslv]; exact hbiff.mp hbe⟩
       · have hhit_f : (sl.phase.isActive && b) = false := Bool.eq_false_iff.mpr hhit
         have hcount_max : count.val ≤ Usize.max := by scalar_tac
         obtain ⟨k1, hk1, hk1v⟩ := usize_add1_ok k (by omega)
         obtain ⟨idx, hidx, h1, h2, hprev, hfound⟩ := ih k1 (by rw [hk1v]; omega) (by rw [hk1v]; omega)
         refine ⟨idx, ?_, by omega, h2, ?_, hfound⟩
-        · rw [hstep]; simp only [hhit_f, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hidx]
+        · refine hstep.trans ?_; simp only [hhit_f, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hidx]
         · intro j hj1 hj2 hjl hact heqk
           by_cases hjk : j = k.val
           · subst hjk
