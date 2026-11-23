@@ -46,3 +46,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerHostReq
 
 @[default_target] lean_lib DhcpEngineServerChoice
+
+@[default_target] lean_lib DhcpEngineServerParams
