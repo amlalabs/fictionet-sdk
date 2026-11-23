@@ -2,11 +2,8 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_core::Address;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
 use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
@@ -47,15 +44,25 @@ const fn be32(b: &[u8], at: usize) -> u32 {
         | (b[at + 3] as u32)
 }
 
+/// Big-endian 64 bits at `at`.
+#[inline]
+const fn be64(b: &[u8], at: usize) -> u64 {
+    u64::from_be_bytes([
+        b[at],
+        b[at + 1],
+        b[at + 2],
+        b[at + 3],
+        b[at + 4],
+        b[at + 5],
+        b[at + 6],
+        b[at + 7],
+    ])
+}
+
 /// Big-endian 128 bits at `at`.
+#[inline]
 const fn be128(b: &[u8], at: usize) -> u128 {
-    let mut value = 0u128;
-    let mut i = 0;
-    while i < 16 {
-        value = (value << 8) | (b[at + i] as u128);
-        i += 1;
-    }
-    value
+    ((be64(b, at) as u128) << 64) | (be64(b, at + 8) as u128)
 }
 
 /// The octet at `at`, or zero past the end.
@@ -65,6 +72,7 @@ const fn byte_at(b: &[u8], at: usize) -> u8 {
 
 /// What an IPv6 header and its extension headers say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct V6 {
     /// Where the upper-layer header (or the Fragment header) starts.
     pub start: usize,
@@ -95,6 +103,7 @@ pub struct Problem {
 
 /// What the walk over a packet's headers found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub enum Walked {
     /// The upper-layer header, or a Fragment header.
     Packet(V6),
@@ -152,6 +161,7 @@ impl<M: Memory> Host<M> {
 ///
 /// The packet is discarded when too short, not version 6, or its Payload
 /// Length is past the packet (a jumbogram, zero, is not taken).
+#[inline]
 #[must_use]
 pub const fn walk(p: &[u8]) -> Walked {
     if p.len() < HEADER {
@@ -164,12 +174,25 @@ pub const fn walk(p: &[u8]) -> Walked {
     if (payload == 0) | (HEADER + payload > p.len()) {
         return Walked::Discard;
     }
-    walk_from(p, HEADER + payload, p[6], HEADER, 6, true)
+    let next = p[6];
+    if (next != HOP_BY_HOP) & (next != ROUTING) & (next != DESTINATION) {
+        return Walked::Packet(V6 {
+            start: HEADER,
+            end: HEADER + payload,
+            protocol: next,
+            field: 6,
+            source: be128(p, 8),
+            destination: be128(p, 24),
+        });
+    }
+    walk_from(p, HEADER + payload, next, HEADER, 6, true)
 }
 
 /// The walk from the header `next` at `at`, named by the Next Header
 /// field at `field`, in a packet ending at `end`; `first` when it follows
 /// the IPv6 header.
+#[cold]
+#[inline(never)]
 const fn walk_from(p: &[u8], end: usize, next: u8, at: usize, field: usize, first: bool) -> Walked {
     let mut next = next;
     let mut at = at;
@@ -328,34 +351,35 @@ const fn multicast(address: u128) -> bool {
 /// headers walked, a fragment reassembled, the whole packet handed up with
 /// IP's facts about it (`interfaces/datagrams`' `Datagram`, its octets
 /// read in place), `ICMPv6` answered here.
+#[cold]
+#[inline(never)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
-    let walked = walk(p);
-    if matches!(walked, Walked::Discard) {
-        return Arrival::Done;
-    }
-    if !source_ok(be128(p, 8)) {
-        return Arrival::Done;
-    }
-    if !ip.host.for_us6(be128(p, 24)) {
-        return Arrival::Done;
-    }
-    let h = match walked {
-        Walked::Packet(h) => h,
-        Walked::Problem(problem) => {
-            parameter(&mut ip.host, now, link, p, problem);
-            return Arrival::Done;
+    match walk(p) {
+        Walked::Packet(h) => {
+            if !source_ok(h.source) {
+                return Arrival::Done;
+            }
+            if !ip.host.for_us6(h.destination) {
+                return Arrival::Done;
+            }
+            if h.protocol == FRAGMENT {
+                return fragment(ip, now, link, p);
+            }
+            deliver(&mut ip.host, now, &h, link, false, p)
         }
-        Walked::Discard => return Arrival::Done,
-    };
-    if h.protocol == FRAGMENT {
-        return fragment(ip, now, link, p);
+        Walked::Problem(problem) => {
+            if source_ok(be128(p, 8)) && ip.host.for_us6(be128(p, 24)) {
+                parameter(&mut ip.host, now, link, p, problem);
+            }
+            Arrival::Done
+        }
+        Walked::Discard => Arrival::Done,
     }
-    deliver(&mut ip.host, now, &h, link, false, p)
 }
 
 /// A whole packet `d` for this node: `ICMPv6` answered here, an `ICMPv6`
@@ -490,28 +514,17 @@ fn quoted<'a>(h: &V6, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
     if matches!(going, Quote::Lost) {
         return None;
     }
-    let message = &d[h.start..h.end];
-    let destination = Address::v6(h.destination);
     Some(Up::Upward(Upward::Error {
         protocol: next,
-        e: TransportError {
-            control: Control {
-                source: Address::v6(h.source),
-                destination,
-                hop_limit: d[7],
-                fragment_header: fragments,
-                header: &d[..h.start],
-                spec_dest: Some(destination),
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.end],
+            start: h.start as u32,
+            upper: (h.start + 8 + at) as u32,
+            end: h.end as u32,
             protocol: next,
-            original_header: &q[..at],
-            quoted: &q[at..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: d[7],
+            fragment_header: fragments,
+            specific: Specific::Destination,
         },
     }))
 }
@@ -855,6 +868,8 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, d: &[u8]) {
 /// what `deliver` handed up when it completed (`reassembled`), read again.
 /// An Echo Request is answered when it completes and goes no further, so
 /// what is read here is a packet for a transport or an `ICMPv6` error.
+#[cold]
+#[inline(never)]
 pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
     let Walked::Packet(h) = walk(unit) else {
         return None;
@@ -883,6 +898,8 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
 /// Exceeded, code 1, to that fragment's source, quoting it (RFC 8200
 /// section 4.5: "an ICMP Time Exceeded -- Fragment Reassembly Time
 /// Exceeded message should be sent to the source of that fragment").
+#[cold]
+#[inline(never)]
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
@@ -909,6 +926,8 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
 /// Problem, code 1 (unrecognized Next Header) pointing to the Next Header
 /// field that named it, when no transport takes it (RFC 4443 sections 3.1
 /// and 3.4, RFC 8200 section 4).
+#[cold]
+#[inline(never)]
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
     let Walked::Packet(h) = walk(p) else {
         return;
@@ -1055,12 +1074,14 @@ fn copy_run(out: &mut [u8], at: usize, run: &[u8]) -> usize {
 /// Writes the forty-octet header into the front of `out`, a packet of
 /// `out.len()` octets: version 6, no traffic class or flow label, Payload
 /// Length, `next`, `hops` and the addresses (RFC 8200 section 3).
+#[inline]
 pub fn write_header(out: &mut [u8], next: u8, hops: u8, source: u128, destination: u128) {
     let payload = (out.len() - HEADER) as u16;
-    out[0..4].copy_from_slice(&0x6000_0000u32.to_be_bytes());
-    out[4..6].copy_from_slice(&payload.to_be_bytes());
-    out[6] = next;
-    out[7] = hops;
+    let first = 0x6000_0000_0000_0000u64
+        | (u64::from(payload) << 16)
+        | (u64::from(next) << 8)
+        | u64::from(hops);
+    out[0..8].copy_from_slice(&first.to_be_bytes());
     out[8..24].copy_from_slice(&source.to_be_bytes());
     out[24..40].copy_from_slice(&destination.to_be_bytes());
 }

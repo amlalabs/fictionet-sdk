@@ -2,10 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.memory_Layout
-public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_UNKNOWN
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,32 +32,5 @@ def reasm.Slot.Insts.CoreCloneClone.clone
 def reasm.Slot.Insts.CoreCloneClone : core.clone.Clone reasm.Slot := {
   clone := reasm.Slot.Insts.CoreCloneClone.clone
 }
-
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
-    Source: 'layers/ip/src/reasm.rs'
-    Visibility: public -/
-def reasm.Reassembly.new
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes) (octets : Clause0_Reassembly)
-  (slots : Clause0_Slots) (layout : memory.Layout) :
-  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
-    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  := do
-  let (s, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots
-  let s1 ← core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone s reasm.FREE
-  let slots1 := as_mut_back s1
-  ok
-    {
-      memory := octets,
-      slots := slots1,
-      count := layout.slots,
-      data_max := layout.data_max,
-      holding := layout.slots,
-      earliest := core.num.U64.MAX
-    }
 
 end fictionet_layer_ip

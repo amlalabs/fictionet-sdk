@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.PROTOCOL
@@ -36,12 +37,27 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Tcp M
     Clause0_Buffer Clause0_Rows Clause0_Owed))
   := do
-  let (o, self1) ← Tcp.choose memoryMemoryInst self now
+  let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
   match o with
   | none => ok (none, self1)
-  | some p =>
-    let (len, network) := p
-    let is ← send_of network len
-    ok (some { len, requested := is, least := 0#usize }, self1)
+  | some len =>
+    match self1.prepared with
+    | Prepared.Nothing => ok (none, self1)
+    | Prepared.Reset =>
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          self1.owed
+      let o1 ← Slice.index_usize s self1.owed_start
+      let requested ← send_of o1.ends.network len
+      ok (some { len, requested, least := 0#usize }, self1)
+    | Prepared.Row «at» =>
+      let o1 ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
+          self1.rows «at»
+      match o1 with
+      | none => ok (none, self1)
+      | some row =>
+        let requested ← send_of row.ends.network len
+        ok (some { len, requested, least := 0#usize }, self1)
 
 end fictionet_layer_tcp

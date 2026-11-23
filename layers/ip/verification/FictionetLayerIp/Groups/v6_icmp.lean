@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
@@ -53,8 +52,7 @@ def v6.icmp
   (fragments : Bool) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
@@ -108,8 +106,7 @@ def v6.deliver
   (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
@@ -139,8 +136,7 @@ def v6.fragment
   (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))

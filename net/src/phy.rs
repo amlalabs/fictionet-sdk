@@ -4,9 +4,14 @@
 //! [`TxToken`] writes one packet to send. Any smoltcp device ports by
 //! changing its imports.
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::rc::Rc;
+#[cfg(feature = "alloc")]
+use alloc::collections::VecDeque;
+#[cfg(feature = "alloc")]
+use alloc::rc::Rc;
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
+#[cfg(feature = "alloc")]
+use core::cell::RefCell;
 
 use crate::time::Instant;
 
@@ -145,6 +150,7 @@ pub trait TxToken {
 /// A device that hands back every packet sent through it, as smoltcp's
 /// `Loopback`. Packet storage given back is kept and used again, so a warm
 /// loopback allocates nothing.
+#[cfg(feature = "alloc")]
 #[derive(Debug)]
 pub struct Loopback {
     mtu: usize,
@@ -153,6 +159,7 @@ pub struct Loopback {
     medium: Medium,
 }
 
+#[cfg(feature = "alloc")]
 impl Loopback {
     /// A loopback device for `medium`.
     #[must_use]
@@ -164,9 +171,7 @@ impl Loopback {
             medium,
         }
     }
-}
 
-impl Loopback {
     /// The same device with an MTU of `mtu` octets.
     #[must_use]
     pub const fn with_mtu(mut self, mtu: usize) -> Self {
@@ -175,6 +180,7 @@ impl Loopback {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl Device for Loopback {
     type RxToken<'a> = LoopbackRx<'a>;
     type TxToken<'a> = LoopbackTx<'a>;
@@ -212,6 +218,7 @@ impl Device for Loopback {
 }
 
 /// A packet the loopback hands back.
+#[cfg(feature = "alloc")]
 #[derive(Debug)]
 pub struct LoopbackRx<'a> {
     packet: Vec<u8>,
@@ -219,6 +226,7 @@ pub struct LoopbackRx<'a> {
     marker: core::marker::PhantomData<&'a ()>,
 }
 
+#[cfg(feature = "alloc")]
 impl RxToken for LoopbackRx<'_> {
     fn consume<R, F>(self, f: F) -> R
     where
@@ -231,12 +239,14 @@ impl RxToken for LoopbackRx<'_> {
 }
 
 /// A packet sent into the loopback.
+#[cfg(feature = "alloc")]
 #[derive(Debug)]
 pub struct LoopbackTx<'a> {
     queue: &'a mut VecDeque<Vec<u8>>,
     spare: Rc<RefCell<Vec<Vec<u8>>>>,
 }
 
+#[cfg(feature = "alloc")]
 impl TxToken for LoopbackTx<'_> {
     fn consume<R, F>(self, len: usize, f: F) -> R
     where
@@ -248,5 +258,130 @@ impl TxToken for LoopbackTx<'_> {
         let result = f(&mut packet);
         self.queue.push_back(packet);
         result
+    }
+}
+
+/// A fixed-capacity, `no_std`, heap-free loopback device holding up to
+/// `PACKETS` frames of at most `MTU` octets each.
+#[derive(Debug)]
+pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
+    medium: Medium,
+    slots: [[u8; MTU]; PACKETS],
+    lens: [usize; PACKETS],
+    head: usize,
+    len: usize,
+    staging: [u8; MTU],
+}
+
+impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
+    /// Creates an empty fixed-ring loopback device for `medium`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `PACKETS == 0` or `MTU == 0`.
+    #[must_use]
+    pub const fn new(medium: Medium) -> Self {
+        assert!(PACKETS > 0);
+        assert!(MTU > 0);
+        Self {
+            medium,
+            slots: [[0; MTU]; PACKETS],
+            lens: [0; PACKETS],
+            head: 0,
+            len: 0,
+            staging: [0; MTU],
+        }
+    }
+
+    /// Number of queued frames waiting to be received.
+    #[must_use]
+    pub const fn queued(&self) -> usize {
+        self.len
+    }
+}
+
+/// A received packet borrowed from a [`FixedLoopback`].
+#[derive(Debug)]
+pub struct FixedLoopbackRx<'a> {
+    bytes: &'a [u8],
+}
+
+impl RxToken for FixedLoopbackRx<'_> {
+    fn consume<R, F>(self, f: F) -> R
+    where
+        F: FnOnce(&[u8]) -> R,
+    {
+        f(self.bytes)
+    }
+}
+
+/// A transmit token targeting a [`FixedLoopback`].
+#[derive(Debug)]
+pub struct FixedLoopbackTx<'a, const PACKETS: usize, const MTU: usize> {
+    slots: &'a mut [[u8; MTU]; PACKETS],
+    lens: &'a mut [usize; PACKETS],
+    head: usize,
+    len: &'a mut usize,
+}
+
+impl<const PACKETS: usize, const MTU: usize> TxToken for FixedLoopbackTx<'_, PACKETS, MTU> {
+    fn consume<R, F>(self, len: usize, f: F) -> R
+    where
+        F: FnOnce(&mut [u8]) -> R,
+    {
+        assert!(len <= MTU, "frame length exceeds FixedLoopback MTU");
+        let tail = (self.head + *self.len) % PACKETS;
+        let result = f(&mut self.slots[tail][..len]);
+        self.lens[tail] = len;
+        *self.len += 1;
+        result
+    }
+}
+
+impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, MTU> {
+    type RxToken<'a> = FixedLoopbackRx<'a>;
+    type TxToken<'a> = FixedLoopbackTx<'a, PACKETS, MTU>;
+
+    fn receive(&mut self, _timestamp: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
+        if self.len == 0 {
+            return None;
+        }
+        let idx = self.head;
+        let pkt_len = self.lens[idx];
+        self.staging[..pkt_len].copy_from_slice(&self.slots[idx][..pkt_len]);
+        self.head = (self.head + 1) % PACKETS;
+        self.len -= 1;
+        Some((
+            FixedLoopbackRx {
+                bytes: &self.staging[..pkt_len],
+            },
+            FixedLoopbackTx {
+                slots: &mut self.slots,
+                lens: &mut self.lens,
+                head: self.head,
+                len: &mut self.len,
+            },
+        ))
+    }
+
+    fn transmit(&mut self, _timestamp: Instant) -> Option<Self::TxToken<'_>> {
+        if self.len >= PACKETS {
+            return None;
+        }
+        Some(FixedLoopbackTx {
+            slots: &mut self.slots,
+            lens: &mut self.lens,
+            head: self.head,
+            len: &mut self.len,
+        })
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: MTU,
+            max_burst_size: Some(PACKETS),
+            checksum: ChecksumCapabilities::default(),
+        }
     }
 }

@@ -42,68 +42,6 @@ theorem drop_past {α : Type} (a b c : List α) (n k : Nat) (hab : (a ++ b).leng
   simp only [show n + k - n = k by omega]
   rw [List.drop_eq_nil_of_le (by omega), List.nil_append]
 
-/-- `copy_total_le`'s loop: each whole block is copied to its place and its
-words added to the total. -/
-theorem copy_total_le_loop_spec (bs : List (Slice U8)) (rem : Slice U8) (dst : Slice U8)
-    (total : U64) (pos : Usize) (acc : Nat)
-    (hb : ∀ x ∈ bs, x.val.length = 128)
-    (hpos : pos.val + 128 * bs.length ≤ dst.val.length)
-    (hs : foldCarries total.val = foldCarries acc) :
-    checksum.copy_total_le_loop { chunks := bs, remainder := rem } dst total pos ⦃ r =>
-      r.2.2.val = pos.val + 128 * bs.length ∧
-      r.1.val = dst.val.take pos.val ++ (bs.map Slice.val).flatten ++
-        dst.val.drop (pos.val + 128 * bs.length) ∧
-      foldCarries r.2.1.val = foldCarries (acc + leSum (bs.map Slice.val).flatten) ⦄ := by
-  induction bs generalizing dst total pos acc with
-  | nil =>
-    rw [checksum.copy_total_le_loop]
-    simp only [core.slice.iter.IteratorChunksExact.next, bind_ok, uncurry_apply_pair, WP.spec_ok]
-    simp [hs, leSum]
-  | cons b bs ih =>
-    rw [checksum.copy_total_le_loop]
-    simp only [core.slice.iter.IteratorChunksExact.next, bind_ok, uncurry_apply_pair]
-    have hl : b.val.length = 128 := hb b (by simp)
-    simp only [List.length_cons] at hpos
-    have hlen : dst.val.length ≤ Usize.max := by scalar_tac
-    have htry : core.array.TryFromArrayCopySlice.try_from 128#usize core.marker.CopyU8 b =
-        ok (.Ok (Array.from b.val (by simp [hl]))) := by
-      unfold core.array.TryFromArrayCopySlice.try_from
-      have hl' : b.length = 128#usize := by simp [Slice.length, hl]
-      simp only [hl', ↓reduceDIte]
-    rw [htry, bind_ok]
-    simp only
-    step as ⟨i, hi⟩
-    step with core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec as
-      ⟨slb, hsl, hsll, hback⟩
-    · obtain ⟨sl, back⟩ := slb
-      simp only [lift, bind_ok, uncurry_apply_pair] at hsl hsll hback ⊢
-      step with core.slice.Slice.copy_from_slice.step_spec as ⟨s2, hs2⟩
-      step with add_words_spec total b 16#usize (by simp [hl]) as ⟨t1, ht1⟩
-      step as ⟨p1, hp1⟩
-      have hto1 : (back s2).val = dst.val.take pos.val ++ b.val ++ dst.val.drop (pos.val + 128) := by
-        have hv2 : s2.val = b.val := by rw [hs2, Array.val_to_slice, Array.from_val]
-        rw [hback, Slice.setSlice!_val, hv2, setSlice_eq _ _ _ (by rw [hl]; omega), hl]
-      have hto1l : (back s2).val.length = dst.val.length := by
-        rw [hback]; simp
-      apply WP.spec_mono (ih (back s2) t1 p1 (acc + leSum b.val) (fun x hx => hb x (by simp [hx]))
-        (by rw [hto1l, hp1]; omega)
-        (by rw [ht1, show 8 * 16 = 128 by rfl,
-          List.take_of_length_le (by omega)]; exact foldCarries_add_congr hs rfl))
-      rintro ⟨r1, r2, r3⟩ ⟨h1, h2, h3⟩
-      refine ⟨by rw [h1, hp1]; simp only [List.length_cons]; omega, ?_, ?_⟩
-      · rw [h2, hto1, hp1]
-        have ha : (dst.val.take pos.val).length = pos.val := by simp; omega
-        have tm := take_mid (dst.val.take pos.val) b.val (dst.val.drop (pos.val + 128)) pos.val ha
-        rw [hl] at tm
-        rw [tm, drop_past _ _ _ (pos.val + 128) (128 * bs.length) (by simp [hl]; omega),
-          List.drop_drop]
-        simp only [List.map_cons, List.flatten_cons, List.length_cons, List.append_assoc]
-        congr 3
-        ring_nf
-      · rw [h3]
-        simp only [List.map_cons, List.flatten_cons]
-        rw [leSum_append _ _ (by simp [hl]), Nat.add_assoc]
-
 /-- What `copy_total_le` has done by `pos`: the bytes of `src` before it
 copied into `dst`, as long, and their words summed. -/
 def CopyInv (src dst : List U8) (sum : U64) (pos : Nat) : Prop :=
@@ -375,42 +313,29 @@ theorem copy_total_le_spec (src dst : Slice U8) (h : src.val.length = dst.val.le
     checksum.copy_total_le src dst ⦃ r =>
       foldCarries r.1.val = foldCarries (leSum (evenPart src.val)) ∧ r.2.val = src.val ⦄ := by
   unfold checksum.copy_total_le
-  obtain ⟨blocks, hw, hflat, hb, hrem⟩ := ok_of_spec
-    (chunks_exact_spec src 128#usize (by simp))
-  rcases blocks with ⟨bs, rem⟩
-  simp only at hflat hb hrem
-  have h128 : (128#usize : Usize).val = 128 := by simp
-  rw [h128] at hb hrem
-  rw [hw, bind_ok]
-  have hlen := flatten_length bs 128 hb
-  have hlen2 : (bs.map Slice.val).flatten.length + rem.val.length = src.val.length := by
-    rw [← List.length_append, hflat]
-  have z : (0#usize : Usize).val = 0 := by simp
-  obtain ⟨⟨to1, total, pos⟩, hl, h1, h2, h3⟩ := ok_of_spec
-    (copy_total_le_loop_spec bs rem dst 0#u64 0#usize 0 hb (by rw [z]; omega) rfl)
-  rw [hl, bind_ok]
-  simp only [uncurry_apply_pair] at h1 h2 h3 ⊢
-  rw [z, Nat.zero_add] at h1 h2
-  rw [Nat.zero_add] at h3
-  rw [List.take_zero, List.nil_append] at h2
-  have hpos : pos.val = (bs.map Slice.val).flatten.length := by rw [h1, hlen]; ring
-  have hpre : src.val.take pos.val = (bs.map Slice.val).flatten := by
-    rw [← hflat, hpos, List.take_left]
-  have hinv : CopyInv src.val to1.val total pos.val := by
-    have heven : ∀ x ∈ bs.map Slice.val, x.length % 2 = 0 := fun x hx => by
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx; rw [hb c hc]
-    refine ⟨?_, ?_, by omega, by rw [h1]; omega, by rw [hpre]; exact h3⟩
-    · rw [h2, List.length_append, List.length_drop]; omega
-    · rw [hpre, h2, ← h1, List.take_left' hpos.symm]
-  obtain ⟨o, ho, hpo⟩ := ok_of_spec (span_at_spec src pos 64#usize)
-  rw [ho, bind_ok]
-  apply WP.spec_bind (Pₘ := fun r => CopyInv src.val r.1.val r.2.1 r.2.2.val ∧
-    ((r.2.2.val = pos.val ∧ src.val.length < pos.val + 64) ∨ r.2.2.val = pos.val + 64))
-  · exact copy_block_spec src to1 total pos 64#usize 8#usize (by simp) hinv o hpo
-  rintro ⟨to2, total1, at1⟩ ⟨hi2, h64⟩
-  simp only at hi2 h64
-  exact copy_rest_spec src to2 total1 at1 hi2 (by have : (64#usize : Usize).val = 64 := by simp
-                                                  omega) hsz
+  by_cases hlong : Slice.len src ≥ checksum.SHORT_BYTES
+  · simp only [hlong, ↓reduceIte]
+    unfold checksum.copy_long_le
+    step with core.slice.Slice.copy_from_slice.step_spec as ⟨to1, hto1⟩
+    step with total_blocks_spec src as ⟨t, ht, _⟩
+    exact ⟨ht, by rw [hto1]⟩
+  · simp only [hlong, ↓reduceIte]
+    have hinv : CopyInv src.val dst.val 0#u64 (0#usize : Usize).val := by
+      refine ⟨h.symm, by simp, by simp, by simp, by simp [leSum]⟩
+    obtain ⟨o, ho, hpo⟩ := ok_of_spec (span_at_spec src 0#usize 64#usize)
+    rw [ho, bind_ok]
+    apply WP.spec_bind (Pₘ := fun r => CopyInv src.val r.1.val r.2.1 r.2.2.val ∧
+      ((r.2.2.val = (0#usize : Usize).val ∧ src.val.length < (0#usize : Usize).val + 64) ∨
+        r.2.2.val = (0#usize : Usize).val + 64))
+    · exact copy_block_spec src dst 0#u64 0#usize 64#usize 8#usize (by simp) hinv o hpo
+    rintro ⟨to2, total1, at1⟩ ⟨hi2, h64⟩
+    simp only at hi2 h64
+    have hlt : src.val.length < 128 := by
+      have hshort : checksum.SHORT_BYTES.val = 128 := by simp [checksum.SHORT_BYTES]
+      scalar_tac
+    exact copy_rest_spec src to2 total1 at1 hi2 (by
+      have : (0#usize : Usize).val = 0 := by simp
+      omega) hsz
 
 /-! ## `copy` -/
 

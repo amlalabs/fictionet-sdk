@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
@@ -13,7 +12,6 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
-public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_V4
@@ -52,8 +50,7 @@ def v4.held
   (cast : fictionet_interface_packets.LinkCast) (unit : Slice Std.U8) :
   Result (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage)))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8))))
   := do
   let o ← v4.header_ok4 unit
   match o with
@@ -91,11 +88,11 @@ def v4.held
         then ok none
         else v4.quoted h true unit
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal, core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::held]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal, core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::held]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
+  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
   Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
@@ -105,18 +102,20 @@ def
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
   Result (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage)))
+    (fictionet_interface_datagrams.Errored (Slice Std.U8))))
   := do
   if self.reasm.holding >= self.reasm.count
   then ok none
   else
-    let slot ←
-      reasm.Reassembly.slot memoryMemoryInst self.reasm self.reasm.holding
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+        self.reasm.slots
+    let s1 ← Slice.index_usize s self.reasm.holding
+    let s2 ← Slice.index_usize s self.reasm.holding
     let unit ←
       reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding
-    match slot.key.version with
-    | reasm.Version.V4 => v4.held memoryMemoryInst self.host slot.cast unit
-    | reasm.Version.V6 => v6.held slot.cast unit
+    match s1.key.version with
+    | reasm.Version.V4 => v4.held memoryMemoryInst self.host s2.cast unit
+    | reasm.Version.V6 => v6.held s2.cast unit
 
 end fictionet_layer_ip

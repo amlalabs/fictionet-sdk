@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.total
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,7 +86,7 @@ def Queue.push_parts
       let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self2.meta
       let entries := Slice.len s1
       let i2 ← self2.start + self2.len
-      let slot ← i2 % entries
+      let slot ← wrap_slot i2 entries
       let (s2, as_mut_back) ←
         coreconvertAsMutMSliceMetaInst.as_mut self2.meta
       let s3 ← Slice.update s2 slot { m with offset := «at», len }

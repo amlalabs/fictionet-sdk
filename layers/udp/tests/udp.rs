@@ -5,8 +5,8 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, LinkCast, PathNotice, Query, Reply, SendRefusal, SendResult,
-    Specific, TransportError, Up, Upward,
+    Datagram, Errored, LinkCast, PathNotice, Query, Reply, SendRefusal, SendResult, Specific, Up,
+    Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
@@ -453,60 +453,44 @@ fn a_receive_into_too_short_a_buffer_takes_nothing() {
     assert_eq!(u.rows[0].rx.len, 1);
 }
 
-/// The octets of an ICMPv4 error of type `kind` quoting a datagram from
-/// `me`, port `from`, to `you`, port `to`: the ICMP message's IP header,
-/// the message, the quoted header, the quoted octets.
-fn error_octets(kind: u8, me: [u8; 4], you: [u8; 4], from: u16, to: u16) -> [Vec<u8>; 4] {
-    let mut header = vec![0u8; 20];
-    header[0] = 0x45;
-    header[12..16].copy_from_slice(&you);
-    header[16..20].copy_from_slice(&me);
+/// The packet of an ICMPv4 error of type `kind` quoting a datagram from
+/// `me`, port `from`, to `you`, port `to`: its IP header, the ICMP
+/// message header, the quoted IP header, and the quoted UDP header.
+fn error_packet(kind: u8, me: [u8; 4], you: [u8; 4], from: u16, to: u16) -> Vec<u8> {
+    let mut packet = vec![0u8; 20];
+    packet[0] = 0x45;
+    packet[12..16].copy_from_slice(&you);
+    packet[16..20].copy_from_slice(&me);
+    packet.extend_from_slice(&[kind, 3, 0, 0, 0, 0, 0, 0]);
     let mut original = vec![0u8; 20];
     original[0] = 0x45;
     original[9] = 17;
     original[12..16].copy_from_slice(&me);
     original[16..20].copy_from_slice(&you);
+    packet.extend_from_slice(&original);
     let mut quoted = vec![0u8; 8];
     quoted[..2].copy_from_slice(&from.to_be_bytes());
     quoted[2..4].copy_from_slice(&to.to_be_bytes());
-    let mut bytes = vec![kind, 3, 0, 0, 0, 0, 0, 0];
-    bytes.extend_from_slice(&original);
-    bytes.extend_from_slice(&quoted);
-    [header, bytes, original, quoted]
+    packet.extend_from_slice(&quoted);
+    packet
 }
 
-/// The record of that error, carrying its octets `parts`, as IP hands it
-/// up.
-fn error(
-    kind: u8,
-    me: [u8; 4],
-    you: [u8; 4],
-    parts: &[Vec<u8>; 4],
-) -> TransportError<&[u8], IcmpMessage> {
-    let [header, bytes, original, quoted] = parts;
-    TransportError {
-        control: Control {
-            source: Address::V4(you),
-            destination: Address::V4(me),
-            hop_limit: 60,
-            fragment_header: false,
-            header,
-            spec_dest: Some(Address::V4(me)),
-            bytes,
-        },
+/// That error in its packet, as IP hands it up.
+fn error(packet: &[u8]) -> Errored<&[u8]> {
+    Errored {
+        packet,
+        start: 20,
+        upper: 48,
+        end: packet.len() as u32,
         protocol: 17,
-        original_header: original,
-        quoted,
-        message: IcmpMessage {
-            kind,
-            code: 3,
-            rest: [0; 4],
-        },
+        hop_limit: 60,
+        fragment_header: false,
+        specific: Specific::Destination,
     }
 }
 
 /// What IP hands up with the error `e`.
-fn below_error<'a>(e: TransportError<&'a [u8], IcmpMessage>) -> FromIp<'a> {
+fn below_error<'a>(e: Errored<&'a [u8]>) -> FromIp<'a> {
     Up::Upward(Upward::Error { protocol: 17, e })
 }
 
@@ -515,8 +499,8 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
     u.source4 = ME;
-    let parts = error_octets(3, me, you, 53, 4000);
-    let e = error(3, me, you, &parts);
+    let packet = error_packet(3, me, you, 53, 4000);
+    let e = error(&packet);
     let Arrival::Up(FromUdp::Icmp {
         handle: 0,
         port,
@@ -533,19 +517,14 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
             got.original_header,
             got.quoted
         ),
-        (
-            e.control.header,
-            e.control.bytes,
-            e.original_header,
-            e.quoted
-        )
+        (e.header(), e.bytes(), e.original_header(), e.quoted())
     );
-    assert_eq!(got.message, e.message);
+    assert_eq!(got.message, e.message());
     assert_eq!(
         (got.control.source, got.control.destination),
-        (e.control.source, e.control.destination)
+        (Address::V4(you), Address::V4(me))
     );
-    assert_eq!(got.control.spec_dest, e.control.spec_dest);
+    assert_eq!(got.control.spec_dest, e.specific_destination());
     assert_eq!(u.rows[0].rx.len, 0, "nothing is queued for it");
 }
 
@@ -553,20 +532,15 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
 fn a_source_quench_or_an_error_no_socket_sent_is_discarded() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
-    let parts = error_octets(4, me, you, 53, 4000);
+    u.source4 = ME;
+    let packet = error_packet(4, me, you, 53, 4000);
     assert!(
-        matches!(
-            u.arrive(0, below_error(error(4, me, you, &parts))),
-            Arrival::Done
-        ),
+        matches!(u.arrive(0, below_error(error(&packet))), Arrival::Done),
         "RFC 6633 5"
     );
-    let parts = error_octets(3, me, you, 54, 4000);
+    let packet = error_packet(3, me, you, 54, 4000);
     assert!(
-        matches!(
-            u.arrive(0, below_error(error(3, me, you, &parts))),
-            Arrival::Done
-        ),
+        matches!(u.arrive(0, below_error(error(&packet))), Arrival::Done),
         "no socket on 54"
     );
 }
@@ -798,30 +772,30 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
     let mut u = layer();
     u.source4 = ME;
     u.source6 = 1;
-    // Wildcard socket must reject spoofed source not belonging to this host (C3).
-    let spoofed = error_octets(3, other, you, 53, 4000);
+    // Wildcard socket must reject spoofed source not belonging to this host.
+    let spoofed = error_packet(3, other, you, 53, 4000);
     assert!(matches!(
-        u.arrive(0, below_error(error(3, other, you, &spoofed))),
+        u.arrive(0, below_error(error(&spoofed))),
         Arrival::Done
     ));
-    // Connected socket filters ICMP errors by quoted remote (C3).
+    // Connected socket filters ICMP errors by quoted remote.
     u.rows[0].close();
     let _ = u.rows[0].bind(&BindRequest {
         address: Some(Address::v4(ME)),
         port: 53,
         remote: Some((Address::v4(YOU), 4000)),
     });
-    let wrong_port = error_octets(3, me, you, 53, 4001);
+    let wrong_port = error_packet(3, me, you, 53, 4001);
     assert!(matches!(
-        u.arrive(0, below_error(error(3, me, you, &wrong_port))),
+        u.arrive(0, below_error(error(&wrong_port))),
         Arrival::Done
     ));
-    let right_remote = error_octets(3, me, you, 53, 4000);
+    let right_remote = error_packet(3, me, you, 53, 4000);
     assert!(matches!(
-        u.arrive(0, below_error(error(3, me, you, &right_remote))),
+        u.arrive(0, below_error(error(&right_remote))),
         Arrival::Up(FromUdp::Icmp { handle: 0, .. })
     ));
-    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (C2, RFC 6936 §4 item 10).
+    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (RFC 6936 §4 item 10).
     u.rows[0].close();
     let _ = u.rows[0].bind(&BindRequest {
         address: None,
@@ -834,51 +808,42 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
     orig6[23] = 1;
     orig6[39] = 2;
     let icmp6_bytes = [1u8, 4, 0, 0, 0, 0, 0, 0];
+    let error6_packet = |quoted: &[u8]| {
+        let mut p = Vec::new();
+        p.extend_from_slice(&icmp6_bytes);
+        p.extend_from_slice(&orig6);
+        p.extend_from_slice(quoted);
+        p
+    };
     for q in [
         &[0u8, 53, 0x0f, 0xa0][..],
         &[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0][..],
     ] {
-        let e6: TransportError<&[u8], IcmpMessage> = TransportError {
-            control: Control {
-                source: Address::v6(9),
-                destination: Address::v6(1),
-                hop_limit: 64,
-                fragment_header: false,
-                header: &[],
-                spec_dest: Some(Address::v6(1)),
-                bytes: &icmp6_bytes,
-            },
+        let p = error6_packet(q);
+        let e6 = Errored {
+            packet: &p[..],
+            start: 0,
+            upper: 48,
+            end: p.len() as u32,
             protocol: 17,
-            original_header: &orig6,
-            quoted: q,
-            message: IcmpMessage {
-                kind: 1,
-                code: 4,
-                rest: [0; 4],
-            },
+            hop_limit: 64,
+            fragment_header: false,
+            specific: Specific::Destination,
         };
         assert!(matches!(u.arrive(0, below_error(e6)), Arrival::Done));
     }
     // Nonzero checksum 8-byte ICMPv6 quote passes up.
     let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
-    let e6_good: TransportError<&[u8], IcmpMessage> = TransportError {
-        control: Control {
-            source: Address::v6(9),
-            destination: Address::v6(1),
-            hop_limit: 64,
-            fragment_header: false,
-            header: &[],
-            spec_dest: Some(Address::v6(1)),
-            bytes: &icmp6_bytes,
-        },
+    let p_good = error6_packet(&good_q);
+    let e6_good = Errored {
+        packet: &p_good[..],
+        start: 0,
+        upper: 48,
+        end: p_good.len() as u32,
         protocol: 17,
-        original_header: &orig6,
-        quoted: &good_q,
-        message: IcmpMessage {
-            kind: 1,
-            code: 4,
-            rest: [0; 4],
-        },
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
     };
     assert!(matches!(
         u.arrive(0, below_error(e6_good)),
@@ -1017,8 +982,8 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
         port: 53,
         remote: None,
     });
-    let quoted_pkt = error_octets(3, me, you, 53, 4000);
-    let mut tcp_err = error(3, me, you, &quoted_pkt);
+    let quoted_pkt = error_packet(3, me, you, 53, 4000);
+    let mut tcp_err = error(&quoted_pkt);
     tcp_err.protocol = 6;
     assert!(matches!(u.arrive(0, below_error(tcp_err)), Arrival::Done));
 }

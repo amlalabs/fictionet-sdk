@@ -1518,6 +1518,25 @@ name = "fictionet-simd"
 version = "0.1.0"
 
 [[package]]
+name = "fictionet-stack-bench"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-layer-tcp",
+ "fictionet-layer-udp",
+ "fictionet-proto-tcp",
+ "smoltcp",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -50,17 +50,20 @@ def ring.Ring.read_at
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) s { start := «at», «end» := i2 }
     let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-    let out1 := index_mut_back s3
-    let (s4, index_mut_back1) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-        { start := first }
-    let i3 ← count - first
-    let s5 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-        { «end» := i3 }
-    let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-    ok (index_mut_back1 s6)
+    if first < count
+    then
+      let out1 := index_mut_back s3
+      let (s4, index_mut_back1) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+          { start := first }
+      let i3 ← count - first
+      let s5 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
+          { «end» := i3 }
+      let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
+      ok (index_mut_back1 s6)
+    else ok (index_mut_back s3)
 
 end fictionet_layer_tcp

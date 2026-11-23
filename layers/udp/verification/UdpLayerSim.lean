@@ -39,7 +39,7 @@ namespace UdpLayerSim
 abbrev Msg := fictionet_interface_datagrams.IcmpMessage
 /-- What IP hands UDP. -/
 abbrev Bl := fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-  (fictionet_interface_datagrams.TransportError (Slice U8) Msg)
+  (fictionet_interface_datagrams.Errored (Slice U8))
 /-- What UDP hands up at an arrival. -/
 abbrev Ab := fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8) Msg
 /-- UDP's refusal of an arrival: Port Unreachable. -/
@@ -2230,7 +2230,444 @@ theorem send_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
 
 /-! ## ICMP error reports -/
 
-/-- An ICMP error IP hands up, read as `rfc/udp`'s `IcmpError`. -/
+theorem four_total (p : Slice U8) (k : Usize) (hk : k.val + 4 ≤ Usize.max) :
+    ∃ a, fictionet_interface_datagrams.four p k = ok a ∧
+      a.val = if k.val + 4 ≤ p.length then (p.val.drop k.val).take 4 else List.replicate 4 0#u8 := by
+  by_cases hle : k.val + 4 ≤ p.length
+  · obtain ⟨a, ha, hav⟩ := four_spec p k hle
+    exact ⟨a, ha, by simp [hle, hav]⟩
+  · obtain ⟨i, hi, hiv⟩ := add_ok k 4#usize hk
+    have hgt : p.val.length < i.val := by
+      simp only [Slice.length] at hle; simp at hiv; omega
+    refine ⟨Std.Array.repeat 4#usize 0#u8, ?_, by simp [hle, Std.Array.repeat]⟩
+    unfold fictionet_interface_datagrams.four
+    simp [hi, hgt]
+
+theorem sixteen_loop_spec (p : Slice U8) (at' : Usize) (h16 : at'.val + 16 ≤ p.length) :
+    ∀ (k : Nat) (i : Usize) (out : Std.Array U8 16#usize), 16 - i.val = k → i.val ≤ 16 →
+      (∀ j, j < i.val → out.val[j]? = p.val[at'.val + j]?) →
+      ∃ a, fictionet_interface_datagrams.sixteen_loop p at' out i = ok a ∧
+        a.val = (p.val.drop at'.val).take 16 := by
+  intro k
+  induction k with
+  | zero =>
+    intro i out hk hle hprev
+    have hi16 : i.val = 16 := by omega
+    have hlt : ¬ i < 16#usize := by scalar_tac
+    refine ⟨out, by rw [fictionet_interface_datagrams.sixteen_loop]; simp [hlt], ?_⟩
+    apply List.ext_getElem
+    · simp; simp only [Slice.length] at h16; omega
+    · intro j hj1 hj2
+      have hj : j < 16 := by simp at hj1; exact hj1
+      have hp := hprev j (by omega)
+      have hlen : at'.val + j < p.val.length := by simp only [Slice.length] at h16; omega
+      rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
+      simpa [List.getElem_take, List.getElem_drop] using hp
+  | succ k ih =>
+    intro i out hk hle hprev
+    have hilt : i.val < 16 := by omega
+    have hlt : i < 16#usize := by scalar_tac
+    have hpmx := p.property
+    obtain ⟨i1, hi1, hi1v⟩ := add_ok at' i (by simp only [Slice.length] at h16; scalar_tac)
+    have hi1lt : i1.val < p.length := by omega
+    have hidx := index_ok p i1 hi1lt
+    obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Std.Array.update_spec out i (p.val[i1.val]'hi1lt)
+      (by show i.val < out.val.length; simp; omega))
+    obtain ⟨i3, hi3, hi3v⟩ := add_ok i 1#usize (by scalar_tac)
+    have hi3v' : i3.val = i.val + 1 := by simpa using hi3v
+    obtain ⟨a', hloop, ha'v⟩ := ih i3 a1 (by omega) (by omega) (fun j hj => by
+      rw [ha1v, Std.Array.set_val_eq]
+      by_cases e : j = i.val
+      · subst e
+        have hlen1 : i.val < out.val.length := by simp; omega
+        have hlen2 : at'.val + i.val < p.val.length := by simp only [Slice.length] at h16; omega
+        rw [List.getElem?_set_self (by omega), List.getElem?_eq_getElem hlen2]
+        congr 1; simp only [hi1v]
+      · rw [List.getElem?_set_ne (by omega)]
+        exact hprev j (by omega))
+    refine ⟨a', ?_, ha'v⟩
+    rw [fictionet_interface_datagrams.sixteen_loop]
+    simp only [hlt, ↓reduceIte, hi1, bind_ok, hidx, ha1, hi3]
+    exact hloop
+
+theorem sixteen_total (p : Slice U8) (k : Usize) (hk : k.val + 16 ≤ Usize.max) :
+    ∃ a, fictionet_interface_datagrams.sixteen p k = ok a ∧
+      a.val = if k.val + 16 ≤ p.length then (p.val.drop k.val).take 16 else List.replicate 16 0#u8 := by
+  obtain ⟨i, hi, hiv⟩ := add_ok k 16#usize hk
+  by_cases hle : k.val + 16 ≤ p.length
+  · have hng : ¬ p.val.length < i.val := by
+      simp only [Slice.length] at hle; simp at hiv; omega
+    obtain ⟨a, ha, hav⟩ := sixteen_loop_spec p k hle 16 0#usize (Std.Array.repeat 16#usize 0#u8)
+      rfl (by simp) (fun j hj => by simp at hj)
+    refine ⟨a, ?_, by simp [hle, hav]⟩
+    unfold fictionet_interface_datagrams.sixteen
+    simp [hi, hng, ha]
+  · have hgt : p.val.length < i.val := by
+      simp only [Slice.length] at hle; simp at hiv; omega
+    refine ⟨Std.Array.repeat 16#usize 0#u8, ?_, by simp [hle, Std.Array.repeat]⟩
+    unfold fictionet_interface_datagrams.sixteen
+    simp [hi, hgt]
+
+theorem datagram_octet_total (p : Slice U8) (k : Usize) :
+    fictionet_interface_datagrams.octet p k = ok (p.val.getD k.val 0#u8) := by
+  unfold fictionet_interface_datagrams.octet
+  by_cases hk : k.val < p.length
+  · have hlt : k < Slice.len p := by have := slice_len_val p; scalar_tac
+    simp only [hlt, ↓reduceIte, index_ok p k hk, Result.ok.injEq]
+    have hkv : k.val < p.val.length := hk
+    simp [List.getD, List.getElem?_eq_getElem hkv]
+  · have hlt : ¬ k < Slice.len p := by have := slice_len_val p; scalar_tac
+    simp only [hlt, ↓reduceIte, Result.ok.injEq]
+    have hkv : p.val.length ≤ k.val := by show p.length ≤ k.val; omega
+    simp [List.getD, List.getElem?_eq_none hkv]
+
+theorem datagram_octet_sat_total (p : Slice U8) (s : U32) (k : Usize) :
+    fictionet_interface_datagrams.octet p
+      (core.num.Usize.saturating_add (UScalar.cast .Usize s) k) =
+    ok (p.val.getD (s.val + k.val) 0#u8) := by
+  rw [datagram_octet_total]
+  congr 1
+  have hcast : (UScalar.cast .Usize s).val = s.val := U32.cast_Usize_val_eq s
+  have hsat : (core.num.Usize.saturating_add (UScalar.cast .Usize s) k).val =
+      min (UScalar.max .Usize) (s.val + k.val) := by
+    rw [core.num.Usize.saturating_add_val_eq, hcast]
+  rw [hsat]
+  have hp : p.val.length ≤ UScalar.max .Usize := by have := p.property; scalar_tac
+  by_cases hlt : s.val + k.val < p.val.length
+  · rw [Nat.min_eq_right (by omega)]
+  · have hge1 : p.val.length ≤ s.val + k.val := by omega
+    have hge2 : p.val.length ≤ min (UScalar.max .Usize) (s.val + k.val) := by omega
+    simp [List.getD, List.getElem?_eq_none hge1, List.getElem?_eq_none hge2]
+
+theorem within_total (p : Slice U8) (s e : Usize) :
+    ∃ r, fictionet_interface_datagrams.within p s e = ok r ∧
+      r.val = if s.val ≤ e.val ∧ e.val ≤ p.length then p.val.slice s.val e.val else [] := by
+  unfold fictionet_interface_datagrams.within
+  by_cases h : s.val ≤ e.val ∧ e.val ≤ p.length
+  · have hn1 : ¬ (s > e) := by
+      intro hc; have : e.val < s.val := hc; omega
+    have hn2 : ¬ (e > Slice.len p) := by
+      intro hc; have : (Slice.len p).val < e.val := hc; rw [slice_len_val] at this; omega
+    obtain ⟨t, ht, htv, -⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+        ({ start := s, «end» := e } : core.ops.range.Range Usize) p h.1 h.2)
+    refine ⟨t, ?_, by rw [htv]; simp [h]⟩
+    simp only [hn1, hn2, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+      Slice.index_SliceIndexRangeUsizeSliceInst, ht]
+  · have hor : ((s > e) || (e > Slice.len p)) = true := by
+      have := slice_len_val p
+      by_cases h1 : s.val ≤ e.val
+      · have h2 : p.length < e.val := by omega
+        have : e > Slice.len p := by scalar_tac
+        simp [this]
+      · have : s > e := by scalar_tac
+        simp [this]
+    obtain ⟨t, ht, htv, -⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+        ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) p (by simp))
+    refine ⟨t, ?_, by simp [h, htv, List.slice]⟩
+    simp only [hor, ↓reduceIte, Slice.index_SliceIndexRangeToUsizeSliceInst, ht]
+
+theorem errored_header_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.header e = ok r ∧
+      r.val = if e.start.val ≤ e.packet.length then e.packet.val.slice 0 e.start.val else [] := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.header
+  simp only [lift, bind_ok]
+  obtain ⟨r, hr, hrv⟩ := within_total e.packet 0#usize (UScalar.cast .Usize e.start)
+  refine ⟨r, hr, ?_⟩
+  rw [hrv, U32.cast_Usize_val_eq]
+  simp
+
+theorem errored_bytes_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok r ∧
+      r.val = if e.start.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
+        e.packet.val.slice e.start.val e.end.val else [] := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.bytes
+  simp only [lift, bind_ok]
+  obtain ⟨r, hr, hrv⟩ := within_total e.packet (UScalar.cast .Usize e.start) (UScalar.cast .Usize e.end)
+  refine ⟨r, hr, ?_⟩
+  rw [hrv, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
+
+theorem errored_original_header_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok r ∧
+      r.val = if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
+        e.packet.val.slice (e.start.val + 8) e.upper.val else [] := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.original_header
+  simp only [lift, bind_ok]
+  obtain ⟨r, hr, hrv⟩ := within_total e.packet
+    (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) 8#usize)
+    (UScalar.cast .Usize e.upper)
+  refine ⟨r, hr, ?_⟩
+  rw [hrv]
+  have hs : (UScalar.cast .Usize e.start).val = e.start.val := U32.cast_Usize_val_eq _
+  have hu : (UScalar.cast .Usize e.upper).val = e.upper.val := U32.cast_Usize_val_eq _
+  have h8 : (8#usize).val = 8 := rfl
+  have hsat : (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) 8#usize).val =
+      min (UScalar.max .Usize) (e.start.val + 8) := by
+    rw [core.num.Usize.saturating_add_val_eq, hs, h8]
+  rw [hsat, hu]
+  have hu_le : e.upper.val ≤ UScalar.max .Usize := by
+    have := e.upper.hBounds
+    have hmx : 4294967295 ≤ UScalar.max .Usize := by scalar_tac
+    simp only [UScalarTy.numBits] at this
+    omega
+  by_cases hle : e.start.val + 8 ≤ UScalar.max .Usize
+  · rw [Nat.min_eq_right hle]
+  · rw [Nat.min_eq_left (by omega)]
+    have hnot : ¬ (e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length) := by omega
+    rw [ite_eq_right hnot]
+    split
+    · rename_i hcond
+      have heq : UScalar.max .Usize = e.upper.val := by omega
+      rw [heq]
+      simp [List.slice]
+    · rfl
+
+theorem errored_quoted_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    ∃ r, fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok r ∧
+      r.val = if e.upper.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
+        e.packet.val.slice e.upper.val e.end.val else [] := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.quoted
+  simp only [lift, bind_ok]
+  obtain ⟨r, hr, hrv⟩ := within_total e.packet (UScalar.cast .Usize e.upper) (UScalar.cast .Usize e.end)
+  refine ⟨r, hr, ?_⟩
+  rw [hrv, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
+
+theorem errored_ipv6_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e =
+      ok (decide ((e.packet.val.getD (if e.start = 0#u32 then 8 else 0) 0#u8).val / 16 = 6)) := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6
+    fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
+  have hsh : ∀ b : U8, ∃ sh, b >>> 4#i32 = ok sh ∧
+      (decide (sh = 6#u8) = decide (b.val / 16 = 6)) := by
+    intro b
+    obtain ⟨sh, hsh, hshv, -⟩ := ok_of_spec (U8.ShiftRight_IScalar_spec b 4#i32
+      (by decide) (by decide))
+    refine ⟨sh, hsh, ?_⟩
+    have hiff : sh = 6#u8 ↔ b.val / 16 = 6 := by
+      constructor
+      · intro eq; rw [eq] at hshv; rw [show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow] at hshv
+        simpa using hshv.symm
+      · intro eq; apply UScalar.eq_of_val_eq
+        rw [hshv, show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow]; exact eq
+    by_cases h : b.val / 16 = 6
+    · rw [decide_eq_true (hiff.2 h), decide_eq_true h]
+    · rw [decide_eq_false (fun h' => h (hiff.1 h')), decide_eq_false h]
+  by_cases h0 : e.start = 0#u32
+  · simp only [h0, ↓reduceIte, bind_ok, datagram_octet_total]
+    obtain ⟨sh, hsh, hsheq⟩ := hsh (e.packet.val.getD 8 0#u8)
+    rw [show (8#usize).val = 8 from rfl, hsh, bind_ok, hsheq]
+  · simp only [h0, ↓reduceIte, bind_ok, datagram_octet_total]
+    obtain ⟨sh, hsh, hsheq⟩ := hsh (e.packet.val.getD 0 0#u8)
+    rw [show (0#usize).val = 0 from rfl, hsh, bind_ok, hsheq]
+
+theorem errored_source_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
+    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
+    ∃ a, fictionet_interface_datagrams.ErroredSharedASliceU8.source e = ok a ∧
+      (match a with | .V4 _ => false | .V6 _ => true) = v6 ∧
+      addrOcts a = if v6 then
+        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
+        else List.replicate 16 0
+      else
+        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
+        else List.replicate 4 0 := by
+  dsimp only
+  set hdrAt : Nat := if e.start = 0#u32 then 8 else 0 with hhdrAt
+  set v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6) with hv6def
+  have hipv6 : fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
+    errored_ipv6_total e
+  by_cases h0 : e.start = 0#u32
+  · have hha : hdrAt = 8 := by simp [hhdrAt, h0]
+    cases hv6 : v6
+    · obtain ⟨i12, hi12, hi12v⟩ := add_ok 8#usize 12#usize (by scalar_tac)
+      have hi12eq : i12 = 20#usize := UScalar.eq_of_val_eq (by simpa using hi12v)
+      subst hi12eq
+      obtain ⟨a, ha, hav⟩ := four_total e.packet 20#usize (by scalar_tac)
+      refine ⟨.V4 a, ?_, rfl, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.source
+          fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
+        simp [h0, hipv6, hv6, hi12, ha]
+      · simp only [addrOcts, hav, hha, Bool.false_eq_true, ↓reduceIte]
+        by_cases h : 24 ≤ e.packet.length <;> simp [h]
+    · obtain ⟨i8, hi8, hi8v⟩ := add_ok 8#usize 8#usize (by scalar_tac)
+      have hi8eq : i8 = 16#usize := UScalar.eq_of_val_eq (by simpa using hi8v)
+      subst hi8eq
+      obtain ⟨a, ha, hav⟩ := sixteen_total e.packet 16#usize (by scalar_tac)
+      refine ⟨.V6 a, ?_, rfl, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.source
+          fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
+        simp [h0, hipv6, hv6, hi8, ha]
+      · simp only [addrOcts, hav, hha, ↓reduceIte]
+        by_cases h : 32 ≤ e.packet.length <;> simp [h]
+  · have hha : hdrAt = 0 := by simp [hhdrAt, h0]
+    cases hv6 : v6
+    · obtain ⟨i12, hi12, hi12v⟩ := add_ok 0#usize 12#usize (by scalar_tac)
+      have hi12eq : i12 = 12#usize := UScalar.eq_of_val_eq (by simpa using hi12v)
+      subst hi12eq
+      obtain ⟨a, ha, hav⟩ := four_total e.packet 12#usize (by scalar_tac)
+      refine ⟨.V4 a, ?_, rfl, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.source
+          fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
+        simp [h0, hipv6, hv6, hi12, ha]
+      · simp only [addrOcts, hav, hha, Bool.false_eq_true, ↓reduceIte]
+        by_cases h : 16 ≤ e.packet.length <;> simp [h]
+    · obtain ⟨i8, hi8, hi8v⟩ := add_ok 0#usize 8#usize (by scalar_tac)
+      have hi8eq : i8 = 8#usize := UScalar.eq_of_val_eq (by simpa using hi8v)
+      subst hi8eq
+      obtain ⟨a, ha, hav⟩ := sixteen_total e.packet 8#usize (by scalar_tac)
+      refine ⟨.V6 a, ?_, rfl, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.source
+          fictionet_interface_datagrams.ErroredSharedASliceU8.header_at
+        simp [h0, hipv6, hv6, hi8, ha]
+      · simp only [addrOcts, hav, hha, ↓reduceIte]
+        by_cases h : 24 ≤ e.packet.length <;> simp [h]
+
+theorem errored_destination_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
+    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
+    let src : Udp.Bytes :=
+      if v6 then
+        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
+        else List.replicate 16 0
+      else
+        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
+        else List.replicate 4 0
+    ∃ a, fictionet_interface_datagrams.ErroredSharedASliceU8.destination e = ok a ∧
+      addrOcts a = if e.start = 0#u32 then src
+        else if v6 then
+          if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
+        else
+          if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0 := by
+  dsimp only
+  set hdrAt : Nat := if e.start = 0#u32 then 8 else 0 with hhdrAt
+  set v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6) with hv6def
+  have hipv6 : fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
+    errored_ipv6_total e
+  by_cases h0 : e.start = 0#u32
+  · obtain ⟨a, ha, -, haoct⟩ := errored_source_total e
+    refine ⟨a, ?_, by simp only [h0, ↓reduceIte]; exact haoct⟩
+    unfold fictionet_interface_datagrams.ErroredSharedASliceU8.destination
+    simp [h0, ha]
+  · cases hv6 : v6
+    · obtain ⟨a, ha, hav⟩ := four_total e.packet 16#usize (by scalar_tac)
+      refine ⟨.V4 a, ?_, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.destination
+        simp [h0, hipv6, hv6, ha]
+      · simp only [addrOcts, hav, h0, ↓reduceIte, Bool.false_eq_true]
+        by_cases h : 20 ≤ e.packet.length <;> simp [h]
+    · obtain ⟨a, ha, hav⟩ := sixteen_total e.packet 24#usize (by scalar_tac)
+      refine ⟨.V6 a, ?_, ?_⟩
+      · unfold fictionet_interface_datagrams.ErroredSharedASliceU8.destination
+        simp [h0, hipv6, hv6, ha]
+      · simp only [addrOcts, hav, h0, ↓reduceIte]
+        by_cases h : 40 ≤ e.packet.length <;> simp [h]
+
+theorem errored_specific_destination_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
+    let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
+    let src : Udp.Bytes :=
+      if v6 then
+        if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
+        else List.replicate 16 0
+      else
+        if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
+        else List.replicate 4 0
+    let dst : Udp.Bytes :=
+      if e.start = 0#u32 then src
+      else if v6 then
+        if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
+      else
+        if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0
+    ∃ o, fictionet_interface_datagrams.ErroredSharedASliceU8.specific_destination e = ok o ∧
+      o.map addrOcts = match e.specific with
+        | .Destination => some dst
+        | .Own4 a => some (octs a.val)
+        | .Unknown => none := by
+  dsimp only
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.specific_destination
+  cases hsp : e.specific with
+  | Destination =>
+    obtain ⟨a, ha, haoct⟩ := errored_destination_total e
+    refine ⟨some a, by simp [ha], by simp [haoct]⟩
+  | Own4 a => exact ⟨some (.V4 a), rfl, rfl⟩
+  | Unknown => exact ⟨none, rfl, rfl⟩
+
+theorem errored_message_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    fictionet_interface_datagrams.ErroredSharedASliceU8.message e =
+      ok { kind := e.packet.val.getD e.start.val 0#u8,
+           code := e.packet.val.getD (e.start.val + 1) 0#u8,
+           rest := Std.Array.make 4#usize [
+             e.packet.val.getD (e.start.val + 4) 0#u8,
+             e.packet.val.getD (e.start.val + 5) 0#u8,
+             e.packet.val.getD (e.start.val + 6) 0#u8,
+             e.packet.val.getD (e.start.val + 7) 0#u8 ] } := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.message
+  simp only [lift, bind_ok]
+  simp only [datagram_octet_sat_total]
+  simp only [datagram_octet_total, U32.cast_Usize_val_eq, bind_ok]
+  rfl
+
+/-- An ICMP error IP hands up (`Errored`), read as `rfc/udp`'s `IcmpError`. -/
+def erroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    Udp.Host.IcmpError Msg :=
+  let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
+  let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
+  let src : Udp.Bytes :=
+    if v6 then
+      if hdrAt + 24 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 8)).take 16)
+      else List.replicate 16 0
+    else
+      if hdrAt + 16 ≤ e.packet.length then octs ((e.packet.val.drop (hdrAt + 12)).take 4)
+      else List.replicate 4 0
+  let dst : Udp.Bytes :=
+    if e.start = 0#u32 then src
+    else if v6 then
+      if 40 ≤ e.packet.length then octs ((e.packet.val.drop 24).take 16) else List.replicate 16 0
+    else
+      if 20 ≤ e.packet.length then octs ((e.packet.val.drop 16).take 4) else List.replicate 4 0
+  let sd : Option Udp.Bytes :=
+    match e.specific with
+    | .Destination => some dst
+    | .Own4 a => some (octs a.val)
+    | .Unknown => none
+  let hdr : Udp.Bytes :=
+    if e.start.val ≤ e.packet.length then octs (e.packet.val.slice 0 e.start.val) else []
+  let bytes : Udp.Bytes :=
+    if e.start.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
+      octs (e.packet.val.slice e.start.val e.end.val)
+    else []
+  let orig : Udp.Bytes :=
+    if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
+      octs (e.packet.val.slice (e.start.val + 8) e.upper.val)
+    else []
+  let quoted : Udp.Bytes :=
+    if e.upper.val ≤ e.end.val ∧ e.end.val ≤ e.packet.length then
+      octs (e.packet.val.slice e.upper.val e.end.val)
+    else []
+  let msg : Msg :=
+    { kind := e.packet.val.getD e.start.val 0#u8
+      code := e.packet.val.getD (e.start.val + 1) 0#u8
+      rest := Std.Array.make 4#usize [
+        e.packet.val.getD (e.start.val + 4) 0#u8,
+        e.packet.val.getD (e.start.val + 5) 0#u8,
+        e.packet.val.getD (e.start.val + 6) 0#u8,
+        e.packet.val.getD (e.start.val + 7) 0#u8 ] }
+  { control :=
+      { ipv6 := v6
+        source := src
+        destination := dst
+        hopLimit := e.hop_limit.val
+        fragmentHeader := e.fragment_header
+        header := hdr
+        specDest := sd
+        bytes := bytes }
+    protocol := e.protocol.val
+    originalHeader := orig
+    quoted := quoted
+    message := msg }
+
+/-- An ICMP error UDP hands up (`TransportError`), read as `rfc/udp`'s `IcmpError`. -/
 def icmpOf (e : fictionet_interface_datagrams.TransportError (Slice U8) Msg) :
     Udp.Host.IcmpError Msg where
   control :=
@@ -2557,13 +2994,13 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (hRows : RowsOk rowsI) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim refM refP rowsI c s q ups n)
-    (e : fictionet_interface_datagrams.TransportError (Slice U8) Msg) :
+    (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ a, Udp.report (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s e = ok a ∧
       ∃ r, Udp.Host.Step (Message := Msg) q.host
-          (.icmp (hostAddressesOf c) Udp.noTunnelPorts (icmpOf e)) (.icmp r) q.host ∧
+          (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf e)) (.icmp r) q.host ∧
         match a with
         | .Done => r = .discarded false
-        | .Up (.Icmp _ rp e') => e' = e ∧ r = .passedUp (portOfRec rp) (icmpOf e)
+        | .Up (.Icmp _ rp e') => icmpOf e' = erroredOf e ∧ r = .passedUp (portOfRec rp) (erroredOf e)
         | _ => False := by
   by_cases hproto : e.protocol = PROTOCOL
   swap
@@ -2571,51 +3008,70 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       ⟨Or.inr (Or.inl ?_), rfl⟩, rfl⟩
     rintro p _ ⟨hp, -⟩
     have hpv : e.protocol.val = PROTOCOL.val := by
-      simpa [icmpOf, Udp.protocolNumber, PROTOCOL] using hp
+      simpa [erroredOf, Udp.protocolNumber, PROTOCOL] using hp
     exact hproto (UScalar.eq_of_val_eq hpv)
-  have hprot17 : (icmpOf e).protocol = Udp.protocolNumber.toNat := by
-    simp [icmpOf, hproto, PROTOCOL, Udp.protocolNumber]
-  set v4 : Bool := match e.control.source with | .V4 _ => true | .V6 _ => false with hv4def
-  have hisv4 : (icmpOf e).isV4 = v4 := by
-    cases hsrc : e.control.source <;> simp [hv4def, hsrc, icmpOf, Udp.Host.IcmpError.isV4]
-  have hoct := octet0_spec e.control.bytes
-  have htype : (icmpOf e).type = ⟨(e.control.bytes.val.headD 0#u8).bv⟩ := by
-    simp only [icmpOf, Udp.Host.IcmpError.type]
-    cases e.control.bytes.val with
+  have hprot17 : (erroredOf e).protocol = Udp.protocolNumber.toNat := by
+    simp [erroredOf, hproto, PROTOCOL, Udp.protocolNumber]
+  obtain ⟨header, hhdr, hhdrv⟩ := errored_header_total e
+  obtain ⟨bytes, hbytes, hbytesv⟩ := errored_bytes_total e
+  obtain ⟨original, horig_s, horig_sv⟩ := errored_original_header_total e
+  obtain ⟨quoted, hquoted, hquotedv⟩ := errored_quoted_total e
+  set v6 : Bool := decide ((e.packet.val.getD (if e.start = 0#u32 then 8 else 0) 0#u8).val / 16 = 6) with hv6def
+  have hipv6 : fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
+    errored_ipv6_total e
+  set v4 : Bool := !v6 with hv4def
+  have hisv4 : (erroredOf e).isV4 = v4 := by
+    simp [hv4def, hv6def, erroredOf, Udp.Host.IcmpError.isV4]
+  have hbytes_eq : (erroredOf e).control.bytes = octs bytes.val := by
+    simp only [erroredOf, hbytesv]; split <;> rfl
+  have horig_eq : (erroredOf e).originalHeader = octs original.val := by
+    simp only [erroredOf, horig_sv]; split <;> rfl
+  have hquoted_eq : (erroredOf e).quoted = octs quoted.val := by
+    simp only [erroredOf, hquotedv]; split <;> rfl
+  have hoct := octet0_spec bytes
+  have htype : (erroredOf e).type = ⟨(bytes.val.headD 0#u8).bv⟩ := by
+    simp only [Udp.Host.IcmpError.type, hbytes_eq]
+    cases bytes.val with
     | nil => rfl
     | cons b _ => rfl
-  have hsq : (v4 && (e.control.bytes.val.headD 0#u8 = 4#u8)) =
-      Udp.Host.sourceQuench (icmpOf e).isV4 (icmpOf e).type := by
+  have hsq : (v4 && (bytes.val.headD 0#u8 = 4#u8)) =
+      Udp.Host.sourceQuench (erroredOf e).isV4 (erroredOf e).type := by
     rw [hisv4, htype, Udp.Host.sourceQuench]
     congr 1
-    by_cases h4 : e.control.bytes.val.headD 0#u8 = 4#u8
+    by_cases h4 : bytes.val.headD 0#u8 = 4#u8
     · rw [h4]; rfl
-    · have hne : (⟨(e.control.bytes.val.headD 0#u8).bv⟩ : UInt8) ≠ 4 := fun eq => h4 (UScalar.eq_of_val_eq (by
+    · have hne : (⟨(bytes.val.headD 0#u8).bv⟩ : UInt8) ≠ 4 := fun eq => h4 (UScalar.eq_of_val_eq (by
         have := congrArg UInt8.toNat eq; simpa [UInt8.toNat] using this))
       rw [decide_eq_false h4, beq_eq_false_iff_ne.2 hne]
-  by_cases hq4 : (v4 && (e.control.bytes.val.headD 0#u8 = 4#u8)) = true
+  by_cases hq4 : (v4 && (bytes.val.headD 0#u8 = 4#u8)) = true
   · refine ⟨.Done, ?_, .discarded false, ⟨Or.inl (by rw [← hsq]; exact hq4), rfl⟩, rfl⟩
     unfold Udp.report
-    cases hsrc : e.control.source <;> simp [hproto, hv4def, hsrc, hoct] at hq4 ⊢; simp [hq4]
-  have hq4F : (v4 && (e.control.bytes.val.headD 0#u8 = 4#u8)) = false := by simpa using hq4
-  have hsqF : Udp.Host.sourceQuench (icmpOf e).isV4 (icmpOf e).type = false := by rw [← hsq]; exact hq4F
-  obtain ⟨osrc, hqsrc, hqsrcm⟩ := quoted_source_spec v4 e.original_header
+    cases hv6 : v6
+    · simp only [hv4def, hv6, Bool.not_false, Bool.true_and, decide_eq_true_eq] at hq4
+      have hq4v : ((bytes.val.head?).getD 0#u8).val = 4 := by
+        cases h : bytes.val <;> simp [h] at hq4 ⊢; rw [hq4]; rfl
+      simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4v]
+    · simp [hv4def, hv6] at hq4
+  have hq4F : (v4 && (bytes.val.headD 0#u8 = 4#u8)) = false := by simpa using hq4
+  have hsqF : Udp.Host.sourceQuench (erroredOf e).isV4 (erroredOf e).type = false := by rw [← hsq]; exact hq4F
+  obtain ⟨osrc, hqsrc, hqsrcm⟩ := quoted_source_spec v4 original
   rcases osrc with _ | source
   · refine ⟨.Done, ?_, .discarded false, ⟨Or.inr (Or.inl ?_), rfl⟩, rfl⟩
     · unfold Udp.report
-      cases hsrc : e.control.source
-      · have hv4e : v4 = true := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc; simp [hproto, hoct, hq4F, hqsrc]
-      · have hv4e : v4 = false := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc; simp [hproto, hoct, hq4F, hqsrc]
+      cases hv6 : v6
+      · have hv4e : v4 = true := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc]
+      · have hv4e : v4 = false := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc]
     · rintro p _ ⟨-, _, _, orig, -, -, horig, -⟩
-      rw [Udp.Host.IcmpError.original, hisv4] at horig
-      change Udp.Host.quotedAddrs v4 (octs e.original_header.val) = some orig at horig
+      rw [Udp.Host.IcmpError.original, hisv4, horig_eq] at horig
       rw [hqsrcm] at horig; cases horig
   obtain ⟨orig, horig, hsrcOct, hisv6, hv4src, hv6src⟩ := hqsrcm
-  have horig_e : (icmpOf e).original = some orig := by
-    rw [Udp.Host.IcmpError.original, hisv4]; exact horig
-  obtain ⟨destination, hqdst, hdstOct⟩ := quoted_destination_spec v4 e.original_header horig
+  have horig_e : (erroredOf e).original = some orig := by
+    rw [Udp.Host.IcmpError.original, hisv4, horig_eq]; exact horig
+  obtain ⟨destination, hqdst, hdstOct⟩ := quoted_destination_spec v4 original horig
   obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) refM mutM refP mutP rowsI hcfg
     hs.config.1 hs.config.2.1 source
   have hown_oct : bown = true ↔ orig.src ∈ (hostAddressesOf c).map Udp.Host.Address.octets := by
@@ -2646,51 +3102,57 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   cases bown
   · refine ⟨.Done, ?_, .discarded false, ⟨Or.inr (Or.inl ?_), rfl⟩, rfl⟩
     · unfold Udp.report
-      cases hsrc : e.control.source
-      · have hv4e : v4 = true := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc hqdst; simp [hproto, hoct, hq4F, hqsrc, hqdst, hown]
-      · have hv4e : v4 = false := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc hqdst; simp [hproto, hoct, hq4F, hqsrc, hqdst, hown]
+      cases hv6 : v6
+      · have hv4e : v4 = true := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc hqdst
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown]
+      · have hv4e : v4 = false := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc hqdst
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown]
     · rintro p _ ⟨-, _, _, orig', -, -, horig', hmem', -⟩
       rw [horig_e, Option.some.injEq] at horig'; subst horig'
       have := hown_oct.2 hmem'; cases this
   have hsrcMem : orig.src ∈ (hostAddressesOf c).map Udp.Host.Address.octets := hown_oct.1 rfl
-  by_cases h4 : e.quoted.length < 4
-  · have hlt4 : Slice.len e.quoted < 4#usize := by have := slice_len_val e.quoted; scalar_tac
+  by_cases h4 : quoted.length < 4
+  · have h4v : quoted.val.length < 4 := h4
     refine ⟨.Done, ?_, .discarded false, ⟨Or.inr (Or.inl ?_), rfl⟩, rfl⟩
     · unfold Udp.report
-      cases hsrc : e.control.source
-      · have hv4e : v4 = true := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc hqdst; simp [hproto, hoct, hq4F, hqsrc, hqdst, hown, hlt4]
-      · have hv4e : v4 = false := by simp [hv4def, hsrc]
-        rw [hv4e] at hq4F hqsrc hqdst; simp [hproto, hoct, hq4F, hqsrc, hqdst, hown, hlt4]
+      cases hv6 : v6
+      · have hv4e : v4 = true := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc hqdst
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown, h4v]
+      · have hv4e : v4 = false := by simp [hv4def, hv6]
+        rw [hv4e] at hq4F hqsrc hqdst
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown, h4v]
     · rintro p _ ⟨-, sp, dp, _, hports, -⟩
-      simp only [Udp.Host.IcmpError.ports, icmpOf] at hports
-      have h4v : e.quoted.val.length < 4 := h4
-      generalize e.quoted.val = l at h4v hports
+      simp only [Udp.Host.IcmpError.ports, hquoted_eq] at hports
+      have h4v : quoted.val.length < 4 := h4
+      generalize quoted.val = l at h4v hports
       rcases l with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | _⟩⟩⟩
       all_goals try (simp at hports; done)
       simp at h4v; omega
-  have hge4 : 4 ≤ e.quoted.val.length := by show 4 ≤ e.quoted.length; omega
-  have hlt4F : ¬ Slice.len e.quoted < 4#usize := by have := slice_len_val e.quoted; scalar_tac
-  obtain ⟨q0, q1, q2, q3, qrest, hqv⟩ : ∃ q0 q1 q2 q3 qrest, e.quoted.val = q0 :: q1 :: q2 :: q3 :: qrest := by
-    generalize e.quoted.val = l at hge4
+  have hge4 : 4 ≤ quoted.val.length := by show 4 ≤ quoted.length; omega
+  have hlt4F : ¬ Slice.len quoted < 4#usize := by have := slice_len_val quoted; scalar_tac
+  obtain ⟨q0, q1, q2, q3, qrest, hqv⟩ : ∃ q0 q1 q2 q3 qrest, quoted.val = q0 :: q1 :: q2 :: q3 :: qrest := by
+    generalize quoted.val = l at hge4
     rcases l with _ | ⟨q0, _ | ⟨q1, _ | ⟨q2, _ | ⟨q3, qrest⟩⟩⟩⟩
     all_goals try (simp at hge4; done)
     exact ⟨q0, q1, q2, q3, qrest, rfl⟩
-  have hzc := zero_checksum_spec e.quoted
-  have hzc_eq : (match octs e.quoted.val with
+  have hzc := zero_checksum_spec quoted
+  have hzc_eq : (match octs quoted.val with
       | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-      | _ => true) = (icmpOf e).zeroChecksum := rfl
+      | _ => true) = (erroredOf e).zeroChecksum := by
+    simp only [Udp.Host.IcmpError.zeroChecksum, hquoted_eq]
+    rfl
   rw [hzc_eq] at hzc
-  have hi0 : Slice.index_usize e.quoted 0#usize = ok q0 := by
-    rw [index_ok e.quoted 0#usize (by show 0 < e.quoted.length; omega)]; simp [hqv]
-  have hi1 : Slice.index_usize e.quoted 1#usize = ok q1 := by
-    rw [index_ok e.quoted 1#usize (by show 1 < e.quoted.length; omega)]; simp [hqv]
-  have hi2 : Slice.index_usize e.quoted 2#usize = ok q2 := by
-    rw [index_ok e.quoted 2#usize (by show 2 < e.quoted.length; omega)]; simp [hqv]
-  have hi3 : Slice.index_usize e.quoted 3#usize = ok q3 := by
-    rw [index_ok e.quoted 3#usize (by show 3 < e.quoted.length; omega)]; simp [hqv]
+  have hi0 : Slice.index_usize quoted 0#usize = ok q0 := by
+    rw [index_ok quoted 0#usize (by show 0 < quoted.length; omega)]; simp [hqv]
+  have hi1 : Slice.index_usize quoted 1#usize = ok q1 := by
+    rw [index_ok quoted 1#usize (by show 1 < quoted.length; omega)]; simp [hqv]
+  have hi2 : Slice.index_usize quoted 2#usize = ok q2 := by
+    rw [index_ok quoted 2#usize (by show 2 < quoted.length; omega)]; simp [hqv]
+  have hi3 : Slice.index_usize quoted 3#usize = ok q3 := by
+    rw [index_ok quoted 3#usize (by show 3 < quoted.length; omega)]; simp [hqv]
   have hq0b : (core.convert.num.FromU16U8.from q0).val < 256 := by
     rw [core.convert.num.FromU16U8.from_val_eq]; scalar_tac
   obtain ⟨z0, hz0, hz0v⟩ := shift8 _ hq0b
@@ -2705,24 +3167,24 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   set dst_port : U16 := z2 ||| core.convert.num.FromU16U8.from q3 with hdpdef
   have hdpv : dst_port.val = Udp.be16 ⟨q2.bv⟩ ⟨q3.bv⟩ := by
     rw [hdpdef, or_low z2 q3 q2.val hz2v, be16_val]
-  have heports : (icmpOf e).ports = some (src_port.val, dst_port.val) := by
-    simp [Udp.Host.IcmpError.ports, icmpOf, hqv, hspv, hdpv]
-  by_cases hblock : ((!v4) && (icmpOf e).zeroChecksum) = true
+  have heports : (erroredOf e).ports = some (src_port.val, dst_port.val) := by
+    simp [Udp.Host.IcmpError.ports, hquoted_eq, hqv, hspv, hdpv]
+  by_cases hblock : ((!v4) && (erroredOf e).zeroChecksum) = true
   · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hblock
     obtain ⟨hv4F, hzcT⟩ := hblock
+    have hv6T : v6 = true := by rw [hv4def, Bool.not_eq_false'] at hv4F; exact hv4F
     refine ⟨.Done, ?_, .discarded false, ⟨Or.inr (Or.inr ?_), rfl⟩, rfl⟩
     · unfold Udp.report
-      cases hsrc : e.control.source
-      · simp [hv4def, hsrc] at hv4F
-      · rw [hv4F] at hq4F hqsrc hqdst
-        simp [hproto, hoct, hq4F, hqsrc, hqdst, hown, hlt4F, hzc, hzcT]
+      rw [hv4F] at hq4F hqsrc hqdst
+      simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6T, hoct, hq4F, hqsrc, hqdst, hown,
+        hlt4F, hzc, hzcT]
     · intro hact
       simp only [Udp.Host.IcmpActOk, horig_e, heports, Udp.IcmpActAllowed, hisv6, hv4F, hzcT,
         Udp.IcmpQuote.Originated] at hact
       obtain ⟨-, -, -, -, -, htun⟩ := hact rfl trivial trivial
       rcases htun with htun | htun <;> exact no_tunnel _ htun
-  · have hblockF : ((!v4) && (icmpOf e).zeroChecksum) = false := by simpa using hblock
-    have hact : Udp.Host.IcmpActOk q.host.ports (hostAddressesOf c) Udp.noTunnelPorts (icmpOf e) := by
+  · have hblockF : ((!v4) && (erroredOf e).zeroChecksum) = false := by simpa using hblock
+    have hact : Udp.Host.IcmpActOk q.host.ports (hostAddressesOf c) Udp.noTunnelPorts (erroredOf e) := by
       simp only [Udp.Host.IcmpActOk, horig_e, heports, Udp.IcmpActAllowed, hisv6]
       intro hv4_0 hzcT _
       have hv4F : v4 = false := by cases v4 <;> simp_all
@@ -2737,16 +3199,16 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     rcases sr with _ | at'
     · refine ⟨.Done, ?_, .discarded false, ⟨Or.inr (Or.inl ?_), rfl⟩, rfl⟩
       · unfold Udp.report
-        cases hsrc : e.control.source
-        · have hv4e : v4 = true := by simp [hv4def, hsrc]
+        cases hv6 : v6
+        · have hv4e : v4 = true := by simp [hv4def, hv6]
           rw [hv4e] at hq4F hqsrc hqdst
-          simp [hproto, hoct, hq4F, hqsrc, hqdst, hown, hlt4F, hzc, hi0, hi1, hi2, hi3, lift, hz0, hz2,
-            ← hspdef, ← hdpdef, hsender]
-        · have hv4e : v4 = false := by simp [hv4def, hsrc]
+          simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown,
+            hlt4F, hzc, hi0, hi1, hi2, hi3, lift, hz0, hz2, ← hspdef, ← hdpdef, hsender]
+        · have hv4e : v4 = false := by simp [hv4def, hv6]
           rw [hv4e] at hq4F hqsrc hqdst hblockF
-          have hzcF : (icmpOf e).zeroChecksum = false := by simpa using hblockF
-          simp [hproto, hoct, hq4F, hqsrc, hqdst, hown, hlt4F, hzc, hzcF, hi0, hi1, hi2, hi3, lift, hz0, hz2,
-            ← hspdef, ← hdpdef, hsender]
+          have hzcF : (erroredOf e).zeroChecksum = false := by simpa using hblockF
+          simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown,
+            hlt4F, hzc, hzcF, hi0, hi1, hi2, hi3, lift, hz0, hz2, ← hspdef, ← hdpdef, hsender]
       · rintro p hpm ⟨-, sp, dp, orig', hp', hpp, ho', -, hpa, hprem⟩
         rw [heports, Option.some.injEq, Prod.mk.injEq] at hp'
         obtain ⟨rfl, rfl⟩ := hp'
@@ -2780,7 +3242,7 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       have hs'p0 : s'.port ≠ 0#u16 := by rw [hs'p]; exact hp0
       have hpmem : portOfSock s' ∈ q.host.ports :=
         (hs.ports (portOfSock s')).2 ⟨at', s', hatn, hs'row, hs'p0, rfl⟩
-      have hsent : (portOfSock s').Sent (hostAddressesOf c) (icmpOf e) := by
+      have hsent : (portOfSock s').Sent (hostAddressesOf c) (erroredOf e) := by
         refine ⟨hprot17, src_port.val, dst_port.val, orig, heports, by simp [portOfSock, hs'p],
           horig_e, hsrcMem, ?_, ?_⟩
         · rcases hb0v.1 rfl with hnone | hsome
@@ -2794,105 +3256,59 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           exact hb1v.1 rfl
       have hrp : Socket.receive_port refM mutM refP mutP s' =
           ok ⟨s'.address, s'.port, s'.remote⟩ := rfl
-      refine ⟨.Up (.Icmp at' ⟨s'.address, s'.port, s'.remote⟩ e), ?_,
-        .passedUp (portOfSock s') (icmpOf e), ⟨⟨rfl, hsqF, hpmem, hsent, hact⟩, rfl⟩, rfl, rfl⟩
+      obtain ⟨aSrc, haSrc, haSrcV6, haSrcOct⟩ := errored_source_total e
+      obtain ⟨aDst, haDst, haDstOct⟩ := errored_destination_total e
+      obtain ⟨oSd, hoSd, hoSdOct⟩ := errored_specific_destination_total e
+      have hmsg := errored_message_total e
+      set err' : fictionet_interface_datagrams.TransportError (Slice U8) Msg :=
+        { control :=
+            { source := aSrc
+              destination := aDst
+              hop_limit := e.hop_limit
+              fragment_header := e.fragment_header
+              header := header
+              spec_dest := oSd
+              bytes := bytes }
+          protocol := e.protocol
+          original_header := original
+          quoted := quoted
+          message :=
+            { kind := e.packet.val.getD e.start.val 0#u8
+              code := e.packet.val.getD (e.start.val + 1) 0#u8
+              rest := Std.Array.make 4#usize [
+                e.packet.val.getD (e.start.val + 4) 0#u8,
+                e.packet.val.getD (e.start.val + 5) 0#u8,
+                e.packet.val.getD (e.start.val + 6) 0#u8,
+                e.packet.val.getD (e.start.val + 7) 0#u8 ] } } with herr'def
+      have herr'_eq : icmpOf err' = erroredOf e := by
+        simp only [icmpOf, erroredOf, herr'def, haSrcV6, haSrcOct, haDstOct, hoSdOct,
+          hhdrv, hbytesv, horig_sv, hquotedv]
+        congr 1
+        · congr 1
+          · split <;> rfl
+          · split <;> rfl
+        · split <;> rfl
+        · split <;> rfl
+      refine ⟨.Up (.Icmp at' ⟨s'.address, s'.port, s'.remote⟩ err'), ?_,
+        .passedUp (portOfSock s') (erroredOf e), ⟨⟨rfl, hsqF, hpmem, hsent, hact⟩, rfl⟩,
+        herr'_eq, rfl⟩
       unfold Udp.report
-      cases hsrc : e.control.source
-      · have hv4e : v4 = true := by simp [hv4def, hsrc]
+      cases hv6 : v6
+      · have hv4e : v4 = true := by simp [hv4def, hv6]
         rw [hv4e] at hq4F hqsrc hqdst
-        have hne4 : e.control.bytes.val.head?.getD 0#u8 ≠ 4#u8 := by simpa using hq4F
-        simp [hproto, hoct, hne4, hqsrc, hqdst, hown, hlt4F, hzc, hi0, hi1, hi2, hi3, lift, hz0, hz2,
-          ← hspdef, ← hdpdef, hsender, hs'row, hrp]
-        rcases e with ⟨⟨src, dst, hl, fh, hdr, sd, b⟩, pr, oh, qt, msg⟩
-        simp only at hsrc hproto; subst hsrc hproto; rfl
-      · have hv4e : v4 = false := by simp [hv4def, hsrc]
+        have hne4 : bytes.val.head?.getD 0#u8 ≠ 4#u8 := by simpa using hq4F
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hne4, hqsrc, hqdst, hown,
+          hge4, hzc, hi0, hi1, hi2, hi3, lift, hz0, hz2, ← hspdef, ← hdpdef, hsender, hs'row,
+          haSrc, haDst, hoSd, hmsg, hrp, herr'def]
+      · have hv4e : v4 = false := by simp [hv4def, hv6]
         rw [hv4e] at hq4F hqsrc hqdst hblockF
-        have hzcF : (icmpOf e).zeroChecksum = false := by simpa using hblockF
-        simp [hproto, hoct, hqsrc, hqdst, hown, hlt4F, hzc, hzcF, hi0, hi1, hi2, hi3, lift, hz0, hz2,
-          ← hspdef, ← hdpdef, hsender, hs'row, hrp]
-        rcases e with ⟨⟨src, dst, hl, fh, hdr, sd, b⟩, pr, oh, qt, msg⟩
-        simp only at hsrc hproto; subst hsrc hproto; rfl
+        have hzcF : (erroredOf e).zeroChecksum = false := by simpa using hblockF
+        simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hqsrc, hqdst, hown,
+          hge4, hzc, hzcF, hi0, hi1, hi2, hi3, lift, hz0, hz2, ← hspdef, ← hdpdef, hsender, hs'row,
+          haSrc, haDst, hoSd, hmsg, hrp, herr'def]
 
 
 /-! ## Datagram arrivals (`take` and `arrive`) -/
-
-theorem four_total (p : Slice U8) (k : Usize) (hk : k.val + 4 ≤ Usize.max) :
-    ∃ a, fictionet_interface_datagrams.four p k = ok a ∧
-      a.val = if k.val + 4 ≤ p.length then (p.val.drop k.val).take 4 else List.replicate 4 0#u8 := by
-  by_cases hle : k.val + 4 ≤ p.length
-  · obtain ⟨a, ha, hav⟩ := four_spec p k hle
-    exact ⟨a, ha, by simp [hle, hav]⟩
-  · obtain ⟨i, hi, hiv⟩ := add_ok k 4#usize hk
-    have hgt : p.val.length < i.val := by
-      simp only [Slice.length] at hle; simp at hiv; omega
-    refine ⟨Std.Array.repeat 4#usize 0#u8, ?_, by simp [hle, Std.Array.repeat]⟩
-    unfold fictionet_interface_datagrams.four
-    simp [hi, hgt]
-
-theorem sixteen_loop_spec (p : Slice U8) (at' : Usize) (h16 : at'.val + 16 ≤ p.length) :
-    ∀ (k : Nat) (i : Usize) (out : Std.Array U8 16#usize), 16 - i.val = k → i.val ≤ 16 →
-      (∀ j, j < i.val → out.val[j]? = p.val[at'.val + j]?) →
-      ∃ a, fictionet_interface_datagrams.sixteen_loop p at' out i = ok a ∧
-        a.val = (p.val.drop at'.val).take 16 := by
-  intro k
-  induction k with
-  | zero =>
-    intro i out hk hle hprev
-    have hi16 : i.val = 16 := by omega
-    have hlt : ¬ i < 16#usize := by scalar_tac
-    refine ⟨out, by rw [fictionet_interface_datagrams.sixteen_loop]; simp [hlt], ?_⟩
-    apply List.ext_getElem
-    · simp; simp only [Slice.length] at h16; omega
-    · intro j hj1 hj2
-      have hj : j < 16 := by simp at hj1; exact hj1
-      have hp := hprev j (by omega)
-      have hlen : at'.val + j < p.val.length := by simp only [Slice.length] at h16; omega
-      rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
-      simpa [List.getElem_take, List.getElem_drop] using hp
-  | succ k ih =>
-    intro i out hk hle hprev
-    have hilt : i.val < 16 := by omega
-    have hlt : i < 16#usize := by scalar_tac
-    have hpmx := p.property
-    obtain ⟨i1, hi1, hi1v⟩ := add_ok at' i (by simp only [Slice.length] at h16; scalar_tac)
-    have hi1lt : i1.val < p.length := by omega
-    have hidx := index_ok p i1 hi1lt
-    obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Std.Array.update_spec out i (p.val[i1.val]'hi1lt)
-      (by show i.val < out.val.length; simp; omega))
-    obtain ⟨i3, hi3, hi3v⟩ := add_ok i 1#usize (by scalar_tac)
-    have hi3v' : i3.val = i.val + 1 := by simpa using hi3v
-    obtain ⟨a', hloop, ha'v⟩ := ih i3 a1 (by omega) (by omega) (fun j hj => by
-      rw [ha1v, Std.Array.set_val_eq]
-      by_cases e : j = i.val
-      · subst e
-        have hlen1 : i.val < out.val.length := by simp; omega
-        have hlen2 : at'.val + i.val < p.val.length := by simp only [Slice.length] at h16; omega
-        rw [List.getElem?_set_self (by omega), List.getElem?_eq_getElem hlen2]
-        congr 1; simp only [hi1v]
-      · rw [List.getElem?_set_ne (by omega)]
-        exact hprev j (by omega))
-    refine ⟨a', ?_, ha'v⟩
-    rw [fictionet_interface_datagrams.sixteen_loop]
-    simp only [hlt, ↓reduceIte, hi1, bind_ok, hidx, ha1, hi3]
-    exact hloop
-
-theorem sixteen_total (p : Slice U8) (k : Usize) (hk : k.val + 16 ≤ Usize.max) :
-    ∃ a, fictionet_interface_datagrams.sixteen p k = ok a ∧
-      a.val = if k.val + 16 ≤ p.length then (p.val.drop k.val).take 16 else List.replicate 16 0#u8 := by
-  obtain ⟨i, hi, hiv⟩ := add_ok k 16#usize hk
-  by_cases hle : k.val + 16 ≤ p.length
-  · have hng : ¬ p.val.length < i.val := by
-      simp only [Slice.length] at hle; simp at hiv; omega
-    obtain ⟨a, ha, hav⟩ := sixteen_loop_spec p k hle 16 0#usize (Std.Array.repeat 16#usize 0#u8)
-      rfl (by simp) (fun j hj => by simp at hj)
-    refine ⟨a, ?_, by simp [hle, hav]⟩
-    unfold fictionet_interface_datagrams.sixteen
-    simp [hi, hng, ha]
-  · have hgt : p.val.length < i.val := by
-      simp only [Slice.length] at hle; simp at hiv; omega
-    refine ⟨Std.Array.repeat 16#usize 0#u8, ?_, by simp [hle, Std.Array.repeat]⟩
-    unfold fictionet_interface_datagrams.sixteen
-    simp [hi, hgt]
 
 /-- IP's datagram record, read as `rfc/udp`'s `Arrival` for every input `dg`. -/
 def arrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Host.Arrival :=
@@ -3512,7 +3928,7 @@ def pathNoticeOf (n : fictionet_interface_datagrams.PathNotice) : Udp.Host.PathN
 def belowOf : Took Bl Nr → Udp.Host.FromIp Msg
   | .never f => .sendError (ipSendRefusalOf f)
   | .record (.Upward (.Transport _ dg)) => .arrival (arrivalOf dg)
-  | .record (.Upward (.Error _ e)) => .icmp (icmpOf e)
+  | .record (.Upward (.Error _ e)) => .icmp (erroredOf e)
   | .record (.PathMtu _ n) => .pathMtu (pathNoticeOf n)
   | .record (.ProbeDue _ n) => .probeDue (pathNoticeOf n)
 
@@ -3568,7 +3984,7 @@ theorem arrive_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts) :
     ∃ a s',
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         ⟨refM, mutM, refP, mutP, rowsI⟩).arrive s now b = ok (a, s') ∧
       a ≠ .Held ∧
       Hands backRel b a ∧
@@ -3610,9 +4026,9 @@ theorem arrive_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         | Held => exact False.elim hmatch
     | Error proto te =>
       obtain ⟨a, hrep, r, hstep, hmatch⟩ := report_sim refM mutM refP mutP rowsI hRows hcfg hs te
-      refine ⟨a, s, by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
+      refine ⟨a, s, by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
         (fun h => by subst h; exact hmatch),
-        ?_, .step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (icmpOf te)) (.icmp r), q,
+        ?_, .step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
         ⟨hhosts.symm, htp.symm⟩,
         ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩, rfl, rfl, ?_, ?_, ?_⟩
       · cases a with
@@ -3625,8 +4041,8 @@ theorem arrive_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         | Up x =>
           cases x with
           | Icmp _ rp e' =>
-            obtain ⟨rfl, rfl⟩ := hmatch
-            exact .cons rfl .nil
+            obtain ⟨heq, rfl⟩ := hmatch
+            exact .cons (by simp [upRel, heq]) .nil
           | _ => exact False.elim hmatch
         | Held => exact False.elim hmatch
         | Refused _ => exact False.elim hmatch
@@ -3667,7 +4083,7 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64) (facts : Udp.Host.Facts) :
     ∃ p s' es q',
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         ⟨refM, mutM, refP, mutP, rowsI⟩).pull s now = ok (p, s') ∧
       (∀ e ∈ es, e.Factual facts q) ∧
       (es = [] ∧ q' = q ∨ ∃ e, es = [e] ∧ Udp.Host.RunStep (Message := Msg) q e q') ∧
@@ -3679,8 +4095,8 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   | none =>
     refine ⟨.Nothing, s, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
       (by simpa using hs)⟩
-    simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-      Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+    simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+      Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
       hse]
   | some f =>
     have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
@@ -3692,8 +4108,8 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       fun e he => by simp at he; subst he; trivial,
       Or.inr ⟨_, rfl, ⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl⟩,
       rfl, rfl, .cons rfl .nil, rfl, ?_⟩
-    · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+    · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse]
     · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
       refine ⟨hs.config, hs.count, hs.ports, hs.nodup, hs.apart, hs.heldPorts, hs.pmtus, rfl,
@@ -4064,9 +4480,12 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           hs.errs, hs.sentBound, hs.rows, hs.far⟩,
         fun _ _ => ⟨hqnil, herrs⟩, fun _ h => by cases h⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      simp only [hse]
-      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop]
-      simp [hns, hse]
+      simp only [hse, hs.count, bind_ok]
+      by_cases hn0 : n = 0#usize
+      · simp [hn0]
+      · simp only [hn0, ↓reduceIte, Udp.prepare_some]
+        rw [Udp.prepare_some_loop]
+        simp [hns, hse]
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
       obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
       obtain ⟨es, met, pay, hv, hfa⟩ := (hg at' sock hatn hsock).tx
@@ -4107,9 +4526,10 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             ⟨hs.config, hs.count, hs.ports, hs.nodup, hs.apart, hs.heldPorts, hs.pmtus,
               by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far⟩,
             (fun h => by cases h), fun hd hhd => ?_⟩
-          · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-            simp only [hse]
-            rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop]
+          · have hn0 : n ≠ 0#usize := fun h => by subst h; simp at hatn
+            unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+            simp only [hse, hs.count, bind_ok, hn0, ↓reduceIte, Udp.prepare_some]
+            rw [Udp.prepare_some_loop]
             simp [hns, hfirst, hsendable, hi, haddrR, hrq, hse]
           · rw [Option.some.injEq] at hhd; subst hhd
             exact ⟨hile, hse, at', sock, met, pay, m, rest, m.local, rfl, hatn, hsock, hv, hsok,
@@ -4321,65 +4741,28 @@ theorem emit_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hdlen_m : hd.len.val = 8 + m.len.val := by
     rw [hdlen_eq, ← hdata, octs_length, octetsOf]; exact congrArg (8 + ·) hdatalen
   have hout' : out.length = 8 + m.len.val := by rw [hout, hdlen_m]
-  obtain ⟨⟨s1', imb⟩, hs1', hs1'v, hs1'l, himb⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      ({ start := HEADER } : core.ops.range.RangeFrom Usize) out
-      (by show HEADER.val ≤ out.length; rw [hHv]; omega))
   obtain ⟨d, hd_ok, hdv⟩ := front_data_spec refM mutM refP mutP sock.tx met pay hv.hmeta hv.hpay
     hne hst' (by rw [hmeq]; exact hfit) (by rw [hmeq]; simp [Meta.options, hent])
   rw [hmeq] at hdv
   have hdl : d.length = m.len.val := by show d.val.length = _; rw [hdv]; exact hdatalen
-  obtain ⟨s3, hs3, hs3e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
-    core.marker.CopyU8 s1' d (by rw [hs1'l, hdl]; show out.length - HEADER.val = _; rw [hHv]; omega))
-  rw [hs3e] at hs3
   have hAc : SameIp addrR m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
     rw [checksumAddrs_eq]; exact hA
   obtain ⟨x, hx, hsame⟩ := udp_addresses_spec addrR m.remote _ hAc
-  obtain ⟨w, out2, hw, hwiff, hwenc, -⟩ := UdpDatagram.write_rfc x { addrs := A } hsame sp'
-    m.port .Computed (fun h => by cases h) (imb d)
-  have hout1 : (imb d).val = out.val.take 8 ++ d.val := by
-    rw [himb]; simp only [List.setSlice!]
-    have hl' : out.val.length = 8 + d.val.length := by
-      rw [show d.val.length = d.length from rfl, hdl]; exact hout'
-    rw [hHv]; simp [hl']
-  have hdrop : (imb d).val.drop Udp.headerLen = d.val := by
-    rw [hout1]
-    have : (out.val.take 8).length = 8 := by
-      simp only [List.length_take]; have : 8 ≤ out.val.length := by show 8 ≤ out.length; omega
-      omega
-    exact List.drop_left' this
+  rw [checksumAddrs_eq] at hsame
   have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
     obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len c.z4 c.z6
     rw [hfam, Result.ok.injEq] at hb2; exact hb2v hb2.symm
-  have hwt : w = true := by
-    rw [hwiff, hdrop]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · show Udp.headerLen ≤ (imb d).val.length
-      rw [hout1]; simp only [List.length_append, List.length_take, Udp.headerLen]
-      have : 8 ≤ out.val.length := by show 8 ≤ out.length; omega
-      omega
-    · have := sp'.hBounds; simp only [UScalar.max, UScalarTy.numBits] at this; omega
-    · have := m.port.hBounds; simp only [UScalar.max, UScalarTy.numBits] at this; omega
-    · rw [octs_length]; show Udp.headerLen + d.length ≤ _
-      rw [hdl]; simp only [Udp.headerLen] at hsmall ⊢; omega
-  have henc := hwenc hwt
-  rw [hdrop, hdv] at henc
+  obtain ⟨sum0, sum1, s2', s3, out2, imb, cnt, hbegin, hs2', hcopy, hseal, hout2_lay, -⟩ :=
+    begin_copy_seal_rfc x A hsame sp' m.port hd.len d out (by omega) hout
+      (by simp only [Udp.maxLength] at hsmall; omega)
+  rw [hdv] at hout2_lay
   have hout2_eq : octs out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
       (Udp.transmittedChecksum (Udp.computedChecksum A
         (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) := by
-    obtain ⟨y, hy, hyc⟩ := henc.2.2.2
     have hdgram : (⟨sp'.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
         Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
       rw [hsp', hdp]; exact congrArg (Udp.Datagram.mk _ _) hdata
-    rw [hy, hdgram]
-    rw [checksumAddrs_eq, hdgram] at hyc
-    rcases hyc with hyc | ⟨-, -, hmo⟩
-    · rw [hyc]
-    · exfalso
-      rcases hmo with ⟨-, h⟩ | ⟨-, _, _, (h | h), -⟩
-      · cases h
-      · cases h
-      · cases h
+    rw [hout2_lay, hdgram]
   obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs out2.val) hout2_eq
   set s2 : Udp X M P R :=
     { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }
@@ -4389,7 +4772,8 @@ theorem emit_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     have hlenout : Slice.len out = hd.len := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
     rw [← hs4, ← hs6] at hres
     rw [hch]
-    simp [s2, hrm, hfr, hadd, hlenout, hs1', hd_ok, hs3, hent, hres, hx, hw, hpop, ht1]
+    simp [s2, lift, hrm, hfr, hadd, hlenout, hent, hres, hx, hbegin, hd_ok, hs2', hcopy, hseal,
+      hpop, ht1]
   have hout2_len : out2.length = hd.len.val := by
     show out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
