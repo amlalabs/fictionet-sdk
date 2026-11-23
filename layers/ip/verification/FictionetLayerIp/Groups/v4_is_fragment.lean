@@ -42,20 +42,22 @@ def v4.is_fragment (h : fictionet_proto_ip.ipv4.Header) : Result Bool := do
     Visibility: public -/
 def v4.arrive
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64)
   (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   let o ← v4.taken p
   match o with

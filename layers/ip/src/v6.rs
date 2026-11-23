@@ -11,6 +11,7 @@ use fictionet_proto_ip::icmp::{self, Echo, Family};
 use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
 
 use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
+use crate::routes::{is_unicast6, lookup6};
 use crate::v4::slot_for;
 use crate::{Above, Host, Ip, Memory, Refused};
 
@@ -83,6 +84,29 @@ const ALL_NODES_1: u128 = 0xff01_0000_0000_0000_0000_0000_0000_0001;
 const ALL_NODES_2: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 
 impl<M: Memory> Host<M> {
+    /// Whether `destination` is accepted via `any_ip`: `any_ip` is enabled,
+    /// `destination` is a valid IPv6 unicast address, and its longest-prefix
+    /// unexpired static route points to one of this node's own IPv6 addresses.
+    #[cold]
+    #[inline(never)]
+    fn any_ip_ours6(&self, destination: u128) -> bool {
+        if !self.config.any_ip {
+            return false;
+        }
+        if !is_unicast6(destination) {
+            return false;
+        }
+        let Some(gw) = lookup6(
+            self.routes6.as_ref(),
+            self.routes6_len,
+            destination,
+            self.now,
+        ) else {
+            return false;
+        };
+        self.own6(gw)
+    }
+
     /// Whether `destination` is this node: one of its addresses, the
     /// all-nodes groups `ff01::1` and `ff02::1`, or the solicited-node
     /// group of one of them (RFC 4291 section 2.8).
@@ -99,6 +123,9 @@ impl<M: Memory> Host<M> {
                 return true;
             }
             at += 1;
+        }
+        if self.config.any_ip {
+            return self.any_ip_ours6(destination);
         }
         false
     }

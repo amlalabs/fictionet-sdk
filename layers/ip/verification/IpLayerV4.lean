@@ -569,10 +569,16 @@ private def final4F (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCa
   | .Ours, .Broadcast => .Not
   | c, _ => c
 
-private theorem addressed4_loop_spec (i : Usize) (s d : U32)
-    (link : fictionet_interface_packets.LinkCast) (a : Slice Cidr4) (hle : i.val ≤ a.length) :
+private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (hcany : c.any_ip = false)
+    (t : A4) (i : Usize) (t1 : A6) (i1 : Usize) (t2 : R4) (i2 : Usize) (t3 : R6) (i3 : Usize)
+    (i4 : U64) (p : U32 × Option fictionet_core.addresses.Address) (i5 : U64)
+    (p1 : U128 × Option fictionet_core.addresses.Address) (i6 : U64) (i7 : U16) (l : icmp.Limit)
+    (i8 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (p2 : U32 × U32)
+    (s d : U32) (link : fictionet_interface_packets.LinkCast) (a : Slice Cidr4) (hle : i.val ≤ a.length) :
     ∀ (n : Nat) (at' : Usize) (cast : v4.Cast4), i.val - at'.val ≤ n →
-      v4.Host.addressed4_loop i s d link cast a at' ⦃ r =>
+      v4.Host.addressed4_loop mem c t i t1 i1 t2 i2 t3 i3 i4 p i5 p1 i6 i7 l i8 p2 s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take i.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
           else final4F (((a.val.take i.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -585,7 +591,7 @@ private theorem addressed4_loop_spec (i : Usize) (s d : U32)
     have hnil : (a.val.take i.val).drop at'.val = [] := by
       apply List.drop_eq_nil_of_le; simp; omega
     simp only [hge, ↓reduceIte, hnil, List.not_mem_nil, false_and, exists_false, List.foldl_nil]
-    cases cast <;> cases link <;> simp [final4F]
+    cases cast <;> cases link <;> simp [final4F, v4.Host.any_ip_ours4, hcany]
   | succ n ih =>
     intro at' cast hn
     rw [v4.Host.addressed4_loop.eq_def]
@@ -640,7 +646,7 @@ private theorem addressed4_loop_spec (i : Usize) (s d : U32)
       have hnil : (a.val.take i.val).drop at'.val = [] := by
         apply List.drop_eq_nil_of_le; simp; omega
       simp only [hnil, List.not_mem_nil, false_and, exists_false, ↓reduceIte, List.foldl_nil]
-      cases cast <;> cases link <;> simp [final4F]
+      cases cast <;> cases link <;> simp [final4F, v4.Host.any_ip_ours4, hcany]
 
 private theorem foldl_classify4_keep (l : List Cidr4) (d : U32) (c : v4.Cast4) (hne : c ≠ .Not) :
     l.foldl (fun acc e => classify4F acc e d) c = c := by
@@ -690,10 +696,10 @@ private theorem foldl_classify4_not (l : List Cidr4) (d : U32)
         simp only [h1, h2]
 
 /-- Functional specification of `v4.Host.addressed4` under `ConfigOk`. -/
-theorem addressed4_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (hok : ConfigOk c e4 e6)
-    (host : Host M A4 A6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (hany : host.config.any_ip = false) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (s d : U32) (link : fictionet_interface_packets.LinkCast) :
@@ -736,13 +742,19 @@ theorem addressed4_spec {M A4 A6 Sl Re Ms Mb : Type}
     have hrun : ∀ (c0 : v4.Cast4),
         (do
           let addresses ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4
-          v4.Host.addressed4_loop host.v4_len s d link c0 addresses 0#usize) ⦃ r =>
+          v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+            host.routes4 host.routes4_len host.routes6 host.routes6_len host.now host.last4
+            host.last4_until host.last6 host.last6_until host.identification host.limit host.icmp
+            host.payload_max s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
             else final4F (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
       intro c0
       rw [hs4, bind_ok]
-      apply WP.spec_mono (addressed4_loop_spec host.v4_len s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
+      apply WP.spec_mono (addressed4_loop_spec mem host.config hany host.v4 host.v4_len host.v6 host.v6_len
+        host.routes4 host.routes4_len host.routes6 host.routes6_len host.now host.last4
+        host.last4_until host.last6 host.last6_until host.identification host.limit host.icmp
+        host.payload_max s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
       intro r hr
       rw [hr]
       have hdrop0 : (s4.val.take host.v4_len.val).drop (0#usize : Usize).val = e4 := by
@@ -1165,10 +1177,10 @@ private theorem v4_icmp_write_ok (msg : fictionet_proto_ip.icmp.Message) (s2 : S
 /-- `v4::send`: builds a whole ICMPv4 message inside an IPv4 header and queues
 it in `host.icmp`. Preserves `IpInv` on every branch and, whenever a
 frame is queued, yields the exact `Ipv4Datagram` + `OwedFrameOk` + `Carries4`. -/
-theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 s q)
     (hsz2 : 2 ≤ s.host.icmp.size.val)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
@@ -1243,7 +1255,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
       step as ⟨x, hx⟩; rw [hx]; simp [Slice.len, Slice.length]
     obtain ⟨x, hx, hxv⟩ := ok_of_spec h
     rw [hx]; congr 1; exact UScalar.eq_of_val_eq hxv
-  obtain ⟨hop, hhop, hhop_eq⟩ := ok_of_spec (next_hop4_spec mem s.host s4 hs4 hs4le to_)
+  obtain ⟨hop, hhop, hhop_eq⟩ := ok_of_spec (next_hop4_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 to_)
   rw [hcfg, hs4eq] at hhop_eq
   have hv4_send_let : v4.send mem s.host (from_, to_) msg data = (do
       let i ← v4.HEADER + 8#usize
@@ -1331,7 +1343,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
     by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
     · obtain ⟨back, hslot, hback_eq⟩ :=
         slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
-      let h' : Host M A4 A6 Sl Re Ms Mb := { s.host with identification := id', icmp := back none }
+      let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with identification := id', icmp := back none }
       have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
         { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
           pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -1339,7 +1351,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
           owed := by simpa [h', hback_eq] using hinv.owed,
           icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
           owedOk := hinv.owedOk, limit := hinv.limit, paths := hinv.paths,
-          sent4Unique := hinv.sent4Unique }
+          sent4Unique := hinv.sent4Unique, defaults := hinv.defaults }
       refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨Or.inr (Or.inl hfull), hinv'⟩⟩
       rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
       rw [hadd_len, bind_ok, hhop, bind_ok]
@@ -1352,7 +1364,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
       · have hgt : lenU > Slice.len place := by
           have : (Slice.len place).val = s.host.icmp.size.val := by simpa [Slice.len, Slice.length] using hplen
           scalar_tac
-        let h' : Host M A4 A6 Sl Re Ms Mb := { s.host with identification := id', icmp := back (some place) }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with identification := id', icmp := back (some place) }
         obtain ⟨howes', _, hsz_eq', _, _, _⟩ := hback_all place hplen
         have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
@@ -1360,7 +1372,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
             last4 := hinv.last4, noReasm := hinv.noReasm, owed := howes',
             icmpSize := by simpa [h', hsz_eq'] using hinv.icmpSize,
             owedOk := hinv.owedOk, limit := hinv.limit, paths := hinv.paths,
-            sent4Unique := hinv.sent4Unique }
+            sent4Unique := hinv.sent4Unique, defaults := hinv.defaults }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl ⟨Or.inr (Or.inr hsmall), hinv'⟩⟩
         rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
         rw [hadd_len, bind_ok, hhop, bind_ok]
@@ -1644,7 +1656,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
             hfh_ok.1 hfh_ok.2.1 hfh_ok.2.2.1 hfh_ok.2.2.2.1 hfh_ok.2.2.2.2.1 hfh_ok.2.2.2.2.2
           rw [hcase] at hfh
           exact hfh
-        let h' : Host M A4 A6 Sl Re Ms Mb := { s.host with identification := id', icmp := icmp' }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with identification := id', icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 { s with host := h' } (q.owe q.paths (some f)) :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
             pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -1657,7 +1669,7 @@ theorem v4_send_spec {M A4 A6 Sl Re Ms Mb : Type}
               rcases hfr with hm | rfl
               · exact hinv.owedOk fr hm
               · exact howed_f
-            limit := hinv.limit, paths := hinv.paths, sent4Unique := hinv.sent4Unique }
+            limit := hinv.limit, paths := hinv.paths, sent4Unique := hinv.sent4Unique, defaults := hinv.defaults }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by
@@ -1766,11 +1778,11 @@ def Refused4Ok (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (w : List UInt8)
   ∀ e ∈ e4, e.address.bv &&& maskOf e.«prefix».val = src32.bv &&& maskOf e.«prefix».val →
     src32.bv ||| maskOf e.«prefix».val ≠ BitVec.allOnes 32
 
-private theorem datagram_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (hok : ConfigOk c e4 e6)
     (hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295)
-    (host : Host M A4 A6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
@@ -2419,10 +2431,10 @@ private theorem message_of_spec (h : fictionet_proto_ip.ipv4.Header) (d : Slice 
       | V6ParameterProblem _ _ | V6EchoRequest _ | V6EchoReply _ | V6Unknown _ _ =>
         rw [hm] at hnv6_rd; exact False.elim hnv6_rd
 
-private theorem quoted_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem quoted_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (hok : ConfigOk c e4 e6)
-    (host : Host M A4 A6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8)
@@ -2853,12 +2865,12 @@ private theorem match_cast_not : ∀ (c : v4.Cast4), c ≠ .Not →
 `Whole.Step` (`recv4` or `icmp4`) preserving `IpInv`, OR (on an Echo Request when
 the ICMP queue is full) leaves the state with `IpInv` unchanged and `Owes` holding
 (the built-in room disjunct of `Calls.MeetsRfc.arrive`). -/
-theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hne4 : e4 ≠ [])
     (hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 s q)
     (hsz1280 : s.host.icmp.size.val = 1280)
     (hcnt_pos : 0 < s.host.icmp.count.val)
@@ -2897,7 +2909,7 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
   | some h =>
     obtain ⟨hwf, hclean, htrust, hmean_ex, hhl, htl, htos, hid, hdf, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken
     obtain ⟨cast, hcast, hcast_eq⟩ := ok_of_spec
-      (addressed4_spec mem c e4 e6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h.source h.destination link)
+      (addressed4_spec mem c e4 e6 hinv.cfgOk s.host (by rw [hinv.cfgEq]; exact hinv.defaults.1) s4 hs4 hs4le hs4eq h.source h.destination link)
     have haddr_iff := addressed4_iff_spec c e4 e6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst link
     rw [← hcast_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -3338,9 +3350,9 @@ theorem v4_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
                     v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) = ok h' := by
                     rw [hcast1260, ite_eq_right_iff.mpr (fun h => absurd h (by decide)), bind_ok,
                       hroom_eq, hdata1_eval, bind_ok, hv4s]
-                  refine Eq.trans (congrArg (fun (x : Result (A × Host M A4 A6 Sl Re Ms Mb)) =>
-                      do let (a, h1) ← x; ok (a, ({ host := h1, reasm := s.reasm } : Ip M A4 A6 Sl Re Ms Mb)))
-                    (congrArg (fun (x : Result (Host M A4 A6 Sl Re Ms Mb)) =>
+                  refine Eq.trans (congrArg (fun (x : Result (A × Host M A4 A6 R4 R6 Sl Re Ms Mb)) =>
+                      do let (a, h1) ← x; ok (a, ({ host := h1, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb)))
+                    (congrArg (fun (x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb)) =>
                       do let host1 ← x; ok ((.Done : A), host1)) hmid)) ?_
                   rw [bind_ok]; exact bind_ok _ _
                 rcases hsend_res with ⟨hfail, hinv'⟩ |
@@ -3649,10 +3661,10 @@ private theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_pack
 
 /-- IPv4 transport refusal refinement (`v4.refused`): refines `Whole.Step.handBack4`
 (`HandBack4` with `Icmp4ErrorResponse`), preserving `IpInv` and `LimitInv`. -/
-theorem v4_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 s q)
     (hsz2 : 2 ≤ s.host.icmp.size.val)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
@@ -3669,7 +3681,7 @@ theorem v4_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   let hb : Whole.HandBack := match why with | .Protocol => .noTransport | .Port => .noPort
-  have hnone : ∀ (h' : Host M A4 A6 Sl Re Ms Mb),
+  have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb),
       v4.refused mem s.host now cast p why = ok h' →
       IpInv mem c e4 e6 { s with host := h' } q →
       h'.limit.last.val ≤ max s.host.limit.last.val now.val →
@@ -3709,7 +3721,7 @@ theorem v4_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
       simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]
       cases why <;> simp [codeU, bind_ok]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec mem c e4 e6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h.source h.destination cast)
+      (addressed4_spec mem c e4 e6 hinv.cfgOk s.host (by rw [hinv.cfgEq]; exact hinv.defaults.1) s4 hs4 hs4le hs4eq h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, _, _⟩ := haddr_iff
@@ -3748,13 +3760,13 @@ theorem v4_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
     -- Run `icmp.Limit.take`:
     obtain ⟨allowed, lim', hlim_ok, hlast_eq, hlim_inv, _⟩ :=
       limit_take_spec s.host.limit q.errors6 now hinv.limit
-    let host1 : Host M A4 A6 Sl Re Ms Mb := { s.host with limit := lim' }
+    let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit := lim' }
     have hinv1 : IpInv mem c e4 e6 { s with host := host1 } q :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
         pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
         last4 := hinv.last4, noReasm := hinv.noReasm, owed := hinv.owed,
         icmpSize := hinv.icmpSize, owedOk := hinv.owedOk, limit := hlim_inv,
-        paths := hinv.paths, sent4Unique := hinv.sent4Unique }
+        paths := hinv.paths, sent4Unique := hinv.sent4Unique, defaults := hinv.defaults }
     have hrep_lim : v4.report mem s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
         if allowed then do
           let i1 ← h.header_len + 8#usize

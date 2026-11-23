@@ -13,6 +13,7 @@ use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
+use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Cidr4, Host, Ip, Memory, Refused, mask4};
 
 /// The header this host writes: twenty octets, no options.
@@ -80,6 +81,29 @@ const fn classify4(cast: Cast4, cidr: Cidr4, destination: u32) -> Cast4 {
 }
 
 impl<M: Memory> Host<M> {
+    /// Whether `destination` is accepted via `any_ip`: `any_ip` is enabled,
+    /// `destination` is a valid IPv4 unicast address, and its longest-prefix
+    /// unexpired static route points to one of this host's own IPv4 addresses.
+    #[cold]
+    #[inline(never)]
+    fn any_ip_ours4(&self, destination: u32) -> bool {
+        if !self.config.any_ip {
+            return false;
+        }
+        if !is_unicast4(destination) {
+            return false;
+        }
+        let Some(gw) = lookup4(
+            self.routes4.as_ref(),
+            self.routes4_len,
+            destination,
+            self.now,
+        ) else {
+            return false;
+        };
+        self.holds4(gw)
+    }
+
     /// How a datagram from `source` to `destination`, from the link as
     /// `link`, stands to this host, or `Not` when it is to be discarded
     /// (RFC 1122 section 3.2.1.3: "A host MUST silently discard an incoming
@@ -119,6 +143,9 @@ impl<M: Memory> Host<M> {
             }
             cast = classify4(cast, cidr, destination);
             at += 1;
+        }
+        if matches!(cast, Cast4::Not) && self.any_ip_ours4(destination) {
+            cast = Cast4::Ours;
         }
         if matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Broadcast) {
             return Cast4::Not;
