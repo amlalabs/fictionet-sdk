@@ -227,13 +227,13 @@ theorem cl_stop_body_still (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
 /-- `clientInterim`: an interim response; no head is queued, and `read`
 stays unless the connection closes. -/
 theorem cl_client_interim_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (status : U16)
-    (modern close faulty : Bool) :
-    Ok (rules.Http1.client_interim aR aM cB hH kK cC s status modern close faulty) fun s' =>
+    (modern close faulty : Bool) (after : fictionet_proto_http1.http1.head.After) :
+    Ok (rules.Http1.client_interim aR aM cB hH kK cC s status modern close faulty after) fun s' =>
       (s'.read = s.read ∨ s'.read = Read.Ended) ∧ ClQs (fun e => ∀ m, ¬ HeadOf m e) s s' := by
   unfold rules.Http1.client_interim
   intro s' h
   ok_simp h
-  obtain ⟨s1, h1, s2, h2, i, -, s3, h3, h⟩ := h
+  obtain ⟨ends, -, s1, h1, s2, h2, i, -, s3, h3, h⟩ := h
   have q1 : Still s s1 := by
     split at h1
     · split at h1
@@ -493,7 +493,7 @@ theorem response_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       split at h
       · rename_i hbt
         obtain ⟨h1, h2⟩ := hbi.mp hbt
-        obtain ⟨hr, f, es, p, be⟩ := cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ s' h
+        obtain ⟨hr, f, es, p, be⟩ := cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ _ s' h
         refine ⟨f, Or.inr (Or.inl ⟨h1, h2, ?_, es, p, be⟩)⟩
         rcases hr with hr | hr
         · exact Or.inl hr
