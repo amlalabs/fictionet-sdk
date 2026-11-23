@@ -5,7 +5,7 @@ mod drive;
 
 use drive::{Fields, Seen, same_at_every_cut};
 use fictionet_proto_http1::http1::{
-    After, Asked, BodyKind, Form, FramingError, RequestError, Version,
+    After, Asked, BodyKind, Config, Form, FramingError, Limits, RequestError, Version,
 };
 
 fn pairs(fields: &[(&str, &str)]) -> Fields {
@@ -445,4 +445,95 @@ fn the_head_carries_the_connection_and_coding_facts_an_engine_acts_on() {
             "{fields:?}"
         );
     }
+}
+
+/// What a decoder with these limits reports for the wire cut at every
+/// position, which must all agree: a client's for a response to a request
+/// that was not HEAD, or a server's.
+fn with_limits(limits: Limits, server: bool, wire: &[u8]) -> Vec<Seen> {
+    let config = Config {
+        limits,
+        ..drive::CONFIG
+    };
+    let run = |pieces: &[&[u8]]| {
+        if server {
+            let mut decoder = drive::Small::server(config).expect("limits that fit");
+            drive::read(&mut decoder, pieces, None, false)
+        } else {
+            let mut decoder = drive::Small::client(config).expect("limits that fit");
+            drive::read(&mut decoder, pieces, Some(&[Asked::Other]), false)
+        }
+    };
+    let whole = run(&[wire]);
+    for cut in 0..=wire.len() {
+        let (left, right) = wire.split_at(cut);
+        assert_eq!(run(&[left, right]), whole, "cut at {cut}");
+    }
+    let octets: Vec<&[u8]> = wire.chunks(1).collect();
+    assert_eq!(run(&octets), whole, "one octet at a time");
+    whole
+}
+
+/// A chunked message whose trailer section is `trailer`.
+fn chunked(server: bool, trailer: &[u8]) -> Vec<u8> {
+    let mut wire = if server {
+        head(
+            "POST / HTTP/1.1",
+            &[("Host", "a"), ("Transfer-Encoding", "chunked")],
+        )
+    } else {
+        head("HTTP/1.1 200 OK", &[("Transfer-Encoding", "chunked")])
+    };
+    wire.extend_from_slice(b"1\r\nx\r\n0\r\n");
+    wire.extend_from_slice(trailer);
+    wire
+}
+
+/// A client gives up on a trailer line over its limit (RFC 9110 5.4, RFC
+/// 9112 9.5) at the octet that passes it, whatever comes after it in the
+/// line: an LF with no CR before it, later, does not make the body one it
+/// reports as malformed. Before the limit is passed, a malformed line is
+/// reported as such.
+#[test]
+fn a_client_gives_up_on_a_long_trailer_line_whatever_ends_it() {
+    let short_lines = Limits {
+        max_field_line: 8,
+        ..drive::LIMITS
+    };
+    let seen = with_limits(short_lines, false, &chunked(false, b"aaaaaaaaaaaa\n"));
+    assert_eq!(seen[1], Seen::Content(b"x".to_vec()));
+    assert_eq!(seen[2..], [Seen::Stop(After::Close, 0)], "{seen:?}");
+    // The same line, malformed before the limit: a space in the name.
+    let seen = with_limits(short_lines, false, &chunked(false, b"b aaaaaaaaaa\n"));
+    assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
+}
+
+/// A CR that starts a trailer line can begin the CRLF that ends the section,
+/// so neither its limit nor its syntax counts it until the octet after it
+/// (`ChunkedTrailerPart`). When that octet both passes the limit and rules
+/// the section out, a server answers the limit and a client the malformed
+/// body (the reference's `trailerRun`).
+#[test]
+fn a_cr_that_starts_a_trailer_line_counts_from_the_octet_after_it() {
+    // The section limit passed by the octet after the CR.
+    let four = Limits {
+        max_trailer: 4,
+        ..drive::LIMITS
+    };
+    let seen = with_limits(four, true, &chunked(true, b"a:\r\n\ra"));
+    assert_eq!(seen[2], Seen::Broken(RequestError::TrailerTooLarge), "{seen:?}");
+    let seen = with_limits(four, false, &chunked(false, b"a:\r\n\ra"));
+    assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
+    // The section limit passed by the CR's own octet count before it.
+    let five = Limits {
+        max_trailer: 5,
+        ..drive::LIMITS
+    };
+    let seen = with_limits(five, true, &chunked(true, b"a:\r\n\ra"));
+    assert_eq!(seen[2], Seen::Broken(RequestError::TrailerTooLarge), "{seen:?}");
+    let seen = with_limits(five, false, &chunked(false, b"a:\r\n\ra"));
+    assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
+    // Within the limit the section ends at the CRLF.
+    let seen = with_limits(four, true, &chunked(true, b"a:\r\n\r\n"));
+    assert_eq!(seen[2], Seen::End(pairs(&[("a", "")])), "{seen:?}");
 }
