@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -20,6 +21,7 @@ public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemory
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_UdpEthStep
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
+public import FictionetStack.Groups.tx_Stack_defer_udp_eth
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -97,9 +99,12 @@ def tx.Stack.prepare_udp_eth
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
-            if l.owed_len > 0#usize
-            then ok (tx.UdpEthStep.DrainLink, { self with link := l }, udp1)
-            else ok (tx.UdpEthStep.None, { self with link := l }, udp1)
+            let (b1, udp2) ←
+              tx.Stack.defer_udp_eth fictionet_layer_udpmemoryMemoryInst
+                { self with link := l } udp1 self.last_now
+            if b1
+            then ok (tx.UdpEthStep.DrainLink, { self with link := l }, udp2)
+            else ok (tx.UdpEthStep.None, { self with link := l }, udp2)
         | some mac =>
           let hdr_len ← fictionet_layer_link.HEADER + hdr.len
           let total ← hdr_len + unit.len
@@ -129,7 +134,10 @@ def tx.Stack.prepare_udp_eth
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           self.ip self.last_now unit.requested
-      ok (tx.UdpEthStep.None, { self with ip := i }, udp1)
+      let udp2 ←
+        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+          fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+      ok (tx.UdpEthStep.None, { self with ip := i }, udp2)
     | fictionet_core.layer.Sending.Never why =>
       let udp2 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

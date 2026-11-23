@@ -9,6 +9,8 @@ public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
@@ -68,12 +70,12 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   unsent :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     memoryMemoryInst
-  deferred := fictionet_core.layer.Layer.deferred.default
-    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
-    Unit) fictionet_interface_datagrams.SendRefusal
-  unblocked := fictionet_core.layer.Layer.unblocked.default
-    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
-    Unit) fictionet_interface_datagrams.SendRefusal
+  deferred :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+    memoryMemoryInst
+  unblocked :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    memoryMemoryInst
   wrap :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wrap
     memoryMemoryInst

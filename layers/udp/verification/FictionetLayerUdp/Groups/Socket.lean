@@ -36,6 +36,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 structure Socket (M : Type _) (P : Type _) where
   port : Std.U16
+  deferred : Bool
   address : Option fictionet_core.addresses.Address
   remote : Option (fictionet_core.addresses.Address × Std.U16)
   rx : Queue M P

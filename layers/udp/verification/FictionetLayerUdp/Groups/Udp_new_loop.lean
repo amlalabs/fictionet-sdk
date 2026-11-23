@@ -61,7 +61,7 @@ def Udp.new_loop
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             row1.tx
-        ok (row_mut_back (some { row1 with tx := q }))
+        ok (row_mut_back (some { row1 with deferred := false, tx := q }))
     let at1 ← «at» + 1#usize
     Udp.new_loop memoryMemoryInst count rows1 at1
   else ok rows
@@ -119,7 +119,8 @@ def Udp.new
                 send_error := none,
                 send_error_at := 0#usize,
                 ephemeral_seed := host.ephemeral_seed,
-                ephemeral_binds := 0#u32
+                ephemeral_binds := 0#u32,
+                deferred_at := core.num.U64.MAX
               })
           else ok none
 

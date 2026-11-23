@@ -5490,6 +5490,593 @@ theorem runs_of_runSteps {facts : Udp.Host.Facts} {l es : List (Udp.Host.Ev Msg)
     rw [show l ++ (e :: es) = (l ++ [e]) ++ es by simp]
     exact ih (Rfc.Runs.snoc hr ⟨hf, hstep⟩)
 
+/-- Changing only `Socket.deferred` preserves `Row`. -/
+theorem row_deferred_congr {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {c : Cfg} {q : Udp.Host.Run} {ups : List Up'}
+    {i : Usize} {s : Socket M P} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (hr : Row refM refP c q ups i s g) (d : Bool) :
+    Row refM refP c q ups i { s with deferred := d } g :=
+  ⟨hr.handle, hr.rx, hr.tx⟩
+
+/-- `Udp.clear_deferred_loop` clears `deferred := false` on every populated socket
+from `at'` up to `count`, preserving row count, slot count, and all other fields. -/
+theorem clear_deferred_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) (count : Usize) :
+    ∀ (k : Nat) (at' : Usize) (rows : R), count.val - at'.val = k → at'.val ≤ count.val →
+      rowsI.count rows = ok count →
+      ∃ rows', Udp.clear_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+          rows count at' = ok rows' ∧
+        rowsI.count rows' = ok count ∧
+        Udp.Host.udpSlotCount rowsI rows' = Udp.Host.udpSlotCount rowsI rows ∧
+        (∀ i, i.val < at'.val → rowsI.row rows' i = rowsI.row rows i) ∧
+        (∀ i, at'.val ≤ i.val → i.val < count.val →
+          (rowsI.row rows i = ok none → rowsI.row rows' i = ok none) ∧
+          (∀ sock, rowsI.row rows i = ok (some sock) →
+            rowsI.row rows' i = ok (some { sock with deferred := false }))) := by
+  intro k
+  induction k with
+  | zero =>
+    intro at' rows hk hle hcnt
+    have hlt : ¬ at' < count := by scalar_tac
+    refine ⟨rows, by rw [Udp.clear_deferred_loop]; simp [hlt], hcnt, rfl, fun _ _ => rfl,
+      fun i hi1 hi2 => by omega⟩
+  | succ k ih =>
+    intro at' rows hk hle hcnt
+    have hlt : at' < count := by scalar_tac
+    have hltv : at'.val < count.val := by scalar_tac
+    obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
+    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 rows at'
+    rcases o with _ | sock
+    · have hback := hRows.2.2 rows at' back hrm
+      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+        ih at1 rows (by omega) (by omega) hcnt
+      refine ⟨rows', by rw [Udp.clear_deferred_loop]; simp [hlt, hrm, hback, hat1, hloop],
+        hcnt', hslots', fun i hi => hpre i (by omega), fun i hi1 hi2 => ?_⟩
+      by_cases e : i = at'
+      · subst e
+        exact ⟨fun _ => (hpre i (by omega)).trans hro, fun sock hs => by rw [hro] at hs; simp at hs⟩
+      · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
+        exact hpost i (by omega) hi2
+    · set sock1 : Socket M P := { sock with deferred := false } with hsock1
+      obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 rows at' sock back hrm sock1
+      have hslots1 : Udp.Host.udpSlotCount rowsI (back (some sock1)) =
+          Udp.Host.udpSlotCount rowsI rows :=
+        udpSlotCount_row_mut rowsI hRows hcnt hro hrm
+      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+        ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
+      refine ⟨rows', ?_, hcnt', by rw [hslots', hslots1], fun i hi => ?_, fun i hi1 hi2 => ?_⟩
+      · rw [Udp.clear_deferred_loop]
+        simp [hlt, hrm, hat1, hsock1]
+        exact hloop
+      · rw [hpre i (by omega), hrow1, ite_eq_right (fun e => by subst e; omega)]
+      · by_cases e : i = at'
+        · subst e
+          refine ⟨fun h => by rw [hro] at h; simp at h, fun sock' hs => ?_⟩
+          rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs
+          rw [hpre i (by omega), hrow1]; simp [hsock1]
+        · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
+          have hri := hpost i (by omega) hi2
+          rw [hrow1, ite_eq_right e] at hri
+          exact hri
+
+/-- `Udp.clear_deferred` clears `deferred_at` to `U64.MAX` and clears `deferred`
+on every populated socket, preserving `Sim` with no RFC state change. -/
+theorem clear_deferred_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) :
+    ∃ s',
+      Udp.clear_deferred (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s = ok s' ∧
+      Sim refM refP rowsI c s' q ups n ∧
+      s'.deferred_at = core.num.U64.MAX ∧
+      s'.turn = s.turn ∧ s'.chosen = s.chosen ∧
+      s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at ∧
+      (∀ i, i.val < n.val →
+        (rowsI.row s.rows i = ok none → rowsI.row s'.rows i = ok none) ∧
+        (∀ sock, rowsI.row s.rows i = ok (some sock) →
+          rowsI.row s'.rows i = ok (some { sock with deferred := false }))) := by
+  obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
+    clear_deferred_loop_spec (X := X) refM mutM refP mutP rowsI hRows n n.val 0#usize s.rows
+      (by simp) (by simp) hs.count
+  have hrow_rel : ∀ i, i.val < n.val →
+      (rowsI.row s.rows i = ok none → rowsI.row rows' i = ok none) ∧
+      (∀ sock, rowsI.row s.rows i = ok (some sock) →
+        rowsI.row rows' i = ok (some { sock with deferred := false })) :=
+    fun i hi => hpost i (by simp) hi
+  have hrow_back : ∀ i s', i.val < n.val → rowsI.row rows' i = ok (some s') →
+      ∃ s0, rowsI.row s.rows i = ok (some s0) ∧ s' = { s0 with deferred := false } := by
+    intro i s' hi hsi
+    obtain ⟨o, -, hro, -⟩ := hRows.1.1 s.rows i
+    rcases o with _ | s0
+    · rw [(hrow_rel i hi).1 hro] at hsi; simp at hsi
+    · have h1 := (hrow_rel i hi).2 s0 hro
+      rw [h1, Result.ok.injEq, Option.some.injEq] at hsi
+      exact ⟨s0, hro, hsi.symm⟩
+  have hrow_none_back : ∀ i, i.val < n.val → rowsI.row rows' i = ok none →
+      rowsI.row s.rows i = ok none := by
+    intro i hi hni
+    obtain ⟨o, -, hro, -⟩ := hRows.1.1 s.rows i
+    rcases o with _ | s0
+    · exact hro
+    · rw [(hrow_rel i hi).2 s0 hro] at hni; simp at hni
+  refine ⟨{ s with rows := rows', deferred_at := core.num.U64.MAX }, ?_, ?_, rfl, rfl, rfl, rfl, rfl, hrow_rel⟩
+  · unfold Udp.clear_deferred
+    simp [hs.count, hloop]
+  · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+    refine ⟨hs.config, hs.ephemeral, hcnt', by rw [hslots', hs.slots], ?_, hs.nodup, ?_,
+      hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far⟩
+    · intro p
+      rw [hs.ports p]
+      constructor
+      · rintro ⟨i, s0, hi, hro, hp0, hp⟩
+        exact ⟨i, { s0 with deferred := false }, hi, (hrow_rel i hi).2 s0 hro, hp0, hp⟩
+      · rintro ⟨i, s', hi, hro', hp0, hp⟩
+        obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
+        exact ⟨i, s0, hi, hro, hp0, hp⟩
+    · intro i j si sj hi hj hsi hsj hpi hpj hij
+      obtain ⟨si0, hsi0, rfl⟩ := hrow_back i si hi hsi
+      obtain ⟨sj0, hsj0, rfl⟩ := hrow_back j sj hj hsj
+      exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 hpi hpj hij
+    · refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => hgn i hi (hrow_none_back i hi hni), hperm⟩
+      obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hsi
+      exact row_deferred_congr (hg i s0 hi hro) false
+
+/-- `Udp.next_sender_deferred_loop` scans `count` rows starting at `a0`,
+returning the first populated row with `tx.len > 0` and `deferred = false`. -/
+theorem next_sender_deferred_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    ∀ (k : Nat) (at' seen : Usize), count.val - seen.val = k → seen.val ≤ count.val →
+      (seen.val < count.val → at'.val = (a0 + seen.val) % count.val) →
+      ∃ r, Udp.next_sender_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+          t count at' seen = ok r ∧
+        match r with
+        | some j => j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧
+            s.tx.len ≠ 0#usize ∧ s.deferred = false
+        | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
+            j.val = (a0 + k') % count.val → ∀ s, rowsI.row t j = ok (some s) →
+            s.tx.len = 0#usize ∨ s.deferred = true := by
+  intro k
+  induction k with
+  | zero =>
+    intro at' seen hk _ _
+    refine ⟨none, ?_, fun k' hk1 hk2 => by omega⟩
+    rw [Udp.next_sender_deferred_loop]
+    have : ¬ seen < count := by scalar_tac
+    simp only [this, ↓reduceIte]
+  | succ k ih =>
+    intro at' seen hk hle hat
+    have hlt : seen < count := by scalar_tac
+    have hatv := hat (by scalar_tac)
+    have hc0 : 0 < count.val := by scalar_tac
+    have hatlt : at'.val < count.val := by rw [hatv]; exact Nat.mod_lt _ hc0
+    obtain ⟨seen1, hs1, hs1v⟩ := ok_of_spec (Usize.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
+    obtain ⟨at1, ha1, ha1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+    have one : (1#usize).val = 1 := rfl
+    rw [one] at hs1v ha1v
+    have hnext : ∃ nx : Usize,
+        (if at1 = count then
+          Udp.next_sender_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+            t count 0#usize seen1
+        else
+          Udp.next_sender_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+            t count at1 seen1) =
+          Udp.next_sender_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+            t count nx seen1 ∧
+        (seen1.val < count.val → nx.val = (a0 + seen1.val) % count.val) := by
+      by_cases he : at1 = count
+      · refine ⟨0#usize, by simp [he], fun _ => ?_⟩
+        have hv : at1.val = count.val := by rw [he]
+        have : (a0 + seen.val) % count.val + 1 = count.val := by rw [← hatv]; omega
+        have hd := Nat.div_add_mod (a0 + seen.val) count.val
+        have e : a0 + seen.val + 1 = count.val * ((a0 + seen.val) / count.val + 1) := by
+          rw [Nat.mul_add, Nat.mul_one]; omega
+        show (0#usize).val = _
+        rw [hs1v, ← Nat.add_assoc, e, Nat.mul_mod_right]; rfl
+      · refine ⟨at1, by simp [he], fun _ => ?_⟩
+        have hv : at1.val ≠ count.val := fun e => he (UScalar.eq_of_val_eq e)
+        rw [ha1v, hatv, hs1v, ← Nat.add_assoc]
+        have h1 : (a0 + seen.val) % count.val + 1 < count.val := by rw [← hatv]; omega
+        rw [Nat.add_mod (a0 + seen.val) 1, Nat.mod_eq_of_lt (a := 1) (by omega)]
+        exact (Nat.mod_eq_of_lt h1).symm
+    obtain ⟨nx, hnx, hnxv⟩ := hnext
+    obtain ⟨r, hr, hm⟩ := ih nx seen1 (by omega) (by omega) hnxv
+    obtain ⟨o, ho⟩ := hrow at'
+    have rest : (∀ s, rowsI.row t at' = ok (some s) → s.tx.len = 0#usize ∨ s.deferred = true) →
+        (match (generalizing := false) r with
+          | some j => j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧
+              s.tx.len ≠ 0#usize ∧ s.deferred = false
+          | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
+              j.val = (a0 + k') % count.val → ∀ s, rowsI.row t j = ok (some s) →
+              s.tx.len = 0#usize ∨ s.deferred = true) := by
+      intro hhere
+      rcases r with _ | j
+      · intro k' hk1 hk2 j hj s hs
+        by_cases e : k' = seen.val
+        · subst e
+          have : j = at' := UScalar.eq_of_val_eq (by rw [hj, hatv])
+          subst this
+          exact hhere s hs
+        · exact hm k' (by omega) hk2 j hj s hs
+      · exact hm
+    rcases o with _ | s
+    · refine ⟨r, ?_, rest (fun s hs => by rw [ho] at hs; simp at hs)⟩
+      rw [Udp.next_sender_deferred_loop]
+      simp only [hlt, ↓reduceIte, ho, bind_ok, hs1, ha1]
+      rw [hnx, hr]
+    · by_cases hlen : s.tx.len > 0#usize
+      · have hne : s.tx.len ≠ 0#usize := by
+          intro e; have : 0 < s.tx.len.val := hlen; rw [e] at this; simp at this
+        cases hdef : s.deferred with
+        | false =>
+          refine ⟨some at', ?_, hatlt, s, ho, hne, hdef⟩
+          rw [Udp.next_sender_deferred_loop]
+          simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, Bool.false_eq_true]
+        | true =>
+          refine ⟨r, ?_, rest (fun s' hs' => ?_)⟩
+          · rw [Udp.next_sender_deferred_loop]
+            simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, hs1, ha1]
+            rw [hnx, hr]
+          · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'
+            exact Or.inr hdef
+      · have hlenv : s.tx.len.val = 0 := by
+          have : ¬ (0 < s.tx.len.val) := hlen; omega
+        refine ⟨r, ?_, rest (fun s' hs' => ?_)⟩
+        · rw [Udp.next_sender_deferred_loop]
+          simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hs1, ha1]
+          rw [hnx, hr]
+        · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'
+          exact Or.inl (UScalar.eq_of_val_eq (by rw [hlenv]; rfl))
+
+/-- Shared sender-selection step used by both `Takes.pull` and `Layer.prepare`:
+clears deferrals when `now ≠ deferred_at` and selects the next ready row,
+preserving `Sim` and guaranteeing idempotence when re-evaluated at the same `now`. -/
+theorem select_sender_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64) :
+    ∃ s1 r,
+      (if s.deferred_at = core.num.U64.MAX then do
+        let at1 ← Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s
+        ok (s, at1)
+      else do
+        let (at1, u2) ← Udp.next_sender_maybe_deferred (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s now
+        ok (u2, at1)) = ok (s1, r) ∧
+      Sim refM refP rowsI c s1 q ups n ∧
+      s1.send_error = s.send_error ∧ s1.send_error_at = s.send_error_at ∧
+      s1.turn = s.turn ∧
+      (s1.deferred_at = core.num.U64.MAX ∨ s1.deferred_at = now) ∧
+      (s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at → s1.deferred_at = core.num.U64.MAX) ∧
+      (∀ u : Udp X M P R, u.rows = s1.rows → u.turn = s1.turn → u.deferred_at = s1.deferred_at →
+        (if u.deferred_at = core.num.U64.MAX then do
+          let at1 ← Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u
+          ok (u, at1)
+        else do
+          let (at1, u2) ← Udp.next_sender_maybe_deferred (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u now
+          ok (u2, at1)) = ok (u, r)) ∧
+      match r with
+      | some at' => at'.val < n.val ∧ ∃ sock, rowsI.row s1.rows at' = ok (some sock) ∧
+          sock.tx.len ≠ 0#usize
+      | none => ∀ i sock, i.val < n.val → rowsI.row s1.rows i = ok (some sock) →
+          sock.tx.len = 0#usize ∨
+            (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true) := by
+  have hnext_of : ∀ (u : Udp X M P R), rowsI.count u.rows = ok n →
+      ∃ r, Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u = ok r ∧
+        (∀ u' : Udp X M P R, u'.rows = u.rows → u'.turn = u.turn →
+          Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u' = ok r) ∧
+        match r with
+        | some at' => at'.val < n.val ∧ ∃ sock, rowsI.row u.rows at' = ok (some sock) ∧
+            sock.tx.len ≠ 0#usize
+        | none => ∀ i sock, i.val < n.val → rowsI.row u.rows i = ok (some sock) →
+            sock.tx.len = 0#usize := by
+    intro u hucnt
+    have hrow : ∀ i, ∃ o, rowsI.row u.rows i = ok o := fun i => by
+      obtain ⟨o, _, h, _⟩ := hRows.1.1 u.rows i; exact ⟨o, h⟩
+    set a0 : Usize := if u.turn < n then u.turn else 0#usize with ha0
+    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI u.rows n a0.val
+      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
+        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+        rw [Nat.mod_eq_of_lt]
+        rw [ha0]; split
+        · scalar_tac
+        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+    have hns : ∀ u' : Udp X M P R, u'.rows = u.rows → u'.turn = u.turn →
+        Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u' = ok r := by
+      intro u' hr' ht'
+      unfold Udp.next_sender
+      simp only [hr', ht', hucnt, bind_ok]
+      rw [show (if u.turn < n then ok u.turn else ok 0#usize : Result Usize) = ok a0 by
+        rw [ha0]; split <;> rfl, bind_ok]
+      exact hr
+    refine ⟨r, hns u rfl rfl, hns, ?_⟩
+    rcases r with _ | at'
+    · intro i sock hi hsi
+      obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+      exact hm k (by simp) hk i hkv.symm sock hsi
+    · exact hm
+  by_cases hdef : s.deferred_at = core.num.U64.MAX
+  · obtain ⟨r, hns, hns', hm⟩ := hnext_of s hs.count
+    refine ⟨s, r, by simp [hdef, hns], hs, rfl, rfl, rfl, Or.inl hdef,
+      fun h => absurd hdef h,
+      fun u hr ht hd => by simp [hd, hdef, hns' u hr ht], ?_⟩
+    rcases r with _ | at'
+    · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
+    · exact hm
+  · by_cases hnow : now = s.deferred_at
+    · have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+        obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+      set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
+      obtain ⟨r, hr, hm⟩ := next_sender_deferred_loop_spec (X := X) refM mutM refP mutP rowsI
+        s.rows n a0.val hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
+          simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+          rw [Nat.mod_eq_of_lt]
+          rw [ha0]; split
+          · scalar_tac
+          · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+      have hnsd : ∀ u' : Udp X M P R, u'.rows = s.rows → u'.turn = s.turn →
+          Udp.next_sender_deferred (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) u' = ok r := by
+        intro u' hr' ht'
+        unfold Udp.next_sender_deferred
+        simp only [hr', ht', hs.count, bind_ok]
+        rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
+          rw [ha0]; split <;> rfl, bind_ok]
+        exact hr
+      have hbne : (now != s.deferred_at) = false := by simp [hnow]
+      refine ⟨s, r, ?_, hs, rfl, rfl, rfl, Or.inr hnow.symm,
+        fun _ hne => absurd hnow hne, fun u hr' ht' hd' => ?_, ?_⟩
+      · simp only [hdef, ↓reduceIte]
+        unfold Udp.next_sender_maybe_deferred
+        simp [hbne, hnsd s rfl rfl]
+      · simp only [hd', hdef, ↓reduceIte]
+        unfold Udp.next_sender_maybe_deferred
+        simp [hd', hbne, hnsd u hr' ht']
+      · rcases r with _ | at'
+        · intro i sock hi hsi
+          obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+          rcases hm k (by simp) hk i hkv.symm sock hsi with h0 | hd
+          · exact Or.inl h0
+          · exact Or.inr ⟨hnow.symm, hdef, hd⟩
+        · exact ⟨hm.1, let ⟨sock, hsock, hne, _⟩ := hm.2; ⟨sock, hsock, hne⟩⟩
+    · obtain ⟨s1, hclr, hsim1, hd1, ht1, -, hse1, hsea1, -⟩ :=
+        clear_deferred_spec refM mutM refP mutP rowsI hRows hs
+      obtain ⟨r, hns, hns', hm⟩ := hnext_of s1 hsim1.count
+      have hbne : (now != s.deferred_at) = true := by simp [hnow]
+      refine ⟨s1, r, ?_, hsim1, hse1, hsea1, ht1, Or.inl hd1, fun _ _ => hd1,
+        fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht'], ?_⟩
+      · simp only [hdef, ↓reduceIte]
+        unfold Udp.next_sender_maybe_deferred
+        simp [hbne, hclr, hns]
+      · rcases r with _ | at'
+        · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
+        · exact hm
+
+/-- `Layer.deferred` marks the chosen socket deferred at `now` (when `chosen < count`
+and `now < U64.MAX`) and advances `turn`, preserving `Sim` with no RFC change. -/
+theorem deferred_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64) :
+    ∃ s',
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+        ⟨refM, mutM, refP, mutP, rowsI⟩ s now = ok s' ∧
+      Sim refM refP rowsI c s' q ups n := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
+  simp only [hs.count, bind_ok]
+  by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
+  · simp only [hcond, ↓reduceIte]
+    have hlt : s.chosen.val < n.val := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      exact hcond.1
+    obtain ⟨next, hnext, -⟩ := usize_succ s.chosen n hlt
+    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows s.chosen
+    rcases o with _ | sock
+    · have hback := hRows.2.2 s.rows s.chosen back hrm
+      by_cases hnl : next < n
+      · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
+          ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
+            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far⟩⟩
+        simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
+      · refine ⟨{ s with turn := 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
+          ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
+            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far⟩⟩
+        simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
+    · set sock1 : Socket M P := { sock with deferred := true } with hsock1
+      obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows s.chosen sock back hrm sock1
+      have hslots1 : Udp.Host.udpSlotCount rowsI (back (some sock1)) =
+          Udp.Host.udpSlotCount rowsI s.rows :=
+        udpSlotCount_row_mut rowsI hRows hs.count hro hrm
+      set s_next : Udp X M P R :=
+        { s with
+          rows := back (some sock1)
+          turn := if next < n then next else 0#usize
+          chosen := core.num.Usize.MAX
+          deferred_at := now } with hs_next
+      have hsim_rows : Sim refM refP rowsI c s_next q ups n := by
+        obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+        refine ⟨hs.config, hs.ephemeral, by rw [hcnt1, hs.count], by rw [hslots1, hs.slots],
+          ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far⟩
+        · intro p
+          rw [hs.ports p]
+          constructor
+          · rintro ⟨i, s0, hi, hri, hp0, hp⟩
+            by_cases e : i = s.chosen
+            · subst e
+              rw [hro, Result.ok.injEq, Option.some.injEq] at hri; subst hri
+              exact ⟨s.chosen, sock1, hi, by rw [hrow1]; simp, hp0, hp⟩
+            · exact ⟨i, s0, hi, by rw [hrow1]; simp [e, hri], hp0, hp⟩
+          · rintro ⟨i, s', hi, hri', hp0, hp⟩
+            rw [hrow1] at hri'
+            by_cases e : i = s.chosen
+            · subst e
+              simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hri'; subst hri'
+              exact ⟨s.chosen, sock, hi, hro, hp0, hp⟩
+            · simp only [e, ↓reduceIte] at hri'
+              exact ⟨i, s', hi, hri', hp0, hp⟩
+        · intro i j si sj hi hj hsi hsj hpi hpj hij
+          rw [hrow1] at hsi hsj
+          by_cases ei : i = s.chosen <;> by_cases ej : j = s.chosen
+          · exact absurd (ei.trans ej.symm) hij
+          · subst ei
+            simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
+            simp only [ej, ↓reduceIte] at hsj
+            exact hs.apart s.chosen j sock sj hi hj hro hsj hpi hpj hij
+          · subst ej
+            simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
+            simp only [ei, ↓reduceIte] at hsi
+            exact hs.apart i s.chosen si sock hi hj hsi hro hpi hpj hij
+          · simp only [ei, ej, ↓reduceIte] at hsi hsj
+            exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
+        · refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => ?_, hperm⟩
+          · rw [hrow1] at hsi
+            by_cases e : i = s.chosen
+            · subst e
+              simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
+              exact row_deferred_congr (hg s.chosen sock hi hro) true
+            · simp only [e, ↓reduceIte] at hsi
+              exact hg i s' hi hsi
+          · rw [hrow1] at hni
+            by_cases e : i = s.chosen
+            · subst e; simp at hni
+            · simp only [e, ↓reduceIte] at hni
+              exact hgn i hi hni
+      refine ⟨s_next, ?_, hsim_rows⟩
+      by_cases hnl : next < n
+      · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
+      · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
+  · simp only [hcond, ↓reduceIte]
+    exact ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
+      ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
+        hs.errs, hs.sentBound, hs.rows, hs.far⟩⟩
+
+/-- `Layer.unblocked` clears all deferrals when `deferred_at ≠ U64.MAX` and is a
+no-op otherwise, preserving `Sim` with no RFC state change. -/
+theorem unblocked_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) :
+    ∃ s',
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok s' ∧
+      Sim refM refP rowsI c s' q ups n := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  by_cases hdef : s.deferred_at = core.num.U64.MAX
+  · exact ⟨s, by simp [hdef], hs⟩
+  · obtain ⟨s', hclr, hsim', -⟩ := clear_deferred_spec refM mutM refP mutP rowsI hRows hs
+    exact ⟨s', by simp [hdef, hclr], hsim'⟩
+
+/-- `Udp.wake_deferred_loop` returns `0` if any non-deferred socket in `[at', count)`
+has a queued datagram, `U64.MAX - 1` if only deferred sockets (or `anyDef`) do,
+and `U64.MAX` otherwise. -/
+theorem wake_deferred_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (t : R) (count : Usize) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    ∀ (k : Nat) (at' : Usize) (anyDef : Bool), count.val - at'.val = k → at'.val ≤ count.val →
+      ∃ w : U64,
+        Udp.wake_deferred_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
+          t count anyDef at' = ok w ∧
+        (w = core.num.U64.MAX →
+          anyDef = false ∧
+          ∀ i sock, at'.val ≤ i.val → i.val < count.val → rowsI.row t i = ok (some sock) →
+            sock.tx.len = 0#usize) ∧
+        ((∀ i sock, at'.val ≤ i.val → i.val < count.val → rowsI.row t i = ok (some sock) →
+            sock.tx.len = 0#usize) → anyDef = false → w = core.num.U64.MAX) ∧
+        ((∀ i sock, at'.val ≤ i.val → i.val < count.val → rowsI.row t i = ok (some sock) →
+            sock.tx.len = 0#usize ∨ sock.deferred = true) →
+          w ≠ core.num.U64.MAX → w.val = U64.max - 1) := by
+  have hmax_sub : ∃ u : U64, core.num.U64.MAX - 1#u64 = ok u ∧ u.val = U64.max - 1 := by
+    obtain ⟨u, hu, huv, -⟩ := ok_of_spec (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by
+      simp [core.num.U64.MAX, U64.max_eq, U64.rMax]))
+    refine ⟨u, hu, ?_⟩
+    have hm : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+    have h1 : (1#u64).val = 1 := rfl
+    omega
+  intro k
+  induction k with
+  | zero =>
+    intro at' anyDef hk hle
+    have hlt : ¬ at' < count := by scalar_tac
+    cases anyDef with
+    | false =>
+      refine ⟨core.num.U64.MAX, by rw [Udp.wake_deferred_loop]; simp [hlt],
+        fun _ => ⟨rfl, fun i _ h1 h2 => by omega⟩, fun _ _ => rfl,
+        fun _ hne => absurd rfl hne⟩
+    | true =>
+      obtain ⟨u, hu, huv⟩ := hmax_sub
+      have hune : u ≠ core.num.U64.MAX := fun e => by
+        have := congrArg UScalar.val e
+        rw [huv] at this
+        simp [core.num.U64.MAX, U64.max_eq, U64.rMax] at this
+      refine ⟨u, by rw [Udp.wake_deferred_loop]; simp [hlt, hu],
+        fun e => absurd e hune, (fun _ h => by cases h), fun _ _ => huv⟩
+  | succ k ih =>
+    intro at' anyDef hk hle
+    have hlt : at' < count := by scalar_tac
+    have hltv : at'.val < count.val := by scalar_tac
+    obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
+    obtain ⟨o, ho⟩ := hrow at'
+    rcases o with _ | s
+    · obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 anyDef (by omega) (by omega)
+      refine ⟨w, by rw [Udp.wake_deferred_loop]; simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hw],
+        ?_, ?_, ?_⟩
+      · intro hwm
+        obtain ⟨had, hall⟩ := h1 hwm
+        refine ⟨had, fun i sock hi1 hi2 hsi => ?_⟩
+        by_cases e : i = at'
+        · subst e; rw [ho] at hsi; simp at hsi
+        · exact hall i sock (by have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev); omega) hi2 hsi
+      · intro hall had
+        exact h2 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) had
+      · intro hall hne
+        exact h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne
+    · by_cases hlen : s.tx.len > 0#usize
+      · have hne0 : s.tx.len ≠ 0#usize := by
+          intro e; have : 0 < s.tx.len.val := hlen; rw [e] at this; simp at this
+        cases hdef : s.deferred with
+        | false =>
+          have h0ne : (0#u64 : U64) ≠ core.num.U64.MAX := by decide
+          refine ⟨0#u64, by
+              rw [Udp.wake_deferred_loop]
+              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, Bool.false_eq_true],
+            fun e => absurd e h0ne,
+            fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0,
+            fun hall _ => by
+              rcases hall at' s (le_refl _) hltv ho with h0 | hd
+              · exact absurd h0 hne0
+              · rw [hdef] at hd; cases hd⟩
+        | true =>
+          obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 true (by omega) (by omega)
+          refine ⟨w, by
+              rw [Udp.wake_deferred_loop]
+              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, hat1, hw],
+            (fun hwm => by obtain ⟨htr, -⟩ := h1 hwm; cases htr),
+            fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0,
+            fun hall hne => h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne⟩
+      · have hlen0 : s.tx.len = 0#usize := UScalar.eq_of_val_eq (by
+          have : ¬ (0 < s.tx.len.val) := hlen; show s.tx.len.val = 0; omega)
+        obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 anyDef (by omega) (by omega)
+        refine ⟨w, by
+            rw [Udp.wake_deferred_loop]
+            simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hat1, hw],
+          ?_, ?_, ?_⟩
+        · intro hwm
+          obtain ⟨had, hall⟩ := h1 hwm
+          refine ⟨had, fun i sock hi1 hi2 hsi => ?_⟩
+          by_cases e : i = at'
+          · subst e; rw [ho, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi; exact hlen0
+          · exact hall i sock (by have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev); omega) hi2 hsi
+        · intro hall had
+          exact h2 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) had
+        · intro hall hne
+          exact h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne
+
 /-- `Takes.pull` hands up any queued IP SEND refusal under `rfc/udp`'s
 `deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send whose
 effective `MMS_S` dropped below its size after a PMTU notice under `rfc/udp`'s
@@ -5530,48 +6117,36 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩,
         fun i hi => by rw [handlePort_append]; exact hs.far i hi⟩
   | none =>
-    have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
-      obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
-    set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
-      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-        rw [Nat.mod_eq_of_lt]
-        rw [ha0]; split
-        · scalar_tac
-        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-    have hns : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok r := by
-      unfold Udp.next_sender
-      simp only [hs.count, bind_ok]
-      rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
-        rw [ha0]; split <;> rfl, bind_ok, hr]
+    obtain ⟨s1, r, hsel, hsim1, hse1, -, -, -, -, -, hm⟩ :=
+      select_sender_spec refM mutM refP mutP rowsI hRows hs now
     rcases r with _ | at'
-    · refine ⟨.Nothing, s, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
-        (by simpa using hs), fun h => by cases h⟩
-      simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+    · refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
+        (by simpa using hsim1), fun h => by cases h⟩
+      simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-        hse, hns]
+        hse, bind_ok]
+      rw [hsel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
-      obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+      obtain ⟨g, hg, hgn, hperm⟩ := hsim1.rows
       obtain ⟨es0, met, pay, hv, -, hfa⟩ := (hg at' sock hatn hsock).tx
       cases es0 with
       | nil =>
         exfalso; apply hne; apply UScalar.eq_of_val_eq; simpa using hv.len
       | cons m rest =>
         have hfr := front_view refM mutM refP mutP hv
-        have hfirst : Udp.first ⟨refM, mutM, refP, mutP, rowsI⟩ s at' = ok (some m) := by
+        have hfirst : Udp.first ⟨refM, mutM, refP, mutP, rowsI⟩ s1 at' = ok (some m) := by
           unfold Udp.first; simp [hsock, hfr]
-        obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI s m
+        obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI s1 m
         cases b
         · -- Not sendable (PMTU shrank): pop via `Udp.refuse` and emit `failSend .doesNotFit`.
-          obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s.rows at'
+          obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
           rw [hsock, Result.ok.injEq] at hr'; subst hr'
           obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
-          have href := refuse_spec refM mutM refP mutP rowsI s at' sock back hrm q' hpop
+          have href := refuse_spec refM mutM refP mutP rowsI s1 at' sock back hrm q' hpop
           obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
-            sim_tx_pop refM refP rowsI hRows hs hatn hsock hrm hv hv' s.turn s.chosen
-              s.send_error s.send_error_at q.host.sent q.errors hs.errs hs.sentBound
-          obtain ⟨hs4, hs6, hz4, hz6⟩ := hs.config
+            sim_tx_pop refM refP rowsI hRows hsim1 hatn hsock hrm hv hv' s1.turn s1.chosen
+              s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
+          obtain ⟨hs4, hs6, hz4, hz6⟩ := hsim1.config
           have hnotfit : ¬ Udp.Host.SendFits
               (q.host.effectiveSendFacts (sendFactsOf c q.host.ports req) req) req := by
             obtain ⟨⟨sp, _, _, _, hent, hsp, -, -, -, hsok0⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ := hsendOf
@@ -5583,14 +6158,14 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             have hfam_dst : req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
               rw [← hdest]; cases m.remote <;> rfl
             have hmms : (q.host.effectiveSendFacts (sendFactsOf c q.host.ports req) req).mmsS =
-                (match m.remote with | .V4 _ => s.size4_max.val | .V6 _ => s.size6_max.val) := by
+                (match m.remote with | .V4 _ => s1.size4_max.val | .V6 _ => s1.size6_max.val) := by
               rw [effectiveSendFacts_sendFactsOf, hfam_dst]
               cases m.remote <;> simp [hz4, hz6]
             have hfrag : (q.host.effectiveSendFacts (sendFactsOf c q.host.ports req) req).localFragmentation = false := by
               rw [effectiveSendFacts_sendFactsOf]; rfl
             have hroute : (q.host.effectiveSendFacts (sendFactsOf c q.host.ports req) req).route = [] := by
               rw [effectiveSendFacts_sendFactsOf]; rfl
-            have huns := unsendable_rfc refM mutM refP mutP rowsI s m hb
+            have huns := unsendable_rfc refM mutM refP mutP rowsI s1 m hb
             rcases huns with hbad | hbad
             · rw [hent, hs4, hs6] at hbad
               rw [hsok0, Result.ok.injEq] at hbad; cases hbad
@@ -5598,24 +6173,26 @@ theorem pull_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
                 (by rw [← hdp]; scalar_tac) hfrag hroute hmms
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
           have hsim_next : Sim refM refP rowsI c
-              ({ s with rows := back (some { sock with tx := q' }) } : Udp X M P R) q_next
+              ({ s1 with rows := back (some { sock with tx := q' }) } : Udp X M P R) q_next
               (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
             sim_ups hsim_pop (fun hd => by rw [handlePort_append])
           refine ⟨.Up (.Sent (.Refused .DoesNotFit)),
-            { s with rows := back (some { sock with tx := q' }) },
+            { s1 with rows := back (some { sock with tx := q' }) },
             [.failSend (sendFactsOf c q.host.ports req) req rep .doesNotFit], q_next, ?_,
             (fun e he => by simp at he; subst he; show sendFactsOf c q.host.ports req = facts.sendFacts _ _; rw [hsendFacts]),
             Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
             rfl, rfl, .cons rfl .nil, rfl, hsim_next, fun h => by cases h⟩
-          simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+          simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-            hse, hns, hfirst, hb, href]
+            hse, bind_ok]
+          rw [hsel]; simp [hfirst, hb, href]
         · -- Sendable: nothing to pull (prepare will take it).
-          refine ⟨.Nothing, s, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl,
-            .nil, rfl, (by simpa using hs), fun h => by cases h⟩
-          simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+          refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl,
+            .nil, rfl, (by simpa using hsim1), fun h => by cases h⟩
+          simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-            hse, hns, hfirst, hb]
+            hse, bind_ok]
+          rw [hsel]; simp [hfirst, hb]
 
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
 def Ready {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
@@ -5635,11 +6212,13 @@ def Ready {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     hd.least = 0#usize
 
 /-- `Layer.prepare` holds back while an IP SEND error is waiting to be pulled,
-or while the next queued send no longer fits the effective `MMS_S` (leaving it
-for `pull` to refuse up); otherwise it selects the next queued send. It emits
-no RFC event, preserves `Sim`, guarantees `q.sending = [] ∧ q.errors = []`
-when both `prepare = none` and `pull = Nothing`, and leaves `Ready` with
-`hd.len ≤ 65535` when returning `some hd`. -/
+when all remaining queued sends are deferred at `now`, or while the next
+non-deferred queued send no longer fits the effective `MMS_S` (leaving it for
+`pull` to refuse up); otherwise it selects the next non-deferred queued send.
+It emits no RFC event, preserves `Sim`, guarantees `q.errors = []` and that
+every non-empty send queue is deferred at `now` when both `prepare = none` and
+`pull = Nothing` at `now`, clears deferrals when `now ≠ deferred_at`, and leaves
+`Ready` with `hd.len ≤ 65535` when returning `some hd`. -/
 theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
@@ -5649,17 +6228,23 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         ⟨refM, mutM, refP, mutP, rowsI⟩ s now = ok (o, s1) ∧
       Sim refM refP rowsI c s1 q ups n ∧
-      (o = none → ∀ now' s'',
+      (s.send_error = none → s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at →
+        s1.deferred_at = core.num.U64.MAX) ∧
+      (o = none → ∀ s'',
         (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-          ⟨refM, mutM, refP, mutP, rowsI⟩).pull s1 now' = ok (.Nothing, s'') →
-        q.sending = [] ∧ q.errors = []) ∧
+          ⟨refM, mutM, refP, mutP, rowsI⟩).pull s1 now = ok (.Nothing, s'') →
+        s1.send_error = none ∧ q.errors = [] ∧
+        (∀ i sock, i.val < n.val → rowsI.row s1.rows i = ok (some sock) →
+          sock.tx.len = 0#usize ∨
+            (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true))) ∧
       (∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready refM refP rowsI s1 n hd) := by
   cases hse : s.send_error with
   | some f =>
     refine ⟨none, { s with chosen := core.num.Usize.MAX }, ?_,
       ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
         by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far⟩,
-      fun _ now' s'' hpull => by
+      (fun h => by cases h),
+      fun _ s'' hpull => by
         simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
           Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
           hse] at hpull,
@@ -5668,56 +6253,20 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     simp [hse]
   | none =>
     have herrs : q.errors = [] := by rw [hs.errs, hse]
-    have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
-      obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
-    set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
-      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-        rw [Nat.mod_eq_of_lt]
-        rw [ha0]; split
-        · scalar_tac
-        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-    have hns : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok r := by
-      unfold Udp.next_sender
-      simp only [hs.count, bind_ok]
-      rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
-        rw [ha0]; split <;> rfl, bind_ok, hr]
+    obtain ⟨s0, r, hsel, hsim0, hse0, -, -, -, hclr_def, hidem, hm⟩ :=
+      select_sender_spec refM mutM refP mutP rowsI hRows hs now
+    have hse0' : s0.send_error = none := hse0.trans hse
     rcases r with _ | at'
-    · have hall0 : ∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
-          sock.tx.len = 0#usize := by
-        intro i sock hi hsi
-        obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
-        exact hm k (by simp) hk i hkv.symm sock hsi
-      have hqnil : q.sending = [] := by
-        obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-        have hflat : (List.range n.val).flatMap g = [] := by
-          rw [List.flatMap_eq_nil_iff]
-          intro j hj
-          rw [List.mem_range] at hj
-          have hjb : j < 2 ^ UScalarTy.Usize.numBits := by
-            have := n.hBounds; scalar_tac
-          let ji : Usize := UScalar.ofNatCore j hjb
-          have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
-          obtain ⟨o, ho⟩ := hrow ji
-          rcases o with _ | sock
-          · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
-          · have htx0 := hall0 ji sock (by omega) ho
-            obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
-            have hes0 : es = [] := List.eq_nil_of_length_eq_zero (by have := hv.len; rw [htx0] at this; simpa using this.symm)
-            subst hes0
-            rw [List.forall₂_nil_left_iff] at hfa
-            rwa [hjv] at hfa
-        rw [hflat] at hperm
-        exact (List.perm_nil.1 hperm.symm)
-      refine ⟨none, { s with chosen := core.num.Usize.MAX }, ?_,
-        ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-          hs.errs, hs.sentBound, hs.rows, hs.far⟩,
-        fun _ _ _ _ => ⟨hqnil, herrs⟩, fun _ h => by cases h⟩
+    · refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
+        ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+          hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far⟩,
+        (fun _ h1 h2 => hclr_def h1 h2),
+        (fun _ _ _ => ⟨hse0', herrs, hm⟩), fun _ h => by cases h⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      simp [hse, hns]
+      simp only [hse, bind_ok]
+      rw [hsel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
-      obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+      obtain ⟨g, hg, hgn, hperm⟩ := hsim0.rows
       obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg at' sock hatn hsock).tx
       cases es with
       | nil =>
@@ -5727,51 +6276,54 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         cases hfa with
         | cons hsendOf _ =>
           have hfr := front_view refM mutM refP mutP hv
-          have hfirst : Udp.first ⟨refM, mutM, refP, mutP, rowsI⟩ s at' = ok (some m) := by
+          have hfirst : Udp.first ⟨refM, mutM, refP, mutP, rowsI⟩ s0 at' = ok (some m) := by
             unfold Udp.first; simp [hsock, hfr]
-          obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI s m
+          obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI s0 m
           cases b
           · -- Not sendable: `prepare` returns `none`, and `pull` returns `Up`, never `Nothing`.
-            obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s.rows at'
+            obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s0.rows at'
             rw [hsock, Result.ok.injEq] at hr'; subst hr'
             obtain ⟨q', hpop, -⟩ := pop_view refM mutM refP mutP hv
             have href := refuse_spec refM mutM refP mutP rowsI
-              ({ s with chosen := core.num.Usize.MAX } : Udp X M P R) at' sock back hrm q' hpop
-            refine ⟨none, { s with chosen := core.num.Usize.MAX }, ?_,
-              ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-                by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far⟩,
-              fun _ now' s'' hpull => ?_, fun _ h => by cases h⟩
+              ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R) at' sock back hrm q' hpop
+            refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
+              ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                hsim0.sentBound, hsim0.rows, hsim0.far⟩,
+              (fun _ h1 h2 => hclr_def h1 h2),
+              fun _ s'' hpull => ?_, fun _ h => by cases h⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              simp [hse, hns, hfirst, hb]
+              simp only [hse, bind_ok]
+              rw [hsel]; simp [hfirst, hb]
             · exfalso
-              have hns' : Udp.next_sender (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
-                  { s with chosen := core.num.Usize.MAX } = ok (some at') := hns
+              have hsel' := hidem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
               have hfirst' : Udp.first (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
-                  { s with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
+                  { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
               have hb' : Udp.sendable (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R)
-                  { s with chosen := core.num.Usize.MAX } m = ok false := hb
+                  { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
               have hpull' := hpull
               rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
               dsimp only at hpull'
               unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull'
-              rw [hse] at hpull' hns' hfirst' hb' href
-              simp only [hns', hfirst', hb', href, bind_ok, Bool.false_eq_true, ↓reduceIte,
-                Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at hpull'
+              rw [hse0'] at hpull' hsel' hfirst' hb' href
+              simp only [bind_ok] at hpull'
+              rw [hsel'] at hpull'
+              simp [hfirst', hb', href] at hpull'
           · -- Sendable: prepare header for `emit` / `unsent`.
-            obtain ⟨hs4, hs6, -, -⟩ := hs.config
+            obtain ⟨hs4, hs6, -, -⟩ := hsim0.config
             obtain ⟨hsok, hfam⟩ := hbv.1 rfl
             have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
-              obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s.size4_max s.size6_max
+              obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
               rw [hfam, Result.ok.injEq] at hb2
               exact hb2v hb2.symm
             obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
               simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
-            have haddrR : resolved m.local s.source4 s.source6 = ok m.local := by
+            have haddrR : resolved m.local s0.source4 s0.source6 = ok m.local := by
               rw [hs4, hs6]; exact hsendOf.2.2.2.2.2.2.2.1
             set sp := match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16 with hsp
-            have hinit := dhcp_init_of_sendable m.local m.remote m.local sp m.port s.source4 s.source6
+            have hinit := dhcp_init_of_sendable m.local m.remote m.local sp m.port s0.source4 s0.source6
               hsok haddrR
-            set initializing := initializingOf s.source4 m.remote with hinitdef
+            set initializing := initializingOf s0.source4 m.remote with hinitdef
             obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
               unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
             obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i initializing = ok rq := by
@@ -5779,20 +6331,24 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             have hile : i.val ≤ 65535 := by
               have := UdpLayerSend.header_val
               simp only [Udp.maxLength] at hsmall; omega
-            refine ⟨some ⟨i, rq, 0#usize⟩, { s with chosen := at' }, ?_,
-              ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-                by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far⟩,
+            refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' }, ?_,
+              ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                hsim0.sentBound, hsim0.rows, hsim0.far⟩,
+              (fun _ h1 h2 => hclr_def h1 h2),
               (fun h => by cases h), fun hd hhd => ?_⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              simp only [hse, hns, hfirst, hb, ↓reduceIte, haddrR, bind_ok]
+              simp only [hse, bind_ok]
+              rw [hsel]
+              simp [hfirst, hb, haddrR]
               rw [hinitdef] at hrq; unfold initializingOf at hrq
-              by_cases h4 : s.source4 = 0#u32
+              by_cases h4 : s0.source4 = 0#u32
               · simp only [ite_eq_left_of_eq_true _ _ (eq_true h4)] at hrq ⊢
                 cases hr : m.remote <;> simp only [hr] at hrq <;> simp [hi, hrq]
               · simp only [ite_eq_right_of_eq_false _ _ (eq_false h4)] at hrq ⊢
                 simp [hi, hrq]
             · rw [Option.some.injEq] at hhd; subst hhd
-              exact ⟨hile, hse, at', sock, met, pay, m, rest, m.local, initializing, rfl, hatn, hsock, hv, hsok,
+              exact ⟨hile, hse0', at', sock, met, pay, m, rest, m.local, initializing, rfl, hatn, hsock, hv, hsok,
                 hfam, hi, haddrR, hinit, hrq, rfl⟩
 
 /-- `fictionet_interface_datagrams.length` preserves any length up to 65535. -/
@@ -6137,8 +6693,9 @@ theorem unsent_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
         ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0], rfl⟩ .nil),
     rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp⟩
 
-/-- `Layer.wake` always returns in any `Sim` state, and returns `U64.MAX`
-whenever no sends are queued (`q.sending = []`). -/
+/-- `Layer.wake` always returns in any `Sim` state, returns `U64.MAX` iff no
+sends are queued (`q.sending = []`), and returns `U64.MAX - 1` when all
+non-empty send queues are deferred. -/
 theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
@@ -6147,44 +6704,103 @@ theorem wake_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     ∃ w : U64,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok w ∧
-      (q.sending = [] → w = core.num.U64.MAX) := by
+      (q.sending = [] ↔ w = core.num.U64.MAX) ∧
+      ((∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
+        w ≠ core.num.U64.MAX →
+        w.val = U64.max - 1 ∧ s.deferred_at ≠ core.num.U64.MAX ∧
+          ∃ i sock, i.val < n.val ∧ rowsI.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize) := by
   have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
-  set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
-    hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-      simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-      rw [Nat.mod_eq_of_lt]
-      rw [ha0]; split
-      · scalar_tac
-      · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-  have hns : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok r := by
-    unfold Udp.next_sender
-    simp only [hs.count, bind_ok]
-    rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
-      rw [ha0]; split <;> rfl, bind_ok, hr]
-  cases r with
-  | none => exact ⟨core.num.U64.MAX, by
-      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns],
-      fun _ => rfl⟩
-  | some at' =>
-    refine ⟨0#u64, by
-      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake; simp [hns],
-      fun hnil => ?_⟩
-    exfalso
-    obtain ⟨hatn, sock, hsock, hne⟩ := hm
+  have hnil_of_all0 : (∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+      sock.tx.len = 0#usize) → q.sending = [] := by
+    intro hall0
+    obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+    have hflat : (List.range n.val).flatMap g = [] := by
+      rw [List.flatMap_eq_nil_iff]
+      intro j hj
+      rw [List.mem_range] at hj
+      have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
+      let ji : Usize := UScalar.ofNatCore j hjb
+      have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
+      obtain ⟨o, ho⟩ := hrow ji
+      rcases o with _ | sock
+      · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
+      · have htx0 := hall0 ji sock (by omega) ho
+        obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
+        have hes0 : es = [] := List.eq_nil_of_length_eq_zero (by have := hv.len; rw [htx0] at this; simpa using this.symm)
+        subst hes0
+        rw [List.forall₂_nil_left_iff] at hfa
+        rwa [hjv] at hfa
+    rw [hflat] at hperm
+    exact List.perm_nil.1 hperm.symm
+  have hall0_of_nil : q.sending = [] → ∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+      sock.tx.len = 0#usize := by
+    intro hnil i sock hi hsock
     obtain ⟨g, hg, _, hperm⟩ := hs.rows
-    obtain ⟨es0, met, pay, hv, hfa⟩ := (hg at' sock hatn hsock).tx
-    have hge : g at' = [] := by
-      have hfl : (List.range n.val).flatMap g = [] := by
-        rw [hnil] at hperm
-        exact List.Perm.eq_nil hperm
-      exact List.flatMap_eq_nil_iff.mp hfl at'.val (List.mem_range.mpr hatn)
+    obtain ⟨es0, met, pay, hv, hfa⟩ := (hg i sock hi hsock).tx
+    have hge : g i.val = [] := by
+      have hfl : (List.range n.val).flatMap g = [] := by rw [hnil] at hperm; exact List.Perm.eq_nil hperm
+      exact List.flatMap_eq_nil_iff.mp hfl i.val (List.mem_range.mpr hi)
     have hes_nil : es0 = [] := by
       cases es0 with
       | nil => rfl
       | cons _ _ => rw [hge] at hfa; cases hfa.2
-    exact hne (UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl))
+    exact UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl)
+  by_cases hdef : s.deferred_at = core.num.U64.MAX
+  · set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
+    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI s.rows n a0.val
+      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
+        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+        rw [Nat.mod_eq_of_lt]
+        rw [ha0]; split
+        · scalar_tac
+        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+    have hns : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok r := by
+      unfold Udp.next_sender
+      simp only [hs.count, bind_ok]
+      rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
+        rw [ha0]; split <;> rfl, bind_ok, hr]
+    cases r with
+    | none =>
+      have hall0 : ∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize := by
+        intro i sock hi hsi
+        obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+        exact hm k (by simp) hk i hkv.symm sock hsi
+      refine ⟨core.num.U64.MAX, by
+          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+          simp [hdef, hns],
+        ⟨fun _ => rfl, fun _ => hnil_of_all0 hall0⟩,
+        fun _ hne => absurd rfl hne⟩
+    | some at' =>
+      obtain ⟨hatn, sock, hsock, hne⟩ := hm
+      refine ⟨0#u64, by
+          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+          simp [hdef, hns],
+        ⟨fun hnil => absurd (hall0_of_nil hnil at' sock hatn hsock) hne,
+         fun h0 => absurd h0 (by decide)⟩,
+        fun hall _ => by
+          rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
+          · exact absurd h0 hne
+          · exact absurd hdef hdne⟩
+  · obtain ⟨w, hw, h1, h2, h3⟩ := wake_deferred_loop_spec (X := X) refM mutM refP mutP rowsI
+      s.rows n hrow n.val 0#usize false (by simp) (by simp)
+    have hwd : Udp.wake_deferred ⟨refM, mutM, refP, mutP, rowsI⟩ s = ok w := by
+      unfold Udp.wake_deferred; simp [hs.count, hw]
+    refine ⟨w, by
+        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        simp [hdef, hwd],
+      ⟨fun hnil => h2 (fun i sock _ hi hsi => hall0_of_nil hnil i sock hi hsi) rfl,
+       fun hwm => hnil_of_all0 (fun i sock hi hsi => (h1 hwm).2 i sock (by simp) hi hsi)⟩,
+      fun hall hne => ?_⟩
+    have hwval : w.val = U64.max - 1 :=
+      h3 (fun i sock _ hi hsi => (hall i sock hi hsi).imp id And.right) hne
+    have hex : ∃ i sock, i.val < n.val ∧ rowsI.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize := by
+      by_contra hno
+      push Not at hno
+      exact hne (h2 (fun i sock _ hi hsi => hno i sock hi hsi) rfl)
+    exact ⟨hwval, hdef, hex⟩
 
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
 from any time `t`: every queued send can be drained by `.send` (when it fits
@@ -6433,7 +7049,7 @@ theorem new_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta)
         (∀ i, at'.val ≤ i.val → i.val < count.val →
           (rowsI.row rows i = ok none → rowsI.row rows' i = ok none) ∧
           (∀ sock, rowsI.row rows i = ok (some sock) → rowsI.row rows' i = ok (some
-            (Socket.mk 0#u16 none none
+            (Socket.mk 0#u16 false none none
               (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
               (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize))))) := by
   intro k
@@ -6461,11 +7077,11 @@ theorem new_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta)
       · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
         exact hpost i (by omega) hi2
     · set sock1 : Socket M P :=
-        Socket.mk 0#u16 none none
+        Socket.mk 0#u16 false none none
           (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
           (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) with hsock1
       have hclose : Socket.close refM mutM refP mutP sock =
-          ok (Socket.mk 0#u16 none none
+          ok (Socket.mk 0#u16 sock.deferred none none
             (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize) sock.tx) := by
         unfold Socket.close Queue.clear; simp
       have hclear : Queue.clear refM mutM refP mutP sock.tx =

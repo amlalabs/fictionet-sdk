@@ -473,6 +473,10 @@ const fn total(capacity: usize, a: usize, b: usize) -> Option<usize> {
 pub struct Socket<M, P> {
     /// The local port; zero when not bound.
     pub port: u16,
+    /// Whether outbound sends on this socket are deferred by the layer below
+    /// (e.g. waiting for ARP/ND resolution) until time advances or
+    /// `Layer::unblocked` fires.
+    pub deferred: bool,
     /// The local address it takes datagrams for, or every one.
     pub address: Option<Address>,
     /// The only remote address and port it takes datagrams from, if any
@@ -653,6 +657,9 @@ pub struct Udp<M: Memory> {
     pub ephemeral_seed: u32,
     /// Number of ephemeral port selections performed so far (wraps modulo 2^32).
     pub ephemeral_binds: u32,
+    /// Timestamp at which one or more socket rows were deferred by the layer
+    /// below, or `u64::MAX` when no socket row is deferred.
+    pub deferred_at: u64,
 }
 
 impl<M: Memory> Udp<M> {
@@ -685,6 +692,7 @@ impl<M: Memory> Udp<M> {
             if let Some(row) = rows.row_mut(at) {
                 row.close();
                 row.tx.clear();
+                row.deferred = false;
             }
             at += 1;
         }
@@ -700,6 +708,7 @@ impl<M: Memory> Udp<M> {
             send_error_at: 0,
             ephemeral_seed: host.ephemeral_seed,
             ephemeral_binds: 0,
+            deferred_at: u64::MAX,
         })
     }
 }
@@ -1102,6 +1111,7 @@ impl<M: Memory> Udp<M> {
     /// none (RFC 1122 4.1.3.1), unless no ICMP error may be sent about it.
     /// The entry keeps its IP options and specific destination (RFC 1122
     /// 4.1.3.2, 4.1.3.5).
+    #[inline]
     pub fn take<'a>(
         &mut self,
         d: Datagram<&'a [u8]>,
@@ -1279,6 +1289,106 @@ impl<M: Memory> Udp<M> {
             }
         }
         None
+    }
+
+    /// Clears all lower-layer deferrals once time advances or an arrival
+    /// updates lower-layer state (e.g., ARP/ND resolution via
+    /// `Layer::unblocked`).
+    #[cold]
+    #[inline(never)]
+    pub fn clear_deferred(&mut self) {
+        self.deferred_at = u64::MAX;
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at) {
+                s.deferred = false;
+            }
+            at += 1;
+        }
+    }
+
+    /// Cold path of [`next_sender`](Self::next_sender) while at least one
+    /// socket row is deferred at the current instant: skips deferred rows so
+    /// other sockets can still send.
+    #[cold]
+    #[inline(never)]
+    fn next_sender_deferred(&self) -> Option<usize> {
+        let count = self.rows.count();
+        let mut at = if self.turn < count { self.turn } else { 0 };
+        let mut seen = 0;
+        while seen < count {
+            if let Some(s) = self.rows.row(at)
+                && (s.tx.len > 0)
+                && !s.deferred
+            {
+                return Some(at);
+            }
+            seen += 1;
+            at += 1;
+            if at == count {
+                at = 0;
+            }
+        }
+        None
+    }
+
+    /// Cold path of sender selection when `self.deferred_at != u64::MAX`:
+    /// clears deferrals once time moves past `deferred_at`, otherwise scans
+    /// non-deferred rows.
+    #[cold]
+    #[inline(never)]
+    fn next_sender_maybe_deferred(&mut self, now: u64) -> Option<usize> {
+        if now != self.deferred_at {
+            self.clear_deferred();
+            return self.next_sender();
+        }
+        self.next_sender_deferred()
+    }
+
+    /// Marks the socket `prepare` chose as deferred at `now` until time
+    /// advances or `Layer::unblocked` fires, advancing `turn` so other
+    /// sockets can still send.
+    #[cold]
+    #[inline(never)]
+    fn deferred_chosen(&mut self, now: u64) {
+        let at = self.chosen;
+        self.chosen = usize::MAX;
+        let count = self.rows.count();
+        if (at < count) & (now < u64::MAX) {
+            if let Some(s) = self.rows.row_mut(at) {
+                s.deferred = true;
+            }
+            self.deferred_at = now;
+            let next = at + 1;
+            self.turn = if next < count { next } else { 0 };
+        }
+    }
+
+    /// Cold path of [`Layer::wake`] while at least one row is deferred:
+    /// returns `0` if any non-deferred socket has a queued datagram,
+    /// `u64::MAX - 1` if only deferred sockets have queued datagrams (so
+    /// `Chain::wake` takes the lower layer's own resolution retry deadline
+    /// while standalone `Udp` stays non-quiescent), and `u64::MAX` if all
+    /// send queues are empty.
+    #[cold]
+    #[inline(never)]
+    fn wake_deferred(&self) -> u64 {
+        let count = self.rows.count();
+        let mut any_deferred = false;
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && s.tx.len > 0
+            {
+                if !s.deferred {
+                    return 0;
+                }
+                any_deferred = true;
+            }
+            at += 1;
+        }
+        if any_deferred { u64::MAX - 1 } else { u64::MAX }
     }
 
     /// The entry of the first datagram queued on the socket at `at`.
@@ -1779,31 +1889,34 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         reason = "asked before every prepare: fast check on an option"
     )]
     #[inline(always)]
-    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
-        match self.send_error {
-            Some(why) => {
-                self.send_error = None;
-                Pulled::Up(FromUdp::IpResult {
-                    handle: Some(self.send_error_at),
-                    result: SendResult::Refused(why),
-                })
-            }
-            None => match self.next_sender() {
-                Some(at) => match self.first(at) {
-                    Some(m) => {
-                        if self.sendable(&m) {
-                            Pulled::Nothing
-                        } else {
-                            self.refuse(at);
-                            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                                UdpSendRefusal::DoesNotFit,
-                            )))
-                        }
+    fn pull(&mut self, now: u64) -> Pulled<ToUser<'a>> {
+        if let Some(why) = self.send_error {
+            self.send_error = None;
+            return Pulled::Up(FromUdp::IpResult {
+                handle: Some(self.send_error_at),
+                result: SendResult::Refused(why),
+            });
+        }
+        let at = if self.deferred_at == u64::MAX {
+            self.next_sender()
+        } else {
+            self.next_sender_maybe_deferred(now)
+        };
+        match at {
+            Some(at) => match self.first(at) {
+                Some(m) => {
+                    if self.sendable(&m) {
+                        Pulled::Nothing
+                    } else {
+                        self.refuse(at);
+                        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                            UdpSendRefusal::DoesNotFit,
+                        )))
                     }
-                    None => Pulled::Nothing,
-                },
+                }
                 None => Pulled::Nothing,
             },
+            None => Pulled::Nothing,
         }
     }
 }
@@ -1821,20 +1934,25 @@ impl<M: Memory> Layer for Udp<M> {
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
     /// The next datagram a socket queued that UDP may send. Returns `None`
-    /// while a SEND error awaits `pull`, when no socket has a queued datagram,
-    /// or when the next queued datagram no longer fits and awaits `pull` to
-    /// report `SendRefusal::DoesNotFit`.
+    /// while a SEND error awaits `pull`, when no non-deferred socket has a
+    /// queued datagram, or when the next queued datagram no longer fits and
+    /// awaits `pull` to report `SendRefusal::DoesNotFit`.
     #[allow(
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"
     )]
     #[inline(always)]
-    fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         let None = self.send_error else {
             self.chosen = usize::MAX;
             return None;
         };
-        let Some(at) = self.next_sender() else {
+        let at = if self.deferred_at == u64::MAX {
+            self.next_sender()
+        } else {
+            self.next_sender_maybe_deferred(now)
+        };
+        let Some(at) = at else {
             self.chosen = usize::MAX;
             return None;
         };
@@ -1860,6 +1978,11 @@ impl<M: Memory> Layer for Udp<M> {
         })
     }
 
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining emit into emit_udp_ip / emit_udp_eth avoids an out-of-line call on every datagram"
+    )]
+    #[inline(always)]
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         let at = self.chosen;
         self.chosen = usize::MAX;
@@ -1903,10 +2026,26 @@ impl<M: Memory> Layer for Udp<M> {
         self.send_error_at = at;
     }
 
+    #[cold]
+    #[inline(never)]
+    fn deferred(&mut self, now: u64) {
+        self.deferred_chosen(now);
+    }
+
+    #[inline]
+    fn unblocked(&mut self) {
+        if self.deferred_at != u64::MAX {
+            self.clear_deferred();
+        }
+    }
+
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
 
     #[inline]
     fn wake(&self) -> u64 {
+        if self.deferred_at != u64::MAX {
+            return self.wake_deferred();
+        }
         match self.next_sender() {
             Some(_) => 0,
             None => u64::MAX,

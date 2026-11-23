@@ -473,6 +473,7 @@ impl Stack {
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                udp.deferred(now);
                 UdpIpStep::None
             }
             Sending::Never(why) => {
@@ -512,6 +513,7 @@ impl Stack {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                udp.deferred(now);
                 return UdpEthStep::None;
             }
             Sending::Never(why) => {
@@ -546,11 +548,21 @@ impl Stack {
             return UdpEthStep::Retry;
         }
         self.link.want(now, &ip_hdr.requested);
-        if self.link.owed_len > 0 {
+        if self.defer_udp_eth(udp, now) {
             UdpEthStep::DrainLink
         } else {
             UdpEthStep::None
         }
+    }
+
+    /// Cold tail of [`Self::prepare_udp_eth`] after `link.want`: marks the
+    /// prepared UDP socket deferred and returns whether to drain link / retry.
+    #[cold]
+    #[inline(never)]
+    fn defer_udp_eth<M: UdpMemory>(&self, udp: &mut Udp<M>, now: u64) -> bool {
+        let was_chosen = udp.chosen != usize::MAX;
+        udp.deferred(now);
+        was_chosen | (self.link.owed_len > 0)
     }
 
     /// Emits a prepared UDP datagram over Ethernet into `out`, zero-padding
