@@ -61,3 +61,10 @@ package protoDns where
 
 -- The encoder's pass over RDATA: Opt.
 @[default_target] lean_lib DnsEncWalkOpt
+-- Helpers for DnsEncFlat: slices, two-octet numbers, the names and the
+-- extension layouts a field reads with no table (RFC spec only).
+@[default_target] lean_lib DnsEncFlatRData
+
+-- Fields read with no table of prior occurrences are written in full
+-- (Name.flat, flatRData, Encode.option): the encoder's input lemmas.
+@[default_target] lean_lib DnsEncFlat
