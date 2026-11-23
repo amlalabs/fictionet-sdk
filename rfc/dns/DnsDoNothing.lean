@@ -80,7 +80,7 @@ theorem untaken_pipeline (p : Responder) : ¬ ResponderRunOk p ⟨[], [(1, strea
 theorem silent_lookup {p : Requestor} {l : Lookup} (hs : 0 < l.transmissions)
     (hu : l.used = none) (hr : l.result = none) : ¬ LookupOk p l := by
   intro h
-  have := h.2.2.2.2.2.1 hs hu
+  have := h.2.2.2.2.2.2.1 hs hu
   rw [hr] at this
   cases this
 
@@ -116,7 +116,7 @@ def noNegativeCache : Lookup := { l2 with negative := ([], []) }
 theorem noNegativeCache_fails : ¬ LookupOk requestor noNegativeCache := by
   intro h
   have ha : noNegativeCache.Answers true 1 0 q2 r2 := answers_of (by decide +kernel)
-  have hn := (h.2.2.2.2.2.2.2.1 1 rfl 0 q2 r2 ha).2
+  have hn := (h.2.2.2.2.2.2.2.2.2.1 1 rfl 0 q2 r2 ha).2
   obtain ⟨e, he, _⟩ := hn.2.2 rfl rfl rfl nxN 1 .nameError
     ⟨by decide, nxQ, by simp, rfl, .question _ rfl, fun ⟨c, hc, _⟩ => by simp at hc⟩
     ⟨soaSent, by simp, rfl, rfl, by decide⟩ (fun _ h => by cases h)
