@@ -25,10 +25,6 @@ package engineHttp1 where
 
 @[default_target] lean_lib Http1EngineLengthBodyRfc
 
--- The RFC rule state (`connection::Rules`) against rfc/http1's trace rules.
-@[default_target] lean_lib Http1EngineRules where
-  globs := #[.andSubmodules `Http1EngineRules]
-
 -- HTTP/1 over the in-memory pipe: two engines, each driven by `Over::poll`.
 @[default_target] lean_lib Http1EngineOverPipe where
   globs := #[.andSubmodules `Http1EngineOverPipe]
