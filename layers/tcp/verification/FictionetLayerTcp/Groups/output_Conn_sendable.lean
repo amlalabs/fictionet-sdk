@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
-public import FictionetLayerTcp.Groups.output_Conn_fits
+public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

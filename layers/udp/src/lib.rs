@@ -787,12 +787,12 @@ const fn quoted_destination(v4: bool, h: &[u8]) -> Option<Address> {
     Some(Address::V6(a))
 }
 
-/// Whether a quoted UDP header has a zero Checksum field, or is shorter than
-/// 8 octets so the Checksum field cannot be checked (RFC 768; RFC 6936
-/// section 4, item 10).
+/// Whether a quoted UDP header contains a zero Checksum field (RFC 768;
+/// RFC 6936 section 4, item 10). Quotes shorter than 8 octets do not carry
+/// the Checksum field and are not treated as zero-checksum on ordinary ports.
 const fn zero_checksum(quoted: &[u8]) -> bool {
     if quoted.len() < 8 {
-        return true;
+        return false;
     }
     (quoted[6] == 0) & (quoted[7] == 0)
 }
@@ -1040,9 +1040,9 @@ impl<M: Memory> Udp<M> {
     /// 2.4 (a)). Discarded when it is a Source Quench (RFC 6633 5), when the
     /// quoted source is not one of this host's addresses, when no socket sent
     /// the quoted datagram (checking local address and remote filter), or when
-    /// it is an `ICMPv6` error quoting a zero-checksum or truncated (< 8-octet)
-    /// UDP header, since this layer never sends zero-checksum IPv6 datagrams
-    /// (RFC 6936 section 4, item 10).
+    /// it is an `ICMPv6` error quoting a zero-checksum UDP header, since this
+    /// layer never sends zero-checksum IPv6 datagrams (RFC 6936 section 4,
+    /// item 10).
     #[cold]
     #[inline(never)]
     pub fn report<'a>(

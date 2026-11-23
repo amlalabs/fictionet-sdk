@@ -1,11 +1,12 @@
 /-!
 # Punycode (RFC 3492)
 
-RFC 9549 2.3 (the text that replaces RFC 5280 7.2): "The A-label is the
-encoding of the U-label according to the Punycode algorithm [RFC3492] with
-the ACE prefix "xn--" added at the beginning of the string." RFC 5891 4.4
-says the same and adds "This document does not update or alter the Punycode
-algorithm specified in RFC 3492 in any way."
+RFC 9549 2.3 (the text that replaces RFC 5280 7.2) defines the A-label as
+RFC 5891 4.4 does. RFC 5891 4.4: “The A-label is the encoding of the
+U-label according to the Punycode algorithm [RFC3492] with the ACE prefix
+"xn--" added at the beginning of the string”. RFC 5891 4.4 adds: “This
+document does not update or alter the Punycode algorithm specified in RFC
+3492 in any way.”
 
 This file states the Bootstring parameters of Punycode (RFC 3492 5), the bias
 adaptation function (6.1), the decoding procedure (6.2), the encoding
@@ -33,14 +34,14 @@ Choices the RFC leaves, and how they are taken here:
 * Overflow (6.4) depends on the integer width of an implementation. Both
   procedures take `maxint`, "the greatest integer for which maxint + 1 cannot
   be represented", and fail where the pseudocode says "fail on overflow".
-  6.4: "For IDNA, 26-bit unsigned integers are sufficient to handle all
+  RFC 3492 6.4: "For IDNA, 26-bit unsigned integers are sufficient to handle all
   valid IDNA labels without overflow"; `idnaMaxint` is that width.
 * Mixed-case annotation (Appendix A) is optional and not used: RFC 5890
   2.3.1 says it "is never useful" for IDNA and "A-labels should be produced
   only in lowercase". `digitCode` writes lowercase letters.
-* The loops of the pseudocode run "for k = base to infinity" and "while"; here
-  they are recursions bounded by a count of steps that is never reached
-  (stated beside each one), so each is a total function.
+* The loops of the RFC 3492 pseudocode run "for k = base to infinity" and
+  "while"; here they are recursions bounded by a count of steps that is
+  never reached (stated beside each one), so each is a total function.
 -/
 
 namespace Charsets.Punycode
@@ -563,7 +564,7 @@ def encodeLoop (maxint b : Nat) (input : List Nat) : (fuel n : Nat) → EncState
     else some st.output
 
 /- RFC text (verbatim):
-RFC 3492 6.3:
+RFC 3492 6.2:
    let n = initial_n
    let i = 0
    let bias = initial_bias

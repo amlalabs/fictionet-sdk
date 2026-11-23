@@ -1,0 +1,19 @@
+rule: RFC 9293 section 3.1: the acknowledgment number is the next sequence number the sender expects to receive (RCV.NXT); the mutant sends SND.NXT
+counterexample: an ACK-only segment (plan_ack, the non-SYN path of write) from a connection with RCV.NXT != SND.NXT: the mutant writes SND.NXT where segment_out_rfc requires ack = RCV.NXT
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerSegmentOut.segment_out_rfc
+
+diff --git a/layers/tcp/src/output.rs b/layers/tcp/src/output.rs
+index 91950bcb12..b2b22e9be0 100644
+--- a/layers/tcp/src/output.rs
++++ b/layers/tcp/src/output.rs
+@@ -551,7 +551,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+             s
+         } else {
+             let ack = if built.plan.flags & ACK != 0 {
+-                wire(self.recv.next)
++                wire(self.send.next)
+             } else {
+                 0
+             };

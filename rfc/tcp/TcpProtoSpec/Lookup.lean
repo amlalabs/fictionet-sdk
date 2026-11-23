@@ -61,7 +61,7 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
              is, the concatenation of an Internet Address with a TCP port.
 -/
 
-/- RFC 793 §2.7, verbatim:
+/- RFC 793 §1.5, verbatim:
 
      To allow for many processes within a single Host to use TCP
      communication facilities simultaneously, the TCP provides a set of

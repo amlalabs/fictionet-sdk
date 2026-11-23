@@ -273,10 +273,16 @@ theorem source_ok_spec (s : U128) :
   · rintro ⟨h1, h2⟩
     exact ⟨fun e => h1 (by rw [← hshv, e]; rfl), fun e => h2 (by rw [e]; rfl)⟩
 
-private theorem for_us6_loop_spec (len : Usize) (d : U128) (s : Slice Cidr6) (hle : len.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      v6.Host.for_us6_loop len d s k ⦃ b =>
-        b = ((s.val.take len.val).drop k.val).any
+private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (hany : host.config.any_ip = false)
+    (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
+    ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
+      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+        host.last4 host.last6 host.identification host.limit host.icmp host.payload_max
+        host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+        host.routes4 host.routes6 d s k ⦃ b =>
+        b = ((s.val.take host.v6_len.val).drop k.val).any
           (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
             (natBytes 16 d.val == solicitedOf c.address)) ⦄ := by
   intro n
@@ -284,22 +290,22 @@ private theorem for_us6_loop_spec (len : Usize) (d : U128) (s : Slice Cidr6) (hl
   | zero =>
     intro k hk
     rw [v6.Host.for_us6_loop]
-    have hge : ¬ k < len := by scalar_tac
-    simp only [hge, ↓reduceIte, WP.spec_ok]
-    have : (s.val.take len.val).drop k.val = [] := by
+    have hge : ¬ k < host.v6_len := by scalar_tac
+    simp only [hge, hany, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    have : (s.val.take host.v6_len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
     rw [this]; rfl
   | succ n ih =>
     intro k hk
     rw [v6.Host.for_us6_loop]
-    by_cases hlt : k < len
+    by_cases hlt : k < host.v6_len
     · simp only [hlt, ↓reduceIte]
-      have hkv : k.val < len.val := by scalar_tac
+      have hkv : k.val < host.v6_len.val := by scalar_tac
       have hks : k.val < s.length := by omega
       step with Slice.index_usize_spec s k hks as ⟨c, hc⟩
       step with solicited_node_spec c.address as ⟨sol, hsolv, hsolb⟩
-      have hdrop : (s.val.take len.val).drop k.val =
-          c :: (s.val.take len.val).drop (k.val + 1) := by
+      have hdrop : (s.val.take host.v6_len.val).drop k.val =
+          c :: (s.val.take host.v6_len.val).drop (k.val + 1) := by
         rw [List.drop_eq_getElem_cons (by simp [List.length_take]; simp only [Slice.length] at hle; omega)]
         congr 1
         rw [List.getElem_take, hc]
@@ -325,16 +331,16 @@ private theorem for_us6_loop_spec (len : Usize) (d : U128) (s : Slice Cidr6) (hl
         refine WP.spec_mono (ih k1 (by omega)) ?_
         intro b hb
         rw [hb, hdrop, List.any_cons, ← hmatch, hf, Bool.false_or, hk1']
-    · simp only [hlt, ↓reduceIte, WP.spec_ok]
-      have hge : len.val ≤ k.val := by scalar_tac
-      have : (s.val.take len.val).drop k.val = [] := by
+    · simp only [hlt, hany, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+      have hge : host.v6_len.val ≤ k.val := by scalar_tac
+      have : (s.val.take host.v6_len.val).drop k.val = [] := by
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
       rw [this]; rfl
 
-theorem for_us6_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem for_us6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 s q) (d : U128) :
     v6.Host.for_us6 mem s.host d ⦃ b =>
       b = ((hostOf c e4 e6).own6 (natBytes 16 d.val) || (hostOf c e4 e6).groups6 (natBytes 16 d.val)) ⦄ := by
@@ -360,7 +366,7 @@ theorem for_us6_spec {M A4 A6 Sl Re Ms Mb : Type}
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
-    refine WP.spec_mono (for_us6_loop_spec s.host.v6_len d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
+    refine WP.spec_mono (for_us6_loop_spec mem s.host (by rw [hinv.cfgEq]; exact hinv.defaults.1) d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
     rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq]
     simp only [hostOf]
@@ -923,7 +929,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                   · exact ⟨_, rfl⟩
                 · rw [if_f hatom]
                   by_cases herrs : ((if be16 p (pos + 2) % 2 = 1 ∧ ((Ipv6Walk.seg p pos (limit6 p)).length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-                      (if (if be16 p (pos + 2) / 8 = 0 then pos - 40 else 0) + 8 * (be16 p (pos + 2) / 8) + ((Ipv6Walk.seg p pos (limit6 p)).length - 8) > 65535 then [Ipv6Error.fragmentTooLong (pos + 2)] else [])) = []
+                      (if (pos - 40) + 8 * (be16 p (pos + 2) / 8) + ((Ipv6Walk.seg p pos (limit6 p)).length - 8) > 65535 then [Ipv6Error.fragmentTooLong (pos + 2)] else [])) = []
                   · rw [if_t herrs]
                     refine ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h),
                       fun _ h => (by cases h), fun _ _ => ⟨pos, nhPos, rfl⟩, fun _ h => (by cases h)⟩
@@ -1707,7 +1713,7 @@ private theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) 
       rw [hb, bind_ok] at hg
       split at hg
       · simp at hg
-      · cases hbef : (if offset = 0#usize then a - ipv6.HEADER else ok 0#usize) with
+      · cases hbef : a - ipv6.HEADER with
         | div => rw [hbef] at hg; simp at hg
         | vis _ _ => rw [hbef] at hg; simp at hg
         | ret bef =>
@@ -1796,7 +1802,7 @@ private theorem frag_never_end_upper (p : Slice U8) (bd : ipv6.Bounds) (a f : Us
                           rw [hb, bind_ok] at hg
                           split at hg
                           · simp at hg
-                          · cases hbef : (if UScalar.cast .Usize i2 = 0#usize then a - ipv6.HEADER else ok 0#usize) with
+                          · cases hbef : a - ipv6.HEADER with
                             | div => rw [hbef] at hg; simp at hg
                             | vis _ _ => rw [hbef] at hg; simp at hg
                             | ret bef =>
@@ -2407,13 +2413,14 @@ private theorem v6_icmp_write_ok_clean (msg : fictionet_proto_ip.icmp.Message) (
 satisfying `Ipv6Encodes`, `Icmp6Encodes`, and `OwedFrameOk`, or drops cleanly
 (when no route, queue full, or `48 + d0.length > host.icmp.size`) leaving `Owes`
 unchanged. -/
-theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (host : Host M A4 A6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+    (hr6 : host.routes6_len = 0#usize)
     (howes : Owes mem host.icmp q.owed)
     (hsz1280 : host.icmp.size.val ≤ 1280)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -2429,7 +2436,8 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
       v6.send mem host (to_, from_) msg (Array.make 3#usize [d0, emp, emp]) = ok h' ∧
       h'.config = host.config ∧ h'.v4 = host.v4 ∧ h'.v4_len = host.v4_len ∧
       h'.v6 = host.v6 ∧ h'.v6_len = host.v6_len ∧ (h'.last4 = host.last4 ∧ h'.last6 = host.last6) ∧
-      h'.identification = host.identification ∧ h'.limit = host.limit ∧
+      (h'.identification = host.identification ∧ h'.routes4_len = host.routes4_len ∧ h'.routes6_len = host.routes6_len) ∧
+      h'.limit = host.limit ∧
       h'.payload_max = host.payload_max ∧
       Owes mem h'.icmp (q.owed ++ owe.toList) ∧
       h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
@@ -2471,7 +2479,7 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
   have hadd1 : lenU + Slice.len emp = ok lenU := by
     obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := lenU) (y := Slice.len emp) (by scalar_tac))
     rw [hv]; congr 1; exact UScalar.eq_of_val_eq (by rw [hvv, hemp_slen]; omega)
-  obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem host s6 hs6 hs6le to_)
+  obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem host s6 hs6 hs6le hr6 to_)
   rw [hcfg, hs6eq] at hhop_eq
   cases hcase : hop6Of c.gateway6 e6 to_ with
   | none =>
@@ -2480,7 +2488,7 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
       unfold v6.send
       exact step_bind h48_add (step_bind hi0 (step_bind hadd0 (step_bind hi1
         (step_bind hadd1 (step_bind hi2 (step_bind hadd1 (step_bind hnh6 rfl)))))))
-    refine ⟨host, none, hsend_eq, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl,
+    refine ⟨host, none, hsend_eq, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       by simpa using howes, rfl, rfl, Or.inl rfl⟩
   | some nh =>
     rw [hcase] at hhop_eq; simp only [Option.map_some] at hhop_eq; subst hhop_eq
@@ -2491,7 +2499,7 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
         exact step_bind h48_add (step_bind hi0 (step_bind hadd0 (step_bind hi1
           (step_bind hadd1 (step_bind hi2 (step_bind hadd1 (step_bind hnh6
             (step_bind hslot (by simp [hsback])))))))))
-      refine ⟨host, none, hsend_eq, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl,
+      refine ⟨host, none, hsend_eq, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl,
         by simpa using howes, rfl, rfl, Or.inr (Or.inl hfull)⟩
     · have hroom : host.icmp.len.val < host.icmp.count.val := by
         have := howes.2.2.1; omega
@@ -2507,7 +2515,7 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
             (step_bind hadd1 (step_bind hi2 (step_bind hadd1 (step_bind hnh6
               (step_bind hslot (by change (if lenU > Slice.len place then _ else _) = _; rw [if_t hgt])))))))))
         refine ⟨{ host with icmp := sback (some place) }, none, hsend_eq,
-          rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl,
           by simpa using howes_b, hcnt_b, hsz_b, Or.inr (Or.inr hsz_lt)⟩
       · have hfit_sz : 48 + d0.length ≤ host.icmp.size.val := by
           have : lenU.val ≤ place.length := by scalar_tac
@@ -2768,7 +2776,7 @@ theorem v6_send_spec {M A4 A6 Sl Re Ms Mb : Type}
           subst hm2
           exact henc'
         refine ⟨{ host with icmp := icmp' }, some f, hsend_eq,
-          rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl,
           by simpa using howes', hcnt', hsz',
           hf_len, by omega, rfl, hsrc_f, hdst_f, htc6_f, howed_f,
           pk, henc_all_cfg, h1, h2, h3, h4, h5, h6, h7, by rw [hbody]; exact hx_enc⟩
@@ -2795,13 +2803,14 @@ private theorem le_usize_max_1280 : (1280 : Nat) ≤ Usize.max := by
   exact h
 
 /-- Shared inner body of `v6.report` after the source and group checks have passed. -/
-private theorem v6_report_inner_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+private theorem v6_report_inner_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (host : Host M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+    (hr6 : host.routes6_len = 0#usize)
     (howes : Owes mem host.icmp q.owed)
     (hsz1280 : host.icmp.size.val ≤ 1280)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -2862,7 +2871,8 @@ private theorem v6_report_inner_spec {M A4 A6 Sl Re Ms Mb : Type}
         else ok host) = ok h' ∧
       h'.config = host.config ∧ h'.v4 = host.v4 ∧ h'.v4_len = host.v4_len ∧
       h'.v6 = host.v6 ∧ h'.v6_len = host.v6_len ∧ (h'.last4 = host.last4 ∧ h'.last6 = host.last6) ∧
-      h'.identification = host.identification ∧ h'.payload_max = host.payload_max ∧
+      (h'.identification = host.identification ∧ h'.routes4_len = host.routes4_len ∧ h'.routes6_len = host.routes6_len) ∧
+      h'.payload_max = host.payload_max ∧
       h'.limit.last.val = now.val ∧
       Owes mem h'.icmp (q.owed ++ owe.toList) ∧
       h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
@@ -2918,7 +2928,8 @@ private theorem v6_report_inner_spec {M A4 A6 Sl Re Ms Mb : Type}
          else ok { host with limit := lim' }) = ok h' ∧
         h'.config = host.config ∧ h'.v4 = host.v4 ∧ h'.v4_len = host.v4_len ∧
         h'.v6 = host.v6 ∧ h'.v6_len = host.v6_len ∧ (h'.last4 = host.last4 ∧ h'.last6 = host.last6) ∧
-        h'.identification = host.identification ∧ h'.payload_max = host.payload_max ∧
+        (h'.identification = host.identification ∧ h'.routes4_len = host.routes4_len ∧ h'.routes6_len = host.routes6_len) ∧
+        h'.payload_max = host.payload_max ∧
         h'.limit.last.val = now.val ∧
         Owes mem h'.icmp (q.owed ++ owe.toList) ∧
         h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
@@ -2948,7 +2959,7 @@ private theorem v6_report_inner_spec {M A4 A6 Sl Re Ms Mb : Type}
     cases hb : b_lim with
     | false =>
       rw [hb] at htake_ok
-      refine ⟨{ host with limit := lim' }, none, by simp, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl,
+      refine ⟨{ host with limit := lim' }, none, by simp, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl,
         hlast_now, by simpa using howes, rfl, rfl, by simpa using hlim_past, Or.inl ⟨lim', htake_ok⟩⟩
     | true =>
       obtain ⟨hlim_app', hrl_app⟩ := hlim_app hb hmono
@@ -2980,7 +2991,7 @@ private theorem v6_report_inner_spec {M A4 A6 Sl Re Ms Mb : Type}
         | _ => False := by
         rcases hrep_msg with ⟨code, hc, hre⟩ | ⟨code, ptr, hc, hre⟩ <;> simp [hre, x, hc]
       obtain ⟨h', owe, hsend_ok, h1, h2, h3, h4, h5, h6, h7, h8, h9, howes', hcnt', hsz', hpost⟩ :=
-        v6_send_spec mem c e4 e6 { host with limit := lim' } q hml hcfg hok ⟨s6, hs6, hs6le, hs6eq⟩
+        v6_send_spec mem c e4 e6 { host with limit := lim' } q hml hcfg hok ⟨s6, hs6, hs6le, hs6eq⟩ hr6
           howes hsz1280 hadd_cap fixed.source from_ rep.error x first
             (Nat.le_trans (by omega : 48 + first.length ≤ 1280) le_usize_max_1280) hmsg_ok
       have hbody_eq : (if true = true then do
@@ -3328,7 +3339,7 @@ private theorem walkChain_unrec_action (cfg : Ipv6Config) (pl basePl : Nat) :
     · rw [if_f hatom]
       dsimp only
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos + 2)] else [])
       by_cases herrs : errs = []
       · simp only [herrs, ↓reduceIte]
@@ -3578,14 +3589,15 @@ private theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List C
 
 /-! ## `v6.report` (full wrapper over `LinkCast`) and `v6.parameter` -/
 
-theorem v6_report_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_report_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (host : Host M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+    (hr6 : host.routes6_len = 0#usize)
     (howes : Owes mem host.icmp q.owed)
     (hsz1280 : host.icmp.size.val ≤ 1280)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -3602,7 +3614,8 @@ theorem v6_report_spec {M A4 A6 Sl Re Ms Mb : Type}
       v6.report mem host now cast (Array.make 3#usize [inv0, emp, emp]) rep = ok h' ∧
       h'.config = host.config ∧ h'.v4 = host.v4 ∧ h'.v4_len = host.v4_len ∧
       h'.v6 = host.v6 ∧ h'.v6_len = host.v6_len ∧ (h'.last4 = host.last4 ∧ h'.last6 = host.last6) ∧
-      h'.identification = host.identification ∧ h'.payload_max = host.payload_max ∧
+      (h'.identification = host.identification ∧ h'.routes4_len = host.routes4_len ∧ h'.routes6_len = host.routes6_len) ∧
+      h'.payload_max = host.payload_max ∧
       h'.limit.last.val ≤ max host.limit.last.val now.val ∧
       Owes mem h'.icmp (q.owed ++ owe.toList) ∧
       h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
@@ -3720,7 +3733,7 @@ theorem v6_report_spec {M A4 A6 Sl Re Ms Mb : Type}
       · rw [if_f hb, if_f hb, hmc_d, bind_ok]
         cases cast <;> simp [Bool.or_false, Bool.or_true]
     by_cases hbad_src : (((fixed.source = 0#u128) || (fixed.source = 1#u128)) || multicast6 (natBytes 16 fixed.source.val)) = true
-    · refine ⟨host, none, ?_, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, le_max_left _ _,
+    · refine ⟨host, none, ?_, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, le_max_left _ _,
         by simpa using howes, rfl, rfl, by simpa using hlim, ?_⟩
       · rw [hrep_step, if_t hbad_src]
       · simp only [Bool.or_eq_true, decide_eq_true_eq] at hbad_src
@@ -3742,7 +3755,7 @@ theorem v6_report_spec {M A4 A6 Sl Re Ms Mb : Type}
       let isGrp : Bool := match cast with | .Unicast => false | .Multicast => true | .Broadcast => true
       have hisGrp_iff : isGrp = true ↔ cast ≠ .Unicast := by cases cast <;> simp [isGrp]
       by_cases hg : ((multicast6 (natBytes 16 fixed.destination.val) || isGrp) && (!rep.group)) = true
-      · refine ⟨host, none, ?_, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, le_max_left _ _,
+      · refine ⟨host, none, ?_, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, le_max_left _ _,
           by simpa using howes, rfl, rfl, by simpa using hlim, ?_⟩
         · change v6.report mem host now cast invoking rep = ok host
           rw [hrep_step]
@@ -3782,7 +3795,7 @@ theorem v6_report_spec {M A4 A6 Sl Re Ms Mb : Type}
           rw [hrep_step]
           cases cast <;> dsimp only [isGrp] at hg ⊢ <;> rw [if_f hg]
         obtain ⟨h', owe, hbody, h1, h2, h3, h4, h5, h6, h7, h8, hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-          v6_report_inner_spec mem c e4 e6 host q now hml hcfg hok haddr6 howes hsz1280 hadd_cap
+          v6_report_inner_spec mem c e4 e6 host q now hml hcfg hok haddr6 hr6 howes hsz1280 hadd_cap
             hlim hmono inv0 fixed hsrc_nz hsrc_nl hsrc_nm hdst_nl' rep hrep_msg
         refine ⟨h', owe, hrep_step'.trans hbody, h1, h2, h3, h4, h5, h6, h7, h8,
           by rw [hlast]; exact le_max_right _ _, howes', hcnt', hsz', hlim', ?_⟩
@@ -3823,10 +3836,10 @@ private theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (h
     by unfold v6NextHeader; rw [hb 6 (by omega)],
     by unfold v6PayloadLength be16; exact hbe 4 2 (by omega)⟩
 
-theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)
     (hinv : IpInv mem c e4 e6 s q)
@@ -3946,7 +3959,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
     have hnone_step : ∀ (h' : _) (hpar : v6.parameter mem s.host now cast p problem = ok h'),
         h'.config = s.host.config → h'.v4 = s.host.v4 → h'.v4_len = s.host.v4_len →
         h'.v6 = s.host.v6 → h'.v6_len = s.host.v6_len → (h'.last4 = s.host.last4 ∧ h'.last6 = s.host.last6) →
-        h'.identification = s.host.identification → h'.payload_max = s.host.payload_max →
+        (h'.identification = s.host.identification ∧ h'.routes4_len = s.host.routes4_len ∧ h'.routes6_len = s.host.routes6_len) → h'.payload_max = s.host.payload_max →
         h'.limit.last.val ≤ max s.host.limit.last.val now.val →
         Owes mem h'.icmp q.owed → h'.icmp.count = s.host.icmp.count → h'.icmp.size = s.host.icmp.size →
         LimitInv h'.limit q.errors6 →
@@ -3976,6 +3989,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
       have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
         { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
           pmax := h8.trans hinv.pmax,
+          defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
           addr4 := by rw [h2, h3]; exact hinv.addr4,
           addr6 := by rw [h4, h5]; exact hinv.addr6,
           last4 := by rw [h6.1]; exact hinv.last4,
@@ -4000,7 +4014,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
             q.owed ≠ [] ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro hncar hpar_eq
       obtain ⟨h', owe, hrep_ok, h1, h2, h3, h4, h5, h6, h7, h8, hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-        v6_report_spec mem c e4 e6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6
+        v6_report_spec mem c e4 e6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
           hinv.owed hinv.icmpSize hadd_cap hinv.limit hmono inv hinv_40 (hinv_v6.trans hv6) (by rw [hinv_dst]; exact hdst_nl)
           rep (Or.inr ⟨problem.code, problem.pointer, hcode_le, rfl⟩)
       rw [← hpar_eq] at hrep_ok
@@ -4030,6 +4044,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
             have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
               { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
                 pmax := h8.trans hinv.pmax,
+                defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
                 addr4 := by rw [h2, h3]; exact hinv.addr4,
                 addr6 := by rw [h4, h5]; exact hinv.addr6,
                 last4 := by rw [h6.1]; exact hinv.last4,
@@ -4097,6 +4112,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
         have hinv' : IpInv mem c e4 e6 { s with host := h' } q' :=
           { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
             pmax := h8.trans hinv.pmax,
+            defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
             addr4 := by rw [h2, h3]; exact hinv.addr4,
             addr6 := by rw [h4, h5]; exact hinv.addr6,
             last4 := by rw [h6.1]; exact hinv.last4,
@@ -4193,7 +4209,7 @@ theorem v6_parameter_spec {M A4 A6 Sl Re Ms Mb : Type}
               · exact Or.inl (by scalar_tac)
               · exact Or.inr (by rw [h137]; rfl)
             rw [if_t hcond_i] at hpar_eval
-            exact hnone_step s.host hpar_eval rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl rfl (le_max_left _ _)
+            exact hnone_step s.host hpar_eval rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ rfl (le_max_left _ _)
               hinv.owed rfl rfl hinv.limit (Or.inr (Or.inl (Or.inl hcar)))
           · have hncar : ¬ carriesIcmp6ErrorOrRedirect a := by
               rintro ⟨off, hcu, _, _, hb_bad⟩
@@ -4651,10 +4667,10 @@ exact layer-vs-RFC gaps:
    - on a unicast Echo Request from a valid non-zero/non-loopback source, a route
      to source exists and the reply fits in `s.host.icmp.size` (no outgoing
      fragmentation, Gap 3). -/
-def Arrive6Ok {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+def Arrive6Ok {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) : Prop :=
   s.host.limit.last.val ≤ now.val ∧
   s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max ∧
@@ -4689,9 +4705,9 @@ def Arrive6Ok {M A4 A6 Sl Re Ms Mb : Type}
       (∀ src : U128, src.val = v6Src (wire p.val) → hop6Of c.gateway6 e6 src ≠ none) ∧
       48 + data.length ≤ s.host.icmp.size.val))
 
-private theorem v6_icmp_dispatch {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (host : Host M A4 A6 Sl Re Ms Mb) (now : U64) (p : Slice U8)
+private theorem v6_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (om : Option fictionet_proto_ip.icmp.Message)
     (hdec : fictionet_proto_ip.ipv6.decode p = ok (.Ok h))
@@ -4795,10 +4811,10 @@ private theorem icmp6Meaning_ne_none_of_no_error (src dst : BitVec 128) (m : Byt
   · rw [if_t hlt] at hn; cases hn
   · rw [if_f hlt] at hn; cases hn
 
-theorem v6_icmp_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpInv mem c e4 e6 s q) (hok : Arrive6Ok mem c e4 e6 s q now link p)
@@ -5201,7 +5217,7 @@ theorem v6_icmp_spec {M A4 A6 Sl Re Ms Mb : Type}
             have hsz_u : s.host.icmp.size.val ≤ Usize.max := by scalar_tac
             omega
           obtain ⟨h', owe, hsend_ok, h1, h2, h3, h4, h5, h6, h7, h8, h9, howes', hcnt', hsz', hpost⟩ :=
-            v6_send_spec mem c e4 e6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6
+            v6_send_spec mem c e4 e6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
               hinv.owed hinv.icmpSize hadd_cap h.source h.destination (.V6EchoReply req)
               (.echoReply 0 req.identifier.bv req.sequence.bv (wire data.val)) data h48_fit rfl
           have hicmp_eq : v6.icmp mem s.host now false p = ok (.Done, h') := by
@@ -5225,6 +5241,7 @@ theorem v6_icmp_spec {M A4 A6 Sl Re Ms Mb : Type}
               have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
                 { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
                   pmax := h9.trans hinv.pmax,
+                  defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
                   addr4 := by rw [h2, h3]; exact hinv.addr4,
                   addr6 := by rw [h4, h5]; exact hinv.addr6,
                   last4 := by rw [h6.1]; exact hinv.last4,
@@ -5301,6 +5318,7 @@ theorem v6_icmp_spec {M A4 A6 Sl Re Ms Mb : Type}
             have hinv' : IpInv mem c e4 e6 { s with host := h' } q' :=
               { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
                 pmax := h9.trans hinv.pmax,
+                defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
                 addr4 := by rw [h2, h3]; exact hinv.addr4,
                 addr6 := by rw [h4, h5]; exact hinv.addr6,
                 last4 := by rw [h6.1]; exact hinv.last4,
@@ -5321,9 +5339,9 @@ theorem v6_icmp_spec {M A4 A6 Sl Re Ms Mb : Type}
 
 /-! ## `v6.gather` no-op when `reasm.count = 0` -/
 
-theorem v6_gather_noop {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
-    (ip : Ip M A4 A6 Sl Re Ms Mb) (now : U64)
+theorem v6_gather_noop {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
     (hz : ip.reasm.count = 0#usize)
@@ -5604,7 +5622,7 @@ private theorem walkChain_pos_bounds (pl basePl : Nat) :
     · rw [if_f hatom]
       dsimp only
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos + 2)] else [])
       by_cases herrs : errs = []
       · simp only [herrs, ↓reduceIte]
@@ -5747,7 +5765,7 @@ private theorem walkChain_soft_only (pl basePl : Nat) :
       exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ he
     · rw [if_f hatom] at he; dsimp only at he
       set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-        (if (if be16 l 2 / 8 = 0 then pos0 - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+        (if (pos0 - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
          then [Ipv6Error.fragmentTooLong (pos0 + 2)] else [])
       by_cases herrs : errs = [] <;> simp only [herrs, ↓reduceIte] at he <;>
         (split_ifs at he <;> simp at he; exact Or.inr (Or.inr he))
@@ -5817,10 +5835,10 @@ private theorem ipv6HasError_pos_le32 (pkt : Bytes) (e : Ipv6Error)
 
 /-! ## `v6.arrive` and `v6.refused` -/
 
-theorem v6_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (hinv : IpInv mem c e4 e6 s q) (hok : Arrive6Ok mem c e4 e6 s q now link p) :
     ∃ a s',
@@ -5948,7 +5966,7 @@ theorem v6_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
             exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ _ _ _ _ hok_u he
           · rw [if_f hatom] at hok_u; dsimp only at hok_u
             set errs := (if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
-              (if (if be16 l 2 / 8 = 0 then pos0 - 40 else 0) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
+              (if (pos0 - 40) + 8 * (be16 l 2 / 8) + (l.length - 8) > 65535
                then [Ipv6Error.fragmentTooLong (pos0 + 2)] else [])
             by_cases herrs : errs = [] <;> simp only [herrs, ↓reduceIte] at hok_u <;> cases hok_u
         rw [if_f c4] at he hok_u
@@ -6603,19 +6621,19 @@ theorem v6_arrive_spec {M A4 A6 Sl Re Ms Mb : Type}
 /-- Side conditions for `v6.refused`: monotonic clock, `icmp.count` doubling fits
 in `Usize`, no atomic Fragment header, and the handed-back packet is an accepted
 IPv6 datagram with `h.end ≤ U32.max`. -/
-def Refused6Ok {M A4 A6 Sl Re Ms Mb : Type}
+def Refused6Ok {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (now : U64) (p : Slice U8) : Prop :=
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (p : Slice U8) : Prop :=
   s.host.limit.last.val ≤ now.val ∧
   s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max ∧
   NoAtomicFragment6 (wire p.val) ∧
   (∃ pr pos, Accepted6 (hostOf c e4 e6) (wire p.val) pr pos) ∧
   (40 ≤ p.length → v6Version (wire p.val) = 6 → 40 + v6PacketPayloadLength (wire p.val) ≤ U32.max)
 
-theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
+theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (hinv : IpInv mem c e4 e6 s q) (hok : Refused6Ok c e4 e6 s now p) :
     ∃ h' owe q',
@@ -6640,7 +6658,7 @@ theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
   have hnone_ok : ∀ (h' : _) (hrf : v6.refused mem s.host now cast p why = ok h'),
       h'.config = s.host.config → h'.v4 = s.host.v4 → h'.v4_len = s.host.v4_len →
       h'.v6 = s.host.v6 → h'.v6_len = s.host.v6_len → (h'.last4 = s.host.last4 ∧ h'.last6 = s.host.last6) →
-      h'.identification = s.host.identification → h'.payload_max = s.host.payload_max →
+      (h'.identification = s.host.identification ∧ h'.routes4_len = s.host.routes4_len ∧ h'.routes6_len = s.host.routes6_len) → h'.payload_max = s.host.payload_max →
       h'.limit.last.val ≤ max s.host.limit.last.val now.val →
       Owes mem h'.icmp q.owed → h'.icmp.count = s.host.icmp.count → h'.icmp.size = s.host.icmp.size →
       LimitInv h'.limit q.errors6 →
@@ -6668,6 +6686,7 @@ theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
     have hinv' : IpInv mem c e4 e6 { s with host := h' } q :=
       { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
         pmax := h8.trans hinv.pmax,
+        defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
         addr4 := by rw [h2, h3]; exact hinv.addr4,
         addr6 := by rw [h4, h5]; exact hinv.addr6,
         last4 := by rw [h6.1]; exact hinv.last4,
@@ -6679,18 +6698,18 @@ theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases dec with
   | Err _ =>
-    apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+    apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
     unfold v6.refused; exact step_bind hdec_ok rfl
   | Ok h =>
     obtain ⟨m, hmean, hmtail, hend_eq, hsrc_eq, hdst_eq⟩ := hdec_spec
     have hend_eq' : h.end.val = 40 + v6PacketPayloadLength (wire p.val) := hend_eq
     cases htl : h.tail with
     | Ipsec _ _ | NoNext _ | Fragment _ =>
-      apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+      apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
       unfold v6.refused; exact step_bind hdec_ok (by dsimp only; rw [htl])
     | Upper pr at_ =>
       by_cases h58 : pr = v6.ICMP6
-      · apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
+      · apply hnone_ok s.host _ rfl rfl rfl rfl rfl ⟨rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ rfl (le_max_left _ _) hinv.owed rfl rfl hinv.limit
         unfold v6.refused; exact step_bind hdec_ok (by dsimp only; rw [htl]; dsimp only; rw [if_t h58])
       · have hv6icmp : v6.ICMP6 = 58#u8 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl
         have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by rw [hv6icmp]; exact e))
@@ -6770,7 +6789,7 @@ theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
             (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr) := by
           cases why <;> [exact Or.inr ⟨1#u8, UScalar.cast .U32 h.field, by decide, rfl⟩; exact Or.inl ⟨4#u8, by decide, rfl⟩]
         obtain ⟨h', owe, hrep_ok, h1, h2, h3, h4, h5, h6, h7, h8, hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-          v6_report_spec mem c e4 e6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6
+          v6_report_spec mem c e4 e6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
             hinv.owed hinv.icmpSize hadd_cap hinv.limit hmono inv hinv_40 (hinv_v6.trans hcond.2.2) (by rw [hinv_dst]; exact hdst_nl)
             rep hrep_valid
         have href_eq : v6.refused mem s.host now cast p why = ok h' := by
@@ -6820,6 +6839,7 @@ theorem v6_refused_spec {M A4 A6 Sl Re Ms Mb : Type}
           have hinv' : IpInv mem c e4 e6 { s with host := h' } q' :=
             { memLaws := hinv.memLaws, cfgEq := h1.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
               pmax := h8.trans hinv.pmax,
+              defaults := ⟨hinv.defaults.1, by rw [h7.2.1]; exact hinv.defaults.2.1, by rw [h7.2.2]; exact hinv.defaults.2.2⟩,
               addr4 := by rw [h2, h3]; exact hinv.addr4,
               addr6 := by rw [h4, h5]; exact hinv.addr6,
               last4 := by rw [h6.1]; exact hinv.last4,

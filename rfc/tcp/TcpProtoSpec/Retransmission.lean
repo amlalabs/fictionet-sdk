@@ -4,9 +4,9 @@ import TcpProtoSpec.Progress
 /-!
 # Retransmission on an endless run: the sender that waits forever, and one that resends
 
-RFC 9293 §3.10.8: "if the retransmission timeout expires on a segment in the
-retransmission queue, send the segment at the front of the retransmission
-queue again"; RFC 6298 §5: the timer runs while data is outstanding (5.1,
+"if the retransmission timeout expires on a segment in the retransmission
+queue, send the segment at the front of the retransmission queue again"
+(RFC 9293 §3.10.8); RFC 6298 §5: the timer runs while data is outstanding (5.1,
 5.2, 5.3), and on expiry "(5.4) Retransmit the earliest segment that has not
 been acknowledged". Before `RetransmittedInRun`, the only rule that made a
 side send anything again was `RetransmittedOnExpiry`, over a complete log

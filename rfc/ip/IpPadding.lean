@@ -154,7 +154,8 @@ theorem ipv4_encode_decode_pad {dec : Bytes → Except Ipv4Error Ipv4Datagram}
 /-! ## IPv6
 
 RFC 2464 3: "The data field contains the IPv6 header followed immediately by
-the payload, and possibly padding octets to meet the minimum frame size."
+the payload, and possibly padding octets to meet the minimum frame size"
+for the Ethernet link.
 The IPv6 receive rules read the payload the Payload Length (or Jumbo
 Payload) names: for a packet a sender encodes, padding changes no rule and
 not the meaning (`hasError6_pad`, `meaning6_pad`). -/

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.icmp_QUEUE
 public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.memory_Limits
+public import FictionetLayerIp.Groups.routes_ROUTES
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,6 +36,8 @@ def memory.Limits.new
     {
       addresses4 := ADDRESSES,
       addresses6 := ADDRESSES,
+      routes4 := routes.ROUTES,
+      routes6 := routes.ROUTES,
       slots := reasm.SLOTS,
       data_max,
       messages := icmp.QUEUE,

@@ -272,8 +272,8 @@ draft-hardt-oauth-aauth-protocol-11 11.1.1:
      identifiers.
 -/
 /-- One label of a host name: letters, digits and hyphens, 1 to 63 of them,
-    with no hyphen at either end (RFC 1123 §2.1, RFC 5890 §2.3.1). §11.1.1:
-    "MUST be lowercase", and "Internationalized domain names MUST use the
+    with no hyphen at either end (RFC 1123 §2.1, RFC 5890 §2.3.1).
+    draft-hardt-oauth-aauth-protocol-11 §11.1.1: "MUST be lowercase", and "Internationalized domain names MUST use the
     ASCII-Compatible Encoding (ACE) form (A-labels)", so every character is
     a lowercase ASCII letter, a digit or a hyphen. -/
 def label (text : Text) : Bool :=
