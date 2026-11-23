@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,20 +22,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::set_ecn]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::set_ecn]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.set_ecn
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (enabled : Bool) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
+  Result (conn.Conn B E)
   := do
   let e ← if enabled
             then ok conn.Ecn.On
             else ok conn.Ecn.Off
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
     { self with ecn := { self.ecn with enabled := e } }
 
 end fictionet_layer_tcp

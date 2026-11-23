@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,14 +21,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::set_nagle]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::set_nagle]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.set_nagle
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (enabled : Bool) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
+  Result (conn.Conn B E)
   := do
   if enabled
   then ok { self with nagle := conn.Nagle.On }

@@ -16,7 +16,7 @@ use fictionet_interface_streams::tcp::{
 use fictionet_interface_streams::{Call, Called, Calls, InPlace};
 use fictionet_layer_tcp::{
     Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, MAX_HALF,
-    Memory, NO_RESET, Owed, RESETS, Receive, Reset, State, Syns, Tcp, layout,
+    Memory, NO_RESET, Owed, RESETS, Receive, Reset, Run, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -24,7 +24,8 @@ struct Heap;
 
 impl Memory for Heap {
     type Buffer = Vec<u8>;
-    type Rows = Vec<Conn<Vec<u8>>>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
 
@@ -35,11 +36,19 @@ fn make_host(rows: usize, seed: u32) -> Host {
         connections: rows,
         receive_bytes: 1024,
         send_bytes: 1024,
+        runs: runs_for(1024),
         resets: RESETS,
     };
     let need = layout(&config);
     let rows_vec = (0..need.rows)
-        .map(|_| Conn::closed(vec![0; need.receive_bytes], vec![0; need.send_bytes]))
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
         .collect();
     let mut key = [0u8; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
@@ -81,28 +90,41 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         connections: usize::MAX,
         receive_bytes: usize::MAX,
         send_bytes: usize::MAX,
+        runs: usize::MAX,
         resets: 1,
     };
     let l = layout(&huge);
     assert_eq!(l.buffer_bytes, usize::MAX);
+    assert_eq!(l.run_places, usize::MAX);
 
     let bad_cfg = Config {
         connections: 1,
         receive_bytes: MAX_HALF + 1,
         send_bytes: 64,
+        runs: 2,
         resets: 1,
     };
     let res = Tcp::<Heap>::new(
         &bad_cfg,
         Arenas {
-            rows: vec![Conn::closed(vec![0; 64], vec![0; 64])],
+            rows: vec![Conn::closed(
+                vec![0; 64],
+                vec![0; 64],
+                vec![Run::EMPTY; 2],
+                vec![Run::EMPTY; 2],
+            )],
             owed: vec![NO_RESET; 1],
         },
         [0; 32],
     );
     assert!(res.is_none());
 
-    let mut dirty = Conn::closed(vec![0; 256], vec![0; 256]);
+    let mut dirty = Conn::closed(
+        vec![0; 256],
+        vec![0; 256],
+        vec![Run::EMPTY; 4],
+        vec![Run::EMPTY; 4],
+    );
     dirty.state = State::Established;
     dirty.generation = 42;
     dirty.tos = 0x28;
@@ -118,6 +140,7 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         connections: 1,
         receive_bytes: 256,
         send_bytes: 256,
+        runs: 4,
         resets: 1,
     };
     let host = Tcp::<Heap>::new(

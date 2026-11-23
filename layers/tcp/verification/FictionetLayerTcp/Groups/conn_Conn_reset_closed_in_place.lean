@@ -18,15 +18,17 @@ public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
-public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
+public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
@@ -53,14 +55,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::reset_closed_in_place]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::reset_closed_in_place]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.reset_closed_in_place
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let rtt_config ←
     fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
@@ -69,9 +73,13 @@ def conn.Conn.reset_closed_in_place
       coreconvertAsMutBSliceU8Inst self.send
   let r ←
     conn.Receiving.reset_empty coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self.recv
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.recv
   let t ← fictionet_core.rtt.Tcp.new rtt_config
   let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4
+  let r1 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.sacked
   ok
     {
       state := conn.State.Closed,
@@ -132,6 +140,7 @@ def conn.Conn.reset_closed_in_place
       reopen := conn.ReopenState.NONE,
       ecn := conn.EcnState.OFF,
       send_cold := conn.SendCold.EMPTY,
+      sacked := r1,
       recv_cold := conn.RecvCold.EMPTY,
       cc := conn.Cc.DEFAULT,
       offer_timestamps := false

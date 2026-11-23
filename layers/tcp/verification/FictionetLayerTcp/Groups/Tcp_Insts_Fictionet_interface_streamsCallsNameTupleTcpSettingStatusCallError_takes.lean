@@ -29,27 +29,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::takes]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::takes]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def
   Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.takes
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (_slot : Name) (_call : fictionet_interface_streams.Call Unit) :
   Result Bool
   := do
   ok true
 
-/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/stream.rs' -/
 @[reducible]
 def
   Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) : fictionet_interface_streams.Calls (Tcp M Clause0_Buffer
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
+  fictionet_interface_streams.Calls (Tcp M Clause0_Buffer Clause0_Runs
   Clause0_Rows Clause0_Owed) Name Unit
   fictionet_interface_streams.tcp.TcpSetting stream.Status user.CallError := {
   takes :=

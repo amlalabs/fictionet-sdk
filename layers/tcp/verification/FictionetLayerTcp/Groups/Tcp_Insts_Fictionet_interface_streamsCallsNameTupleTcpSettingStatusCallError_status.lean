@@ -26,17 +26,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::status]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::status]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def
   Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.status
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (_now : fictionet_core.Time) (slot : Name) :
   Result ((core.result.Result stream.Status user.CallError) × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let o ← stream.Tcp.named memoryMemoryInst self slot
   match o with

@@ -9,11 +9,12 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Early_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.user_CallError
@@ -39,11 +40,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::abort_refusal]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::abort_refusal]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.abort_refusal
-  {B : Type _} (self : conn.Conn B) : Result (Option user.CallError) := do
+  {B : Type _} {E : Type _} (self : conn.Conn B E) :
+  Result (Option user.CallError)
+  := do
   match self.state with
   | conn.State.Closed => ok (some user.CallError.ConnectionDoesNotExist)
   | conn.State.Listen => ok none
@@ -57,14 +60,16 @@ def user.Conn.abort_refusal
   | conn.State.LastAck => ok none
   | conn.State.TimeWait => ok none
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::abort]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::abort]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.abort
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.abort_refusal { self with owes := true }
   match o with
@@ -99,7 +104,8 @@ def user.Conn.abort
       else ok (self.agreed, self.send, self.reset)
     let self1 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         { self with owes := true, agreed := a, send := s, reset := r }
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -107,25 +113,28 @@ def user.Conn.abort
     let r2 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self1.recv.buffer
-    let e ← assemble.Early.clear self1.recv.early
+    let r3 ←
+      assemble.Runs.clear coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1.recv.early
     ok (core.result.Result.Ok (),
       {
         self1
           with
           send := { self1.send with buffer := r1 },
-          recv := { self1.recv with buffer := r2, early := e }
+          recv := { self1.recv with buffer := r2, early := r3 }
       })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::report]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::report]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.report
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (e : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
-  Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let quoted ← fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e
   let i := Slice.len quoted
@@ -190,7 +199,9 @@ def Tcp.report
               let (e1, row1) ←
                 icmp.Conn.icmp_error
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
                   message v6 quoted_seq
               let b ←
                 match e1 with
@@ -202,7 +213,8 @@ def Tcp.report
                   user.Conn.abort
                     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    row1
+                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
                 let t1 := row_mut_back (some row2)
                 ok (t1, row2.reports.pending)
               else

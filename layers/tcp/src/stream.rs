@@ -15,6 +15,7 @@ use fictionet_interface_streams::over::Ending;
 use fictionet_interface_streams::tcp::TcpSetting;
 use fictionet_interface_streams::{Call, Called, Calls, InPlace};
 
+use crate::assemble::Run;
 use crate::conn::{Conn, State};
 use crate::memory::Memory;
 use crate::user::CallError;
@@ -53,7 +54,7 @@ impl Ending for Status {
 impl<M: Memory> Tcp<M> {
     /// The row `slot` names, if it still holds that live (non-CLOSED)
     /// connection.
-    fn named(&self, slot: &Name) -> Option<&Conn<M::Buffer>> {
+    fn named(&self, slot: &Name) -> Option<&Conn<M::Buffer, M::Runs>> {
         match self.rows.row(slot.row) {
             Some(row) => {
                 let st = row.state;
@@ -69,7 +70,7 @@ impl<M: Memory> Tcp<M> {
 
     /// The row `slot` names, to change, if it still holds that live
     /// (non-CLOSED) connection.
-    fn named_mut(&mut self, slot: &Name) -> Option<&mut Conn<M::Buffer>> {
+    fn named_mut(&mut self, slot: &Name) -> Option<&mut Conn<M::Buffer, M::Runs>> {
         match self.rows.row_mut(slot.row) {
             Some(row) => {
                 let st = row.state;
@@ -85,12 +86,14 @@ impl<M: Memory> Tcp<M> {
 }
 
 /// The octets ready on `row`, where they lie.
-fn ready_of<B: AsRef<[u8]> + AsMut<[u8]>>(row: &Conn<B>) -> (&[u8], &[u8]) {
+fn ready_of<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &Conn<B, E>,
+) -> (&[u8], &[u8]) {
     row.readable()
 }
 
 /// STATUS of `row`.
-const fn status_of<B>(row: &Conn<B>) -> Status {
+const fn status_of<B, E>(row: &Conn<B, E>) -> Status {
     Status {
         state: row.state,
         ready: row.recv.buffer.len as u64,

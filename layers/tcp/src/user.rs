@@ -7,6 +7,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
+use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn,
@@ -101,7 +102,7 @@ pub const fn unspecified_remote(network: &Network) -> bool {
     }
 }
 
-impl<B> Conn<B> {
+impl<B, E> Conn<B, E> {
     /// The refusal of an active OPEN to `ends` (section 3.10.1), or `None`
     /// when it is carried out: "error: connection already exists" in every
     /// state but CLOSED and LISTEN, "error: remote socket unspecified"
@@ -188,7 +189,7 @@ impl<B> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The MSS this end offers, and the send MSS before the peer's option,
     /// on `network`.
     const fn mss_for(network: &Network) -> (u64, u64) {
@@ -208,6 +209,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.max_window = 0;
         self.send.fin = Fin::None;
         self.send_cold = SendCold::EMPTY;
+        self.sacked.clear();
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
@@ -549,7 +551,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Counts `count` octets the user wrote in place into the send
     /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
     pub fn commit(&mut self, count: usize) {
@@ -656,7 +658,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     pub const fn set_nagle(&mut self, enabled: bool) {
         self.nagle = if enabled {
