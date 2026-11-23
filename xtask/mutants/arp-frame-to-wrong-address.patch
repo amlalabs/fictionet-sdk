@@ -1,4 +1,5 @@
 rule: RFC 826: an ARP reply goes to the requester's hardware address; the mutant's frame goes to our own
+counterexample: a valid ARP request with toHw = some h, h != the sender address: arp_eth_frame_rfc requires the frame destination h; the mutant sends to the sender address
 crate: proto-link
 package: protocols/link/verification
 theorem: LinkRfc.arp_eth_frame_rfc

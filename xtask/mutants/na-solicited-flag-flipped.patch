@@ -1,4 +1,5 @@
 rule: RFC 4861 section 7.2.4: a Neighbor Advertisement answering a solicitation from a unicast source sets the Solicited flag; the mutant inverts it
+counterexample: a solicitation from a unicast source (any target): na_reply_rfc requires solicited = (source != unspecified), true here; the mutant answers false
 crate: layer-link
 package: layers/link/verification
 theorem: LinkNdHostRfc.na_reply_rfc

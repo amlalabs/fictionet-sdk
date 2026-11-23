@@ -1,4 +1,5 @@
 rule: RFC 9293 section 3.1: the acknowledgment number is the next sequence number the sender expects to receive (RCV.NXT); the mutant sends SND.NXT
+counterexample: an ACK-only segment (plan_ack, the non-SYN path of write) from a connection with RCV.NXT != SND.NXT: the mutant writes SND.NXT where segment_out_rfc requires ack = RCV.NXT
 crate: layer-tcp
 package: layers/tcp/verification
 theorem: TcpLayerSegmentOut.segment_out_rfc

@@ -1,4 +1,5 @@
 rule: RFC 768: the datagram is the first Length octets; octets past Length are not part of it (nor of its checksum); the mutant uses the IP payload length in place of Length
+counterexample: a datagram with octets past Length and a correct nonzero checksum over the first Length octets: the spec accepts it, the mutant checks the checksum over all the octets and refuses it
 crate: layer-udp
 package: layers/udp/verification
 theorem: UdpLayerRfc.take_rfc

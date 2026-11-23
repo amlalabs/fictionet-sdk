@@ -1,4 +1,5 @@
 rule: RFC 792: the checksum is computed with the checksum field zero; the mutant computes it over a field of 1, so the written checksum byte is off by one
+counterexample: the ICMP message [8,0,0,0]: icmp4_seal requires the written checksum to be the one computed with the field zero; the mutant writes it one less
 crate: proto-ip
 package: protocols/ip/verification
 package: layers/ip/verification

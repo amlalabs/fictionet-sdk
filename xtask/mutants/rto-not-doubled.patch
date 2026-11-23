@@ -1,4 +1,5 @@
 rule: RFC 6298 section 5.5: on the retransmission timeout, RTO <- RTO * 2; the mutant keeps it
+counterexample: a valid, bounded configuration and an RTO with 2*RTO below the maximum: tcp_expire_spec requires RTO to become 2*RTO; the mutant keeps RTO
 crate: core
 package: core/verification
 theorem: RttProofs.tcp_expire_spec

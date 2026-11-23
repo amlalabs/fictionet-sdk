@@ -26,6 +26,11 @@ struct Mutant {
     id: String,
     /// The RFC rule the patch breaks.
     rule: String,
+    /// An input the theorems' hypotheses allow on which the mutant breaks
+    /// the rule, so the statement of a theorem is false for the mutant.
+    /// Without one, a proof that breaks shows only that it depended on the
+    /// code's text.
+    counterexample: Option<String>,
     /// The translated crate the patch changes, as `cargo xtask aeneas` names it.
     krate: String,
     /// Further crates to translate again (crates whose translation the patch
@@ -210,6 +215,9 @@ fn read_mutant(root: &Path, file: &Path, known: &[String]) -> io::Result<Mutant>
     let many = |key: &str| fields.get(key).cloned().unwrap_or_default();
     let mutant = Mutant {
         rule: one("rule")?,
+        counterexample: fields
+            .get("counterexample")
+            .and_then(|values| values.first().cloned()),
         krate: one("crate")?,
         also: many("translate"),
         packages: many("package"),
@@ -241,6 +249,11 @@ enum Verdict {
     /// Every theorem named failed, or at least one did: the theorems and the
     /// Lean error inside each one's proof.
     Killed(Vec<(String, String)>),
+    /// A named theorem's proof breaks, but the mutant names no input on
+    /// which its statement is false: the hypotheses may exclude every
+    /// input where the rule breaks, so the break may be the proof's
+    /// dependence on the code's text, not a refutation.
+    Broken(Vec<(String, String)>),
     /// The proofs of every theorem named still build.
     Survived,
     /// The patch does not apply, compile, translate, or elaborate as Lean,
@@ -316,7 +329,7 @@ fn report(
     outcomes: Vec<io::Result<Outcome>>,
 ) -> io::Result<()> {
     let mut table = String::from(
-        "| Mutant | Crate | Rule broken | Theorems | Result |\n| --- | --- | --- | --- | --- |\n",
+        "| Mutant | Crate | Rule broken | Counterexample | Theorems | Result |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     let mut killed = 0;
     for (mutant, outcome) in mutants.iter().zip(outcomes) {
@@ -327,10 +340,15 @@ fn report(
         killed += usize::from(matches!(verdict, Verdict::Killed(_)));
         let _ = writeln!(
             table,
-            "| `{}` | {} | {} | {} | {} |",
+            "| `{}` | {} | {} | {} | {} | {} |",
             mutant.id,
             mutant.krate,
             mutant.rule.replace('|', "\\|"),
+            mutant
+                .counterexample
+                .as_deref()
+                .unwrap_or("none named")
+                .replace('|', "\\|"),
             mutant
                 .theorems
                 .iter()
@@ -367,6 +385,16 @@ fn describe(verdict: &Verdict) -> String {
                 .map(|(theorem, error)| format!("`{theorem}` ({error})"))
                 .collect();
             format!("killed by {}", parts.join("; "))
+        }
+        Verdict::Broken(by) => {
+            let parts: Vec<String> = by
+                .iter()
+                .map(|(theorem, error)| format!("`{theorem}` ({error})"))
+                .collect();
+            format!(
+                "not refuted: the mutant names no counterexample, and the proof breaks in {}",
+                parts.join("; ")
+            )
         }
         Verdict::Survived => "survived: every named theorem's proof still builds".to_owned(),
         Verdict::Invalid(why) => format!("invalid: {why}"),
@@ -772,6 +800,33 @@ fn generated_roots(run: &Run) -> io::Result<Vec<String>> {
         .collect())
 }
 
+/// Why a theorem failed in a mutant's build: a Lean error, not a linter's,
+/// inside its closure, or its RFC acceptance check refused.
+fn failure(baseline: &Baseline, log: &LakeLog, theorem: &str) -> Option<String> {
+    let closure = baseline
+        .closure
+        .get(theorem)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let inside = log.errors.iter().filter(|e| !e.linter).find_map(|error| {
+        closure
+            .iter()
+            .find(|(module, first, last, _)| {
+                *module == error.module && (*first..=*last).contains(&error.line)
+            })
+            .map(|(_, _, _, name)| (name, error))
+    });
+    if let Some((name, error)) = inside {
+        let first = error.text.lines().next().unwrap_or_default();
+        return Some(format!("{name} fails: {}: {first}", error.module));
+    }
+    let short = theorem.rsplit('.').next().unwrap_or(theorem);
+    log.acceptance
+        .iter()
+        .find(|line| line.contains(short))
+        .map(|line| format!("its RFC acceptance check fails: {line}"))
+}
+
 fn judge(run: &Run, mutant: &Mutant, baseline: &Baseline, outcome: &Outcome) -> Verdict {
     let (passed, log) = match outcome {
         Outcome::Stopped(why) => return Verdict::Invalid(why.clone()),
@@ -792,33 +847,8 @@ fn judge(run: &Run, mutant: &Mutant, baseline: &Baseline, outcome: &Outcome) -> 
     let mut killed = Vec::new();
     let mut unknown = Vec::new();
     for theorem in &mutant.theorems {
-        let closure = baseline
-            .closure
-            .get(theorem)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let inside = log.errors.iter().filter(|e| !e.linter).find_map(|error| {
-            closure
-                .iter()
-                .find(|(module, first, last, _)| {
-                    *module == error.module && (*first..=*last).contains(&error.line)
-                })
-                .map(|(_, _, _, name)| (name, error))
-        });
-        if let Some((name, error)) = inside {
-            let first = error.text.lines().next().unwrap_or_default();
-            killed.push((
-                theorem.clone(),
-                format!("{name} fails: {}: {first}", error.module),
-            ));
-            continue;
-        }
-        let short = theorem.rsplit('.').next().unwrap_or(theorem);
-        if let Some(line) = log.acceptance.iter().find(|line| line.contains(short)) {
-            killed.push((
-                theorem.clone(),
-                format!("its RFC acceptance check fails: {line}"),
-            ));
+        if let Some(why) = failure(baseline, &log, theorem) {
+            killed.push((theorem.clone(), why));
             continue;
         }
         let module = baseline
@@ -832,7 +862,11 @@ fn judge(run: &Run, mutant: &Mutant, baseline: &Baseline, outcome: &Outcome) -> 
         }
     }
     if !killed.is_empty() {
-        return Verdict::Killed(killed);
+        return if mutant.counterexample.is_some() {
+            Verdict::Killed(killed)
+        } else {
+            Verdict::Broken(killed)
+        };
     }
     if unknown.is_empty() {
         return Verdict::Survived;
