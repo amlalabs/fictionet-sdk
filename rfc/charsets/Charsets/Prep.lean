@@ -7,10 +7,18 @@ import Charsets.Data.Stringprep
 
 RFC 4518 2: "The following six-step process SHALL be applied to each
 presented and attribute value in preparation for character string matching
-rule evaluation. 1) Transcode 2) Map 3) Normalize 4) Prohibit 5) Check bidi
-6) Insignificant Character Handling. Failure in any step causes the assertion
-to evaluate to Undefined. The character repertoire of this process is
-Unicode 3.2."
+rule evaluation.
+
+   1) Transcode
+   2) Map
+   3) Normalize
+   4) Prohibit
+   5) Check bidi
+   6) Insignificant Character Handling
+
+Failure in any step causes the assertion to evaluate to Undefined.
+
+The character repertoire of this process is Unicode 3.2 [Unicode]."
 
 `prepare` is steps 2 to 6 on a string of Unicode code points, and `Match` is
 the comparison they exist for. Section numbers are those of RFC 4518; tables
@@ -592,8 +600,9 @@ RFC 5280 7.1:
 /-- Case ignore matching: case folded (2.2), insignificant space handling
 (2.6.1). This is the preparation RFC 5280 7.1 requires for caseIgnoreMatch:
 "In step 2, Map, the mapping shall include case folding as specified in
-Appendix B.2 of [RFC3454]. In step 6 ... perform white space compression as
-specified in Section 2.6.1". -/
+Appendix B.2 of [RFC3454]"; and RFC 5280 7.1: "In step 6, Insignificant
+Character Removal, perform white space compression as specified in Section
+2.6.1, Insignificant Space Handling, of [RFC4518]". -/
 def Profile.caseIgnore : Profile := ⟨true, .space⟩
 
 /- RFC text (verbatim):

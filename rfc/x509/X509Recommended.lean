@@ -554,10 +554,10 @@ RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
   is used, all character sequences SHOULD be normalized according
   to Unicode normalization form C (NFC) [NFC].
 -/
-  /-- 4.2.1.4 as replaced by RFC 6818 section 3: "Conforming CAs SHOULD use
-  the UTF8String encoding for explicitText. VisibleString or BMPString are
-  acceptable but less preferred alternatives." IA5String is the MUST NOT
-  `CertRule.explicitTextEncoding`. -/
+  /-- 4.2.1.4 as replaced by RFC 6818 section 3, quoted below: conforming CAs
+  should use the UTF8String encoding for explicitText; VisibleString and
+  BMPString are acceptable but less preferred alternatives. IA5String is
+  the MUST NOT `CertRule.explicitTextEncoding`. -/
   | explicitTextNotUtf8
   /- RFC text (verbatim):
 RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
@@ -572,9 +572,9 @@ RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
   is used, all character sequences SHOULD be normalized according
   to Unicode normalization form C (NFC) [NFC].
 -/
-  /-- 4.2.1.4 as replaced by RFC 6818 section 3: "The explicitText string
-  SHOULD NOT include any control characters (e.g., U+0000 to U+001F and
-  U+007F to U+009F)." -/
+  /-- 4.2.1.4 as replaced by RFC 6818 section 3, quoted below: the
+  explicitText string should not include any control characters (U+0000 to
+  U+001F and U+007F to U+009F). -/
   | explicitTextControl
   /- RFC text (verbatim):
 RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
