@@ -1427,9 +1427,10 @@ private theorem new_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ih k1 (backB bs1) bs1 (by rw [hk1v]; omega) hbs1_ref (by rw [hbs1_len]; exact hlen) hprev1
       refine ⟨octets', bs', ?_, href', by rw [hlen', hbs1_len], hclean⟩
       simp only [hlt, ↓reduceIte, hsb, hi3, hi4, hblocks, hi5, hen, hmutB, bind_ok]
-      dsimp only
+      show (Std.bind (core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+        bs { start := blocks, «end» := en }) _) = _
       rw [hidx, bind_ok]
-      dsimp only
+      show (Std.bind (core.slice.Slice.fill core.clone.CloneU8 s1 0#u8) _) = _
       rw [hfill, bind_ok, hk1, bind_ok]
       exact hloop
     · have hge : count.val ≤ k.val := by scalar_tac
@@ -1511,9 +1512,11 @@ theorem reasm_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       cases hact
   refine ⟨r, ?_, ?_, rfl, rfl⟩
   · unfold reasm.Reassembly.new
-    rw [hloop, bind_ok, hmutS, bind_ok]
-    dsimp only
+    rw [hloop, hmutS, bind_ok]
+    show (Std.bind (core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone ss0 reasm.FREE) _) = _
     rw [hfillS, bind_ok]
+    simp only [bind_ok]
+    rfl
   · refine
       { wf := hwf
         notHolding := rfl
