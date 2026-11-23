@@ -53,3 +53,6 @@ package protoDns where
 
 -- The encoder's pass over RDATA: Clean runs, name fields, WalkPath.
 @[default_target] lean_lib DnsEncWalkDefs
+
+-- What WriteMessage writes: pieces, pieceOcts, Adv.
+@[default_target] lean_lib DnsEncEmitDefs
