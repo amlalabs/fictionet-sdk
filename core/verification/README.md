@@ -20,6 +20,12 @@ and every Lean package that requires it.
   is what a constructor owes. `Spec.over` and `Spec.ofTransitions` build a
   spec from another spec or from a protocol's transitions. Reads no
   translation.
+- `Wakes.lean`: `Time::due` and `Time::earliest` are `Machine.lean`'s `Due`
+  and `earliest` (`due_spec`, `earliest_spec`).
+- `Kept.lean`: `Spec.kept`, a spec whose steps carry its invariant; it
+  keeps `Laws` and `Progress` and has the spec's runs. `Spec.Takes.le` and
+  `Spec.Takes.le_of_inv`: a measure no input and no timer work raises is not
+  raised by a step of a spec built from transitions.
 - `Pool.lean`: the pools of `core/src/pool.rs`. `Laws`: the laws of a pool over what it holds.
   `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
   arrays are). `kept_handle`: a handle kept after `give` names nothing, even
@@ -116,6 +122,13 @@ and every Lean package that requires it.
   `JoinedPair`).
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
+  `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
+  (`TcpProtoSpec.HostForm.form`): every connection record's logs by the
+  endpoint rules, each for its socket pair, and `rfc/tcp`'s host rules
+  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `IncHostOpenOk`).
+  `HostForm.record_iff_form` and `HostForm.allowed_one_record_iff`: a
+  record, and a host of one record, whose events name one pair are read as
+  `TcpProtoSpec.form` reads them over that pair's IP layer.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.

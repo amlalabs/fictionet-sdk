@@ -15,7 +15,7 @@
 //! responsible for randomness.
 
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::parse::{Bytewise, Span, byte_at};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_codec::{SM, Source};
@@ -1400,7 +1400,7 @@ impl Message {
 }
 
 /// The spans making up the identification line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Identification {
     /// Version of the SSH protocol.
     pub protocol: Span,
@@ -1408,6 +1408,27 @@ pub struct Identification {
     pub software: Span,
     /// Optional trailing text, excluding its leading space.
     pub comments: Option<Span>,
+}
+
+/// Field by field, with the optional comments compared by `match`: the
+/// derived comparison calls `==` on `Option`, which Aeneas cannot translate.
+impl PartialEq for Identification {
+    fn eq(&self, other: &Self) -> bool {
+        if self.protocol != other.protocol {
+            return false;
+        }
+        if self.software != other.software {
+            return false;
+        }
+        let theirs = other.comments;
+        match self.comments {
+            Some(mine) => match theirs {
+                Some(theirs) => mine == theirs,
+                None => false,
+            },
+            None => theirs.is_none(),
+        }
+    }
 }
 
 /// One line preceding the SSH binary packet stream.
@@ -1433,26 +1454,41 @@ pub struct Lines {
     out: Option<Result<Fed<Line>, Error>>,
 }
 
+/// Whether `bytes` is a protoversion or softwareversion: one or more
+/// printable US-ASCII characters other than '-' (RFC 4253 section 4.2).
 fn version_part(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
     let mut at = 0usize;
-    let mut valid = !bytes.is_empty();
-    while at < bytes.len() && valid {
-        let byte = bytes.get(at).copied();
-        valid = matches!(byte, Some(0x21..=0x7e)) && byte != Some(b'-');
+    while let Some(byte) = bytes.get(at) {
+        if !crate::ident::version_character(*byte) {
+            return false;
+        }
         at = at.saturating_add(1);
     }
-    valid
+    true
 }
 
+/// Whether `bytes` holds no NUL, CR or LF.
 fn line_text(bytes: &[u8]) -> bool {
     let mut at = 0usize;
-    let mut valid = true;
-    while at < bytes.len() && valid {
-        let byte = bytes.get(at).copied();
-        valid = !matches!(byte, None | Some(0 | b'\r' | b'\n'));
+    while let Some(byte) = bytes.get(at) {
+        let byte = *byte;
+        if (byte == 0) | (byte == b'\r') | (byte == b'\n') {
+            return false;
+        }
         at = at.saturating_add(1);
     }
-    valid
+    true
+}
+
+/// Whether `bytes` holds `byte` at `at`.
+fn byte_is(bytes: &[u8], at: usize, byte: u8) -> bool {
+    match byte_at(bytes, at) {
+        Some(have) => have == byte,
+        None => false,
+    }
 }
 
 impl Default for Lines {
@@ -1489,7 +1525,7 @@ impl Lines {
         {
             Line::Banner(span) => {
                 let text = span.of(input).ok_or(Flaw::Short)?;
-                if text.starts_with(b"SSH-")
+                if crate::ident::starts_ssh(text, 0, text.len())
                     || text.len().saturating_add(1) > MAX_BANNER_LINE
                     || !line_text(text)
                 {
@@ -1501,7 +1537,10 @@ impl Lines {
             Line::Version(id) => {
                 let proto = id.protocol.of(input).ok_or(Flaw::Short)?;
                 let software = id.software.of(input).ok_or(Flaw::Short)?;
-                if !(proto == b"2.0" || proto == b"1.99") || !version_part(software) {
+                if !(crate::ident::is_two(proto, 0, proto.len())
+                    || crate::ident::is_one_99(proto, 0, proto.len()))
+                    || !version_part(software)
+                {
                     return Err(Error::Version);
                 }
                 let (span, space_len) = Self::comment_span(id.comments);
@@ -1563,9 +1602,10 @@ impl Lines {
             if self.protocol.is_empty() || self.software.start >= end {
                 return Err(Error::Version);
             }
-            let software_end = self
-                .comments
-                .map_or(end, |span| span.start.saturating_sub(1));
+            let software_end = match self.comments {
+                Some(span) => span.start.saturating_sub(1),
+                None => end,
+            };
             if software_end <= self.software.start {
                 return Err(Error::Version);
             }
@@ -1604,7 +1644,7 @@ impl Lines {
             return Ok(());
         }
         if at < 4 {
-            self.identification &= b"SSH-".get(at).copied() == Some(byte);
+            self.identification &= byte_is(b"SSH-", at, byte);
         } else if self.identification {
             if self.protocol.is_empty() {
                 let offset = at.checked_sub(4).ok_or(Error::Version)?;
@@ -1617,10 +1657,10 @@ impl Lines {
                     self.protocol = Span { start: 4, end: at };
                     self.software.start = self.used;
                 } else {
-                    if b"2.0".get(offset).copied() != Some(byte) {
+                    if !byte_is(b"2.0", offset, byte) {
                         self.protocol_matches &= !1;
                     }
-                    if b"1.99".get(offset).copied() != Some(byte) {
+                    if !byte_is(b"1.99", offset, byte) {
                         self.protocol_matches &= !2;
                     }
                     if self.protocol_matches == 0 {

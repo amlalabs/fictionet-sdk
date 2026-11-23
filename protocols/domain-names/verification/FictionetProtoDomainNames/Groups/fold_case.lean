@@ -29,4 +29,47 @@ def fold_case (byte : Std.U8) : Result Std.U8 := do
        then ok byte
        else byte + 32#u8
 
+/-- [fictionet_proto_domain_names::case_equal]: loop body 0:
+    Source: 'protocols/domain-names/src/lib.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def case_equal_loop.body
+  (left : Slice Std.U8) (right : Slice Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len left
+  if position < i
+  then
+    let i1 ← Slice.index_usize left position
+    let i2 ← fold_case i1
+    let i3 ← Slice.index_usize right position
+    let i4 ← fold_case i3
+    if i2 != i4
+    then ok (done false)
+    else let position1 ← position + 1#usize
+         ok (cont position1)
+  else ok (done true)
+
+/-- [fictionet_proto_domain_names::case_equal]: loop 0:
+    Source: 'protocols/domain-names/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def case_equal_loop
+  (left : Slice Std.U8) (right : Slice Std.U8) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => case_equal_loop.body left right position1)
+    position
+
+/-- [fictionet_proto_domain_names::case_equal]:
+    Source: 'protocols/domain-names/src/lib.rs'
+    Visibility: public -/
+def case_equal (left : Slice Std.U8) (right : Slice Std.U8) : Result Bool := do
+  let i := Slice.len left
+  let i1 := Slice.len right
+  if i != i1
+  then ok false
+  else case_equal_loop left right 0#usize
+
 end fictionet_proto_domain_names

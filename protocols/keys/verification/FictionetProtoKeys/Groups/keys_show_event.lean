@@ -6,8 +6,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
-public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_Label_text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::show_event]:
@@ -48,9 +46,10 @@ def keys.show_event
         ok (place.at, «at», place.at.end)
     let bytes ←
       fictionet_codec.view.Place.bytes { place with «at» := s } at1
+    let s1 ← keys.Label.text «name»
     let view1 ←
       fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-        «name») { at1 with «end» }
+        s1) { at1 with «end» }
     fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
       (toStr "header")) at1 bytes
   | keys.Event.Contents _ span =>

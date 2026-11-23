@@ -5,9 +5,9 @@ public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetPz.Groups.byteorder_U16_new
+public import FictionetProtoLink.Groups.ethernet_Client
 public import FictionetProtoLink.Groups.ethernet_Header
 public import FictionetProtoLink.Groups.ethernet_Tag
-public import FictionetProtoLink.Groups.ethernet_Client
 public import FictionetProtoLink.Groups.ethernet_FrameEmitter
 public import FictionetProtoLink.Groups.ethernet_PAD
 public import FictionetProtoLink.Groups.ethernet_Encoding

@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
@@ -13,10 +12,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.core_option_OptionResult_transpose
-public import FictionetProtoQpack.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,9 +28,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::DecoderInstruction]
@@ -183,62 +176,59 @@ def qpack.DecoderStream.advance_byte
   Result ((core.result.Result (Option qpack.DecoderInstruction) qpack.Error) ×
     qpack.DecoderStream)
   := do
-  let (parser, i, first) ←
+  let (i, i1, first) ←
     match self.first with
     | none =>
       do
-      let i1 ← lift (byte &&& 128#u8)
-      let i2 ← if i1 != 0#u8
+      let i2 ← lift (byte &&& 128#u8)
+      let i3 ← if i2 != 0#u8
                  then ok 7#u8
                  else ok 6#u8
-      let i3 ← fictionet_proto_prefix_int.prefix_int.Integer.new i2
-      ok (i3, byte, byte)
+      let i4 ← fictionet_proto_prefix_int.prefix_int.Integer.new i3
+      ok (i4, byte, byte)
     | some first1 => ok (self.number, first1, first1)
-  let parser1 ←
+  let i2 ←
     fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-      parser byte
-  let (o, parser2) ←
+      i byte
+  let (o, i3) ←
     fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
-      parser1
-  let r ← core.option.OptionResult.transpose o
+      i2
+  let r ← qpack.number_found o
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ←
-      core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT Std.U64)
-        val (fictionet_codec.parse.Fed.found)
-    match o1 with
+    match val with
     | none =>
       ok (core.result.Result.Ok none,
-        { self with number := parser2, first := (some i) })
+        { self with number := i3, first := (some i1) })
     | some number =>
-      let i1 ← lift (first &&& 128#u8)
-      if i1 != 0#u8
+      let i4 ← lift (first &&& 128#u8)
+      if i4 != 0#u8
       then
         ok (core.result.Result.Ok (some (qpack.DecoderInstruction.SectionAck
-          number)), { self with number := parser2, first := (some i) })
+          number)), { self with number := i3, first := (some i1) })
       else
-        let i2 ← lift (first &&& 64#u8)
-        if i2 != 0#u8
+        let i5 ← lift (first &&& 64#u8)
+        if i5 != 0#u8
         then
           ok (core.result.Result.Ok (some
             (qpack.DecoderInstruction.StreamCancel number)),
-            { self with number := parser2, first := (some i) })
+            { self with number := i3, first := (some i1) })
         else
           if number = 0#u64
           then
             ok (core.result.Result.Err qpack.Error.ZeroIncrement,
-              { self with number := parser2, first := (some i) })
+              { self with number := i3, first := (some i1) })
           else
             ok (core.result.Result.Ok (some
               (qpack.DecoderInstruction.InsertCountIncrement number)),
-              { self with number := parser2, first := (some i) })
+              { self with number := i3, first := (some i1) })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option qpack.DecoderInstruction)
-        qpack.Error.Insts.CoreConvertFromError residual
-    ok (r1, { self with number := parser2, first := (some i) })
+        (Option qpack.DecoderInstruction) (core.convert.FromSame qpack.Error)
+        residual
+    ok (r1, { self with number := i3, first := (some i1) })
 
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::DecoderStream}::default]:
     Source: 'protocols/qpack/src/qpack.rs'

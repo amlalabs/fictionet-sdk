@@ -23,6 +23,12 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
 /-- Section 4.5.1: `bytes` starts with a section prefix that reads to Required
 Insert Count `ric` and Base `base`, its representations from `here`. -/
 def PrefixRead (lim : Qpack.Limits) (st : Qpack.DecoderState) (bytes : Qpack.Bytes)
@@ -85,33 +91,33 @@ theorem eraseDups_length_le (l : List Nat) : l.eraseDups.length ≤ l.length := 
     have := ih _ (by simp at h; omega) (rest.filter fun b => !b == a) rfl
     simp at h ⊢; omega
 
-theorem rows_push (d : decoder.Decoder) (_h : HeldOk d) (hlt : d.held_count.val < d.held.length)
+theorem rows_push (d : decoder.Decoder O R S H) (_h : HeldOk d) (hlt : d.held_count.val < (sh.view d.held).length)
     (x : decoder.Held) :
-    (d.held.set d.held_count x).val.take (d.held_count.val + 1) = rows d ++ [x] := by
+    ((sh.view d.held).set d.held_count x).val.take (d.held_count.val + 1) = rows d ++ [x] := by
   apply List.ext_getElem
-  · have : d.held.length = d.held.val.length := rfl
+  · have : (sh.view d.held).length = (sh.view d.held).val.length := rfl
     simp [rows]; omega
   · intro i h1 h2
-    simp only [List.length_take, alloc.vec.Vec.set_val_eq, List.length_set] at h1
+    simp only [List.length_take, Slice.set_val_eq, List.length_set] at h1
     simp only [List.getElem_take, rows]
     by_cases hi : i = d.held_count.val
     · subst hi
       simp [List.getElem_append_right]
     · have : i < d.held_count.val := by omega
-      rw [List.getElem_append_left (by have : d.held.length = d.held.val.length := rfl; simp; omega)]
+      rw [List.getElem_append_left (by have : (sh.view d.held).length = (sh.view d.held).val.length := rfl; simp; omega)]
       simp [Ne.symm hi]
 
 /-- Section 2.2.1 and 2.1.2: holding a section on a blocked stream. -/
-theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem hold_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (stream : U64) (p : decoder.Prefix) (hp : PrefixOk p) (here : Usize) (rest : Qpack.Bytes) :
-    ∃ o d', decoder.Decoder.hold d stream p here = ok (o, d') ∧ d'.limits = d.limits ∧
+    ∃ o d', decoder.Decoder.hold so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d stream p here = ok (o, d') ∧ d'.limits = d.limits ∧
       d'.excess = d.excess ∧
       let ic := st.table.insertCount
       let ids := Qpack.blockedStreamIds st.blocked ic
       let ids := if p.required.val > ic ∧ stream.val ∉ ids then stream.val :: ids else ids
       if ids.length > st.blockedStreams then o = .Failed .Connection ∧ d' = d
-      else if st.blocked.length = d.held.length then o = .Full ∧ d' = d
-      else o = .Blocked p.required p.base here ∧ d'.held.length = d.held.length ∧
+      else if st.blocked.length = (sh.view d.held).length then o = .Full ∧ d' = d
+      else o = .Blocked p.required p.base here ∧ (sh.view d'.held).length = (sh.view d.held).length ∧
         DecoderHolds d' { st with blocked := st.blocked ++
           [⟨stream.val, p.required.val, p.base.val, rest⟩] } := by
   unfold decoder.Decoder.hold
@@ -133,7 +139,7 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
   have hheld := hd.held
   -- the count of blocked streams the section would leave
   obtain ⟨m, hm1, hmv⟩ : ∃ m, (if p.required > d.inserted then (do
-        let b ← decoder.Decoder.blocks d stream d.inserted
+        let b ← decoder.Decoder.blocks so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d stream d.inserted
         if b then ok n else n + 1#usize) else ok n) = ok m ∧
       m.val = (if p.required.val > st.table.insertCount ∧
         stream.val ∉ Qpack.blockedStreamIds st.blocked st.table.insertCount
@@ -176,40 +182,41 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
     have := (UScalar.lt_equiv _ _).mp hover
     rw [ite_eq_left (by rw [← hd.blocked]; exact this)]
     exact ⟨rfl, rfl⟩
-  · simp only [hover, ↓reduceIte]
+  · simp only [hover, ↓reduceIte, sh.as_ref, bind_ok]
     have hover' : ¬ m.val > st.blockedStreams := by
       rw [← hd.blocked]; exact fun x => hover ((UScalar.lt_equiv _ _).mpr x)
-    by_cases hfull : d.held_count >= alloc.vec.Vec.len d.held
+    by_cases hfull : d.held_count >= Slice.len (sh.view d.held)
     · simp only [hfull, ↓reduceIte]
       refine ⟨_, _, rfl, rfl, rfl, ?_⟩
       rw [ite_eq_right hover']
       have := (UScalar.le_equiv _ _).mp hfull
-      rw [alloc.vec.Vec.len_val] at this
+      rw [Slice.len_val] at this
       have h1 := hd.held; simp only [HeldOk] at h1
-      have e : d.held.length = d.held.val.length := rfl
+      have e : (sh.view d.held).length = (sh.view d.held).val.length := rfl
       rw [ite_eq_left (by rw [← hlen, hcount]; omega)]
       exact ⟨rfl, rfl⟩
     · simp only [hfull, ↓reduceIte]
-      have hlt : d.held_count.val < d.held.length := by
-        have : ¬ d.held.length ≤ d.held_count.val := fun x =>
-          hfull ((UScalar.le_equiv _ _).mpr (by rw [alloc.vec.Vec.len_val]; exact x))
+      have hlt : d.held_count.val < (sh.view d.held).length := by
+        have : ¬ (sh.view d.held).length ≤ d.held_count.val := fun x =>
+          hfull ((UScalar.le_equiv _ _).mpr (by rw [Slice.len_val]; exact x))
         omega
-      obtain ⟨⟨x0, back⟩, hix, hixv⟩ := ok_of_spec (alloc.vec.Vec.index_mut_usize_spec d.held
-        d.held_count hlt)
-      simp only [alloc.vec.Vec.index_mut_slice_index, hix, bind_ok]
+      obtain ⟨back, hmh, hback⟩ := sh.as_mut d.held
+      have hset := held_set d.held back hback d.held_count ⟨stream, p.required, p.base⟩
+      simp only [hmh, bind_ok, uncurry_apply_pair,
+        slice_update (sh.view d.held) d.held_count ⟨stream, p.required, p.base⟩ hlt]
       obtain ⟨c, hc, hcv⟩ := ok_of_spec (Usize.add_spec (x := d.held_count) (y := 1#usize)
         (by scalar_tac))
       simp only [hc, bind_ok]
       refine ⟨_, _, rfl, rfl, rfl, ?_⟩
       rw [ite_eq_right hover', ite_eq_right (by intro heq; rw [← hlen, hcount] at heq; have := hlt; omega)]
-      obtain ⟨_, rfl⟩ := hixv
-      refine ⟨rfl, by simp, ?_⟩
-      have hrows : (d.held.set d.held_count ⟨stream, p.required, p.base⟩).val.take c.val =
+      refine ⟨rfl, by simp [hset], ?_⟩
+      have hrows : ((sh.view d.held).set d.held_count ⟨stream, p.required, p.base⟩).val.take c.val =
           rows d ++ [(⟨stream, p.required, p.base⟩ : decoder.Held)] := by
         rw [hcv]
         exact rows_push d hd.held hlt _
-      have hl2 : (d.held.set d.held_count ⟨stream, p.required, p.base⟩).length = d.held.length := by
-        simp [alloc.vec.Vec.length]
+      have hl2 : ((sh.view d.held).set d.held_count ⟨stream, p.required, p.base⟩).length =
+          (sh.view d.held).length := by
+        simp
       exact {
         table := hd.table
         room := hd.room
@@ -223,16 +230,22 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
         live := hd.live
         blocked := hd.blocked
         held := by
-          show c.val ≤ (d.held.set d.held_count ⟨stream, p.required, p.base⟩).length
-          rw [hl2, hcv]; have := hlt; have one : (1#usize).val = 1 := rfl; have e2 : d.held.length = d.held.val.length := rfl; omega
+          show c.val ≤ (sh.view (back ((sh.view d.held).set d.held_count
+            ⟨stream, p.required, p.base⟩))).length
+          rw [hset, hl2, hcv]; have := hlt; have one : (1#usize).val = 1 := rfl; have e2 : (sh.view d.held).length = (sh.view d.held).val.length := rfl; omega
         rows := by
-          show HeldMatch ((d.held.set d.held_count ⟨stream, p.required, p.base⟩).val.take c.val) _
-          rw [hrows]; exact hm.append rfl
+          show HeldMatch ((sh.view (back ((sh.view d.held).set d.held_count
+            ⟨stream, p.required, p.base⟩))).val.take c.val) _
+          rw [hset, hrows]; exact hm.append rfl
         limits := hd.limits
-        held_room := by rw [hl2]; exact hd.held_room
+        held_room := by
+          show (sh.view (back ((sh.view d.held).set d.held_count
+            ⟨stream, p.required, p.base⟩))).length < _
+          rw [hset, hl2]; exact hd.held_room
         held_bounds := by
-          show ∀ r ∈ (d.held.set d.held_count ⟨stream, p.required, p.base⟩).val.take c.val, _
-          rw [hrows]
+          show ∀ r ∈ (sh.view (back ((sh.view d.held).set d.held_count
+            ⟨stream, p.required, p.base⟩))).val.take c.val, _
+          rw [hset, hrows]
           intro r hr
           rcases List.mem_append.mp hr with h | h
           · exact hd.held_bounds r h
@@ -240,8 +253,8 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
 
 
 /-- The spec state after an outcome the decoder holds a state for. -/
-def SectionState (d : decoder.Decoder) (st : Qpack.DecoderState) (sid : Nat) (bytes : Qpack.Bytes)
-    (ls : List Qpack.FieldLine) (o : decoder.Outcome) (d' : decoder.Decoder) : Prop :=
+def SectionState (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (sid : Nat) (bytes : Qpack.Bytes)
+    (ls : List Qpack.FieldLine) (o : decoder.Outcome) (d' : decoder.Decoder O R S H) : Prop :=
   match specOutcome sid bytes ls o with
   | some so => DecoderHolds d' (st.afterSection sid so)
   | none => d' = d
@@ -251,7 +264,7 @@ theorem afterSection_error (st : Qpack.DecoderState) (sid : Nat) (e : Qpack.Qpac
 
 /-- A decoded section on a stream that holds nothing leaves the held
 sections as they are. -/
-theorem holds_after_decoded (d : decoder.Decoder) (st : Qpack.DecoderState)
+theorem holds_after_decoded (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
     (hd : DecoderHolds d st) (sid : Nat) (hnot : sid ∉ Qpack.streamIds st.blocked)
     (ric : Nat) (ls : List Qpack.FieldLine) :
     DecoderHolds d (st.afterSection sid (.decoded ric ls)) := by
@@ -281,14 +294,14 @@ theorem oct_and_128 (b : U8) : ((b &&& 128#u8) != 0#u8) = decide ((PrefixIntRefi
     simp [heq]; omega
 
 /-- Section 4.5: one encoded field section on stream `stream`. -/
-theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
-    (hd : DecoderHolds d st) (stream : U64) (sec : Slice U8) (out : decoder.Lines)
+theorem decode_section_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
+    (hd : DecoderHolds d st) (stream : U64) (sec : Slice U8) (out : decoder.Lines LO LL)
     (hb : 2 * sec.val.length ≤ Usize.max) (hs : Storage out) :
-    ∃ o d' out', decoder.Decoder.decode_section d stream sec out = ok (o, d', out') ∧
+    ∃ o d' out', decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d stream sec out = ok (o, d', out') ∧
       (d'.limits = d.limits ∧ d'.excess = d.excess) ∧ out'.budget = out.budget ∧
       ∃ ls, LinesHolds out' ls ∧
       SectionOutcome (limsOf d) (policyOf d.excess) st stream.val (octs sec.val) out.budget.val
-        d.held.length ls o ∧
+        (sh.view d.held).length ls o ∧
       SectionState d st stream.val (octs sec.val) ls o d' := by
   unfold decoder.Decoder.decode_section
   obtain ⟨o1, hc, ho1, hb1, hoct, hrow⟩ := clear_spec out hs
@@ -420,12 +433,12 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
             simp only [Qpack.decodeSection, hsplit, hread, hdec, Option.map_some, h1, hread1, ← hbase]
           have hgo : (required.val > st.table.insertCount ∨ stream.val ∈ Qpack.streamIds st.blocked) →
               ∃ o d' out', (do
-                  let (o2, self1) ← decoder.Decoder.hold d stream ⟨required, base⟩ i5
+                  let (o2, self1) ← decoder.Decoder.hold so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d stream ⟨required, base⟩ i5
                   ok (o2, self1, o1)) = ok (o, d', out') ∧
                 (d'.limits = d.limits ∧ d'.excess = d.excess) ∧ out'.budget = out.budget ∧
                 ∃ ls, LinesHolds out' ls ∧
                 SectionOutcome (limsOf d) (policyOf d.excess) st stream.val (octs sec.val)
-                  out.budget.val d.held.length ls o ∧
+                  out.budget.val (sh.view d.held).length ls o ∧
                 SectionState d st stream.val (octs sec.val) ls o d' := by
             intro hcond
             obtain ⟨o3, d3, hh3, hlim3, hexc3, hv3⟩ := hold_spec d st hd stream ⟨required, base⟩ hp i5
@@ -443,7 +456,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
               simp only [SectionOutcome]
               rw [hspec, ite_eq_left hcond, ite_eq_left hover]; rfl
             · rw [ite_eq_right hover] at hv3
-              by_cases hfull : st.blocked.length = d.held.length
+              by_cases hfull : st.blocked.length = (sh.view d.held).length
               · rw [ite_eq_left hfull] at hv3
                 obtain ⟨rfl, rfl⟩ := hv3
                 refine ⟨⟨⟨⟨stream.val, required.val, base.val, octs (sec.val.drop i5.val)⟩, ?_⟩, hfull⟩, rfl⟩
