@@ -160,21 +160,24 @@ RFC 4251 6:
      Names MUST be case-sensitive.
 -/
 /-- §2.3, §4.2.1: what a sender may put in EXT_INFO. The count is a uint32
-and each field a string (RFC 4251 §5); names "MUST follow the conventions
-for names defined in [RFC4250], Section 4.6.1", the name syntax of RFC 4251
+and each field a string (RFC 4251 §5); names (RFC 8308 §4.2.1) "MUST follow the
+conventions for names defined in [RFC4250], Section 4.6.1", the name syntax of RFC 4251
 §6 (`validAlgName`). -/
 def ExtInfoSendValid (exts : List (Bytes × Bytes)) : Prop :=
   exts.length < 2 ^ 32 ∧
     ∀ e ∈ exts, validAlgName e.1 = true ∧ FitsU32 e.1 ∧ FitsU32 e.2
 
-/-- §3.1, verbatim: "This extension is sent with the following extension
-name and value:
+/- RFC text (verbatim):
+RFC 8308 3.1:
+   This extension is sent with the following extension name and value:
 
      string      "server-sig-algs"
      name-list   public-key-algorithms-accepted
 
    The name-list type is a strict subset of the string type and is thus
-   permissible as an extension-value." -/
+   permissible as an extension-value.
+-/
+/-- RFC 8308 §3.1: the extension name "server-sig-algs". -/
 def serverSigAlgs : Bytes := nm "server-sig-algs"
 
 /- States no RFC rule: checks of `decodeExtInfo` and `encExtInfo`. -/

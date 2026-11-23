@@ -10,7 +10,8 @@ use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Up
 use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, Slot, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
+    lookup6, prefer6, scope6, select_source4, select_source6,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
@@ -46,6 +47,8 @@ struct Heap;
 impl Memory for Heap {
     type Addresses4 = Vec<Cidr4>;
     type Addresses6 = Vec<Cidr6>;
+    type Routes4 = Vec<Route4>;
+    type Routes6 = Vec<Route6>;
     type Slots = Vec<Slot>;
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
@@ -58,6 +61,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
     Arenas {
         addresses4: vec![NO_CIDR4; need.addresses4],
         addresses6: vec![NO_CIDR6; need.addresses6],
+        routes4: vec![NO_ROUTE4; need.routes4],
+        routes6: vec![NO_ROUTE6; need.routes6],
         slots: vec![FREE; need.slots],
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
@@ -559,6 +564,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
         addresses4: 2,
         addresses6: 1,
+        routes4: 2,
+        routes6: 2,
         slots: 3,
         data_max: 1001,
         messages: 2,
@@ -579,6 +586,12 @@ fn arenas_smaller_than_the_layout_are_refused() {
         },
         |a: &mut Arenas<Heap>| {
             a.addresses6.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.routes4.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.routes6.pop();
         },
         |a: &mut Arenas<Heap>| {
             a.slots.pop();
@@ -626,4 +639,162 @@ fn the_icmp_ring_is_its_arenas_size() {
         sent += 1;
     }
     assert_eq!(sent, 1);
+}
+
+#[test]
+fn static_routes4_lpm_and_expiry() {
+    let mut l = ip();
+    let gw_default = 0x0a00_00fe;
+    let gw_16 = 0x0a00_0010;
+    let gw_24 = 0x0a00_0024;
+    l.host.config.gateway4 = gw_default;
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc0a8_0000,
+        prefix_len: 16,
+        gateway: gw_16,
+        expires_at: u64::MAX,
+    }));
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc0a8_0500,
+        prefix_len: 24,
+        gateway: gw_24,
+        expires_at: 1000,
+    }));
+    l.host.set_now(500);
+    assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_24)));
+    assert_eq!(l.host.next_hop4(0xc0a8_0609), Some(Address::v4(gw_16)));
+    assert_eq!(l.host.next_hop4(0x0101_0101), Some(Address::v4(gw_default)));
+    // Once now >= expires_at (1000), /24 expires and falls back to /16.
+    l.host.set_now(1000);
+    assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_16)));
+    assert_eq!(
+        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 999),
+        Some(gw_24)
+    );
+    assert_eq!(
+        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 1000),
+        Some(gw_16)
+    );
+}
+
+#[test]
+fn static_routes6_lpm_and_expiry() {
+    let mut l = ip();
+    let gw_32 = 0xfe80_0000_0000_0000_0000_0000_0000_0032;
+    let gw_48 = 0xfe80_0000_0000_0000_0000_0000_0000_0048;
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_0000_0000_0000_0000_0000_0000,
+        prefix_len: 32,
+        gateway: gw_32,
+        expires_at: u64::MAX,
+    }));
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_abcd_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: gw_48,
+        expires_at: 2000,
+    }));
+    let dst = 0x2001_0db8_abcd_0001_0000_0000_0000_0005;
+    assert_eq!(l.host.next_hop6_at(dst, 1999), Some(Address::v6(gw_48)));
+    assert_eq!(l.host.next_hop6_at(dst, 2000), Some(Address::v6(gw_32)));
+    assert_eq!(
+        lookup6(l.host.routes6(), l.host.routes6_len, dst, 1999),
+        Some(gw_48)
+    );
+    assert_eq!(
+        lookup6(l.host.routes6(), l.host.routes6_len, dst, 2000),
+        Some(gw_32)
+    );
+}
+
+#[test]
+fn any_ip_accepts_routed_unicast_v4_and_v6() {
+    let mut l = ip();
+    let remote_v4 = 0xc633_6405;
+    let pkt4 = v4(17, YOU, remote_v4, b"hello");
+    // Without any_ip, non-local destination is dropped.
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
+    l.host.config.any_ip = true;
+    // Still dropped without a route pointing to our own address.
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    // Now accepted as unicast!
+    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Up(_)));
+    // Link-layer broadcast still rejected (RFC 1122 3.3.6).
+    let bcast = l.arrive(
+        0,
+        IpInput::Ipv4 {
+            bytes: &pkt4,
+            link: LinkCast::Broadcast,
+        },
+    );
+    assert!(matches!(bcast, Arrival::Done));
+
+    // IPv6 any_ip
+    let remote_v6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
+    let pkt6 = v6(17, YOU6, remote_v6, b"hello6");
+    assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Done));
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: ME6,
+        expires_at: u64::MAX,
+    }));
+    assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Up(_)));
+}
+
+#[test]
+fn rfc6724_source_selection_and_multihomed_v4() {
+    let ll = Cidr6 {
+        address: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let g1 = Cidr6 {
+        address: 0x2001_0db8_0001_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let g2 = Cidr6 {
+        address: 0x2001_0db8_0002_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let addrs6 = [ll, g1, g2];
+    assert_eq!(scope6(ll.address), 0x02);
+    assert_eq!(scope6(g1.address), 0x0e);
+    assert_eq!(common_prefix_len6(ll.address, 64, ll.address + 1), 64);
+    // Rule 1: same address
+    assert_eq!(select_source6(&addrs6, 3, g2.address), Some(g2.address));
+    assert!(prefer6(g2, g1, g2.address));
+    // Rule 2: appropriate scope (link-local dst prefers link-local src; global dst prefers global src)
+    assert_eq!(
+        select_source6(&addrs6, 3, 0xfe80_0000_0000_0000_0000_0000_0000_0099),
+        Some(ll.address)
+    );
+    assert_eq!(
+        select_source6(&addrs6, 3, 0x2606_4700_0000_0000_0000_0000_0000_1111),
+        Some(g1.address)
+    );
+    // Rule 8: longest matching prefix among equal-scope candidates
+    assert_eq!(
+        select_source6(&addrs6, 3, 0x2001_0db8_0002_0000_0000_0000_0000_0042),
+        Some(g2.address)
+    );
+
+    // Multi-homed IPv4 source selection
+    let a1 = Cidr4 {
+        address: 0x0a00_0001,
+        prefix: 8,
+    };
+    let a2 = Cidr4 {
+        address: 0x0a01_0201,
+        prefix: 24,
+    };
+    let addrs4 = [a1, a2];
+    assert_eq!(select_source4(&addrs4, 2, 0x0a01_0299), Some(a2.address));
+    assert_eq!(select_source4(&addrs4, 2, 0x0a99_0001), Some(a1.address));
+    assert_eq!(select_source4(&addrs4, 2, 0x0101_0101), Some(a1.address));
 }

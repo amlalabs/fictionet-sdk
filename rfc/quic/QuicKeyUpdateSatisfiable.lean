@@ -32,7 +32,7 @@ theorem update_after_confirm : OneRttGenOk ⟨0, 0, True, fun _ => False⟩ 1 :=
   simp [OneRttGenOk]
 
 /-- RFC 9001 6.1: "An endpoint MUST NOT initiate a key update prior to having
-confirmed the handshake." -/
+confirmed the handshake (Section 4.1.2)." -/
 theorem no_update_before_confirm : ¬ OneRttGenOk ⟨0, 0, False, fun _ => False⟩ 1 := by
   simp [OneRttGenOk]
 

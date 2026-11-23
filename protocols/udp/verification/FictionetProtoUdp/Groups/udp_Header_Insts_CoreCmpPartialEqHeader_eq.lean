@@ -46,4 +46,12 @@ def udp.Header.Insts.CoreCmpPartialEqHeader.eq
     else ok false
   else ok false
 
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
+  udp.Header := {
+  eq := udp.Header.Insts.CoreCmpPartialEqHeader.eq
+}
+
 end fictionet_proto_udp

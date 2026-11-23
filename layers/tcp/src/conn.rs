@@ -6,7 +6,7 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::assemble::Early;
-use crate::congestion::Congestion;
+use crate::congestion::{Algorithm, Congestion, Cubic};
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -205,6 +205,132 @@ impl Timers {
     }
 }
 
+/// Whether SACK was negotiated in the handshake (RFC 2018 section 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sack {
+    /// Not agreed.
+    Off,
+    /// Agreed: SACK blocks may be sent and acted upon.
+    On,
+}
+
+/// Whether ECN was negotiated in the handshake (RFC 3168 section 6.1.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ecn {
+    /// Not agreed.
+    Off,
+    /// Agreed: ECT(0), ECE and CWR are active.
+    On,
+}
+
+/// A pending connection-close report for the application (RFC 9293 section
+/// 3.6 MUST-12, section 3.10.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseReport {
+    /// None pending.
+    None,
+    /// Closed normally via FIN handshake or TIME-WAIT completion.
+    Normal,
+    /// Aborted via peer RST or timeout.
+    Aborted,
+    /// Queued SENDs answered with "error: closing" on CLOSE in SYN-SENT.
+    Closing,
+}
+
+/// A pending soft ICMP error report for the application (RFC 9293 section
+/// 3.9.1.8 MUST-47).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IcmpReport {
+    /// Whether an ICMP report is pending.
+    pub active: bool,
+    /// Whether it came in `ICMPv6`.
+    pub ipv6: bool,
+    /// ICMP Type field.
+    pub kind: u8,
+    /// ICMP Code field.
+    pub code: u8,
+}
+
+impl IcmpReport {
+    /// No pending ICMP report.
+    pub const NONE: Self = Self {
+        active: false,
+        ipv6: false,
+        kind: 0,
+        code: 0,
+    };
+}
+
+/// Saved TIME-WAIT incarnation state for RFC 6191 / RFC 9293 MAY-2.
+///
+/// If a SYN that reopened a TIME-WAIT connection turns out to be an old
+/// duplicate (the peer answers the SYN,ACK with a RST), the connection
+/// returns to TIME-WAIT with its original 2 MSL timer and sequence state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeWaitSaved {
+    /// Whether a TIME-WAIT incarnation is saved.
+    pub active: bool,
+    /// Original 2 MSL expiry deadline.
+    pub time_wait_at: u64,
+    /// Original RCV.NXT.
+    pub recv_next: u64,
+    /// Original highest SND.NXT (`send.max`).
+    pub send_max: u64,
+    /// Original TS.Recent.
+    pub ts_recent: u32,
+    /// Original agreed options.
+    pub agreed: Agreed,
+}
+
+impl TimeWaitSaved {
+    /// No saved TIME-WAIT incarnation.
+    pub const NONE: Self = Self {
+        active: false,
+        time_wait_at: FAR,
+        recv_next: CYCLE,
+        send_max: CYCLE,
+        ts_recent: 0,
+        agreed: Agreed {
+            send_mss: DEFAULT_MSS_V4,
+            receive_mss: MSS_V4,
+            send_shift: 0,
+            receive_shift: 0,
+            stamps: Stamps::Off,
+            scaling: Scaling::Off,
+            sack: Sack::Off,
+            ecn: Ecn::Off,
+        },
+    };
+}
+
+/// What TCP tells the application asynchronously via `pull` (RFC 9293
+/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4; `TcpProtoSpec.Report`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Report {
+    /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
+    ClosedNormally,
+    /// Aborted (peer RST or timeout; MUST-12).
+    Aborted,
+    /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
+    Closing,
+    /// Soft ICMP error arrived (MUST-47).
+    Icmp {
+        /// `ICMPv6` when true, IPv4 ICMP when false.
+        ipv6: bool,
+        /// ICMP Type.
+        kind: u8,
+        /// ICMP Code.
+        code: u8,
+    },
+    /// Excessive retransmissions reached R1 (MUST-20, MUST-47).
+    ExcessiveRetransmission,
+    /// Urgent pointer arrived or advanced (MUST-32, MUST-33).
+    Urgent {
+        /// Octets of urgent data remaining to be read.
+        remaining: u64,
+    },
+}
+
 /// The sending side: SND.UNA, SND.NXT, the highest position sent, the send
 /// window and its update variables (section 3.10.7.4), and the send
 /// buffer, whose octets from SND.UNA on are text (the SYN and FIN are not
@@ -234,6 +360,28 @@ pub struct Sending<B> {
     pub fin: Fin,
 }
 
+/// Cold sending-side state (RFC 9293 urgent pointer, RFC 2018 / 6675 SACK
+/// scoreboard), kept at the tail of `Conn` off the bulk cache lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendCold {
+    /// SND.UP, lifted (RFC 9293 section 3.8.5, 3.10.2).
+    pub urgent: u64,
+    /// Whether urgent data is outstanding (`SND.UP` active).
+    pub urgent_active: bool,
+    /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
+    /// cleared on retransmission timeout (RFC 2018 section 5.1).
+    pub sacked: Early,
+}
+
+impl SendCold {
+    /// Empty cold send state.
+    pub const EMPTY: Self = Self {
+        urgent: CYCLE,
+        urgent_active: false,
+        sacked: Early::EMPTY,
+    };
+}
+
 /// The receiving side: IRS, RCV.NXT, the right edge of the window last
 /// offered, the urgent pointer, and the receive buffer, whose octets are
 /// those up to RCV.NXT not yet read.
@@ -258,6 +406,28 @@ pub struct Receiving<B> {
     pub fin: bool,
     /// The runs of early text held in the buffer's room.
     pub early: Early,
+}
+
+/// Cold receiving-side state (urgent signaling and SACK trigger block index),
+/// kept at the tail of `Conn` off the bulk cache lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecvCold {
+    /// The lifted position up to which the application has consumed data.
+    pub consumed: u64,
+    /// Whether the application has been signaled for the current urgent span.
+    pub urgent_signaled: bool,
+    /// Index in `early` of the most recently inserted/merged run, for RFC
+    /// 2018 section 4 first-SACK-block ordering.
+    pub early_last: usize,
+}
+
+impl RecvCold {
+    /// Empty cold receive state.
+    pub const EMPTY: Self = Self {
+        consumed: CYCLE,
+        urgent_signaled: false,
+        early_last: 0,
+    };
 }
 
 /// Whether window scaling was agreed (RFC 7323 section 2.2): both sides
@@ -285,6 +455,171 @@ pub struct Agreed {
     pub stamps: Stamps,
     /// Window scaling.
     pub scaling: Scaling,
+    /// Selective Acknowledgment (RFC 2018).
+    pub sack: Sack,
+    /// Explicit Congestion Notification (RFC 3168).
+    pub ecn: Ecn,
+}
+
+/// R1/R2 retransmission thresholds and negative advice state (RFC 9293
+/// section 3.8.3, MUST-20..23).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetransLimits {
+    /// R1 retransmission threshold in milliseconds (MUST-20, SHLD-10).
+    pub r1_ms: u64,
+    /// R2 retransmission threshold for data in milliseconds; `FAR` for
+    /// infinity (MUST-20, MUST-21).
+    pub r2_ms: u64,
+    /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
+    /// ms (MUST-23).
+    pub r2_syn_ms: u64,
+    /// Time of the first transmission of the current SND.UNA, for R1/R2.
+    pub una_since: u64,
+    /// Whether R1 negative advice was already raised for the current SND.UNA.
+    pub r1_advised: bool,
+    /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
+    pub negative_advice_owed: bool,
+}
+
+impl RetransLimits {
+    /// Default RFC 9293 section 3.8.3 limits.
+    pub const DEFAULT: Self = Self {
+        r1_ms: DEFAULT_R1_MS,
+        r2_ms: DEFAULT_R2_MS,
+        r2_syn_ms: MIN_R2_SYN_MS,
+        una_since: 0,
+        r1_advised: false,
+        negative_advice_owed: false,
+    };
+}
+
+/// Non-Timestamp RTT measurement state for Karn's algorithm (RFC 6298
+/// section 3, RFC 9293 MUST-18).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KarnRtt {
+    /// End sequence position of the segment being timed without Timestamps.
+    pub seq: u64,
+    /// Timestamp when the Karn-timed segment was first sent.
+    pub sent_at: u64,
+    /// Whether an unambiguous non-Timestamp RTT measurement is in flight.
+    pub active: bool,
+}
+
+impl KarnRtt {
+    /// No active non-Timestamp measurement.
+    pub const OFF: Self = Self {
+        seq: CYCLE,
+        sent_at: 0,
+        active: false,
+    };
+}
+
+/// Whether asynchronous `ERROR_REPORT` upcalls are enabled (SHLD-20).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportSwitch {
+    /// Disabled by the application.
+    Off,
+    /// Enabled (default).
+    On,
+}
+
+/// Pending upward asynchronous reports for one row (RFC 9293 sections 3.6,
+/// 3.8.3, 3.8.5, 3.9.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reports {
+    /// Whether asynchronous `ERROR_REPORT` upcalls are enabled (SHLD-20).
+    pub enabled: ReportSwitch,
+    /// Pending close report (MUST-12, section 3.10.4).
+    pub close: CloseReport,
+    /// Pending urgent report (MUST-32).
+    pub urgent: bool,
+    /// Urgent octets remaining when `urgent` was queued (MUST-33).
+    pub urgent_remaining: u64,
+    /// Pending soft ICMP error report (MUST-47).
+    pub icmp: IcmpReport,
+    /// Pending excessive-retransmission (R1) report (MUST-47, SHLD-9).
+    pub r1: bool,
+    /// Summary flag: whether any report is pending on this row.
+    pub pending: bool,
+}
+
+impl Reports {
+    /// Empty pending reports with `ERROR_REPORT` enabled.
+    pub const EMPTY: Self = Self {
+        enabled: ReportSwitch::On,
+        close: CloseReport::None,
+        urgent: false,
+        urgent_remaining: 0,
+        icmp: IcmpReport::NONE,
+        r1: false,
+        pending: false,
+    };
+}
+
+/// RFC 5961 section 7 per-second challenge-ACK rate limit state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChallengeLimit {
+    /// Start of the current 1-second rate-limit window.
+    pub window_ms: u64,
+    /// Number of challenge ACKs sent in the current 1-second window.
+    pub count: u32,
+    /// Maximum challenge ACKs per second (default 100).
+    pub limit: u32,
+}
+
+impl ChallengeLimit {
+    /// Default challenge-ACK rate limit (100/s).
+    pub const DEFAULT: Self = Self {
+        window_ms: 0,
+        count: 0,
+        limit: DEFAULT_CHALLENGE_LIMIT,
+    };
+}
+
+/// RFC 3168 ECN per-connection runtime state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EcnState {
+    /// Whether this connection offers and accepts ECN.
+    pub enabled: Ecn,
+    /// ECN-Echo owed on outgoing ACKs (set on CE arrival, cleared on CWR).
+    pub ece_owed: bool,
+    /// CWR owed on the next new non-probe data segment (section 6.1.2).
+    pub cwr_owed: bool,
+    /// `SND.MAX` at the last congestion reduction (once per window of data).
+    pub reduced_until: u64,
+    /// Hold new data until RTO expires after ECE at `cwnd <= SMSS` (`EceTimerOk`).
+    pub timer_hold: bool,
+}
+
+impl EcnState {
+    /// ECN disabled and clear.
+    pub const OFF: Self = Self {
+        enabled: Ecn::Off,
+        ece_owed: false,
+        cwr_owed: false,
+        reduced_until: CYCLE,
+        timer_hold: false,
+    };
+}
+
+/// TIME-WAIT reuse state for RFC 6191 / RFC 9293 MAY-2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReopenState {
+    /// Saved TIME-WAIT state when reopened by a fresh SYN.
+    pub saved: TimeWaitSaved,
+    /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
+    pub from_tw: bool,
+    /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
+    pub prev_max: u64,
+}
+
+impl ReopenState {
+    /// Not reopened from TIME-WAIT.
+    pub const NONE: Self = Self {
+        saved: TimeWaitSaved::NONE,
+        from_tw: false,
+        prev_max: CYCLE,
+    };
 }
 
 /// One connection, or a row of the host holding none (CLOSED) or waiting
@@ -315,6 +650,10 @@ pub struct Conn<B> {
     pub keep_alive_owed: KeepAlive,
     /// TS.Recent (RFC 7323 section 4.3).
     pub ts_recent: u32,
+    /// Hot-line summary mask (`COLD_TX` | `COLD_RX`): zero on steady-state
+    /// Reno, Timestamped, non-ECN, non-URG, in-order segments so the bulk
+    /// fast path skips all cold tail cache lines.
+    pub cold_mask: u8,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub now: u64,
@@ -387,7 +726,69 @@ pub struct Conn<B> {
     /// 3.9.1.1). Every OPEN makes a new connection record (MUST-41), so a
     /// name from before it names no connection.
     pub generation: u64,
+    /// R1/R2 retransmission thresholds and negative advice (RFC 9293 §3.8.3).
+    pub retrans: RetransLimits,
+    /// Non-Timestamp Karn RTT state (RFC 6298 §3).
+    pub karn: KarnRtt,
+    /// Per-connection Diffserv / TOS octet (RFC 9293 §3.9.1.9, MUST-48).
+    pub tos: u8,
+    /// Per-connection IP TTL / Hop Limit (RFC 9293 §3.9.2, MUST-49).
+    pub hop_limit: Option<u8>,
+    /// Pending upward asynchronous reports (RFC 9293 MUST-12/32/47).
+    pub reports: Reports,
+    /// RFC 5961 §7 challenge-ACK rate limit.
+    pub challenge: ChallengeLimit,
+    /// RFC 6191 TIME-WAIT reuse state.
+    pub reopen: ReopenState,
+    /// RFC 3168 ECN runtime state.
+    pub ecn: EcnState,
+    /// Cold send-side urgent and SACK state.
+    pub send_cold: SendCold,
+    /// Cold receive-side urgent and SACK state.
+    pub recv_cold: RecvCold,
+    /// Congestion control algorithm selection and RFC 9438 CUBIC state.
+    pub cc: Cc,
+    /// Whether this connection offers and accepts RFC 7323 Timestamps in the
+    /// handshake (disabled by default; enable via [`set_timestamps`](Self::set_timestamps)).
+    pub offer_timestamps: bool,
 }
+
+/// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
+/// SACK blocks, or non-Reno congestion control).
+pub const COLD_TX: u8 = 0x01;
+/// Bit in `Conn::cold_mask`: cold RX/ACK features active (URG, `SACKed`
+/// scoreboard, TIME-WAIT reopen, R1 advised, ECN, or non-Reno congestion
+/// control).
+pub const COLD_RX: u8 = 0x02;
+
+/// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
+/// 9438 CUBIC) and per-connection CUBIC state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cc {
+    /// Selected congestion control algorithm.
+    pub algorithm: Algorithm,
+    /// RFC 9438 CUBIC state (used when `algorithm == Algorithm::Cubic`).
+    pub cubic: Cubic,
+}
+
+impl Cc {
+    /// Default congestion control state (RFC 5681 Reno).
+    pub const DEFAULT: Self = Self {
+        algorithm: Algorithm::Reno,
+        cubic: Cubic::INITIAL,
+    };
+}
+
+/// Default R1 retransmission threshold in milliseconds (RFC 9293 section 3.8.3).
+pub const DEFAULT_R1_MS: u64 = 3_000;
+/// Default R2 retransmission threshold for data in milliseconds (RFC 9293
+/// section 3.8.3, SHLD-11 >= 100 s).
+pub const DEFAULT_R2_MS: u64 = 180_000;
+/// Minimum R2 retransmission threshold for SYN in milliseconds (RFC 9293
+/// section 3.8.3, MUST-23 >= 3 minutes).
+pub const MIN_R2_SYN_MS: u64 = 180_000;
+/// Default RFC 5961 section 7 challenge-ACK rate limit per second.
+pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;
@@ -411,6 +812,38 @@ const NO_ENDS: Ends = Ends {
     remote_port: 0,
 };
 
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Sending<B> {
+    const fn empty(tx: B) -> Self {
+        Self {
+            iss: CYCLE,
+            una: CYCLE,
+            next: CYCLE,
+            max: CYCLE,
+            window: 0,
+            wl1: CYCLE,
+            wl2: CYCLE,
+            max_window: 0,
+            buffer: Ring::new(tx),
+            fin: Fin::None,
+        }
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
+    const fn empty(rx: B) -> Self {
+        Self {
+            irs: CYCLE,
+            next: CYCLE,
+            edge: CYCLE,
+            urgent: CYCLE,
+            fin: false,
+            buffer: Ring::new(rx),
+            early: Early::EMPTY,
+            unacknowledged: 0,
+        }
+    }
+}
+
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A closed row on the buffers `rx` and `tx`.
     #[must_use]
@@ -425,28 +858,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             tx_max_len: 0,
             bound: Bound::Any,
             reset: Reset::None,
-            send: Sending {
-                iss: CYCLE,
-                una: CYCLE,
-                next: CYCLE,
-                max: CYCLE,
-                window: 0,
-                wl1: CYCLE,
-                wl2: CYCLE,
-                max_window: 0,
-                buffer: Ring::new(tx),
-                fin: Fin::None,
-            },
-            recv: Receiving {
-                irs: CYCLE,
-                next: CYCLE,
-                edge: CYCLE,
-                urgent: CYCLE,
-                fin: false,
-                buffer: Ring::new(rx),
-                early: Early::EMPTY,
-                unacknowledged: 0,
-            },
+            send: Sending::empty(tx),
+            recv: Receiving::empty(rx),
             agreed: Agreed {
                 send_mss: DEFAULT_MSS_V4,
                 receive_mss: MSS_V4,
@@ -454,8 +867,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 receive_shift: 0,
                 stamps: Stamps::Off,
                 scaling: Scaling::Off,
+                sack: Sack::Off,
+                ecn: Ecn::Off,
             },
             ts_recent: 0,
+            cold_mask: 0,
             last_ack_sent: CYCLE,
             timers: Timers::NONE,
             rtt: Estimator::new(&rtt_config),
@@ -482,6 +898,204 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             user_timeout_at: FAR,
             soft_error: None,
             generation: 0,
+            retrans: RetransLimits::DEFAULT,
+            karn: KarnRtt::OFF,
+            tos: 0,
+            hop_limit: None,
+            reports: Reports::EMPTY,
+            challenge: ChallengeLimit::DEFAULT,
+            reopen: ReopenState::NONE,
+            ecn: EcnState::OFF,
+            send_cold: SendCold::EMPTY,
+            recv_cold: RecvCold::EMPTY,
+            cc: Cc::DEFAULT,
+            offer_timestamps: false,
+        }
+    }
+
+    /// Recomputes the hot-line `cold_mask` summary bits from all cold fields.
+    #[allow(
+        clippy::redundant_pattern_matching,
+        reason = "pattern match avoids Option::is_some in Aeneas translation"
+    )]
+    pub const fn refresh_cold_mask(&mut self) {
+        let tx = (self.tos != 0)
+            | matches!(self.hop_limit, Some(_))
+            | matches!(self.ecn.enabled, Ecn::On)
+            | matches!(self.agreed.ecn, Ecn::On)
+            | self.ecn.timer_hold
+            | self.ecn.ece_owed
+            | self.ecn.cwr_owed
+            | self.send_cold.urgent_active
+            | (self.recv.early.len > 0)
+            | !matches!(self.cc.algorithm, Algorithm::Reno);
+        let rx = self.send_cold.urgent_active
+            | (self.send_cold.sacked.len > 0)
+            | self.reopen.from_tw
+            | self.retrans.r1_advised
+            | matches!(self.agreed.ecn, Ecn::On)
+            | !matches!(self.cc.algorithm, Algorithm::Reno)
+            | self.recv_cold.urgent_signaled;
+        self.cold_mask = (tx as u8) | ((rx as u8) << 1);
+    }
+
+    /// Enables or disables offering and negotiating RFC 7323 Timestamps in
+    /// the handshake (disabled by default).
+    pub const fn set_timestamps(&mut self, enabled: bool) {
+        self.offer_timestamps = enabled;
+    }
+
+    /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
+    /// infinity; RFC 9293 section 3.8.3, MUST-21).
+    pub const fn set_r2(&mut self, ms: u64) {
+        self.retrans.r2_ms = ms;
+    }
+
+    /// Sets the R1 retransmission threshold in milliseconds (RFC 9293
+    /// section 3.8.3, MUST-20).
+    pub const fn set_r1(&mut self, ms: u64) {
+        self.retrans.r1_ms = ms;
+    }
+
+    /// Takes any pending negative advice to IP (RFC 9293 section 3.8.3 (b)).
+    pub const fn take_negative_advice(&mut self) -> bool {
+        let owed = self.retrans.negative_advice_owed;
+        self.retrans.negative_advice_owed = false;
+        owed
+    }
+
+    /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
+    /// 3.9.1.9, MUST-48).
+    pub const fn set_tos(&mut self, tos: u8) {
+        self.tos = tos;
+        self.refresh_cold_mask();
+    }
+
+    /// Sets the per-connection IP TTL / Hop Limit (RFC 9293 section 3.9.2,
+    /// MUST-49); ignores zero (RFC 1122 section 3.2.1.7).
+    pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) -> bool {
+        if let Some(v) = hop_limit
+            && v == 0
+        {
+            return false;
+        }
+        self.hop_limit = hop_limit;
+        self.refresh_cold_mask();
+        true
+    }
+
+    /// Enables or disables asynchronous `ERROR_REPORT` notifications (SHLD-20).
+    pub const fn set_reports(&mut self, enabled: bool) {
+        self.reports.enabled = if enabled {
+            ReportSwitch::On
+        } else {
+            ReportSwitch::Off
+        };
+    }
+
+    /// Sets the RFC 5961 section 7 challenge-ACK rate limit per second.
+    pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
+        self.challenge.limit = limit;
+    }
+
+    /// Enables or disables ECN negotiation (RFC 3168).
+    pub const fn set_ecn(&mut self, enabled: bool) {
+        self.ecn.enabled = if enabled { Ecn::On } else { Ecn::Off };
+        self.refresh_cold_mask();
+    }
+
+    /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
+    pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+        self.cc.algorithm = algorithm;
+        self.refresh_cold_mask();
+    }
+
+    /// Urgent octets remaining to be read by the application (RFC 9293
+    /// section 3.8.5, MUST-33).
+    #[must_use]
+    pub const fn urgent_remaining(&self) -> u64 {
+        sub0(self.recv.urgent, self.recv_cold.consumed)
+    }
+
+    /// The IP TOS octet for an outgoing segment: the connection's Diffserv
+    /// bits, plus ECT(0) (`0x02`) on non-retransmitted data segments when ECN
+    /// was agreed (RFC 3168 section 6.1.4).
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
+        let ecn = self.agreed.ecn;
+        if !matches!(ecn, Ecn::On) {
+            return self.tos;
+        }
+        let syn_or_rst = (flags & (crate::arrive::SYN | crate::arrive::RST)) != 0;
+        let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max);
+        if fresh_data {
+            (self.tos & 0xfc) | 0x02
+        } else {
+            self.tos & 0xfc
+        }
+    }
+
+    /// Recomputes `reports.pending` from the pending report fields.
+    pub const fn refresh_has_report(&mut self) {
+        let cl = self.reports.close;
+        let close_pending = !matches!(cl, CloseReport::None);
+        self.reports.pending =
+            close_pending | self.reports.urgent | self.reports.icmp.active | self.reports.r1;
+    }
+
+    /// Takes the next pending upward report from this row, if any.
+    pub const fn take_report(&mut self) -> Option<Report> {
+        if !self.reports.pending {
+            return None;
+        }
+        let cl = self.reports.close;
+        if !matches!(cl, CloseReport::None) {
+            self.reports.close = CloseReport::None;
+            self.refresh_has_report();
+            return match cl {
+                CloseReport::Normal => Some(Report::ClosedNormally),
+                CloseReport::Aborted => Some(Report::Aborted),
+                CloseReport::Closing => Some(Report::Closing),
+                CloseReport::None => None,
+            };
+        }
+        if self.reports.urgent {
+            self.reports.urgent = false;
+            let remaining = self.reports.urgent_remaining;
+            self.refresh_has_report();
+            return Some(Report::Urgent { remaining });
+        }
+        if self.reports.icmp.active {
+            let r = self.reports.icmp;
+            self.reports.icmp = IcmpReport::NONE;
+            self.refresh_has_report();
+            return Some(Report::Icmp {
+                ipv6: r.ipv6,
+                kind: r.kind,
+                code: r.code,
+            });
+        }
+        if self.reports.r1 {
+            self.reports.r1 = false;
+            self.refresh_has_report();
+            return Some(Report::ExcessiveRetransmission);
+        }
+        self.reports.pending = false;
+        None
+    }
+
+    /// Records a challenge ACK if within the RFC 5961 section 7 per-second
+    /// rate limit.
+    pub const fn owe_challenge_ack(&mut self) {
+        if (self.challenge.count == 0) | (sub0(self.now, self.challenge.window_ms) >= 1000) {
+            self.challenge.window_ms = self.now;
+            self.challenge.count = 0;
+        }
+        if self.challenge.count < self.challenge.limit {
+            self.challenge.count += 1;
+            self.ack_owed = true;
         }
     }
 
@@ -534,6 +1148,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn window_offered(&self) -> u64 {
         let kept = self.receive_window();
         let room = self.room();
+        if room == kept {
+            return kept;
+        }
         if room >= kept + self.update_step() {
             room
         } else {

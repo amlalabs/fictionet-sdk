@@ -45,7 +45,7 @@ def iface : IPv4 := 0xC0000201
 
 /-- The server's database before the exchange: no bindings, no address
 marked not available. -/
-def db0 : ServerDb := ⟨fun _ => none, fun _ => False, fun _ => none⟩
+def db0 : ServerDb := ⟨fun _ => none, fun _ => False, fun _ => none, fun _ => none⟩
 
 /-- The binding the DHCPACK commits: 192.0.2.10 for one hour from time 0 on
 the server's clock (seconds), with the parameters the DHCPACK carries. -/
@@ -94,13 +94,13 @@ theorem select_none (b : Option Binding) (hb : b = none) (req : Message)
   simp [ServerConfig.choices, hr, ServerConfig.later, cfg, h60]
 
 theorem params_none (s : ServerSend) (m : Message) (hs : s ≠ .nak s.req)
-    (hprl : s.req.opts 55 = none) : ServerParamsMust self (fun _ => none) s m := by
-  have hr : ∀ c, s.req.requests c = false := by
-    intro c; simp [Message.requests, Message.prl, hprl]
+    (hprl : s.req.opts 55 = none)
+    (hno : ∀ c, isConfigParam c = true → m.has c = false) :
+    ServerParamsMust self (fun _ => none) s m := by
   unfold ServerParamsMust
   split
   · rename_i r; exact absurd rfl hs
-  · refine ⟨fun c _ h _ => (by rw [hr c] at h; cases h), fun c v _ h => (by cases h), ?_⟩
+  · refine ⟨fun c hc _ _ => hno c hc, fun c v _ h => (by cases h), ?_⟩
     intro m' _ _ _ _ _ _ _ _ _
     simp [carried]
 
@@ -176,13 +176,24 @@ theorem offer_fits : offerBytes.length + replyDest.ipHeaderLength + 8 ≤
   rw [discover_opts.2.2.2, offerBytes_length]
   decide
 
+theorem offer_no_config : ∀ c, isConfigParam c = true → offer.has c = false := by
+  intro c hc
+  by_cases h53 : c = 53
+  · subst h53; exact absurd hc (by decide)
+  · by_cases h54 : c = 54
+    · subst h54; exact absurd hc (by decide)
+    · by_cases h51 : c = 51
+      · subst h51; exact absurd hc (by decide)
+      · unfold Message.has offer collect
+        simp [Ne.symm h53, Ne.symm h54, Ne.symm h51]
+
 set_option maxRecDepth 8192 in
 theorem offer_reply_ok : ServerReplyOk self cfg iface db0 discoverMessage
     (.offer discoverMessage, offer, offerBytes, replyDest) :=
   ⟨⟨fun _ => none, select_none _ rfl _ discover_opts.1 discover_opts.2.1,
       offer_conforms, offer_send_must, offer_times,
-      params_none _ _ (fun h => (by cases h)) discover_opts.1, offer_bytes, offer_order,
-      offer_address⟩,
+      params_none _ _ (fun h => (by cases h)) discover_opts.1 offer_no_config, offer_bytes,
+      offer_order, offer_address⟩,
     offer_dest, offer_size, offer_fits, ⟨0xC0000201, rfl, rfl⟩,
     ⟨0xC0000201, by decide +kernel, trivial⟩⟩
 
@@ -194,7 +205,7 @@ theorem server_offers : ServerStepOk self cfg 0 iface db0 discoverMessage
   unfold ServerStep
   rw [show discoverMessage.op = .bootRequest from rfl,
     show discoverMessage.msgType = some .discover by decide +kernel]
-  refine ⟨⟨rfl, rfl⟩, Or.inr ⟨offer, rfl, by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial,
+  refine ⟨⟨rfl, rfl, rfl⟩, Or.inr ⟨offer, rfl, by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial,
     ⟨id, fun k' _ b hb => ?_⟩, ?_⟩⟩
   · simp [ServerDb.active, db0] at hb
   · refine ⟨.seconds 3600, by decide +kernel, fun _ => ?_⟩
@@ -261,12 +272,23 @@ theorem ack_fits : ackBytes.length + replyDest.ipHeaderLength + 8 ≤
   rw [request_opts.2.2.2, ackBytes_length]
   decide
 
+theorem ack_no_config : ∀ c, isConfigParam c = true → ack.has c = false := by
+  intro c hc
+  by_cases h53 : c = 53
+  · subst h53; exact absurd hc (by decide)
+  · by_cases h54 : c = 54
+    · subst h54; exact absurd hc (by decide)
+    · by_cases h51 : c = 51
+      · subst h51; exact absurd hc (by decide)
+      · unfold Message.has ack collect
+        simp [Ne.symm h53, Ne.symm h54, Ne.symm h51]
+
 set_option maxRecDepth 8192 in
 theorem ack_reply_ok : ServerReplyOk self cfg iface db0 request
     (.ackRequest request, ack, ackBytes, replyDest) :=
   ⟨⟨fun _ => none, select_none _ rfl _ request_opts.1 request_opts.2.1,
       ack_conforms, ack_send_must, ack_times,
-      params_none _ _ (fun h => (by cases h)) request_opts.1, ack_bytes, ack_order,
+      params_none _ _ (fun h => (by cases h)) request_opts.1 ack_no_config, ack_bytes, ack_order,
       ack_address⟩,
     ack_dest, ack_size, ack_fits, ⟨0xC0000201, rfl, rfl⟩,
     ⟨0xC0000201, by decide +kernel, trivial⟩⟩
@@ -288,7 +310,7 @@ theorem server_acks : ServerStepOk self cfg 0 iface db0 request
   refine ⟨by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial, ⟨id, fun k' _ b hb => ?_⟩,
     ⟨binding, by simp [db1], rfl, rfl, rfl, ⟨.seconds 3600,
     by decide +kernel, by simp [relTo, durLe, binding]⟩, fun c v _ h => (by simp [binding, h]),
-    fun h => absurd (show request.ciaddr = 0 from rfl) h⟩, rfl, fun k' hk => ?_⟩
+    fun h => absurd (show request.ciaddr = 0 from rfl) h⟩, rfl, rfl, fun k' hk => ?_⟩
   · simp [ServerDb.active, db0] at hb
   · left; simp [db1, db0, hk]
 

@@ -3,11 +3,12 @@ import X509ProtoSpec
 /-!
 # The OCSPResponse syntax (RFC 6960 §4.2.1)
 
-RFC 6066 §8 makes the body of a stapled OCSP response "a complete,
+The body of a stapled OCSP response is, by RFC 6066 §8, "a complete,
 DER-encoded OCSP response (using the ASN.1 type OCSPResponse defined in
-[RFC2560])"; RFC 8446 §4.4.2.1 says the CertificateStatus "is interpreted as
-defined in [RFC6960]", which obsoletes RFC 2560. This file states that ASN.1
-type and its DER encoding, as RFC 6960 §4.2.1 and Appendix B.1 give it,
+[RFC2560])". RFC 6960 obsoletes RFC 2560; the CertificateStatus, says
+RFC 8446 §4.4.2.1, "is interpreted as defined in [RFC6960]". This file
+states that ASN.1 type and its DER encoding, as RFC 6960 §4.2.1 and
+Appendix B.1 give it,
 including the BasicOCSPResponse that §4.2.1 makes the response of the
 id-pkix-ocsp-basic type. It states syntax only; checking a response
 (signature, responder authorization, status of the certificate) is OCSP

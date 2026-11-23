@@ -253,7 +253,7 @@ inductive Below where
 /-- How far the user has closed its side of a connection.
 * `open`: SEND is allowed.
 * `finished`: CLOSE was called ("I have no more to send", RFC 9293 3.9.1.4).
-* `aborted`: ABORT was called: "the TCB to be removed" (3.9.1.6). -/
+* `aborted`: ABORT was called: "the TCB to be removed" (RFC 9293 3.9.1.6). -/
 inductive Writing where
   | «open»
   | finished

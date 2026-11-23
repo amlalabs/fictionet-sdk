@@ -103,4 +103,90 @@ def ipv4.write
       let out3 ← ipv4.put32 out2 16#usize header.destination
       ok (true, out3)
 
+/-- [fictionet_proto_ip::ipv4::write_fragment]:
+    Source: 'protocols/ip/src/ipv4.rs'
+    Visibility: public -/
+def ipv4.write_fragment
+  (out : Slice Std.U8) (header : ipv4.Outgoing) (more_fragments : Bool)
+  (fragment_offset : Std.U16) :
+  Result (Bool × (Slice Std.U8))
+  := do
+  let i := Slice.len out
+  if i < ipv4.HEADER_MIN
+  then ok (false, out)
+  else
+    let i1 := Slice.len out
+    if i1 > ipv4.TOTAL_MAX
+    then ok (false, out)
+    else
+      if fragment_offset > 8191#u16
+      then ok (false, out)
+      else
+        let i2 := Slice.len out
+        let payload_len ← i2 - ipv4.HEADER_MIN
+        let b ← core.num.Usize.is_multiple_of payload_len 8#usize
+        if more_fragments && (¬ b)
+        then ok (false, out)
+        else
+          if header.dont_fragment && (more_fragments || (fragment_offset !=
+            0#u16))
+          then ok (false, out)
+          else
+            let i3 := Slice.len out
+            let total ← lift (UScalar.cast .U16 i3)
+            let i4 ← lift (core.convert.num.FromU16U8.from header.tos)
+            let ver_tos ← lift (17664#u16 ||| i4)
+            let df_bit ←
+              if header.dont_fragment
+              then ok 16384#u16
+              else ok 0#u16
+            let mf_bit ← if more_fragments
+                           then ok 8192#u16
+                           else ok 0#u16
+            let i5 ← lift (df_bit ||| mf_bit)
+            let flags ← lift (i5 ||| fragment_offset)
+            let i6 ← lift (core.convert.num.FromU16U8.from header.ttl)
+            let i7 ← i6 <<< 8#i32
+            let i8 ← lift (core.convert.num.FromU16U8.from header.protocol)
+            let ttl_proto ← lift (i7 ||| i8)
+            let i9 ← lift (core.convert.num.FromU64U16.from ver_tos)
+            let i10 ← lift (core.convert.num.FromU64U16.from total)
+            let i11 ← i9 + i10
+            let i12 ←
+              lift (core.convert.num.FromU64U16.from header.identification)
+            let i13 ← i11 + i12
+            let i14 ← lift (core.convert.num.FromU64U16.from flags)
+            let i15 ← i13 + i14
+            let i16 ← lift (core.convert.num.FromU64U16.from ttl_proto)
+            let i17 ← i15 + i16
+            let i18 ← lift (core.convert.num.FromU64U32.from header.source)
+            let i19 ← i17 + i18
+            let i20 ←
+              lift (core.convert.num.FromU64U32.from header.destination)
+            let i21 ← i19 + i20
+            let i22 ← fictionet_codec.checksum.Internet.of_total i21
+            let sum ← fictionet_codec.checksum.Internet.value i22
+            let i23 ← lift (core.convert.num.FromU64U16.from ver_tos)
+            let i24 ← i23 <<< 48#i32
+            let i25 ← lift (core.convert.num.FromU64U16.from total)
+            let i26 ← i25 <<< 32#i32
+            let i27 ← lift (i24 ||| i26)
+            let i28 ←
+              lift (core.convert.num.FromU64U16.from header.identification)
+            let i29 ← i28 <<< 16#i32
+            let i30 ← lift (i27 ||| i29)
+            let i31 ← lift (core.convert.num.FromU64U16.from flags)
+            let i32 ← lift (i30 ||| i31)
+            let out1 ← ipv4.put64 out 0#usize i32
+            let i33 ← lift (core.convert.num.FromU64U16.from ttl_proto)
+            let i34 ← i33 <<< 48#i32
+            let i35 ← lift (core.convert.num.FromU64U16.from sum)
+            let i36 ← i35 <<< 32#i32
+            let i37 ← lift (i34 ||| i36)
+            let i38 ← lift (core.convert.num.FromU64U32.from header.source)
+            let i39 ← lift (i37 ||| i38)
+            let out2 ← ipv4.put64 out1 8#usize i39
+            let out3 ← ipv4.put32 out2 16#usize header.destination
+            ok (true, out3)
+
 end fictionet_proto_ip

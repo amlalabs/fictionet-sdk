@@ -591,7 +591,7 @@ const fn fragment(p: &[u8], bounds: Bounds, at: usize, field: usize) -> Step {
     if more & !length.is_multiple_of(8) {
         return Step::Refused(Error::FragmentMisaligned);
     }
-    let before = if offset == 0 { at - HEADER } else { 0 };
+    let before = at - HEADER;
     if before + 8 * offset + length > PAYLOAD_MAX {
         return Step::Refused(Error::FragmentTooLong(at + 2));
     }

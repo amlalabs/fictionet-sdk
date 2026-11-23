@@ -22,3 +22,8 @@ package protoUdp where
 -- Whole datagrams (`datagram.rs`): read, the checksum and write, each stated
 -- as the translated Rust meeting the UDP spec.
 @[default_target] lean_lib UdpDatagram
+
+-- Context-aware UDP datagram rules (`datagram.rs`): reception, tunnel port
+-- enablement, zero-checksum rules, specific-destination delivery, sending
+-- recommendations, and ICMPv6 origin checks.
+@[default_target] lean_lib UdpContext

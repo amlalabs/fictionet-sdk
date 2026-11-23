@@ -1119,7 +1119,8 @@ RFC 5280 4.2.1.6:
    be used; such identities are to be encoded as rfc822Name.  Rules for
    encoding internationalized domain names are specified in Section 7.2.
 -/
-/-- "preferred name syntax" (RFC 1034 3.5): <domain> ::= <subdomain> | " ". -/
+/-- The "preferred name syntax" of RFC 5280 4.2.1.6, specified by RFC 1034
+3.5: <domain> ::= <subdomain> | " ". -/
 def DnsPreferred (s : List Nat) : Prop := s = [32] ∨ DnsSubdomain s
 
 /- RFC text (verbatim):
@@ -4241,9 +4242,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.6 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.6 (not an RFC; its text is not quoted here).
 def rdnDer (r : RDN) : Node := setDer (r.map ATV.der)
 /- RFC text (verbatim):
 RFC 5280 4.1.2.4:
@@ -4274,9 +4274,8 @@ RFC 5280 4.1.2.4:
   AttributeType ::= OBJECT IDENTIFIER
 
   AttributeValue ::= ANY -- DEFINED BY AttributeType
-
-X.690 clause 11.6 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.6 (not an RFC; its text is not quoted here).
 def RDN.Syntax (r : RDN) : Prop :=
   r ≠ [] ∧ (∀ a ∈ r, a.type.valid) ∧ SetOfOrder .der (r.map ATV.der)
 
@@ -4355,11 +4354,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.7 (text not in rfc-audit/rfc)
-
-X.690 clause 11.8 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.7 and clause 11.8 (not an RFC; its text is not quoted here).
 def Time.der : Time → Node
   | .utc d => .prim (Tag.univ 23) (utcContent d)
   | .gen d => .prim (Tag.univ 24) (genContent d)
@@ -4652,9 +4648,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.5 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.5 (not an RFC; its text is not quoted here).
 def Extension.der (e : Extension) : Node :=
   seqDer ([oidDer e.extnID] ++ (if e.critical then [boolDer true] else []) ++ [octetsDer e.extnValue])
 
@@ -4948,9 +4943,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.5 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.5 (not an RFC; its text is not quoted here).
 def TBSCertificate.der (t : TBSCertificate) : Node :=
   seqDer (
     (if t.version = 0 then [] else [.cons (Tag.ctx 0) [intDer t.version]]) ++
@@ -5026,9 +5020,8 @@ RFC 5280 4.1.1.3:
   signature value is encoded as a BIT STRING and included in the
   signature field.  The details of this process are specified for each
   of the algorithms listed in [RFC3279], [RFC4055], and [RFC4491].
-
-X.690 clause 10 and clause 11 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 10 and clause 11 (not an RFC; its text is not quoted here).
 def Certificate.der (c : Certificate) : Node :=
   seqDer [c.tbsCertificate.der, c.signatureAlgorithm.der, bitsDer c.signatureValue]
 
@@ -5085,9 +5078,8 @@ RFC 5280 4.1.2.5.2:
   expressed in Greenwich Mean Time (Zulu) and MUST include seconds
   (i.e., times are YYYYMMDDHHMMSSZ), even where the number of seconds
   is zero.  GeneralizedTime values MUST NOT include fractional seconds.
-
-X.690 clause 10 and clause 11 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 10 and clause 11 (not an RFC; its text is not quoted here).
 /-- The value constraints of the ASN.1 types that the encoding itself does
 not carry: valid OIDs, SIZE (1..MAX) on Extensions, the SET OF order of each
 RDN, the time ranges, and DER well-formedness of every TLV (which covers the
@@ -7061,6 +7053,7 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-country-name-alpha-length INTEGER ::= 2
   ub-country-name-numeric-length INTEGER ::= 3
 -/
@@ -7104,13 +7097,14 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-generation-qualifier-length INTEGER ::= 3
   ub-given-name-length INTEGER ::= 16
   ub-initials-length INTEGER ::= 5
-  ub-surname-length INTEGER ::= 40
 
-X.690 clause 10.3 (text not in rfc-audit/rfc)
+  ub-surname-length INTEGER ::= 40
 -/
+-- Also ITU-T X.690 clause 10.3 (not an RFC; its text is not quoted here).
 /-- PersonalName and TeletexPersonalName: SET { surname [0] IMPLICIT
 (SIZE (1..40)), given-name [1] IMPLICIT (SIZE (1..16)) OPTIONAL, initials
 [2] IMPLICIT (SIZE (1..5)) OPTIONAL, generation-qualifier [3] IMPLICIT
@@ -7201,18 +7195,24 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-country-name-alpha-length INTEGER ::= 2
   ub-country-name-numeric-length INTEGER ::= 3
+
   ub-domain-name-length INTEGER ::= 16
+
   ub-generation-qualifier-length INTEGER ::= 3
   ub-given-name-length INTEGER ::= 16
   ub-initials-length INTEGER ::= 5
+
   ub-numeric-user-id-length INTEGER ::= 32
   ub-organization-name-length INTEGER ::= 64
   ub-organizational-unit-name-length INTEGER ::= 32
   ub-organizational-units INTEGER ::= 4
+
   ub-surname-length INTEGER ::= 40
   ub-terminal-id-length INTEGER ::= 24
+
   ub-x121-address-length INTEGER ::= 16
 -/
 /-- BuiltInStandardAttributes ::= SEQUENCE { country-name, administration-
@@ -7277,6 +7277,7 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-domain-defined-attribute-type-length INTEGER ::= 8
   ub-domain-defined-attribute-value-length INTEGER ::= 128
 -/
@@ -7319,6 +7320,7 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-domain-defined-attributes INTEGER ::= 4
   ub-domain-defined-attribute-type-length INTEGER ::= 8
   ub-domain-defined-attribute-value-length INTEGER ::= 128
@@ -7343,10 +7345,10 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
-  ub-pds-parameter-length INTEGER ::= 30
 
-X.690 clause 10.3 (text not in rfc-audit/rfc)
+  ub-pds-parameter-length INTEGER ::= 30
 -/
+-- Also ITU-T X.690 clause 10.3 (not an RFC; its text is not quoted here).
 /-- PDSParameter ::= SET { printable-string PrintableString
 (SIZE (1..30)) OPTIONAL, teletex-string TeletexString (SIZE (1..30)) OPTIONAL } -/
 def PDSParameterOk (d : Node) : Prop :=
@@ -7368,12 +7370,13 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-pds-parameter-length INTEGER ::= 30
   ub-pds-physical-address-lines INTEGER ::= 6
-  ub-unformatted-address-length INTEGER ::= 180
 
-X.690 clause 10.3 (text not in rfc-audit/rfc)
+  ub-unformatted-address-length INTEGER ::= 180
 -/
+-- Also ITU-T X.690 clause 10.3 (not an RFC; its text is not quoted here).
 /-- UnformattedPostalAddress ::= SET { printable-address SEQUENCE SIZE
 (1..6) OF PrintableString (SIZE (1..30)) OPTIONAL, teletex-string
 TeletexString (SIZE (1..180)) OPTIONAL } -/
@@ -7389,9 +7392,8 @@ RFC 5280 Appendix A.1:
       sSelector     [1] EXPLICIT OCTET STRING OPTIONAL,
       tSelector     [2] EXPLICIT OCTET STRING OPTIONAL,
       nAddresses    [3] EXPLICIT SET SIZE (1..MAX) OF OCTET STRING }
-
-X.690 clause 11.6 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.6 (not an RFC; its text is not quoted here).
 /-- PresentationAddress ::= SEQUENCE { pSelector [0] EXPLICIT OCTET STRING
 OPTIONAL, sSelector [1] EXPLICIT OCTET STRING OPTIONAL, tSelector [2]
 EXPLICIT OCTET STRING OPTIONAL, nAddresses [3] EXPLICIT SET SIZE (1..MAX)
@@ -7429,6 +7431,7 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-e163-4-number-length INTEGER ::= 15
   ub-e163-4-sub-address-length INTEGER ::= 40
 -/
@@ -7600,18 +7603,21 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-common-name-length INTEGER ::= 64
   ub-country-name-alpha-length INTEGER ::= 2
   ub-country-name-numeric-length INTEGER ::= 3
   ub-domain-defined-attributes INTEGER ::= 4
   ub-domain-defined-attribute-type-length INTEGER ::= 8
   ub-domain-defined-attribute-value-length INTEGER ::= 128
+
   ub-e163-4-number-length INTEGER ::= 15
   ub-e163-4-sub-address-length INTEGER ::= 40
   ub-generation-qualifier-length INTEGER ::= 3
   ub-given-name-length INTEGER ::= 16
   ub-initials-length INTEGER ::= 5
   ub-integer-options INTEGER ::= 256
+
   ub-organization-name-length INTEGER ::= 64
   ub-organizational-unit-name-length INTEGER ::= 32
   ub-organizational-units INTEGER ::= 4
@@ -7619,7 +7625,9 @@ RFC 5280 Appendix A.1:
   ub-pds-parameter-length INTEGER ::= 30
   ub-pds-physical-address-lines INTEGER ::= 6
   ub-postal-code-length INTEGER ::= 16
+
   ub-surname-length INTEGER ::= 40
+
   ub-unformatted-address-length INTEGER ::= 180
 -/
 /-- The value of an extension attribute, by its extension-attribute-type
@@ -7671,6 +7679,7 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
+
   ub-extension-attributes INTEGER ::= 256
 -/
 /-- ExtensionAttribute ::= SEQUENCE { extension-attribute-type [0] IMPLICIT
@@ -7699,10 +7708,10 @@ RFC 5280 Appendix A.1:
   --  Upper Bounds
 
   -- Upper Bounds
-  ub-extension-attributes INTEGER ::= 256
 
-X.690 clause 11.6 (text not in rfc-audit/rfc)
+  ub-extension-attributes INTEGER ::= 256
 -/
+-- Also ITU-T X.690 clause 11.6 (not an RFC; its text is not quoted here).
 /-- ExtensionAttributes ::= SET SIZE (1..256) OF ExtensionAttribute, in DER
 SET OF order (X.690 11.6). -/
 def ExtensionAttributesOk (d : Node) : Prop :=
@@ -9214,9 +9223,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.5 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.5 (not an RFC; its text is not quoted here).
 /-- GeneralSubtree: minimum [0] BaseDistance DEFAULT 0, maximum [1] OPTIONAL. -/
 def GeneralSubtree.der (s : GeneralSubtree) : Node :=
   seqDer ([s.base.der] ++ (if s.minimum = 0 then [] else [.prim (Tag.ctx 0) (intContent s.minimum)]) ++
@@ -9279,9 +9287,8 @@ RFC 5280 4.1:
   calculation, the data that is to be signed is encoded using the ASN.1
   distinguished encoding rules (DER) [X.690].  ASN.1 DER encoding is a
   tag, length, value encoding system for each element.
-
-X.690 clause 11.2.2 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.2.2 (not an RFC; its text is not quoted here).
 /-- distributionPoint [0] is explicit (DistributionPointName is a CHOICE). -/
 def DistributionPoint.der (d : DistributionPoint) : Node :=
   seqDer (optDer d.distributionPoint (fun n => .cons (Tag.ctx 0) [n.der]) ++
@@ -9447,9 +9454,8 @@ RFC 5280 4.2.2.1:
   id-ad-caIssuers OBJECT IDENTIFIER ::= { id-ad 2 }
 
   id-ad-ocsp OBJECT IDENTIFIER ::= { id-ad 1 }
-
-X.690 clause 11.5 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.5 (not an RFC; its text is not quoted here).
 def ExtValue.der : ExtValue → Node
   | .authorityKeyIdentifier k i s =>
     seqDer (optDer k (fun k => .prim (Tag.ctx 0) k) ++ optDer i (fun g => .cons (Tag.ctx 1) (generalNamesChildren g)) ++
@@ -9566,11 +9572,8 @@ RFC 5280 4.2.1.6:
 RFC 5280 4.1.2.4:
   RelativeDistinguishedName ::=
     SET SIZE (1..MAX) OF AttributeTypeAndValue
-
-X.690 clause 11.2.2 (text not in rfc-audit/rfc)
-
-X.690 clause 11.6 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.2.2 and clause 11.6 (not an RFC; its text is not quoted here).
 def DistributionPoint.Syntax (d : DistributionPoint) : Prop :=
   (∀ n, d.distributionPoint = some n →
     match n with
@@ -9741,11 +9744,8 @@ RFC 5280 4.2.2.2:
   AccessDescription  ::=  SEQUENCE {
           accessMethod          OBJECT IDENTIFIER,
           accessLocation        GeneralName  }
-
-X.690 clause 11.2.2 (text not in rfc-audit/rfc)
-
-X.690 clause 11.6 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 11.2.2 and clause 11.6 (not an RFC; its text is not quoted here).
 /-- Value constraints of each extension type: SIZE (1..MAX), valid OIDs,
 named-bit trailing zeros, the SET OF order of attribute values, the
 DirectoryString lower bound, and DisplayText SIZE (1..200) (Appendix A.2).
@@ -9799,9 +9799,8 @@ RFC 5280 4.1:
                    -- corresponding to the extension type identified
                    -- by extnID
        }
-
-X.690 clause 10 and clause 11 (text not in rfc-audit/rfc)
 -/
+-- Also ITU-T X.690 clause 10 and clause 11 (not an RFC; its text is not quoted here).
 /-- `bytes` is the extnValue of extension `oid` carrying `v`. -/
 def ExtDecodes (oid : Oid) (bytes : Bytes) (v : ExtValue) : Prop :=
   v.oid = oid ∧ v.Syntax ∧ v.der.IsDer held ∧ v.der.encode = bytes
@@ -10697,6 +10696,7 @@ RFC 5280 Appendix A.1:
   ub-organization-name INTEGER ::= 64
   ub-organizational-unit-name INTEGER ::= 64
   ub-title INTEGER ::= 64
+
   ub-pseudonym INTEGER ::= 128
 -/
 /-- Upper bounds (Appendix A.1) of the attributes whose value is a
@@ -10962,7 +10962,9 @@ RFC 5280 Appendix A.1:
   ub-organizational-unit-name INTEGER ::= 64
   ub-title INTEGER ::= 64
   ub-serial-number INTEGER ::= 64
+
   ub-emailaddress-length INTEGER ::= 255
+
   ub-pseudonym INTEGER ::= 128
 -/
 /-- The value has the syntax Appendix A.1 gives its attribute type. Types
@@ -11556,10 +11558,10 @@ RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
   is used, all character sequences SHOULD be normalized according
   to Unicode normalization form C (NFC) [NFC].
 -/
-  /-- 4.2.1.4 as replaced by RFC 6818 section 3 (RFC 6818 "Updates: 5280"):
-  "Conforming CAs MUST NOT encode explicitText as IA5String." The RFC 5280
-  text it replaces forbade VisibleString and BMPString instead; RFC 6818
-  makes both "acceptable but less preferred alternatives". -/
+  /-- 4.2.1.4 as replaced by RFC 6818 section 3 (RFC 6818 "Updates: 5280"),
+  quoted below: conforming CAs must not encode explicitText as IA5String.
+  The RFC 5280 text it replaces forbade VisibleString and BMPString instead;
+  RFC 6818 makes both "acceptable but less preferred alternatives". -/
   | explicitTextEncoding
   /- RFC text (verbatim):
   RFC 6818 3:
@@ -12093,14 +12095,16 @@ RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
 
         scheme      = "ldap"
   -/
-  /-- 4.2.1.13, 4.2.1.15: an LDAP URI in a DistributionPointName is an RFC
-  4516 URL that "MUST include a <dn> field containing the distinguished name
-  of the entry holding the CRL, MUST include a single <attrdesc>". The
+  /-- 4.2.1.13, 4.2.1.15: an LDAP URI (an RFC 4516 URL) in a
+  DistributionPointName, by RFC 5280 4.2.1.13, "MUST include a <dn> field
+  containing the distinguished name of the entry holding the CRL, MUST
+  include a single <attrdesc>". The
   entry holding a CRL is a directory entry, so its DN is not the empty
   string (RFC 4516 3: the empty DN is the default when no <dn> is given;
   RFC 4512 5.1: it names the root DSE, which is not an entry). A single
-  attrdesc that is "an appropriate attribute description for the
-  attribute that holds the CRL" is one <attributedescription>: RFC 4516
+  attrdesc that contains "an appropriate attribute description for the
+  attribute that holds the CRL" (RFC 5280 4.2.1.13) is one
+  <attributedescription>: RFC 4516
   lets an attrdesc hold several comma-separated selectors, so only a field
   holding exactly one selector can be read as single, and "1.1" and "*"
   are not attribute descriptions. -/
@@ -12150,7 +12154,7 @@ RFC 6818 3 (replacing the tenth paragraph of RFC 5280 4.2.1.4):
         scheme      = "ldap"
   -/
   /-- 4.2.2.1, 4.2.2.2: for id-ad-caIssuers and id-ad-caRepository, an LDAP
-  URI accessLocation is an RFC 4516 URL that "MUST include a <dn> field
+  URI accessLocation (an RFC 4516 URL), by RFC 5280 4.2.2.1, "MUST include a <dn> field
   containing the distinguished name of the entry holding the certificates,
   MUST include an <attributes> field that lists appropriate attribute
   descriptions"; the DN is not empty (as for `crlLdapUrl`) and every
@@ -13137,8 +13141,8 @@ structure NameMatching where
 
      The output is the transcoded string.
   -/
-  /-- RFC 4518 2.1: "TeletexString values are transcoded to Unicode. As
-  there is no standard for mapping TeletexString values to Unicode, the
+  /-- RFC 4518 2.1: "TeletexString [X.680] values are transcoded to Unicode.
+  As there is no standard for mapping TeletexString values to Unicode, the
   mapping is left a local matter." The implementation's mapping, used when
   it compares TeletexString. -/
   teletexToUnicode : Bytes → Option (List Nat)
@@ -16128,8 +16132,9 @@ def SubtreeWithin (M : NameMatching) (g : GeneralName) (t : GeneralSubtree) : Pr
 /-! #### Internationalized mail addresses (RFC 9549 2.2, RFC 9598 3, 5, 6)
 
 RFC 9598 places an address whose local part is not ASCII in an
-SmtpUTF8Mailbox otherName and "extend[s] rfc822Name name constraints to
-SmtpUTF8Mailbox subjectAltNames"; RFC 9549 2.2 "allows name constraints to
+SmtpUTF8Mailbox otherName, and its section 6 updates the RFC 5280 name
+constraints "to extend rfc822Name name constraints to SmtpUTF8Mailbox
+subjectAltNames" (RFC 9598 6); RFC 9549 2.2 "allows name constraints to
 apply to email addresses in rfc822Name and SmtpUTF8Mailbox". An application
 follows that profile when it processes the SmtpUTF8Mailbox otherName at
 `.constraint` (`Recognition.SmtpUtf8Aware`, RFC 9598 6's
@@ -16673,7 +16678,7 @@ in an extension of criticality `crit`, require rejecting certificate `q`
 * a name of `q` has a form for which processed permitted subtrees exist and
   lies in none of them (all subject names "MUST be located" in the name
   space the constraints indicate; "Restrictions apply only when the
-  specified name form is present");
+  specified name form is present" (RFC 5280 4.2.1.10));
 * for an application that follows RFC 9598, an SmtpUTF8Mailbox is a mail
   address under the rfc822Name subtrees in the two items above
   (`Recognition.ConstraintForm`, `Recognition.InSubtree`);

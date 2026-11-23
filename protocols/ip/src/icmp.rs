@@ -4,12 +4,15 @@
 //! time exceeded and parameter problem messages (RFC 4443).
 //!
 //! `read` reads the header at the front of a message where it lies and ends
-//! at the header boundary; `write` writes one in front of a message's data.
-//! The checksum is carried unchanged by both: `seal4` and `seal6` write it
-//! over the whole message (RFC 792; RFC 4443 section 2.3, with the IPv6
-//! pseudo-header), and a receiver checks it with `internet` for ICMP and
-//! `checksum6` for `ICMPv6`. Unused fields are ignored on receipt and
-//! written as zero.
+//! at the header boundary; `read_v4` and `read_v6` read a whole message,
+//! checking the checksum over every octet (for `ICMPv6` with the RFC 4443
+//! section 2.3 pseudo-header). `write` writes a header in front of a
+//! message's data; `encode_v4` and `encode_v6` write and seal a whole
+//! message. The checksum is carried unchanged by `read` and `write`: `seal4`
+//! and `seal6` write it over the whole message (RFC 792; RFC 4443 section
+//! 2.3, with the IPv6 pseudo-header), and a receiver checks it with
+//! `internet` for ICMP and `checksum6` for `ICMPv6`. Unused fields are
+//! ignored on receipt and written as zero.
 
 use fictionet_codec::Emit;
 use fictionet_codec::checksum::{Internet, internet};
@@ -116,6 +119,8 @@ pub enum Error {
     Type,
     Code,
     Length,
+    /// The checksum over the whole message does not verify.
+    Checksum,
 }
 
 impl core::fmt::Display for Error {
@@ -499,6 +504,16 @@ const fn quads(address: u128) -> u64 {
         + (address as u32) as u64
 }
 
+/// The `ICMPv6` pseudo-header checksum state (RFC 8200 section 8.1,
+/// RFC 4443 section 2.3): the addresses, the 32-bit upper-layer packet
+/// length, and Next Header 58. Feed the `ICMPv6` message octets into the
+/// returned [`Internet`] state to obtain its checksum.
+#[must_use]
+pub const fn pseudo6(source: u128, destination: u128, length: u32) -> Internet {
+    let pseudo = quads(source) + quads(destination) + (length as u64) + (ICMPV6 as u64);
+    Internet::of_total(pseudo)
+}
+
 /// The `ICMPv6` checksum of `message` from `source` to `destination` (RFC
 /// 4443 section 2.3): the ones' complement of the ones' complement sum of
 /// the pseudo-header of RFC 8200 section 8.1 (the addresses, the message's
@@ -506,9 +521,7 @@ const fn quads(address: u128) -> u64 {
 /// field as it is. A message that carries its checksum gives zero.
 #[must_use]
 pub fn checksum6(source: u128, destination: u128, message: &[u8]) -> u16 {
-    let length = message.len() as u32;
-    let pseudo = quads(source) + quads(destination) + (length as u64) + (ICMPV6 as u64);
-    let mut sum = Internet::of_total(pseudo);
+    let mut sum = pseudo6(source, destination, message.len() as u32);
     let _ = sum.run(message);
     sum.value()
 }
@@ -524,6 +537,204 @@ pub fn seal6(source: u128, destination: u128, message: &mut [u8]) -> bool {
     let sum = checksum6(source, destination, message);
     put16(message, 2, sum);
     true
+}
+
+/// One whole ICMP message, `bytes` being all of the IP datagram's data
+/// (RFC 792): its header, read by [`read`], whose checksum must verify over
+/// every octet of the message ("The checksum is the 16-bit ones's complement
+/// of the one's complement sum of the ICMP message starting with the ICMP
+/// Type").
+///
+/// # Errors
+///
+/// `Cut` for fewer octets than the type's header, `Code` for a code the
+/// message does not take, `Checksum` for a checksum that does not verify.
+pub fn read_v4(bytes: &[u8]) -> Result<Header, Error> {
+    match read(Family::V4, bytes) {
+        Ok(header) => {
+            if internet(bytes) == 0 {
+                Ok(header)
+            } else {
+                Err(Error::Checksum)
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// One whole `ICMPv6` message, `bytes` being all of the upper-layer data of
+/// the packet from `source` to the final destination `destination` (RFC 4443
+/// 2.3): its header, read by [`read`], whose checksum must verify over the
+/// RFC 8200 section 8.1 pseudo-header (with Next Header 58) and every octet
+/// of the message.
+///
+/// # Errors
+///
+/// `Cut` for fewer octets than the type's header, `Code` for an echo code
+/// other than 0, `Checksum` for a checksum that does not verify.
+pub fn read_v6(source: u128, destination: u128, bytes: &[u8]) -> Result<Header, Error> {
+    match read(Family::V6, bytes) {
+        Ok(header) => {
+            if checksum6(source, destination, bytes) == 0 {
+                Ok(header)
+            } else {
+                Err(Error::Checksum)
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether `quote` begins with a valid quoted IPv4 header for an ICMP
+/// error message (RFC 792, RFC 1122 3.2.2): version 4, IHL at least 5,
+/// and at least the header's length of octets present.
+#[must_use]
+pub const fn valid_v4_quote(quote: &[u8]) -> bool {
+    if quote.len() < 20 {
+        return false;
+    }
+    let first = quote[0];
+    if (first >> 4) != 4 {
+        return false;
+    }
+    let ihl = first & 0x0f;
+    if ihl < 5 {
+        return false;
+    }
+    quote.len() >= (ihl as usize) * 4
+}
+
+/// Whether `quote` meets the RFC 1812 section 5.2.2 router exception for
+/// reporting a Parameter Problem (code 0, pointer 0) on IHL 4: version 4,
+/// IHL 4, at least 16 octets, Total Length at least 16, and a 16-octet
+/// header checksum that verifies.
+#[must_use]
+pub fn reportable_v4_bad_ihl(quote: &[u8]) -> bool {
+    if quote.len() < 16 {
+        return false;
+    }
+    let first = quote[0];
+    if (first >> 4) != 4 {
+        return false;
+    }
+    if (first & 0x0f) != 4 {
+        return false;
+    }
+    if be16(quote, 2) < 16 {
+        return false;
+    }
+    internet(&quote[..16]) == 0
+}
+
+/// Whether `data` is permitted after the header of an originated ICMP
+/// message (RFC 792, RFC 1122 3.2.2, RFC 1812 5.2.2).
+fn valid_v4_data(message: Message, data: &[u8]) -> bool {
+    match message {
+        Message::V4DestinationUnreachable { .. }
+        | Message::V4Redirect { .. }
+        | Message::V4TimeExceeded { .. } => valid_v4_quote(data),
+        Message::V4ParameterProblem { code, pointer } => {
+            if valid_v4_quote(data) {
+                true
+            } else if code == 0 {
+                if pointer == 0 {
+                    reportable_v4_bad_ihl(data)
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        }
+        Message::V4TimestampRequest(_)
+        | Message::V4TimestampReply(_)
+        | Message::V4InformationRequest(_)
+        | Message::V4InformationReply(_) => data.is_empty(),
+        _ => true,
+    }
+}
+
+/// Encodes one whole ICMP message into `out` and gives its length: the
+/// header from [`write`], `data` after it, and the checksum over the whole
+/// message via [`seal4`] (RFC 792). Fixed-length messages (Timestamp and
+/// Information) require `data` to be empty; error messages require `data`
+/// to begin with a valid quoted IPv4 header ([`valid_v4_quote`], or
+/// [`reportable_v4_bad_ihl`] for Parameter Problem code 0, pointer 0).
+///
+/// # Errors
+///
+/// `Type` for a non-IPv4 message, Source Quench, or an unknown ICMP type;
+/// `Code` for an undefined code or mismatched Next-Hop MTU; `Length` when
+/// `data` is not valid for the message or `out` cannot hold the message.
+/// Nothing is written on error.
+pub fn encode_v4(message: Message, data: &[u8], out: &mut [u8]) -> Result<usize, Error> {
+    let (family, kind, code) = kind_and_code(message);
+    match family {
+        Family::V4 => {}
+        Family::V6 => return Err(Error::Type),
+    }
+    check_sent_code(family, kind, code)?;
+    check_next_hop_mtu(message)?;
+    let header_len = sent_length(message)?;
+    if !valid_v4_data(message, data) {
+        return Err(Error::Length);
+    }
+    if out.len() < header_len {
+        return Err(Error::Length);
+    }
+    if data.len() > out.len() - header_len {
+        return Err(Error::Length);
+    }
+    let total = header_len + data.len();
+    let header = Header {
+        checksum: 0,
+        message,
+    };
+    let written = write(&header, &mut out[..total])?;
+    out[written..total].copy_from_slice(data);
+    let _ = seal4(&mut out[..total]);
+    Ok(total)
+}
+
+/// Encodes one whole `ICMPv6` message from `source` to `destination` into
+/// `out` and gives its length: the header from [`write`], `data` after it,
+/// and the checksum over the pseudo-header and message via [`seal6`]
+/// (RFC 4443 section 2.3).
+///
+/// # Errors
+///
+/// `Type` for a non-IPv6 message or a known type wrapped as unknown;
+/// `Code` for an undefined code; `Length` when `out` cannot hold the
+/// message. Nothing is written on error.
+pub fn encode_v6(
+    source: u128,
+    destination: u128,
+    message: Message,
+    data: &[u8],
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    let (family, kind, code) = kind_and_code(message);
+    match family {
+        Family::V6 => {}
+        Family::V4 => return Err(Error::Type),
+    }
+    check_sent_code(family, kind, code)?;
+    let header_len = sent_length(message)?;
+    if out.len() < header_len {
+        return Err(Error::Length);
+    }
+    if data.len() > out.len() - header_len {
+        return Err(Error::Length);
+    }
+    let total = header_len + data.len();
+    let header = Header {
+        checksum: 0,
+        message,
+    };
+    let written = write(&header, &mut out[..total])?;
+    out[written..total].copy_from_slice(data);
+    let _ = seal6(source, destination, &mut out[..total]);
+    Ok(total)
 }
 
 /// The emitter of a header `Header::emitter` wrote.
@@ -774,5 +985,181 @@ mod tests {
         assert_eq!(internet(&whole), 0);
         echo6[9] ^= 1;
         assert_ne!(checksum6(source, destination, &echo6), 0);
+    }
+
+    #[test]
+    fn whole_messages_carry_a_checksum_that_verifies() {
+        let mut echo = [8, 0, 0, 0, 0x12, 0x34, 0, 1, b'h', b'i', b'!'];
+        assert!(seal4(&mut echo));
+        let expected = Header {
+            checksum: be16(&echo, 2),
+            message: Message::V4EchoRequest(Echo {
+                identifier: 0x1234,
+                sequence: 1,
+            }),
+        };
+        assert_eq!(read_v4(&echo), Ok(expected));
+        // Damaging payload data: the header reader alone still accepts it,
+        // while `read_v4` refuses it with `Error::Checksum`.
+        let mut damaged = echo;
+        damaged[9] ^= 1;
+        assert_eq!(read(Family::V4, &damaged), Ok(expected));
+        assert_eq!(read_v4(&damaged), Err(Error::Checksum));
+        assert_eq!(read_v4(&echo[..7]), Err(Error::Cut));
+        let mut bad_code = echo;
+        bad_code[1] = 1;
+        assert!(seal4(&mut bad_code));
+        assert_eq!(read_v4(&bad_code), Err(Error::Code));
+
+        let (source, destination) = (
+            0x2001_0db8_0000_0000_0000_0000_0000_0001u128,
+            0x2001_0db8_0000_0000_0000_0000_0000_0002u128,
+        );
+        let mut echo6 = [128, 0, 0, 0, 0, 1, 0, 1, b'h', b'i'];
+        assert!(seal6(source, destination, &mut echo6));
+        let expected6 = Header {
+            checksum: be16(&echo6, 2),
+            message: Message::V6EchoRequest(Echo {
+                identifier: 1,
+                sequence: 1,
+            }),
+        };
+        assert_eq!(read_v6(source, destination, &echo6), Ok(expected6));
+        // Wrong pseudo-header address fails checksum verification.
+        assert_eq!(
+            read_v6(source, destination ^ 1, &echo6),
+            Err(Error::Checksum)
+        );
+        let mut damaged6 = echo6;
+        damaged6[8] ^= 1;
+        assert_eq!(read(Family::V6, &damaged6), Ok(expected6));
+        assert_eq!(
+            read_v6(source, destination, &damaged6),
+            Err(Error::Checksum)
+        );
+        assert_eq!(read_v6(source, destination, &echo6[..7]), Err(Error::Cut));
+    }
+
+    #[test]
+    fn whole_message_encoders_validate_and_seal() -> Result<(), Error> {
+        let mut out = [0xa5u8; 64];
+        let echo = Message::V4EchoRequest(Echo {
+            identifier: 7,
+            sequence: 9,
+        });
+        let len = encode_v4(echo, b"hello", &mut out)?;
+        assert_eq!(len, 13);
+        let decoded = read_v4(&out[..len])?;
+        assert_eq!(decoded.message, echo);
+        assert_eq!(&out[8..len], b"hello");
+
+        // Fixed-length messages refuse trailing data without touching `out`.
+        let mut untouched = [0x5au8; 32];
+        let info = Message::V4InformationRequest(Echo {
+            identifier: 1,
+            sequence: 2,
+        });
+        assert_eq!(encode_v4(info, b"x", &mut untouched), Err(Error::Length));
+        assert_eq!(untouched, [0x5au8; 32]);
+        assert_eq!(encode_v4(info, &[], &mut out)?, 8);
+        assert_eq!(read_v4(&out[..8])?.message, info);
+
+        // Error messages require a valid IPv4 header quote.
+        let valid_quote = [
+            0x45, 0, 0, 20, 0, 1, 0, 0, 64, 17, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2,
+        ];
+        assert!(valid_v4_quote(&valid_quote));
+        assert!(!valid_v4_quote(&valid_quote[..19]));
+        let unreach = Message::V4DestinationUnreachable {
+            code: 3,
+            next_hop_mtu: NextHopMtu::Unused,
+        };
+        assert_eq!(
+            encode_v4(unreach, &valid_quote[..19], &mut untouched),
+            Err(Error::Length)
+        );
+        let ulen = encode_v4(unreach, &valid_quote, &mut out)?;
+        assert_eq!(ulen, 28);
+        assert_eq!(read_v4(&out[..ulen])?.message, unreach);
+
+        // RFC 1812 5.2.2 router exception: IHL=4 with valid 16-octet checksum.
+        let mut bad_ihl = [0x44, 0, 0, 16, 0, 1, 0, 0, 64, 17, 0, 0, 192, 0, 2, 1];
+        let csum = internet(&bad_ihl);
+        put16(&mut bad_ihl, 10, csum);
+        assert!(reportable_v4_bad_ihl(&bad_ihl));
+        let pp_ok = Message::V4ParameterProblem {
+            code: 0,
+            pointer: 0,
+        };
+        let pplen = encode_v4(pp_ok, &bad_ihl, &mut out)?;
+        assert_eq!(pplen, 24);
+        assert_eq!(read_v4(&out[..pplen])?.message, pp_ok);
+        // Non-zero pointer or damaged checksum is rejected.
+        let pp_bad = Message::V4ParameterProblem {
+            code: 0,
+            pointer: 1,
+        };
+        assert_eq!(
+            encode_v4(pp_bad, &bad_ihl, &mut untouched),
+            Err(Error::Length)
+        );
+        bad_ihl[15] ^= 1;
+        assert!(!reportable_v4_bad_ihl(&bad_ihl));
+        assert_eq!(
+            encode_v4(pp_ok, &bad_ihl, &mut untouched),
+            Err(Error::Length)
+        );
+
+        // Source Quench and unknown v4 types are refused.
+        assert_eq!(
+            encode_v4(Message::V4SourceQuench, &valid_quote, &mut untouched),
+            Err(Error::Type)
+        );
+        assert_eq!(
+            encode_v4(
+                Message::V4Unknown { kind: 99, code: 0 },
+                &[],
+                &mut untouched
+            ),
+            Err(Error::Type)
+        );
+
+        // ICMPv6 encode and decode roundtrip.
+        let (src, dst) = (
+            0x2001_0db8_0000_0000_0000_0000_0000_0001u128,
+            0x2001_0db8_0000_0000_0000_0000_0000_0002u128,
+        );
+        let echo6 = Message::V6EchoReply(Echo {
+            identifier: 42,
+            sequence: 7,
+        });
+        let len6 = encode_v6(src, dst, echo6, b"pong", &mut out)?;
+        assert_eq!(len6, 12);
+        assert_eq!(read_v6(src, dst, &out[..len6])?.message, echo6);
+        assert_eq!(
+            encode_v6(src, dst, echo, b"wrong family", &mut untouched),
+            Err(Error::Type)
+        );
+        assert_eq!(
+            encode_v6(
+                src,
+                dst,
+                Message::V6DestinationUnreachable { code: 7 },
+                &[],
+                &mut untouched
+            ),
+            Err(Error::Code)
+        );
+        assert_eq!(
+            encode_v6(
+                src,
+                dst,
+                Message::V6Unknown { kind: 1, code: 0 },
+                &[],
+                &mut untouched
+            ),
+            Err(Error::Type)
+        );
+        Ok(())
     }
 }

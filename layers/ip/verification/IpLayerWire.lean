@@ -293,8 +293,8 @@ theorem cast6_spec (m : Bool) :
 /-- The caller's `Memory` arenas behave as slices: `as_ref` succeeds on each
 arena used by IP, and `as_mut` on the ICMP arenas yields the same slice and
 writes back any same-length replacement. -/
-structure MemLaws {M A4 A6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 Sl Re Ms Mb) : Prop where
+structure MemLaws {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   ref4 : ∀ a : A4, ∃ s, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s
   ref6 : ∀ a : A6, ∃ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s
   refM : ∀ a : Ms, ∃ s, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s

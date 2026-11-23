@@ -28,7 +28,7 @@ theorem sendTail_received {element : Language} {raw : Bytes} {items : List Bytes
 
 /-- RFC 9110 5.6.1: a generated list is received as the same elements. The
 empty list is one empty element to a recipient, so it needs a limit of at
-least one empty element (RFC 9110 5.6.1.2: "a recipient MUST parse and ignore
+least one empty element (RFC 9110 5.6.1.2: "A recipient MUST parse and ignore
 a reasonable number of empty list elements"). -/
 theorem send_list_received {element : Language} {minimum : Nat} {maximum : Option Nat}
     {emptyLimit : Nat} {raw : Bytes} {items : List Bytes}
@@ -126,8 +126,9 @@ theorem numeral_digits (n : Nat) : (numeral n).all digit = true ∧ numeral n �
         omega
 
 /-- RFC 9110 8.6: every number has a numeral read as exactly that number:
-"recipients MUST anticipate potentially large decimal numerals and prevent
-parsing errors due to integer conversion overflows or precision loss". -/
+"a recipient MUST anticipate potentially large decimal numerals and prevent
+parsing errors due to integer conversion overflows or precision loss due to
+integer conversion". -/
 theorem decimal_numeral (n : Nat) : decimal (numeral n) = some n := by
   obtain ⟨hd, hne, hv⟩ := numeral_digits n
   unfold decimal

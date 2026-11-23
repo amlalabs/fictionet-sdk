@@ -118,7 +118,7 @@ mod direct {
     use fictionet_layer_ip::{
         ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
         Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6,
-        NO_MESSAGE, QUEUE, SLOTS, Slot,
+        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
     };
     use fictionet_layer_link::{
         Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link,
@@ -164,6 +164,8 @@ mod direct {
     impl IpMemory for IpArena {
         type Addresses4 = [Cidr4; IP_ADDRESSES];
         type Addresses6 = [Cidr6; IP_ADDRESSES];
+        type Routes4 = [Route4; IP_ROUTES];
+        type Routes6 = [Route6; IP_ROUTES];
         type Slots = [Slot; SLOTS];
         type Reassembly = Vec<u8>;
         type Messages = [Message; QUEUE];
@@ -257,6 +259,8 @@ mod direct {
             IpArenas {
                 addresses4: [NO_CIDR4; IP_ADDRESSES],
                 addresses6: [NO_CIDR6; IP_ADDRESSES],
+                routes4: [NO_ROUTE4; IP_ROUTES],
+                routes6: [NO_ROUTE6; IP_ROUTES],
                 slots: [FREE; SLOTS],
                 reassembly: vec![0; need.reassembly_bytes],
                 messages: [NO_MESSAGE; QUEUE],

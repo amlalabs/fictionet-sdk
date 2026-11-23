@@ -293,8 +293,8 @@ scoped notation:max "hostAddrsN " s0:max =>
     else [toAddrN (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes (Udp.source6 s0)))]))
 
 set_option quotPrecheck false in
-scoped notation:max "udpFactsN " s0:max ef:max draw:max =>
-  ({ settings := {}
+scoped notation:max "udpFactsN " s0:max cap:max ef:max draw:max =>
+  ({ settings := { receiveBuffer := some cap }
      hostAddresses := hostAddrsN s0
      sendTunnelPorts := Udp.noTunnelPorts
      localFragmentation := false
@@ -701,18 +701,18 @@ private theorem kept_step {facts : Udp.Host.Facts}
     rw [downs_append, List.flatMap_append]
     exact forall₂_append k.down hd
 
-private theorem factsN_eq {X M P R : Type} (s₀ : Udp X M P R) (ef : Udp.Ephemeral.Facts)
+private theorem factsN_eq {X M P R : Type} (s₀ : Udp X M P R) (cap : Nat) (ef : Udp.Ephemeral.Facts)
     (draw : List Udp.Host.ReceivePort → Udp.Host.BindRequest → Udp.Ephemeral.Draw) :
-    let c : Cfg := ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, 65527⟩
-    (udpFactsN s₀ ef draw).settings = {} ∧
-    (udpFactsN s₀ ef draw).hostAddresses = hostAddressesOf c ∧
-    (udpFactsN s₀ ef draw).sendTunnelPorts = Udp.noTunnelPorts ∧
-    (udpFactsN s₀ ef draw).localFragmentation = false ∧
-    (udpFactsN s₀ ef draw).pathScope = .perFamilyMin ∧
-    (udpFactsN s₀ ef draw).sendFacts = sendFactsOf c ∧
-    (udpFactsN s₀ ef draw).host = hostViewOf c ∧
-    (udpFactsN s₀ ef draw).ephemeral = ef ∧
-    (udpFactsN s₀ ef draw).ephemeralDraw = draw :=
+    let c : Cfg := ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, cap⟩
+    (udpFactsN s₀ cap ef draw).settings = { receiveBuffer := some cap } ∧
+    (udpFactsN s₀ cap ef draw).hostAddresses = hostAddressesOf c ∧
+    (udpFactsN s₀ cap ef draw).sendTunnelPorts = Udp.noTunnelPorts ∧
+    (udpFactsN s₀ cap ef draw).localFragmentation = false ∧
+    (udpFactsN s₀ cap ef draw).pathScope = .perFamilyMin ∧
+    (udpFactsN s₀ cap ef draw).sendFacts = sendFactsOf c ∧
+    (udpFactsN s₀ cap ef draw).host = hostViewOf c ∧
+    (udpFactsN s₀ cap ef draw).ephemeral = ef ∧
+    (udpFactsN s₀ cap ef draw).ephemeralDraw = draw :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem sim_init {X M P R : Type}
@@ -720,19 +720,19 @@ private theorem sim_init {X M P R : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (hM : Lawful refM mutM) (hP : Lawful refP mutP)
-    (s₀ : Udp X M P R) (n : Usize) (hn : rowsI.count s₀.rows = ok n)
+    (s₀ : Udp X M P R) (n : Usize) (cap : Nat) (hn : rowsI.count s₀.rows = ok n)
     (hse₀ : s₀.send_error = none)
     (hsocks : ∀ i sock, i.val < n.val → rowsI.row s₀.rows i = ok (some sock) →
       sock.port = 0#u16 ∧
       sock.rx.start = 0#usize ∧ sock.rx.len = 0#usize ∧ sock.rx.tail = 0#usize ∧
       sock.tx.start = 0#usize ∧ sock.tx.len = 0#usize ∧ sock.tx.tail = 0#usize ∧
       (∀ met pay, refM.as_ref sock.rx.meta = ok met → refP.as_ref sock.rx.payload = ok pay →
-        0 < met.length ∧ 65527 ≤ pay.length ∧ pay.length + pay.length ≤ Usize.max ∧
+        0 < met.length ∧ cap ≤ pay.length ∧ pay.length + pay.length ≤ Usize.max ∧
         met.length + met.length ≤ Usize.max) ∧
       (∀ met pay, refM.as_ref sock.tx.meta = ok met → refP.as_ref sock.tx.payload = ok pay →
         0 < met.length ∧ pay.length + pay.length ≤ Usize.max ∧
         met.length + met.length ≤ Usize.max)) :
-    Sim refM refP rowsI ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, 65527⟩
+    Sim refM refP rowsI ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, cap⟩
       s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
   refine ⟨⟨rfl, rfl, rfl, rfl⟩, hn, ?_, List.nodup_nil, ?_, (fun _ h => by cases h),
     (by simp [hse₀]), (by simp), ?_, (fun _ _ => rfl)⟩
@@ -761,12 +761,15 @@ private theorem sim_init {X M P R : Type}
 
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any valid
-empty initial state `s₀`. -/
+empty initial state `s₀`, for any configured receive buffer capacity `cap`
+meeting the RFC minimum (`Udp.Host.minReceiveBuffer false ≤ cap`). -/
 theorem udp_meets_rfc {X M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (s₀ : Udp X M P R) (n : Usize) (ef : Udp.Ephemeral.Facts)
+    (s₀ : Udp X M P R) (n : Usize) (cap : Nat)
+    (hcap : Udp.Host.minReceiveBuffer false ≤ cap)
+    (ef : Udp.Ephemeral.Facts)
     (hef : ef.Permitted)
     (draw : List Udp.Host.ReceivePort → Udp.Host.BindRequest → Udp.Ephemeral.Draw)
     (hdraw : ∀ ports req, (draw ports req).Valid ef)
@@ -780,7 +783,7 @@ theorem udp_meets_rfc {X M P R : Type}
       sock.rx.start = 0#usize ∧ sock.rx.len = 0#usize ∧ sock.rx.tail = 0#usize ∧
       sock.tx.start = 0#usize ∧ sock.tx.len = 0#usize ∧ sock.tx.tail = 0#usize ∧
       (∀ met pay, refM.as_ref sock.rx.meta = ok met → refP.as_ref sock.rx.payload = ok pay →
-        0 < met.length ∧ 65527 ≤ pay.length ∧ pay.length + pay.length ≤ Usize.max ∧
+        0 < met.length ∧ cap ≤ pay.length ∧ pay.length + pay.length ≤ Usize.max ∧
         met.length + met.length ≤ Usize.max) ∧
       (∀ met pay, refM.as_ref sock.tx.meta = ok met → refP.as_ref sock.tx.payload = ok pay →
         0 < met.length ∧ pay.length + pay.length ≤ Usize.max ∧
@@ -791,14 +794,14 @@ theorem udp_meets_rfc {X M P R : Type}
         (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           ⟨refM, mutM, refP, mutP, rowsI⟩)
         (udpApiN refM mutM refP mutP rowsI)
-        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage (udpFactsN s₀ ef draw))
+        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage (udpFactsN s₀ cap ef draw))
         udpReadingN
-        65535
+        Udp.maxLength
         udpBackN
         (fun _ _ => False)
         Rel := by
-  set c : Cfg := ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, 65527⟩ with hcdef
-  set facts : Udp.Host.Facts := udpFactsN s₀ ef draw with hfactsdef
+  set c : Cfg := ⟨s₀.source4, s₀.source6, s₀.size4_max, s₀.size6_max, cap⟩ with hcdef
+  set facts : Udp.Host.Facts := udpFactsN s₀ cap ef draw with hfactsdef
   set rd : Reading (Udp.Host.FromIp Msg) (Udp.Host.Up Msg) Udp.Host.Call Udp.Host.ToIp
       (Took Bl Nr) Up' (Asked fictionet_core.layer.NoUnit Ur Qy) (Item Rd Rf) :=
     udpReadingN with hrddef
@@ -807,10 +810,10 @@ theorem udp_meets_rfc {X M P R : Type}
   have hupRel : ∀ t u, rd.up t u ↔ upRel t u := upRelN_eq
   have hdownRel : ∀ d o, rd.down d o ↔ downRel d o := downRelN_eq
   obtain ⟨hf_set, hf_hosts, hf_tp, hf_frag, hf_scope, hf_send, hf_view, hf_ef, hf_draw⟩ :=
-    factsN_eq s₀ ef draw
-  have hcfg : CfgOk c := ⟨le_refl _, hs4, hs6⟩
+    factsN_eq s₀ cap ef draw
+  have hcfg : CfgOk c := ⟨hcap, hs4, hs6⟩
   have hcoh : facts.Coherent :=
-    factsCoherent_of_cfg hcfg facts hf_hosts hf_tp hf_frag hf_scope hf_send hf_view
+    factsCoherent_of_cfg hcfg facts hf_set hf_hosts hf_tp hf_frag hf_scope hf_send hf_view
       (by rw [hf_ef]; exact hef) (by rw [hf_ef, hf_draw]; exact hdraw)
   have hM' : Lawful refM mutM := hM
   have hP' : Lawful refP mutP := hP
@@ -826,7 +829,7 @@ theorem udp_meets_rfc {X M P R : Type}
   · refine ⟨{ host := { ports := [] }, sending := [], errors := [] },
       Rfc.Runs.nil ⟨hcoh, rfl⟩,
       ⟨⟨_, Rfc.Runs.nil ⟨hcoh, rfl⟩⟩, rfl, rfl, .nil, .nil⟩,
-      sim_init refM mutM refP mutP rowsI hM' hP' s₀ n hn hse₀ hsocks⟩
+      sim_init refM mutM refP mutP rowsI hM' hP' s₀ n cap hn hse₀ hsocks⟩
   · refine
       { kept := fun ⟨_, _, k, _⟩ => k
         arrive := ?_

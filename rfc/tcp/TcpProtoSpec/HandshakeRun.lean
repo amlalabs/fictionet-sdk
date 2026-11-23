@@ -158,7 +158,7 @@ def peerCfgOf (secret : Nat) : LocalConfig := { peerConfig with isnOffset := exW
 theorem peerCfgOf_zero : peerCfgOf 0 = peerConfig := rfl
 
 theorem peerKeyed : IsnKeyedOk peerCfgOf :=
-  ⟨fun _ _ => rfl, 0, 1, fun h => exWireOffset_differ (congrFun (congrFun (congrFun h exNet) 12345) 80)⟩
+  isnKeyedOk_exWireOffset peerConfig
 
 /-- The active side's <SYN>, as the passive side takes it in LISTEN. -/
 def synTaken : Rx :=
