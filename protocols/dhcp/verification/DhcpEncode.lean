@@ -2339,7 +2339,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       simp only [Option.map_some, List.getElem?_cons_zero, Option.some.injEq] at h1
       apply UScalar.eq_of_val_eq
       have h2 := congrArg UInt8.toNat h1
-      cases hov : fixed.overload <;> rw [hov] at h2 <;> exact h2
+      cases hov : fixed.overload <;> exact h2
     simp only [hb0, ↓reduceIte, hcost, bind_ok, hremc, hnotgt, htot]
     exact ⟨_, _, rfl⟩
   · simp only [hc52, ↓reduceIte]
@@ -2352,6 +2352,8 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
         have heq := @hnd ⟨j, by simp; omega⟩ ⟨i.val, by simp; omega⟩ (by simpa [e, hc53] using hj53)
         simp at heq; exact heq
       subst hji
+      have hee : options.val[i.val]'hi = e := rfl
+      rw [hee] at hdec53
       have hlen1 : val.val.length = 1 := by
         unfold Dhcp.Kind.decode at hdec53
         by_cases hl : Dhcp.Kind.messageType.lengthOk (entryBytes e values).length
@@ -2369,18 +2371,21 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
         cases hm : Dhcp.MessageType.ofCode (val.val[(0#usize).val]'(by simp; omega)).val with
         | none => rw [hm] at hdec53; cases hdec53
         | some t' => rw [hm] at hdec53; simp at hdec53; subst hdec53; rfl
-      have hmt_of := DhcpDecode.message_type_of_spec (val.val[(0#usize).val]'(by simp; omega))
-      rw [hb0_of] at hmt_of
-      rw [hmt_of, bind_ok]
-      have hfc : dhcp.MessageType.from_client (match t with
-          | .discover => .Discover | .offer => .Offer | .request => .Request | .decline => .Decline
-          | .ack => .Ack | .nak => .Nak | .release => .Release | .inform => .Inform) =
-          ok t.fromClient := by cases t <;> rfl
-      rw [hfc, bind_ok]
-      have hne_dir : (decide (fixed.header.op = 1#u8) != t.fromClient) = false := by
-        simp [hdir53]
-      simp only [hne_dir, Bool.false_eq_true, ↓reduceIte, hcost, bind_ok, hremc, hnotgt, htot]
-      exact ⟨_, _, rfl⟩
+      obtain ⟨r, hmt_of, hr⟩ := DhcpDecode.of_spec (val.val[(0#usize).val]'(by simp; omega))
+      rw [hb0_of] at hr
+      cases r with
+      | none => cases hr
+      | some mt =>
+        simp only [Option.map_some, Option.some.injEq] at hr
+        subst hr
+        rw [hmt_of, bind_ok]
+        have hfc : dhcp.MessageType.from_client mt = ok (typeOf mt).fromClient := by
+          cases mt <;> rfl
+        simp only [hfc, bind_ok]
+        have hdir : decide (fixed.header.op = 1#u8) = (typeOf mt).fromClient := by
+          simp [hdir53]
+        simp only [hdir, ↓reduceIte, hcost, bind_ok, hremc, hnotgt, htot]
+        exact ⟨_, _, rfl⟩
     · simp only [hc53, ↓reduceIte]
       by_cases hc1 : e.code = 1#u8
       · simp only [hc1, ↓reduceIte]
