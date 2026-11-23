@@ -25,4 +25,54 @@ structure pool.Buffers (B : Type _) where
   receive : B
   send : B
 
+/-- Trait implementation: [fictionet_core_examples::pool::{impl core::marker::StructuralPartialEq for fictionet_core_examples::pool::Buffers<B>}]
+    Source: 'core-examples/src/pool.rs' -/
+@[reducible]
+def pool.Buffers.Insts.CoreMarkerStructuralPartialEq {B : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq B B) :
+  core.marker.StructuralPartialEq (pool.Buffers B) := {
+}
+
+/-- [fictionet_core_examples::pool::{impl core::cmp::PartialEq<fictionet_core_examples::pool::Buffers<B>> for fictionet_core_examples::pool::Buffers<B>}::eq]:
+    Source: 'core-examples/src/pool.rs'
+    Visibility: public -/
+def pool.Buffers.Insts.CoreCmpPartialEqBuffers.eq
+  {B : Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)
+  (self : pool.Buffers B) (other : pool.Buffers B) :
+  Result Bool
+  := do
+  let b ← corecmpPartialEqInst.eq self.receive other.receive
+  if b
+  then corecmpPartialEqInst.eq self.send other.send
+  else ok false
+
+/-- Trait implementation: [fictionet_core_examples::pool::{impl core::cmp::PartialEq<fictionet_core_examples::pool::Buffers<B>> for fictionet_core_examples::pool::Buffers<B>}]
+    Source: 'core-examples/src/pool.rs' -/
+@[reducible]
+def pool.Buffers.Insts.CoreCmpPartialEqBuffers {B : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq B B) : core.cmp.PartialEq
+  (pool.Buffers B) (pool.Buffers B) := {
+  eq := pool.Buffers.Insts.CoreCmpPartialEqBuffers.eq corecmpPartialEqInst
+}
+
+/-- [fictionet_core_examples::pool::{impl core::cmp::Eq for fictionet_core_examples::pool::Buffers<B>}::assert_fields_are_eq]:
+    Source: 'core-examples/src/pool.rs'
+    Visibility: public -/
+def pool.Buffers.Insts.CoreCmpEq.assert_fields_are_eq
+  {B : Type _} (corecmpEqInst : core.cmp.Eq B) (self : pool.Buffers B) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core_examples::pool::{impl core::cmp::Eq for fictionet_core_examples::pool::Buffers<B>}]
+    Source: 'core-examples/src/pool.rs' -/
+@[reducible]
+def pool.Buffers.Insts.CoreCmpEq {B : Type _} (corecmpEqInst : core.cmp.Eq B) :
+  core.cmp.Eq (pool.Buffers B) := {
+  partialEqInst := pool.Buffers.Insts.CoreCmpPartialEqBuffers
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := pool.Buffers.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
 end fictionet_core_examples

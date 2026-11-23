@@ -24,4 +24,64 @@ namespace fictionet_core_examples
 structure discard.Discard where
   discarded : Std.U64
 
+/-- [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Discard}::clone]:
+    Source: 'core-examples/src/discard.rs'
+    Visibility: public -/
+def discard.Discard.Insts.CoreCloneClone.clone
+  (self : discard.Discard) : Result discard.Discard := do
+  ok self
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.CoreCloneClone : core.clone.Clone discard.Discard
+  := {
+  clone := discard.Discard.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::Copy for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.CoreMarkerCopy : core.marker.Copy discard.Discard
+  := {
+  cloneInst := discard.Discard.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::StructuralPartialEq for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq discard.Discard := {
+}
+
+/-- [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Discard> for fictionet_core_examples::discard::Discard}::eq]:
+    Source: 'core-examples/src/discard.rs'
+    Visibility: public -/
+def discard.Discard.Insts.CoreCmpPartialEqDiscard.eq
+  (self : discard.Discard) (other : discard.Discard) : Result Bool := do
+  ok (self.discarded = other.discarded)
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Discard> for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.CoreCmpPartialEqDiscard : core.cmp.PartialEq
+  discard.Discard discard.Discard := {
+  eq := discard.Discard.Insts.CoreCmpPartialEqDiscard.eq
+}
+
+/-- [fictionet_core_examples::discard::{impl core::cmp::Eq for fictionet_core_examples::discard::Discard}::assert_fields_are_eq]:
+    Source: 'core-examples/src/discard.rs'
+    Visibility: public -/
+def discard.Discard.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : discard.Discard) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::Eq for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.CoreCmpEq : core.cmp.Eq discard.Discard := {
+  partialEqInst := discard.Discard.Insts.CoreCmpPartialEqDiscard
+  assert_fields_are_eq := discard.Discard.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_core_examples
