@@ -34,10 +34,11 @@ pub use congestion::{
     icbrt,
 };
 pub use conn::{
-    Agreed, Answered, Bound, ChallengeLimit, CloseReport, Conn, DEFAULT_CHALLENGE_LIMIT,
-    DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn, KarnRtt,
-    KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, ReopenState, Report, ReportSwitch, Reports,
-    Reset, RetransLimits, Sack, Scaling, Stamps, State, TimeWaitSaved, Timers,
+    Agreed, Answered, Bound, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport, Conn,
+    DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport,
+    Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, RecvCold, ReopenState,
+    Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Stamps, State,
+    TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, Memory, layout};
@@ -972,14 +973,17 @@ impl<M: Memory> Tcp<M> {
         if !plan_row(row, &self.key, &mut self.built, now) {
             return None;
         }
-        let tos = row.tx_tos(
-            self.built.plan.seq,
-            self.built.plan.text,
-            self.built.plan.flags,
-        );
-        let hop = row.hop_limit;
-        self.chosen_tos = tos;
-        self.chosen_hop_limit = hop;
+        if (row.cold_mask & COLD_TX) != 0 {
+            self.chosen_tos = row.tx_tos(
+                self.built.plan.seq,
+                self.built.plan.text,
+                self.built.plan.flags,
+            );
+            self.chosen_hop_limit = row.hop_limit;
+        } else {
+            self.chosen_tos = 0;
+            self.chosen_hop_limit = None;
+        }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
     }
@@ -1452,14 +1456,14 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
 ) -> bool {
     if row.syn_unsent() {
-        let mut seq = isn(key, &row.ends, now);
+        let mut iss = isn(key, &row.ends, now);
         if row.reopen.from_tw {
             let prev_last = wire(sub0(row.reopen.prev_max, 1));
-            if !lt32(prev_last, seq) {
-                seq = wire(row.reopen.prev_max).wrapping_add(1);
+            if !lt32(prev_last, iss) {
+                iss = wire(row.reopen.prev_max).wrapping_add(1);
             }
         }
-        row.seat_iss(seq);
+        row.seat_iss(iss);
     }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
@@ -1568,6 +1572,22 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     Reply::None
 }
 
+/// Whether the IP header of `d` carries the ECN Congestion Experienced
+/// codepoint (`0b11`, RFC 3168 section 5).
+#[inline]
+const fn ce_of(d: &Datagram<&[u8]>) -> bool {
+    let p = d.packet;
+    if p.len() < 2 {
+        return false;
+    }
+    let tos = if (p[0] >> 4) == 6 {
+        ((p[0] & 0x0f) << 4) | (p[1] >> 4)
+    } else {
+        p[1]
+    };
+    (tos & 3) == 3
+}
+
 /// TCP as a layer over IP: it takes segments with their datagram's
 /// addresses and keeps what they carry; it sends its segments down with
 /// the addresses to send them with. It is the top of the chain: its user
@@ -1596,7 +1616,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination) {
                     let syns = syns_of(&d);
-                    let ce = (d.tos() & 3) == 3;
+                    let ce = ce_of(&d);
                     let _ = self.take_with_ce(&network, d.datagram(), syns, ce, now);
                 }
             }

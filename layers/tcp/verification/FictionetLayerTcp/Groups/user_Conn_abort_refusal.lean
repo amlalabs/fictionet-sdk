@@ -172,28 +172,35 @@ def Tcp.report
           let (o3, row_mut_back) ←
             memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
               self.rows «at»
-          match o3 with
-          | none => let t := row_mut_back none
-                    ok { self with rows := t }
-          | some row =>
-            let (e1, row1) ←
-              icmp.Conn.icmp_error
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
-                message v6 quoted_seq
-            let b ←
-              match e1 with
-              | icmp.Effect.Kept => ok false
-              | icmp.Effect.Abort => ok true
-            if b
-            then
-              let (_, row2) ←
-                user.Conn.abort
+          let (t, reported) ←
+            match o3 with
+            | none => let t1 := row_mut_back none
+                      ok (t1, false)
+            | some row =>
+              do
+              let (e1, row1) ←
+                icmp.Conn.icmp_error
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row1
-              let t := row_mut_back (some row2)
-              ok { self with rows := t }
-            else let t := row_mut_back (some row1)
-                 ok { self with rows := t }
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+                  message v6 quoted_seq
+              let b ←
+                match e1 with
+                | icmp.Effect.Kept => ok false
+                | icmp.Effect.Abort => ok true
+              if b
+              then
+                let (_, row2) ←
+                  user.Conn.abort
+                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                    row1
+                let t1 := row_mut_back (some row2)
+                ok (t1, row2.reports.pending)
+              else
+                let t1 := row_mut_back (some row1)
+                ok (t1, row1.reports.pending)
+          if reported
+          then ok { self with rows := t, reports_owed := true }
+          else ok { self with rows := t }
 
 end fictionet_layer_tcp

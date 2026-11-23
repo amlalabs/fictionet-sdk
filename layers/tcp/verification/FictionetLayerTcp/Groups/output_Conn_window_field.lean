@@ -10,7 +10,8 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.output_Conn_options
+public import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop
+public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,18 +66,30 @@ def output.Conn.build
     output.Conn.window_field coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self plan.flags
   let text ← lift (UScalar.cast .Usize plan.text)
-  let i ← lift (plan.flags &&& arrive.SYN)
-  if i = 0#u8
+  let b ←
+    output.Conn.needs_full_header coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self plan
+  if b
   then
-    let (s, b) ←
+    let outgoing ←
+      output.Conn.outgoing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self plan window
+    let o ←
+      fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
+        text
+    match o with
+    | none => ok none
+    | some header => ok (some { plan, header, window })
+  else
+    let (s, b1) ←
       match self.agreed.stamps with
       | conn.Stamps.Off => ok (conn.Stamps.Off, false)
       | conn.Stamps.On => ok (conn.Stamps.On, true)
-    let header ← if b
+    let header ← if b1
                    then ok 32#usize
                    else ok 20#usize
-    let i1 ← 65515#usize - header
-    if text <= i1
+    let i ← 65515#usize - header
+    if text <= i
     then ok (some { plan, header, window })
     else
       let outgoing ←
@@ -89,15 +102,5 @@ def output.Conn.build
       match o with
       | none => ok none
       | some header1 => ok (some { plan, header := header1, window })
-  else
-    let outgoing ←
-      output.Conn.outgoing coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self plan window
-    let o ←
-      fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
-        text
-    match o with
-    | none => ok none
-    | some header => ok (some { plan, header, window })
 
 end fictionet_layer_tcp

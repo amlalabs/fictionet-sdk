@@ -11,10 +11,14 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
-public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_window_field
@@ -86,15 +90,25 @@ def output.Conn.plan_open
       let unsent ←
         conn.Conn.unsent coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst { self with resend := r }
+      let i ← lift (self.cold_mask &&& conn.COLD_TX)
+      let (es, hold) ←
+        if i != 0#u8
+        then ok (self.ecn, self.ecn.timer_hold)
+        else ok (self.ecn, false)
       let text ←
-        if unsent > 0#u64
+        if (unsent > 0#u64) && (¬ hold)
         then
           output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst { self with resend := r } unsent
+            coreconvertAsMutBSliceU8Inst { self with resend := r, ecn := es }
+            unsent
         else ok 0#u64
       let fin ←
-        output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with resend := r } text unsent
+        if hold
+        then ok false
+        else
+          output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst { self with resend := r, ecn := es }
+            text unsent
       if (text > 0#u64) || fin
       then
         let flags ←
@@ -113,15 +127,16 @@ def output.Conn.plan_open
         then
           let fits ←
             output.Conn.fits coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { self with resend := r } unsent
-          let i ← lift (arrive.ACK ||| arrive.PSH)
+              coreconvertAsMutBSliceU8Inst { self with resend := r, ecn := es }
+              unsent
+          let i1 ← lift (arrive.ACK ||| arrive.PSH)
           if fits > 0#u64
           then
             ok (output.Planned.Segment
-              { seq := self.send.next, text := fits, flags := i })
+              { seq := self.send.next, text := fits, flags := i1 })
           else
             ok (output.Planned.Segment
-              { seq := self.send.next, text := 1#u64, flags := i })
+              { seq := self.send.next, text := 1#u64, flags := i1 })
         else
           let b2 ←
             match self.keep_alive_owed with
@@ -129,13 +144,14 @@ def output.Conn.plan_open
             | conn.KeepAlive.Owed => ok true
           if b2 && (self.send.max = self.send.una)
           then
-            let i ← self.send.next - 1#u64
+            let i1 ← self.send.next - 1#u64
             ok (output.Planned.Segment
-              { seq := i, text := 0#u64, flags := arrive.ACK })
+              { seq := i1, text := 0#u64, flags := arrive.ACK })
           else
             let o ←
               output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst { self with resend := r }
+                coreconvertAsMutBSliceU8Inst
+                { self with resend := r, ecn := es }
             match o with
             | none =>
               if unsent > 0#u64
@@ -214,9 +230,22 @@ def plan_row
     if b
     then
       do
-      let i ← isn key row.ends now
+      let iss ← isn key row.ends now
+      let iss1 ←
+        if row.reopen.from_tw
+        then
+          do
+          let i ← seq.sub0 row.reopen.prev_max 1#u64
+          let prev_last ← seq.wire i
+          let b1 ← seq.lt32 prev_last iss
+          if b1
+          then ok iss
+          else
+            let i1 ← seq.wire row.reopen.prev_max
+            ok (core.num.U32.wrapping_add i1 1#u32)
+        else ok iss
       user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst row i
+        coreconvertAsMutBSliceU8Inst row iss1
     else ok row
   let p ←
     output.Conn.plan coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

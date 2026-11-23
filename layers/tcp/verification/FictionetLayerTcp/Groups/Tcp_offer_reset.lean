@@ -6,9 +6,12 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_Reply
+public import FictionetLayerTcp.Groups.conn_COLD_TX
+public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.output_Built_length
@@ -57,7 +60,13 @@ def Tcp.offer_reset
         Tcp.owe memoryMemoryInst { self with rows := t } ends
           (arrive.Reply.Reset seq)
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { self1 with prepared := Prepared.Reset })
+        {
+          self1
+            with
+            prepared := Prepared.Reset,
+            chosen_tos := 0#u8,
+            chosen_hop_limit := none
+        })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::offer]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -77,43 +86,251 @@ def Tcp.offer
             ok (none, { self with rows := t })
   | some row =>
     let b ← seq.reached row.timers.wake now
-    let row1 ←
+    let (b1, s, b2, b3, b4, n, i, r, ka, i1, i2, i3, i4, i5, i6, e, i7, i8, a,
+      t, s1, r1, c, t1, tc, o1, i9, i10, a1, b5, r2, i11, i12, i13, i14, i15,
+      i16, i17, o2, i18, rl, kr, i19, o3, r3, cl, rs, es, sc, rc, c1) ←
       if b
       then
-        output.Conn.tick
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
-      else ok row
-    if row1.owes
+        do
+        let row1 ←
+          output.Conn.tick
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
+        let b6 ←
+          if row1.reports.pending
+          then ok true
+          else ok self.reports_owed
+        ok (b6, row1.state, row1.owes, row1.ack_owed, row1.changed, row1.nagle,
+          row1.idle, row1.resend, row1.keep_alive_owed, row1.ts_recent,
+          row1.cold_mask, row1.now, row1.last_ack_sent, row1.last_send,
+          row1.ack_delay_ms, row1.ends, row1.tx_base_sum, row1.tx_max_len,
+          row1.agreed, row1.timers, row1.send, row1.recv, row1.congestion,
+          row1.rtt, row1.rtt_config, row1.opened, row1.isn,
+          row1.probes_unanswered, row1.probe_answered, row1.bound, row1.reset,
+          row1.keep_alive_ms, row1.user_timeout_ms, row1.last_heard,
+          row1.keep_alive_from, row1.outstanding_since, row1.keep_alive_at,
+          row1.user_timeout_at, row1.soft_error, row1.generation, row1.retrans,
+          row1.karn, row1.tos, row1.hop_limit, row1.reports, row1.challenge,
+          row1.reopen, row1.ecn, row1.send_cold, row1.recv_cold, row1.cc)
+      else
+        ok (self.reports_owed, row.state, row.owes, row.ack_owed, row.changed,
+          row.nagle, row.idle, row.resend, row.keep_alive_owed, row.ts_recent,
+          row.cold_mask, row.now, row.last_ack_sent, row.last_send,
+          row.ack_delay_ms, row.ends, row.tx_base_sum, row.tx_max_len,
+          row.agreed, row.timers, row.send, row.recv, row.congestion, 
+          row.rtt, row.rtt_config, row.opened, row.isn, row.probes_unanswered,
+          row.probe_answered, row.bound, row.reset, row.keep_alive_ms,
+          row.user_timeout_ms, row.last_heard, row.keep_alive_from,
+          row.outstanding_since, row.keep_alive_at, row.user_timeout_at,
+          row.soft_error, row.generation, row.retrans, row.karn, row.tos,
+          row.hop_limit, row.reports, row.challenge, row.reopen, row.ecn,
+          row.send_cold, row.recv_cold, row.cc)
+    if b2
     then
-      let (r, b1) ←
-        match row1.reset with
-        | conn.Reset.None => ok (conn.Reset.None, true)
-        | conn.Reset.Owed _ _ => ok (row1.reset, false)
-      if b1
+      let b6 ←
+        match r2 with
+        | conn.Reset.None => ok true
+        | conn.Reset.Owed _ _ => ok false
+      if b6
       then
-        let (b2, c, b3) ←
+        let (b7, row1, b8) ←
           plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            { row1 with reset := r } self.key self.built now
-        if b2
+            {
+              state := s,
+              owes := b2,
+              ack_owed := b3,
+              changed := b4,
+              nagle := n,
+              idle := i,
+              resend := r,
+              keep_alive_owed := ka,
+              ts_recent := i1,
+              cold_mask := i2,
+              now := i3,
+              last_ack_sent := i4,
+              last_send := i5,
+              ack_delay_ms := i6,
+              ends := e,
+              tx_base_sum := i7,
+              tx_max_len := i8,
+              agreed := a,
+              timers := t,
+              send := s1,
+              recv := r1,
+              congestion := c,
+              rtt := t1,
+              rtt_config := tc,
+              opened := o1,
+              isn := i9,
+              probes_unanswered := i10,
+              probe_answered := a1,
+              bound := b5,
+              reset := r2,
+              keep_alive_ms := i11,
+              user_timeout_ms := i12,
+              last_heard := i13,
+              keep_alive_from := i14,
+              outstanding_since := i15,
+              keep_alive_at := i16,
+              user_timeout_at := i17,
+              soft_error := o2,
+              generation := i18,
+              retrans := rl,
+              karn := kr,
+              tos := i19,
+              hop_limit := o3,
+              reports := r3,
+              challenge := cl,
+              reopen := rs,
+              ecn := es,
+              send_cold := sc,
+              recv_cold := rc,
+              cc := c1
+            } self.key self.built now
+        if b7
         then
-          let i ← output.Built.length b3
-          let t := row_mut_back (some c)
-          ok (some i,
+          let i20 ← lift (row1.cold_mask &&& conn.COLD_TX)
+          let (b9, i21, o4) ←
+            if i20 != 0#u8
+            then
+              do
+              let i22 ←
+                conn.Conn.tx_tos
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row1
+                  b8.plan.seq b8.plan.text b8.plan.flags
+              ok (b8, i22, row1.hop_limit)
+            else ok (b8, 0#u8, none)
+          let i22 ← output.Built.length b9
+          let t2 := row_mut_back (some row1)
+          ok (some i22,
             {
               self
                 with
-                rows := t, prepared := (Prepared.Row «at»), built := b3
+                rows := t2,
+                prepared := (Prepared.Row «at»),
+                built := b9,
+                reports_owed := b1,
+                chosen_tos := i21,
+                chosen_hop_limit := o4
             })
         else
-          let t := row_mut_back (some c)
-          ok (none, { self with rows := t, built := b3 })
+          let t2 := row_mut_back (some row1)
+          ok (none, { self with rows := t2, built := b8, reports_owed := b1 })
       else
-        let t := row_mut_back (some { row1 with reset := r })
-        Tcp.offer_reset memoryMemoryInst { self with rows := t } «at»
-    else let t := row_mut_back (some row1)
-         ok (none, { self with rows := t })
+        let t2 :=
+          row_mut_back (some
+            {
+              state := s,
+              owes := b2,
+              ack_owed := b3,
+              changed := b4,
+              nagle := n,
+              idle := i,
+              resend := r,
+              keep_alive_owed := ka,
+              ts_recent := i1,
+              cold_mask := i2,
+              now := i3,
+              last_ack_sent := i4,
+              last_send := i5,
+              ack_delay_ms := i6,
+              ends := e,
+              tx_base_sum := i7,
+              tx_max_len := i8,
+              agreed := a,
+              timers := t,
+              send := s1,
+              recv := r1,
+              congestion := c,
+              rtt := t1,
+              rtt_config := tc,
+              opened := o1,
+              isn := i9,
+              probes_unanswered := i10,
+              probe_answered := a1,
+              bound := b5,
+              reset := r2,
+              keep_alive_ms := i11,
+              user_timeout_ms := i12,
+              last_heard := i13,
+              keep_alive_from := i14,
+              outstanding_since := i15,
+              keep_alive_at := i16,
+              user_timeout_at := i17,
+              soft_error := o2,
+              generation := i18,
+              retrans := rl,
+              karn := kr,
+              tos := i19,
+              hop_limit := o3,
+              reports := r3,
+              challenge := cl,
+              reopen := rs,
+              ecn := es,
+              send_cold := sc,
+              recv_cold := rc,
+              cc := c1
+            })
+        Tcp.offer_reset memoryMemoryInst
+          { self with rows := t2, reports_owed := b1 } «at»
+    else
+      let t2 :=
+        row_mut_back (some
+          {
+            state := s,
+            owes := b2,
+            ack_owed := b3,
+            changed := b4,
+            nagle := n,
+            idle := i,
+            resend := r,
+            keep_alive_owed := ka,
+            ts_recent := i1,
+            cold_mask := i2,
+            now := i3,
+            last_ack_sent := i4,
+            last_send := i5,
+            ack_delay_ms := i6,
+            ends := e,
+            tx_base_sum := i7,
+            tx_max_len := i8,
+            agreed := a,
+            timers := t,
+            send := s1,
+            recv := r1,
+            congestion := c,
+            rtt := t1,
+            rtt_config := tc,
+            opened := o1,
+            isn := i9,
+            probes_unanswered := i10,
+            probe_answered := a1,
+            bound := b5,
+            reset := r2,
+            keep_alive_ms := i11,
+            user_timeout_ms := i12,
+            last_heard := i13,
+            keep_alive_from := i14,
+            outstanding_since := i15,
+            keep_alive_at := i16,
+            user_timeout_at := i17,
+            soft_error := o2,
+            generation := i18,
+            retrans := rl,
+            karn := kr,
+            tos := i19,
+            hop_limit := o3,
+            reports := r3,
+            challenge := cl,
+            reopen := rs,
+            ecn := es,
+            send_cold := sc,
+            recv_cold := rc,
+            cc := c1
+          })
+      ok (none, { self with rows := t2, reports_owed := b1 })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::choose_len]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -153,7 +370,13 @@ def Tcp.choose_len
   if self.owed_len > 0#usize
   then
     ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-      { self with prepared := Prepared.Reset })
+      {
+        self
+          with
+          prepared := Prepared.Reset,
+          chosen_tos := 0#u8,
+          chosen_hop_limit := none
+      })
   else
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows

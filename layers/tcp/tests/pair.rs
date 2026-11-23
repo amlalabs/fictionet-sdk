@@ -1056,6 +1056,7 @@ fn non_timestamp_rtt_and_karn() {
         "Timestamps must be offered ON by default"
     );
     b.rows[0].agreed.stamps = Stamps::Off;
+    b.rows[0].refresh_cold_mask();
     let (n, net) = b.pull(&mut out, 250).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 500);
     let (n, net) = a.pull(&mut out, 500).unwrap();
@@ -1348,7 +1349,7 @@ fn sack_and_ecn_end_to_end() {
     let cwnd_before = a.rows[0].congestion.cwnd;
     a.take(&ack_net, &out[..ack_len], Syns::Taken, 20);
     assert_eq!(
-        a.rows[0].send.sacked.len, 1,
+        a.rows[0].send_cold.sacked.len, 1,
         "sender must record SACKed range"
     );
     assert!(
@@ -1360,7 +1361,10 @@ fn sack_and_ecn_end_to_end() {
     // RTO must clear the SACK scoreboard (RFC 6675 §5.1 / TimeoutResendOk).
     let rto_at = 20 + a.rows[0].rto_ms() + 50;
     a.tick(rto_at);
-    assert_eq!(a.rows[0].send.sacked.len, 0, "RTO must clear SACKed ranges");
+    assert_eq!(
+        a.rows[0].send_cold.sacked.len, 0,
+        "RTO must clear SACKed ranges"
+    );
 }
 
 /// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
@@ -1411,9 +1415,9 @@ fn cubic_rfc9438_fixed_point() {
 
     // Per-connection selection keeps Reno as default and supports Cubic.
     let mut conn = Conn::closed(vec![0; 4096], vec![0; 4096]);
-    assert_eq!(conn.algorithm, Algorithm::Reno);
+    assert_eq!(conn.cc.algorithm, Algorithm::Reno);
     conn.set_congestion_control(Algorithm::Cubic);
-    assert_eq!(conn.algorithm, Algorithm::Cubic);
+    assert_eq!(conn.cc.algorithm, Algorithm::Cubic);
 }
 
 /// A corrupted established data segment or pure ACK taking the speculative

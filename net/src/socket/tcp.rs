@@ -559,7 +559,7 @@ impl<'a> Socket<'a> {
             panic!("the time-to-live value of a packet must not be zero");
         }
         self.hop_limit = hop_limit;
-        self.conn.hop_limit = hop_limit;
+        let _ = self.conn.set_hop_limit(hop_limit);
     }
 
     /// Sets the per-connection Diffserv / TOS field (RFC 9293 MUST-48).
@@ -581,7 +581,7 @@ impl<'a> Socket<'a> {
     /// The selected congestion control algorithm.
     #[must_use]
     pub const fn congestion_control(&self) -> Algorithm {
-        self.conn.algorithm
+        self.conn.cc.algorithm
     }
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
