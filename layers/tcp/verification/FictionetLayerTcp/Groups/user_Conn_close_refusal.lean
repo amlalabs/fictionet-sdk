@@ -7,7 +7,8 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.user_CallError
@@ -31,11 +32,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::close_refusal]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close_refusal]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.close_refusal
-  {B : Type _} (self : conn.Conn B) : Result (Option user.CallError) := do
+  {B : Type _} {E : Type _} (self : conn.Conn B E) :
+  Result (Option user.CallError)
+  := do
   let b ←
     match self.send.fin with
     | conn.Fin.None => ok true
@@ -57,14 +60,16 @@ def user.Conn.close_refusal
     | conn.State.TimeWait => ok (some user.CallError.ConnectionClosing)
   else ok (some user.CallError.ConnectionClosing)
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::close]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.close
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.close_refusal { self with owes := true }
   match o with
@@ -82,7 +87,8 @@ def user.Conn.close
     | conn.State.Listen =>
       let self1 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with owes := true }
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self with owes := true }
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynSent =>
       let r ←
@@ -100,7 +106,8 @@ def user.Conn.close
           coreconvertAsMutBSliceU8Inst self.send.buffer
       let self1 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -196,15 +203,16 @@ def user.Conn.close
         })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::host_close]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_close]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_close
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) («name» : fictionet_interface_streams.tcp.TcpName) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
@@ -229,6 +237,8 @@ def Tcp.host_close
       let (res, row1) ←
         user.Conn.close memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := i }
       let b ← if row1.reports.pending
                 then ok true

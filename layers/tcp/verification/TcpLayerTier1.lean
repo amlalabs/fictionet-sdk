@@ -167,10 +167,10 @@ private theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Fl
 private theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   has_bit f _ 4 (by simp [arrive.ACK])
 
-theorem refresh_cold_mask_eq {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) :
-    ∃ mask : U8, conn.Conn.refresh_cold_mask iR iM c = ok { c with cold_mask := mask } := by
+theorem refresh_cold_mask_eq {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ mask : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with cold_mask := mask } := by
   have h1 : ∀ (o : Option U8) (b : Bool) (e : conn.Ecn) (b1 : Bool) (e1 : conn.Ecn) (b2 : Bool)
       (a : congestion.Algorithm) (b3 b4 b5 : Bool),
       e = c.ecn.enabled → e1 = c.agreed.ecn → a = c.cc.algorithm →
@@ -180,7 +180,7 @@ theorem refresh_cold_mask_eq {B : Type}
             || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
             c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || (¬ b3)))
           let i1 ← lift (UScalar.cast_fromBool .U8 ((((((c.send_cold.urgent_active ||
-            (c.send_cold.sacked.len > 0#usize)) || c.reopen.from_tw) ||
+            (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
             c.retrans.r1_advised) || b4) || (¬ b5)) ||
             c.recv_cold.urgent_signaled))
           let i2 ← i1 <<< 1#i32
@@ -203,10 +203,10 @@ theorem refresh_cold_mask_eq {B : Type}
     simp only [bind_ok, uncurry_apply_pair] <;>
     exact h1 _ _ _ _ _ _ _ _ _ _ hee.symm hea.symm hcc.symm
 
-private theorem refresh_has_report_eq {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) :
-    conn.Conn.refresh_has_report iR iM c =
+private theorem refresh_has_report_eq {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    conn.Conn.refresh_has_report iR iM eR eM c =
       ok { c with reports :=
         { c.reports with pending :=
             ((!(match c.reports.close with | .None => true | _ => false) ||
@@ -280,14 +280,14 @@ theorem retrans_limits_default_rfc :
 
 /-- RFC 9293 §3.8.3 MUST-20/21: `set_r1`, `set_r2`, and `take_negative_advice`
 configure R1/R2 per connection and deliver/clear pending negative advice to IP. -/
-theorem retrans_limits_control_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (ms : U64) :
-    conn.Conn.set_r1 iR iM c ms =
+theorem retrans_limits_control_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (ms : U64) :
+    conn.Conn.set_r1 iR iM eR eM c ms =
       ok { c with retrans := { c.retrans with r1_ms := ms } } ∧
-    conn.Conn.set_r2 iR iM c ms =
+    conn.Conn.set_r2 iR iM eR eM c ms =
       ok { c with retrans := { c.retrans with r2_ms := ms } } ∧
-    conn.Conn.take_negative_advice iR iM c =
+    conn.Conn.take_negative_advice iR iM eR eM c =
       ok (c.retrans.negative_advice_owed,
         { c with retrans := { c.retrans with negative_advice_owed := false } }) := by
   exact ⟨rfl, rfl, rfl⟩
@@ -307,10 +307,10 @@ expiry (`output.Conn.retransmit_timeout`):
   (`TcpProtoSpec.Report.excessiveRetransmission`).
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23) and exceeds R1
   (`TcpProtoSpec.Threshold.lt`). -/
-theorem r1_r2_thresholds_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (now : U64)
-    (h : output.Conn.retransmit_timeout iR iM c now = ok c') :
+theorem r1_r2_thresholds_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (now : U64)
+    (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
     let syn : Bool := match c.state with
       | .SynSent | .SynReceived => true
       | _ => false
@@ -325,7 +325,7 @@ theorem r1_r2_thresholds_rfc {B : Type}
       c'.send.buffer.len = 0#usize ∧
       c'.recv.buffer.len = 0#usize ∧
       c'.recv.early.len = 0#usize ∧
-      c'.send_cold.sacked.len = 0#usize) ∧
+      c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
     ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
       c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed) →
@@ -378,7 +378,7 @@ theorem r1_r2_thresholds_rfc {B : Type}
   split at h
   · rename_i hcond
     have hcond_p := hcond_iff.mp hcond
-    simp only [ring.Ring.clear, assemble.Early.clear, arrive.Conn.close_row, lift, bind_ok] at h
+    simp only [ring.Ring.clear, assemble.Runs.clear, arrive.Conn.close_row, lift, bind_ok] at h
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
@@ -396,7 +396,7 @@ theorem r1_r2_thresholds_rfc {B : Type}
     obtain ⟨⟨e1, b3⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨b4, i⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hself1_eq
     have hself1 := ok_inj hself1_eq
     subst hself1
@@ -450,13 +450,13 @@ theorem r1_r2_thresholds_rfc {B : Type}
   `agreed.stamps = .Off` and `karn.active = false` (e.g. after a retransmission
   cleared it), leaves the connection untouched so retransmitted segments never
   produce RTT samples. -/
-theorem karn_rtt_rfc {B : Type} {Message : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_sent c_karn c_ack : conn.Conn B)
+theorem karn_rtt_rfc {B E : Type} {Message : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_sent c_karn c_ack : conn.Conn B E)
     (s e prev_max now ack : U64) (stamps : Option (U32 × U32))
-    (h_sent : output.Conn.sent_karn iR iM c s e prev_max now = ok c_sent)
-    (h_karn : arrive.Conn.sample_karn iR iM c = ok c_karn)
-    (h_ack : arrive.Conn.sample_from_ack iR iM c stamps ack = ok c_ack) :
+    (h_sent : output.Conn.sent_karn iR iM eR eM c s e prev_max now = ok c_sent)
+    (h_karn : arrive.Conn.sample_karn iR iM eR eM c = ok c_karn)
+    (h_ack : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c_ack) :
     (s.val < prev_max.val → c_sent.karn.active = false) ∧
     (prev_max.val ≤ s.val → c.karn.active = false → c.agreed.stamps = .Off →
       c_sent.karn = { seq := e, sent_at := now, active := true }) ∧
@@ -551,14 +551,14 @@ theorem karn_rtt_rfc {B : Type} {Message : Type}
 - `send_of_with` populates `IpSend.tos = tos`, `IpSend.hop_limit = hop_limit`,
   `IpSend.protocol = 6#u8` (`TcpProtoSpec.protocolTcp`), and
   `dont_fragment = true` (RFC 7323 §5.7). -/
-theorem ip_fields_rfc {B : Type} {Message : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_hl c_tos : conn.Conn B) (accepted : Bool)
+theorem ip_fields_rfc {B E : Type} {Message : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_hl c_tos : conn.Conn B E) (accepted : Bool)
     (hop_limit : Option U8) (tos : U8)
     (network : fictionet_proto_tcp.segment.Network) (len : Usize)
     (ip : fictionet_interface_datagrams.IpSend U32 Unit)
-    (h_hl : conn.Conn.set_hop_limit iR iM c hop_limit = ok (accepted, c_hl))
-    (h_tos : conn.Conn.set_tos iR iM c tos = ok c_tos)
+    (h_hl : conn.Conn.set_hop_limit iR iM eR eM c hop_limit = ok (accepted, c_hl))
+    (h_tos : conn.Conn.set_tos iR iM eR eM c tos = ok c_tos)
     (h_send : send_of_with network len tos hop_limit = ok ip) :
     (hop_limit = some 0#u8 → accepted = false ∧ c_hl = c) ∧
     ((hop_limit = none ∨ ∃ v, hop_limit = some v ∧ v ≠ 0#u8) →
@@ -582,18 +582,18 @@ theorem ip_fields_rfc {B : Type} {Message : Type}
     unfold conn.Conn.set_hop_limit at h_hl
     rcases hok with rfl | ⟨v, rfl, hne⟩
     · dsimp only at h_hl
-      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM { c with hop_limit := none }
+      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with hop_limit := none }
       rw [hmask, bind_ok] at h_hl
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
     · dsimp only at h_hl
       rw [ite_eq_right hne] at h_hl
-      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM { c with hop_limit := some v }
+      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with hop_limit := some v }
       rw [hmask, bind_ok] at h_hl
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
   · unfold conn.Conn.set_tos at h_tos
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM { c with tos := tos }
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with tos := tos }
     rw [hmask] at h_tos
     rw [← ok_inj h_tos]
   · unfold send_of_with at h_send
@@ -609,8 +609,8 @@ theorem ip_fields_rfc {B : Type} {Message : Type}
 
 /-- Zero-cost steady-state `Takes::pull` fast path: when `reports_owed = false`,
 `Takes::pull` returns `Pulled.Nothing` without scanning any rows. -/
-theorem takes_pull_fast_path_rfc {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (now : U64)
+theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (h : s.reports_owed = false) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) := by
@@ -621,10 +621,10 @@ theorem takes_pull_fast_path_rfc {M Bf Rw Ow : Type}
 /-- RFC 9293 §§3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4 (MUST-12/32/33/47):
 `conn.Conn.take_report` maps each pending report flag to its corresponding
 `conn.Report` (matching `TcpProtoSpec.Report`) and clears the delivered flag. -/
-theorem take_report_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (rep : Option conn.Report)
-    (h : conn.Conn.take_report iR iM c = ok (rep, c')) :
+theorem take_report_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (rep : Option conn.Report)
+    (h : conn.Conn.take_report iR iM eR eM c = ok (rep, c')) :
     (c.reports.pending = false → rep = none ∧ c' = c) ∧
     (c.reports.pending = true → c.reports.close = .Normal →
       rep = some .ClosedNormally ∧ c'.reports.close = .None) ∧
@@ -689,12 +689,12 @@ theorem take_report_rfc {B : Type}
   queues `CloseReport.Normal` (`TcpProtoSpec.Report.closedNormally`).
 - `user.Conn.close` in `SynSent` with queued send data closes the row and
   queues `CloseReport.Closing` (`TcpProtoSpec.Report.closing`). -/
-theorem close_report_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_ack c_close : conn.Conn B) (step : arrive.Step)
+theorem close_report_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_ack c_close : conn.Conn B E) (step : arrive.Step)
     (cres : core.result.Result Unit user.CallError)
-    (h_ack : arrive.Conn.after_ack iR iM c = ok (step, c_ack))
-    (h_close : user.Conn.close iR iM c = ok (cres, c_close)) :
+    (h_ack : arrive.Conn.after_ack iR iM eR eM c = ok (step, c_ack))
+    (h_close : user.Conn.close iR iM eR eM c = ok (cres, c_close)) :
     (∀ finAt : U64, c.state = .LastAck → c.send.fin = .Sent finAt → finAt.val < c.send.una.val →
       step = .Drop ∧ c_ack.state = .Closed ∧
       c_ack.reports.close = .Normal ∧ c_ack.reports.pending = true) ∧
@@ -724,13 +724,13 @@ updates `recv_cold.consumed`, and whenever `up > consumed` and either
 `reports.urgent = true`, `reports.pending = true`, and
 `reports.urgent_remaining = recv.urgent - consumed` (matching
 `conn.Conn.urgent_remaining`). -/
-theorem note_urgent_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (seg : arrive.Seg) (base up rem : U64)
+theorem note_urgent_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (seg : arrive.Seg) (base up rem : U64)
     (h_up : seq.lift_seq base
       (core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)) = ok up)
-    (h_note : arrive.Conn.note_urgent iR iM c seg base = ok c')
-    (h_rem : conn.Conn.urgent_remaining iR iM c' = ok rem) :
+    (h_note : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c')
+    (h_rem : conn.Conn.urgent_remaining iR iM eR eM c' = ok rem) :
     c'.recv.urgent.val = max c.recv.urgent.val up.val ∧
     rem.val = c'.recv.urgent.val - c'.recv_cold.consumed.val ∧
     (c'.recv_cold.consumed.val < up.val →
@@ -765,7 +765,7 @@ theorem note_urgent_rfc {B : Type}
   · rw [ite_eq_left hgt_cons] at h_note
     split at h_note
     · obtain ⟨i6, hi6, h_note⟩ := bind_ok_inv h_note
-      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
       rw [hmask] at h_note
       have hc' := ok_inj h_note
       subst hc'
@@ -794,12 +794,12 @@ theorem note_urgent_rfc {B : Type}
   and `urgent = min (snd_up - seq) 65535` whenever `urgent_active ∧ ¬syn ∧
   una ≤ seq < snd_up`, and clears `URG` (with `urgent = 0`) otherwise (for
   plans without `URG` pre-set). -/
-theorem send_urgent_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_wr : conn.Conn B) (count : Usize)
+theorem send_urgent_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_wr : conn.Conn B E) (count : Usize)
     (plan : output.Plan) (window : U16) (out : fictionet_proto_tcp.segment.Outgoing)
-    (h_wr : user.Conn.send_written_urgent iR iM c count true = ok (.Ok (), c_wr))
-    (h_out : output.Conn.outgoing iR iM c plan window = ok out) :
+    (h_wr : user.Conn.send_written_urgent iR iM eR eM c count true = ok (.Ok (), c_wr))
+    (h_out : output.Conn.outgoing iR iM eR eM c plan window = ok out) :
     (c_wr.send_cold.urgent_active = true ∧
       c_wr.send_cold.urgent =
         core.num.U64.saturating_add c.send.una (UScalar.cast .U64 c_wr.send.buffer.len)) ∧
@@ -831,7 +831,7 @@ theorem send_urgent_rfc {B : Type}
       · rw [ite_eq_right hgt] at h_wr
         obtain ⟨r, _, h_wr⟩ := bind_ok_inv h_wr
         simp only [↓reduceIte, lift, bind_ok] at h_wr
-        obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+        obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
         rw [hmask, bind_ok] at h_wr
         have hc := (Prod.mk.inj (ok_inj h_wr)).2
         subst hc
@@ -952,16 +952,16 @@ theorem send_urgent_rfc {B : Type}
 error whose lifted quoted sequence lies in `[SND.UNA, SND.MAX)` returns
 `Effect.Kept` (never aborts), and when `reports.enabled = .On`, populates
 `reports.icmp` and sets `reports.pending = true`. -/
-theorem icmp_soft_report_rfc {B : Type} {Message : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (m : fictionet_interface_datagrams.IcmpMessage)
+theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (m : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (q : U32) (pos : U64) (eff : icmp.Effect)
     (e : TcpProtoSpec.IcmpError Message)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
     (hsoft : e.soft = true)
     (hpos : seq.lift_seq c.send.una q = ok pos)
     (hin : c.send.una.val ≤ pos.val ∧ pos.val < c.send.max.val)
-    (h : icmp.Conn.icmp_error iR iM c m v6 q = ok (eff, c')) :
+    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
     eff = .Kept ∧
     (c.reports.enabled = .On →
       c'.reports.icmp = { active := true, ipv6 := v6, kind := m.kind, code := m.code } ∧
@@ -1025,9 +1025,9 @@ theorem icmp_soft_report_rfc {B : Type} {Message : Type}
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
 and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
 and `icmp_error` soft-error upward reporting against `TcpProtoSpec`. -/
-theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (now : U64)
-    (c c_rep c_urg c_wr c_icmp : conn.Conn Bf)
+theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (c c_rep c_urg c_wr c_icmp : conn.Conn Bf Rn)
     (rep : Option conn.Report) (seg : arrive.Seg) (base up rem : U64)
     (count : Usize) (plan : output.Plan) (window : U16)
     (out : fictionet_proto_tcp.segment.Outgoing)
@@ -1035,26 +1035,26 @@ theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
     (eff : icmp.Effect) (e : TcpProtoSpec.IcmpError Message)
     (h_rep : conn.Conn.take_report
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c = ok (rep, c_rep))
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok (rep, c_rep))
     (h_up : seq.lift_seq base
       (core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)) = ok up)
     (h_note : arrive.Conn.note_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c seg base = ok c_urg)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c seg base = ok c_urg)
     (h_rem : conn.Conn.urgent_remaining
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c_urg = ok rem)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c_urg = ok rem)
     (h_wr : user.Conn.send_written_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c count true = ok (.Ok (), c_wr))
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c count true = ok (.Ok (), c_wr))
     (h_out : output.Conn.outgoing
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c plan window = ok out)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c plan window = ok out)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
     (hpos : seq.lift_seq c.send.una q = ok pos)
     (h_icmp : icmp.Conn.icmp_error
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c m v6 q = ok (eff, c_icmp)) :
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q = ok (eff, c_icmp)) :
     (s.reports_owed = false →
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now = ok (.Nothing, s)) ∧
@@ -1098,13 +1098,13 @@ theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
         c_icmp.reports.icmp = { active := true, ipv6 := v6, kind := m.kind, code := m.code } ∧
         c_icmp.reports.pending = true)) := by
   have hrep := take_report_rfc
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_rep rep h_rep
   have hurg := note_urgent_rfc
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_urg seg base up rem h_up h_note h_rem
   have hsnd := send_urgent_rfc
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_wr count plan window out h_wr h_out
   refine ⟨fun h0 => takes_pull_fast_path_rfc mem s now h0,
     ⟨hrep.2.1, hrep.2.2.1, hrep.2.2.2.1, hrep.2.2.2.2.1, hrep.2.2.2.2.2.1, hrep.2.2.2.2.2.2⟩,
@@ -1114,7 +1114,7 @@ theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
     ⟨hsnd.1.1, hsnd.1.2, hsnd.2.1, hsnd.2.2⟩, ?_⟩
   intro hsoft hlo hhi
   exact icmp_soft_report_rfc
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_icmp m v6 q pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
 
 /-! ## Gap 5: Host OPEN collision rules (`LISTEN` & `connect`) -/
@@ -1123,7 +1123,7 @@ theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
 non-`Listen` row (including `Closed`, `SynSent`, `SynReceived`, `Established`),
 and returns `bounds_overlap row.bound bound` iff `row.state = .Listen ∧
 row.ends.local_port = port`. -/
-theorem row_listen_conflicts_rfc {B : Type} (row : conn.Conn B) (port : U16) (bound : conn.Bound) :
+theorem row_listen_conflicts_rfc {B E : Type} (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
     (row.state ≠ .Listen → row_listen_conflicts row port bound = ok false) ∧
     (row.state = .Listen → row.ends.local_port = port →
       row_listen_conflicts row port bound = bounds_overlap row.bound bound) ∧
@@ -1142,13 +1142,13 @@ theorem row_listen_conflicts_rfc {B : Type} (row : conn.Conn B) (port : U16) (bo
     have hne' : (row.ends.local_port != port) = true := by simp [hne]
     simp [hne']
 
-private theorem listen_conflicts_loop_true {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize) (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
       Tcp.listen_conflicts_loop mem t skip port bound count i = ok true →
       ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
           r.state = .Listen ∧ r.ends.local_port = port ∧
           bounds_overlap r.bound bound = ok true := by
@@ -1205,8 +1205,8 @@ private theorem listen_conflicts_loop_true {M Bf Rw Ow : Type}
     · rw [ite_eq_right hlt] at h
       exact absurd (ok_inj h) (by decide)
 
-private theorem listen_conflicts_loop_no_listener {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
@@ -1252,8 +1252,8 @@ private theorem listen_conflicts_loop_no_listener {M Bf Rw Ow : Type}
         exact ih i1 (by omega)
     · rw [ite_eq_right hlt]
 
-private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
+private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
     (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
@@ -1261,7 +1261,7 @@ private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
     ∀ i : Usize, count.val - i.val ≤ k →
       ∃ b : Bool, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
         (b = true ↔ ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
-          ∃ r : conn.Conn Bf,
+          ∃ r : conn.Conn Bf Rn,
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
             r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ r.ends = ends) := by
   induction k with
@@ -1404,20 +1404,20 @@ private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
 - `Tcp.connect` refuses with `CallError.ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
-theorem host_open_collision_rfc {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (count : Usize)
+theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (bound : conn.Bound) (ends : conn.Ends) (now : U64)
-    (rowAt : conn.Conn Bf)
+    (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows atIdx = ok (some rowAt)) :
-    (∀ (r : conn.Conn Bf),
+    (∀ (r : conn.Conn Bf Rn),
       (r.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
       (r.state = .Listen → r.ends.local_port = port →
         row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
     (Tcp.listen_conflicts mem s atIdx port bound = ok true →
       Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
           r.state = .Listen ∧ r.state ≠ .SynSent ∧ r.state ≠ .SynReceived ∧
           r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
@@ -1428,7 +1428,7 @@ theorem host_open_collision_rfc {M Bf Rw Ow : Type}
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
           r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ r.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
@@ -1483,10 +1483,10 @@ resets the 1-second window counter on first use or 1000 ms rollover; increments
 `challenge.count` and sets `ack_owed = true` iff the effective count is strictly
 below `challenge.limit`, and otherwise throttles the challenge ACK (leaving
 `ack_owed` unchanged). -/
-theorem owe_challenge_ack_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B)
-    (h : conn.Conn.owe_challenge_ack iR iM c = ok c') :
+theorem owe_challenge_ack_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c') :
     let rollover : Bool :=
       decide (c.challenge.count = 0#u32) || decide (1000 ≤ c.now.val - c.challenge.window_ms.val)
     let effCount : Nat := if rollover then 0 else c.challenge.count.val
@@ -1560,10 +1560,10 @@ and either:
 - Timestamps are `On`, the segment carries `TSval`, and `lt32 ts_recent TSval`
   or `(TSval = ts_recent ∧ lt32 (wire recv.next) seg.seq)`; or
 - Timestamps are `Off` and `lt32 (wire recv.next) seg.seq`. -/
-theorem can_reopen_time_wait_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (seg : arrive.Seg) :
-    arrive.Conn.can_reopen_time_wait iR iM c seg =
+theorem can_reopen_time_wait_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg) :
+    arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
@@ -1616,11 +1616,11 @@ theorem can_reopen_time_wait_rfc {B : Type}
 `SynReceived` when `reopen.from_tw = true ∧ reopen.saved.active = true` calls
 `restore_time_wait` and restores `State.TimeWait` with the saved `recv_next`,
 `send_max`, `ts_recent`, `agreed`, and `time_wait` deadline. -/
-theorem restore_time_wait_reset_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_rst c_res : conn.Conn B)
-    (h_rst : arrive.Conn.restore_time_wait iR iM c = ok c_rst)
-    (h_res : arrive.Conn.reset iR iM c = ok c_res) :
+theorem restore_time_wait_reset_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_rst c_res : conn.Conn B E)
+    (h_rst : arrive.Conn.restore_time_wait iR iM eR eM c = ok c_rst)
+    (h_res : arrive.Conn.reset iR iM eR eM c = ok c_res) :
     (c_rst.state = .TimeWait ∧
       c_rst.recv.next = c.reopen.saved.recv_next ∧
       c_rst.recv.edge = c.reopen.saved.recv_next ∧
@@ -1651,8 +1651,8 @@ theorem restore_time_wait_reset_rfc {B : Type}
     unfold arrive.Conn.restore_time_wait at h_rst
     obtain ⟨w, hw⟩ := timers_settle_eq { conn.Timers.NONE with time_wait := c.reopen.saved.time_wait_at }
     rw [hw, bind_ok] at h_rst
-    simp only [ring.Ring.clear, assemble.Early.clear, bind_ok] at h_rst
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+    simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok] at h_rst
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask, bind_ok] at h_rst
     have hc := ok_inj h_rst
     subst hc
@@ -1667,10 +1667,10 @@ theorem restore_time_wait_reset_rfc {B : Type}
   rw [hceq, h_rst] at h_res
   exact (ok_inj h_res).symm
 
-private theorem hold_preserves_iss {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c' : conn.Conn B) (now : U64)
-    (h : output.Conn.hold iR iM c now = ok c') :
+private theorem hold_preserves_iss {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (now : U64)
+    (h : output.Conn.hold iR iM eR eM c now = ok c') :
     c'.send.iss = c.send.iss := by
   unfold output.Conn.hold at h
   obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
@@ -1696,13 +1696,13 @@ exceeds `wire (sub0 row.reopen.prev_max 1)` in 32-bit serial arithmetic
 (`TcpProtoSpec.lt32`), satisfying `TcpProtoSpec.ReopenIsnOk` whenever
 `1 ≤ row.reopen.prev_max.val` and `(sndState a old).nxt = UInt32.ofNat
 row.reopen.prev_max.val`. -/
-theorem plan_row_reopen_isn_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (row row' : conn.Conn B) (key : Array U8 32#usize)
+theorem plan_row_reopen_isn_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (okFlag : Bool)
-    (h_unsent : user.Conn.syn_unsent iR iM row = ok true)
+    (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM row key built now = ok (okFlag, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlag, row', built')) :
     TcpProtoSpec.lt32
       (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
       (UInt32.ofNat row'.send.iss.val) = true ∧
@@ -1792,7 +1792,7 @@ theorem plan_row_reopen_isn_rfc {B : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM { row1 with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
@@ -1821,17 +1821,17 @@ theorem plan_row_reopen_isn_rfc {B : Type}
 summarizes RFC 5961 §7 per-second challenge-ACK rate limiting, RFC 6191 §2
 TIME-WAIT SYN reuse acceptance, RFC 9293 §3.6.1 MAY-2 condition (2) `RST`
 rollback to TIME-WAIT, and MAY-2 condition (1) `plan_row` reopen ISN guard. -/
-theorem challenge_ack_and_tw_reopen_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c c_chal c_rst c_res row row' : conn.Conn B)
+theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_chal c_rst c_res row row' : conn.Conn B E)
     (seg : arrive.Seg) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (okFlag : Bool)
-    (h_chal : conn.Conn.owe_challenge_ack iR iM c = ok c_chal)
-    (h_rst : arrive.Conn.restore_time_wait iR iM c = ok c_rst)
-    (h_res : arrive.Conn.reset iR iM c = ok c_res)
-    (h_unsent : user.Conn.syn_unsent iR iM row = ok true)
+    (h_chal : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c_chal)
+    (h_rst : arrive.Conn.restore_time_wait iR iM eR eM c = ok c_rst)
+    (h_res : arrive.Conn.reset iR iM eR eM c = ok c_res)
+    (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM row key built now = ok (okFlag, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlag, row', built')) :
     (let rollover : Bool :=
         decide (c.challenge.count = 0#u32) || decide (1000 ≤ c.now.val - c.challenge.window_ms.val)
       let effCount : Nat := if rollover then 0 else c.challenge.count.val
@@ -1839,7 +1839,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B : Type}
         c_chal.ack_owed = true ∧ c_chal.challenge.count.val = effCount + 1) ∧
       (c.challenge.limit.val ≤ effCount →
         c_chal.ack_owed = c.ack_owed ∧ c_chal.challenge.count.val = effCount)) ∧
-    (arrive.Conn.can_reopen_time_wait iR iM c seg =
+    (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
@@ -1871,10 +1871,10 @@ theorem challenge_ack_and_tw_reopen_rfc {B : Type}
         1 ≤ row.reopen.prev_max.val →
         (TcpProtoSpec.sndState a old).nxt = UInt32.ofNat row.reopen.prev_max.val →
         TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.send.iss.val)) := by
-  have hc := owe_challenge_ack_rfc iR iM c c_chal h_chal
-  have hr := restore_time_wait_reset_rfc iR iM c c_rst c_res h_rst h_res
-  have hp := plan_row_reopen_isn_rfc iR iM row row' key built built' now okFlag h_unsent h_ftw h_plan
-  refine ⟨⟨hc.2.1, hc.2.2.1⟩, can_reopen_time_wait_rfc iR iM c seg, ?_, hp⟩
+  have hc := owe_challenge_ack_rfc iR iM eR eM c c_chal h_chal
+  have hr := restore_time_wait_reset_rfc iR iM eR eM c c_rst c_res h_rst h_res
+  have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlag h_unsent h_ftw h_plan
+  refine ⟨⟨hc.2.1, hc.2.2.1⟩, can_reopen_time_wait_rfc iR iM eR eM c seg, ?_, hp⟩
   intro hst hft hact
   have heq := hr.2 hst hft hact
   rw [heq]
@@ -1899,17 +1899,17 @@ option negotiation + MSS adjustment (`Conn::agree`) for BOTH `offer_timestamps =
 (default, matching `smoltcp` 0.14 with full 1,460 B IPv4 MSS) and `offer_timestamps = true`
 (full RFC 7323 Timestamps & PAWS with 12-octet option deduction). -/
 
-theorem timestamps_toggle_and_negotiation_rfc {B : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (c : conn.Conn B) (enabled : Bool)
+theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (enabled : Bool)
     (mss : Option U16) (window_scale : Option U8)
     (stamps : Option (U32 × U32))
     (sack_permitted : fictionet_proto_tcp.segment.Permitted)
-    (offered_shift : U8) (c' : conn.Conn B)
-    (hagree : arrive.Conn.agree iR iM c mss window_scale stamps sack_permitted offered_shift = ok c') :
-    conn.Conn.set_timestamps iR iM c enabled = ok { c with offer_timestamps := enabled } ∧
+    (offered_shift : U8) (c' : conn.Conn B E)
+    (hagree : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift = ok c') :
+    conn.Conn.set_timestamps iR iM eR eM c enabled = ok { c with offer_timestamps := enabled } ∧
     (c.agreed.stamps = .Off →
-      ∃ opts, output.Conn.options iR iM c arrive.SYN = ok opts ∧
+      ∃ opts, output.Conn.options iR iM eR eM c arrive.SYN = ok opts ∧
         (c.offer_timestamps = false → opts.timestamps = none) ∧
         (c.offer_timestamps = true →
           ∃ w, seq.wire c.now = ok w ∧ opts.timestamps = some { value := w, echo := 0#u32 })) ∧
@@ -1958,7 +1958,9 @@ theorem timestamps_toggle_and_negotiation_rfc {B : Type}
     obtain ⟨i3, hi3, hagree⟩ := bind_ok_inv hagree
     obtain ⟨i4, hi4, hagree⟩ := bind_ok_inv hagree
     obtain ⟨cg, -, hagree⟩ := bind_ok_inv hagree
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM _
+    obtain ⟨repair, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨cgn, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hagree
     obtain rfl := ok_inj hagree
     have hnet_vals :

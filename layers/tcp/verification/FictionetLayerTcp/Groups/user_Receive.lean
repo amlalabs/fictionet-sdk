@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,13 +30,15 @@ inductive user.Receive where
 | Closing : user.Receive
 | DoesNotExist : user.Receive
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::receive]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::receive]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.receive
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
   Result user.Receive
   := do
   if self.recv.buffer.len > 0#usize

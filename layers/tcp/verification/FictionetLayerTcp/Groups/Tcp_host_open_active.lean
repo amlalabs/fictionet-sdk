@@ -37,17 +37,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::host_open_active]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_open_active]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_open_active
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (row : Std.Usize)
   (local_address : fictionet_core.addresses.Address) (local_port : Std.U16)
   (remote_address : fictionet_core.addresses.Address) (remote_port : Std.U16) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let o ← network_of local_address remote_address
   match o with
@@ -102,7 +103,9 @@ def Tcp.host_open_active
                   user.Conn.open_active
                     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    conn { network, local_port, remote_port } now
+                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
+                    { network, local_port, remote_port } now
                 match r with
                 | core.result.Result.Ok _ =>
                   let t := row_mut_back (some conn1)
@@ -151,6 +154,8 @@ def Tcp.host_open_active
                     user.Conn.open_active
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       conn1 { network, local_port, remote_port } now
                   match r with
                   | core.result.Result.Ok _ =>
@@ -171,17 +176,18 @@ def Tcp.host_open_active
             let te ← tcp_error_of e
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::host_call]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.host_call
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
   (data : Slice Std.U8) (out : Slice Std.U8) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   match call with
   | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address

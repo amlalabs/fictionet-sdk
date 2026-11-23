@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetLayerTcp.Groups.congestion_Algorithm
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.user_Conn_set_nagle
 public import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
@@ -31,66 +32,78 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::set_timestamps]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::set_timestamps]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.set_timestamps
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (enabled : Bool) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
+  Result (conn.Conn B E)
   := do
   ok { self with offer_timestamps := enabled }
 
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::apply_setting]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::apply_setting]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.apply_setting
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (setting : fictionet_interface_streams.tcp.TcpSetting) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (setting : fictionet_interface_streams.tcp.TcpSetting) :
+  Result (conn.Conn B E)
   := do
   match setting with
   | fictionet_interface_streams.tcp.TcpSetting.Nagle on =>
     user.Conn.set_nagle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self on
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self on
   | fictionet_interface_streams.tcp.TcpSetting.R2Ms ms =>
     conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self ms
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.R1Ms ms =>
     conn.Conn.set_r1 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self ms
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs ms =>
     alive.Conn.set_user_timeout coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self ms
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.KeepAliveMs ms =>
     alive.Conn.set_keep_alive coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self ms
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.Reports on =>
     conn.Conn.set_reports coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self on
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self on
   | fictionet_interface_streams.tcp.TcpSetting.Tos tos =>
     conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self tos
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos
   | fictionet_interface_streams.tcp.TcpSetting.HopLimit hl =>
     match hl with
     | fictionet_interface_streams.tcp.TcpHopLimit.Default =>
       let (_, self1) ←
         conn.Conn.set_hop_limit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self none
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self none
       ok self1
     | fictionet_interface_streams.tcp.TcpHopLimit.Set v =>
       let (_, self1) ←
         conn.Conn.set_hop_limit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self (some v)
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self (some v)
       ok self1
   | fictionet_interface_streams.tcp.TcpSetting.Timestamps on =>
     conn.Conn.set_timestamps coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self on
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self on
   | fictionet_interface_streams.tcp.TcpSetting.Ecn on =>
     conn.Conn.set_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self on
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self on
   | fictionet_interface_streams.tcp.TcpSetting.AckDelayMs ms =>
     if ms > 200#u64
     then ok { self with ack_delay_ms := 200#u64 }
@@ -99,12 +112,15 @@ def conn.Conn.apply_setting
     if on
     then
       conn.Conn.set_congestion_control coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self congestion.Algorithm.Cubic
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self congestion.Algorithm.Cubic
     else
       conn.Conn.set_congestion_control coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self congestion.Algorithm.Reno
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self congestion.Algorithm.Reno
   | fictionet_interface_streams.tcp.TcpSetting.ChallengeAckLimit limit =>
     conn.Conn.set_challenge_ack_limit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self limit
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self limit
 
 end fictionet_layer_tcp

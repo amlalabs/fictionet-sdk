@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,10 +27,13 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[rust_loop]
 def memory.reset_rows_loop
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (rows : R) (count : Std.Usize) («at» : Std.Usize) :
+  {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
+  core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
+  core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result R
   := do
   if «at» < count
@@ -43,12 +47,14 @@ def memory.reset_rows_loop
         do
         let row1 ←
           conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row
         ok (row_mut_back (some row1))
     let at1 ← «at» + 1#usize
     memory.reset_rows_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows1 count
-      at1
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows1
+      count at1
   else ok rows
 partial_fixpoint
 
@@ -56,15 +62,18 @@ partial_fixpoint
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.reset_rows
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (rows : R) :
+  {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
+  core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
+  core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) :
   Result R
   := do
   let count ← fictionet_corelayerRowsRConnInst.count rows
   memory.reset_rows_loop coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows count
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count
     0#usize
 
 end fictionet_layer_tcp

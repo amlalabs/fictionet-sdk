@@ -26,16 +26,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::host_set]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_set]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_set
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) («name» : fictionet_interface_streams.tcp.TcpName)
   (setting : fictionet_interface_streams.tcp.TcpSetting) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
@@ -74,6 +75,8 @@ def Tcp.host_set
         conn.Conn.apply_setting
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := i } setting
       let t := row_mut_back (some row1)
       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,

@@ -38,16 +38,17 @@ def bound_of
   | fictionet_interface_streams.tcp.TcpBound.V4 addr => ok (conn.Bound.V4 addr)
   | fictionet_interface_streams.tcp.TcpBound.V6 addr => ok (conn.Bound.V6 addr)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::host_open_passive]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_open_passive]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_open_passive
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (row : Std.Usize) (local_port : Std.U16)
   (bound : fictionet_interface_streams.tcp.TcpBound) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let b ← bound_of bound
   let o ←
@@ -83,7 +84,9 @@ def Tcp.host_open_passive
             let (r, conn1) ←
               user.Conn.open_passive
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst conn
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
                 local_port b
             match r with
             | core.result.Result.Ok _ =>
@@ -121,7 +124,9 @@ def Tcp.host_open_passive
               let (r, conn2) ←
                 user.Conn.open_passive
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst conn1
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn1
                   local_port b
               match r with
               | core.result.Result.Ok _ =>

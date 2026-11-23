@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,17 +24,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::start_keeping]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::start_keeping]:
     Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.start_keeping
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let b ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   if b
   then ok self
   else
@@ -63,18 +67,21 @@ def alive.Conn.start_keeping
             outstanding_since := self.now
         }
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::set_keep_alive]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive]:
     Source: 'layers/tcp/src/alive.rs'
     Visibility: public -/
 def alive.Conn.set_keep_alive
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (interval_ms : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (interval_ms : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let self1 ←
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   let (i, i1) ←
     if self1.keep_alive_ms = seq.FAR
     then ok (0#u8, self1.now)
@@ -82,7 +89,8 @@ def alive.Conn.set_keep_alive
   let i2 ← alive.clamp_idle_ms interval_ms
   let self2 ←
     alive.Conn.settle_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self1
           with
@@ -93,20 +101,23 @@ def alive.Conn.set_keep_alive
           keep_alive_from := i1
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    self2
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::set_user_timeout]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_user_timeout]:
     Source: 'layers/tcp/src/alive.rs'
     Visibility: public -/
 def alive.Conn.set_user_timeout
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (timeout_ms : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (timeout_ms : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let self1 ←
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   let (i, i1) ←
     if self1.user_timeout_ms = seq.FAR
     then ok (self1.now, self1.now)
@@ -114,7 +125,8 @@ def alive.Conn.set_user_timeout
   let i2 ← alive.clamp_idle_ms timeout_ms
   let self2 ←
     alive.Conn.settle_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self1
           with
@@ -124,6 +136,6 @@ def alive.Conn.set_user_timeout
           outstanding_since := i1
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    self2
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
 
 end fictionet_layer_tcp

@@ -30,13 +30,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::readable]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::readable]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (slot : Name) :
   Result ((Slice Std.U8) × (Slice Std.U8))
   := do
@@ -48,16 +49,19 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
     ok (s, s1)
   | some row =>
     stream.ready_of memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
 
-/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/stream.rs' -/
 @[reducible]
 def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus {M : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  : fictionet_interface_streams.InPlace (Tcp M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) Name stream.Status := {
+  {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _}
+  {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer
+  Clause0_Runs Clause0_Rows Clause0_Owed) : fictionet_interface_streams.InPlace
+  (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) Name
+  stream.Status := {
   readable := Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
     memoryMemoryInst
   readable_front_mut :=

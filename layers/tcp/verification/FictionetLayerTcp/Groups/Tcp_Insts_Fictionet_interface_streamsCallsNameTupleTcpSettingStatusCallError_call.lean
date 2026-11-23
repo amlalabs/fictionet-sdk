@@ -31,18 +31,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::call]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def
   Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.call
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : fictionet_core.Time) (slot : Name)
   (call : fictionet_interface_streams.Call Unit) :
   Result ((fictionet_interface_streams.Called (fictionet_interface_streams.Call
-    Unit) user.CallError) × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+    Unit) user.CallError) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
   := do
   let (o, named_mut_back) ← stream.Tcp.named_mut memoryMemoryInst self slot
   match o with
@@ -63,6 +65,8 @@ def
           user.Conn.send_written_urgent
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             { row with now := i } i1 SendParams.NONE.urgent
         ok (row2, done2)
       | fictionet_interface_streams.Call.Receive count =>
@@ -78,6 +82,8 @@ def
             user.Conn.receive_read
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i } i2
           ok (row2, done2)
       | fictionet_interface_streams.Call.Close =>
@@ -86,6 +92,8 @@ def
           user.Conn.close
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             { row with now := i }
         ok (row2, done2)
       | fictionet_interface_streams.Call.Abort =>
@@ -94,6 +102,8 @@ def
           user.Conn.abort
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             { row with now := i }
         ok (row2, done2)
     let self1 ←

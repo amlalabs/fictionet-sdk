@@ -35,6 +35,7 @@ structure memory.Config where
   connections : Std.Usize
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
+  runs : Std.Usize
   resets : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::layout]:
@@ -44,25 +45,30 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
   let per_row ←
     lift (core.num.Usize.saturating_add config.receive_bytes config.send_bytes)
   let i ← memory.sat_mul_usize config.connections per_row
+  let i1 ← memory.sat_mul_usize config.connections 2#usize
+  let i2 ← memory.sat_mul_usize i1 config.runs
   ok
     {
       rows := config.connections,
       receive_bytes := config.receive_bytes,
       send_bytes := config.send_bytes,
       buffer_bytes := i,
+      runs := config.runs,
+      run_places := i2,
       owed := config.resets
     }
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::new]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::new]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.new
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (config : memory.Config)
-  (arenas : memory.Arenas M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (key : Array Std.U8 32#usize) :
-  Result (Option (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (config : memory.Config)
+  (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (key : Array Std.U8 32#usize) :
+  Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let i ← memory.MAX_HALF
   if (config.receive_bytes > i) || (config.send_bytes > i)
@@ -86,6 +92,8 @@ def Tcp.new
           memory.buffers_fit
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
             arenas.rows need
         if b
@@ -94,6 +102,8 @@ def Tcp.new
             memory.reset_rows
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
               arenas.rows
           ok (some

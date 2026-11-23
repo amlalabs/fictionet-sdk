@@ -22,6 +22,7 @@
 //! returns after one test. Turning either on starts from the row's clock,
 //! which is no earlier than the last segment heard or sent.
 
+use crate::assemble::Run;
 use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, min64, reached};
@@ -45,7 +46,7 @@ const fn clamp_idle_ms(ms: u64) -> u64 {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether keep-alives or the user timeout are on.
     #[inline]
     #[must_use]

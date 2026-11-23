@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.Name
@@ -51,14 +52,16 @@ def ring.Ring.commit
   let i1 ← self.len + count1
   ok { self with len := i1 }
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::send_written_urgent]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::send_written_urgent]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.send_written_urgent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (count : Std.Usize) (urgent : Bool) :
-  Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (count : Std.Usize) (urgent : Bool) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.send_refusal { self with owes := true }
   match o with
@@ -80,7 +83,8 @@ def user.Conn.send_written_urgent
         let «end» ← lift (core.num.U64.saturating_add self.send.una i1)
         let self1 ←
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -99,18 +103,19 @@ def user.Conn.send_written_urgent
           { self with owes := true, send := { self.send with buffer := r } })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::call]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.call
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) («name» : Name)
   (call : fictionet_interface_streams.Call SendParams) :
   Result ((fictionet_interface_streams.Called (fictionet_interface_streams.Call
-    SendParams) user.CallError) × (Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed))
+    SendParams) user.CallError) × (Tcp M Clause0_Buffer Clause0_Runs
+    Clause0_Rows Clause0_Owed))
   := do
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
@@ -139,6 +144,8 @@ def Tcp.call
             user.Conn.send_written_urgent
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i } i1 params.urgent
           ok (row2, done2)
         | fictionet_interface_streams.Call.Receive count =>
@@ -148,6 +155,8 @@ def Tcp.call
             user.Conn.receive_read
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i } i1
           ok (row2, done2)
         | fictionet_interface_streams.Call.Close =>
@@ -156,6 +165,8 @@ def Tcp.call
             user.Conn.close
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i }
           ok (row2, done2)
         | fictionet_interface_streams.Call.Abort =>
@@ -164,6 +175,8 @@ def Tcp.call
             user.Conn.abort
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i }
           ok (row2, done2)
       let b ← if row1.reports.pending

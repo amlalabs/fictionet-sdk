@@ -212,7 +212,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
 /-! ## No room while resets fill the queue -/
 
 section room
-variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst)
 
@@ -245,7 +245,7 @@ theorem send_of_owed_ok (o : Owed) (len : Usize) :
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
-theorem owes_prepare_while_owed (s : Tcp M Bf Rw Ow) (now : U64)
+theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : TcpLayerQueue.HostOk lw s) (hpos_val : 0 < s.owed_len.val)
     (hdef : s.deferred_mask = 0#u8) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
@@ -273,7 +273,7 @@ for TCP: while the host holds as many closed-port resets as its owed arena has
 places, an unmatched (no-row) decoded non-ignored segment is left untaken
 (`Arrived.Untaken`, state unchanged) while `prepare` owes an output
 (`OwesPrepare`), whereas open rows continue taking segments. -/
-theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (hq : TcpLayerQueue.HostOk lw s)

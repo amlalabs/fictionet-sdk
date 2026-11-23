@@ -30,37 +30,4 @@ def congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
-/-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-  (self : congestion.Congestion) (other : congestion.Congestion) :
-  Result Bool
-  := do
-  if self.cwnd = other.cwnd
-  then
-    if self.ssthresh = other.ssthresh
-    then
-      if self.mss = other.mss
-      then
-        if self.duplicate_acks = other.duplicate_acks
-        then
-          if self.round_end = other.round_end
-          then
-            congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq self.recovery
-              other.recovery
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}]
-    Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion : core.cmp.PartialEq
-  congestion.Congestion congestion.Congestion := {
-  eq := congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-}
-
 end fictionet_layer_tcp

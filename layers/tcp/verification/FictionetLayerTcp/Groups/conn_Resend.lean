@@ -25,5 +25,6 @@ namespace fictionet_layer_tcp
 inductive conn.Resend where
 | No : conn.Resend
 | First : conn.Resend
+| Lost : conn.Resend
 
 end fictionet_layer_tcp
