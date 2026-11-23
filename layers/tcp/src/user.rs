@@ -7,8 +7,8 @@ use fictionet_proto_tcp::segment::{Decoded, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
-    Bound, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, Isn, MSS_V4, MSS_V6, Opened, Reset,
-    Stamps, State, Timers,
+    Bound, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport,
+    Isn, MSS_V4, MSS_V6, Opened, ReopenState, Reset, Sack, Stamps, State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::CYCLE;
@@ -41,6 +41,9 @@ pub enum CallError {
     /// insufficient space to remember this buffer, simply return "error:
     /// insufficient resources"").
     InsufficientResources,
+    /// A passive OPEN conflicted with an existing non-SYN connection record
+    /// on the same local port (RFC 9293 section 3.9.1.1, MUST-42).
+    PortInUse,
 }
 
 /// What a RECEIVE finds (section 3.10.3).
@@ -201,17 +204,39 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.window = 0;
         self.send.max_window = 0;
         self.send.fin = Fin::None;
+        self.send.urgent = CYCLE;
+        self.send.urgent_active = false;
+        self.send.sacked.clear();
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
+        self.recv.early_last = 0;
         self.recv.unacknowledged = 0;
         self.recv.fin = false;
+        self.recv.urgent_signaled = false;
         self.timers = Timers::NONE;
         self.ack_owed = false;
         self.agreed.stamps = Stamps::Off;
         self.agreed.send_shift = 0;
         self.agreed.scaling = crate::conn::Scaling::Off;
+        self.agreed.sack = Sack::Off;
+        self.agreed.ecn = Ecn::Off;
         self.agreed.receive_shift = shift_for(self.recv.buffer.capacity());
+        self.retrans.una_since = self.now;
+        self.retrans.r1_advised = false;
+        self.retrans.negative_advice_owed = false;
+        self.karn.active = false;
+        let ecn_on = self.ecn.enabled;
+        self.ecn = EcnState {
+            enabled: ecn_on,
+            ..EcnState::OFF
+        };
+        self.cubic = crate::congestion::Cubic::INITIAL;
+        self.reports.close = CloseReport::None;
+        self.reports.urgent = false;
+        self.reports.icmp = IcmpReport::NONE;
+        self.reports.r1 = false;
+        self.reports.pending = false;
         self.start_idle();
     }
 
@@ -266,6 +291,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.agreed.send_mss = mss.1;
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
+        self.recv.consumed = CYCLE;
+        self.reopen = ReopenState::NONE;
         self.state = State::SynSent;
         self.changed = true;
         Ok(())
@@ -304,9 +331,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
+        self.recv.consumed = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(decoded, shift);
+        let ecn_enabled = self.ecn.enabled;
+        if matches!(ecn_enabled, Ecn::On)
+            & crate::arrive::has(seg.flags, crate::arrive::ECE)
+            & crate::arrive::has(seg.flags, crate::arrive::CWR)
+        {
+            self.agreed.ecn = Ecn::On;
+        }
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -362,7 +397,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
+        let taken = if count <= self.recv.buffer.len {
+            count
+        } else {
+            self.recv.buffer.len
+        };
         self.recv.buffer.consume(count);
+        self.recv.consumed = self.recv.consumed.saturating_add(taken as u64);
+        if self.recv.consumed >= self.recv.urgent {
+            self.recv.urgent_signaled = false;
+        }
         let room = self.room();
         let offered = self.receive_window();
         let step = self.update_step();
@@ -397,7 +441,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let state = self.state;
         match state {
-            State::Listen | State::SynSent => self.close_row(),
+            State::Listen => self.close_row(),
+            State::SynSent => {
+                if self.send.buffer.len > 0 {
+                    self.reports.close = CloseReport::Closing;
+                    self.reports.pending = true;
+                }
+                self.send.buffer.clear();
+                self.close_row();
+            }
             State::SynReceived => {
                 self.send.fin = Fin::Queued;
                 if self.send.buffer.len == 0 {
@@ -470,6 +522,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// than `count` ("If there is insufficient space to remember this
     /// buffer, simply return "error: insufficient resources"").
     pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
+        self.send_written_urgent(count, false)
+    }
+
+    /// SEND of `count` octets written in place, with the URGENT flag
+    /// (RFC 9293 section 3.8.5 MUST-30/31, section 3.10.2).
+    ///
+    /// # Errors
+    ///
+    /// As `send_written`.
+    pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
         self.owes = true;
         if let Some(e) = self.send_refusal() {
             return Err(e);
@@ -478,6 +540,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Err(CallError::InsufficientResources);
         }
         self.send.buffer.commit(count);
+        if urgent {
+            let end = self.send.una.saturating_add(self.send.buffer.len as u64);
+            self.send.urgent = end;
+            self.send.urgent_active = true;
+        }
         Ok(())
     }
 

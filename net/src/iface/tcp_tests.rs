@@ -41,6 +41,7 @@ pub fn our_syn(time: u32) -> Repr {
         ack_number: None,
         max_seg_size: Some(BASE_MSS),
         window_scale: Some(0),
+        sack_permitted: true,
         timestamp: Some((time, 0)),
         ..RECV_TEMPL
     }
@@ -322,8 +323,8 @@ fn test_closed_close() {
 // LISTEN
 // =============================================================================================
 
-/// smoltcp's `test_listen_sack_option`: this end never offers SACK (RFC
-/// 2018 section 2), so a SYN's SACK-Permitted is not answered.
+/// smoltcp's `test_listen_sack_option`: answers SACK-Permitted on SYN,ACK
+/// if and only if the peer's SYN offered it (RFC 2018 section 2).
 #[test]
 fn test_listen_sack_option() {
     for offered in [false, true] {
@@ -335,7 +336,14 @@ fn test_listen_sack_option() {
                 ..their_syn()
             },
         );
-        recv(&mut s, 0, &[our_syn_ack()]);
+        recv(
+            &mut s,
+            0,
+            &[Repr {
+                sack_permitted: offered,
+                ..our_syn_ack()
+            }],
+        );
     }
 }
 
@@ -1108,8 +1116,8 @@ fn test_syn_sent_close() {
     recv_nothing(&mut s, 0);
 }
 
-/// smoltcp's `test_syn_sent_sack_option`: the peer's SACK-Permitted is not
-/// taken up (SACK is not implemented); the handshake completes either way.
+/// smoltcp's `test_syn_sent_sack_option`: negotiates SACK when the peer's
+/// SYN,ACK carries SACK-Permitted (RFC 2018 section 2).
 #[test]
 fn test_syn_sent_sack_option() {
     for offered in [true, false] {
@@ -1128,6 +1136,14 @@ fn test_syn_sent_sack_option() {
             },
         );
         assert_eq!(s.state(), State::Established);
+        assert_eq!(
+            s.conn.agreed.sack,
+            if offered {
+                fictionet_layer_tcp::Sack::On
+            } else {
+                fictionet_layer_tcp::Sack::Off
+            }
+        );
     }
 }
 
