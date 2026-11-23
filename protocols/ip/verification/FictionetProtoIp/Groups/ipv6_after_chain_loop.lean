@@ -5,19 +5,16 @@ public import FictionetProtoIp.Groups.ip_Extension
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_AH
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
-public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetProtoIp.Groups.ipv6_octet
-public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
-public import FictionetProtoIp.Groups.ipv6_RSVP
 public import FictionetProtoIp.Groups.ipv6_Shape
 public import FictionetProtoIp.Groups.ipv6_names
 public import FictionetProtoIp.Groups.ipv6_put_fields
-public import FictionetProtoIp.Groups.ipv6_Seen
-public import FictionetProtoIp.Groups.ipv6_zeros_loop
+public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_Sizes
+public import FictionetProtoIp.Groups.ipv6_fragment_valid
 public import FictionetProtoIp.Groups.ipv6_fragment_follows_loop
-public import FictionetProtoIp.Groups.ipv6_tail_start
+public import FictionetProtoIp.Groups.ipv6_esp_valid
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,70 +32,86 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
-/-- [fictionet_proto_ip::ipv6::jumbo_fragmented]:
+/-- [fictionet_proto_ip::ipv6::after_chain]: loop 0:
     Source: 'protocols/ip/src/ipv6.rs' -/
-def ipv6.jumbo_fragmented
-  (p : Slice Std.U8) (tail : ipv6.Tail) (seen : ipv6.Seen) : Result Bool := do
-  if seen.jumbo
-  then let b ← ipv6.fragment_after_ah p tail
-       ok (seen.fragment || b)
-  else ok false
+@[rust_loop]
+def ipv6.after_chain_loop
+  (headers : Slice ip.Extension) (naming : Std.U8) (i : Std.Usize) :
+  Result Std.U8
+  := do
+  let i1 := Slice.len headers
+  if i < i1
+  then
+    let e ← Slice.index_usize headers i
+    let naming1 ← ipv6.names e
+    let i2 ← i + 1#usize
+    ipv6.after_chain_loop headers naming1 i2
+  else ok naming
+partial_fixpoint
 
-/-- [fictionet_proto_ip::ipv6::tail_sendable]:
+/-- [fictionet_proto_ip::ipv6::after_chain]:
     Source: 'protocols/ip/src/ipv6.rs' -/
-def ipv6.tail_sendable
-  (p : Slice Std.U8) (tail : ipv6.Tail) (seen : ipv6.Seen) : Result Bool := do
-  let b ← ipv6.jumbo_fragmented p tail seen
-  if b
-  then ok false
-  else
-    match tail with
-    | ipv6.Tail.Upper protocol _ => ok ((protocol != ipv6.RSVP) || seen.rsvp)
-    | ipv6.Tail.Ipsec protocol «at» =>
-      if protocol = ipv6.AH
-      then
-        let i ← «at» + 2#usize
-        let i1 ← ipv6.be16 p i
-        let i2 ← «at» + 4#usize
-        let i3 ← ipv6.be32 p i2
-        ok ((i1 = 0#u16) && (i3 >= 256#u32))
-      else
-        let i ← ipv6.be32 p «at»
-        let i1 := Slice.len p
-        let i2 ← i1 - «at»
-        ok ((i >= 256#u32) && (i2 >= 10#usize))
-    | ipv6.Tail.NoNext _ => ok true
-    | ipv6.Tail.Fragment _ => ok true
+@[reducible]
+def ipv6.after_chain
+  (next : Std.U8) (headers : Slice ip.Extension) : Result Std.U8 := do
+  ipv6.after_chain_loop headers next 0#usize
 
-/-- [fictionet_proto_ip::ipv6::sendable]:
+/-- [fictionet_proto_ip::ipv6::valid]:
     Source: 'protocols/ip/src/ipv6.rs' -/
-def ipv6.sendable
-  (p : Slice Std.U8) (headers : Slice ip.Extension) (chain : Std.Usize) :
+def ipv6.valid
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  (next : Std.U8) (headers : Slice ip.Extension) (chain : Std.Usize)
+  (sizes : ipv6.Sizes) :
   Result Bool
   := do
-  let r ← ipv6.decode p
-  match r with
-  | core.result.Result.Ok packet =>
-    let i := Slice.len p
-    if packet.end != i
-    then ok false
+  let o ← ipv6.headers_valid RecognizesInst p headers sizes
+  match o with
+  | none => ok false
+  | some seen =>
+    let after ← ipv6.HEADER + chain
+    let last ← ipv6.after_chain next headers
+    if seen.fragment_data
+    then
+      if sizes.payload > ipv6.PAYLOAD_MAX
+      then
+        if seen.jumbo
+        then
+          if seen.fragment
+          then ok false
+          else
+            let i := Slice.len p
+            let b ← ipv6.fragment_follows p ipv6.AH after i
+            if (last = ipv6.AH) && b
+            then ok false
+            else ok true
+        else ok false
+      else ok true
     else
-      let i1 ← ipv6.tail_start packet.tail
-      let i2 ← ipv6.HEADER + chain
-      if i1 != i2
-      then ok false
-      else
-        let o ← ipv6.headers_sendable p headers
-        match o with
-        | none => ok false
-        | some seen => ipv6.tail_sendable p packet.tail seen
-  | core.result.Result.Err _ => ok false
+      let b ← ipv6.tail_valid RecognizesInst p last after seen
+      if b
+      then
+        if sizes.payload > ipv6.PAYLOAD_MAX
+        then
+          if seen.jumbo
+          then
+            if seen.fragment
+            then ok false
+            else
+              let i := Slice.len p
+              let b1 ← ipv6.fragment_follows p ipv6.AH after i
+              if (last = ipv6.AH) && b1
+              then ok false
+              else ok true
+          else ok false
+        else ok true
+      else ok false
 
 /-- [fictionet_proto_ip::ipv6::encode]:
     Source: 'protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.encode
-  (out : Slice Std.U8) (header : ipv6.Outgoing) (headers : Slice ip.Extension)
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (out : Slice Std.U8)
+  (header : ipv6.Outgoing) (headers : Slice ip.Extension)
   (backing : Slice Std.U8) (body : Slice Std.U8) :
   Result ((Option Std.Usize) × (Slice Std.U8))
   := do
@@ -148,7 +161,9 @@ def ipv6.encode
                 core.slice.index.Slice.index
                   (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out3
                   { «end» }
-              let b1 ← ipv6.sendable s2 headers chain
+              let b1 ←
+                ipv6.valid RecognizesInst s2 header.next_header headers chain
+                  { field, payload }
               if b1
               then ok (some «end», out3)
               else ok (none, out3)
