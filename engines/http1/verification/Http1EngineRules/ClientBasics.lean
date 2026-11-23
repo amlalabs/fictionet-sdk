@@ -85,12 +85,12 @@ theorem informational_101 : isInformational 101 = true := by decide
 
 /-! ## The ring -/
 
-theorem mod_two {a n : Nat} (h : a < 2 * n) : a % n = if a < n then a else a - n := by
+theorem client_mod_two {a n : Nat} (h : a < 2 * n) : a % n = if a < n then a else a - n := by
   split
   · exact Nat.mod_eq_of_lt (by assumption)
   · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
 
-theorem u64_size : U64.size = 2 ^ 64 := by
+theorem client_u64_size : U64.size = 2 ^ 64 := by
   simp [U64.size_def, U64.numBits]
 
 variable {P : Usize}
@@ -103,7 +103,7 @@ theorem slot_val {r : connection.Rules P} {off at_ : Usize} (hs : r.start.val < 
   ok_simp h
   obtain ⟨a, ha, h⟩ := h
   have hav := uadd_ok ha
-  rw [mod_two (by omega)]
+  rw [client_mod_two (by omega)]
   split at h
   · rename_i hlt
     have := (UScalar.lt_equiv _ _).mp hlt
@@ -116,7 +116,7 @@ theorem slot_val {r : connection.Rules P} {off at_ : Usize} (hs : r.start.val < 
     split <;> omega
 
 /-- What `insert` did to the ring when it recorded a request. -/
-structure Inserted (r r' : connection.Rules P) (info : connection.Info) : Prop where
+structure client_Inserted (r r' : connection.Rules P) (info : connection.Info) : Prop where
   rows : r'.rows.val = r.rows.val.set ((r.start.val + r.pending.val) % P.val) info
   start : r'.start = r.start
   pending : r'.pending.val = r.pending.val + 1
@@ -126,9 +126,9 @@ structure Inserted (r r' : connection.Rules P) (info : connection.Info) : Prop w
   stop : r'.stop_requests = r.stop_requests
   gate : r'.recovery_gate = r.recovery_gate
 
-theorem insert_ok {r : connection.Rules P} {info : connection.Info}
+theorem client_insert_ok {r : connection.Rules P} {info : connection.Info}
     {p : Option U64 × connection.Rules P} (hs : r.start.val < P.val) (hp : r.pending.val < P.val)
-    (h : connection.Rules.insert r info = ok p) : p.1 = some r.next_number ∧ Inserted r p.2 info := by
+    (h : connection.Rules.insert r info = ok p) : p.1 = some r.next_number ∧ client_Inserted r p.2 info := by
   unfold connection.Rules.insert at h
   have hnge : ¬ (r.pending ≥ P) := fun hge => by
     have := (UScalar.le_equiv _ _).mp hge; omega
@@ -168,13 +168,13 @@ theorem insert_ok {r : connection.Rules P} {info : connection.Info}
   · ok_simp h
     obtain ⟨e, -, h⟩ := h
     subst h
-    exact ⟨rfl, hrows, rfl, hpend, rfl, by simp [u64_size], hunrep, rfl, rfl⟩
+    exact ⟨rfl, hrows, rfl, hpend, rfl, by simp [client_u64_size], hunrep, rfl, rfl⟩
   · simp only [Result.ok.injEq] at h
     subst h
-    exact ⟨rfl, hrows, rfl, hpend, rfl, by simp [u64_size], hunrep, rfl, rfl⟩
+    exact ⟨rfl, hrows, rfl, hpend, rfl, by simp [client_u64_size], hunrep, rfl, rfl⟩
 
 /-- `oldest`: the row at `start` when a request is pending. -/
-theorem oldest_ok {r : connection.Rules P} {o : Option connection.Info} (hs : r.start.val < P.val)
+theorem client_oldest_ok {r : connection.Rules P} {o : Option connection.Info} (hs : r.start.val < P.val)
     (hp : 0 < r.pending.val) (h : connection.Rules.oldest r = ok o) :
     ∃ x, r.rows.val[r.start.val]? = some x ∧ o = some x := by
   unfold connection.Rules.oldest at h
@@ -195,7 +195,7 @@ theorem oldest_ok {r : connection.Rules P} {o : Option connection.Info} (hs : r.
     simpa using hy
 
 /-- What `remove_oldest` did to the ring when a request was pending. -/
-structure Removed (r r' : connection.Rules P) : Prop where
+structure client_Removed (r r' : connection.Rules P) : Prop where
   rows : r'.rows = r.rows
   start : r'.start.val = (r.start.val + 1) % P.val
   pending : r'.pending.val = r.pending.val - 1
@@ -207,12 +207,12 @@ structure Removed (r r' : connection.Rules P) : Prop where
   stop : r'.stop_requests = r.stop_requests
   gate : r'.recovery_gate = r.recovery_gate
 
-theorem remove_oldest_ok {r r' : connection.Rules P} (hs : r.start.val < P.val)
-    (hp : 0 < r.pending.val) (h : connection.Rules.remove_oldest r = ok r') : Removed r r' := by
+theorem client_remove_oldest_ok {r r' : connection.Rules P} (hs : r.start.val < P.val)
+    (hp : 0 < r.pending.val) (h : connection.Rules.remove_oldest r = ok r') : client_Removed r r' := by
   unfold connection.Rules.remove_oldest at h
   ok_simp h
   obtain ⟨o, ho, h⟩ := h
-  obtain ⟨x, hx, rfl⟩ := oldest_ok hs hp ho
+  obtain ⟨x, hx, rfl⟩ := client_oldest_ok hs hp ho
   simp only at h
   ok_simp h
   obtain ⟨e, he, u, hu, st, hst, pd, hpd, f, hf, h⟩ := h
@@ -221,7 +221,7 @@ theorem remove_oldest_ok {r r' : connection.Rules P} (hs : r.start.val < P.val)
   subst hf
   have hstv := slot_val (r := { r with errors := e, unrepeatable := u }) hs (by simp; omega) hst
   have hpdv := usub_ok hpd
-  refine ⟨rfl, by simpa using hstv, by simpa using hpdv.2, by simp [u64_size], rfl, ⟨x, hx, ?_⟩,
+  refine ⟨rfl, by simpa using hstv, by simpa using hpdv.2, by simp [client_u64_size], rfl, ⟨x, hx, ?_⟩,
     rfl, rfl⟩
   split at hu
   · rename_i hc
@@ -269,11 +269,11 @@ theorem request_allowed_true {r : connection.Rules P}
 theorem send_request_ok {r : connection.Rules P} {info : connection.Info}
     {p : Option U64 × connection.Rules P} (hs : r.start.val < P.val) (hp : r.pending.val < P.val)
     (h : connection.Rules.send_request r info = ok p) :
-    p.1 = some r.next_number ∧ ∃ r1, Inserted r r1 info ∧ p.2 = { r1 with stop_requests := info.close } := by
+    p.1 = some r.next_number ∧ ∃ r1, client_Inserted r r1 info ∧ p.2 = { r1 with stop_requests := info.close } := by
   unfold connection.Rules.send_request at h
   ok_simp h
   obtain ⟨o, r1, hins, h⟩ := h
-  obtain ⟨ho, hI⟩ := insert_ok hs hp hins
+  obtain ⟨ho, hI⟩ := client_insert_ok hs hp hins
   simp only at ho
   subst ho
   simp only [Result.ok.injEq] at h
