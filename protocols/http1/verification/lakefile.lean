@@ -266,3 +266,11 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcHeadDecode
 
 @[default_target] lean_lib Http1DecoderHeadScan
+
+@[default_target] lean_lib Http1DecoderChunkedEnd
+
+@[default_target] lean_lib Http1TrailerOctets
+
+@[default_target] lean_lib Http1TrailerScanner
+
+@[default_target] lean_lib Http1TrailerRuledLine
