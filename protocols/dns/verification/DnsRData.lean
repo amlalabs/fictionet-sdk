@@ -4976,38 +4976,22 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
         (do let (n, p, tbl') ← Dns.decodeName wire(msg) tbl e s; Dns.expectEnd p e; pure (mk n, tbl'))) :
       ∃ rNew, dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from rdlen) m.offset = ok rNew ∧
       match rNew with
-      | .Err err =>
-        kind ≠ 41#u16 ∧
-        ∀ rd tbl', Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend ≠ .ok (rd, tbl')
+      | .Err _ => False
       | .Ok rule =>
         let mData := { m with stage := .Data, data := rule }
-        (rdlen = 0#u16 →
-          ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
-            if kind = 41#u16 then
-              res = .Ok () ∧ (∃ opts, Dns.decodeOptions wire(msg) rend m.offset.val = .ok opts) ∧
-              Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                (.Record (secOf m.section.val) m.record)
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') =>
-                res = .Ok () ∧ TableRep m.lengths tbl' ∧
-                Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                  (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
-        (rdlen ≠ 0#u16 →
-          ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
-            if kind = 41#u16 then
-              match Dns.decodeOptions wire(msg) rend m.offset.val with
-              | .ok _ => t.val = taken.val + rdlen.val ∧
-                  Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
-                  Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
+        (rdlen = 0#u16 → ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => res = .Ok () ∧ TableRep m.lengths tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
+        (rdlen ≠ 0#u16 → ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
+                m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
     refine hfixed_names 0#u8 1#u8 0#u8 .Allowed hlay (by decide) (fun d hd => ?_)
     rw [hd, hfmt, hdec, decodeRData_oneName_eq]
     cases hdn : Dns.decodeRDataNames wire(msg) true rend 1 m.offset.val tbl with
@@ -5040,38 +5024,22 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
            else .error .rdataLengthMismatch)) :
       ∃ rNew, dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from rdlen) m.offset = ok rNew ∧
       match rNew with
-      | .Err err =>
-        kind ≠ 41#u16 ∧
-        ∀ rd tbl', Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend ≠ .ok (rd, tbl')
+      | .Err _ => False
       | .Ok rule =>
         let mData := { m with stage := .Data, data := rule }
-        (rdlen = 0#u16 →
-          ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
-            if kind = 41#u16 then
-              res = .Ok () ∧ (∃ opts, Dns.decodeOptions wire(msg) rend m.offset.val = .ok opts) ∧
-              Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                (.Record (secOf m.section.val) m.record)
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') =>
-                res = .Ok () ∧ TableRep m.lengths tbl' ∧
-                Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                  (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
-        (rdlen ≠ 0#u16 →
-          ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
-            if kind = 41#u16 then
-              match Dns.decodeOptions wire(msg) rend m.offset.val with
-              | .ok _ => t.val = taken.val + rdlen.val ∧
-                  Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
-                  Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
+        (rdlen = 0#u16 → ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => res = .Ok () ∧ TableRep m.lengths tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
+        (rdlen ≠ 0#u16 → ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
+                m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
     refine hfixed_names sk lf 0#u8 c hlay hsk18 (fun d hd => ?_)
     rw [hd, hfmt, hdec, hexp]
     by_cases hfit : m.offset.val + sk.val ≤ rend
@@ -5098,38 +5066,22 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
              .ok (.fields (Dns.slice wire(msg) m.offset.val sk.val) ns (Dns.slice wire(msg) q (rend - q)), tbl'))) :
       ∃ rNew, dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from rdlen) m.offset = ok rNew ∧
       match rNew with
-      | .Err err =>
-        kind ≠ 41#u16 ∧
-        ∀ rd tbl', Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend ≠ .ok (rd, tbl')
+      | .Err _ => False
       | .Ok rule =>
         let mData := { m with stage := .Data, data := rule }
-        (rdlen = 0#u16 →
-          ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
-            if kind = 41#u16 then
-              res = .Ok () ∧ (∃ opts, Dns.decodeOptions wire(msg) rend m.offset.val = .ok opts) ∧
-              Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                (.Record (secOf m.section.val) m.record)
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') =>
-                res = .Ok () ∧ TableRep m.lengths tbl' ∧
-                Completed { m with offset := m.record.data.end, lengths := m.lengths } m'
-                  (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
-        (rdlen ≠ 0#u16 →
-          ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
-            if kind = 41#u16 then
-              match Dns.decodeOptions wire(msg) rend m.offset.val with
-              | .ok _ => t.val = taken.val + rdlen.val ∧
-                  Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed
-            else
-              match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
-              | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
-                  Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
-              | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
-                  m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
+        (rdlen = 0#u16 → ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => res = .Ok () ∧ TableRep m.lengths tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
+        (rdlen ≠ 0#u16 → ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
+                m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) := by
     refine hrest_names sk lf c hlay hsk18 (fun d hd => ?_)
     rw [hd, hfmt, hdec, hexp]
     by_cases hfit : m.offset.val + sk.val ≤ rend
@@ -5139,6 +5091,30 @@ theorem data_stage_rfc (msg : List U8) (bytes : Slice U8) (rest : List U8)
       | error _ => simp [hdn]
       | ok r => obtain ⟨ns, q, tbl'⟩ := r; simp [hdn]
     · simp [show m.offset.val + sk.val > rend by omega, hfit]
+  suffices hweak :
+      ∃ rNew, dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from rdlen) m.offset = ok rNew ∧
+      match rNew with
+      | .Err _ => False
+      | .Ok rule =>
+        let mData := { m with stage := .Data, data := rule }
+        (rdlen = 0#u16 → ∃ res m', dns_message.ReadMessage.record_done mData = ok (res, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => res = .Ok () ∧ TableRep m.lengths tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := m.lengths } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, res = .Err err ∧ m' = mData) ∧
+        (rdlen ≠ 0#u16 → ∃ t m', runLoop mData bytes taken true = ok (t, m') ∧
+          if kind = 41#u16 then True else
+            match Dns.decodeRData wire(msg) true tbl (Dns.rdataFormat kind.val cls.val) m.offset.val rend with
+            | .ok (_, tbl') => t.val = taken.val + rdlen.val ∧ ∃ L', TableRep L' tbl' ∧
+                Completed { m with offset := m.record.data.end, lengths := L' } m' (.Record (secOf m.section.val) m.record)
+            | .error _ => ∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done ∧
+                m'.opt_seen = m.opt_seen ∧ m'.section = m.section ∧ m'.have = m.have ∧ m'.fixed = m.fixed) by
+    obtain ⟨rNew, hnew, hr⟩ := hweak
+    refine ⟨rNew, hnew, ?_⟩
+    cases rNew with
+    | Err _ => exact hr.elim
+    | Ok rule => simpa only [hk41, ↓reduceIte] using hr
   -- Now match on `kind`!
   -- Standard 1-name types: NS(2), MD(3), MF(4), CNAME(5), MB(7), MG(8), MR(9), PTR(12)
   by_cases h2 : kind = 2#u16
