@@ -20,7 +20,7 @@ theorem silentOnContinue_traceOk :
   rw [splits_iff]
   simp only [allSplits, silentOnContinue]
   refine ⟨?_, trivial⟩
-  simp only [List.not_mem_nil, not_false_eq_true, true_and]
+  simp only [List.not_mem_nil, not_false_eq_true, true_and, false_implies]
   refine ⟨fun h => ?_, by simp, ?_⟩
   · obtain ⟨_, _, _, h, _⟩ := h
     cases h
@@ -114,7 +114,7 @@ theorem clientSilentOnClose_traceOk :
 theorem clientSilentOnClose_refused :
     ¬ ClientStopOk strictChoices false true clientSilentOnClose :=
   fun h => h.2 ⟨by simp [clientSilentOnClose], [.sendRequest (str "GET") false], str "GET", 200,
-    http11, respCloseFields, false, rfl, Or.inl respClose_ends⟩
+    http11, respCloseFields, false, rfl, Or.inl (Or.inr (Or.inl respClose_closes))⟩
 
 /-- RFC 9112 6.3 item 6: a recipient whose sender closes after two of five
 declared octets, and that does nothing. -/

@@ -38,8 +38,9 @@ def rules.Http1.processed
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : Std.U64) :
   Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
-  if self.server
-  then
+  if (¬ self.server) || self.requests.stop_processing
+  then ok (false, self)
+  else
     let o ←
       fictionet_core.table.Table.find Is.Insts.Fictionet_coreTableMatchesU64
         self.exchanges number
@@ -73,6 +74,5 @@ def rules.Http1.processed
             get_mut_back (some
               { exchange with info := { exchange.info with work := w } })
           ok (false, { self with exchanges := t })
-  else ok (false, self)
 
 end fictionet_engine_http1

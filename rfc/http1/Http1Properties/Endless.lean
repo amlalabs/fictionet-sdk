@@ -3,7 +3,8 @@ import Http1Properties.PeerClose
 
 /-! # Runs that never stop
 
-`ServerTraceOk` judges finite runs: no event may follow the server's close.
+`ServerTraceOk` judges finite runs: after the server's close only the client's
+close of the connection may follow, once.
 `FinalAfterContinue` (RFC 9110 10.1.1, "MUST ultimately send a final status
 code") judges a run as an endless sequence of events. The two meet on endless
 runs whose every finite prefix meets `ServerTraceOk` (`EndlessTraceOk`). Such a
@@ -46,18 +47,23 @@ theorem range_map_split {α : Type} {run : Nat → α} {n : Nat} {pre post : Lis
       Option.map_some, Option.some.injEq] at hg
     exact hg.symm
 
-/-- RFC 9112 9.6: an endless run that meets the rules never closes, since no
-event follows a close. -/
+/-- RFC 9112 9.6: an endless run that meets the rules never closes, since after
+a close only the client's close of the connection follows, once. -/
 theorem endless_never_closes {ch : Choices} {persistent : Bool} {safe : Bytes → Bool}
     {run : Nat → ServerEvent} (h : EndlessTraceOk ch persistent safe run) (n : Nat) :
     run n ≠ .close := by
   intro hc
-  have hs : (List.range (n + 2)).map run = (List.range (n + 1)).map run ++ run (n + 1) :: [] := by
+  have split : ∀ k, (List.range (k + 1)).map run = (List.range k).map run ++ run k :: [] := by
+    intro k
     rw [List.range_succ, List.map_append]
     rfl
-  apply (h (n + 2) _ _ _ hs).1
+  have h1 := (h (n + 2) _ _ _ (split (n + 1))).1
+    (by simp only [List.mem_map, List.mem_range]; exact ⟨n, by omega, hc⟩)
+  have h2 := (h (n + 3) _ _ _ (split (n + 2))).1
+    (by simp only [List.mem_map, List.mem_range]; exact ⟨n, by omega, hc⟩)
+  apply h2.2
   simp only [List.mem_map, List.mem_range]
-  exact ⟨n, by omega, hc⟩
+  exact ⟨n + 1, by omega, h1.1⟩
 
 /-! ## The witness -/
 
@@ -233,11 +239,11 @@ endless run meets the server connection rules. -/
 theorem endlessRun_traceOk : EndlessTraceOk strictChoices true (fun _ => false) endlessRun := by
   intro n pre e post hs
   obtain ⟨k, rfl, rfl, -⟩ := range_map_split hs
-  change ServerEvent.close ∉ runPre k ∧ _
+  change (ServerEvent.close ∈ runPre k → _) ∧ _
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h
     obtain ⟨j, -, he⟩ := mem_runPre.mp h
-    exact run_ne_close j he
+    exact absurd he (run_ne_close j)
   · rintro ⟨i, s, c, hm, hs⟩
     exact absurd hs (not_switchesAt hm)
   · intro i s c he
