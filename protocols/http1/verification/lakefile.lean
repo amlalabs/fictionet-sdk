@@ -214,3 +214,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1DecoderHeadRead
 
 @[default_target] lean_lib Http1DecoderHeadFeed
+
+@[default_target] lean_lib Http1DecoderHeadStep
