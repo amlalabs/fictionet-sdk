@@ -53,3 +53,6 @@ package protoDns where
 
 -- The encoder's pass over RDATA: Clean runs, name fields, WalkPath.
 @[default_target] lean_lib DnsEncWalkDefs
+
+-- The encoder's pass over RDATA written in full: NaptrA6.
+@[default_target] lean_lib DnsEncWalkNaptrA6
