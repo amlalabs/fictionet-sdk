@@ -1,5 +1,5 @@
 import Http1TrailerLines
-import Http1RfcLinesServer
+import Http1RfcLinesClient
 
 /-! # The reference's trailer section, octet by octet
 
@@ -132,5 +132,105 @@ theorem first_break (server : Bool) (b : BodyLimits) (c W : Bytes) (n0 K r p : N
       rw [h1, h2]
       have h3 : r ≤ p := by omega
       cases server <;> simp [hpr, h3]
+
+/-! ## Once turned, they stay -/
+
+/-- A section whose lines are ruled out stays ruled out while it is not ended:
+more octets whose lines are none of them empty. -/
+theorem okq_mono {q u : Bytes} (h : okq q = false) {ls' : List Bytes} {t' : Bytes}
+    (hs' : split (q ++ u) = some (ls', t')) (hne : ∀ l ∈ ls', l ≠ []) : okq (q ++ u) = false := by
+  cases hs : split q with
+  | none => rw [split_append_none q u hs] at hs'; cases hs'
+  | some p =>
+    obtain ⟨ls, t⟩ := p
+    have hpre := split_prefix_lines hs hs'
+    obtain ⟨hq, ht, hL⟩ := sect_lines hs (fun l hl => hne l (hpre.subset hl))
+    obtain ⟨hq', ht', hL'⟩ := sect_lines hs' hne
+    have hbad : ¬ (trailerLinesOk false ls = true ∧ trailerTailOk (!ls.isEmpty) t = true) := by
+      intro ⟨h1, h2⟩
+      unfold okq at h
+      rw [hs] at h
+      simp [h1, h2] at h
+    have := trailer_bad_unfinished strict_ok hL ht hbad hL' ht' (by rw [← hq, ← hq'])
+    unfold okq
+    rw [hs']
+    cases h1 : trailerLinesOk false ls' <;> cases h2 : trailerTailOk (!ls'.isEmpty) t' <;>
+      simp_all
+
+/-- A section over the limits stays over them. -/
+theorem tlq_mono (b : BodyLimits) {q : Bytes} (h : tlq b q = true) (u : Bytes) :
+    tlq b (q ++ u) = true :=
+  tooLarge_mono h (part_mono q u)
+
+/-- Prefixes whose lines are none of them empty: before the section's empty
+line. -/
+def Open (W : Bytes) (K : Nat) : Prop :=
+  ∀ j, j ≤ K → ∃ ls t, split (W.take j) = some (ls, t) ∧ ∀ l ∈ ls, l ≠ []
+
+/-- The least `j ≤ K` at which `f` holds, or `K + 1`. -/
+def least (f : Nat → Bool) : Nat → Nat
+  | 0 => if f 0 then 0 else 1
+  | K + 1 => if least f K ≤ K then least f K else if f (K + 1) then K + 1 else K + 2
+
+theorem least_spec (f : Nat → Bool) : ∀ K, least f K ≤ K + 1 ∧
+    (least f K ≤ K → f (least f K) = true) ∧ (∀ i, i < least f K → i ≤ K → f i = false)
+  | 0 => by
+    unfold least
+    cases h : f 0 <;> simp [h]
+  | K + 1 => by
+    obtain ⟨h1, h2, h3⟩ := least_spec f K
+    unfold least
+    by_cases hm : least f K ≤ K
+    · simp only [hm, ↓reduceIte]
+      refine ⟨by omega, fun _ => h2 hm, fun i hi hiK => h3 i hi (by omega)⟩
+    · simp only [hm, ↓reduceIte]
+      have hm' : least f K = K + 1 := by omega
+      cases hf : f (K + 1)
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        refine ⟨Nat.le_refl _, fun h => by omega, fun i hi hiK => ?_⟩
+        by_cases hik : i = K + 1
+        · subst hik; exact hf
+        · exact h3 i (by omega) (by omega)
+      · simp only [↓reduceIte]
+        refine ⟨by omega, fun _ => hf, fun i hi _ => h3 i (by omega) (by omega)⟩
+
+theorem take_prefix_eq (W : Bytes) {i j : Nat} (hij : i ≤ j) :
+    W.take j = W.take i ++ (W.take j).drop i := by
+  have e := (List.take_append_drop i (W.take j)).symm
+  rw [List.take_take, Nat.min_eq_left hij] at e
+  exact e
+
+/-- Over prefixes before the empty line, `okq` and `tlq` each turn at one
+prefix length at most: thresholds `r` and `p`. -/
+theorem thresholds (b : BodyLimits) (W : Bytes) (K : Nat) (ho : Open W K) :
+    ∃ r p, (∀ j, j ≤ K → okq (W.take j) = decide (j < r)) ∧
+      (∀ j, j ≤ K → tlq b (W.take j) = decide (p ≤ j)) := by
+  have hom : ∀ i j, i ≤ j → j ≤ K → okq (W.take i) = false → okq (W.take j) = false := by
+    intro i j hij hj hi
+    obtain ⟨ls', t', hs', hne⟩ := ho j hj
+    rw [take_prefix_eq W hij] at hs' ⊢
+    exact okq_mono hi hs' hne
+  have htm : ∀ i j, i ≤ j → tlq b (W.take i) = true → tlq b (W.take j) = true := by
+    intro i j hij hi
+    rw [take_prefix_eq W hij]
+    exact tlq_mono b hi _
+  obtain ⟨r1, r2, r3⟩ := least_spec (fun j => !okq (W.take j)) K
+  obtain ⟨p1, p2, p3⟩ := least_spec (fun j => tlq b (W.take j)) K
+  refine ⟨least (fun j => !okq (W.take j)) K, least (fun j => tlq b (W.take j)) K, ?_, ?_⟩
+  · intro j hj
+    by_cases hlt : j < least (fun j => !okq (W.take j)) K
+    · have := r3 j hlt hj
+      simp only [Bool.not_eq_false'] at this
+      rw [this]; simp [hlt]
+    · have hle : least (fun j => !okq (W.take j)) K ≤ K := by omega
+      have := r2 hle
+      simp only [Bool.not_eq_true'] at this
+      rw [hom _ j (by omega) hj this]; simp [hlt]
+  · intro j hj
+    by_cases hlt : j < least (fun j => tlq b (W.take j)) K
+    · have := p3 j hlt hj
+      rw [this]; simp; omega
+    · have hle : least (fun j => tlq b (W.take j)) K ≤ K := by omega
+      rw [htm _ j (by omega) (p2 hle)]; simp; omega
 
 end Http1Rfc.TrailerOctets

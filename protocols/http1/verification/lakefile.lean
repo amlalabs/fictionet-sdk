@@ -274,3 +274,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1TrailerScanner
 
 @[default_target] lean_lib Http1TrailerRuledLine
+
+@[default_target] lean_lib Http1TrailerRuled
+
+@[default_target] lean_lib Http1TrailerOver
+
+@[default_target] lean_lib Http1TrailerVerdict

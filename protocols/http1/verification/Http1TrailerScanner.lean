@@ -651,6 +651,7 @@ def CheckOk (W : Bytes) (ls : List Bytes) (line pos : Nat) (c : http1.decoder.Tr
     Prop :=
   c.rows.val ≤ ls.length ∧
     (∀ i (h : i < ls.length), i < c.rows.val → trailerLineOk (i ≠ 0) ls[i] = true) ∧
+    (c.line.val ≤ line ∨ c.line.val = Usize.max) ∧
     (c.line.val = line → line ≤ c.name_at.val ∧ c.name_at.val ≤ pos ∧
       ((W.take c.name_at.val).drop line).all isTchar = true ∧
       (c.named = true → line < c.name_at.val ∧ c.name_at.val < pos ∧
@@ -660,7 +661,8 @@ def CheckOk (W : Bytes) (ls : List Bytes) (line pos : Nat) (c : http1.decoder.Tr
 theorem checkOk_new (W : Bytes) (ls : List Bytes) (line pos : Nat) (hl : line < Usize.max) :
     CheckOk W ls line pos http1.decoder.TrailerCheck.NEW := by
   refine ⟨by simp [http1.decoder.TrailerCheck.NEW], fun i _ h => by
-    simp [http1.decoder.TrailerCheck.NEW] at h, fun h => ?_⟩
+    simp [http1.decoder.TrailerCheck.NEW] at h, Or.inr (by simp [http1.decoder.TrailerCheck.NEW]),
+    fun h => ?_⟩
   simp [http1.decoder.TrailerCheck.NEW] at h
   omega
 
@@ -900,7 +902,7 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
               have hcleq : check.line = tl.start := by
                 rw [UScalar.eq_equiv]; simpa [bne_iff_ne] using hcl
               have hcl' : check.line.val = s.line := by rw [hcleq, hts]
-              obtain ⟨h1, h2, h3, h4⟩ := hck.2.2 hcl'
+              obtain ⟨h1, h2, h3, h4⟩ := hck.2.2.2 hcl'
               -- the octet after the line's clean part is no token octet, or is past what was read
               have hafter : s.line + c.length < s.pos → (sb bytes)[s.line + c.length]? = some bCR := by
                 intro hlt
@@ -958,7 +960,8 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
           · -- the name and its colon were read before
             obtain ⟨h1, h2, h3, h4⟩ := hnm hnmt
             rw [ite_t hnmt]
-            refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, fun i hi _ => ?_, fun _ => ?_⟩,
+            refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, fun i hi _ => ?_,
+              Or.inl (by simp only [hts]; omega), fun _ => ?_⟩,
               by simp only; exact hrc⟩⟩
             · have hk0 : 0 < k := by
                 have := hts; omega
@@ -1019,7 +1022,8 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
                   refine ⟨by rw [u16_eq_iff, hat1, cast16_lit, hy1]; rfl, ?_⟩
                   rw [UScalar.eq_equiv, hi17, htsv]; omega
                 rw [ite_f hnb]
-                refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, hlines, fun _ => ?_⟩,
+                refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, hlines,
+                  Or.inl (by simp only [hts]; omega), fun _ => ?_⟩,
                   by simp only; exact hrc⟩⟩
                 · rw [ite_t hlt, hy, hy1]; simp [hk1]
                 · simp only [hi17]
@@ -1051,7 +1055,8 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
               have hnlt : ¬ core.num.Usize.wrapping_add a n < tl.end := by
                 rw [UScalar.lt_equiv, hi17, hcend]; omega
               rw [ite_f hnlt]
-              refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, hlines, fun _ => ?_⟩,
+              refine ⟨_, _, rfl, ?_, fun _ => ⟨⟨by simp only; omega, hlines,
+                Or.inl (by simp only [hts]; omega), fun _ => ?_⟩,
                 by simp only; exact hrc⟩⟩
               · rw [ite_f hlt, hnmf, hpend]
                 by_cases hp : s.phase = .cr <;> simp [hp]
