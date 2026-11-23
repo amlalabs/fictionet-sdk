@@ -25,7 +25,7 @@ use fictionet_codec::{SM, Source};
 use fictionet_core::{Piece, Time};
 use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
-    Error, Event, Message, Name, Question, Record, Scratch, Section,
+    Error, Event, Message, Name, Question, Record, Scratch, Section, SenderFault,
 };
 use fictionet_proto_dns::dns_options::{EdnsOption, options};
 use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
@@ -342,6 +342,17 @@ fn agree(wire: &[u8]) -> Meaning {
     mine
 }
 
+/// Both readers take `wire` and agree on what it means, and our writer
+/// refuses to send it again: it breaks `fault`, a rule that binds senders
+/// only (the spec's `SenderRules`).
+fn agree_unsendable(wire: &[u8], fault: SenderFault) -> Meaning {
+    let mine = ours(wire).expect("our reader takes it");
+    let other = theirs(wire).expect("hickory takes it");
+    assert_eq!(mine, other, "the readers disagree");
+    assert_eq!(rewrite(wire), Err(Error::Sender(fault)));
+    mine
+}
+
 /// Both readers refuse `wire`.
 fn both_refuse(wire: &[u8]) {
     assert!(ours(wire).is_err(), "our reader took {wire:02x?}");
@@ -648,7 +659,19 @@ fn header_fields_mean_the_same() {
     }
     for value in flags {
         let wire = header(0x0110, value, [0, 0, 0, 0]);
-        let meaning = agree(&wire);
+        // RCODE is 0 in a query, and 0 to 6 or 9 in a response without
+        // OPT (RFC 1035 4.1.1, RFC 6672 3.2, RFC 8945 5.2).
+        let rcode = value & 0xf;
+        let sendable = if value & 0x8000 == 0 {
+            rcode == 0
+        } else {
+            rcode <= 6 || rcode == 9
+        };
+        let meaning = if sendable {
+            agree(&wire)
+        } else {
+            agree_unsendable(&wire, SenderFault::Rcode)
+        };
         assert_eq!(meaning.flags, value);
     }
 }
@@ -671,8 +694,16 @@ fn questions_mean_the_same() {
         ("_sip._udp.example.com.", RecordType::SRV),
     ] {
         message.add_query(Query::query(name(text), kind));
+        let mut one = OtherMessage::new(
+            0xbeef,
+            hickory_proto::op::MessageType::Query,
+            hickory_proto::op::OpCode::Query,
+        );
+        one.add_query(Query::query(name(text), kind));
+        agree(&one.to_vec().unwrap());
     }
-    agree(&message.to_vec().unwrap());
+    // RFC 9619 section 4: with OPCODE 0, one question at most is sent.
+    agree_unsendable(&message.to_vec().unwrap(), SenderFault::Questions);
 }
 
 fn records() -> Vec<OtherRecord> {
@@ -800,7 +831,13 @@ fn type_zero_record_is_opaque() {
         (meaning.records[0].kind, meaning.records[0].data.clone()),
         (0, vec![0])
     );
-    assert_eq!(ours(&rewrite(&wire).unwrap()).unwrap(), meaning);
+    // A query carries RCODE 0 (RFC 1035 4.1.1): our writer does not send
+    // this one again, but sends it with RCODE 0.
+    assert_eq!(rewrite(&wire), Err(Error::Sender(SenderFault::Rcode)));
+    let mut query = wire;
+    query[3] = 0;
+    let meaning = ours(&query).unwrap();
+    assert_eq!(ours(&rewrite(&query).unwrap()).unwrap(), meaning);
 }
 
 #[test]
@@ -906,7 +943,11 @@ fn unknown_types_are_opaque() {
     // where they look like a pointer or a label.
     for kind in [65280u16, 65535, 99] {
         agree(&with_answers(1, &exact(kind, 1, &[0xc0, 0x0c, 0x3f, 0x00])));
-        agree(&with_answers(1, &exact(kind, 255, &[])));
+        // CLASS ANY in an answer is read, but not sent (RFC 1035 3.2.5).
+        agree_unsendable(
+            &with_answers(1, &exact(kind, 255, &[])),
+            SenderFault::AnyClass,
+        );
     }
 }
 

@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceStreams.Groups.Notice
-public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetInterfaceStreams.Groups.tcp_TcpError
+public import FictionetInterfaceStreams.Groups.tcp_TcpReport
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_pull_report_loop
+public import FictionetLayerTcp.Groups.tcp_report_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,19 +25,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_streams::Notice<fictionet_layer_tcp::RowReport, fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_streams::Notice<fictionet_interface_streams::tcp::TcpRowReport, fictionet_interface_streams::tcp::TcpError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_streams::tcp::TcpError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (_now : Std.U64) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
-    RowReport user.CallError)) × (Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed))
+    fictionet_interface_streams.tcp.TcpRowReport
+    fictionet_interface_streams.tcp.TcpError)) × (Tcp M Clause0_Buffer
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   if self.reports_owed
   then Tcp.pull_report memoryMemoryInst self

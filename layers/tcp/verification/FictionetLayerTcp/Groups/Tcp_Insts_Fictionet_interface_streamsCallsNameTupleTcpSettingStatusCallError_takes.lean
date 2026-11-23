@@ -5,9 +5,9 @@ public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.stream_Status
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError_status
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError_set
