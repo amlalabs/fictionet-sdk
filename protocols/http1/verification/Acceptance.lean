@@ -11,6 +11,7 @@ import Http1RfcScheme
 import Http1RfcClass
 import Http1RfcSendBodyWitness
 import Http1RfcSendFullWitness
+import Http1DecoderRequestRfc
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -640,6 +641,47 @@ covered either, for these reasons, group by group:
     simp at h4)
   (pin := 18281069963536695668)
 
+/-! ## A whole request, over any cut of the stream (RFC 9112 2.1, 2.2, 6, 7.1) -/
+
+#rfc_acceptance Http1DecoderRequest.server_request_rfc
+  (witness := by
+    obtain ⟨d0, hd0⟩ := Http1DecoderRequest.Witness.server_ok
+    obtain ⟨d, hreq⟩ := Http1DecoderRequest.Witness.request_ok d0
+    exact ⟨256#usize, 32#usize, Http1DecoderRequest.Witness.config, d0, d, hd0, hreq,
+      by scalar_tac, Http1DecoderRequest.Witness.lim, Http1Spec.Ref.serverChoices,
+      Http1Spec.Properties.serverChoices_strict, rfl, rfl, by decide, by decide, by decide,
+      by decide, by decide, by decide, [Http1DecoderRequest.Witness.get],
+      fun x hx => by
+        simp only [List.mem_singleton] at hx
+        subst hx
+        have := Http1DecoderRequest.Witness.get_fits
+        simp [Http1DecoderRequest.Witness.get] at this ⊢
+        scalar_tac,
+      Http1Spec.Ref.plainConnection, .open, trivial⟩)
+  (mutant http1.decoder.Decoder.step := fun d _ => ok (⟨0#usize, none, some .Close⟩, d))
+  (refutes := fun claim => by
+    obtain ⟨d0, hd0⟩ := Http1DecoderRequest.Witness.server_ok
+    obtain ⟨d, hreq⟩ := Http1DecoderRequest.Witness.request_ok d0
+    obtain ⟨-, hall⟩ := claim Http1DecoderRequest.Witness.config d0 d hd0 hreq (by scalar_tac)
+      Http1DecoderRequest.Witness.lim Http1Spec.Ref.serverChoices
+      Http1Spec.Properties.serverChoices_strict rfl rfl (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) [Http1DecoderRequest.Witness.get]
+      (fun x hx => by
+        simp only [List.mem_singleton] at hx
+        subst hx
+        simp [Http1DecoderRequest.Witness.get]
+        scalar_tac)
+      Http1Spec.Ref.plainConnection .open
+    obtain ⟨i, x, o, s, hi, hev, -⟩ := (hall _ _ (Http1DecoderRequest.Witness.stop_run d)
+      Http1DecoderRequest.Witness.getReq []).mpr
+      (Http1DecoderRequest.Witness.recv_get Http1Spec.Ref.plainConnection .open)
+    rcases i with _ | i
+    · simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
+      obtain ⟨-, rfl, -⟩ := hi
+      simp at hev
+    · simp at hi)
+  (pin := 5625095325647195483)
+
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
   Http1Spec.ChunkSizeLine => chunk_line_bytes_refuse
@@ -662,7 +704,7 @@ covered either, for these reasons, group by group:
   Http1Spec.ChunkStrict => not covered
   Http1Spec.ChunkedStrict => not covered
   Http1Spec.RecvChunk => not covered
-  Http1Spec.RecvChunked => not covered
+  Http1Spec.RecvChunked => Http1DecoderRequest.server_request_rfc
   Http1Spec.ChunkedBroken => not covered
   Http1Spec.ChunkExtReceived => not covered
   Http1Spec.RecvRequestLine => request_line_recv
@@ -677,7 +719,7 @@ covered either, for these reasons, group by group:
   Http1Spec.RecvFieldSection => field_section_fold_recv
   Http1Spec.Unfold => field_section_fold_recv
   Http1Spec.DropLeadingWs => field_section_recv
-  Http1Spec.HeadSplit => not covered
+  Http1Spec.HeadSplit => Http1DecoderRequest.server_request_rfc
   Http1Spec.headDecodes => not covered
   Http1Spec.headFrames => not covered
   Http1Spec.ContentLength => content_length_recv
@@ -700,8 +742,8 @@ covered either, for these reasons, group by group:
   Http1Spec.Framing => response_framing_recv
   Http1Spec.persists => persists_recv
   Http1Spec.HostOk => host_ok_recv
-  Http1Spec.ReadBody => not covered
-  Http1Spec.RecvRequest => not covered
+  Http1Spec.ReadBody => Http1DecoderRequest.server_request_rfc
+  Http1Spec.RecvRequest => Http1DecoderRequest.server_request_rfc
   Http1Spec.RecvResponse => not covered
   Http1Spec.RequestErrorAt => not covered
   Http1Spec.ServerAllowed => not covered
