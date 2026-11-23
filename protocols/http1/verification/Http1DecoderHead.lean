@@ -63,16 +63,22 @@ theorem headerTooLargeB_complete (lim : Limits) (ch : Choices) (h : Bytes) (st :
 
 /-! ## The scanner's state, as the reference of the lines says -/
 
-/-- The scanner and its rows hold what the reference of the lines finds in the
-octets `w`: the start-line when one was read, and one row per field line, each
-row the scanner's (`RowIs` of `rowM`: its place, `clean` and `bare_cr`). -/
-structure HeadScanned (B : LB) (w : Bytes) (lines : http1.lines.Scanner)
+/-- The scanner and its rows hold the lines `R` the reference of the lines
+found: the start-line when one was read, and one row per field line, each row
+the scanner's (`RowIs` of `rowM`: its place, `clean` and `bare_cr`). -/
+structure RowsOf (R : Found) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) : Prop where
-  started : lines.started = (ref B w).start.isSome
-  start : ∀ o l, (ref B w).start = some (o, l) → RowIs lines.start (rowM o l)
-  count : lines.count.val = (ref B w).fields.length
-  rows : ∀ i (h : i < (ref B w).fields.length), ∃ hi : i < rows.val.length,
-    RowIs (rows.val[i]'hi) (rowM ((ref B w).fields[i]'h).1 ((ref B w).fields[i]'h).2)
+  started : lines.started = R.start.isSome
+  start : ∀ o l, R.start = some (o, l) → RowIs lines.start (rowM o l)
+  count : lines.count.val = R.fields.length
+  rows : ∀ i (h : i < R.fields.length), ∃ hi : i < rows.val.length,
+    RowIs (rows.val[i]'hi) (rowM (R.fields[i]'h).1 (R.fields[i]'h).2)
+
+/-- The scanner and its rows hold what the reference of the lines finds in the
+octets `w` (`ref B w`). -/
+abbrev HeadScanned (B : LB) (w : Bytes) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) : Prop :=
+  RowsOf (ref B w) lines rows
 
 theorem rowM_start (o : Nat) (l : Bytes) (h : o + l.length < 4294967296) :
     (rowM o l).start = o ∧ (rowM o l).stop = o + l.length := by
