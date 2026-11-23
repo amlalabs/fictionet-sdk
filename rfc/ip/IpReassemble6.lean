@@ -49,25 +49,27 @@ theorem fragB_wire : fragB.wire = frag6b := by decide +kernel
 /-- A packet whose walk records no soft error and ends without error breaks
 no rule beyond its fixed header. -/
 theorem valid6_of_walk {cfg : Ipv6Config} {b : Bytes} (len : 40 ≤ b.length)
-    (ver : v6Version b = 6) (pl : 40 + v6PacketPayloadLength b ≤ b.length)
+    (ver : v6Version b = 6) (early : v6EarlyHbhError cfg b = none)
+    (pl : 40 + v6PacketPayloadLength b ≤ b.length)
     (soft : (ipv6Walk cfg b).soft = [])
     (ok : (match (ipv6Walk cfg b).result with | .ok _ => true | .error _ => false) = true) :
     Ipv6Valid cfg b := by
   intro e he
   cases e with
-  | truncated => rcases he with l | l <;> omega
+  | truncated => rcases he with l | ⟨_, _, l⟩ <;> omega
   | badVersion => exact he.2 ver
   | _ =>
-    obtain ⟨-, -, s | ⟨es, err, -⟩⟩ := (hasError_walk rfl).mp he
+    obtain ⟨-, -, ear | ⟨-, s | ⟨es, err, -⟩⟩⟩ := (hasError_walk rfl).mp he
+    · rw [early] at ear; cases ear
     · rw [soft] at s; cases s
     · rw [err] at ok; cases ok
 
 theorem frag6a_valid : Ipv6Valid cfg6 frag6a :=
-  valid6_of_walk (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  valid6_of_walk (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
 theorem frag6b_valid : Ipv6Valid cfg6 frag6b :=
-  valid6_of_walk (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  valid6_of_walk (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
 theorem fragA_of : Ipv6FragmentOf cfg6 fragA.wire fragA := by

@@ -3,9 +3,14 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp_refuse
+public import FictionetLayerUdp.Groups.resolved
+public import FictionetLayerUdp.Groups.send_of
+public import FictionetLayerUdp.Groups.Udp_next_sender_loop
+public import FictionetLayerUdp.Groups.Udp_first
+public import FictionetLayerUdp.Groups.Udp_sendable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,12 +42,23 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   := do
   match self.send_error with
   | none =>
-    let i ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-        self.rows
-    if i = 0#usize
-    then ok (none, { self with chosen := core.num.Usize.MAX })
-    else Udp.prepare_some memoryMemoryInst self
+    let o ← Udp.next_sender memoryMemoryInst self
+    match o with
+    | none => ok (none, { self with chosen := core.num.Usize.MAX })
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self «at»
+      match o1 with
+      | none => ok (none, { self with chosen := core.num.Usize.MAX })
+      | some m =>
+        let b ← Udp.sendable memoryMemoryInst self m
+        if b
+        then
+          let i ← HEADER + m.len
+          let a ← resolved m.local self.source4 self.source6
+          let is ← send_of a m.remote m.entry i
+          ok (some { len := i, requested := is, least := 0#usize },
+            { self with chosen := «at» })
+        else ok (none, { self with chosen := core.num.Usize.MAX })
   | some _ => ok (none, { self with chosen := core.num.Usize.MAX })
 
 end fictionet_layer_udp

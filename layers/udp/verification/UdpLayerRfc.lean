@@ -1097,15 +1097,14 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
   obtain ⟨w, hw, hwv⟩ := shr28 (core.num.U32.from_be_bytes x)
-  refine ⟨decide (core.num.U32.from_be_bytes x = 0#u32) || decide (z = 127#u32) || g ||
+  refine ⟨decide (z = 0#u32) || decide (z = 127#u32) || g ||
       dg.source_directed_broadcast || decide (w = 15#u32),
     by unfold not_single_host; simp only [lift, bind_ok, hg, hz, hw], ?_⟩
   have l0 : b0.val < 256 := by scalar_tac
   have l1 : b1.val < 256 := by scalar_tac
   have l2 : b2.val < 256 := by scalar_tac
   have l3 : b3.val < 256 := by scalar_tac
-  have e0 : core.num.U32.from_be_bytes x = 0#u32 ↔ (core.num.U32.from_be_bytes x).val = 0 :=
-    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
+  have e0 : z = 0#u32 ↔ z.val = 0 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have e127 : z = 127#u32 ↔ z.val = 127 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   have e15 : w = 15#u32 ↔ w.val = 15 := ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   simp only [Udp.Host.NotSingleHost, toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets,
@@ -2299,37 +2298,35 @@ theorem dropped_trans {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       rw [show s0.tx.start.val + 1 + k = s0.tx.start.val + (k + 1) by omega]
       exact hmm
 
-/-- What `prepare`'s loop gives: the layer with the datagrams it may not send
-dropped from the fronts of their queues, and either nothing to send, every
-send queue empty, or the first datagram of a socket it may send. -/
-theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+/-- What `prepare` gives when `send_error = none`: it leaves the rows
+untouched, and returns either `none` (every send queue is empty, or the next
+datagram is not sendable, left for `pull` to refuse up) or the first datagram
+of a socket it may send. -/
+theorem prepare_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hlaw : RowsLaw rowsI) (n : Usize) :
-    ∀ (N : Nat) (self : Udp X M P R), total rowsI self.rows n.val = N →
-      rowsI.count self.rows = ok n →
-      (∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → TxInv refM refP s.tx) →
-      ∃ o self1, Udp.prepare_some_loop ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok (o, self1) ∧
-        self1.turn = self.turn ∧ self1.source4 = self.source4 ∧ self1.source6 = self.source6 ∧
-        self1.size4_max = self.size4_max ∧ self1.size6_max = self.size6_max ∧
-        self1.send_error = self.send_error ∧ self1.send_error_at = self.send_error_at ∧
-        rowsI.count self1.rows = ok n ∧
-        (∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → TxInv refM refP s.tx) ∧
-        (∀ i s0, i.val < n.val → rowsI.row self.rows i = ok (some s0) → ∃ s1,
-          rowsI.row self1.rows i = ok (some s1) ∧
-          Dropped refM (fun m => Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false) s0 s1) ∧
-        match o with
-        | none => ∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize
-        | some h => ∃ at' s met m i addrR rq, self1.chosen = at' ∧ at'.val < n.val ∧
-            rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
-            refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
-            Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self1 m = ok true ∧
-            HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
-            send_of addrR m.remote m.entry i = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
-  intro N
-  induction N using Nat.strong_induction_on with
-  | _ N ih =>
-  intro self hN hn hinv
+    (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hlaw : RowsLaw rowsI) (n : Usize)
+    (self : Udp X M P R) (now : U64)
+    (hn : rowsI.count self.rows = ok n) (hse : self.send_error = none)
+    (hinv : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → TxInv refM refP s.tx) :
+    ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
+      self1.rows = self.rows ∧ self1.turn = self.turn ∧ self1.source4 = self.source4 ∧
+      self1.source6 = self.source6 ∧ self1.size4_max = self.size4_max ∧
+      self1.size6_max = self.size6_max ∧ self1.send_error = self.send_error ∧
+      self1.send_error_at = self.send_error_at ∧
+      match o with
+      | none =>
+          (∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize) ∨
+          ∃ at' s met m, at'.val < n.val ∧ rowsI.row self1.rows at' = ok (some s) ∧
+            s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
+            met.val[s.tx.start.val]? = some m ∧
+            Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false
+      | some h => ∃ at' s met m i addrR rq, self1.chosen = at' ∧ at'.val < n.val ∧
+          rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
+          refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
+          Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self1 m = ok true ∧
+          HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
+          send_of addrR m.remote m.entry i = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
   have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hlaw.1 self.rows i
     exact ⟨o, h⟩
@@ -2347,12 +2344,10 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
     rw [show (if self.turn < n then ok self.turn else ok 0#usize : Result Usize) = ok a0 by
       rw [ha0]; split <;> rfl, bind_ok, hr]
   rcases r with _ | at'
-  · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      hn, hinv,
-      fun i s0 hi hs0 => ⟨s0, hs0, dropped_refl refM refP (fun x => by
-        obtain ⟨y, -, hy, -⟩ := hP x; exact ⟨y, hy⟩) _ s0 (hinv i s0 hi hs0)⟩, ?_⟩
-    · rw [Udp.prepare_some_loop]
-      simp [hns]
+  · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      Or.inl ?_⟩
+    · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      simp [hse, hns]
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm s hs
@@ -2371,54 +2366,10 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
     set m := met.val[s.tx.start.val]'hst' with hmdef
     obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI self m
     cases b
-    · obtain ⟨o', back, hr', hrm⟩ := hlaw.1 self.rows at'
-      rw [hs, Result.ok.injEq] at hr'
-      subst hr'
-      obtain ⟨q', hpop, hqm, hqp, hql, hqinv, hqst⟩ := pop_spec2 refM mutM refP mutP hM hP s.tx hti hne
-      have href := refuse_spec refM mutM refP mutP rowsI self at' s back hrm q' hpop
-      set self' : Udp X M P R := { self with rows := back (some { s with tx := q' }) } with hself'
-      have hdrop := total_drop rowsI hlaw self.rows at' s back hrm { s with tx := q' } hql n.val hatn
-      obtain ⟨hcnt, hback⟩ := hlaw.2 self.rows at' s back hrm { s with tx := q' }
-      have hinv' : ∀ i s, i.val < n.val → rowsI.row self'.rows i = ok (some s) →
-          TxInv refM refP s.tx := by
-        intro i s2 hi hs2
-        simp only [hself', hback] at hs2
-        split at hs2
-        · rw [Result.ok.injEq, Option.some.injEq] at hs2
-          subst hs2
-          exact hqinv
-        · exact hinv i s2 hi hs2
-      have hlt : total rowsI self'.rows n.val < N := by
-        have : total rowsI self'.rows n.val + 1 = total rowsI self.rows n.val := hdrop
-        omega
-      obtain ⟨o, self1, hloop, h1, h2, h3, h4, h5, hse, hsea, h6, h7, hdr, h8⟩ := ih _ hlt self' rfl
-        (by simp only [hself']; rw [hcnt, hn]) hinv'
-      have hsame : ∀ m, Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self' m =
-          Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m := fun m => rfl
-      refine ⟨o, self1, ?_, h1, h2, h3, h4, h5, hse, hsea, h6, h7, fun i0 s0 hi0 hs0 => ?_, h8⟩
-      · rw [Udp.prepare_some_loop]
-        simp only [hns, bind_ok, hfirst, hb, Bool.false_eq_true, ↓reduceIte, href]
-        exact hloop
-      · by_cases hia : i0 = at'
-        · subst hia
-          rw [hs, Result.ok.injEq, Option.some.injEq] at hs0
-          subst hs0
-          have hs0' : rowsI.row self'.rows i0 = ok (some { s with tx := q' }) := by
-            simp only [hself', hback, ↓reduceIte]
-          obtain ⟨s1, hs1, hd⟩ := hdr i0 _ hi0 hs0'
-          refine ⟨s1, hs1, dropped_trans refM _ s _ q' hqm hqp hql hqst ?_ ?_⟩
-          · intro met' hm' m' hmm'
-            rw [hmet, Result.ok.injEq] at hm'
-            subst hm'
-            rw [Nat.mod_eq_of_lt hst', List.getElem?_eq_getElem hst', Option.mem_def,
-              Option.some.injEq] at hmm'
-            rw [← hmm', ← hmdef]
-            exact hb
-          · simpa only [hsame] using hd
-        · have hs0' : rowsI.row self'.rows i0 = ok (some s0) := by
-            simp only [hself', hback, hia, ↓reduceIte]; exact hs0
-          obtain ⟨s1, hs1, hd⟩ := hdr i0 s0 hi0 hs0'
-          exact ⟨s1, hs1, by simpa only [hsame] using hd⟩
+    · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], hb⟩⟩
+      unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      simp [hse, hns, hfirst, hb]
     · have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
         obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
         have := (hbv.1 rfl).2
@@ -2432,13 +2383,11 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
       obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i = ok rq := by
         unfold send_of; split <;> simp [hl]
       refine ⟨some ⟨i, rq, 0#usize⟩,
-        { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hn, hinv,
-        fun i s0 hi hs0 => ⟨s0, hs0, dropped_refl refM refP (fun x => by
-          obtain ⟨y, -, hy, -⟩ := hP x; exact ⟨y, hy⟩) _ s0 (hinv i s0 hi hs0)⟩,
+        { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         at', s, met, m, i, addrR, rq, rfl, hatn, hs, hne, hmet,
         by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hrq, rfl⟩
-      · rw [Udp.prepare_some_loop]
-        simp [hns, hfirst, hb, hi, haddrR, hrq]
+      · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        simp [hse, hns, hfirst, hb, hi, haddrR, hrq]
       · obtain ⟨b', hb', hbv'⟩ := sendable_spec refM mutM refP mutP rowsI { self with chosen := at' } m
         rw [hb']
         have : b' = true := hbv'.2 (hbv.1 rfl)
@@ -2565,8 +2514,8 @@ theorem ipOf_eq (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs) :
     (ipOf src dst A) = SameIp src dst A := by
   rcases src with ⟨_⟩ | ⟨_⟩ <;> rcases dst with ⟨_⟩ | ⟨_⟩ <;> cases A <;> rfl
 
-/-- A datagram `prepare` drops: its source is not one `source_ok` accepts,
-or `rfc/udp`'s `SendFits` fails for it. -/
+/-- A datagram `prepare` declines to send (left for `pull` to refuse up): its
+source is not one `source_ok` accepts, or `rfc/udp`'s `SendFits` fails for it. -/
 theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
@@ -2576,7 +2525,7 @@ theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta
         req.destination.isV4 = (match (generalizing := false) m.remote with
           | .V4 _ => true | .V6 _ => false) →
         req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
-        req.dstPort < 65536 → f.localFragmentation = false →
+        req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
         f.mmsS = (match (generalizing := false) m.remote with
           | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
         ¬ Udp.Host.SendFits f req := by
@@ -2587,15 +2536,15 @@ theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta
   cases c
   · exact Or.inl hc
   · right
-    intro f req h1 h2 h3 h4 h5 h6 h7 hfits
+    intro f req h1 h2 h3 h4 h5 h6 hroute h7 hfits
     obtain ⟨b3, hb3, hb3v⟩ : ∃ b3, fits_family m.remote m.len self.size4_max self.size6_max = ok b3 ∧
         (b3 = true ↔ Udp.Host.SendFits f req) := by
       revert h1 h7
       rcases m.remote with a | a <;> intro h1 h7
       · exact UdpLayerSend.fits_family_rfc (.V4 a) m.len self.size4_max self.size6_max f req h1 h2
-          h3 h4 h5 h6 h7
+          h3 hroute h4 h5 h6 h7
       · exact UdpLayerSend.fits_family_rfc (.V6 a) m.len self.size4_max self.size6_max f req h1 h2
-          h3 h4 h5 h6 h7
+          h3 hroute h4 h5 h6 h7
     have := hbv.2 ⟨hc, by rw [hb3, hb3v.2 hfits]⟩
     cases this
 
@@ -2752,25 +2701,22 @@ theorem send_rfc {X M P R : Type}
     (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → txInv refM refP s.tx) :
     ∃ o self1,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
-      (∀ i s0, i.val < n.val → rowsI.row self.rows i = ok (some s0) → ∃ s1,
-        rowsI.row self1.rows i = ok (some s1) ∧ s1.port = s0.port ∧ s1.address = s0.address ∧
-        s1.rx = s0.rx ∧ s1.tx.meta = s0.tx.meta ∧ s1.tx.payload = s0.tx.payload ∧
-        s1.tx.len.val ≤ s0.tx.len.val ∧
-        ∀ met, refM.as_ref s0.tx.meta = ok met →
-          (s1.tx.len.val ≠ 0 →
-            s1.tx.start.val = (s0.tx.start.val + (s0.tx.len.val - s1.tx.len.val)) % met.length) ∧
-          ∀ k, k < s0.tx.len.val - s1.tx.len.val → ∀ m ∈ met.val[(s0.tx.start.val + k) % met.length]?,
-            source_ok m.local m.remote self.source4 self.source6 = ok false ∨
-            ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
-              req.destination.isV4 = (match (generalizing := false) m.remote with
-                | .V4 _ => true | .V6 _ => false) →
-              req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
-              req.dstPort < 65536 → f.localFragmentation = false →
-              f.mmsS = (match (generalizing := false) m.remote with
-                | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
-              ¬ Udp.Host.SendFits f req) ∧
+      self1.rows = self.rows ∧
       match o with
-      | none => ∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize
+      | none =>
+          (∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize) ∨
+          ∃ i s met m, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
+            s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
+            met.val[s.tx.start.val]? = some m ∧
+            (source_ok m.local m.remote self.source4 self.source6 = ok false ∨
+              ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
+                req.destination.isV4 = (match (generalizing := false) m.remote with
+                  | .V4 _ => true | .V6 _ => false) →
+                req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
+                req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
+                f.mmsS = (match (generalizing := false) m.remote with
+                  | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
+                ¬ Udp.Host.SendFits f req)
       | some h => h.requested.protocol.val = Udp.protocolNumber.toNat ∧
           ∃ i s met pay m sp tos hl df, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
             s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
@@ -2786,7 +2732,7 @@ theorem send_rfc {X M P R : Type}
             (∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
               req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
               req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
-              req.dstPort < 65536 → f.localFragmentation = false →
+              req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
               f.mmsS = (match m.remote with
                 | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
               Udp.Host.SendFits f req) ∧
@@ -2803,34 +2749,15 @@ theorem send_rfc {X M P R : Type}
                 Udp.Encodes { addrs := A } ⟨sp.val, m.port.val,
                   octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val) := by
   have hlaw : RowsLaw rowsI := hRows
-  obtain ⟨o, self1, hloop, ht1, hs4, hs6, hz4, hz6, hse1, hsea1, hcnt, hinv1, hdr, hm⟩ :=
-    prepare_loop_spec refM mutM refP mutP rowsI hM hP hlaw n _ self rfl hn
+  obtain ⟨o, self1, hprep, hrows1, ht1, hs4, hs6, hz4, hz6, hse1, hsea1, hm⟩ :=
+    prepare_spec refM mutM refP mutP rowsI hM hP hlaw n self now hn hse
       (fun i s hi hs => hq i s hi hs)
-  have hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    simp only [hse, hn, bind_ok]
-    by_cases hn0 : n = 0#usize
-    · simp only [hn0, ↓reduceIte]
-      have hns0 : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok none := by
-        unfold Udp.next_sender
-        simp only [hn, hn0, bind_ok]
-        have : ¬ (self.turn < 0#usize) := by scalar_tac
-        simp only [this, ↓reduceIte, bind_ok]
-        rw [Udp.next_sender_loop]
-        simp
-      rw [Udp.prepare_some_loop] at hloop
-      simp only [hns0, bind_ok] at hloop
-      rw [← hse]
-      exact hloop
-    · simp only [hn0, ↓reduceIte, Udp.prepare_some]
-      exact hloop
-  refine ⟨o, self1, hprep, fun i s0 hi hs0 => ?_, ?_⟩
-  · obtain ⟨s1, hs1, d1, d2, d3, d4, d5, d6, d7⟩ := hdr i s0 hi hs0
-    refine ⟨s1, hs1, d1, d2, d3, d4, d5, d6, fun met hmet => ⟨(d7 met hmet).1, ?_⟩⟩
-    intro k hk m hmm
-    exact unsendable_rfc refM mutM refP mutP rowsI self m ((d7 met hmet).2 k hk m hmm)
+  refine ⟨o, self1, hprep, hrows1, ?_⟩
   rcases o with _ | h
-  · exact hm
+  · rcases hm with hall | ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, huns⟩
+    · exact Or.inl hall
+    · exact Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm,
+        unsendable_rfc refM mutM refP mutP rowsI self m huns⟩
   · obtain ⟨at', s, met, m, i, addrR, rq, hch, hatn, hs, hne, hmet, hmm, hsend, hi, haddrR, hrq,
       rfl⟩ := hm
     obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI self1 m
@@ -2839,7 +2766,8 @@ theorem send_rfc {X M P R : Type}
     obtain ⟨hsok, hfam⟩ := hbv.1 rfl
     obtain ⟨pay, -, hpay, -, -⟩ := hP s.tx.payload
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
-    obtain ⟨-, hst, hk⟩ := hinv1 at' s hatn hs met pay hmet hpay
+    have hs0 : rowsI.row self.rows at' = ok (some s) := by rwa [hrows1] at hs
+    obtain ⟨-, hst, hk⟩ := hq at' s hatn hs0 met pay hmet hpay
     have hst' := hst hne'
     have hmeq : m = met.val[s.tx.start.val]'hst' := by
       rw [List.getElem?_eq_getElem hst', Option.some.injEq] at hmm; exact hmm.symm
@@ -2876,16 +2804,16 @@ theorem send_rfc {X M P R : Type}
     · intro f hmem
       rw [hostAddr_eq] at hmem ⊢
       exact Or.inl ⟨hmem, hgrp, hzero⟩
-    · intro f req h1 h2 h3 h4 h5 h6 h7
+    · intro f req h1 h2 h3 h4 h5 h6 hroute h7
       rw [hz4, hz6] at hfam
       revert h1 h7 hfam
       rcases m.remote with a | a <;> intro hfam h1 h7
       · obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V4 a) m.len self.size4_max
-          self.size6_max f req h1 h2 h3 h4 h5 h6 h7
+          self.size6_max f req h1 h2 h3 hroute h4 h5 h6 h7
         rw [hfam, Result.ok.injEq] at hb3
         exact hb3v.1 hb3.symm
       · obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V6 a) m.len self.size4_max
-          self.size6_max f req h1 h2 h3 h4 h5 h6 h7
+          self.size6_max f req h1 h2 h3 hroute h4 h5 h6 h7
         rw [hfam, Result.ok.injEq] at hb3
         exact hb3v.1 hb3.symm
     · show i.val = _

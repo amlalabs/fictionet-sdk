@@ -26,9 +26,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Tail]
     Source: 'protocols/dns/src/dns/message.rs' -/
@@ -240,13 +237,73 @@ def dns_message.rdata_layout
         compressed := dns_message.Compressed.Refused
       })
   | 26#uscalar =>
-    ok (some
-      {
-        skip := 2#u8,
-        names := 2#u8,
-        tail := (dns_message.Tail.Fixed 0#u8),
-        compressed := dns_message.Compressed.Allowed
-      })
+    match «class» with
+    | 1#uscalar =>
+      ok (some
+        {
+          skip := 2#u8,
+          names := 2#u8,
+          tail := (dns_message.Tail.Fixed 0#u8),
+          compressed := dns_message.Compressed.Allowed
+        })
+    | _ =>
+      match «class» with
+      | 1#uscalar =>
+        match kind with
+        | 64#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 65#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ =>
+          match kind with
+          | 250#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 1#u8,
+                tail := dns_message.Tail.Tsig,
+                compressed := dns_message.Compressed.Refused
+              })
+          | 257#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 0#u8,
+                tail := dns_message.Tail.Caa,
+                compressed := dns_message.Compressed.Refused
+              })
+          | _ => ok none
+      | _ =>
+        match kind with
+        | 250#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.Tsig,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 257#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 0#u8,
+              tail := dns_message.Tail.Caa,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ => ok none
   | 30#uscalar =>
     ok (some
       {
@@ -256,13 +313,73 @@ def dns_message.rdata_layout
         compressed := dns_message.Compressed.Allowed
       })
   | 33#uscalar =>
-    ok (some
-      {
-        skip := 6#u8,
-        names := 1#u8,
-        tail := (dns_message.Tail.Fixed 0#u8),
-        compressed := dns_message.Compressed.Allowed
-      })
+    match «class» with
+    | 1#uscalar =>
+      ok (some
+        {
+          skip := 6#u8,
+          names := 1#u8,
+          tail := (dns_message.Tail.Fixed 0#u8),
+          compressed := dns_message.Compressed.Allowed
+        })
+    | _ =>
+      match «class» with
+      | 1#uscalar =>
+        match kind with
+        | 64#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 65#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ =>
+          match kind with
+          | 250#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 1#u8,
+                tail := dns_message.Tail.Tsig,
+                compressed := dns_message.Compressed.Refused
+              })
+          | 257#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 0#u8,
+                tail := dns_message.Tail.Caa,
+                compressed := dns_message.Compressed.Refused
+              })
+          | _ => ok none
+      | _ =>
+        match kind with
+        | 250#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.Tsig,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 257#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 0#u8,
+              tail := dns_message.Tail.Caa,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ => ok none
   | 36#uscalar =>
     match «class» with
     | 1#uscalar =>
@@ -273,7 +390,64 @@ def dns_message.rdata_layout
           tail := (dns_message.Tail.Fixed 0#u8),
           compressed := dns_message.Compressed.Refused
         })
-    | _ => ok none
+    | _ =>
+      match «class» with
+      | 1#uscalar =>
+        match kind with
+        | 64#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 65#uscalar =>
+          ok (some
+            {
+              skip := 2#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.SvcParams,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ =>
+          match kind with
+          | 250#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 1#u8,
+                tail := dns_message.Tail.Tsig,
+                compressed := dns_message.Compressed.Refused
+              })
+          | 257#uscalar =>
+            ok (some
+              {
+                skip := 0#u8,
+                names := 0#u8,
+                tail := dns_message.Tail.Caa,
+                compressed := dns_message.Compressed.Refused
+              })
+          | _ => ok none
+      | _ =>
+        match kind with
+        | 250#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.Tsig,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 257#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 0#u8,
+              tail := dns_message.Tail.Caa,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ => ok none
   | 39#uscalar =>
     ok (some
       {
@@ -298,39 +472,64 @@ def dns_message.rdata_layout
         tail := dns_message.Tail.Bitmaps,
         compressed := dns_message.Compressed.Refused
       })
-  | 64#uscalar =>
-    ok (some
-      {
-        skip := 2#u8,
-        names := 1#u8,
-        tail := dns_message.Tail.SvcParams,
-        compressed := dns_message.Compressed.Refused
-      })
-  | 65#uscalar =>
-    ok (some
-      {
-        skip := 2#u8,
-        names := 1#u8,
-        tail := dns_message.Tail.SvcParams,
-        compressed := dns_message.Compressed.Refused
-      })
-  | 250#uscalar =>
-    ok (some
-      {
-        skip := 0#u8,
-        names := 1#u8,
-        tail := dns_message.Tail.Tsig,
-        compressed := dns_message.Compressed.Refused
-      })
-  | 257#uscalar =>
-    ok (some
-      {
-        skip := 0#u8,
-        names := 0#u8,
-        tail := dns_message.Tail.Caa,
-        compressed := dns_message.Compressed.Refused
-      })
-  | _ => ok none
+  | _ =>
+    match «class» with
+    | 1#uscalar =>
+      match kind with
+      | 64#uscalar =>
+        ok (some
+          {
+            skip := 2#u8,
+            names := 1#u8,
+            tail := dns_message.Tail.SvcParams,
+            compressed := dns_message.Compressed.Refused
+          })
+      | 65#uscalar =>
+        ok (some
+          {
+            skip := 2#u8,
+            names := 1#u8,
+            tail := dns_message.Tail.SvcParams,
+            compressed := dns_message.Compressed.Refused
+          })
+      | _ =>
+        match kind with
+        | 250#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 1#u8,
+              tail := dns_message.Tail.Tsig,
+              compressed := dns_message.Compressed.Refused
+            })
+        | 257#uscalar =>
+          ok (some
+            {
+              skip := 0#u8,
+              names := 0#u8,
+              tail := dns_message.Tail.Caa,
+              compressed := dns_message.Compressed.Refused
+            })
+        | _ => ok none
+    | _ =>
+      match kind with
+      | 250#uscalar =>
+        ok (some
+          {
+            skip := 0#u8,
+            names := 1#u8,
+            tail := dns_message.Tail.Tsig,
+            compressed := dns_message.Compressed.Refused
+          })
+      | 257#uscalar =>
+        ok (some
+          {
+            skip := 0#u8,
+            names := 0#u8,
+            tail := dns_message.Tail.Caa,
+            compressed := dns_message.Compressed.Refused
+          })
+      | _ => ok none
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::new]:
     Source: 'protocols/dns/src/dns/message.rs' -/

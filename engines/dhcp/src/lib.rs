@@ -1551,15 +1551,17 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     }
 
     /// When a retransmission's request counts from, `old_xid` being the
-    /// identifier before it. In REQUESTING and REBOOTING the origin stays
-    /// the first DHCPREQUEST's: "the time at which the original request was
-    /// sent" (RFC 2131 section 4.4.1). In RENEWING and REBINDING it is "the
-    /// time at which the client sent the DHCPREQUEST message" (section
-    /// 4.4.5), so it moves when the identifier changes.
+    /// identifier before it: whenever a retransmission chooses a new 'xid'
+    /// (in SELECTING, REQUESTING, REBOOTING, RENEWING or REBINDING), a reply
+    /// carrying that 'xid' cannot predate this send, so the lease origin
+    /// moves to `self.now` (RFC 2131 §4.1, §4.4.1, §4.4.2, §4.4.5).
     fn retry_request_at(&self, old_xid: u32) -> u64 {
         match self.phase {
-            Phase::Renewing => self.renewal_origin(old_xid),
-            Phase::Rebinding => self.renewal_origin(old_xid),
+            Phase::Selecting
+            | Phase::Requesting
+            | Phase::Rebooting
+            | Phase::Renewing
+            | Phase::Rebinding => self.renewal_origin(old_xid),
             _ => self.request_at,
         }
     }
@@ -2597,7 +2599,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             }
             Command::Inform(address) => match self.phase {
                 Phase::Stopped => {
-                    if address == 0 {
+                    if !host_address(address) {
                         return Answer::Refused;
                     }
                     self.start_inform(entropy, address);

@@ -1018,14 +1018,15 @@ impl Interface {
     )]
     #[inline(never)]
     fn drain_udp_tx<D: Device + ?Sized>(
-        link: &mut Link<LinkArrays>,
-        ip: &mut Ip<IpArena>,
+        &mut self,
         timestamp: Instant,
         now: u64,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
+        let link = &mut self.lower.lower;
+        let ip = &mut self.lower.upper;
         sockets.udp.turn = start_at;
         let udp_slice = &mut sockets.tcp.rows.storage.as_mut()[sockets.udp_start..sockets.udp_end];
         let mut udp: Udp<UdpView<'_, '_>> = Udp {
@@ -1138,16 +1139,18 @@ impl Interface {
             }
             let link = &mut self.lower.lower;
             let ip = &mut self.lower.upper;
-            link.advance(now);
-            if (link.owed_len > 0) | (now >= link.due) {
-                if Self::drain_link(link, timestamp, now, device) {
-                    changed = true;
-                }
-                if link.owed_len > 0 {
-                    if !self.sync6() {
-                        break;
+            if !matches!(link.medium, LinkMedium::Ip) {
+                link.advance(now);
+                if (link.owed_len > 0) | (now >= link.due) {
+                    if Self::drain_link(link, timestamp, now, device) {
+                        changed = true;
                     }
-                    continue;
+                    if link.owed_len > 0 {
+                        if !self.sync6() {
+                            break;
+                        }
+                        continue;
+                    }
                 }
             }
             if (ip.host.icmp.len > 0) | (ip.reasm.wake() <= now) {
@@ -1176,8 +1179,16 @@ impl Interface {
                             continue;
                         }
                     };
-                    let (link_len, dst_mac, min_frame) = if matches!(link.medium, LinkMedium::Ip) {
-                        (0, [0u8; 6], 0)
+                    if matches!(link.medium, LinkMedium::Ip) {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break;
+                        };
+                        let hdr_len = ip_hdr.len;
+                        let total = hdr_len + unit.len;
+                        tx.consume(total, |buf| {
+                            tcp.emit(now, &mut buf[hdr_len..total]);
+                            ip.wrap(now, &unit.requested, &mut buf[..total]);
+                        });
                     } else {
                         if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
                             tcp.unsent(now, SendRefusal::TooLarge);
@@ -1204,35 +1215,30 @@ impl Interface {
                             }
                             break;
                         };
-                        (
-                            fictionet_layer_link::HEADER,
-                            mac,
-                            fictionet_layer_link::MIN_FRAME,
-                        )
-                    };
-                    let Some(tx) = device.transmit(timestamp) else {
-                        break;
-                    };
-                    let hdr_len = link_len + ip_hdr.len;
-                    let total = hdr_len + unit.len;
-                    let frame_len = if total < min_frame { min_frame } else { total };
-                    tx.consume(frame_len, |buf| {
-                        tcp.emit(now, &mut buf[hdr_len..total]);
-                        ip.wrap(now, &unit.requested, &mut buf[link_len..total]);
-                        if link_len > 0 {
-                            link.wrap_resolved(now, &ip_hdr.requested, dst_mac, &mut buf[..total]);
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break;
+                        };
+                        let link_len = fictionet_layer_link::HEADER;
+                        let hdr_len = link_len + ip_hdr.len;
+                        let total = hdr_len + unit.len;
+                        let min_frame = fictionet_layer_link::MIN_FRAME;
+                        let frame_len = if total < min_frame { min_frame } else { total };
+                        tx.consume(frame_len, |buf| {
+                            tcp.emit(now, &mut buf[hdr_len..total]);
+                            ip.wrap(now, &unit.requested, &mut buf[link_len..total]);
+                            link.wrap_resolved(now, &ip_hdr.requested, mac, &mut buf[..total]);
                             if total < frame_len {
                                 buf[total..].fill(0);
                             }
-                        }
-                    });
+                        });
+                    }
                     changed = true;
                 }
             }
             if (sockets.udp_count > 0) & sockets.udp.send_error.is_none() {
                 let udp_at = sockets.first_udp_tx();
                 if udp_at != usize::MAX
-                    && Self::drain_udp_tx(link, ip, timestamp, now, device, sockets, udp_at)
+                    && self.drain_udp_tx(timestamp, now, device, sockets, udp_at)
                 {
                     changed = true;
                 }

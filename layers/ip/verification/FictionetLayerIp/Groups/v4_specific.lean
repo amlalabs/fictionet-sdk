@@ -2,11 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_V4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,65 +45,5 @@ def v4.specific
       let a ← lift (core.num.U32.to_be_bytes c.address)
       ok (fictionet_interface_datagrams.Specific.Own4 a)
     else ok fictionet_interface_datagrams.Specific.Unknown
-
-/-- [fictionet_layer_ip::v4::datagram]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.datagram
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (h : v4.V4)
-  (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast)
-  (packet : Slice Std.U8) :
-  Result (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  := do
-  let ours ←
-    match cast with
-    | v4.Cast4.Ours => ok true
-    | v4.Cast4.Broadcast => ok false
-    | v4.Cast4.Multicast => ok false
-    | v4.Cast4.Not => ok false
-  let b ←
-    match cast with
-    | v4.Cast4.Ours => ok false
-    | v4.Cast4.Broadcast => ok true
-    | v4.Cast4.Multicast => ok false
-    | v4.Cast4.Not => ok false
-  let i ← lift (h.source &&& 3#u32)
-  let source_directed ←
-    if i = 3#u32
-    then
-      do
-      let c ← v4.Host.for_us4 memoryMemoryInst host h.source
-      match c with
-      | v4.Cast4.Ours => ok false
-      | v4.Cast4.Broadcast => ok true
-      | v4.Cast4.Multicast => ok false
-      | v4.Cast4.Not => ok false
-    else ok false
-  let i1 ← lift (UScalar.cast .U32 h.header)
-  let i2 ← lift (UScalar.cast .U32 h.total)
-  let s ← v4.specific memoryMemoryInst host ours
-  let b1 ←
-    match link with
-    | fictionet_interface_packets.LinkCast.Unicast => ok true
-    | fictionet_interface_packets.LinkCast.Multicast => ok false
-    | fictionet_interface_packets.LinkCast.Broadcast => ok false
-  ok
-    {
-      packet,
-      start := i1,
-      «end» := i2,
-      specific := s,
-      link,
-      reply_allowed := ((ours && b1) && (¬ source_directed)),
-      directed_broadcast := (b && (h.destination != core.num.U32.MAX)),
-      source_directed_broadcast := source_directed,
-      from_outside := true,
-      source_anycast := false
-    }
 
 end fictionet_layer_ip
