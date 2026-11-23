@@ -23,6 +23,7 @@ mod icmp;
 mod memory;
 mod reasm;
 mod routes;
+pub mod tx_frag;
 mod v4;
 mod v6;
 
@@ -34,6 +35,10 @@ pub use reasm::{
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, is_unicast4, is_unicast6,
     lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+};
+pub use tx_frag::{
+    FragmentPlan, MAX_PAYLOAD as TX_FRAG_MAX_PAYLOAD, MIN_MTU as TX_FRAG_MIN_MTU, TxFrag,
+    fragment_count, max_fragment_payload, plan_fragment, write_fragment_at,
 };
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
@@ -741,6 +746,70 @@ impl<M: Memory> Host<M> {
             },
             least: 0,
         })
+    }
+
+    /// Validates an IPv4 send request and stages `payload` into `tx` for
+    /// RFC 791 section 3.2 fragmentation over the host's configured MTU,
+    /// allocating one IPv4 Identification shared across all fragments.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SendRefusal::Arguments`] for non-IPv4, zero TTL, invalid
+    /// source, or `0/8` / `127/8` destination; [`SendRefusal::NoRoute`] when
+    /// no route exists; [`SendRefusal::TooLarge`] when `send.dont_fragment`
+    /// is set, `mtu < 68`, or `payload` exceeds `65,515` or the `tx` arena.
+    #[cold]
+    #[inline(never)]
+    pub fn stage_ipv4_fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
+        &mut self,
+        tx: &mut TxFrag<B>,
+        send: &Send,
+        payload: &[u8],
+    ) -> Result<usize, SendRefusal> {
+        let (Address::V4(s), Address::V4(d)) = (send.source, send.destination) else {
+            return Err(SendRefusal::Arguments);
+        };
+        let ttl = match send.hop_limit {
+            Some(h) => h,
+            None => self.config.hop_limit,
+        };
+        if ttl == 0 {
+            return Err(SendRefusal::Arguments);
+        }
+        let source = u32::from_be_bytes(s);
+        if source >> 24 == 0 {
+            if !send.initializing {
+                return Err(SendRefusal::Arguments);
+            }
+        } else if !self.holds4(source) {
+            return Err(SendRefusal::Arguments);
+        }
+        let destination = u32::from_be_bytes(d);
+        if (destination >> 24 == 0) | (destination >> 24 == 127) {
+            return Err(SendRefusal::Arguments);
+        }
+        let Some(next_hop) = self.route4(destination) else {
+            return Err(SendRefusal::NoRoute);
+        };
+        if send.dont_fragment {
+            return Err(SendRefusal::TooLarge);
+        }
+        let id = self.identification;
+        let header = ipv4::Outgoing {
+            tos: send.tos,
+            identification: id,
+            dont_fragment: false,
+            ttl,
+            protocol: send.protocol,
+            source,
+            destination,
+        };
+        let count = match tx.stage(header, next_hop, self.config.mtu, payload) {
+            Ok(c) => c,
+            Err(e) => return Err(e),
+        };
+        self.identification = id.wrapping_add(1);
+        Ok(count)
     }
 }
 
