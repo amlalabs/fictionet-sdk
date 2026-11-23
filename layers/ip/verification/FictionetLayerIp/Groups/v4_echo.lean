@@ -16,6 +16,7 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -59,16 +60,18 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/v4.rs' -/
 def v4.echo
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (h : fictionet_proto_ip.ipv4.Header) (request : fictionet_proto_ip.icmp.Echo)
-  (p : Slice Std.U8) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv4.Header)
+  (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
   := do
   let i ← h.source >>> 24#i32
   if i = 0#u32
@@ -100,15 +103,18 @@ def v4.echo
     Source: 'layers/ip/src/v4.rs' -/
 def v4.echo_whole
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
+  :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
   := do
   let o ← v4.message_of h d
   match o with
@@ -140,19 +146,20 @@ def v4.echo_whole
     Source: 'layers/ip/src/v4.rs' -/
 def v4.reassembled
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  («at» : Std.Usize) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   let slot ← reasm.Reassembly.slot memoryMemoryInst ip.reasm «at»
   let (unit, unit_mut_back) ←
@@ -203,19 +210,21 @@ def v4.reassembled
     Source: 'layers/ip/src/v4.rs' -/
 def v4.fragment
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64)
   (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   let o ← v4.taken p
   match o with
@@ -303,65 +312,71 @@ def v4.fragment
     Source: 'layers/ip/src/v4.rs' -/
 def v4.icmp
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  (arrived : v4.Arrived) (d : Slice Std.U8) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64) (arrived : v4.Arrived)
+  (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   let o ← v4.taken d
   match o with
   | none => ok (fictionet_core.layer.Arrival.Done, host)
   | some h =>
+    let host1 ←
+      if host.routes4_len != 0#usize
+      then Host.set_now memoryMemoryInst host now
+      else ok host
     let o1 ← v4.message_of h d
     match o1 with
-    | none => ok (fictionet_core.layer.Arrival.Done, host)
+    | none => ok (fictionet_core.layer.Arrival.Done, host1)
     | some message =>
       match message with
       | fictionet_proto_ip.icmp.Message.V4EchoReply _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4SourceQuench =>
         let b ← v4.error_kind fictionet_proto_ip.icmp.Message.V4SourceQuench
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4EchoRequest request =>
         let b ←
           match arrived.cast with
@@ -371,154 +386,155 @@ def v4.icmp
           | v4.Cast4.Not => ok false
         if b
         then
-          let host1 ← v4.echo memoryMemoryInst host h request d
-          ok (fictionet_core.layer.Arrival.Done, host1)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          let host2 ← v4.echo memoryMemoryInst host1 h request d
+          ok (fictionet_core.layer.Arrival.Done, host2)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4TimestampReply _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4InformationRequest _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4InformationReply _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6EchoRequest _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V4Unknown _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
       | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted memoryMemoryInst host h arrived d
+          let o2 ← v4.quoted memoryMemoryInst host1 h arrived d
           match o2 with
-          | none => ok (fictionet_core.layer.Arrival.Done, host)
-          | some e => ok (fictionet_core.layer.Arrival.Up e, host)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+          | none => ok (fictionet_core.layer.Arrival.Done, host1)
+          | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host1)
 
 /-- [fictionet_layer_ip::v4::deliver]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.deliver
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
-  (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived)
-  (d : Slice Std.U8) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64) (h : fictionet_proto_ip.ipv4.Header)
+  (arrived : v4.Arrived) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
   if h.protocol = v4.ICMP
   then v4.icmp memoryMemoryInst host now arrived d

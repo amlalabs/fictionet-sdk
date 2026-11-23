@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr6
 @[expose] public section
@@ -32,8 +34,9 @@ structure Cidr4 where
     Source: 'layers/ip/src/memory.rs'
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Addresses4 : Type _)
-  (Self_Addresses6 : Type _) (Self_Slots : Type _) (Self_Reassembly : Type _)
-  (Self_Messages : Type _) (Self_MessageBytes : Type _) where
+  (Self_Addresses6 : Type _) (Self_Routes4 : Type _) (Self_Routes6 : Type _)
+  (Self_Slots : Type _) (Self_Reassembly : Type _) (Self_Messages : Type _)
+  (Self_MessageBytes : Type _) where
   coreconvertAsRefSelf_Addresses4SliceCidr4Inst : core.convert.AsRef
     Self_Addresses4 (Slice Cidr4)
   coreconvertAsMutSelf_Addresses4SliceCidr4Inst : core.convert.AsMut
@@ -42,6 +45,14 @@ structure memory.Memory (Self : Type _) (Self_Addresses4 : Type _)
     Self_Addresses6 (Slice Cidr6)
   coreconvertAsMutSelf_Addresses6SliceCidr6Inst : core.convert.AsMut
     Self_Addresses6 (Slice Cidr6)
+  coreconvertAsRefSelf_Routes4SliceRoute4Inst : core.convert.AsRef Self_Routes4
+    (Slice routes.Route4)
+  coreconvertAsMutSelf_Routes4SliceRoute4Inst : core.convert.AsMut Self_Routes4
+    (Slice routes.Route4)
+  coreconvertAsRefSelf_Routes6SliceRoute6Inst : core.convert.AsRef Self_Routes6
+    (Slice routes.Route6)
+  coreconvertAsMutSelf_Routes6SliceRoute6Inst : core.convert.AsMut Self_Routes6
+    (Slice routes.Route6)
   coreconvertAsRefSelf_SlotsSliceSlotInst : core.convert.AsRef Self_Slots
     (Slice reasm.Slot)
   coreconvertAsMutSelf_SlotsSliceSlotInst : core.convert.AsMut Self_Slots

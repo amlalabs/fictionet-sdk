@@ -59,10 +59,7 @@ def ipv6.fragment
           if (i3 = 1#u16) && (¬ b)
           then ok (ipv6.Step.Refused ipv6.Error.FragmentMisaligned)
           else
-            let before ←
-              if offset = 0#usize
-              then «at» - ipv6.HEADER
-              else ok 0#usize
+            let before ← «at» - ipv6.HEADER
             let i4 ← 8#usize * offset
             let i5 ← before + i4
             let i6 ← i5 + length
