@@ -980,6 +980,23 @@ private theorem lost_above {b : Board} {smss s : Nat} (h : isLost b smss s = tru
     have hpos' : 0 < r.2 - max r.1 (s + 1) := hpos
     exact ⟨r, hr, by omega⟩
 
+/-- A hole that starts at a lost octet ends at or before the start of a
+SACKed run: the octets SACKed above the lost octet lie past the hole. -/
+theorem lost_hole_end {b : Board} (hap : Apart b) {smss hs he : Nat}
+    (hl : isLost b smss hs = true)
+    (hun : ∀ s, hs ≤ s → s < he → sacked b s = false) (hlt : hs < he) :
+    ∃ r ∈ b, he ≤ r.1 ∧ r.1 < r.2 := by
+  obtain ⟨r, hr, hgt⟩ := lost_above hl
+  have hne := ((apart_iff b).1 hap).1 r hr
+  refine ⟨r, hr, ?_, hne⟩
+  by_cases h1 : hs ≤ r.1
+  · by_cases hc : r.1 < he
+    · have := (sacked_false_iff.1 (hun r.1 h1 hc)) r hr
+      omega
+    · omega
+  · have := (sacked_false_iff.1 (hun hs (Nat.le_refl _) hlt)) r hr
+    omega
+
 private theorem next_lost_pure {b : Board} {smss una mx rxt frm edge hs he : Nat}
     (hfrm : frm = max una rxt)
     (hin : ∀ r ∈ b, r.2 ≤ mx)

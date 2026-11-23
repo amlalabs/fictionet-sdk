@@ -122,8 +122,7 @@ private theorem plan_lost_hole (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E
     (hedge : assemble.Runs.lost_edge rE mE c.sacked c.congestion.mss = ok edge)
     (hhole : assemble.Runs.first_hole rE mE c.sacked frm edge = ok (hs, he))
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
-    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
-      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val) :
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
     (hs.val < he.val →
       Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
         c.send.max.val c.send_cold.rxt.val hs.val ∧
@@ -137,7 +136,54 @@ private theorem plan_lost_hole (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E
   rw [runs_lost_edge_eq rE mE lw] at hedge
   rw [runs_first_hole_eq rE mE lw] at hhole
   exact next_lost_rfc _ _ c.congestion.mss c.send.una c.send.max c.send_cold.rxt frm edge hs he
-    hfrm hhole hap (fun r hr => (hin r hr).2) (lost_edge_rfc _ _ _ _ hedge hap)
+    hfrm hhole hap hin (lost_edge_rfc _ _ _ _ hedge hap)
+
+/-- A segment `plan_lost` answers is text sent before: on a scoreboard
+that is `Apart` with every run ending at or before `max`, it starts at or
+past `SND.UNA`, ends below `max` (at or before the start of a SACKed run),
+and is at most one `send_mss`. -/
+theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
+    (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
+    c.send.una.val ≤ pl.seq.val ∧ pl.seq.val + pl.text.val < c.send.max.val ∧
+    pl.text.val ≤ c.agreed.send_mss.val := by
+  unfold output.Conn.plan_lost at h
+  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
+  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
+  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
+  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · cases ok_inj h
+  · rename_i hlt
+    have hltv : hs.val < he.val := by
+      have : ¬ (he.val ≤ hs.val) := hlt
+      omega
+    obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    obtain ⟨held, hheld, h⟩ := bind_ok_inv h
+    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+    have hi2v := sub_ok he hs i2 hi2
+    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+    have hi3v := min64_val hi3
+    obtain ⟨text, htext, h⟩ := bind_ok_inv h
+    have htextv := min64_val htext
+    obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
+    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
+    split at h
+    · cases ok_inj h
+    · obtain ⟨p, hp, h⟩ := bind_ok_inv h
+      have hpl : p = pl := Option.some.inj (ok_inj h)
+      subst hpl
+      obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text p hp
+      rw [hseq, htxt]
+      unfold Rule1 at hR
+      obtain ⟨h1, _, _, _, _, h6⟩ := hR
+      obtain ⟨r, hr, hle, hne⟩ := lost_hole_end hap h6 hun hltv
+      have hrm := hin r hr
+      exact ⟨h1, by omega, by omega⟩
 
 /-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: a
 segment `plan_lost` answers, on a scoreboard that is `Apart` and within
@@ -166,7 +212,8 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
+  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+    (fun r hr => (hin r hr).2)
   simp only [uncurry_apply_pair] at h
   split at h
   · cases ok_inj h
@@ -233,7 +280,8 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
+  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+    (fun r hr => (hin r hr).2)
   simp only [uncurry_apply_pair] at h
   split at h
   · rename_i hge
@@ -361,7 +409,8 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
       have hgev : ¬ (c.congestion.ssthresh.val < i.val) := hge
       obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
       obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-      have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
+      have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+        (fun r hr => (hin r hr).2)
       simp only [uncurry_apply_pair] at h
       split at h
       · rename_i hhe

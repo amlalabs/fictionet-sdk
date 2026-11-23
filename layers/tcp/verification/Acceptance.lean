@@ -13,6 +13,8 @@ import TcpLayerCalls
 import TcpLayerCubic
 import TcpLayerNewReno
 import TcpLayerSackEcn
+import TcpLayerScoreboard
+import TcpLayerSackRecovery
 import TcpLayerTier1
 import TcpLayerTop
 
@@ -693,23 +695,57 @@ theorem rowT_hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const rowT.ends.n
 theorem rowT_hml : fictionet_proto_tcp.segment.max_segment_len rowT.ends.network = ok rowT.tx_max_len := by
   simp [rowT, rowA, v4, fictionet_proto_tcp.segment.max_segment_len]
 
+/-- `rowT` owes no lost segment, so `segment_out_rfc` asks nothing of its
+scoreboard. -/
+theorem rowT_not_lost : rowT.resend = conn.Resend.Lost →
+    ∃ lw : PoolProofs.Lawful asRefRuns asMutRuns,
+      TcpProtoSpec.SackRecovery.Apart
+        (List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+          (List.take rowT.sacked.len.val (lw.view rowT.sacked.rows).val)) ∧
+      ∀ r ∈ List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+          (List.take rowT.sacked.len.val (lw.view rowT.sacked.rows).val),
+        r.2 ≤ rowT.send.max.val := by
+  intro h
+  simp [rowT, rowA] at h
+
+/-- The scoreboard facts `segment_out_rfc` asks for while lost segments
+are owed hold together: on the example connection of
+`TcpLayerSackRecovery` (`resend = Lost`, one run `[12, 20)`, `max = 24`),
+where `plan_lost` answers a segment. -/
+theorem lost_hypothesis_holds (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) :
+    (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).resend = conn.Resend.Lost ∧
+    (∃ pl, output.Conn.plan_lost TcpLayerSackRecovery.bufRef TcpLayerSackRecovery.bufMut
+      TcpLayerSackRecovery.runsRef TcpLayerSackRecovery.runsMut
+      (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64) = ok (some pl)) ∧
+    ∃ lw : PoolProofs.Lawful TcpLayerSackRecovery.runsRef TcpLayerSackRecovery.runsMut,
+      TcpProtoSpec.SackRecovery.Apart
+        (List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+          (List.take (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).sacked.len.val
+            (lw.view (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).sacked.rows).val)) ∧
+      ∀ r ∈ List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+          (List.take (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).sacked.len.val
+            (lw.view (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).sacked.rows).val),
+        r.2 ≤ (TcpLayerSackRecovery.exConn c0 conn.Resend.Lost 8#u64).send.max.val :=
+  ⟨rfl, TcpLayerSackRecovery.witness_plan_lost c0, TcpLayerSackRecovery.runsLawful,
+    TcpLayerSackRecovery.ex_apart c0 _ _,
+    fun r hr => (TcpLayerSackRecovery.ex_within c0 _ _ r hr).2⟩
+
 #rfc_acceptance TcpLayerSegmentOut.segment_out_rfc
   (witness := by
     obtain ⟨b, out', hb, hw⟩ := witness_out
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackPlan, b, sl (List.replicate 20 0#u8), out',
       by decide, by decide, by decide, by decide, rowT_hsum, rowT_hml, ⟨sl [], rfl⟩,
-      plan_T, hb, hw, trivial⟩)
+      rowT_not_lost, plan_T, hb, hw, trivial⟩)
   (mutant output.Conn.write := fun _ _ _ _ _ _ out => ok (true, out))
   (refutes := fun claim => by
     obtain ⟨b, out', hb, -⟩ := witness_out
-    rcases claim asRef asMut asRefRuns asMutRuns rowT ackPlan b (sl (List.replicate 20 0#u8))
-      (sl (List.replicate 20 0#u8)) (by decide) (by decide) (by decide) (by decide)
-      rowT_hsum rowT_hml ⟨sl [], rfl⟩ plan_T hb rfl with ⟨s, hs, -⟩ | ⟨hl, -⟩
-    · revert hs
-      simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
-        TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen]
-    · simp [rowT, rowA] at hl)
-  (pin := 9349392240497577575)
+    obtain ⟨s, hs, -⟩ := claim asRef asMut asRefRuns asMutRuns rowT ackPlan b
+      (sl (List.replicate 20 0#u8)) (sl (List.replicate 20 0#u8)) (by decide) (by decide)
+      (by decide) (by decide) rowT_hsum rowT_hml ⟨sl [], rfl⟩ rowT_not_lost plan_T hb rfl
+    revert hs
+    simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
+      TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
+  (pin := 5119804141916212613)
 
 #rfc_acceptance TcpLayerSegmentOut.segment_written_rfc
   (witness := by
@@ -2227,6 +2263,164 @@ theorem witness_arrive_open_with :
     have hyes := h.mpr (Or.inl (by decide))
     cases hyes)
   (pin := 15943816825719424375)
+
+/-! ## The SACK scoreboard and loss recovery (RFC 6675, `TcpLayerScoreboard`, `TcpLayerSackRecovery`)
+
+The example of both files: one SACKed run `[12, 20)` with `una = 10`,
+`max = 24`, SMSS 2 and nothing sent again (`rxt = 10`). The octets 10 and
+11 are lost, the edge is 12, pipe is 4, and the first lost hole is
+`[10, 12)`. The connection rows are `TcpLayerSackRecovery.exConn` over
+`rowA`. -/
+
+section SackRecovery
+
+open TcpProtoSpec.SackRecovery
+open TcpLayerScoreboard (exRows witness_board witness_apart witness_within witness_lost_edge
+  witness_lost_edge_rfc witness_pipe witness_pipe_rfc witness_first_hole witness_max64)
+open TcpLayerSackRecovery (bufRef bufMut runsRef runsMut runsLawful exConn ex_apart ex_within
+  ex_buffer ex_send_mss_pos ex_send_mss_le ex_mss_pos ex_una_le_max witness_plan_lost
+  witness_plan_lost_none witness_sack_recovery witness_resent witness_plan_first)
+
+/-- Octet 10 of the example is not SACKed. -/
+theorem ex_unsacked_10 :
+    sacked (List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+      (List.take (1#usize : Usize).val exRows.val)) 10 = false := by
+  rw [witness_board]; decide
+
+/-- Octet 10 of the example meets `NextSeg` rule (1). -/
+theorem ex_rule1_10 :
+    Rule1 (List.map (fun r : assemble.Run => (r.start.val, r.end.val))
+      (List.take (1#usize : Usize).val exRows.val)) 2 10 24 10 10 := by
+  rw [witness_board]; decide
+
+#rfc_acceptance TcpLayerScoreboard.lost_edge_rfc
+  (witness := ⟨exRows, 1#usize, 2#u64, 12#u64, witness_lost_edge, witness_apart, 10,
+    ex_unsacked_10, trivial⟩)
+  (mutant assemble.lost_edge := fun _ _ _ => ok 0#u64)
+  (refutes := fun claim => by
+    have h := claim exRows 1#usize 2#u64 0#u64 rfl witness_apart 10 ex_unsacked_10
+    have hl := (witness_lost_edge_rfc 10 ex_unsacked_10).1 (by simp)
+    have h0 : 10 < (0#u64 : U64).val := h.2 hl
+    simp at h0)
+  (pin := 14923546930650471174)
+
+#rfc_acceptance TcpLayerScoreboard.pipe_rfc
+  (witness := ⟨exRows, 1#usize, 2#u64, 10#u64, 24#u64, 12#u64, 10#u64, 4#u64, witness_pipe,
+    witness_apart, witness_within, witness_lost_edge_rfc, trivial⟩)
+  (mutant assemble.pipe := fun _ _ _ _ _ _ => ok 0#u64)
+  (refutes := fun claim => by
+    have h := claim exRows 1#usize 2#u64 10#u64 24#u64 12#u64 10#u64 0#u64 rfl witness_apart
+      witness_within witness_lost_edge_rfc
+    rw [witness_board] at h
+    have h0 : ¬ PipeOk [(12, 20)] 2 10 24 10 0 := by decide
+    exact h0 h)
+  (pin := 10636082567817157995)
+
+#rfc_acceptance TcpLayerScoreboard.first_hole_rfc
+  (witness := ⟨exRows, 1#usize, 10#u64, 12#u64, 10#u64, 12#u64, witness_first_hole,
+    witness_apart, trivial⟩)
+  (mutant assemble.first_hole := fun _ _ frm _ => ok (frm, frm))
+  (refutes := fun claim => by
+    have h := claim exRows 1#usize 10#u64 12#u64 10#u64 10#u64 rfl witness_apart
+    rcases h with ⟨h1, -⟩ | ⟨-, -, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩ <;> simp at h1)
+  (pin := 14212890059383715735)
+
+#rfc_acceptance TcpLayerScoreboard.next_lost_rfc
+  (witness := ⟨exRows, 1#usize, 2#u64, 10#u64, 24#u64, 10#u64, 10#u64, 12#u64, 10#u64, 12#u64,
+    witness_max64, witness_first_hole, witness_apart, fun r hr => (witness_within r hr).2,
+    witness_lost_edge_rfc, trivial⟩)
+  (mutant assemble.first_hole := fun _ _ frm _ => ok (frm, frm))
+  (refutes := fun claim => by
+    have h := claim exRows 1#usize 2#u64 10#u64 24#u64 10#u64 10#u64 12#u64 10#u64 10#u64
+      witness_max64 rfl witness_apart (fun r hr => (witness_within r hr).2)
+      witness_lost_edge_rfc
+    exact h.2 (by simp) 10 ex_rule1_10)
+  (pin := 13249849590573907269)
+
+/-- The example connection with lost segments owed and cwnd 8. -/
+local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
+
+#rfc_acceptance TcpLayerSackRecovery.plan_lost_rfc
+  (witness := by
+    obtain ⟨pl, hpl⟩ := witness_plan_lost rowA
+    exact ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, runsLawful, exLost,
+      pl, hpl, ex_apart rowA _ _, ex_within rowA _ _, ex_buffer rowA _ _,
+      ex_send_mss_pos rowA _ _, ex_send_mss_le rowA _ _, trivial⟩)
+  (mutant output.Conn.plan_lost := fun _ _ _ _ c =>
+    ok (some { seq := c.send.una, text := 0#u64, flags := 0#u8 }))
+  (refutes := fun claim => by
+    have h := claim bufRef bufMut runsRef runsMut runsLawful exLost
+      { seq := (exLost).send.una, text := 0#u64, flags := 0#u8 } rfl (ex_apart rowA _ _)
+      (ex_within rowA _ _) (ex_buffer rowA _ _) (ex_send_mss_pos rowA _ _)
+      (ex_send_mss_le rowA _ _)
+    have h0 : 0 < (0#u64 : U64).val := h.1.2.2.1
+    simp at h0)
+  (pin := 3945838563336092730)
+
+#rfc_acceptance TcpLayerSackRecovery.plan_lost_none_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, runsLawful,
+    exConn rowA conn.Resend.Lost 0#u64, witness_plan_lost_none rowA, ex_apart rowA _ _,
+    ex_within rowA _ _, trivial⟩)
+  (mutant output.Conn.plan_lost := fun _ _ _ _ _ => ok none)
+  (refutes := fun claim => by
+    have h := claim bufRef bufMut runsRef runsMut runsLawful exLost rfl (ex_apart rowA _ _)
+      (ex_within rowA _ _)
+    rcases h with h | ⟨start, text, -, hmin, htext, -, hcw⟩
+    · exact h 10 ex_rule1_10
+    · have h10 : ¬ 10 < start := fun hlt => hmin 10 hlt ex_rule1_10
+      have ht : text ≤ 2 := htext
+      have hc : 10 + 8 < start + text := hcw
+      omega)
+  (pin := 12215766940923728274)
+
+#rfc_acceptance TcpLayerSackRecovery.sack_recovery_rfc
+  (witness := by
+    obtain ⟨c', hc', -⟩ := witness_sack_recovery rowA
+    exact ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, runsLawful,
+      exConn rowA conn.Resend.No 8#u64, c', hc', ex_apart rowA _ _, ex_within rowA _ _,
+      ex_mss_pos rowA _ _, (4#u64 : U64).val, witness_pipe_rfc, trivial⟩)
+  (mutant arrive.Conn.sack_recovery := fun _ _ _ _ c => ok c)
+  (refutes := fun claim => by
+    have h := (claim bufRef bufMut runsRef runsMut runsLawful (exConn rowA conn.Resend.No 8#u64)
+      (exConn rowA conn.Resend.No 8#u64) rfl (ex_apart rowA _ _) (ex_within rowA _ _)
+      (ex_mss_pos rowA _ _) (4#u64 : U64).val witness_pipe_rfc).2.2.2 (by simp [exConn])
+    have hroom : RoomOk 6 4 2 := by decide
+    have h1 := (h.1 ⟨hroom, 10, ex_rule1_10⟩).1
+    have h2 := congrArg conn.Conn.resend h1
+    simp [exConn] at h2)
+  (pin := 16067731608207065927)
+
+#rfc_acceptance TcpLayerSackRecovery.resent_rfc
+  (witness := by
+    obtain ⟨c', hc', -⟩ := witness_resent rowA
+    exact ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, exLost, c', 10#u64,
+      2#u64, 24#u64, hc', trivial⟩)
+  (mutant output.Conn.resent := fun _ _ _ _ c _ _ _ => ok c)
+  (refutes := fun claim => by
+    have h := (claim bufRef bufMut runsRef runsMut exLost exLost 10#u64 2#u64 24#u64 rfl).2
+      (by simp)
+    have h1 : (10 : Nat) = 10 + 2 := h.1
+    omega)
+  (pin := 17100907089157270356)
+
+#rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
+  (witness := by
+    obtain ⟨pl, hpl⟩ := witness_plan_first rowA
+    exact ⟨Slice U8, Slice assemble.Run, bufRef, bufMut, runsRef, runsMut, runsLawful,
+      exConn rowA conn.Resend.First 8#u64, pl, hpl, ex_apart rowA _ _, ex_una_le_max rowA _ _,
+      trivial⟩)
+  (mutant output.Conn.plan_first := fun _ _ _ _ c =>
+    ok { seq := c.send.max, text := 1#u64, flags := 0#u8 })
+  (refutes := fun claim => by
+    have h := claim bufRef bufMut runsRef runsMut runsLawful
+      (exConn rowA conn.Resend.First 8#u64)
+      { seq := (exConn rowA conn.Resend.First 8#u64).send.max, text := 1#u64, flags := 0#u8 }
+      rfl (ex_apart rowA _ _) (ex_una_le_max rowA _ _)
+    have h1 : 24 + 1 ≤ 24 := h.2.1
+    omega)
+  (pin := 10653182171340889236)
+
+end SackRecovery
 
 /-! ## Tier-1 RFC gaps 1–6 (`TcpLayerTier1`) -/
 

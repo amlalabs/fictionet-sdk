@@ -1,5 +1,6 @@
 import TcpLayerArrive
 import TcpLayerSackEcn
+import TcpLayerSackRecovery
 import CodecMeaning.Copy
 
 /-! # The segment a pull writes, against rfc/tcp
@@ -9,9 +10,9 @@ import CodecMeaning.Copy
 segment carrying the planned position, RCV.NXT when ACK is set, and the
 send buffer's text from that position, of one of the plan's kinds
 (`PlanOk`): text from the point the row sends from within the send window,
-cwnd and Eff.snd.MSS or the persist probe, an ACK alone at SND.NXT, a fast
-retransmit from SND.UNA, or a keep-alive; or it is the lost segment
-`plan_lost` gives while the scoreboard's lost segments are owed (RFC 6675).
+cwnd and Eff.snd.MSS or the persist probe, an ACK alone at SND.NXT, a
+retransmission of text sent before (a fast retransmit from SND.UNA, or a
+lost segment of the SACK scoreboard, RFC 6675), or a keep-alive.
 `segment_written_rfc` is the written octets for any plan. The text is
 copied and summed in one pass by `Internet::copy` (`CodecMeaning.copy_spec`),
 and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
@@ -30,6 +31,16 @@ namespace TcpLayerSegmentOut
 open TcpLayerAcceptable (sub0_spec ok_of_spec)
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt cast_usize_u64
   cast_u64_usize)
+
+set_option quotPrecheck false in
+/-- The board of a table: its first `len` rows, each `(start, end)`. A
+notation, so no statement mentions a definition of this package. -/
+local notation "board⟦" rows ", " len "⟧" =>
+  List.map
+    (fun r : fictionet_layer_tcp.assemble.Run =>
+      (UScalar.val (fictionet_layer_tcp.assemble.Run.start r),
+        UScalar.val (fictionet_layer_tcp.assemble.Run.«end» r)))
+    (List.take (UScalar.val len) (rows).val)
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -117,8 +128,11 @@ theorem sendable_val (c : conn.Conn B E) (v : U64) (h : output.Conn.sendable iR 
   expired persist timer (RFC 9293 section 3.8.6.1);
 * an acknowledgment alone, with no text, at the highest position sent
   (rfc/tcp's SND.NXT, `send.max`);
-* a fast retransmit (RFC 5681 section 3.2), from SND.UNA, no more than is
-  outstanding and one segment;
+* a retransmission of text sent before, from SND.UNA or past it, no more
+  than is outstanding and one segment: a fast retransmit (RFC 5681 section
+  3.2) from SND.UNA, a partial acknowledgment's retransmission, or a lost
+  segment of the SACK scoreboard (RFC 6675 section 4, `NextSeg` rule 1),
+  which ends at or below the highest position sent;
 * a keep-alive (RFC 9293 section 3.8.4), no text, at SND.NXT - 1, with
   nothing outstanding. -/
 def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -302,13 +316,20 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
         exact plan_ack_ok iR iM eR eM _ _ ho
 
-/-- What `plan` chooses is one of `PlanOk`'s kinds, or, when the lost
-segments of the scoreboard are owed (`Resend::Lost`), the lost segment
-`plan_lost` gives (RFC 6675 section 4, NextSeg rule 1). -/
+/-- What `plan` chooses is one of `PlanOk`'s kinds. When the lost segments
+of the scoreboard are owed (`Resend::Lost`), the segment may be the lost
+one `plan_lost` gives (RFC 6675 section 4, `NextSeg` rule 1); it is a
+retransmission of text sent before, `PlanOk`'s third kind, on a scoreboard
+that is `Apart` with every run ending at or before the highest position
+sent, under the storage law `PoolProofs.Lawful` for the scoreboard's
+storage (`hlost`, which is asked for in no other state). -/
 theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
-    PlanOk c pl ∨ (c.resend = conn.Resend.Lost ∧
-      output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
+    (hlost : c.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
+        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
+    PlanOk c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
     intro o ho
     unfold output.segment_or_nothing at ho
@@ -461,9 +482,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         · intro hs; exact plan_ecn_hold_ok iR iM eR eM _ _ _ hs
         · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
       · intro hs; exact handle_main _ u rfl rfl rfl rfl rfl rfl rfl rfl hs
-  have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) →
-      PlanOk c pl ∨ (c.resend = conn.Resend.Lost ∧
-        output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+  have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
     unfold output.Conn.plan_open at hs
     apply ite_ok hs
@@ -471,7 +490,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       obtain ⟨i, -, hs⟩ := bind_ok_inv hs
       obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
       have := son o hs; subst this
-      exact Or.inl (syn _ ho)
+      exact syn _ ho
     · intro hs
       obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
       have hr : r = c.resend := by
@@ -480,12 +499,12 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       have hce : ({ c with resend := c.resend } : conn.Conn B E) = c := rfl
       simp only [uncurry_apply_pair, hce] at hs
       apply ite_ok hs
-      · intro hs; exact Or.inl (nw hs)
+      · intro hs; exact nw hs
       · intro hs
         unfold output.Conn.plan_owed at hs
         obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
         cases o with
-        | none => exact Or.inl (nw hs)
+        | none => exact nw hs
         | some p =>
           have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
           rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM c] at ho
@@ -497,21 +516,24 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
                 | exact Or.inl ⟨rfl, ho⟩
                 | (obtain ⟨p', hp, ho⟩ := bind_ok_inv ho
                    exact Or.inr ⟨p', hp, Option.some.inj (ok_inj ho)⟩)
-          rcases key with hlost | ⟨p', hp, rfl⟩
-          · exact Or.inr hlost
+          rcases key with ⟨hr, hpl⟩ | ⟨p', hp, rfl⟩
+          · obtain ⟨lw, hap, hin⟩ := hlost hr
+            obtain ⟨a1, a2, a3⟩ :=
+              TcpLayerSackRecovery.plan_lost_within iR iM eR eM lw c _ hpl hap hin
+            exact Or.inr (Or.inr (Or.inl ⟨a1, by omega, a3, Or.inr (by omega)⟩))
           · obtain ⟨a1, a2, a3, a4⟩ := plan_first_ok iR iM eR eM _ _ hp
-            exact Or.inl (Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩)))
+            exact Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩))
   unfold output.Conn.plan at h
   split at h
   all_goals first
     | exact opn h
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
-       first | exact Or.inl (plan_ack_ok iR iM eR eM c pl ho) | exact Or.inl (syn _ ho))
+       first | exact plan_ack_ok iR iM eR eM c pl ho | exact syn _ ho)
     | (obtain ⟨i, -, h⟩ := bind_ok_inv h
        obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
-       exact Or.inl (syn _ ho))
+       exact syn _ ho)
 
 /-! ## The text, read from the send buffer -/
 
@@ -1680,8 +1702,7 @@ acknowledgment number is RCV.NXT's wire value when the ACK bit is set, and
 whose text is the send buffer's octets from that position on (the ring's
 storage read from `start + (position - SND.UNA)`, less the capacity once
 past it, and on round its end), as long as planned. `segment_out_rfc` is
-this for the segment `plan` chooses; it also covers a lost segment sent
-again (`plan_lost`), which lies below the highest position sent. -/
+this for the segment `plan` chooses. -/
 theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (pl : output.Plan)
     (b : output.Built) (out out' : Slice U8)
@@ -1742,14 +1763,19 @@ planned; the plan is one of `PlanOk`'s kinds: at `send.next` (the point the
 row sends from) with no text, text that fits the send window and cwnd from
 SND.UNA and Eff.snd.MSS, or the one-octet probe of an expired persist timer
 (RFC 9293 section 3.8.6.1); an acknowledgment alone at the highest position
-sent (rfc/tcp's SND.NXT); a fast retransmit or a partial acknowledgment's
-retransmission, from SND.UNA or past it, of no more than is outstanding and
-one segment; or a keep-alive at SND.NXT - 1.
+sent (rfc/tcp's SND.NXT); a retransmission of text sent before (a fast
+retransmit, a partial acknowledgment's retransmission, or a lost segment of
+the SACK scoreboard, RFC 6675 section 4 `NextSeg` rule 1), from SND.UNA or
+past it, of no more than is outstanding and one segment; or a keep-alive at
+SND.NXT - 1.
 
-The other case is new with RFC 6675 loss recovery: while the scoreboard's
-lost segments are owed (`Resend::Lost`), the plan may be the lost segment
-`plan_lost` gives (NextSeg rule 1). What that segment is, is the theorem
-about `plan_lost`; the octets written for it are `segment_written_rfc`'s.
+While the scoreboard's lost segments are owed (`Resend::Lost`), and in no
+other state, the theorem asks for the scoreboard facts the lost segment
+needs (`hlost`): the storage law `PoolProofs.Lawful` for the scoreboard's
+storage, a board of discontiguous SACKed sequences
+(`TcpProtoSpec.SackRecovery.Apart`), and every run ending at or before the
+highest position sent. What else that segment is (`NextSeg1Ok`, in a hole,
+within cwnd) is `TcpLayerSackRecovery.plan_lost_rfc`.
 
 Hypotheses, each a layer invariant of every reachable row: SND.UNA ≤
 `send.next` ≤ `send.max` ≤ SND.UNA + 2^30 + 2 (the layer never
@@ -1769,10 +1795,14 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
     (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
     (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
+    (hlost : c.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
+        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val)
     (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
     (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
-    (∃ s : TcpProtoSpec.Segment,
+    ∃ s : TcpProtoSpec.Segment,
       TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
       s.header.seq = UInt32.ofNat pl.seq.val ∧
       (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
@@ -1793,23 +1823,20 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       (c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.agreed.send_mss.val ∧
         (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val)) ∨
-      (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una))) ∨
-    (c.resend = conn.Resend.Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
-  rcases plan_ok iR iM eR eM c pl hplan with hpo | hlost
-  · left
-    have htlt : pl.text.val ≤ 1073741826 := by
-      rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
-    have hsq : pl.seq.val ≤ c.send.max.val := by
-      rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
-      · rw [e]; exact hX
-      · rw [e]
-      · rw [e]; omega
-      · omega
-      · omega
-    obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
-      hsum hml hbuf hbuild hw
-    exact ⟨s, k1, k2, k3, k4, k5, hpo⟩
-  · exact Or.inr hlost
+      (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una)) := by
+  have hpo := plan_ok iR iM eR eM c pl hplan hlost
+  have htlt : pl.text.val ≤ 1073741826 := by
+    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+  have hsq : pl.seq.val ≤ c.send.max.val := by
+    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
+    · rw [e]; exact hX
+    · rw [e]
+    · rw [e]; omega
+    · omega
+    · omega
+  obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
+    hsum hml hbuf hbuild hw
+  exact ⟨s, k1, k2, k3, k4, k5, hpo⟩
 
 end TcpLayerSegmentOut
 
