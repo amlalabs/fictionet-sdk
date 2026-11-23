@@ -537,24 +537,20 @@ def rules.Http1.decoded
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self framing
   | fictionet_proto_http1.http1.decoder.Event.Content span =>
-    let i ← base + span.start
-    let i1 ← base + span.end
     match self.read with
-    | Read.Head =>
-      ok { self with carry := (some { start := i, «end» := i1 }) }
+    | Read.Head => ok self
     | Read.Body rd =>
+      let i ← base + span.start
+      let i1 ← base + span.end
       let (_, self1) ←
         rules.Http1.receive_data coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst
           { self with carry := (some { start := i, «end» := i1 }) } rd
       ok self1
-    | Read.Paused =>
-      ok { self with carry := (some { start := i, «end» := i1 }) }
-    | Read.Discard =>
-      ok { self with carry := (some { start := i, «end» := i1 }) }
-    | Read.Ended =>
-      ok { self with carry := (some { start := i, «end» := i1 }) }
+    | Read.Paused => ok self
+    | Read.Discard => ok self
+    | Read.Ended => ok self
   | fictionet_proto_http1.http1.decoder.Event.EndBody =>
     match self.read with
     | Read.Head => ok { self with head_at := base, visible_fields := none }
