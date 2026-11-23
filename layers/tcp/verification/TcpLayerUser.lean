@@ -100,9 +100,10 @@ theorem calls_sockets {B : Type} (c : conn.Conn B) (n : Nat)
 
 /-! ## The calls against `rfc/tcp` -/
 
-/-- The live connection of an endpoint log: OPENed and not ended. -/
-local notation "LIVE " tr:max =>
-  (List.any tr TcpProtoSpec.Entry.openCall = true ∧ TcpProtoSpec.ended (TcpProtoSpec.proj tr) = false)
+/-- The live connection of an endpoint log: OPENed (or reopened from
+TIME-WAIT) and not ended (`TcpProtoSpec.connectionLive`). -/
+local notation "LIVE " a:max tr:max =>
+  (TcpProtoSpec.connectionLive a tr = true)
 
 /-- The RFC's error for the row's. -/
 local notation "RFCERR " e:max =>
@@ -159,10 +160,10 @@ given an endpoint log the row reads as (see the module's notes). -/
 theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (prior : TcpProtoSpec.RefusedOk net a tr)
-    (closedR : c.state = conn.State.Closed → ¬ LIVE tr)
+    (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
     (listenR : c.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
-      LIVE tr ∧ TcpProtoSpec.listening tr = false)
+      LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
     (finHeld : c.send.fin ≠ conn.Fin.None →
       c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
@@ -294,7 +295,7 @@ theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Netwo
     (ends : conn.Ends)
     (prior : TcpProtoSpec.RefusedOk net a tr)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
-      LIVE tr ∧ TcpProtoSpec.listening tr = false)
+      LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (port : ends.remote_port ≠ 0#u16)
     (remote : match ends.network with
       | .V4 _ d => d ≠ 0#u32
