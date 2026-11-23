@@ -6,6 +6,7 @@ open Lake DSL
 require coreProofs from ".."
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceDatagramsWithPorts from "../../../interfaces/datagrams-with-ports/verification"
+require interfaceStreams from "../../../interfaces/streams/verification"
 require linkSpec from "../../../rfc/link"
 require protoUdpSpec from "../../../rfc/udp"
 require protoIpSpec from "../../../rfc/ip"
@@ -27,6 +28,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost
 @[default_target] lean_lib RfcFormTcpCalls
+@[default_target] lean_lib RfcFormTcpReading
 @[default_target] lean_lib RfcFormTcpR3Witnesses
 @[default_target] lean_lib RfcFormRouter
 

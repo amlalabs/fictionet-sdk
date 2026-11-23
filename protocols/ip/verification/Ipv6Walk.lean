@@ -1799,7 +1799,8 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
       | .Ok k => (ipv6Walk C (wire p.val)).result = .ok (tailSpec k.tail) ∧
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
-          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val)
+          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
+          v6EarlyHbhError C (wire p.val) = none
       | .Err e => Ipv6HasError C (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   rw [k_header, k_hbh, k_pmax]
@@ -1852,7 +1853,7 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     simp only at hr
     step with be128_spec p 8#usize (by simp only [show (8#usize : Usize).val = 8 from rfl]; omega) as ⟨s8, hs8⟩
     step with be128_spec p 24#usize (by simp only [show (24#usize : Usize).val = 24 from rfl]; omega) as ⟨d24, hd24⟩
-    exact ⟨hr, by omega, hfit, v6, by rw [hi7, hpay], hs8, hd24⟩
+    exact ⟨hr, by omega, hfit, v6, by rw [hi7, hpay], hs8, hd24, hearly⟩
   | Err e =>
     simp only at hr
     simp only [WP.spec_ok]
@@ -1865,7 +1866,8 @@ theorem decode_spec (p : Slice U8) :
       | .Ok k => (ipv6Walk C (wire p.val)).result = .ok (tailSpec k.tail) ∧
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
-          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val)
+          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
+          v6EarlyHbhError C (wire p.val) = none
       | .Err e => Ipv6HasError C (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.decode
@@ -2017,7 +2019,7 @@ theorem ipv6_packet_decode (p : Slice U8) :
   intro r hr
   cases r with
   | Ok k =>
-    obtain ⟨hres, h40, hfit, v6, he, hs, hd⟩ := hr
+    obtain ⟨hres, h40, hfit, v6, he, hs, hd, -⟩ := hr
     have hc : (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
         v6Version (wire p.val) = 6 := ⟨h40, hfit, v6⟩
     unfold ipv6Meaning

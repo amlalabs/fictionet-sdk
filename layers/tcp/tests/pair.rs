@@ -1016,7 +1016,7 @@ fn only_rfc_9293_hard_errors_abort() {
 fn r1_r2_thresholds_and_negative_advice() {
     use fictionet_core::layer::{Pulled, Takes};
     use fictionet_interface_streams::Notice;
-    use fictionet_layer_tcp::Report;
+    use fictionet_interface_streams::tcp::TcpReport;
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1051,8 +1051,8 @@ fn r1_r2_thresholds_and_negative_advice() {
         }
         while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
             match ev.report {
-                Report::ExcessiveRetransmission => saw_r1_report = true,
-                Report::Aborted => saw_abort = true,
+                TcpReport::ExcessiveRetransmission => saw_r1_report = true,
+                TcpReport::Aborted => saw_abort = true,
                 _ => {}
             }
         }
@@ -1179,7 +1179,7 @@ fn per_connection_tos_and_hop_limit() {
 fn upward_pull_urgent_and_normal_close() {
     use fictionet_core::layer::{Pulled, Takes};
     use fictionet_interface_streams::{Call, Notice};
-    use fictionet_layer_tcp::{Bound, Report, SendParams};
+    use fictionet_layer_tcp::{Bound, SendParams};
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1217,16 +1217,19 @@ fn upward_pull_urgent_and_normal_close() {
     );
     b.take(&net, &out[..n], Syns::Taken, 2);
 
-    // Peer `b` surfaces upward Report::Urgent through Takes::pull.
+    // Peer `b` surfaces upward TcpReport::Urgent through Takes::pull.
     let mut got_urgent = false;
     while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 2) {
-        if matches!(ev.report, Report::Urgent { .. }) {
+        if matches!(
+            ev.report,
+            fictionet_interface_streams::tcp::TcpReport::Urgent { .. }
+        ) {
             got_urgent = true;
         }
     }
     assert!(got_urgent, "receiver must report urgent data upward");
 
-    // Normal close reports Report::ClosedNormally on LAST-ACK / TIME-WAIT finish.
+    // Normal close reports TcpReport::ClosedNormally on LAST-ACK / TIME-WAIT finish.
     assert!(matches!(
         a.call(3, &name, &Call::Close),
         fictionet_interface_streams::Called::Taken
@@ -1236,7 +1239,10 @@ fn upward_pull_urgent_and_normal_close() {
     settle(&mut a, &mut b, 4);
     let mut got_normal = false;
     while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 5) {
-        if matches!(ev.report, Report::ClosedNormally) {
+        if matches!(
+            ev.report,
+            fictionet_interface_streams::tcp::TcpReport::ClosedNormally
+        ) {
             got_normal = true;
         }
     }

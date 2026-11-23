@@ -4,12 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
-public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.SendParams
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_receive_read
 public import FictionetLayerTcp.Groups.ring_Ring_commit
