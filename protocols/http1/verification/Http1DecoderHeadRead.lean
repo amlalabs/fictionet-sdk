@@ -1,4 +1,4 @@
-import Http1DecoderHead
+import Http1RfcHeadAccept
 
 /-! # A request head delivered: what the decoder holds, in the RFC spec's words -/
 
