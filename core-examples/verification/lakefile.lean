@@ -13,3 +13,5 @@ package coreExamplesProofs where
 @[default_target] lean_lib FictionetCoreExamples
 
 @[default_target] lean_lib PoolExample
+
+@[default_target] lean_lib DiscardExample
