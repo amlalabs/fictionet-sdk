@@ -264,7 +264,7 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     {out nm vl o : Slice U8} {fs : List Field} (hw : Written e out fs)
     (h : http1.encoder.Encoder.field inst e out nm vl = ok (.Ok (), e', o)) :
     Written e' o (fs ++ [⟨Http1Bridge.sb nm, Http1Bridge.sb vl⟩]) ∧ e'.limits = e.limits := by
-  obtain ⟨L, r, e1, o1, hr, hLdef, hL, hinv, hfull, hroom, hbig, -, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, hLdef, hL, hinv, hfull, hroom, hbig, -, hlh, hok⟩ :=
     Http1Bridge.Encoder.field_spec inst e false (Or.inl ⟨hw.st, rfl⟩) out nm vl
   rw [h] at hr
   simp only [ok.injEq, Prod.mk.injEq] at hr
@@ -282,6 +282,9 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     by_contra hb
     exact absurd (hbig hfo hc' hfit (by omega)).1 (by simp)
   obtain ⟨we, w, rows, hwe, hww, -, ho, hrows, he⟩ := hok hfo hc' hfit hsmall (fun h => by cases h)
+    (fun _ => by
+      by_contra hb
+      exact absurd (hlh hfo hc' hfit hsmall rfl (by omega)).1 (by simp))
   subst he
   have hLl : L.length = nm.val.length + 2 + vl.val.length := by rw [hLdef]; simp; omega
   have hmax : LINES.val ≤ Usize.max := by scalar_tac
@@ -421,7 +424,12 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
     obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨k, -, h⟩ := bind_ok_iff.mp h
     split at h
-    · rename_i hv
+    · simp [http1.encoder.Encoder.refuse] at h
+    · rename_i hv0
+      have hv : facts.valid = true := by
+        cases hfv : facts.valid
+        · simp [hfv] at hv0
+        · rfl
       obtain ⟨⟨ro, rs⟩, -, h⟩ := bind_ok_iff.mp h
       cases ro with
       | none => simp [http1.encoder.Encoder.refuse] at h
@@ -454,7 +462,6 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
           simp at h
           obtain ⟨-, rfl, -⟩ := h
           exact ⟨rfl, rfl, hex⟩
-    · simp [http1.encoder.Encoder.refuse] at h
   all_goals
     unfold http1.encoder.Encoder.head at h
     simp [hs, http1.encoder.Encoder.refuse] at h
@@ -709,9 +716,7 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     rw [if_t ⟨by simp, hw.fit⟩]
     simp
   unfold http1.send.Headers.new at hnew
-  obtain ⟨_, -, hnew⟩ := bind_ok_iff.mp hnew
-  obtain ⟨⟨_, _⟩, -, hnew⟩ := bind_ok_iff.mp hnew
-  simp at hnew
+  simp only [ok.injEq] at hnew
   subst hnew
   have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by
     rw [Http1Bridge.Encoder.to_slice_val]

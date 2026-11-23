@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
@@ -32,26 +31,18 @@ namespace fictionet_proto_http1
 @[rust_loop]
 def http1.send.Headers.only_loop
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  («name» : Slice Std.U8) (i1 : Std.Usize) (found : Std.Usize)
-  (n : Std.Usize) :
+  (s2 : http1.head.Section) («name» : Slice Std.U8) (i1 : Std.Usize)
+  (found : Std.Usize) (n : Std.Usize) :
   Result (Std.Usize × Std.Usize)
   := do
   if i1 < i
   then
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
-    let b1 ← http1.send.same s3 «name»
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b ← http1.send.same s3 «name»
     let (found1, n1) ←
-      if b1
+      if b
       then
         do
         let n2 ← lift (core.num.Usize.wrapping_add n 1#usize)
@@ -59,7 +50,7 @@ def http1.send.Headers.only_loop
         ok (found2, n2)
       else ok (found, n)
     let i2 ← i1 + 1#usize
-    http1.send.Headers.only_loop s s1 i s2 b o «name» i2 found1 n1
+    http1.send.Headers.only_loop s s1 i s2 «name» i2 found1 n1
   else ok (found, n)
 partial_fixpoint
 
@@ -72,7 +63,7 @@ def http1.send.Headers.only
   := do
   let (found, n) ←
     http1.send.Headers.only_loop self.bytes self.rows self.count self.section
-      self.options_valid self.options «name» 0#usize 0#usize 0#usize
+      «name» 0#usize 0#usize 0#usize
   if n = 1#usize
   then ok found
   else ok 0#usize

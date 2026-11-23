@@ -7,6 +7,8 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetPz.Groups.split
 public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_SenderFault
+public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_Stage
