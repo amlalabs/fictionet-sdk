@@ -12,15 +12,16 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
+public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.nd_Routers
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_Event
-public import FictionetLayerLink.Groups.nd_DESTS6
-public import FictionetLayerLink.Groups.nd_NO_ROUTER6
-public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
+public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
@@ -195,8 +196,14 @@ def discovery.Link.apply6
           | nd.Reach.Stale => ok (nd.Reach.Stale, false)
           | nd.Reach.Delay => ok (nd.Reach.Delay, false)
           | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+        let b6 ←
+          match want_ns with
+          | nd.Solicit.Nothing => ok true
+          | nd.Solicit.Multicast => ok false
+          | nd.Solicit.Unicast => ok false
         let (self4, i1, i2, i3) ←
-          if ((«at» = i) || (¬ b2)) || (b4 && b5)
+          if (((«at» = i) || (¬ b2)) || (b4 && b5)) || ((¬ ((«at» = i) ||
+            (¬ b2))) && (¬ b6))
           then
             do
             let i4 ←
@@ -270,8 +277,14 @@ def discovery.Link.apply6
         | nd.Reach.Stale => ok (nd.Reach.Stale, false)
         | nd.Reach.Delay => ok (nd.Reach.Delay, false)
         | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+      let b6 ←
+        match want_ns with
+        | nd.Solicit.Nothing => ok true
+        | nd.Solicit.Multicast => ok false
+        | nd.Solicit.Unicast => ok false
       let (self4, i1, i2, i3) ←
-        if ((«at» = i) || (¬ b2)) || (b4 && b5)
+        if (((«at» = i) || (¬ b2)) || (b4 && b5)) || ((¬ ((«at» = i) ||
+          (¬ b2))) && (¬ b6))
         then
           do
           let i4 ←

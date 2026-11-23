@@ -6,9 +6,9 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_NO_DEST6
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone

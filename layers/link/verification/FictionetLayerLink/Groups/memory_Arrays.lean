@@ -6,8 +6,8 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
+public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.NOTHING_OWED

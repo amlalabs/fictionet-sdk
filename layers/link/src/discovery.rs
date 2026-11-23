@@ -448,7 +448,8 @@ impl<M: Memory> Link<M> {
             last_ns,
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
-        if moved | confirms {
+        let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
+        if moved | confirms | re_solicit {
             place.since = now;
             if moved {
                 place.sent = 0;
@@ -565,6 +566,14 @@ impl<M: Memory> Link<M> {
         if now >= self.due {
             self.timers(now);
         }
+        self.resolve6_now(now, address);
+    }
+
+    /// Resolves `address` at `now` assuming due timers have already run.
+    fn resolve6_now(&mut self, now: u64, address: u128) {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
+            return;
+        }
         let place = self.nd.place(address);
         if place < self.nd.cache_len() {
             let entry = self.nd.cache.as_ref()[place];
@@ -660,8 +669,18 @@ impl<M: Memory> Link<M> {
         }
         // An address installed again replaces the one held, its test
         // started over (RFC 4862 section 5.4: an address is tested before
-        // it is assigned).
-        self.withdraw(address);
+        // it is assigned). An idempotent anycast re-install keeps queued NAs.
+        let prev = self.nd.own_place(address);
+        let keep_na = if prev < self.nd.own_len {
+            let old = self.nd.own.as_ref()[prev];
+            matches!(old.state, OwnState::Assigned) & old.anycast & anycast
+        } else {
+            false
+        };
+        if !keep_na {
+            self.drop_owed_na(address);
+        }
+        self.withdraw_own(address);
         if self.nd.own_len == self.nd.own_capacity() {
             return;
         }
@@ -669,7 +688,7 @@ impl<M: Memory> Link<M> {
         if ethernet & matches!(self.nd.enabled, nd::Enabled::No) {
             self.nd.enabled = nd::Enabled::Yes;
             self.nd.enabled_at = now;
-            let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
+            let delay = 1 + self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS - 1);
             self.nd.rs_delay = delay;
             self.nd.last_rs = When::Never;
             self.nd.solicitations = 0;
@@ -690,6 +709,11 @@ impl<M: Memory> Link<M> {
     /// targeting it (RFC 4861 section 7.2.4, RFC 4862 section 2).
     fn withdraw(&mut self, address: u128) {
         self.drop_owed_na(address);
+        self.withdraw_own(address);
+    }
+
+    /// Removes `address` from the interface's address table.
+    fn withdraw_own(&mut self, address: u128) {
         let mut at = self.nd.own_place(address);
         if at == self.nd.own_len {
             return;
@@ -934,6 +958,9 @@ impl<M: Memory> Link<M> {
     /// window passed, updates unicast NAs whose destination has resolved, and
     /// drops unicast NAs whose Neighbor Discovery resolution failed.
     pub fn prune_owed(&mut self, now: u64) {
+        if now >= self.due {
+            self.timers(now);
+        }
         let size = self.owed.as_ref().len();
         let mut k = 0;
         while k < self.owed_len {
@@ -959,7 +986,7 @@ impl<M: Memory> Link<M> {
                         k += 1;
                     } else {
                         if self.nd.entry(out.destination).is_none() {
-                            self.resolve6(now, out.destination);
+                            self.resolve6_now(now, out.destination);
                         }
                         let tl = out.target_link;
                         if matches!(tl, TargetLink::Resolve) {

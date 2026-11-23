@@ -18,11 +18,12 @@ public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
-public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
+public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.discovery_Link_refresh_deadlines_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
@@ -31,6 +32,7 @@ public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
+public import FictionetLayerLink.Groups.discovery_Link_resolve6
 public import FictionetLayerLink.Groups.ndwire_option_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

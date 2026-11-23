@@ -5,8 +5,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
-public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
+public import FictionetLayerLink.Groups.nd_NO_OWN
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,10 +24,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw_own]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
-def discovery.Link.withdraw_loop
+def discovery.Link.withdraw_own_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
@@ -45,9 +45,50 @@ def discovery.Link.withdraw_loop
       memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
     let s2 ← Slice.update s1 «at» next
     let t1 := as_mut_back s2
-    discovery.Link.withdraw_loop memoryMemoryInst t1 i i1
+    discovery.Link.withdraw_own_loop memoryMemoryInst t1 i i1
   else ok t
 partial_fixpoint
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw_own]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.withdraw_own
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let «at» ← nd.Nd.own_place memoryMemoryInst self.nd address
+  if «at» = self.nd.own_len
+  then ok self
+  else
+    let t ←
+      discovery.Link.withdraw_own_loop memoryMemoryInst self.nd.own
+        self.nd.own_len «at»
+    let i ← self.nd.own_len - 1#usize
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
+    let s1 ← Slice.update s i nd.NO_OWN
+    let i1 ← lift (core.num.U64.wrapping_add self.nd.generation 1#u64)
+    let t1 := as_mut_back s1
+    let i2 ←
+      discovery.Link.next_due memoryMemoryInst
+        {
+          self
+            with
+            nd := { self.nd with own := t1, own_len := i, generation := i1 }
+        }
+    ok
+      {
+        self
+          with
+          nd := { self.nd with own := t1, own_len := i, generation := i1 },
+          due := i2
+      }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw]:
     Source: 'layers/link/src/discovery.rs' -/
@@ -63,32 +104,6 @@ def discovery.Link.withdraw
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   let self1 ← discovery.Link.drop_owed_na memoryMemoryInst self address
-  let «at» ← nd.Nd.own_place memoryMemoryInst self1.nd address
-  if «at» = self1.nd.own_len
-  then ok self1
-  else
-    let t ←
-      discovery.Link.withdraw_loop memoryMemoryInst self1.nd.own
-        self1.nd.own_len «at»
-    let i ← self1.nd.own_len - 1#usize
-    let (s, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
-    let s1 ← Slice.update s i nd.NO_OWN
-    let i1 ← lift (core.num.U64.wrapping_add self1.nd.generation 1#u64)
-    let t1 := as_mut_back s1
-    let i2 ←
-      discovery.Link.next_due memoryMemoryInst
-        {
-          self1
-            with
-            nd := { self1.nd with own := t1, own_len := i, generation := i1 }
-        }
-    ok
-      {
-        self1
-          with
-          nd := { self1.nd with own := t1, own_len := i, generation := i1 },
-          due := i2
-      }
+  discovery.Link.withdraw_own memoryMemoryInst self1 address
 
 end fictionet_layer_link

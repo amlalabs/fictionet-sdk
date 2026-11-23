@@ -791,7 +791,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
         nd := { q.nd with
           own := own'
-          owedNa := filterAssignedNa own' q.nd.owedNa
+          owedNa := filterAssignedNa own' (match rq with
+            | .install a anycast .. =>
+                q.nd.owedNa.filter fun s =>
+                  if s.target.toList == a then
+                    q.nd.own.any fun o => o.address == s.target && o.anycast == anycast &&
+                      match o.status with | .assigned _ => true | .tentative _ => false
+                  else true
+            | .withdraw _ => q.nd.owedNa)
           owedUp := q.nd.owedUp ++ reports.map Up.report
           started := match rq with
             | .install a .. => fun x => if x.toList = a then t else q.nd.started x
