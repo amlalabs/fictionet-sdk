@@ -212,3 +212,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1ChunkFrame
 
 @[default_target] lean_lib Http1DecoderChunks
+
+@[default_target] lean_lib Http1DecoderChunked
