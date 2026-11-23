@@ -39,3 +39,6 @@ package protoDns where
 
 -- Complete RDATA and EDNS OPT decoding through ReadMessage::run.
 @[default_target] lean_lib DnsRData
+
+-- Whole-message DNS parsing (Header -> Question -> Answer -> Authority -> Additional).
+@[default_target] lean_lib DnsMessage
