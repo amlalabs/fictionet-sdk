@@ -57,8 +57,8 @@ theorem clientRun_traceOk : ClientTraceOk strictChoices false true clientRun := 
   simp only [allSplits, clientRun, List.nil_append, List.cons_append]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
   all_goals simp [outstandingMethods, finals, sends, isInformational, isSuccessful]
-  · intros; subst_vars; exact ⟨rfl, nil_keeps⟩
-  · intros; subst_vars; exact ⟨rfl, respEmpty_keeps⟩
+  · intros; subst_vars; exact ⟨rfl, fun h => nil_keeps h.ends⟩
+  · intros; subst_vars; exact ⟨rfl, fun h => respEmpty_keeps h.ends⟩
   · refine ⟨?_, ?_⟩ <;> rintro _ _ _ _ (⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩)
     · simp [put_ne_connect]
     · simp [put_ne_connect]

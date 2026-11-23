@@ -139,8 +139,8 @@ not persist, the client's next event is its close. -/
 theorem client_closes_after_response {ch : Choices} {retry persistent : Bool}
     {es pre post : List ClientEvent} {m : Bytes} {s : Nat} {v : Version} {fs : List Field}
     {t : Bool} (h : ClientStopOk ch retry persistent es)
-    (hs : es = pre ++ .recvResponse m s v fs t :: post) (he : responseEnds ch v fs t) :
-    post.head? = some .close := by
+    (hs : es = pre ++ .recvResponse m s v fs t :: post)
+    (he : responseClosesAfter ch s v fs t) : post.head? = some .close := by
   have hstep := h.1 pre _ post hs
   rcases (hstep.2.2.2.2.1 m s v fs t rfl).2 he with h' | rfl
   · exact h'
@@ -169,10 +169,10 @@ theorem client_closes_premise :
     ClientStopOk strictChoices false true clientRun ∧
       clientRun = clientRun.take 4 ++
         .recvResponse (str "GET") 200 http11 respCloseFields false :: [.close] ∧
-      responseEnds strictChoices http11 respCloseFields false ∧
+      responseClosesAfter strictChoices 200 http11 respCloseFields false ∧
       ClientEvent.sendRequest (str "GET") true ∈ clientRun.take 4 ∧
       sends (clientRun.take 4) = finals (clientRun.take 4) + 1 :=
-  ⟨clientRun_stopOk, rfl, respClose_ends, by simp [clientRun],
+  ⟨clientRun_stopOk, rfl, Or.inr (Or.inl respClose_closes), by simp [clientRun],
     by simp [clientRun, sends, finals, isInformational]⟩
 
 /-- RFC 9112 6.3 item 6: when the sender closes or the recipient times out

@@ -1505,7 +1505,10 @@ impl<
             return;
         }
         if matches!(status, 100..=199) {
-            self.client_interim(status, modern, facts.connection.close, faulty);
+            // RFC 9112 9.3: no further requests after an HTTP/1.0 response
+            // without "keep-alive"; the connection stays open for the
+            // final response (RFC 9110 15.2).
+            self.client_interim(status, modern, facts.connection.close, faulty, head.after);
             return;
         }
         if matches!(head.kind, BodyKind::Tunnel) {
@@ -1525,7 +1528,15 @@ impl<
 
     /// `Move.clientInterim` (`receiveInterim`): an informational response
     /// to the oldest request. A 100 releases the wait for it.
-    fn client_interim(&mut self, status: u16, modern: bool, close: bool, faulty: bool) {
+    fn client_interim(
+        &mut self,
+        status: u16,
+        modern: bool,
+        close: bool,
+        faulty: bool,
+        after: After,
+    ) {
+        let ends = matches!(after, After::Close);
         let number = self.first;
         if status == 100
             && let Write::Body(w) = self.write
@@ -1536,7 +1547,7 @@ impl<
         }
         self.active();
         self.connection.peer11 |= modern;
-        self.requests.stop_requests |= close;
+        self.requests.stop_requests |= close | ends;
         self.emit(Event::Interim {
             number,
             status,
@@ -2035,6 +2046,11 @@ impl<
         let Some(bytes) = self.encode_response(head, response, room, facts.connection.close) else {
             return false;
         };
+        // RFC 9110 10.1.1: the 100 a request waits for is immediate, so
+        // it goes before any other interim response.
+        if exchange.expect.continue_due & (response.status != 100) {
+            self.continue_now(exchange);
+        }
         if response.status == 100
             && let Some(oldest) = self.exchanges.get_mut(self.oldest)
         {
@@ -2410,7 +2426,7 @@ impl<
 
     /// `Move.processed`.
     fn processed(&mut self, number: u64) -> bool {
-        if !self.server {
+        if !self.server | self.requests.stop_processing {
             return false;
         }
         let Some(row) = self.exchanges.find(&Is(number)) else {
