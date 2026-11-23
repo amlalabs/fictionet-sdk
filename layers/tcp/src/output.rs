@@ -9,11 +9,11 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_core::rtt::Tcp as Estimator;
-use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamps};
+use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
-use crate::arrive::{ACK, FIN, PSH, SYN};
-use crate::congestion::{self, Resend};
-use crate::conn::{Conn, Fin, Nagle, Scaling, Stamps, State};
+use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
+use crate::congestion::{self, Algorithm, Resend};
+use crate::conn::{Answered, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State};
 use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
@@ -196,8 +196,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Planned::Segment(self.plan_resend());
         }
         let unsent = self.unsent();
-        let text = if unsent > 0 { self.sendable() } else { 0 };
-        let fin = self.fin_goes(text);
+        let text = if (unsent > 0) & !self.ecn.timer_hold {
+            self.sendable()
+        } else {
+            0
+        };
+        let fin = if self.ecn.timer_hold {
+            false
+        } else {
+            self.fin_goes(text)
+        };
         if (text > 0) | fin {
             let mut flags = ACK;
             if text > 0 {
@@ -241,17 +249,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// Fast retransmit (RFC 5681 section 3.2, step 3): the first
-    /// unacknowledged segment alone, from SND.UNA, at most one SMSS; the
-    /// FIN with it when it is the last outstanding.
+    /// Fast retransmit (RFC 5681 section 3.2, step 3; RFC 6675 selective
+    /// retransmission when SACK was agreed and SACK blocks are held):
+    /// retransmits the first unsacked hole (or from SND.UNA without SACK),
+    /// at most one SMSS; the FIN with it when it is the last outstanding.
     const fn plan_resend(&self) -> Plan {
         let s = &self.send;
-        let text = min64(
-            min64(sub0(s.max, s.una), s.buffer.len as u64),
-            self.agreed.send_mss,
-        );
+        let sack_on = matches!(self.agreed.sack, Sack::On);
+        let (start, avail) = if sack_on & (s.sacked.len > 0) {
+            let (h_start, h_end) = s.sacked.first_hole(s.una, s.max);
+            if h_start < h_end {
+                let off = sub0(h_start, s.una);
+                let buf_rem = sub0(s.buffer.len as u64, off);
+                (h_start, min64(h_end - h_start, buf_rem))
+            } else {
+                (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
+            }
+        } else {
+            (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
+        };
+        let text = min64(avail, self.agreed.send_mss);
         let fin = match s.fin {
-            Fin::Sent(at) => s.una + text == at,
+            Fin::Sent(at) => start + text == at,
             _ => false,
         };
         let mut flags = ACK;
@@ -263,14 +282,49 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         Plan {
             flags,
-            seq: s.una,
+            seq: start,
             text,
         }
     }
 
+    /// Populates up to 3 (with Timestamps) or 4 (without Timestamps) SACK
+    /// blocks from `recv.early`, placing the block containing the triggering
+    /// segment (`early_last`) first (RFC 2018 section 4).
+    const fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
+        let max_blocks = if stamps_on { 3usize } else { 4usize };
+        let len = self.recv.early.len;
+        let first = if self.recv.early_last < len {
+            self.recv.early_last
+        } else {
+            0
+        };
+        let mut out = if first < len {
+            options.sack[0] = SackBlock {
+                left: wire(self.recv.early.starts[first]),
+                right: wire(self.recv.early.ends[first]),
+            };
+            1usize
+        } else {
+            0usize
+        };
+        let mut i = 0usize;
+        while (i < len) & (out < max_blocks) {
+            if i != first {
+                options.sack[out] = SackBlock {
+                    left: wire(self.recv.early.starts[i]),
+                    right: wire(self.recv.early.ends[i]),
+                };
+                out += 1;
+            }
+            i += 1;
+        }
+        options.sack_len = out as u8;
+    }
+
     /// The options of a segment with control bits `flags`: on a SYN, the
-    /// MSS, the window scale and timestamps this end offers (on a SYN,ACK
-    /// only those the peer's SYN offered); else timestamps when agreed.
+    /// MSS, the window scale, timestamps and SACK-Permitted this end offers
+    /// (on a SYN,ACK only those the peer's SYN offered); else timestamps
+    /// when agreed and SACK blocks when agreed and early runs are held.
     const fn options(&self, flags: u8) -> Summary {
         let mut options = Summary::absent();
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
@@ -290,7 +344,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             if active_syn | scaled {
                 options.window_scale = Some(self.agreed.receive_shift);
             }
-            options.sack_permitted = Permitted::No;
+            let sack_on = matches!(self.agreed.sack, Sack::On);
+            options.sack_permitted = if active_syn | sack_on {
+                Permitted::Yes
+            } else {
+                Permitted::No
+            };
+            return options;
+        }
+        let sack_on = matches!(self.agreed.sack, Sack::On);
+        if sack_on & (flags & ACK != 0) & (self.recv.early.len > 0) {
+            self.fill_sack(&mut options, stamps_on);
         }
         options
     }
@@ -305,21 +369,54 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         min64(self.window_offered() >> self.agreed.receive_shift, 65535) as u16
     }
 
-    /// The header of the planned segment.
+    /// The header of the planned segment, including ECN flags (RFC 3168)
+    /// and the URG pointer (RFC 9293 section 3.8.5, 3.10.2).
     fn outgoing(&self, plan: &Plan) -> Outgoing {
         let ack = if plan.flags & ACK != 0 {
             wire(self.recv.next)
         } else {
             0
         };
+        let mut flags = plan.flags;
+        let syn = flags & SYN != 0;
+        let ecn_on = matches!(self.agreed.ecn, Ecn::On);
+        let ecn_enabled = matches!(self.ecn.enabled, Ecn::On);
+        if syn {
+            if (flags & ACK == 0) & ecn_enabled {
+                flags |= ECE | CWR;
+            } else if (flags & ACK != 0) & ecn_on {
+                flags |= ECE;
+            }
+        } else if ecn_on {
+            if self.ecn.ece_owed & (flags & ACK != 0) {
+                flags |= ECE;
+            }
+            if self.ecn.cwr_owed
+                & (plan.text > 0)
+                & (plan.seq >= self.send.max)
+                & (self.send.window > 0)
+            {
+                flags |= CWR;
+            }
+        }
+        let urgent = if self.send.urgent_active
+            & !syn
+            & (plan.seq >= self.send.una)
+            & (self.send.urgent > plan.seq)
+        {
+            flags |= URG;
+            min64(self.send.urgent - plan.seq, 65535) as u16
+        } else {
+            0u16
+        };
         Outgoing {
             source_port: self.ends.local_port,
             destination_port: self.ends.remote_port,
             sequence: wire(plan.seq),
             acknowledgment: ack,
-            flags: plan.flags,
+            flags,
             window: self.window_field(plan.flags),
-            urgent: 0,
+            urgent,
             options: self.options(plan.flags),
         }
     }
@@ -376,6 +473,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
+    /// Applies idle-restart congestion adjustment when `plan.text > 0` after
+    /// an idle period exceeding RTO (RFC 5681 section 4.1, RFC 9438 section 5.8).
+    const fn sent_text_idle(&mut self, now: u64) {
+        if sub0(now, self.last_send) > self.rto_ms() {
+            let idle = now - self.last_send;
+            let rto = self.rto_ms();
+            let algo = self.algorithm;
+            match algo {
+                Algorithm::Reno => {
+                    self.congestion = congestion::idle_restart(self.congestion, idle, rto);
+                }
+                Algorithm::Cubic => {
+                    let (c, cb) =
+                        congestion::cubic_idle_restart(self.congestion, self.cubic, idle, rto);
+                    self.congestion = c;
+                    self.cubic = cb;
+                }
+            }
+        }
+        self.last_send = now;
+        self.timers.persist = FAR;
+    }
+
+    /// Updates Karn non-Timestamp RTT tracking on an occupying segment.
+    const fn sent_karn(&mut self, seq: u64, end: u64, prev_max: u64, now: u64) {
+        if seq < prev_max {
+            self.karn.active = false;
+        } else if !self.karn.active & matches!(self.agreed.stamps, Stamps::Off) {
+            self.karn.seq = end;
+            self.karn.sent_at = now;
+            self.karn.active = true;
+        }
+    }
+
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
     #[allow(
@@ -385,11 +516,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[inline(always)]
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
-        if matches!(self.resend, Resend::First) & (plan.seq == self.send.una) {
+        let prev_max = self.send.max;
+        if matches!(self.resend, Resend::First) {
             self.resend = Resend::No;
+        }
+        if (built.outgoing.flags & CWR != 0) & (plan.flags & SYN == 0) {
+            self.ecn.cwr_owed = false;
         }
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
+        let occupies = (plan.text + syn + fin) > 0;
+        if occupies & (prev_max == self.send.una) {
+            self.retrans.una_since = now;
+            self.retrans.r1_advised = false;
+        }
         if self.idle_on() {
             self.idle_sent(plan, now);
         }
@@ -398,6 +538,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.after_fin_sent();
         }
         let end = plan.seq + plan.text + syn + fin;
+        if occupies {
+            self.sent_karn(plan.seq, end, prev_max, now);
+        }
         if end > self.send.next {
             self.send.next = end;
         }
@@ -416,14 +559,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }
         }
         if plan.text > 0 {
-            if sub0(now, self.last_send) > self.rto_ms() {
-                self.congestion =
-                    congestion::idle_restart(self.congestion, now - self.last_send, self.rto_ms());
-            }
-            self.last_send = now;
-            self.timers.persist = FAR;
+            self.sent_text_idle(now);
         }
-        let occupies = (plan.text + syn + fin) > 0;
         if occupies & (self.timers.retransmit == FAR) {
             self.timers.retransmit = now.saturating_add(self.rto_ms());
         }
@@ -480,6 +617,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         self.owes = true;
         if reached(self.timers.time_wait, now) {
+            self.reports.close = CloseReport::Normal;
+            self.reports.pending = true;
             self.close_row();
             return;
         }
@@ -497,12 +636,60 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The retransmission timer expired (RFC 6298 5.4 to 5.7, RFC 5681
-    /// section 3.1): the first unacknowledged segment goes again, the RTO
-    /// backs off, and cwnd falls to the loss window.
+    /// section 3.1, RFC 9293 section 3.8.3 R1/R2, RFC 2018 section 5.1,
+    /// RFC 3168 section 6.1.2, RFC 9438 section 4.8): checks R1/R2
+    /// thresholds, clears `SACKed` ranges and Karn RTT, releases any ECN
+    /// timer hold, backs off the RTO, and lowers cwnd to 1 SMSS.
+    #[cold]
+    #[inline(never)]
     fn retransmit_timeout(&mut self, now: u64) {
         let syn = matches!(self.state, State::SynSent | State::SynReceived);
+        let elapsed = sub0(now, self.retrans.una_since);
+        let r2 = if syn {
+            self.retrans.r2_syn_ms
+        } else {
+            self.retrans.r2_ms
+        };
+        let answered = self.probe_answered;
+        let zwp_answered = (self.send.window == 0) & matches!(answered, Answered::Yes) & !syn;
+        if (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+            self.reports.close = CloseReport::Aborted;
+            self.reports.pending = true;
+            self.send.buffer.clear();
+            self.recv.buffer.clear();
+            self.recv.early.clear();
+            self.send.sacked.clear();
+            self.close_row();
+            return;
+        }
+        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) {
+            self.retrans.r1_advised = true;
+            self.retrans.negative_advice_owed = true;
+            let enabled = self.reports.enabled;
+            if matches!(enabled, crate::conn::ReportSwitch::On) {
+                self.reports.r1 = true;
+                self.reports.pending = true;
+            }
+        }
+        self.send.sacked.clear();
+        self.karn.active = false;
+        self.ecn.timer_hold = false;
+        if matches!(self.agreed.ecn, Ecn::On) {
+            self.ecn.cwr_owed = true;
+            self.ecn.reduced_until = self.send.max;
+        }
         let flight = congestion::flight(self.send.una, self.send.max);
-        self.congestion = congestion::timeout(self.congestion, flight);
+        let algo = self.algorithm;
+        match algo {
+            Algorithm::Reno => {
+                self.congestion = congestion::timeout(self.congestion, flight);
+            }
+            Algorithm::Cubic => {
+                let (c, cb) = congestion::cubic_timeout(self.congestion, self.cubic, flight);
+                self.congestion = c;
+                self.cubic = cb;
+            }
+        }
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;

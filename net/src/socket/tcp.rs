@@ -45,9 +45,12 @@
 //!   timestamps on every SYN.
 //! - The delayed ACK (10 ms unless set) waits for its time or a second
 //!   segment of text, whichever comes first.
-//! - The hop limit is kept but segments go with the interface's.
+//! - Per-connection hop limit, Diffserv/TOS and congestion control
+//!   (Reno or RFC 9438 CUBIC) are wired directly into the TCP layer.
 
-use fictionet_layer_tcp::{Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
+use fictionet_layer_tcp::{
+    Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row,
+};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
@@ -452,8 +455,7 @@ impl<'a> Socket<'a> {
         self.hop_limit
     }
 
-    /// Sets the hop limit; it is kept, and segments go with the
-    /// interface's.
+    /// Sets the per-connection hop limit / TTL (RFC 9293 MUST-49).
     ///
     /// # Panics
     ///
@@ -464,6 +466,29 @@ impl<'a> Socket<'a> {
             panic!("the time-to-live value of a packet must not be zero");
         }
         self.hop_limit = hop_limit;
+        self.conn.hop_limit = hop_limit;
+    }
+
+    /// Sets the per-connection Diffserv / TOS field (RFC 9293 MUST-48).
+    pub const fn set_tos(&mut self, tos: u8) {
+        self.conn.set_tos(tos);
+    }
+
+    /// The per-connection Diffserv / TOS field.
+    #[must_use]
+    pub const fn tos(&self) -> u8 {
+        self.conn.tos
+    }
+
+    /// Selects the congestion control algorithm (Reno or RFC 9438 CUBIC).
+    pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+        self.conn.set_congestion_control(algorithm);
+    }
+
+    /// The selected congestion control algorithm.
+    #[must_use]
+    pub const fn congestion_control(&self) -> Algorithm {
+        self.conn.algorithm
     }
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
