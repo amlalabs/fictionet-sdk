@@ -559,6 +559,69 @@ theorem over_le (B : LB) (w : Bytes) (s : MS) (hlp : s.line ≤ s.pos)
   unfold Http1BridgeLinesModel.lineOver at *
   split_ifs at h ⊢ <;> simp_all <;> omega
 
+/-- An unfinished line holding a bare CR, not right after the CR: no trailer
+line can start so. -/
+theorem bare_tail {t : Bytes} {s : MS} (hph : PhaseOk t s) (hb : s.bare = true)
+    (hnc : s.phase ≠ .cr)
+    (hlast : s.phase = .bare → t.getLast? = some bCR → s.firstCr + 1 < t.length) (prev : Bool) :
+    trailerTailOk prev t = false := by
+  unfold PhaseOk at hph
+  cases hp : s.phase <;> rw [hp] at hph
+  · rw [hph.2.2] at hb; cases hb
+  · rw [hph.2.2.2] at hb; cases hb
+  · exact absurd hp hnc
+  · obtain ⟨-, hcr, hfc, -⟩ := hph
+    refine Http1TrailerScanner.tail_bad hcr Http1BridgeLinesModel.fieldByte_cr (fun hl => ?_) prev
+    have h1 := hlast hp hl
+    rw [hfc] at h1
+    have hat := Http1BridgeLinesModel.beforeCr_at t hcr
+    have hlt : (beforeCr t).length < t.dropLast.length := by simp; omega
+    have hat' : t.dropLast[(beforeCr t).length]? = some bCR := by
+      rw [List.getElem?_dropLast, ite_t (by simp at hlt ⊢; omega)]; exact hat
+    exact List.mem_of_getElem? hat'
+
+/-- At an LF with no CR before it, a CR that starts the line is not the line's
+only octet. -/
+theorem lone_cr {W : Bytes} {s : MS} {ls : List Bytes} {t : Bytes}
+    (hsp : split (W.take s.pos) = some (ls, t)) (hpos : s.pos ≤ W.length)
+    (hline : s.line = s.pos - t.length) (hph : PhaseOk t s) (hphc : s.phase ≠ .cr)
+    (hlf : W[s.pos]? = some bLF)
+    (hbcl : s.phase = .bare → (W.take s.pos).getLast? = some bCR →
+      s.line + s.firstCr + 1 < s.pos ∨ ∃ x, W[s.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR)
+    (ho : octet W s.line = 13) : s.line + 2 ≤ s.pos := by
+  have hW := (split_shape _ _ _ hsp).1
+  have hlen := congrArg List.length hW
+  rw [List.length_take, Nat.min_eq_left hpos, List.length_append] at hlen
+  have hW13 : W[s.line]? = some bCR := (Http1BridgeLinesModel.octet_13_iff W s.line).mp ho
+  by_contra hc
+  have ht1 : t.length ≤ 1 := by omega
+  rcases Nat.lt_or_ge t.length 1 with h0 | h1
+  · have : s.line = s.pos := by omega
+    rw [this, hlf] at hW13
+    exact absurd (Option.some.inj hW13) (by decide)
+  · have hlt : t.length = 1 := by omega
+    have hjl : (joinLines ls).length = s.line := by omega
+    have ht0 : t[0]? = some bCR := by
+      have := congrArg (fun l => l[s.line]?) hW
+      rw [List.getElem?_take, ite_t (by omega), hW13, List.getElem?_append_right (by omega),
+        hjl, Nat.sub_self] at this
+      exact this.symm
+    have htc : t = [bCR] := by
+      match t, hlt, ht0 with
+      | [y], _, h => simp at h; rw [h]
+    subst htc
+    have hlast : (W.take s.pos).getLast? = some bCR := by rw [hW]; simp
+    unfold PhaseOk at hph
+    cases hp : s.phase <;> rw [hp] at hph
+    · have := hph.1; simp [Http1BridgeLinesModel.fieldByte_cr] at this
+    · exact hph.1 (by simp)
+    · exact hphc hp
+    · rcases hbcl hp hlast with h | ⟨x, hx, hxl, -⟩
+      · have hfc : s.firstCr = 0 := by
+          rw [hph.2.2.1]; rfl
+        omega
+      · rw [hlf] at hx; exact hxl (Option.some.inj hx).symm
+
 /-! ## A call in the trailer section -/
 
 /-- The trailer section's octets read through `fr`: the reference reads the
@@ -1031,7 +1094,313 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
                 fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
                 fun h => by simp [stopped] at h⟩
-      | BareLf => sorry
-      | BareLfOver => sorry
+      | BareLf =>
+        have hob : (ref (TB d0) W').out = .bareLF := hout'
+        have hsb : sb bytes = W' := hnonEnd (fun n => ⟨nofun, nofun⟩)
+        obtain ⟨hlf, hopen, hndp, hendok, ⟨ls0, t0, hsp0, hcrl⟩, hcrlt, hsrvb, hclib⟩ :=
+          Http1TrailerStop.stop_bare b hc.trailer hc.line W' s (Or.inl hob)
+            (by rw [hob]; exact hhalt) hst' hposW (by rw [hob]; exact hfo)
+        obtain ⟨hinv0, hbcl, hlfc, -⟩ := hhalt.2 hst' (Or.inr (Or.inl rfl))
+        dsimp only [outOf] at hinv0 hbcl hlfc
+        have hphc : s.phase ≠ .cr := (hlfc (Or.inl rfl)).2
+        obtain ⟨ls, t, hsp, hposq, hline, hph, hls, -⟩ := (abs_iff _ _ _).mp hinv0.2.1
+        rw [hsp] at hsp0
+        simp only [Option.some.injEq, Prod.mk.injEq] at hsp0
+        obtain ⟨rfl, rfl⟩ := hsp0
+        have hpq : (W'.take s.pos).length = s.pos := by rw [List.length_take]; omega
+        rw [hpq] at hline
+        have hpl : s.pos < W'.length := (List.getElem?_eq_some_iff.mp hlf).1
+        have hpH : s.pos < HEAD.val := tr_room hc W' s.pos (by omega) hndp
+        have hbl : bytes.val.length = W'.length := by rw [← Http1BridgeLines.sb_length, hsb]
+        obtain ⟨v, hv, hvv⟩ := over_at_spec d2.scanner d2.rows s hrel bytes d.trailer_bounds false
+          (by omega) (by omega) hcrlt
+        rw [hlb, hsb] at hvv
+        have hp := Http1TrailerOver.over_at_tl W' s hposW ls t hsp hline hph hls
+          (Http1TrailerStop.noDec_mono _ hndp (by omega)) hendok b hc.trailer hc.line s.pos
+          (Or.inl rfl) (by omega)
+        rw [← hvv] at hp
+        have hvle : v.val ≠ Usize.max → v.val ≤ s.pos := by
+          intro hvm
+          rw [hvv] at hvm ⊢
+          exact over_le _ W' s (by omega) (Http1TrailerScanner.length_le s (by omega) hcrlt)
+            (fun _ _ ho => lone_cr hsp hposW hline hph hphc hlf hbcl ho) hvm
+        have hck : CheckOk (sb bytes) ls s.line s.pos d2.check := by
+          rw [hck2, hsb]; exact check_at hT hW'2 hsp hline hqs' hposW (by omega)
+        have hsplitb : split ((sb bytes).take s.pos) = some (ls, t) := by rw [hsb]; exact hsp
+        have hne : ∀ l ∈ ls, l ≠ [] := by
+          obtain ⟨ls', t', hs', hne'⟩ := hopen s.pos le_rfl
+          rw [hsp] at hs'
+          simp only [Option.some.injEq, Prod.mk.injEq] at hs'
+          rw [hs'.1]; exact hne'
+        have hvmx : (v = core.num.Usize.MAX) ↔ v.val = Usize.max := by
+          rw [Http1BridgeLines.usize_eq, Http1BridgeLines.max_val]
+        -- with the flaw found, where the lines are ruled out
+        have hruled : ∀ flaw, (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) ||
+            s.bare) = flaw → flaw = true → okq (W'.take s.pos) = false := by
+          intro flaw hflv hft
+          rw [hft] at hflv
+          simp only [okq, hsp]
+          cases hb : s.bare
+          · rw [hb] at hflv; revert hflv
+            cases (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) <;> simp
+          · rw [bare_tail hph hb hphc (fun hpb hl => by
+              have hl' : (W'.take s.pos).getLast? = some bCR := by
+                rw [(split_shape _ _ _ hsp).1,
+                  List.getLast?_append_of_ne_nil _ (by intro h; simp [h] at hl)]
+                exact hl
+              rcases hbcl hpb hl' with h | ⟨x, hx, hxl, -⟩
+              · omega
+              · rw [hlf] at hx; exact absurd (Option.some.inj hx).symm hxl) (!ls.isEmpty)]
+            simp
+        have htl1 : d0.server = true → tlq b (W'.take (s.pos + 1)) = false := by
+          intro hsv
+          cases h : tlq b (W'.take (s.pos + 1))
+          · rfl
+          · have := (hsrvb hsv).mpr h; rw [hob] at this; cases this
+        obtain ⟨r, -, hr, -⟩ := thresholds b W' s.pos hopen
+        by_cases hvm : v = core.num.Usize.MAX
+        · -- no limit passed before the LF: the LF rules the lines out
+          have hvm' : v.val = Usize.max := hvmx.mp hvm
+          simp only [hv, hvm, bne_self_eq_false, Bool.and_false, Bool.or_false,
+            Bool.false_eq_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair,
+            http1.decoder.Decoder.stop]
+          obtain ⟨mm, hm1, hm2, hm3, hm4⟩ := break_lf d0.server (specBytes C) W' T.length s.pos r
+            v.val hopen hlf hsp hcrl hqs' hrunT hr hp
+          have he : errOf d0.server (min r (s.pos + 1))
+              (if v.val ≤ s.pos then v.val else if tlq b (W'.take (s.pos + 1)) then s.pos + 1
+                else s.pos + 2) = .badChunked := by
+            rw [ite_f (by omega)]
+            cases hsv : d0.server
+            · have hle : min r (s.pos + 1) ≤
+                  (if tlq b (W'.take (s.pos + 1)) = true then s.pos + 1 else s.pos + 2) := by
+                split <;> omega
+              rw [errOf_client, decide_eq_true hle]; rfl
+            · rw [errOf_server, htl1 hsv]; simp
+          rw [he] at hm4
+          exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩,
+            fun _ => stop_broken .BadChunked rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
+            fun h => by simp [stopped] at h⟩
+        · have hvm' : v.val ≠ Usize.max := fun h => hvm (hvmx.mpr h)
+          have hvp := hvle hvm'
+          have hbne : (v != core.num.Usize.MAX) = true := by simpa using hvm
+          obtain ⟨flaw, check', hfl, hflv, -⟩ := trailer_flaw_spec d2.check d2.scanner d2.rows s
+            hrel bytes (by omega) (by omega) ls t hsplitb hline hph hls hck
+          simp only [hv, hbne, hfl, Bool.and_true, Bool.or_false, Bool.false_or, ↓reduceIte,
+            bind_ok, Std.uncurry_apply_pair]
+          cases hfw : flaw
+          · -- the lines can still be a section's: the limits were passed first
+            have h0 : (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) || s.bare) =
+                false := by rw [← hflv, hfw]
+            have hok : okq (W'.take s.pos) = true := by
+              simp only [okq, hsp]
+              revert h0
+              cases (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) <;> simp
+            have hrK : s.pos < r := by
+              have := hr s.pos le_rfl; rw [hok] at this; simpa using this
+            obtain ⟨mm, hm1, hm2, hm3, hm4⟩ := break_lf d0.server (specBytes C) W' T.length s.pos r
+              v.val hopen hlf hsp hcrl hqs' hrunT hr hp
+            have he : errOf d0.server (min r (s.pos + 1))
+                (if v.val ≤ s.pos then v.val else if tlq b (W'.take (s.pos + 1)) then s.pos + 1
+                  else s.pos + 2) = .trailerTooLarge := by
+              rw [ite_t hvp]
+              cases d0.server
+              · rw [errOf_client]; simp; omega
+              · rw [errOf_server]; simp; omega
+            rw [he] at hm4
+            have hS' := hset' mm _ hm1 (by omega) hm3 hm4
+            simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+            cases hsv2 : d2.server
+            · have hsv : d0.server = false := hsrv.symm.trans hsv2
+              simp only [Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.give_up, bind_ok,
+                Std.uncurry_apply_pair]
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                fun _ => stop_give_up hsv hev rfl hS', fun h => by simp [stopped] at h⟩
+            · simp only [↓reduceIte, http1.decoder.Decoder.stop, bind_ok, Std.uncurry_apply_pair]
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                fun _ => stop_broken .TrailerTooLarge rfl rfl hS', fun h => by simp [stopped] at h⟩
+          · -- both: which came first decides
+            obtain ⟨r', hr', hrr'⟩ := Http1TrailerRuled.ruled_out_at_spec d2.scanner d2.rows s hrel
+              bytes (by omega) (by omega) ls t hsplitb hline hph hls hne s.pos (Or.inl rfl)
+              (by omega)
+            rw [hsb] at hrr'
+            obtain ⟨mm, hm1, hm2, hm3, hm4⟩ := break_lf d0.server (specBytes C) W' T.length s.pos
+              r'.val v.val hopen hlf hsp hcrl hqs' hrunT hrr' hp
+            rw [ite_t hvp] at hm4
+            have hS' := hset' mm _ hm1 (by omega) hm3 hm4
+            simp only [hr', bind_ok]
+            cases hsv2 : d2.server
+            · have hsv : d0.server = false := hsrv.symm.trans hsv2
+              rw [hsv, errOf_client] at hS'
+              have hdv' : decide (r' ≤ v) = decide (min r'.val (s.pos + 1) ≤ v.val) := by
+                simp only [decide_eq_decide, UScalar.le_equiv]; omega
+              rw [hdv']
+              cases hdv : decide (min r'.val (s.pos + 1) ≤ v.val)
+              · simp only [hdv, Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.give_up,
+                  bind_ok, Std.uncurry_apply_pair] at hS' ⊢
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                  fun _ => stop_give_up hsv hev rfl (by rw [hsv]; exact hS'),
+                  fun h => by simp [stopped] at h⟩
+              · simp only [hdv, Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.stop, bind_ok,
+                  Std.uncurry_apply_pair] at hS' ⊢
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                  fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
+                  fun h => by simp [stopped] at h⟩
+            · have hsv : d0.server = true := hsrv.symm.trans hsv2
+              rw [hsv, errOf_server] at hS'
+              have hdv' : decide (r' < v) = decide (min r'.val (s.pos + 1) < v.val) := by
+                simp only [decide_eq_decide, UScalar.lt_equiv]; omega
+              rw [hdv']
+              cases hdv : decide (min r'.val (s.pos + 1) < v.val)
+              · simp only [hdv, Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.stop, bind_ok,
+                  Std.uncurry_apply_pair] at hS' ⊢
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                  fun _ => stop_broken .TrailerTooLarge rfl rfl (by rw [hsv]; exact hS'),
+                  fun h => by simp [stopped] at h⟩
+              · simp only [hdv, ↓reduceIte, http1.decoder.Decoder.stop, bind_ok,
+                  Std.uncurry_apply_pair] at hS' ⊢
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                  fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
+                  fun h => by simp [stopped] at h⟩
+      | BareLfOver =>
+        have hob : (ref (TB d0) W').out = .bareLFOver := hout'
+        have hsb : sb bytes = W' := hnonEnd (fun n => ⟨nofun, nofun⟩)
+        obtain ⟨hlf, hopen, hndp, hendok, ⟨ls0, t0, hsp0, hcrl⟩, hcrlt, hsrvb, hclib⟩ :=
+          Http1TrailerStop.stop_bare b hc.trailer hc.line W' s (Or.inr hob)
+            (by rw [hob]; exact hhalt) hst' hposW (by rw [hob]; exact hfo)
+        obtain ⟨hinv0, hbcl, hlfc, -⟩ := hhalt.2 hst' (Or.inr (Or.inr rfl))
+        dsimp only [outOf] at hinv0 hbcl hlfc
+        have hphc : s.phase ≠ .cr := (hlfc (Or.inr rfl)).2
+        obtain ⟨ls, t, hsp, hposq, hline, hph, hls, -⟩ := (abs_iff _ _ _).mp hinv0.2.1
+        rw [hsp] at hsp0
+        simp only [Option.some.injEq, Prod.mk.injEq] at hsp0
+        obtain ⟨rfl, rfl⟩ := hsp0
+        have hpq : (W'.take s.pos).length = s.pos := by rw [List.length_take]; omega
+        rw [hpq] at hline
+        have hpl : s.pos < W'.length := (List.getElem?_eq_some_iff.mp hlf).1
+        have hpH : s.pos < HEAD.val := tr_room hc W' s.pos (by omega) hndp
+        have hbl : bytes.val.length = W'.length := by rw [← Http1BridgeLines.sb_length, hsb]
+        obtain ⟨v, hv, hvv⟩ := over_at_spec d2.scanner d2.rows s hrel bytes d.trailer_bounds false
+          (by omega) (by omega) hcrlt
+        rw [hlb, hsb] at hvv
+        have hp := Http1TrailerOver.over_at_tl W' s hposW ls t hsp hline hph hls
+          (Http1TrailerStop.noDec_mono _ hndp (by omega)) hendok b hc.trailer hc.line s.pos
+          (Or.inl rfl) (by omega)
+        rw [← hvv] at hp
+        have hvle : v.val ≠ Usize.max → v.val ≤ s.pos := by
+          intro hvm
+          rw [hvv] at hvm ⊢
+          exact over_le _ W' s (by omega) (Http1TrailerScanner.length_le s (by omega) hcrlt)
+            (fun _ _ ho => lone_cr hsp hposW hline hph hphc hlf hbcl ho) hvm
+        have hck : CheckOk (sb bytes) ls s.line s.pos d2.check := by
+          rw [hck2, hsb]; exact check_at hT hW'2 hsp hline hqs' hposW (by omega)
+        have hsplitb : split ((sb bytes).take s.pos) = some (ls, t) := by rw [hsb]; exact hsp
+        have hne : ∀ l ∈ ls, l ≠ [] := by
+          obtain ⟨ls', t', hs', hne'⟩ := hopen s.pos le_rfl
+          rw [hsp] at hs'
+          simp only [Option.some.injEq, Prod.mk.injEq] at hs'
+          rw [hs'.1]; exact hne'
+        have hvmx : (v = core.num.Usize.MAX) ↔ v.val = Usize.max := by
+          rw [Http1BridgeLines.usize_eq, Http1BridgeLines.max_val]
+        -- with the flaw found, where the lines are ruled out
+        have hruled : ∀ flaw, (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) ||
+            s.bare) = flaw → flaw = true → okq (W'.take s.pos) = false := by
+          intro flaw hflv hft
+          rw [hft] at hflv
+          simp only [okq, hsp]
+          cases hb : s.bare
+          · rw [hb] at hflv; revert hflv
+            cases (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) <;> simp
+          · rw [bare_tail hph hb hphc (fun hpb hl => by
+              have hl' : (W'.take s.pos).getLast? = some bCR := by
+                rw [(split_shape _ _ _ hsp).1,
+                  List.getLast?_append_of_ne_nil _ (by intro h; simp [h] at hl)]
+                exact hl
+              rcases hbcl hpb hl' with h | ⟨x, hx, hxl, -⟩
+              · omega
+              · rw [hlf] at hx; exact absurd (Option.some.inj hx).symm hxl) (!ls.isEmpty)]
+            simp
+        have hsv : d0.server = true := by
+          cases h : d0.server
+          · have := hclib h; rw [hob] at this; cases this
+          · rfl
+        have hsv2 : d2.server = true := hsrv.trans hsv
+        have htl1 : tlq b (W'.take (s.pos + 1)) = true := (hsrvb hsv).mp hob
+        obtain ⟨flaw, check', hfl, hflv, -⟩ := trailer_flaw_spec d2.check d2.scanner d2.rows s
+          hrel bytes (by omega) (by omega) ls t hsplitb hline hph hls hck
+        simp only [hv, hfl, Bool.true_or, Bool.and_true, ↓reduceIte, bind_ok,
+          Std.uncurry_apply_pair, hsv2]
+        cases hfw : flaw
+        · -- the lines can still be a section's: the limits are passed first
+          have h0 : (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) || s.bare) =
+              false := by rw [← hflv, hfw]
+          have hok : okq (W'.take s.pos) = true := by
+            simp only [okq, hsp]
+            revert h0
+            cases (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) <;> simp
+          obtain ⟨r, -, hr, -⟩ := thresholds b W' s.pos hopen
+          have hrK : s.pos < r := by
+            have := hr s.pos le_rfl; rw [hok] at this; simpa using this
+          obtain ⟨mm, hm1, hm2, hm3, hm4⟩ := break_lf d0.server (specBytes C) W' T.length s.pos r
+            v.val hopen hlf hsp hcrl hqs' hrunT hr hp
+          have he : errOf d0.server (min r (s.pos + 1))
+              (if v.val ≤ s.pos then v.val else if tlq b (W'.take (s.pos + 1)) then s.pos + 1
+                else s.pos + 2) = .trailerTooLarge := by
+            rw [hsv, htl1, errOf_server]
+            have hrm : min r (s.pos + 1) = s.pos + 1 := by omega
+            rw [hrm]
+            by_cases hvp : v.val ≤ s.pos
+            · rw [ite_t hvp, decide_eq_false (by omega)]; rfl
+            · rw [ite_f hvp]; simp
+          rw [he] at hm4
+          have hS' := hset' mm _ hm1 (by omega) hm3 hm4
+          simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, http1.decoder.Decoder.stop,
+            Std.uncurry_apply_pair]
+          exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+            fun _ => stop_broken .TrailerTooLarge rfl rfl hS', fun h => by simp [stopped] at h⟩
+        · -- both: which came first decides
+          have hno := hruled _ hflv.symm hfw
+          obtain ⟨r', hr', hrr'⟩ := Http1TrailerRuled.ruled_out_at_spec d2.scanner d2.rows s hrel
+            bytes (by omega) (by omega) ls t hsplitb hline hph hls hne s.pos (Or.inl rfl)
+            (by omega)
+          rw [hsb] at hrr'
+          have hrp : r'.val ≤ s.pos := by
+            have := hrr' s.pos le_rfl; rw [hno] at this; simpa using this
+          obtain ⟨mm, hm1, hm2, hm3, hm4⟩ := break_lf d0.server (specBytes C) W' T.length s.pos
+            r'.val v.val hopen hlf hsp hcrl hqs' hrunT hrr' hp
+          rw [htl1, Nat.min_eq_left (by omega)] at hm4
+          simp only [hr', bind_ok]
+          have hp'' : (if v.val ≤ s.pos then v.val else
+              if true = true then s.pos + 1 else s.pos + 2) =
+              (if v.val ≤ s.pos then v.val else s.pos + 1) := by simp
+          rw [hp''] at hm4
+          by_cases hdv : r'.val < (if v.val ≤ s.pos then v.val else s.pos + 1)
+          · have hrv : decide (r' < v) = true := by
+              simp only [decide_eq_true_eq, UScalar.lt_equiv]
+              by_cases hvp : v.val ≤ s.pos
+              · rw [ite_t hvp] at hdv; exact hdv
+              · omega
+            have he : errOf d0.server r'.val (if v.val ≤ s.pos then v.val else s.pos + 1) =
+                .badChunked := by
+              rw [hsv, errOf_server, decide_eq_true hdv]; rfl
+            rw [he] at hm4
+            simp only [hrv, ↓reduceIte, http1.decoder.Decoder.stop, bind_ok,
+              Std.uncurry_apply_pair]
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              fun _ => stop_broken .BadChunked rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
+              fun h => by simp [stopped] at h⟩
+          · have hrv : decide (r' < v) = false := by
+              simp only [decide_eq_false_iff_not, UScalar.lt_equiv]
+              by_cases hvp : v.val ≤ s.pos
+              · rw [ite_t hvp] at hdv; exact hdv
+              · rw [ite_f hvp] at hdv; omega
+            have he : errOf d0.server r'.val (if v.val ≤ s.pos then v.val else s.pos + 1) =
+                .trailerTooLarge := by
+              rw [hsv, errOf_server, decide_eq_false hdv]; rfl
+            rw [he] at hm4
+            simp only [hrv, Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.stop, bind_ok,
+              Std.uncurry_apply_pair]
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              fun _ => stop_broken .TrailerTooLarge rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
+              fun h => by simp [stopped] at h⟩
 
 end Http1TrailerPart
