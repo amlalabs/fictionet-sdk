@@ -12,7 +12,7 @@ them, and then gives `ref`'s verdict and lines. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1 fictionet_codec
-open Http1Spec Http1Spec.Ref
+open Http1Spec Http1Spec.Ref Http1Spec.Ref.ServerOkFacts Http1Spec.Ref.HeadFacts Http1Spec.Ref.ServerFacts
 open Http1BridgeLinesFacts Http1BridgeLines Http1BridgeLinesModel Http1Rfc.Lines
 open Http1Bridge (sb)
 
@@ -358,5 +358,82 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         simp only [hc, ↓reduceIte] <;>
         exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
           fun _ => ⟨hout, fun ⟨n, h⟩ => by rcases h with h | h <;> cases h⟩⟩
+
+/-! ## A head the server accepts, and more octets after it -/
+
+theorem serverAccepts_append {lim : Limits} {ch : Choices} (hS : StrictServer ch) {p start : Bytes}
+    {fls : List Bytes} {ah : Bytes} {rl : RequestLine} {fs : List Field} {kind : BodyKind}
+    (X : Bytes) (h : ServerAccepts lim ch p start fls ah rl fs kind) :
+    ServerAccepts lim ch (p ++ X) start fls (ah ++ X) rl fs kind := by
+  have hc := h.1
+  have hc' := headOf_complete_append ch true p X start fls ah hc
+  have e := headerTooLargeB_complete lim ch p start fls ah hc X
+  apply (headVerdict_accepts_iff hS hc' rl fs kind).mp
+  rw [e]
+  exact (headVerdict_accepts_iff hS hc rl fs kind).mpr h
+
+theorem serverAccepts_of_append {lim : Limits} {ch : Choices} (hS : StrictServer ch)
+    {p start : Bytes} {fls : List Bytes} {ah : Bytes} {rl : RequestLine} {fs : List Field}
+    {kind : BodyKind} (X : Bytes) (hc : headOf ch true p = .complete start fls ah)
+    (h : ServerAccepts lim ch (p ++ X) start fls (ah ++ X) rl fs kind) :
+    ServerAccepts lim ch p start fls ah rl fs kind := by
+  have hc' := headOf_complete_append ch true p X start fls ah hc
+  have e := headerTooLargeB_complete lim ch p start fls ah hc X
+  apply (headVerdict_accepts_iff hS hc rl fs kind).mp
+  rw [← e]
+  exact (headVerdict_accepts_iff hS hc' rl fs kind).mpr h
+
+/-- A head the strict server accepts is one the reference of the lines ends,
+within the limits, where it ends. -/
+theorem accepts_done {lim : Limits} {ch : Choices} (hS : StrictServer ch) {P start : Bytes}
+    {fls : List Bytes} {ah : Bytes} {rl : RequestLine} {fs : List Field} {kind : BodyKind}
+    (h : ServerAccepts lim ch P start fls ah rl fs kind) :
+    (ref (srvLB lim) P).out = .done (P.length - ah.length) := by
+  obtain ⟨hc, hP, hopt⟩ := h
+  have hpass := hP trustedContext (trusted_not_misdirected rl fs)
+  have hsa := headSplitAny_of_complete hS hc
+  have hd := hpass.decode
+  have hw := words_of_decode hS hd
+  have hne := start_ne_nil hS hw
+  have hlarge : headerTooLargeB lim ch P = false := hpass.large
+  -- `P` is its settled prefix and the rest
+  have hsplit : ∀ ext, P.take (settledAt (srvLB lim) P) ++ ext = P →
+      HeadSplit ch true (P.take (settledAt (srvLB lim) P) ++ ext) start fls ah := by
+    intro ext he
+    rw [he]
+    exact ⟨hsa, hne⟩
+  have hPd : P.take (settledAt (srvLB lim) P) ++ P.drop (settledAt (srvLB lim) P) = P :=
+    List.take_append_drop _ _
+  rcases srv_complete lim ch hS P start fls ah hsa with h1 | h1 | ⟨h1, h2⟩ | ⟨f, h1⟩
+  · exact h1
+  · exfalso
+    obtain ⟨-, hset, -, -, -, -, hov⟩ := srv_done lim ch hS P _ (Or.inr h1)
+    have hT := hov.mp h1
+    have hb := (headerTooLargeB_iff lim ch hS.lf hS.cr hS.ws hS.fold hS.nul hS.ctl _).mpr hT
+    have := headerTooLargeB_append lim ch _ (P.drop (P.length - ah.length)) hb
+    rw [List.take_append_drop] at this
+    rw [this] at hlarge
+    cases hlarge
+  · exfalso
+    have hb := (headerTooLargeB_iff lim ch hS.lf hS.cr hS.ws hS.fold hS.nul hS.ctl _).mpr h2
+    have := headerTooLargeB_append lim ch _ (P.drop (P.length - ah.length - 1)) hb
+    rw [List.take_append_drop] at this
+    rw [this] at hlarge
+    cases hlarge
+  · exfalso
+    cases f with
+    | target =>
+      have := (srv_target lim ch hS P h1).2 _ start fls ah _ _ _ (hsplit _ hPd) hw
+      have ht := hpass.target
+      rw [show targetLongB lim.maxTarget start = true from
+        (targetLongB_iff _ _).mpr ⟨_, _, _, (recvWords_iff ch hS _ _ _ _).mp hw, this⟩] at ht
+      cases ht
+    | method =>
+      have := (srv_method lim ch hS P h1).1.2 _ start fls ah _ _ _ (hsplit _ hPd) hw
+      apply (hopt trustedContext .open).1
+      rw [method_complete hS hc]
+      exact (methodLongB_iff _ _).mpr ⟨_, _, _, (recvWords_iff ch hS _ _ _ _).mp hw, this⟩
+    | bad =>
+      exact srv_bad_words lim ch hS P h1 _ start fls ah _ _ _ (by rw [hPd]; exact hsa) hw
 
 end Http1Rfc
