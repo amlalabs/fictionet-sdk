@@ -890,22 +890,73 @@ def Built (h : ip.Ipv4) (backing : Slice U8) (put : ip.PutIpv4) : Prop :=
       byteAt (frameIpv4Options 20 (wire O)).padding k = 0) ∧
     Ipv4Options.walkOk true false 0 (frameIpv4Options 20 (wire O)).items = true
 
+/-- What the emitter needs to build a header: an options span within its
+backing, at most forty octets and a whole number of words, that the spec frames
+with zero padding and whose options pass the walk before sending; a fragment
+offset of thirteen bits; data of a multiple of eight octets when More
+Fragments is set; and a Total Length of sixteen bits. -/
+def Accepts (h : ip.Ipv4) (backing : Slice U8) : Prop :=
+  h.options.start.val ≤ h.options.end.val ∧ h.options.end.val ≤ backing.val.length ∧
+  ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length ≤ 40 ∧
+  ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length % 4 = 0 ∧
+  h.fragment_offset.val ≤ 8191 ∧
+  (h.more_fragments = true → h.payload_length.val % 8 = 0) ∧
+  20 + ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length +
+    h.payload_length.val ≤ 65535 ∧
+  (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val h.options.end.val).of
+    backing.val))).error = none ∧
+  (∀ k, k < (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+      h.options.end.val).of backing.val))).padding.length →
+    byteAt (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+      h.options.end.val).of backing.val))).padding k = 0) ∧
+  Ipv4Options.walkOk true false 0 (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+    h.options.end.val).of backing.val))).items = true
+
 theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
-    ip.PutIpv4.new h backing ⦃ r => ∀ put, r = .Ok put → Built h backing put ⦄ := by
+    ip.PutIpv4.new h backing ⦃ r => (∀ put, r = .Ok put → Built h backing put) ∧
+      (Accepts h backing → ∃ put, r = .Ok put) ⦄ := by
   unfold ip.PutIpv4.new
   obtain ⟨o, ho, hsome, hval⟩ := Library.ok_of_spec (CodecRfc.Span.span_of_rfc h.options backing)
   rw [ho, bind_ok]
   cases o with
-  | none => simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+  | none =>
+    simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from]
+    intro acc
+    have := hsome.mpr ⟨acc.1, acc.2.1⟩
+    simp at this
   | some val =>
     have hv := hval val rfl
     simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     split
-    · simp
+    · rename_i h40
+      simp only [WP.spec_ok, reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := acc.2.2.1
+      rw [← hv] at this
+      simp [Slice.len] at h40
+      scalar_tac
     rename_i h40
     step*
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := ‹h.fragment_offset > 8191#u16›
+      have := acc.2.2.2.2.1
+      scalar_tac
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have hmf := ‹(h.more_fragments && decide ¬b1 = true) = true›
+      have := acc.2.2.2.2.2.1
+      cases hm : h.more_fragments <;> simp_all
+    pick_goal 2
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := acc.2.2.2.1
+      rw [← hv] at this
+      have hb := ‹¬b = true›
+      rw [b_post] at hb
+      exact hb (by simpa [Slice.len] using this)
     have h4 : val.val.length % 4 = 0 := by
       have hb := ‹b = true›
       rw [b_post] at hb
@@ -927,6 +978,10 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
     swap
     · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from]
+      intro acc
+      obtain ⟨-, -, -, -, -, -, -, fe, fp, -⟩ := acc
+      rw [← hv] at fe fp
+      exact absurd (hiff1.mpr ⟨fe, fp⟩) (by simp)
     have clean := hiff1.mp rfl
     simp only [bind_ok]
     step*
@@ -947,6 +1002,16 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       simp only [bind_ok]
       split
       · simp
+        intro acc
+        have := acc.2.2.2.2.2.2.1
+        rw [← hv] at this
+        have hm := ‹val2 > core.convert.num.FromUsizeU16.from core.num.U16.MAX›
+        have hU : (core.convert.num.FromUsizeU16.from core.num.U16.MAX).val = 65535 := by
+          rw [core.convert.num.FromUsizeU16.from_val_eq]; rfl
+        rw [gt_iff_lt, UScalar.lt_equiv, hU] at hm
+        rw [hv2, core.convert.num.FromUsizeU16.from_val_eq, hv1] at hm
+        simp [Slice.len] at hm
+        omega
       rename_i hmax
       step*
       · simp only [Slice.length] at s12_post1
@@ -1019,6 +1084,8 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       split
       swap
       · simp
+        rename_i hr
+        exact fun _ => hr ⟨by scalar_tac, by simp [Array.to_slice, Slice.length]; omega⟩
       rename_i hrange
       simp only [bind_ok, uncurry_apply_pair]
       apply WP.spec_bind (core.slice.Slice.copy_from_slice.step_spec _ _ val (by
@@ -1062,6 +1129,12 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       swap
       · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           core.convert.FromSame.from]
+        intro acc
+        have aw := acc.2.2.2.2.2.2.2.2.2
+        rw [← hv] at aw
+        simp only [show (20#usize : Usize).val = 20 by simp, show (0#u8 : U8).val = 0 by simp, hbL,
+          Ipv4Options.snd, Ipv4Options.dlv] at hiff4
+        exact absurd (hiff4.mpr aw) (by simp)
       have walk := hiff4.mp rfl
       simp only [show (20#usize : Usize).val = 20 by simp, show (0#u8 : U8).val = 0 by simp, hbL,
         Ipv4Options.snd, Ipv4Options.dlv] at walk
@@ -1070,6 +1143,8 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       swap
       · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           core.convert.FromSame.from]
+        rename_i hr
+        exact fun _ => hr (by simp [Array.to_slice, Slice.length]; omega)
       rename_i hto
       simp only [bind_ok]
       apply WP.spec_bind (CodecMeaning.internet_spec _)
@@ -1086,7 +1161,7 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       · simp only [Slice.length] at s18_post1
         simp [Array.to_slice]
         omega
-      intro put hp
+      refine ⟨fun put hp => ?_, fun _ => ⟨_, rfl⟩⟩
       simp only [core.result.Result.Ok.injEq] at hp
       subst hp
       have s20v : s20.val = [c0, c1] := by rw [s20_post]; simp [Array.to_slice, hc]
@@ -1170,6 +1245,7 @@ theorem ipv4_header_encode (h : ip.Ipv4) (backing : Slice U8) :
           d.payload = payload ⦄ := by
   apply WP.spec_mono (new_spec h backing)
   intro r hr put hp
+  replace hr := hr.1
   obtain ⟨z0, z2, z3, z4, z5, z6, z7, c0, c1, O, hO, hat, hlen, hbytes, hOl, hO4, h0, h2, h4, h6,
     hfrag, hmf, hc, fe, fp, hw⟩ := hr put hp
   have hs : h.source.val.length = 4 := by simp
