@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_store_MX
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_RecordRow
@@ -43,7 +43,7 @@ def responder.store.same_data
   := do
   let b1 ← responder.store.one_name kind
   if b1
-  then responder.names.same x a y b
+  then zones.same_name x a y b
   else
     if (kind = responder.store.SOA) || (kind = 14#u16)
     then responder.store.same_two_names kind x a alen y b blen
@@ -71,7 +71,7 @@ def responder.resolve.Server.same_as_row
     let stage ←
       MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
     let o ← responder.store.Server.octets MemoryInst self
-    let b ← responder.names.same stage r.name.wire.start o row.owner
+    let b ← zones.same_name stage r.name.wire.start o row.owner
     if b
     then
       let i ← fictionet_codec.parse.Span.len r.data

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Pick
@@ -96,7 +96,7 @@ def responder.resolve.Server.rrset_in_reply_loop
               },
             scratch := s
           }
-      let b ← responder.names.same stage r.name.wire.start s1 row.owner
+      let b ← zones.same_name stage r.name.wire.start s1 row.owner
       if b
       then ok true
       else
@@ -158,7 +158,7 @@ def responder.resolve.Server.addresses_of_loop
       let s1 ←
         MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
           self.arenas.stage
-      let b ← responder.names.same s row.owner s1 t
+      let b ← zones.same_name s row.owner s1 t
       if b
       then
         let b1 ←
@@ -249,7 +249,7 @@ def responder.resolve.Server.addresses_loop
         n1
     | some p =>
       let (t, six) := p
-      let b ← responder.names.at_or_below stage t stage r.name.wire.start
+      let b ← zones.below stage t stage r.name.wire.start
       let taken ←
         match pick with
         | responder.resolve.Pick.Glue =>
@@ -328,7 +328,7 @@ def responder.resolve.Server.referral_loop
     if (row.zone = z) && (row.kind = responder.store.NS)
     then
       let o ← responder.store.Server.octets MemoryInst self
-      let b ← responder.names.same o row.owner o owner
+      let b ← zones.same_name o row.owner o owner
       if b
       then
         let (r, self1, reply1) ←

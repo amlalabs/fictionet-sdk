@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.responder_names_end_loop
-public import FictionetEngineDns.Groups.responder_names_count_loop
-public import FictionetEngineDns.Groups.responder_names_skip_loop
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_name_end_loop
+public import FictionetEngineDns.Groups.zones_skip_loop
+public import FictionetEngineDns.Groups.zones_labels_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_resolve_ANY
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
@@ -72,7 +72,7 @@ def responder.resolve.Server.wildcard_loop
       let s1 ←
         MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
           self.arenas.stage
-      let b1 ← responder.names.same s row.owner s1 star
+      let b1 ← zones.same_name s row.owner s1 star
       if b1
       then
         let (r, self1, reply1) ←
@@ -182,7 +182,7 @@ def responder.resolve.Server.closest
   let («at», len) := «name»
   let stage ←
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-  let i ← responder.names.end stage ancestor
+  let i ← zones.name_end stage ancestor
   let rest ← i - ancestor
   let s ← lift (Array.to_slice (Array.make 2#usize [ 1#u8, 42#u8 ]))
   let (o, self1, reply1) ←
@@ -231,7 +231,7 @@ def responder.resolve.Server.absent_loop
   := do
   if k <= labels
   then
-    let ancestor ← responder.names.skip stage «at» k
+    let ancestor ← zones.skip stage «at» k
     let b ←
       responder.store.Server.name_exists MemoryInst
         {
@@ -314,7 +314,7 @@ def responder.resolve.Server.absent
   := do
   let stage ←
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-  let labels ← responder.names.count stage «at»
+  let labels ← zones.labels stage «at»
   responder.resolve.Server.absent_loop MemoryInst self.zones_len
     self.records_len self.blocked_len self.octets_len self.config
     self.arenas.zones self.arenas.records self.arenas.blocked

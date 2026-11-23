@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_octet
-public import FictionetEngineDns.Groups.responder_names_end_loop
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_name_end_loop
+public import FictionetEngineDns.Groups.zones_same_label
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,7 +75,7 @@ def responder.store.same_mx
     else
       let i6 ← a + 2#usize
       let i7 ← b + 2#usize
-      responder.names.same x i6 y i7
+      zones.same_name x i6 y i7
 
 /-- [fictionet_engine_dns::responder::store::same_two_names]:
     Source: 'engines/dns/src/responder/store.rs' -/
@@ -84,19 +84,19 @@ def responder.store.same_two_names
   (y : Slice Std.U8) (b : Std.Usize) (blen : Std.Usize) :
   Result Bool
   := do
-  let b1 ← responder.names.same x a y b
+  let b1 ← zones.same_name x a y b
   if b1
   then
-    let a2 ← responder.names.end x a
-    let b2 ← responder.names.end y b
-    let b3 ← responder.names.same x a2 y b2
+    let a2 ← zones.name_end x a
+    let b2 ← zones.name_end y b
+    let b3 ← zones.same_name x a2 y b2
     if b3
     then
       if kind = 14#u16
       then ok true
       else
-        let a3 ← responder.names.end x a2
-        let b31 ← responder.names.end y b2
+        let a3 ← zones.name_end x a2
+        let b31 ← zones.name_end y b2
         let i ← a3 - a
         let i1 ← alen - i
         let i2 ← b31 - b

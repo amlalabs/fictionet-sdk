@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetEngineDns.Groups.responder_names_same_label_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
@@ -74,7 +74,7 @@ def responder.store.Server.mirror_cut_loop
               arenas := a,
               scratch := s
             }
-        let b ← responder.names.same o row.owner o origin
+        let b ← zones.same_name o row.owner o origin
         if b
         then
           let s1 ←

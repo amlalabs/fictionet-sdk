@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
-public import FictionetEngineDns.Groups.responder_names_count_loop
-public import FictionetEngineDns.Groups.responder_names_skip_loop
+public import FictionetEngineDns.Groups.zones_skip_loop
+public import FictionetEngineDns.Groups.zones_labels_loop
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
@@ -123,10 +123,10 @@ def responder.resolve.Server.dname
       MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
         self1.arenas.stage
     let s ← responder.store.Server.octets MemoryInst self1
-    let above ← responder.names.count s row.owner
-    let i ← responder.names.count stage «at»
+    let above ← zones.labels s row.owner
+    let i ← zones.labels stage «at»
     let i1 ← i - above
-    let i2 ← responder.names.skip stage «at» i1
+    let i2 ← zones.skip stage «at» i1
     let «prefix» ← i2 - «at»
     let i3 ← «prefix» + row.data_len
     if i3 > responder.names.NAME_MAX

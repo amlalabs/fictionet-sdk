@@ -16,7 +16,6 @@ use fictionet_proto_domain_names::case_equal;
 /// section 11): every label 1 to 63 octets, the whole name, length octets
 /// and root octet included, at most 255 octets. A label of 64 to 255
 /// octets can be written in the zone set, so it is checked here.
-#[allow(dead_code)]
 pub(crate) fn valid_name(x: &[u8], a: usize) -> bool {
     let mut here = a;
     while here < x.len() {
@@ -33,7 +32,6 @@ pub(crate) fn valid_name(x: &[u8], a: usize) -> bool {
 }
 
 /// Where the name at `a` ends: the position after its root octet.
-#[allow(dead_code)]
 pub(crate) fn name_end(x: &[u8], a: usize) -> usize {
     let mut here = a;
     while here < x.len() {
@@ -129,7 +127,6 @@ pub(crate) fn zone_fields_ok(x: &[u8], at: usize) -> bool {
 /// The names at `a` in `x` and at `b` in `y` are the same without regard
 /// to ASCII case (RFC 1035 section 2.3.3, RFC 4343 section 3): the same
 /// label lengths, and the label octets equal after folding A-Z to a-z.
-#[allow(dead_code)]
 pub(crate) fn same_name(x: &[u8], a: usize, y: &[u8], b: usize) -> bool {
     let mut here = a;
     let mut there = b;
@@ -167,7 +164,7 @@ fn same_label(x: &[u8], here: usize, y: &[u8], there: usize) -> bool {
 }
 
 /// How many labels the name at `a` has before the root.
-fn labels(x: &[u8], a: usize) -> usize {
+pub(crate) fn labels(x: &[u8], a: usize) -> usize {
     let mut here = a;
     let mut count = 0;
     while here < x.len() {
@@ -182,7 +179,7 @@ fn labels(x: &[u8], a: usize) -> usize {
 }
 
 /// Where the name at `a` continues after its first `n` labels.
-fn skip(x: &[u8], a: usize, n: usize) -> usize {
+pub(crate) fn skip(x: &[u8], a: usize, n: usize) -> usize {
     let mut here = a;
     let mut k = 0;
     while k < n {
@@ -196,7 +193,6 @@ fn skip(x: &[u8], a: usize, n: usize) -> usize {
 /// `y`, compared without case, label by label from the root (RFC 1034
 /// section 3.1: a domain contains the names below its node). The root is
 /// above every name.
-#[allow(dead_code)]
 pub(crate) fn below(x: &[u8], a: usize, y: &[u8], b: usize) -> bool {
     let mine = labels(x, a);
     let theirs = labels(y, b);
