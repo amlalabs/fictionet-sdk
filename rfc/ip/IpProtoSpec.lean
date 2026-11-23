@@ -4518,6 +4518,27 @@ RFC 1191 4:
   field that is labelled "unused" in the ICMP specification [7].  The
   high-order 16 bits remain unused, and MUST be set to zero.  Thus, the
   message has the following format:
+
+RFC 1122 3.2.2:
+  An ICMP error message MUST NOT be sent as the result of
+  receiving:
+
+  *    an ICMP error message, or
+
+  *    a datagram destined to an IP broadcast or IP multicast
+       address, or
+
+  *    a datagram sent as a link-layer broadcast, or
+
+  *    a non-initial fragment, or
+
+  *    a datagram whose source address does not define a single
+       host -- e.g., a zero address, a loopback address, a
+       broadcast address, a multicast address, or a Class E
+       address.
+
+  NOTE: THESE RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT
+  ELSEWHERE IN THIS DOCUMENT FOR SENDING ICMP ERROR MESSAGES.
 -/
 /-- A router that discards a datagram because it has DF set and is larger than the
 next-hop MTU (`Ipv4MustNotFragment`): "the router is required to return an ICMP
@@ -4525,13 +4546,16 @@ Destination Unreachable message to the source of the datagram, with the Code
 indicating "fragmentation needed and DF set"" (RFC 1191 4, which makes RFC 792's
 "may return" a requirement for routers that support Path MTU Discovery, the
 technique RFC 1191 specifies). `report` is the error datagram and message sent,
-or `none`. It must be sent unless the RFC 1122 3.2.2 restrictions forbid it,
-which "TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE"; then it must not be. -/
+or `none`. It must be sent unless the RFC 1122 3.2.2 restrictions forbid it
+(including a destination that is a directed broadcast on `ctx.host`), which
+"TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE"; then it must not be. -/
 def Ipv4DfDiscardReport (ctx : Icmp4ErrorContext) (a : Ipv4Arrival) (mtu : Nat)
     (report : Option (Ipv4Datagram × Icmp4Message)) : Prop :=
   match report with
   | some (out, x) => Icmp4ErrorResponse ctx a (.fragNeeded mtu) out x
-  | none => ¬ V4HeaderTrusted a.octets ∨ Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast a
+  | none => ¬ V4HeaderTrusted a.octets ∨
+      Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast a ∨
+      ctx.host.directedBroadcast (BitVec.ofNat 32 (v4Dst a.octets))
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -4554,19 +4578,21 @@ Exceeded code 1 is about, with the datagram and message sent, or `none`.
 
 The RFC 1122 3.2.2 restrictions "TAKE PRECEDENCE OVER ANY REQUIREMENT
 ELSEWHERE": a Time Exceeded about a fragment zero that carries an ICMP error, that
-was sent to a broadcast or multicast address or as a link-layer broadcast, or whose
-source does not define a single host, or, at a router, that was sent as a link-layer
-multicast (RFC 1812 4.3.2.7), must not be sent (`Icmp4ErrorResponse` includes
-`¬ Icmp4ErrorSuppressed`). So a report is sent about a received fragment
-zero, and one must be sent exactly when some received fragment zero is not
-forbidden. -/
+was sent to a broadcast (including a directed broadcast on `ctx.host`) or
+multicast address or as a link-layer broadcast, or whose source does not define
+a single host, or, at a router, that was sent as a link-layer multicast
+(RFC 1812 4.3.2.7), must not be sent (`Icmp4ErrorResponse` includes
+`¬ Icmp4ErrorSuppressed` and `¬ ctx.host.directedBroadcast`). So a report is
+sent about a received fragment zero, and one must be sent exactly when some
+received fragment zero is not forbidden. -/
 def Ipv4ReassemblyTimeoutReport (ctx : Icmp4ErrorContext) (fs : List Ipv4Arrival)
     (report : Option (Ipv4Arrival × Ipv4Datagram × Icmp4Message)) : Prop :=
   match report with
   | some (f, out, x) => f ∈ fs ∧ Icmp4ErrorResponse ctx f .reassemblyTimeout out x
   | none =>
     ∀ f ∈ fs, V4HeaderTrusted f.octets → v4FragmentOffset f.octets = 0 → v4MF f.octets = true →
-      Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast f
+      Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast f ∨
+      ctx.host.directedBroadcast (BitVec.ofNat 32 (v4Dst f.octets))
 
 /-! ## ICMP receive actions (RFC 792, RFC 1122 3.2.2.x) -/
 
@@ -8764,19 +8790,21 @@ RFC 2675 2:
                         Must be greater than 65,535.
 -/
 /-- RFC 2675 section 5.2, in its three cases. An offset "less than 65,535" is
-sent as it is. An offset "greater than 65,535" and "greater than or equal to
-the length of the TCP data" is sent as the 65,535 sentinel. "Otherwise" (an
-offset of exactly 65,535, or one greater than 65,535 inside the data) "the TCP
-packet must be split into two pieces": the first piece, sent with the
-sentinel, holds data up to, but not including, the octet the Urgent Pointer
-names, and "It can be shorter, just as long as it ends within 65,534 bytes of
-the Urgent Pointer". `firstPiece = none` means no split; `some first` is the
-first piece's length. The wire field here is for the first piece; the second
-piece's ordinary urgent field is `urgentOffset - first`. -/
+sent as it is. An offset at least 65,535 and "greater than or equal to the
+length of the TCP data" (including `urgentOffset = 65535` when `dataLength ≤ 65535`,
+such as a zero-payload ACK where the urgent byte lies beyond this segment) is
+sent as the 65,535 sentinel without splitting. "Otherwise" (an offset of at
+least 65,535 strictly inside the data) "the TCP packet must be split into two
+pieces": the first piece, sent with the sentinel, holds data up to, but not
+including, the octet the Urgent Pointer names, and "It can be shorter, just as
+long as it ends within 65,534 bytes of the Urgent Pointer". `firstPiece = none`
+means no split; `some first` is the first piece's length. The wire field here is
+for the first piece; the second piece's ordinary urgent field is
+`urgentOffset - first`. -/
 def JumboTcpUrgentSend (urgentOffset dataLength wirePointer : Nat)
     (firstPiece : Option Nat) : Prop :=
   if urgentOffset < 65535 then firstPiece = none ∧ wirePointer = urgentOffset
-  else if 65535 < urgentOffset ∧ dataLength ≤ urgentOffset then
+  else if 65535 ≤ urgentOffset ∧ dataLength ≤ urgentOffset then
     firstPiece = none ∧ wirePointer = 65535
   else ∃ first, firstPiece = some first ∧ first ≤ urgentOffset ∧
     first ≤ dataLength ∧ urgentOffset - first ≤ 65534 ∧ wirePointer = 65535

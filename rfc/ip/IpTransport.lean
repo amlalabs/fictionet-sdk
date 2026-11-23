@@ -161,13 +161,32 @@ RFC 791 3.2:
 fragmentation information (MF = 0, fragment offset = 0)" (RFC 791 3.2). -/
 def Whole4 (p : List UInt8) : Prop := v4MF p = false ∧ v4FragmentOffset p = 0
 
+/- RFC text (verbatim):
+RFC 1122 3.2.1.8:
+  All IP options (except NOP or END-OF-LIST) received in
+  datagrams MUST be passed to the transport layer (or to ICMP
+  processing when the datagram is an ICMP message).  The IP
+  and transport layer MUST each interpret those IP options
+  that they understand and silently ignore the others.
+
+RFC 1122 3.2.1.8:
+  (e)  Timestamp Option
+
+       Implementation of originating and processing the
+       Timestamp option is OPTIONAL.  If it is implemented,
+       the following rules apply:
+-/
 /-- A whole datagram the host accepts for local delivery: well formed
 (`WellFormed4`), addressed to the host from a valid source (`Addressed4`), and
-with sound options and no incomplete source route (`Clean4`). These are the
-premises under which the protocol spec's `Ipv4HostDelivery` allows delivery
+with sound options and no incomplete source route (`Clean4 p timestamps`).
+`timestamps` reflects whether this host implements processing of the optional
+IPv4 Timestamp option (RFC 1122 3.2.1.8 (e)); when `false`, Timestamp
+overflow/room checks are ignored per RFC 1122 3.2.1.8. These are the premises
+under which the protocol spec's `Ipv4HostDelivery` allows delivery
 (`hostDelivery4_accept`). -/
-def Accepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Prop :=
-  WellFormed4 p ∧ Whole4 p ∧ Addressed4 cfg p link ∧ Clean4 p
+def Accepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (timestamps : Bool := true) : Prop :=
+  WellFormed4 p ∧ Whole4 p ∧ Addressed4 cfg p link ∧ Clean4 p timestamps
 
 /-- A framed option's octets as received: the type octet, then for a
 type-length-value option the length octet and the data (RFC 791 3.1: "Case 2:
@@ -269,14 +288,16 @@ and its interface addresses are the host's (`InterfaceAddresses`). Every
 other datagram is passed to no transport: one the host does not accept is
 discarded (`Ipv4HostDelivery`), and one for a protocol the host does not
 have is discarded, "the user addressed does not exist" (RFC 791 3.3). -/
-def Recv4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Upward → Prop
+def Recv4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
+    (timestamps : Bool := true) : Prop :=
+  match u with
   | .transport protocol d =>
-      Accepted4 cfg p link ∧ protocol = v4Protocol p ∧ protocol ≠ 1 ∧
+      Accepted4 cfg p link timestamps ∧ protocol = v4Protocol p ∧ protocol ≠ 1 ∧
         cfg.upper4 protocol = true ∧
         ∃ spec interfaces, SpecDest cfg false (destination4 p) spec ∧
           InterfaceAddresses cfg false interfaces ∧ d = received4 cfg p link spec interfaces
   | .error .. => False
-  | .none => ¬ (Accepted4 cfg p link ∧ v4Protocol p ≠ 1 ∧ cfg.upper4 (v4Protocol p) = true)
+  | .none => ¬ (Accepted4 cfg p link timestamps ∧ v4Protocol p ≠ 1 ∧ cfg.upper4 (v4Protocol p) = true)
 
 /-! ## IPv6 -/
 
@@ -404,9 +425,11 @@ def error4 (p : List UInt8) (spec : Option (List UInt8)) (q : List UInt8) : Erro
     .v4 (icmp4Message (payload4 p))⟩
 
 /-- A valid ICMP message the host accepts: a whole IPv4 datagram the host
-accepts, of protocol 1, whose ICMP message is valid (`ValidIcmp`). -/
-def IcmpAccepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Prop :=
-  Accepted4 cfg p link ∧ v4Protocol p = 1 ∧ ∀ spec, ValidIcmp (control4 p spec)
+accepts (`Accepted4 cfg p link timestamps`), of protocol 1, whose ICMP message
+is valid (`ValidIcmp`). -/
+def IcmpAccepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (timestamps : Bool := true) : Prop :=
+  Accepted4 cfg p link timestamps ∧ v4Protocol p = 1 ∧ ∀ spec, ValidIcmp (control4 p spec)
 
 
 /-- RECV_ICMP for a whole IPv4 datagram `p`. An accepted, valid ICMP error
@@ -416,22 +439,28 @@ IHL at least 5) the host has, goes to that transport and no other, with the
 record `error4`. Every other message goes to no transport: it goes to IP's own
 ICMP processing, or "In cases where it is not possible to retrieve the
 upper-layer protocol" it is dropped. -/
-def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Upward → Prop
+def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
+    (timestamps : Bool := true) : Prop :=
+  match u with
   | .transport .. => False
   | .error protocol e =>
-      IcmpAccepted4 cfg p link ∧ cfg.upper4 protocol = true ∧
+      IcmpAccepted4 cfg p link timestamps ∧ cfg.upper4 protocol = true ∧
         ∃ q, errorQuote4 (icmp4Message (payload4 p)) = some q ∧
           FictionetSpec.Ip.quotedProtocol q = some protocol ∧
           ∃ spec, SpecDest cfg false (destination4 p) spec ∧ e = error4 p spec q
-  | .none => ¬ (IcmpAccepted4 cfg p link ∧ ∃ q protocol,
+  | .none => ¬ (IcmpAccepted4 cfg p link timestamps ∧ ∃ q protocol,
       errorQuote4 (icmp4Message (payload4 p)) = some q ∧
         FictionetSpec.Ip.quotedProtocol q = some protocol ∧ cfg.upper4 protocol = true)
 
 /-- The envelope of a received ICMPv6 message whose ICMPv6 header is at
 `position`: the headers before it and the message up to the end of the
-packet. -/
-def control6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8)) : Control :=
-  ⟨true, source6 p, destination6 p, FictionetSpec.Ip.v6HopLimit p, hasFragmentHeader6 p,
+packet. `hadFragmentHeader` records whether the packet arrived with an IPv6
+Fragment header (RFC 6980 5), which defaults to `hasFragmentHeader6 p` for
+unfragmented arrivals and is passed as `true` after IPv6 reassembly (since
+`rebuildEcn6` strips the Fragment header). -/
+def control6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8))
+    (hadFragmentHeader : Bool := hasFragmentHeader6 p) : Control :=
+  ⟨true, source6 p, destination6 p, FictionetSpec.Ip.v6HopLimit p, hadFragmentHeader,
     p.take position, spec, slice p position (limit6 p - position)⟩
 
 /- RFC text (verbatim):
@@ -476,26 +505,31 @@ its upper-layer header at `upper` octets after its IPv6 header: the original
 header is the IPv6 header and its extension headers, and the octets after it
 follow. -/
 def error6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8)) (q : List UInt8)
-    (protocol upper : Nat) : Error :=
-  ⟨control6 p position spec, protocol, q.take (40 + upper), q.drop (40 + upper),
+    (protocol upper : Nat) (hadFragmentHeader : Bool := hasFragmentHeader6 p) : Error :=
+  ⟨control6 p position spec hadFragmentHeader, protocol, q.take (40 + upper), q.drop (40 + upper),
     .v6 (icmp6Message (slice p position (limit6 p - position)))⟩
 
-/-- RECV_ICMP for an IPv6 packet `p` with no Fragment header. An accepted,
-valid ICMPv6 error message whose invoking packet names an upper-layer
-protocol (`FictionetSpec.Ip.chainUpperAt`, RFC 4443 2.4 (d)) the node has
-goes to that protocol and no other, with the record `error6`. -/
-def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) : Upward → Prop
+/-- RECV_ICMP for an IPv6 packet `p` (either unfragmented or reassembled,
+with `hadFragmentHeader` recording whether a Fragment header was present for
+RFC 6980 5). An accepted, valid ICMPv6 error message whose invoking packet
+names an upper-layer protocol (`FictionetSpec.Ip.chainUpperAt`, RFC 4443 2.4
+(d)) the node has goes to that protocol and no other, with the record
+`error6`. -/
+def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) (u : Upward)
+    (hadFragmentHeader : Bool := hasFragmentHeader6 p) : Prop :=
+  match u with
   | .transport .. => False
   | .error protocol e =>
       ∃ position, Accepted6 cfg p 58 position ∧
-        (∀ spec, ValidIcmp (control6 p position spec)) ∧ cfg.upper6 protocol = true ∧
+        (∀ spec, ValidIcmp (control6 p position spec hadFragmentHeader)) ∧ cfg.upper6 protocol = true ∧
         ∃ q upper, errorQuote6 (icmp6Message (slice p position (limit6 p - position))) = some q ∧
           40 ≤ q.length ∧ FictionetSpec.Ip.v6Version q = 6 ∧
           FictionetSpec.Ip.chainUpperAt (FictionetSpec.Ip.v6NextHeader q) 0 (q.drop 40) =
             some (protocol, upper) ∧
-          ∃ spec, SpecDest cfg true (destination6 p) spec ∧ e = error6 p position spec q protocol upper
+          ∃ spec, SpecDest cfg true (destination6 p) spec ∧
+            e = error6 p position spec q protocol upper hadFragmentHeader
   | .none => ¬ ∃ position q protocol upper, Accepted6 cfg p 58 position ∧
-      (∀ spec, ValidIcmp (control6 p position spec)) ∧ cfg.upper6 protocol = true ∧
+      (∀ spec, ValidIcmp (control6 p position spec hadFragmentHeader)) ∧ cfg.upper6 protocol = true ∧
       errorQuote6 (icmp6Message (slice p position (limit6 p - position))) = some q ∧
       40 ≤ q.length ∧ FictionetSpec.Ip.v6Version q = 6 ∧
       FictionetSpec.Ip.chainUpperAt (FictionetSpec.Ip.v6NextHeader q) 0 (q.drop 40) =

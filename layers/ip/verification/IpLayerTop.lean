@@ -126,7 +126,7 @@ scoped notation:max "ipHostOf " c:max e4:max e6:max =>
 set_option quotPrecheck false in
 /-- The host choices fixed by `layers/ip`. -/
 scoped notation "ipHostChoices" =>
-  ({ timestamps := false, recognizes6 := fun _ => false, burst := 10, perSecond := 10 } :
+  ({ timestamps := false, timestampOption := true, recognizes6 := fun _ => false, burst := 10, perSecond := 10 } :
     FictionetSpec.Ip.Host.Whole.Choices)
 
 set_option quotPrecheck false in
@@ -422,7 +422,7 @@ scoped notation:max "ipFreshId " c:max e4:max e6:max l:max t:max id:max =>
       (t : Nat) < t1 + (ipHostOf c e4 e6).mdl → d.header.identification.toNat ≠ (id : Nat)) ∧
     (∀ t1 f d,
       e = FictionetSpec.Ip.Host.Whole.Ev.out t1 f →
-      FictionetSpec.Ip.ipv4Meaning f.bytes false false = some d →
+      FictionetSpec.Ip.ipv4Meaning f.bytes false true = some d →
       (t : Nat) < t1 + (ipHostOf c e4 e6).mdl → d.header.identification.toNat ≠ (id : Nat)))
 
 set_option quotPrecheck false in
@@ -431,6 +431,7 @@ scoped notation:max "ipErrors6Of " l:max =>
   ((l : List FictionetSpec.Ip.Host.Whole.Ev).filterMap fun
     | .reject6 t _ _ _ (some _) => some t
     | .handBack6 t _ _ _ (some _) => some t
+    | .completeReasmReject6 t _ _ _ _ (some _) => some t
     | .expireReasm6 t _ (some _) => some t
     | _ => none)
 
@@ -1618,7 +1619,9 @@ private theorem errors6_step (cfg : HostConfig) (ch : Choices) (q q' : Whole.Sta
     (hnofrag : (∀ t p l, e ≠ .frag4 t p l) ∧ (∀ t p g pos fld, e ≠ .frag6 t p g pos fld)) :
     q'.errors6 = q.errors6 ++ ipErrors6Of [e] := by
   cases e with
-  | recv4 _ _ _ | recv6 _ _ _ =>
+  | recv4 _ _ _ =>
+    obtain ⟨_, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | recv6 _ _ _ =>
     obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
   | reject6 now _ _ _ owe =>
     obtain ⟨_, rfl⟩ := h; cases owe <;> rfl
@@ -1647,23 +1650,39 @@ private theorem errors6_step (cfg : HostConfig) (ch : Choices) (q q' : Whole.Sta
       simp only [his6f, Bool.false_eq_true, ↓reduceIte] at hbr
       obtain ⟨_, _, _, rfl⟩ := hbr; exact (List.append_nil _).symm
   | outUnsent _ _ =>
-    obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
+    obtain ⟨_, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
   | frag4 t p l => exact absurd rfl (hnofrag.1 t p l)
   | completeReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | completeReasmIcmp4 _ _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | dropReasm4 _ =>
+    obtain ⟨_, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
   | expireReasm4 _ _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
   | frag6 t p g pos fld => exact absurd rfl (hnofrag.2 t p g pos fld)
   | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | completeReasmIcmp6 _ _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | completeReasmReject6 now _ _ _ _ owe =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; cases owe <;> rfl
+  | dropReasm6 _ =>
+    obtain ⟨_, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
   | expireReasm6 now _ owe =>
     obtain ⟨_, _, _, _, _, rfl⟩ := h; cases owe <;> rfl
   | ipsecInstall _ =>
     obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
-  | ipsecIn _ _ _ =>
-    obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
-  | ipsecOut _ _ _ _ _ _ _ =>
-    obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | ipsecIn4 _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | ipsecIn6 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | completeReasmIpsec4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | completeReasmIpsec6 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
+  | ipsecOut _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h; exact (List.append_nil _).symm
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, rfl⟩ := h; exact (List.append_nil _).symm
 
@@ -1699,14 +1718,14 @@ private def IpRel {M A4 A6 Sl Re Ms Mb : Type}
     (∀ p ∈ q.sent4, p.1 ≤ (Whole.whole (hostOf c e4 e6) ipChoices).latest l) ∧
     (∀ p ∈ q.sent4,
       (∃ t1 cl req nh rest fs u, Whole.Ev.send4 t1 cl req (.sent nh (p.2 :: rest)) fs u ∈ l ∧ p.1 = t1) ∨
-      (∃ t1 f, Whole.Ev.out t1 f ∈ l ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false false = some p.2)) ∧
+      (∃ t1 f, Whole.Ev.out t1 f ∈ l ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false true = some p.2)) ∧
     q.errors6 = ipErrors6Of l
 
 private theorem fresh_of_log {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {q : Whole.State} {l : List Whole.Ev} {t id : Nat}
     (hfrom : ∀ p ∈ q.sent4,
       (∃ t1 cl req nh rest fs u, Whole.Ev.send4 t1 cl req (.sent nh (p.2 :: rest)) fs u ∈ l ∧ p.1 = t1) ∨
-      (∃ t1 f, Whole.Ev.out t1 f ∈ l ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false false = some p.2))
+      (∃ t1 f, Whole.Ev.out t1 f ∈ l ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false true = some p.2))
     (hfresh : ipFreshId c e4 e6 l t id) :
     ∀ p ∈ q.sent4, t < p.1 + (hostOf c e4 e6).mdl → p.2.header.identification.toNat ≠ id := by
   intro p hp hlt
@@ -1723,7 +1742,7 @@ private theorem front_id_eq {M A4 A6 Sl Re Ms Mb : Type}
     (bs : Slice U8) (d : Ipv4Datagram)
     (how : Owes mem q_icmp (f :: rest))
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q_icmp.bytes = ok bs)
-    (hmean : ipv4Meaning f.bytes false false = some d) :
+    (hmean : ipv4Meaning f.bytes false true = some d) :
     d.header.identification.toNat =
       be16 (wire bs.val) (q_icmp.start.val * q_icmp.size.val + 4) := by
   obtain ⟨_, hs, _, _, _, _, ms, bs', _, hbs', _, hbsl, hslot⟩ := how
@@ -1925,7 +1944,7 @@ private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
         rw [hb, bind_ok, hv, bind_ok]
         simp only [hdec, ↓reduceIte]
         rw [hv4r, bind_ok]
-      have hrun' := Machines.Rfc.Runs.snoc hrun (show Whole.Step (hostOf c e4 e6) ipChoices q ev (q.owe q.paths owe) from by
+      have hrun' := Machines.Rfc.Runs.snoc hrun (show Whole.Step (hostOf c e4 e6) ipChoices q ev { q with owed := q.owed ++ owe } from by
         cases which <;> exact hstep)
       have habv_ev : r.above ev = Machines.Calls.tookAbove (ipReading) h [.above (.refusal why)] := by
         have hta : Machines.Calls.tookAbove (ipReading) h [.above (.refusal why)] =
@@ -1934,10 +1953,10 @@ private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
         cases which <;> rfl
       have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev]) (h ++ [.above (.refusal why)]) :=
         kept_snoc hkept hrun' rfl habv_ev .nil .nil
-      have herr6' : (q.owe q.paths owe).errors6 = ipErrors6Of (l ++ [ev]) := by
-        rw [errors6Of_append, ← herr6]; simp [ev, Whole.State.owe]
+      have herr6' : ({ q with owed := q.owed ++ owe } : Whole.State).errors6 = ipErrors6Of (l ++ [ev]) := by
+        rw [errors6Of_append, ← herr6]; simp [ev]
       refine ⟨{ s with host := h' }, [ev], href_eq,
-        ⟨q.owe q.paths owe, hrun', hinv', hsz', hkept',
+        ⟨{ q with owed := q.owed ++ owe }, hrun', hinv', hsz', hkept',
          fun p hp => Nat.le_trans (hs4t p hp) (latest_snoc_ge r l ev),
          fun p hp => by
            rcases hs4l p hp with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f, hm, ht1, hmn⟩
@@ -1948,7 +1967,7 @@ private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
           simp only [List.mem_singleton] at he; subst he
           simp only [r, Whole.whole, Machines.Rfc.ofSteps, ev, Option.some.injEq] at ht'
           exact ht'.symm,
-        fun _ => recoverable_always mem c e4 e6 _ (l ++ [ev]) (q.owe q.paths owe) hrun' hinv' clk
+        fun _ => recoverable_always mem c e4 e6 _ (l ++ [ev]) { q with owed := q.owed ++ owe } hrun' hinv' clk
           (fun p hp => Nat.le_trans (hs4t p hp) hclk_ge)⟩
   have hdo_none : refusal_of why = ok none →
       (ipReading).above (Machines.Calls.ups h) (.refusal why) = .handBack [] .unicast .noTransport →
@@ -1958,9 +1977,9 @@ private theorem refused_step {M A4 A6 Sl Re Ms Mb : Type}
         IpRel mem c e4 e6 s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
         r.At clk es' ∧ Machines.Calls.OnTime r l es' clk clk := by
     intro href_o habove
-    let ev : Whole.Ev := .handBack4 clk [] .unicast .noTransport none
+    let ev : Whole.Ev := .handBack4 clk [] .unicast .noTransport []
     have hstep : Whole.Step (hostOf c e4 e6) ipChoices q ev q :=
-      ⟨trivial, by cases q; simp [Whole.State.owe]⟩
+      ⟨Or.inl rfl, by cases q; simp⟩
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have habv_ev : r.above ev = Machines.Calls.tookAbove (ipReading) h [.above (.refusal why)] := by
       have hta : Machines.Calls.tookAbove (ipReading) h [.above (.refusal why)] =
@@ -2072,14 +2091,14 @@ private theorem arrive4_step {M A4 A6 Sl Re Ms Mb : Type}
               cases u2 with
               | transport pr' r0 => exact ⟨hru4.1, Or.inl hru4.2⟩
               | error _ _ | none => exact hru4.elim
-            | refused _ => exact hru4.elim
+            | refused _ | ipsec _ => exact hru4.elim
           | Error pr er =>
             cases u' with
             | upward u2 =>
               cases u2 with
               | error pr' r0 => exact ⟨hru4.1, Or.inl hru4.2⟩
               | transport _ _ | none => exact hru4.elim
-            | refused _ => exact hru4.elim
+            | refused _ | ipsec _ => exact hru4.elim
         | PathMtu _ _ | ProbeDue _ _ =>
           exact hru4.elim
       | Held | Refused _ => exact hno_hr.elim
@@ -2102,7 +2121,7 @@ private theorem arrive4_step {M A4 A6 Sl Re Ms Mb : Type}
     have herr6' : q'.errors6 = ipErrors6Of (l ++ [e]) := by
       rw [errors6Of_append, ← herr6, he6']
       cases e with
-      | recv4 _ _ _ | icmp4 _ _ _ _ _ _ | frag4 _ _ _ => exact (List.append_nil _).symm
+      | recv4 _ _ _ | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | ipsecIn4 _ _ _ _ => exact (List.append_nil _).symm
       | _ => simp only [Whole.whole, Machines.Rfc.ofSteps] at hbel; cases hbel
     have hrel' : IpRel mem c e4 e6 s' (l ++ [e]) (h ++ .below (.Ipv4 p link) :: Machines.Calls.answer a) :=
       ⟨q', hrun', hinv', hsz', hkept',
@@ -2422,7 +2441,7 @@ private theorem header_step {M A4 A6 Sl Re Ms Mb : Type}
       have hlat' : r.latest (l ++ [ev]) = clk := latest_snoc_eq r l ev clk htm hclk_ge
       have hs4l' : ∀ p ∈ q'.sent4,
           (∃ t1 cl req nh rest fs u, Whole.Ev.send4 t1 cl req (.sent nh (p.2 :: rest)) fs u ∈ l ++ [ev] ∧ p.1 = t1) ∨
-          (∃ t1 f, Whole.Ev.out t1 f ∈ l ++ [ev] ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false false = some p.2) := by
+          (∃ t1 f, Whole.Ev.out t1 f ∈ l ++ [ev] ∧ p.1 = t1 ∧ ipv4Meaning f.bytes false true = some p.2) := by
         intro p hp
         cases ev with
         | send4 t0 cl req res fs u =>
@@ -2464,6 +2483,8 @@ private theorem header_step {M A4 A6 Sl Re Ms Mb : Type}
           rcases hs4l p hp with ⟨t1, cl1, req1, nh1, rest1, fs1, u1, hm, ht1⟩ | ⟨t1, f1, hm, ht1, hmn⟩
           · exact Or.inl ⟨t1, cl1, req1, nh1, rest1, fs1, u1, List.mem_append_left _ hm, ht1⟩
           · exact Or.inr ⟨t1, f1, List.mem_append_left _ hm, ht1, hmn⟩
+        | ipsecOut _ _ _ _ _ _ =>
+          exact absurd (hinv.noIpsec ▸ hstep.1) (by simp)
         | _ => simp only [Whole.whole, Machines.Rfc.ofSteps] at habv; cases habv
       have herr6' : q'.errors6 = ipErrors6Of (l ++ [ev]) := by
         rw [errors6Of_append, ← herr6]
@@ -2556,12 +2577,11 @@ private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
             IpRel mem c e4 e6 s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        ∀ f : fictionet_interface_datagrams.SendRefusal,
-          ∃ s'' es',
-            Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now f = ok s'' ∧
-            IpRel mem c e4 e6 s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            Machines.Calls.OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ s'' es',
+          Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now .LocalNetwork = ok s'' ∧
+          IpRel mem c e4 e6 s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent .LocalNetwork]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          Machines.Calls.OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
       (o = none →
         Machines.Calls.OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
         ∀ w : Std.U64,
@@ -2595,7 +2615,7 @@ private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
         ?_, ?_⟩
       · intro out hout_len hfresh_bs
         obtain ⟨_, _, _, _, _, _, _, bs, _, hbs, _⟩ := hinv.owed
-        have hfresh_f : ∀ d, ipv4Meaning f.bytes false false = some d → d.header.df = false →
+        have hfresh_f : ∀ d, ipv4Meaning f.bytes false true = some d → d.header.df = false →
             ∀ p ∈ q.sent4, clk < p.1 + (hostOf c e4 e6).mdl →
               p.2.header.identification.toNat ≠ d.header.identification.toNat := by
           intro d hmean _
@@ -2618,7 +2638,7 @@ private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
           latest_snoc_eq r l (.out clk f) clk rfl hclk_ge
         have hs4l' : ∀ p ∈ q'.sent4,
             (∃ t1 cl req nh rest1 fs u, Whole.Ev.send4 t1 cl req (.sent nh (p.2 :: rest1)) fs u ∈ l ++ [.out clk f] ∧ p.1 = t1) ∨
-            (∃ t1 f1, Whole.Ev.out t1 f1 ∈ l ++ [.out clk f] ∧ p.1 = t1 ∧ ipv4Meaning f1.bytes false false = some p.2) := by
+            (∃ t1 f1, Whole.Ev.out t1 f1 ∈ l ++ [.out clk f] ∧ p.1 = t1 ∧ ipv4Meaning f1.bytes false true = some p.2) := by
           intro p hp
           obtain ⟨_, _, _, _, _, _, _, hbranch⟩ := hstep
           by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
@@ -2632,12 +2652,17 @@ private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
             simp only [his6f, Bool.false_eq_true, ↓reduceIte] at hbranch
             obtain ⟨dg, hdg, _, hqeq⟩ := hbranch
             subst hqeq
-            simp only [List.mem_append, List.mem_singleton] at hp
-            rcases hp with hm | rfl
-            · rcases hs4l p hm with ⟨t1, cl1, req1, nh1, rest1, fs1, u1, hml, ht1⟩ | ⟨t1, f1, hml, ht1, hmn⟩
+            by_cases hfo0 : dg.header.fragmentOffset.toNat = 0
+            · simp only [hfo0, ↓reduceIte, List.mem_append, List.mem_singleton] at hp
+              rcases hp with hm | rfl
+              · rcases hs4l p hm with ⟨t1, cl1, req1, nh1, rest1, fs1, u1, hml, ht1⟩ | ⟨t1, f1, hml, ht1, hmn⟩
+                · exact Or.inl ⟨t1, cl1, req1, nh1, rest1, fs1, u1, List.mem_append_left _ hml, ht1⟩
+                · exact Or.inr ⟨t1, f1, List.mem_append_left _ hml, ht1, hmn⟩
+              · exact Or.inr ⟨clk, f, List.mem_append_right _ List.mem_cons_self, rfl, hdg⟩
+            · simp only [hfo0, ↓reduceIte, List.append_nil] at hp
+              rcases hs4l p hp with ⟨t1, cl1, req1, nh1, rest1, fs1, u1, hml, ht1⟩ | ⟨t1, f1, hml, ht1, hmn⟩
               · exact Or.inl ⟨t1, cl1, req1, nh1, rest1, fs1, u1, List.mem_append_left _ hml, ht1⟩
               · exact Or.inr ⟨t1, f1, List.mem_append_left _ hml, ht1, hmn⟩
-            · exact Or.inr ⟨clk, f, List.mem_append_right _ List.mem_cons_self, rfl, hdg⟩
         have herr6' : q'.errors6 = ipErrors6Of (l ++ [.out clk f]) := by
           rw [errors6Of_append, ← herr6]
           exact errors6_step _ _ _ _ _ hstep ⟨(fun _ _ _ hc => by cases hc), (fun _ _ _ _ _ hc => by cases hc)⟩
@@ -2651,17 +2676,16 @@ private theorem prepare_step {M A4 A6 Sl Re Ms Mb : Type}
           fun _ => by
             rw [List.append_nil]
             exact recoverable_always mem c e4 e6 s'' (l ++ [.out clk f]) q' hrun' hinv' clk hs4t'⟩
-      · intro why
-        obtain ⟨s'', q', huns, hstep, hinv', _, hs4'⟩ :=
-          unsent_spec mem c e4 e6 s q now why f rest hinv hqw
+      · obtain ⟨s'', q', huns, hstep, hinv', _, hs4'⟩ :=
+          unsent_spec mem c e4 e6 s q now .LocalNetwork f rest hinv hqw rfl
         have hsz' : s''.host.icmp.size.val = 1280 := by
-          rw [unsent_icmp_size mem s s'' now why huns]; exact hsz1280
-        let ev : Whole.Ev := .outUnsent f (sendRefusalOf why)
+          rw [unsent_icmp_size mem s s'' now .LocalNetwork huns]; exact hsz1280
+        let ev : Whole.Ev := .outUnsent f (sendRefusalOf .LocalNetwork)
         have hrun' := Machines.Rfc.Runs.snoc hrun hstep
         have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev])
-            (h ++ [.down (.request hd0.requested), .unsent why]) :=
+            (h ++ [.down (.request hd0.requested), .unsent .LocalNetwork]) :=
           kept_snoc hkept hrun'
-            (by cases why <;> rfl)
+            rfl
             rfl
             .nil
             (.cons ⟨hnh_f.symm, hby_f.symm, htos_f.symm⟩ .nil)
@@ -2873,16 +2897,15 @@ theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
                   (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices) (l ++ es) es'
                   ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now)
                   ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now)) ∧
-            ∀ f : fictionet_interface_datagrams.SendRefusal,
-              ∃ s'' es',
-                Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now f = ok s'' ∧
-                Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-                (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).At
-                  ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now) es' ∧
-                Machines.Calls.OnTime
-                  (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices) (l ++ es) es'
-                  ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now)
-                  ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now)) ∧
+            (∃ s'' es',
+              Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now .LocalNetwork = ok s'' ∧
+              Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent .LocalNetwork]) ∧
+              (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).At
+                ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now) es' ∧
+              Machines.Calls.OnTime
+                (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices) (l ++ es) es'
+                ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now)
+                ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).clock (l ++ es) now))) ∧
           (o = none →
             Machines.Calls.OnTime
               (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices) l es
@@ -2944,7 +2967,8 @@ theorem ip_meets_rfc {M A4 A6 Sl Re Ms Mb : Type}
         owedOk := fun _ hm => by cases hm
         limit := hlim₀
         paths := pathsInv_initial c q₀.paths hq₀_init.1
-        sent4Unique := ⟨by simp [hostOf], fun _ _ _ _ _ _ _ hi => by simp [q₀] at hi⟩ }
+        sent4Unique := ⟨by simp [hostOf], fun _ _ _ _ _ _ _ hi => by simp [q₀] at hi⟩
+        noIpsec := rfl }
     exact ⟨q₀, hrun₀, hinv₀, hsz0, ⟨⟨q₀, hrun₀⟩, rfl, rfl, .nil, .nil⟩,
       (fun _ hm => by cases hm), (fun _ hm => by cases hm), rfl⟩
   -- (1) Kept

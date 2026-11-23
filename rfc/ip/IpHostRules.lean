@@ -914,9 +914,9 @@ recorded route full)". RFC 1122 3.2.1.8(c): only a "completed source route
 destination. The test is the protocol spec's
 (`FictionetSpec.Ip.Ipv4Option.incompleteRoute`) on the options as the
 protocol spec interprets them, so the two cannot differ. -/
-def routeOpen4 (p : List UInt8) : Bool :=
+def routeOpen4 (p : List UInt8) (timestampImplemented : Bool := true) : Bool :=
   match FictionetSpec.Ip.interpretAll
-      (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items with
+      (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items false timestampImplemented with
   | .ok opts => opts.any (fun o => o.2.incompleteRoute)
   | .error _ => false
 
@@ -936,7 +936,7 @@ RFC 1122 3.3.5:
 report: their structure is sound (RFC 1122 3.2.2.5) and no source route is
 incomplete (RFC 1122 3.3.5). -/
 def Clean4 (p : List UInt8) (timestampImplemented : Bool := true) : Prop :=
-  optionsFault4 p timestampImplemented = none ∧ routeOpen4 p = false
+  optionsFault4 p timestampImplemented = none ∧ routeOpen4 p timestampImplemented = false
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
@@ -2659,8 +2659,20 @@ RFC 791 3.2:
   (18)         give up until next fragment or timer expires;
   (19) timer expires: flush all reassembly with this BUFID; DONE.
 -/
+/- RFC text (verbatim):
+RFC 1122 3.2.1.2:
+  A host MUST verify the IP header checksum on every received
+  datagram and silently discard every datagram that has a bad
+  checksum.
+
+RFC 791 3.1:
+  Total Length is the length of the datagram, measured in octets,
+  including internet header and data.  This field allows the length of
+  a datagram to be up to 65,535 octets.
+-/
 /-- The header of a reassembled IPv4 datagram of `n` data octets, from the
-offset-zero fragment's header `h`. RFC 791 3.2 reassembly: step (11) "put
+offset-zero fragment's header `h`, with its IPv4 header checksum recomputed
+over the updated header fields. RFC 791 3.2 reassembly: step (11) "put
 header in header buffer", and on completion step (14) "TL <- TDL+(IHL*4)".
 More Fragments and the Fragment Offset are cleared, so the header describes
 the whole datagram (`FictionetSpec.Ip.Ipv4Reassembly`: "mf := false,
@@ -2669,8 +2681,9 @@ covers Total Length (RFC 4302 3.3.3.1.1.1, immutable) and verifies the
 reassembled datagram (3.4.1), so it sees this length. -/
 def reassembled4 (h : List UInt8) (n : Nat) : List UInt8 :=
   let total := h.length + n
-  (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
+  let raw := (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
     (UInt8.ofNat (byteAt h 6 / 64 * 64))).set 7 0
+  FictionetSpec.Ip.withChecksum raw 10
 
 /- RFC text (verbatim):
 RFC 3168 5.3:
@@ -2685,9 +2698,11 @@ RFC 3168 5.3:
   a fragmented packet MUST NOT change the ECN codepoint when all of the
   fragments carry the same codepoint.
 -/
-/-- Preserve the offset-zero DSCP and use the combined ECN codepoint. -/
+/-- Preserve the offset-zero DSCP, use the combined ECN codepoint, and
+recompute the IPv4 header checksum over the updated header. -/
 def reassembledEcn4 (h : List UInt8) (n code : Nat) : List UInt8 :=
-  (reassembled4 h n).set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + code))
+  FictionetSpec.Ip.withChecksum
+    ((reassembled4 h n).set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + code))) 10
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -3297,7 +3312,7 @@ def returnRouteBytes4 (source : List UInt8) (kind : UInt8)
   let sourceAddress := BitVec.ofNat 32 (be32 source 0)
   let gateways := if recorded.head? = some sourceAddress then recorded.drop 1 else recorded
   match gateways.reverse with
-  | [] => (source, [[kind, 3, 4]])
+  | [] => (source, [])
   | first :: rest =>
       let data := (rest ++ [sourceAddress]).flatMap (fun a => natBytes 4 a.toNat)
       (natBytes 4 first.toNat, [[kind, UInt8.ofNat (3 + data.length), 4] ++ data])
@@ -4884,12 +4899,28 @@ RFC 4861 6.3.4, verbatim:
    its CurHopLimit variable to the received value.
 -/
 
+/- RFC text (verbatim):
+RFC 4861 6.3.4:
+  If the received Cur Hop Limit value is non-zero, the host SHOULD set
+  its CurHopLimit variable to the received value.
+
+RFC 4861 4.2:
+  A value of zero means unspecified (by this router).
+
+RFC 8200 5:
+  IPv6 requires that every link in the Internet have an MTU of 1280
+  octets or greater.
+-/
 /-- The configuration after the link hands up its parameters `l`: the IPv6
-link MTU is `l.linkMtu` and the hop limit of a send that names none is
-`l.curHopLimit`. Nothing else changes. -/
+link MTU is updated only when `l.linkMtu ≥ 1280` (RFC 8200 5 minimum link MTU)
+and the hop limit of a send that names none is updated only when
+`l.curHopLimit ≠ 0` (RFC 4861 4.2, 6.3.4: zero means unspecified). Nothing else
+changes. -/
 def HostConfig.withLinkParameters (cfg : HostConfig) (l : StackBoundary.LinkParameters) :
     HostConfig :=
-  { cfg with mtu6 := l.linkMtu, defaultHopLimit := l.curHopLimit }
+  { cfg with
+    mtu6 := if l.linkMtu ≥ 1280 then l.linkMtu else cfg.mtu6,
+    defaultHopLimit := if l.curHopLimit ≠ 0 then l.curHopLimit else cfg.defaultHopLimit }
 
 /-- IP takes the link's parameters `l` as its current values: from `cfg` to
 `cfg'`. -/

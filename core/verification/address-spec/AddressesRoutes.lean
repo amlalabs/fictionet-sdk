@@ -16,7 +16,7 @@ public import WirePrelude
 | RFC 1122 3.2.1.3, 3.3.6 | Recognize limited and connected directed broadcasts and joined multicast; link broadcast carries IP broadcast/multicast | `Destined4`, `MaySend4` |
 | RFC 1122 3.2.1.3(a), 3.3.6 | Recognized zero-form broadcast destinations do not invalidate initialization sources | `broadcast4`, `broadcastSource4`, `MaySend4`, `Receive4` |
 | RFC 1122 3.2.1.3(a), 3.3.6 | {0,0} is never sent as a destination unless the interface's send option chose the 0 form; the option is separate from receive recognition and defaults to -1 | `Host4.zeroFormSend`, `zeroBroadcastSend4`, `MaySend4` |
-| RFC 3927 2.6.2, 2.7 | Link-local source or destination never uses a router; never forwarded | `MustSendDirect4`, `MayForward4` |
+| RFC 3927 2.6.2, 2.7; RFC 1812 5.3.7 | Link-local source or destination never uses a router; never forward link-local, loopback, limited broadcast, network 0, multicast source, or Class E | `MustSendDirect4`, `MayForward4` |
 | RFC 4291 2.5.2 | Never assign unspecified; never use as destination or routing-header address; never forward unspecified source | `Assignable6`, `MaySend6`, `RoutingAddress6`, `MayForward6` |
 | RFC 4291 2.5.3 | Loopback not assigned to physical interface, never sent outside node or forwarded; external loopback destination dropped | `Assignable6`, `MaySend6`, `MayForward6`, `Destined6` |
 | RFC 4291 2.5.6 | Assigned link-local format; never forward link-local source or destination to another link | `Assignable6`, `MayForward6` |
@@ -24,9 +24,9 @@ public import WirePrelude
 | RFC 4291 2.6 | Anycast comes from unicast space and is explicitly configured | `Interface6.anycast`, `Interface6Valid` |
 | RFC 4291 2.6.1, 2.8 | Routers recognize subnet-router anycast for their configured subnets | `Required6` |
 | RFC 4291 2.7 | Never use multicast source or routing-header address | `MaySend6`, `RoutingAddress6` |
-| RFC 4291 2.7 | Reserved high flag initialized zero; scope zero not originated and silently dropped; scope fifteen treated as global | `MulticastAssignment6`, `MaySend6`, `Destined6`, `effectiveScope6` |
+| RFC 4291 2.7 | Reserved high flag initialized zero; scope zero not assigned, not originated, and silently dropped; interface-local never sent outside node or accepted externally; scope fifteen treated as global | `MulticastAssignment6`, `MaySend6`, `Destined6`, `effectiveScope6` |
 | RFC 4291 2.7; RFC 4007 5 | Multicast forwarding never leaves destination scope; global scope has no boundary | `MayForward6` |
-| RFC 4291 2, 2.7.1 | Reserved permanent zero-group addresses never assigned; transient zero groups remain allowed | `MulticastAssignment6` |
+| RFC 4291 2, 2.7.1 | Reserved permanent zero-group addresses never assigned; non-zero-scope transient zero groups remain allowed | `MulticastAssignment6` |
 | RFC 4291 2.7.1, 2.8 | Compute and join solicited-node group for every unicast/anycast address on its interface | `solicitedNode6`, `Interface6Valid`, `Required6` |
 | RFC 4291 2.8 | Recognize link-local, configured unicast/anycast, loopback, all-nodes, joined groups; routers also all-routers | `Node6Valid`, `Required6`, `Destined6` |
 | RFC 4291 2.5.6; RFC 4007 5, 8, 9 | Link-local ownership is interpreted in the arrival link's zone | `Interface6.link`, `Required6` |
@@ -255,12 +255,51 @@ The destination 169.254.255.255 uses link broadcast, not unicast ARP. -/
 def MustSendDirect4 (source destination : BitVec 32) : Bool :=
   classify (.v4 source) == .linkLocal || classify (.v4 destination) == .linkLocal
 
-/-- RFC 3927 2.7 and RFC 1122 3.2.1.3: no forwarding of link-local,
-loopback or limited broadcast. Multicast forwarding policy is separate. -/
+/- RFC text (verbatim):
+RFC 1812 5.3.7:
+  An IP destination address is invalid if it is among those defined as
+  illegal destinations in 4.2.3.1, or is a Class E address (except
+  255.255.255.255).
+-/
+/-- RFC 1812 5.3.7: Class E address space (`240.0.0.0/4`, excluding limited
+broadcast `255.255.255.255`). -/
+def classE4 (a : BitVec 32) : Bool :=
+  a.toNat / 2 ^ 28 == 15 && a.toNat != 0xffffffff
+
+/- RFC text (verbatim):
+RFC 1812 5.3.7:
+  An IP source address is invalid if it is a special IP address, as
+  defined in 4.2.2.11 or 5.3.7, or is not a unicast address.
+
+  An IP destination address is invalid if it is among those defined as
+  illegal destinations in 4.2.3.1, or is a Class E address (except
+  255.255.255.255).
+
+  A router SHOULD NOT forward any packet that has an invalid IP source
+  address or a source address on network 0.  A router SHOULD NOT
+  forward, except over a loopback interface, any packet that has a
+  source address on network 127.  A router MAY have a switch that
+  allows the network manager to disable these checks.  If such a switch
+  is provided, it MUST default to performing the checks.
+
+  A router SHOULD NOT forward any packet that has an invalid IP
+  destination address or a destination address on network 0.  A router
+  SHOULD NOT forward, except over a loopback interface, any packet that
+  has a destination address on network 127.  A router MAY have a switch
+  that allows the network manager to disable these checks.  If such a
+  switch is provided, it MUST default to performing the checks.
+-/
+/-- RFC 3927 2.7, RFC 1122 3.2.1.3 and RFC 1812 5.3.7: no forwarding of
+link-local, loopback, limited broadcast, network 0 (`0.0.0.0/8`), multicast
+source, or Class E (`240.0.0.0/4`) addresses. Multicast destination forwarding
+policy is separate. -/
 abbrev MayForward4 (source destination : BitVec 32) : Prop :=
   MustSendDirect4 source destination = false ∧
+  thisNetwork4 source = false ∧ thisNetwork4 destination = false ∧
   classify (.v4 source) ≠ .loopback ∧ classify (.v4 destination) ≠ .loopback ∧
-  classify (.v4 source) ≠ .limitedBroadcast ∧ classify (.v4 destination) ≠ .limitedBroadcast
+  classify (.v4 source) ≠ .limitedBroadcast ∧ classify (.v4 destination) ≠ .limitedBroadcast ∧
+  classify (.v4 source) ≠ .multicast ∧
+  classE4 source = false ∧ classE4 destination = false
 
 /-- RFC 4291 2.7: four-bit multicast scope field. -/
 def scope6 (a : BitVec 128) : Nat := a.toNat / 2 ^ 112 % 16
@@ -290,10 +329,20 @@ abbrev Assignable6 (physical : Bool) (a : BitVec 128) : Prop :=
   (physical = true → a.toNat ≠ 1) ∧
   (classify (.v6 a) = .linkLocal → a.toNat / 2 ^ 64 = 0xfe80000000000000)
 
-/-- RFC 4291 2.7, 2.7.1: reserved flag/group values and predefined group scopes.
+/- RFC text (verbatim):
+RFC 4291 2.7:
+  0  reserved
+
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
+-/
+/-- RFC 4291 2.7, 2.7.1: reserved flag/scope/group values and predefined group scopes.
 The R and P flag meanings are delegated to RFC 3956 and RFC 3306. -/
 abbrev MulticastAssignment6 (a : BitVec 128) : Prop :=
   classify (.v6 a) = .multicast ∧ a.toNat / 2 ^ 119 % 2 = 0 ∧
+  scope6 a ≠ 0 ∧
   (a.toNat / 2 ^ 116 % 2 = 0 →
     a.toNat % 2 ^ 112 ≠ 0 ∧
     (a.toNat % 2 ^ 112 = 1 → allNodes6 a = true) ∧
@@ -362,11 +411,22 @@ abbrev Required6 (node : Node6) (iface : Interface6) (a : BitVec 128) : Prop :=
   (node.router = true ∧ (allRouters6 a = true ∨
     ∃ p ∈ iface.routerSubnets, network p = .v6 a))
 
+/- RFC text (verbatim):
+RFC 4291 2.7:
+  Interface-Local scope spans only a single interface on a node
+  and is useful only for loopback transmission of multicast.
+
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
+-/
 /-- RFC 4291 2.5.2, 2.5.3 and 2.7: mandatory destination exclusions. -/
 abbrev Destined6 (node : Node6) (iface : Interface6) (external : Bool)
     (destination : BitVec 128) : Prop :=
   destination.toNat ≠ 0 ∧ (external = true → destination.toNat ≠ 1) ∧
   (classify (.v6 destination) = .multicast → scope6 destination ≠ 0) ∧
+  (external = true → classify (.v6 destination) = .multicast → scope6 destination ≠ 1) ∧
   Required6 node iface destination
 
 /-- RFC 4291 2.5.3 and 2.7: sender violations a receiver may discard.
@@ -880,10 +940,21 @@ def iface : Interface6 := {
 
 def node : Node6 := ⟨false, [iface]⟩
 
-/-- RFC 4291 2.7.1 reserves FF00:: through FF0F::, preserving T equal to one. -/
-theorem zero_group_scopes : ∀ scope ∈ List.range 16,
+/-- RFC 4291 2.7, 2.7.1: permanent zero-group addresses FF00:: through FF0F:: are
+reserved; for non-zero scopes (1..15), transient (T = 1) zero-group addresses
+remain allowed. Scope 0 is reserved for all multicast addresses. -/
+theorem zero_group_scopes : ∀ scope ∈ (List.range 16).drop 1,
     ¬ MulticastAssignment6 (BitVec.ofNat 128 (0xff00 * 2 ^ 112 + scope * 2 ^ 112)) ∧
     MulticastAssignment6 (BitVec.ofNat 128 (0xff10 * 2 ^ 112 + scope * 2 ^ 112)) := by decide
+
+theorem rejects_scope_zero_permanent_assignment :
+    ¬ MulticastAssignment6 0xff000000000000000000000000000000#128 := by decide
+
+theorem rejects_scope_zero_transient_zero_group :
+    ¬ MulticastAssignment6 0xff100000000000000000000000000000#128 := by decide
+
+theorem rejects_scope_zero_transient_assignment :
+    ¬ MulticastAssignment6 0xff100000000000000000000000000001#128 := by decide
 
 theorem transient_zero_group_interface : Interface6Valid
     { iface with groups := iface.groups ++ [0xff120000000000000000000000000000#128] } := by
@@ -915,7 +986,7 @@ theorem rejects_other_link_unicast : ¬ Required6 twoLinks linkB
 theorem rejects_other_link_delivery : ¬ Destined6 twoLinks linkB true
     0xfe800000000000000000000000000001#128 := by
   intro h
-  exact rejects_other_link_unicast h.2.2.2
+  exact rejects_other_link_unicast h.2.2.2.2
 
 theorem drops_other_link_packet : Receive6 twoLinks linkB true
     0xfe800000000000000000000000000099#128
@@ -1057,6 +1128,43 @@ theorem no_link_multicast_escape : ¬ MayForward6 (fun _ _ => 0) 1 2
 
 theorem no_ipv4_link_local_forward : ¬ MayForward4 0xa9fe0101#32 0xc0000201#32 := by decide
 
+/-! ### Round-3 audit witnesses (R3-M3) -/
+
+theorem permits_transient_link_local_multicast :
+    MulticastAssignment6 0xff120000000000000000000000000001#128 := by decide
+
+theorem accepts_internal_interface_local_multicast :
+    Destined6 node iface false 0xff010000000000000000000000000001#128 := by decide
+
+theorem rejects_external_interface_local_multicast :
+    ¬ Destined6 node iface true 0xff010000000000000000000000000001#128 := by decide
+
+theorem permits_internal_send_interface_local_multicast :
+    MaySend6 node false 0xfe800000000000000000000000000001#128
+      0xff010000000000000000000000000001#128 := by decide
+
+theorem rejects_external_send_interface_local_multicast :
+    ¬ MaySend6 node true 0xfe800000000000000000000000000001#128
+      0xff010000000000000000000000000001#128 := by decide
+
+theorem permits_ipv4_unicast_forward :
+    MayForward4 0xc0000201#32 0xc6336401#32 := by decide
+
+theorem rejects_ipv4_this_network_source_forward :
+    ¬ MayForward4 0x00000001#32 0xc6336401#32 := by decide
+
+theorem rejects_ipv4_this_network_dest_forward :
+    ¬ MayForward4 0xc0000201#32 0x00000000#32 := by decide
+
+theorem rejects_ipv4_multicast_source_forward :
+    ¬ MayForward4 0xe0000001#32 0xc6336401#32 := by decide
+
+theorem rejects_ipv4_class_e_source_forward :
+    ¬ MayForward4 0xf0000001#32 0xc6336401#32 := by decide
+
+theorem rejects_ipv4_class_e_dest_forward :
+    ¬ MayForward4 0xc0000201#32 0xf0000001#32 := by decide
+
 /-- Full and zero-capacity insertion refuse without evicting any route. -/
 theorem full_table : InsertResult 1 [specific] alternate false [specific] := by decide
 theorem zero_capacity : InsertResult 0 [] specific false [] := by decide
@@ -1100,6 +1208,9 @@ end Examples
 #print axioms Examples.covered_specific_forwarding
 #print axioms Examples.covered_aggregate
 #print axioms Examples.zero_group_scopes
+#print axioms Examples.rejects_scope_zero_permanent_assignment
+#print axioms Examples.rejects_scope_zero_transient_zero_group
+#print axioms Examples.rejects_scope_zero_transient_assignment
 #print axioms Examples.transient_zero_group_interface
 #print axioms Examples.transient_zero_group_delivery
 #print axioms Examples.two_links_valid
@@ -1137,6 +1248,17 @@ end Examples
 #print axioms Examples.scope_fifteen_forwarding
 #print axioms Examples.no_link_multicast_escape
 #print axioms Examples.no_ipv4_link_local_forward
+#print axioms Examples.permits_transient_link_local_multicast
+#print axioms Examples.accepts_internal_interface_local_multicast
+#print axioms Examples.rejects_external_interface_local_multicast
+#print axioms Examples.permits_internal_send_interface_local_multicast
+#print axioms Examples.rejects_external_send_interface_local_multicast
+#print axioms Examples.permits_ipv4_unicast_forward
+#print axioms Examples.rejects_ipv4_this_network_source_forward
+#print axioms Examples.rejects_ipv4_this_network_dest_forward
+#print axioms Examples.rejects_ipv4_multicast_source_forward
+#print axioms Examples.rejects_ipv4_class_e_source_forward
+#print axioms Examples.rejects_ipv4_class_e_dest_forward
 #print axioms Examples.full_table
 #print axioms Examples.zero_capacity
 #print axioms Examples.insertion
