@@ -1471,26 +1471,26 @@ struct TokenMembers {
     ranges: Vec<Range>,
 }
 impl Member for TokenMembers {
-    fn member(&mut self, bytes: &[u8], _: &[Row], cursor: &mut super::field::Cursor) -> bool {
-        let mut c = Cursor { at: cursor.at };
-        let name = c.token(bytes);
-        if name.end == name.start {
+    /// `token`, or `protocol = protocol-name [ "/" protocol-version ]` (RFC
+    /// 9110 7.8), read within the line as `field::Protocols` reads it.
+    fn member(&mut self, bytes: &[u8], rows: &[Row], cursor: &mut super::field::Cursor) -> bool {
+        let (start, end) = cursor.token(bytes);
+        if end == start {
             return false;
         }
-        if self.protocol & (at(bytes, c.at) == b'/' as u16) {
-            c.at = c.at.wrapping_add(1);
-            let version = c.token(bytes);
-            if version.end == version.start {
+        if self.protocol & (cursor.peek(bytes) == b'/' as u16) {
+            cursor.bump(rows);
+            let (version, version_end) = cursor.token(bytes);
+            if version_end == version {
                 return false;
             }
         }
         if self.record {
             self.ranges.push(Range {
-                start: name.start,
-                end: c.at,
+                start,
+                end: cursor.at,
             });
         }
-        cursor.at = c.at;
         true
     }
 }
