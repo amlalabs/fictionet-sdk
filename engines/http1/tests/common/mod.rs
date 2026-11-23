@@ -146,6 +146,7 @@ pub fn config() -> Config {
                 max_method: 16,
                 max_trailer: 256,
                 max_field_line: 256,
+                max_status_line: 282,
             },
             max_content: 1 << 20,
         },

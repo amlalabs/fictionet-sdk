@@ -32,26 +32,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::header]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::header]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (_request : fictionet_core.layer.NoUnit) :
   Result (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
     Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
   := do
   ok fictionet_core.layer.Sending.Later
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
-  Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) : fictionet_core.layer.Layer (Tcp M Clause0_Buffer Clause0_Rows
+  Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
+  fictionet_core.layer.Layer (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) fictionet_core.layer.NoUnit
   (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   fictionet_interface_datagrams.SendRefusal := {

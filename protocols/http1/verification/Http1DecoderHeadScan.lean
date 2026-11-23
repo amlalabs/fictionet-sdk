@@ -148,7 +148,7 @@ theorem run_request_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Choi
   have heq := lbOf_server d0.config.limits d0.head_bounds lim hbnd hT hM hH hF
   have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
-  obtain ⟨h1, -, h3, -, -, -⟩ := hfits
+  obtain ⟨h1, -, -, h3, -, -, -⟩ := hfits
   exact run_request_head lim ch hS hinv hka S (by omega) h3 hHu d0 d hreq hsrv rfl hT hM hmc hsegs
     hrun
 

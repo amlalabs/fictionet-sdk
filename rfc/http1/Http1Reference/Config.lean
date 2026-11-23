@@ -34,7 +34,7 @@ def plainDefs : FieldDefs :=
 /-- 8000 octets of request-target and of method (RFC 9112 3), 64 KiB of header
 section and of trailer section, 8 KiB a field line, 64 KiB of chunk
 extensions. -/
-def serverLimits : Limits := ⟨8000, 65536, 8000, 65536, 8192, 65536⟩
+def serverLimits : Limits := ⟨8000, 65536, 8000, 65536, 8192, 65536, 16010⟩
 
 /-- The transfer codings a server that decodes only chunked understands
 (RFC 9112 6.1: chunked always). -/

@@ -40,12 +40,13 @@ open TcpLayerAcceptable (sub0_spec ok_of_spec)
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok min64_val)
 
 section plan
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- What a plan with the FIN bit carries (RFC 9293 section 3.10.4): the FIN
 is owed, there is no SYN with it, it starts at or after SND.UNA, it ends at or
 after the last queued octet, and its text ends at the last queued octet. -/
-def FinOk (c : conn.Conn B) (pl : output.Plan) : Prop :=
+def FinOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   pl.flags.val.testBit 0 = true →
     c.send.fin ≠ conn.Fin.None ∧ pl.flags.val.testBit 1 = false ∧
     c.send.una.val ≤ pl.seq.val ∧
@@ -63,26 +64,26 @@ theorem bits_fin (f : U8) (hf : f = arrive.ACK ∨ f = arrive.ACK ||| arrive.PSH
   rcases hf with rfl | rfl <;> simp [arrive.ACK, arrive.PSH, arrive.FIN] <;> decide
 
 /-- A plan without the FIN bit meets `FinOk`. -/
-theorem finOk_of_bit0 (c : conn.Conn B) (pl : output.Plan) (h : pl.flags.val.testBit 0 = false) :
+theorem finOk_of_bit0 (c : conn.Conn B E) (pl : output.Plan) (h : pl.flags.val.testBit 0 = false) :
     FinOk c pl := fun h1 => by rw [h] at h1; exact absurd h1 (by simp)
 
-theorem plan_ack_fin (c : conn.Conn B) (pl : output.Plan)
-    (h : output.Conn.plan_ack iR iM c = ok (some pl)) : FinOk c pl := by
+theorem plan_ack_fin (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : FinOk c pl := by
   unfold output.Conn.plan_ack at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
   · obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ bit0_ack
   · simp at h
 
-theorem plan_syn_fin (c : conn.Conn B) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
-    (h : output.Conn.plan_syn iR iM c f = ok (some pl)) : FinOk c pl := by
+theorem plan_syn_fin (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
+    (h : output.Conn.plan_syn iR iM eR eM c f = ok (some pl)) : FinOk c pl := by
   unfold output.Conn.plan_syn at h
   split at h
   · obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ hf
-  · exact plan_ack_fin iR iM c pl h
+  · exact plan_ack_fin iR iM eR eM c pl h
 
-theorem plan_ecn_hold_fin (c : conn.Conn B) (u : U64) (pl : output.Plan)
-    (h : output.Conn.plan_ecn_hold iR iM c u = ok (.Segment pl)) : FinOk c pl := by
+theorem plan_ecn_hold_fin (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : FinOk c pl := by
   unfold output.Conn.plan_ecn_hold at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
@@ -102,57 +103,17 @@ theorem plan_ecn_hold_fin (c : conn.Conn B) (u : U64) (pl : output.Plan)
       · split at h <;> simp at h
       · rename_i p
         have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
-        exact plan_ack_fin iR iM c p ho
+        exact plan_ack_fin iR iM eR eM c p ho
 
-/-- The fast retransmit's FIN (RFC 5681 section 3.2, the FIN with the last
-outstanding octet): only once the FIN was sent, at its place; given that the
-place of a sent FIN not yet acknowledged follows every queued octet. -/
-theorem plan_resend_fin (c : conn.Conn B) (pl : output.Plan)
+/-- Any retransmission built by `plan_again` puts FIN only at a previously sent
+FIN position `at'` (`start + text == at'`), meeting `FinOk`. -/
+theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
+    (hstart : c.send.una.val ≤ start.val)
+    (htext : 0 < text.val → start.val + text.val ≤ c.send.una.val + c.send.buffer.len.val)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_resend iR iM c = ok pl) : FinOk c pl := by
-  unfold output.Conn.plan_resend at h
-  obtain ⟨sack_on, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
-  have hsab : c.send.una.val ≤ start.val ∧
-      (0 < avail.val → start.val + avail.val ≤ c.send.una.val + c.send.buffer.len.val) := by
-    split at hsa
-    · obtain ⟨⟨hs, he⟩, hfh, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨h1, -⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ hfh
-      simp only [uncurry_apply_pair] at hsa
-      split at hsa
-      · obtain ⟨off, hoff, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨off', hoff', hoffv⟩ := ok_of_spec (sub0_spec hs c.send.una)
-        rw [hoff] at hoff'; obtain rfl := ok_inj hoff'
-        simp only [lift, bind_ok] at hsa
-        obtain ⟨rem, hrem, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨rem', hrem', hremv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) off)
-        rw [hrem] at hrem'; obtain rfl := ok_inj hrem'
-        obtain ⟨i1, hi1, hsa⟩ := bind_ok_inv hsa
-        obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-        have hi2v := min64_val _ _ _ hi2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-        have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
-        refine ⟨h1, fun hpos => ?_⟩
-        rw [hcast] at hremv
-        omega
-      · obtain ⟨i, -, hsa⟩ := bind_ok_inv hsa
-        simp only [lift, bind_ok] at hsa
-        obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-        have hi2v := min64_val _ _ _ hi2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-        have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
-        exact ⟨le_refl _, fun _ => by omega⟩
-    · obtain ⟨i, -, hsa⟩ := bind_ok_inv hsa
-      simp only [lift, bind_ok] at hsa
-      obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
-      have hi2v := min64_val _ _ _ hi2
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-      have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
-      exact ⟨le_refl _, fun _ => by omega⟩
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have htv := min64_val _ _ _ ht
+    (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl := by
+  unfold output.Conn.plan_again at h
   obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
   obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
   have hflv : fl = arrive.ACK ∨ fl = arrive.ACK ||| arrive.PSH := by
@@ -165,7 +126,6 @@ theorem plan_resend_fin (c : conn.Conn B) (pl : output.Plan)
     rw [← ok_inj h]
     have hfl1v : fl1 = fl ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
     intro _
-    -- The FIN goes only as the FIN already sent, at its place.
     cases hc : c.send.fin with
     | None => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
     | Queued => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
@@ -176,16 +136,116 @@ theorem plan_resend_fin (c : conn.Conn B) (pl : output.Plan)
       have hat : i = at' := by rw [← ok_inj hfin] at hf; simpa using hf
       subst hat
       have hb := finAt i hc (by omega)
-      refine ⟨by simp, ?_, hsab.1, by simp only; omega, fun hpos => ?_⟩
+      refine ⟨by simp, ?_, hstart, by simp only; omega, fun hpos => ?_⟩
       · simp only; rw [hfl1v]; exact (bits_fin fl hflv).2
-      · simp only at hpos ⊢; exact hsab.2 (by omega) |>.trans' (by omega)
+      · simp only at hpos ⊢; exact htext hpos
   · rw [← ok_inj h]
     exact finOk_of_bit0 c _ (by
       simp only; rcases hflv with rfl | rfl
       · exact bit0_ack
       · exact bit0_ack_psh)
 
-theorem unsent_val (c : conn.Conn B) (u : U64) (h : conn.Conn.unsent iR iM c = ok u) :
+theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_first iR iM eR eM c = ok pl) : FinOk c pl := by
+  unfold output.Conn.plan_first at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
+  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
+  unfold assemble.Runs.first_hole at hfh
+  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
+  obtain ⟨h1, -⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
+  have hsab : c.send.una.val ≤ start.val ∧
+      (0 < avail.val → start.val + avail.val ≤ c.send.una.val + c.send.buffer.len.val) := by
+    split at hsa
+    · simp only [lift, bind_ok] at hsa
+      obtain ⟨off, hoff, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨off', hoff', hoffv⟩ := ok_of_spec (sub0_spec hs c.send.una)
+      rw [hoff] at hoff'; obtain rfl := ok_inj hoff'
+      obtain ⟨rem, hrem, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨rem', hrem', hremv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) off)
+      rw [hrem] at hrem'; obtain rfl := ok_inj hrem'
+      obtain ⟨i1, -, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
+      have hi2v := min64_val _ _ _ hi2
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
+      rw [hcast] at hremv
+      exact ⟨by omega, fun _ => by omega⟩
+    · obtain ⟨i, -, hsa⟩ := bind_ok_inv hsa
+      simp only [lift, bind_ok] at hsa
+      obtain ⟨i2, hi2, hsa⟩ := bind_ok_inv hsa
+      have hi2v := min64_val _ _ _ hi2
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
+      exact ⟨le_refl _, fun _ => by omega⟩
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨t, ht, h⟩ := bind_ok_inv h
+  have htv := min64_val _ _ _ ht
+  exact plan_again_fin iR iM eR eM c start t pl hsab.1
+    (fun hpos => by have := hsab.2 (by omega); omega) finAt h
+
+theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : FinOk c pl := by
+  unfold output.Conn.plan_lost at h
+  obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
+  have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨hs, he⟩, hfh, h⟩ := bind_ok_inv h
+  unfold assemble.Runs.first_hole at hfh
+  obtain ⟨rows, -, hfh⟩ := bind_ok_inv hfh
+  obtain ⟨h1, -⟩ := TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hfh
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · simp at h
+  · simp only [lift, bind_ok] at h
+    obtain ⟨off, hoff, h⟩ := bind_ok_inv h
+    obtain ⟨off', hoff', hoffv⟩ := ok_of_spec (sub0_spec hs c.send.una)
+    rw [hoff] at hoff'; obtain rfl := ok_inj hoff'
+    obtain ⟨rem, hrem, h⟩ := bind_ok_inv h
+    obtain ⟨rem', hrem', hremv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) off)
+    rw [hrem] at hrem'; obtain rfl := ok_inj hrem'
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨m1, hm1, h⟩ := bind_ok_inv h
+    have hm1v := min64_val _ _ _ hm1
+    obtain ⟨t, ht, h⟩ := bind_ok_inv h
+    have htv := min64_val _ _ _ ht
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · simp at h
+    · obtain ⟨p, hp, h⟩ := bind_ok_inv h
+      obtain rfl := Option.some.inj (ok_inj h)
+      have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
+      rw [hcast] at hremv
+      exact plan_again_fin iR iM eR eM c hs t p (by omega)
+        (fun hpos => by omega) finAt hp
+
+/-- The fast retransmit / SACK loss retransmit's FIN (RFC 5681 section 3.2,
+RFC 6675 section 4): only once the FIN was sent, at its place. -/
+theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_resend iR iM eR eM c = ok (some pl)) : FinOk c pl := by
+  unfold output.Conn.plan_resend at h
+  obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
+  have hr : r = c.resend := by
+    cases hc : c.resend <;> rw [hc] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
+  subst hr
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · exact plan_lost_fin iR iM eR eM c pl finAt h
+  · obtain ⟨p, hp, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    exact plan_first_fin iR iM eR eM c p finAt hp
+
+theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
     u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
   unfold conn.Conn.unsent at h
   obtain ⟨sent, hs, h⟩ := bind_ok_inv h
@@ -196,28 +256,22 @@ theorem unsent_val (c : conn.Conn B) (u : U64) (h : conn.Conn.unsent iR iM c = o
   rw [h] at hu'; obtain rfl := ok_inj hu'
   rw [huv, TcpLayerArrive.cast_usize_u64, hsv]
 
-/-- RFC 9293 section 3.10.4: a plan with the FIN bit is owed one and follows
-every queued octet (`FinOk`). Hypotheses, each a layer invariant of every
-reachable row: SND.UNA ≤ `send.next`, and the place of a sent FIN not yet
-acknowledged follows every queued octet (the place it was first sent at,
-by this theorem, and no SEND is taken after CLOSE). -/
-theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
+/-- New text, FIN, probe, keep-alive, or ACK (`plan_new`) meets `FinOk`. -/
+theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
     (hN : c.send.una.val ≤ c.send.next.val)
-    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
-      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan iR iM c = ok (.Segment pl)) : FinOk c pl := by
+    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) : FinOk c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
     intro o ho
     unfold output.segment_or_nothing at ho
     split at ho
     · simp at ho
     · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
-  have handle_main : ∀ (c' : conn.Conn B) (u : U64),
+  have handle_main : ∀ (c' : conn.Conn B E) (u : U64),
       c'.send.fin = c.send.fin → c'.send.next = c.send.next →
       u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) →
       (do
-        let text ← if u > 0#u64 then output.Conn.sendable_unsent iR iM c' u else ok 0#u64
-        let fin ← output.Conn.fin_goes iR iM c' text u
+        let text ← if u > 0#u64 then output.Conn.sendable_unsent iR iM eR eM c' u else ok 0#u64
+        let fin ← output.Conn.fin_goes iR iM eR eM c' text u
         if (text > 0#u64) || fin then
           let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
           if fin then
@@ -228,7 +282,7 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
         else
           let b3 ← seq.reached c.timers.persist c.now
           if b3 && (u > 0#u64) then
-            let fits ← output.Conn.fits iR iM c' u
+            let fits ← output.Conn.fits iR iM eR eM c' u
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64 then
               ok (output.Planned.Segment { seq := c.send.next, text := fits, flags := i1 })
@@ -242,7 +296,7 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
               let i1 ← c.send.next - 1#u64
               ok (output.Planned.Segment { seq := i1, text := 0#u64, flags := arrive.ACK })
             else
-              let o ← output.Conn.plan_ack iR iM c'
+              let o ← output.Conn.plan_ack iR iM eR eM c'
               match o with
               | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → FinOk c pl := by
@@ -300,7 +354,6 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
           · split at hs <;> simp at hs
           · rename_i p
             have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-            have hp := plan_ack_fin iR iM c' p ho
             intro hb0
             exact absurd hb0 (by
               unfold output.Conn.plan_ack at ho
@@ -314,65 +367,87 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
     split at h
     · exact ha h
     · exact hb h
-  have opn : output.Conn.plan_open iR iM c = ok (.Segment pl) → FinOk c pl := by
-    intro hs
-    unfold output.Conn.plan_open at hs
+  unfold output.Conn.plan_new at h
+  obtain ⟨u, hu, h⟩ := bind_ok_inv h
+  have huv : u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) :=
+    unsent_val iR iM eR eM c u hu
+  apply ite_ok h
+  · intro hs
+    obtain ⟨⟨f, b1⟩, hfb, hs⟩ := bind_ok_inv hs
+    have hf : f = c.send.fin := by
+      cases hc : c.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
+    subst hf
+    simp only [uncurry_apply_pair] at hs
+    obtain ⟨⟨owed, b2⟩, hob, hs⟩ := bind_ok_inv hs
+    have ho : owed = c.keep_alive_owed := by
+      cases hc : c.keep_alive_owed <;> rw [hc] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
+    subst ho
+    simp only [uncurry_apply_pair] at hs
     apply ite_ok hs
     · intro hs
-      obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
       obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
       have := son o hs; subst this
-      exact plan_syn_fin iR iM c i pl (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho
+      have hf := plan_ack_fin iR iM eR eM _ _ ho
+      simpa using hf
     · intro hs
-      obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+      apply ite_ok hs
+      · intro hs
+        apply ite_ok hs
+        · intro hs; have hf := plan_ecn_hold_fin iR iM eR eM _ _ _ hs; simpa using hf
+        · intro hs; exact handle_main _ u rfl rfl huv hs
+      · intro hs; exact handle_main _ u rfl rfl huv hs
+  · intro hs
+    obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+    apply ite_ok hs
+    · intro hs
+      apply ite_ok hs
+      · intro hs; have hf := plan_ecn_hold_fin iR iM eR eM _ _ _ hs; simpa using hf
+      · intro hs; exact handle_main _ u rfl rfl huv hs
+    · intro hs; exact handle_main _ u rfl rfl huv hs
+
+/-- RFC 9293 section 3.10.4: a plan with the FIN bit is owed one and follows
+every queued octet (`FinOk`). Hypotheses, each a layer invariant of every
+reachable row: SND.UNA ≤ `send.next`, and the place of a sent FIN not yet
+acknowledged follows every queued octet (the place it was first sent at,
+by this theorem, and no SEND is taken after CLOSE). -/
+theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
+    (hN : c.send.una.val ≤ c.send.next.val)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : FinOk c pl := by
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
+    intro o ho
+    unfold output.segment_or_nothing at ho
+    split at ho
+    · simp at ho
+    · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
+  have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → FinOk c pl := by
+    intro hs
+    unfold output.Conn.plan_open at hs
+    split at hs
+    · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
+      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+      have := son o hs; subst this
+      exact plan_syn_fin iR iM eR eM c i pl (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho
+    · obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
       have hr : r = c.resend := by
         cases hc : c.resend <;> rw [hc] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
       subst hr
       simp only [uncurry_apply_pair] at hs
-      apply ite_ok hs
-      · intro hs
-        obtain ⟨p, hp, hs⟩ := bind_ok_inv hs
-        have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-        have hf := plan_resend_fin iR iM _ _ (by simpa using finAt) hp
+      split at hs
+      · have hf := plan_new_fin iR iM eR eM _ pl (by simpa using hN) hs
         simpa using hf
-      · intro hs
-        obtain ⟨u, hu, hs⟩ := bind_ok_inv hs
-        have huv : u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
-          have := unsent_val iR iM _ u hu; simpa using this
-        apply ite_ok hs
-        · intro hs
-          obtain ⟨⟨f, b1⟩, hfb, hs⟩ := bind_ok_inv hs
-          have hf : f = c.send.fin := by
-            cases hc : c.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-          subst hf
-          simp only [uncurry_apply_pair] at hs
-          obtain ⟨⟨owed, b2⟩, hob, hs⟩ := bind_ok_inv hs
-          have ho : owed = c.keep_alive_owed := by
-            cases hc : c.keep_alive_owed <;> rw [hc] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
-          subst ho
-          simp only [uncurry_apply_pair] at hs
-          apply ite_ok hs
-          · intro hs
-            obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-            have := son o hs; subst this
-            have hf := plan_ack_fin iR iM _ _ ho
-            simpa using hf
-          · intro hs
-            obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-            apply ite_ok hs
-            · intro hs
-              apply ite_ok hs
-              · intro hs; have hf := plan_ecn_hold_fin iR iM _ _ _ hs; simpa using hf
-              · intro hs; exact handle_main _ u rfl rfl huv hs
-            · intro hs; exact handle_main _ u rfl rfl huv hs
-        · intro hs
-          obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-          apply ite_ok hs
-          · intro hs
-            apply ite_ok hs
-            · intro hs; have hf := plan_ecn_hold_fin iR iM _ _ _ hs; simpa using hf
-            · intro hs; exact handle_main _ u rfl rfl huv hs
-          · intro hs; exact handle_main _ u rfl rfl huv hs
+      · unfold output.Conn.plan_owed at hs
+        obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        cases o with
+        | none =>
+          have hf := plan_new_fin iR iM eR eM _ pl (by simpa using hN) hs
+          simpa using hf
+        | some p =>
+          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+          have hf := plan_resend_fin iR iM eR eM _ p (by simpa using finAt) ho
+          simpa using hf
   unfold output.Conn.plan at h
   split at h
   all_goals first
@@ -380,12 +455,12 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
        first
-         | exact plan_ack_fin iR iM c pl ho
-         | exact plan_syn_fin iR iM c _ pl bit0_syn ho)
+         | exact plan_ack_fin iR iM eR eM c pl ho
+         | exact plan_syn_fin iR iM eR eM c _ pl bit0_syn ho)
     | (obtain ⟨i, hi, h⟩ := bind_ok_inv h
        obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
-       exact plan_syn_fin iR iM c i pl
+       exact plan_syn_fin iR iM eR eM c i pl
          (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho)
 
 /-- Octets of the translation as the spec's octets. -/
@@ -402,6 +477,16 @@ theorem ofNat32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat
   apply UInt32.toNat_inj.mp
   simp [UInt32.toNat_add, UInt32.toNat_ofNat, Nat.add_mod]
 
+set_option quotPrecheck false in
+/-- The board of a table: its first `len` rows, each `(start, end)`. A
+notation, so no statement mentions a definition of this package. -/
+local notation "board⟦" rows ", " len "⟧" =>
+  List.map
+    (fun r : fictionet_layer_tcp.assemble.Run =>
+      (UScalar.val (fictionet_layer_tcp.assemble.Run.start r),
+        UScalar.val (fictionet_layer_tcp.assemble.Run.«end» r)))
+    (List.take (UScalar.val len) (rows).val)
+
 /-- RFC 9293 section 3.10.4 (the FIN "after all preceding SENDs have been
 segmentized") as `rfc/tcp` places a FIN (`finSeqOf`): for the segment `plan`
 chooses, `build` builds and `write` writes (the steps `Tcp::choose` and
@@ -417,7 +502,7 @@ Hypotheses, each a layer invariant of every reachable row: those of
 `segment_out_rfc`, and the place of a sent FIN not yet acknowledged follows
 every queued octet (the first FIN goes there by this theorem; no SEND is
 taken after CLOSE). -/
-theorem segment_fin_rfc (c : conn.Conn B) (pl : output.Plan)
+theorem segment_fin_rfc (c : conn.Conn B E) (pl : output.Plan)
     (b : output.Built) (out out' : Slice U8)
     (hN : c.send.una.val ≤ c.send.next.val) (hX : c.send.next.val ≤ c.send.max.val)
     (hN2 : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -426,11 +511,15 @@ theorem segment_fin_rfc (c : conn.Conn B) (pl : output.Plan)
       c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
     (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
     (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
+    (hlost : c.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
+        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (hplan : output.Conn.plan iR iM c = ok (.Segment pl))
-    (hbuild : output.Conn.build iR iM c pl = ok (some b))
-    (hw : output.Conn.write iR iM c b out = ok (true, out')) :
+    (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
+    (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
+    (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
     ∀ s : TcpProtoSpec.Segment, TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s →
       s.header.flags.fin = pl.flags.val.testBit 0 ∧
       (s.header.flags.fin = true →
@@ -442,20 +531,21 @@ theorem segment_fin_rfc (c : conn.Conn B) (pl : output.Plan)
         TcpProtoSpec.finSeqOf s = UInt32.ofNat (pl.seq.val + pl.text.val)) := by
   intro s hs
   obtain ⟨s1, hs1, hseq, -, -, hlen, -⟩ :=
-    TcpLayerSegmentOut.segment_out_rfc iR iM c pl b out out' hN hX hN2 hW hsum hml hbuf hplan hbuild hw
+    TcpLayerSegmentOut.segment_out_rfc iR iM eR eM c pl b out out' hN hX hN2 hW hsum hml hbuf hlost
+      hplan hbuild hw
   have e1 : s = s1 := by
     have h' := hs.symm.trans hs1
     injection h'
   subst e1
-  have hpo := TcpLayerSegmentOut.plan_ok iR iM c pl hplan
-  have hbp := TcpLayerSegmentOut.build_facts iR iM c pl b hbuild
+  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost
+  have hbp := TcpLayerSegmentOut.build_facts iR iM eR eM c pl b hbuild
   have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
     rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
   have htlt : pl.text.val ≤ 1073741826 := by
     rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
   have hmax : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
-  obtain ⟨-, s2, -, -, hencs, -, -, -, hsyn, hfin, -, -⟩ := TcpLayerSegmentOut.write_facts iR iM c b out out'
+  obtain ⟨-, s2, -, -, hencs, -, -, -, hsyn, hfin, -, -⟩ := TcpLayerSegmentOut.write_facts iR iM eR eM c b out out'
     (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
   have e2 : TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s2 = s := by
     have h' := hencs.1.symm.trans hs
@@ -467,7 +557,7 @@ theorem segment_fin_rfc (c : conn.Conn B) (pl : output.Plan)
   have hfin' : s.header.flags.fin = pl.flags.val.testBit 0 := by rw [hfl, hfin]
   refine ⟨hfin', fun hf => ?_⟩
   rw [hfin'] at hf
-  obtain ⟨h1, h2, h3, h4, h5⟩ := plan_fin iR iM c pl hN finAt hplan hf
+  obtain ⟨h1, h2, h3, h4, h5⟩ := plan_fin iR iM eR eM c pl hN finAt hplan hf
   have hsyn' : s.header.flags.syn = false := by rw [hfl, hsyn, h2]
   refine ⟨h1, hsyn', h3, h4, h5, hseq, hlen, ?_⟩
   unfold TcpProtoSpec.finSeqOf TcpProtoSpec.Segment.segLen
@@ -498,7 +588,7 @@ and its log: the row's FIN is queued or sent only once the log has the CLOSE
 sent before exactly when it lies below the highest position sent
 (`send.max`, `sentR`); and the octets the application gave SEND are those
 sent as new data plus those queued at or past `send.max` (`writtenR`). -/
-theorem fin_after_close_rfc {M : Type} (c : conn.Conn B) (pl : output.Plan)
+theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     (b : output.Built) (out out' : Slice U8)
     (hN : c.send.una.val ≤ c.send.next.val) (hX : c.send.next.val ≤ c.send.max.val)
     (hN2 : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -507,11 +597,15 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B) (pl : output.Plan)
       c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
     (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
     (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
+    (hlost : c.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
+        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (hplan : output.Conn.plan iR iM c = ok (.Segment pl))
-    (hbuild : output.Conn.build iR iM c pl = ok (some b))
-    (hw : output.Conn.write iR iM c b out = ok (true, out'))
+    (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
+    (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
+    (hw : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M))
     (x : TcpProtoSpec.Tx) (m : TcpProtoSpec.SendMore)
     (hx : TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok x.seg)
@@ -527,10 +621,10 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B) (pl : output.Plan)
   refine ⟨prior, ?_⟩
   simp only
   intro hfin hrst
-  obtain ⟨-, hrow⟩ := segment_fin_rfc iR iM c pl b out out' hN hX hN2 hW hsum hml hbuf finAt
+  obtain ⟨-, hrow⟩ := segment_fin_rfc iR iM eR eM c pl b out out' hN hX hN2 hW hsum hml hbuf hlost finAt
     hplan hbuild hw x.seg hx
   obtain ⟨howed, hsyn, hus, hend, htext, hseq, hlen, -⟩ := hrow hfin
-  have hpo := TcpLayerSegmentOut.plan_ok iR iM c pl hplan
+  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost
   have hsq : pl.seq.val ≤ c.send.max.val := by
     rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
     · rw [e]; exact hX

@@ -26,4 +26,25 @@ inductive pipe.End where
 | A : pipe.End
 | B : pipe.End
 
+/-- [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::End}::clone]:
+    Source: 'interfaces/streams/src/pipe.rs'
+    Visibility: public -/
+def pipe.End.Insts.CoreCloneClone.clone
+  (self : pipe.End) : Result pipe.End := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::End}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.End.Insts.CoreCloneClone : core.clone.Clone pipe.End := {
+  clone := pipe.End.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::marker::Copy for fictionet_interface_streams::pipe::End}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.End.Insts.CoreMarkerCopy : core.marker.Copy pipe.End := {
+  cloneInst := pipe.End.Insts.CoreCloneClone
+}
+
 end fictionet_interface_streams

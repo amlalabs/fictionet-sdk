@@ -25,7 +25,7 @@ theorem client_ok : ∃ d0, http1.decoder.Decoder.client 256#usize 64#usize conf
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits config.limits false 256 64 := by
     simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respLimit,
-      config]
+      Http1BridgeDecoder.respNeed, config]
     scalar_tac
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec config.limits
   simp [this, hr, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,

@@ -31,7 +31,10 @@ def http1.head.Limits.Insts.CoreCmpPartialEqLimits.eq
       if self.max_method = other.max_method
       then
         if self.max_trailer = other.max_trailer
-        then ok (self.max_field_line = other.max_field_line)
+        then
+          if self.max_field_line = other.max_field_line
+          then ok (self.max_status_line = other.max_status_line)
+          else ok false
         else ok false
       else ok false
     else ok false
