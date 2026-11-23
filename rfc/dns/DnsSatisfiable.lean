@@ -167,17 +167,24 @@ def stream : Bytes := tcpFrame (b q6) ++ tcpFrame (b q7)
 
 /-- The authoritative server: decodes with the RFC 3597 4 recommended
 profile, vouches for nothing (it validates nothing), may reply from any of
-its addresses. -/
-def responder : Responder := ⟨true, fun _ => False, fun _ => True, [server.addr]⟩
+its addresses, and serves the authoritative zone `ex.` (`configured`). -/
+def responder : Responder :=
+  { opq := true
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [server.addr]
+    zones := [(zone, 1, configured)]
+    held := configured
+    recursionAvailable := false }
 
-def s1 : Served := ⟨.udp, client 40000, server, b q1, some (server, client 40000, b r1)⟩
-def s2 : Served := ⟨.udp, client 40001, server, b q2, some (server, client 40001, b r2)⟩
-def s3 : Served := ⟨.udp, other, server, b q3, some (server, other, b r3)⟩
-def s4 : Served := ⟨.udp, other, server, b q4, some (server, other, b r4)⟩
-def s5 : Served := ⟨.udp, client 40002, server, b q5, some (server, client 40002, b r5)⟩
-def s6 : Served := ⟨.tcp 1, client 40100, server, b q6, some (server, client 40100, b r6)⟩
-def s7 : Served := ⟨.tcp 1, client 40100, server, b q7, some (server, client 40100, b r7)⟩
-def s8 : Served := ⟨.udp, other, server, b q8, some (server, other, b r8)⟩
+def s1 : Served := ⟨.udp, client 40000, server, b q1, some (server, client 40000, b r1), false⟩
+def s2 : Served := ⟨.udp, client 40001, server, b q2, some (server, client 40001, b r2), false⟩
+def s3 : Served := ⟨.udp, other, server, b q3, some (server, other, b r3), false⟩
+def s4 : Served := ⟨.udp, other, server, b q4, some (server, other, b r4), false⟩
+def s5 : Served := ⟨.udp, client 40002, server, b q5, some (server, client 40002, b r5), false⟩
+def s6 : Served := ⟨.tcp 1, client 40100, server, b q6, some (server, client 40100, b r6), false⟩
+def s7 : Served := ⟨.tcp 1, client 40100, server, b q7, some (server, client 40100, b r7), false⟩
+def s8 : Served := ⟨.udp, other, server, b q8, some (server, other, b r8), false⟩
 
 def responderRun : ResponderRun := ⟨[s1, s2, s3, s4, s5, s6, s7, s8], [(1, stream)]⟩
 
@@ -185,7 +192,8 @@ def responderRun : ResponderRun := ⟨[s1, s2, s3, s4, s5, s6, s7, s8], [(1, str
 per request, its servers not configured as authoritative sources, no learned
 payload size, and it caches. -/
 def limits : RequestLimits := ⟨128, 3, by decide, by decide⟩
-def requestor : Requestor := ⟨true, limits, false, none, true⟩
+def requestor : Requestor :=
+  { opq := true, limits := limits, configured := false, learnedPayload := none, caching := true }
 
 /-- The resolver's cache entry for `www.ex. A`, from an authoritative answer
 at time 1000 with TTL 300. -/
@@ -194,20 +202,28 @@ def e1 : CacheEntry := ⟨wwwA, .authAnswer, true, 1300⟩
 def n1 : NegativeEntry := ⟨nxN, 1, .nameError, soaSent, [], [], 1010, 1310⟩
 
 def l1 : Lookup :=
-  ⟨wwwQ, [.sent .udp (client 40000) server (b q1), .received .udp server (client 40000) (b r1)],
+  ⟨wwwQ, [.sent 1000 .udp (client 40000) server (b q1),
+      .received 1000 .udp server (client 40000) (b r1)],
     some 1, some (.data [wwwA]), 1000, ([], [e1]), ([], [])⟩
 def l2 : Lookup :=
-  ⟨nxQ, [.sent .udp (client 40001) server (b q2), .received .udp server (client 40001) (b r2)],
+  ⟨nxQ, [.sent 1010 .udp (client 40001) server (b q2),
+      .received 1010 .udp server (client 40001) (b r2)],
     some 1, some .nameError, 1010, ([e1], [e1]), ([], [n1])⟩
 def l3 : Lookup :=
-  ⟨bigQ, [.sent .udp (client 40002) server (b q5), .received .udp server (client 40002) (b r5),
-      .sent (.tcp 1) (client 40100) server (b q6), .received (.tcp 1) server (client 40100) (b r6)],
+  ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
+      .received 1020 .udp server (client 40002) (b r5),
+      .sent 1020 (.tcp 1) (client 40100) server (b q6),
+      .received 1020 (.tcp 1) server (client 40100) (b r6)],
     some 3, some (.data [bigTxt]), 1020, ([e1], [e1]), ([n1], [n1])⟩
 def l4 : Lookup :=
-  ⟨wwwQ, [.sent (.tcp 1) (client 40100) server (b q7), .received (.tcp 1) server (client 40100) (b r7)],
+  ⟨wwwQ, [.sent 1020 (.tcp 1) (client 40100) server (b q7),
+      .received 1020 (.tcp 1) server (client 40100) (b r7)],
     some 1, some (.data [wwwA]), 1020, ([e1], [e1]), ([n1], [n1])⟩
 def l5 : Lookup :=
-  ⟨wwwQ, List.replicate 4 (.sent .udp (client 40003) server2 (b q9)),
+  ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9),
+      .sent 8500 .udp (client 40003) server2 (b q9),
+      .sent 23500 .udp (client 40003) server2 (b q9),
+      .sent 53500 .udp (client 40003) server2 (b q9)],
     none, some .temporaryFailure, 1030, ([e1], [e1]), ([n1], [n1])⟩
 
 /-- The second server, deemed dead after 120 s without a reply (RFC 2308
@@ -278,16 +294,12 @@ theorem senderRules_of {m : Message} (h1 : m.header.z.val < 4)
     (h7 : ∀ r ∈ m.answer ++ m.authority, r.rclass.val ≠ RRClass.any)
     (h7a : ∀ r ∈ m.answer ++ m.authority, r.type.val ≠ 250)
     (h7b : ∀ r ∈ m.additionalRRs, r.type.val ≠ 250)
-    (h7c : ∀ r ∈ m.records, r.type.val ≠ 257)
-    (h7d : ∀ r ∈ m.records, r.type.val ≠ 47)
     (h8 : ∀ o ∈ m.opt?.toList, o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535)
     (h9 : ∀ x ∈ m.additional.dropLast, isTsigOrSig0 x = false)
     (h10 : m.header.opcode.val = 0 → m.question.length ≤ 1) : SenderRules m :=
   ⟨h1, h2, h3, h4, fun r hr h _ => absurd h (h5 r hr),
     fun r hr x hx hc => absurd hc (h6 r hr x hx), h7, h7a,
     fun r hr h => absurd h (h7b r hr),
-    fun r hr h => absurd h (h7c r hr),
-    fun r hr h => absurd h (h7d r hr),
     fun o ho => h8 o (by rw [ho]; exact List.mem_singleton.mpr rfl), tail_of_dropLast _ _ h9, h10⟩
 
 macro "sender_rules" : tactic =>
@@ -509,144 +521,6 @@ theorem formErr_q3 : FormErrReply true (b q3) r3 := by
     rw [count_q3] at h
     cases h
 
-/-! ## The responder's run -/
-
-theorem served_s1 : ServedOk responder s1 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s1, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h), fun err h => (by simp only [responder, s1, decT_q1] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s1, decT_q1, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s1.on q1 = 1232 := by decide
-  rw [hl]
-  exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s2 : ServedOk responder s2 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s2, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h), fun err h => (by simp only [responder, s2, decT_q2] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s2, decT_q2, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s2.on q2 = 512 := by decide
-  rw [hl]
-  exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s4 : ServedOk responder s4 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s4, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h), fun err h => (by simp only [responder, s4, decT_q4] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s4, decT_q4, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s4.on q4 = 1232 := by decide
-  rw [hl]
-  exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s5 : ServedOk responder s5 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s5, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h), fun err h => (by simp only [responder, s5, decT_q5] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s5, decT_q5, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s5.on q5 = 512 := by decide
-  rw [hl]
-  exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s6 : ServedOk responder s6 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s6, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun h => by cases h), (fun _ _ => ⟨rfl, rfl⟩), fun err h => (by simp only [responder, s6, decT_q6] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s6, decT_q6, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s6.on q6 = tcpMessageLimit := by decide
-  rw [hl]
-  exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s7 : ServedOk responder s7 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s7, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun h => by cases h), (fun _ _ => ⟨rfl, rfl⟩), fun err h => (by simp only [responder, s7, decT_q7] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s7, decT_q7, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s7.on q7 = tcpMessageLimit := by decide
-  rw [hl]
-  exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s8 : ServedOk responder s8 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s8, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h), fun err h => (by simp only [responder, s8, decT_q8] at h; cases h), ?_⟩
-  intro q h
-  simp only [responder, s8, decT_q8, Except.ok.injEq] at h
-  subst h
-  have hl : channelLimit s8.on q8 = 512 := by decide
-  rw [hl]
-  exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl⟩
-
-theorem served_s3 : ServedOk responder s3 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
-  intro rs rd rb h
-  simp only [s3, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  obtain ⟨e, he⟩ := decT_q3
-  refine ⟨fun _ => (by simp +decide [UdpReplyAddressing, responder]), fun _ h => (by cases h),
-    fun _ _ => ⟨r3, enc_r3, formErr_q3,
-      by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
-      adResponseRule_of_ad_false _ rfl,
-      by show (b r3).length ≤ _; rw [show responder.opq = true from rfl, show s3.query = b q3 from rfl, recOpt_q3]; decide +kernel⟩, ?_⟩
-  intro q h
-  simp only [responder, s3] at h
-  rw [he] at h
-  cases h
-
-theorem pipelined : PipelinedQueriesHandled stream [b q6, b q7] := by
-  have h := deframe_frames [b q6, b q7] (by decide +kernel)
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at h
-  unfold PipelinedQueriesHandled stream
-  rw [h]
-
-theorem responderRun_ok : ResponderRunOk responder responderRun := by
-  refine ⟨?_, ?_, by decide, ?_⟩
-  · intro s hs
-    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact served_s1
-    · exact served_s2
-    · exact served_s3
-    · exact served_s4
-    · exact served_s5
-    · exact served_s6
-    · exact served_s7
-    · exact served_s8
-  · intro c x h
-    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    have : responderRun.onConnection 1 = [b q6, b q7] := by decide +kernel
-    rw [this]
-    exact pipelined
-  · intro s hs c hc
-    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hc <;> decide
-
 /-! ## Reading a lookup's log -/
 
 instance : DecidableRel QuestionMatches := fun a b =>
@@ -714,13 +588,19 @@ theorem answers_table {opq : Bool} {l : Lookup} {n : Nat}
   rw [← ht i hi j (Nat.lt_trans h.1 hi)]
   exact answersB_of h
 
-/-- An `AnswerName` with no answer RRs is the question's name. -/
-theorem answerName_nil {qn : Question} {cls : Fin (2 ^ 16)} {n : Name}
-    (h : AnswerName qn [] cls n) : Name.Equiv n qn.qname := by
+/-- An `AnswerName` with no CNAME RRs in `ans` is the question's name. -/
+theorem answerName_no_cname {qn : Question} {ans : List RR} {cls : Fin (2 ^ 16)} {n : Name}
+    (hno : ∀ r ∈ ans, r.type.val ≠ RRType.cname)
+    (h : AnswerName qn ans cls n) : Name.Equiv n qn.qname := by
   induction h with
   | question _ he => exact he
-  | cname _ _ hr => cases hr
+  | cname r _ hr _ ht => exact absurd ht (hno r hr)
   | equiv _ _ _ he ih => exact he.symm.trans ih
+
+/-- An `AnswerName` with no answer RRs is the question's name. -/
+theorem answerName_nil {qn : Question} {cls : Fin (2 ^ 16)} {n : Name}
+    (h : AnswerName qn [] cls n) : Name.Equiv n qn.qname :=
+  answerName_no_cname (fun _ hr => by cases hr) h
 
 /-! ## Caches -/
 
@@ -810,28 +690,59 @@ theorem sendOk_of {q : Message} {qn : Question} {on : Transport} {src dst : Endp
     (hd : QueryAddressing dst) (hp : QueryPortRange src.port) (hax : qn.qtype.val ≠ RRType.axfr)
     (hu : on = .udp → UdpRequestFits none bs) :
     ∃ q', Encodes q' bs ∧ QuerySenderRules q' ∧ q'.question = [qn] ∧ QueryAddressing dst ∧
-      QueryPortRange src.port ∧ AxfrQueryTransportOk q' on ∧
+      QueryPortRange src.port ∧ ¬ (fun _ => False) src.port ∧ AxfrQueryTransportOk q' on ∧
       (on = .udp → UdpRequestFits none bs) := by
-  refine ⟨q, he, hs, hq, hd, hp, ?_, hu⟩
+  refine ⟨q, he, hs, hq, hd, hp, id, ?_, hu⟩
   rintro ⟨x, hx, ht⟩
   rw [hq] at hx
   simp only [List.mem_singleton] at hx
   subst hx
   exact absurd ht hax
 
-/-- One query's transmissions are among all transmissions. -/
-theorem sendsOf_le (l : Lookup) (on : Transport) (dst : Endpoint) (bs : Bytes) :
-    l.sendsOf on dst bs ≤ l.transmissions := by
-  unfold Lookup.sendsOf Lookup.transmissions
+/-- One query's transmissions to a destination are among all transmissions. -/
+theorem sendsTo_le (l : Lookup) (on : Transport) (dst : Endpoint) (qn : Question) :
+    l.sendsTo on dst qn ≤ l.transmissions := by
+  unfold Lookup.sendsTo Lookup.transmissions
   generalize l.log = es
   induction es with
   | nil => exact Nat.le_refl _
   | cons e es ih =>
     cases e with
-    | sent on' src dst' b' =>
+    | sent t on' src dst' b' =>
       simp only [List.filter_cons, Event.isSent, ↓reduceIte]
-      split <;> simp <;> omega
+      split
+      · exact Nat.succ_le_succ ih
+      · exact Nat.le_succ_of_le ih
     | received => simpa [List.filter_cons, Event.isSent] using ih
+
+theorem requestor_timing_and_ports :
+    MinIntervalOk requestor.rate requestor.minInterval ∧
+    TimeoutOk requestor.minInterval requestor.noHistoryRtt (requestor.backoff 0) ∧
+    BackoffOk requestor.minInterval requestor.maxInterval requestor.backoff ∧
+    PortExclusionsUnavailable requestor.excludedPorts requestor.unavailablePort ∧
+    UnpredictableQueryIdentity requestor.unavailablePort requestor.idPortWeight := by
+  refine ⟨by decide, by decide, ?_, fun _ h => absurd h List.not_mem_nil, ?_⟩
+  · refine ⟨by decide, fun k => ⟨?_, Nat.min_le_right _ _⟩, 2, 1, by decide, by decide, fun k => ?_⟩
+    · have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+      dsimp only [requestor]
+      omega
+    · dsimp only [requestor]
+      rw [Nat.pow_succ]
+      omega
+  · intro _
+    refine ⟨1, by decide, fun id port => ⟨fun ⟨h, _⟩ => ?_, fun h => ?_⟩⟩
+    · simp only [QueryPortRange] at h
+      simp [requestor, h]
+    · simp only [QueryPortRange, requestor, not_false_eq_true, and_true] at h
+      simp [requestor, h]
+
+theorem udpSendTimes_short {l : Lookup} (h : ∀ dst, (l.udpSendTimes dst).length ≤ 1) :
+    ∀ dst k t1 t2, (l.udpSendTimes dst)[k]? = some t1 →
+      (l.udpSendTimes dst)[k + 1]? = some t2 → requestor.backoff k ≤ t2 - t1 := by
+  intro dst k t1 t2 _ h2
+  have hlt := (List.getElem?_eq_some_iff.mp h2).1
+  have := h dst
+  omega
 
 theorem tab_l1 : ∀ i < 2, ∀ j < 2,
     answersB true l1 i j = if i = 1 ∧ j = 0 then some (q1, r1) else none := by decide +kernel
@@ -919,7 +830,7 @@ theorem generalLookup_single {qn : Question} {r : Message} {a : RR}
     GeneralLookupResultRecommended qn r (.data [a]) := by
   have hm : QuestionMatchesRR qn r.answer a := ⟨.question _ hn, Or.inr hc, Or.inl ht⟩
   refine ⟨fun h => absurd (hrc.symm.trans h) (by decide), fun h => absurd hrc h, fun _ => ?_⟩
-  refine ⟨fun hno => absurd ⟨a, by simp [hans], hm⟩ hno, fun _ => ⟨[a], rfl, fun x => ?_⟩⟩
+  refine ⟨fun _ => ⟨[a], rfl, fun x => ?_⟩, fun hno => absurd ⟨a, by simp [hans], hm⟩ hno⟩
   constructor
   · intro hx
     rw [List.mem_singleton] at hx
@@ -938,12 +849,15 @@ theorem lookup_l1 : LookupOk requestor l1 := by
       cases this
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
-  refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
+  obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
+  refine ⟨?_, by simp [l1, Event.time], hmin, hto, hbo,
+    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l1, Lookup.udpSendTimes, List.filterMap, h]),
+    hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
-  · intro i on src dst bs h
+  · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l1] at hm
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hm
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
     exact sendOk_of enc_q1 qsr_q1 rfl rfl (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i hi
@@ -1041,12 +955,15 @@ theorem lookup_l2 : LookupOk requestor l2 := by
       cases this
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
-  refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
+  obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
+  refine ⟨?_, by simp [l2, Event.time], hmin, hto, hbo,
+    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l2, Lookup.udpSendTimes, List.filterMap, h]),
+    hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
-  · intro i on src dst bs h
+  · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l2] at hm
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hm
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
     exact sendOk_of enc_q2 qsr_q2 rfl rfl (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i hi
@@ -1089,12 +1006,15 @@ theorem lookup_l3 : LookupOk requestor l3 := by
         cases this
         exact Or.inr ⟨hij.1, hij.2, rfl, rfl⟩
       · cases this
-  refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
+  obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
+  refine ⟨?_, by simp [l3, Event.time], hmin, hto, hbo,
+    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l3, Lookup.udpSendTimes, List.filterMap, h]),
+    hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
-  · intro i on src dst bs h
+  · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l3] at hm
-    rcases hm with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩
+    rcases hm with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact sendOk_of enc_q5 qsr_q5 rfl rfl (Or.inr (by decide)) (by decide)
         (fun _ => Or.inl (by decide +kernel))
     · exact sendOk_of enc_q6 qsr_q6 rfl rfl (Or.inr (by decide)) (by decide)
@@ -1187,12 +1107,15 @@ theorem lookup_l4 : LookupOk requestor l4 := by
       cases this
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
-  refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
+  obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
+  refine ⟨?_, by simp [l4, Event.time], hmin, hto, hbo,
+    udpSendTimes_short (fun dst => by simp [l4, Lookup.udpSendTimes]),
+    hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
-  · intro i on src dst bs h
+  · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l4] at hm
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hm
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
     exact sendOk_of enc_q7 qsr_q7 rfl rfl (Or.inr (by decide)) (by decide) (fun h => by cases h)
   · intro i hi
     cases hi
@@ -1220,16 +1143,35 @@ theorem lookup_l5 : LookupOk requestor l5 := by
     intro i j q r h
     have := answers_table (n := 4) (by decide) tab_l5 h
     cases this
-  refine ⟨?_, fun i h => (by cases h), fun i j q r h => absurd h ans, by decide,
-    fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide), Or.inl (by decide),
-    fun _ _ => rfl, fun _ _ _ _ hi => (by cases hi), ?_,
+  have hsends5 : l5.sendsTo .udp server2 wwwQ = 4 := by
+    simp only [Lookup.sendsTo, l5, List.filter_cons, List.filter_nil, dec_q9]
+    decide
+  obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
+  refine ⟨?_, by simp [l5, Event.time], hmin, hto, hbo, ?_, hexcl, hunp,
+    fun i h => (by cases h), fun i j q r h => absurd h ans, by decide,
+    fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), Or.inl (by decide),
+    fun _ _ => ⟨rfl, Or.inr ⟨.udp, server2, hsends5⟩⟩,
+    fun _ _ _ _ hi => (by cases hi), ?_,
     fun i h => (by cases h), fun _ => ⟨rfl, rfl⟩, fun h => (by cases h)⟩
-  · intro i on src dst bs h
+  · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l5] at hm
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
-      (fun _ => Or.inl (by decide +kernel))
+    rcases hm with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ |
+      ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩
+    all_goals
+      exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
+        (fun _ => Or.inl (by decide +kernel))
+  · intro dst k t1 t2 h1 h2
+    by_cases hd : server2 = dst
+    · subst hd
+      simp [l5, Lookup.udpSendTimes, List.filterMap] at h1 h2
+      match k with
+      | 0 => simp at h1 h2; subst h1 h2; decide
+      | 1 => simp at h1 h2; subst h1 h2; decide
+      | 2 => simp at h1 h2; subst h1 h2; decide
+      | k + 3 => simp at h2
+    · simp only [server2] at hd
+      simp [l5, Lookup.udpSendTimes, List.filterMap, hd] at h1
   · intro res h
     cases h
     exact fun _ => ⟨by decide, by decide⟩
@@ -1339,17 +1281,67 @@ theorem no_wildcard (n src : Name) : ¬ WildcardSource zone 1 configured n src :
   rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     revert hmem <;> decide
 
+theorem nameExists_congr {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {m n : Name}
+    (heq : Name.Equiv m n) : z.NameExists cls conf m ↔ z.NameExists cls conf n := by
+  have h1 : ∀ a b, Name.Equiv a b → z.NameExists cls conf a → z.NameExists cls conf b := by
+    intro a b hab ⟨r, hr, hc, ho, hba⟩
+    refine ⟨r, hr, hc, ho, ?_⟩
+    unfold Name.AtOrBelow at hba ⊢
+    rw [← hab]
+    exact hba
+  exact ⟨h1 m n heq, h1 n m heq.symm⟩
+
+theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question = [qn])
+    (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname)
+    (haa : (r.rcode = Rcode.noError ∨ r.rcode = Rcode.nxDomain ∨ r.rcode = Rcode.yxDomain) →
+      zone.Contains qn.qname → qn.qclass = 1 → r.header.aa = true)
+    (hnx : qn.qclass = 1 → zone.Contains qn.qname → zone.NameExists 1 configured qn.qname →
+      r.rcode ≠ Rcode.nxDomain)
+    (hdir : r.rcode = Rcode.noError → zone.Contains qn.qname →
+      (qn.qclass = 1 ∨ qn.qclass.val = RRClass.any) →
+      ∀ a ∈ configured, a.rclass = 1 → Name.Equiv a.name qn.qname →
+        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ r.answer, SameRR x a) :
+    ZoneAnswerComplete zone 1 configured q r := by
+  have hnc : ∀ c ∈ configured, c.type.val ≠ RRType.cname := by decide
+  refine ⟨zoneStructure, ?_, ?_, ?_, ?_⟩
+  · rintro hrc ⟨qn', hqn', hz, hc⟩
+    rw [hq, List.mem_singleton] at hqn'; subst hqn'
+    exact haa hrc hz hc
+  · intro qn' hqn' hcls n han hz hex _
+    rw [hq, List.mem_singleton] at hqn'; subst hqn'
+    have heq := answerName_no_cname hno han
+    have hz' : zone.Contains qn'.qname := by
+      refine ⟨?_, fun c hc => by simp at hc⟩
+      unfold Name.AtOrBelow; rw [← heq]; exact hz.1
+    exact hnx hcls hz' ((nameExists_congr heq).mp hex)
+  · intro _ qn' _ _ _ _ _ _ _ c hc _ _ hct
+    exact absurd hct (hnc c hc)
+  · intro hrc qn' hqn' hcls n han hz _ a ha hac hanm hsel
+    rw [hq, List.mem_singleton] at hqn'; subst hqn'
+    have heq := answerName_no_cname hno han
+    have hz' : zone.Contains qn'.qname := by
+      refine ⟨?_, fun c hc => by simp at hc⟩
+      unfold Name.AtOrBelow; rw [← heq]; exact hz.1
+    exact hdir hrc hz' hcls a ha hac (hanm.trans heq) hsel
+
 theorem wildcard_of {q r : Message} {qn : Question} (hq : q.question = [qn])
+    (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname)
     (habsent : ¬ zone.NameExists 1 configured qn.qname → r.rcode = Rcode.nxDomain ∧ r.header.aa = true)
     (hexist : zone.NameExists 1 configured qn.qname → r.rcode ≠ Rcode.nxDomain)
     (hfrom : ∀ x ∈ r.answer, Name.Equiv x.name qn.qname → x.rclass = 1 → ∃ a ∈ configured, SameRR a x) :
     ZoneWildcardRules zone 1 configured q r := by
-  intro qn' hqn' _ _
+  have hnd : ∀ d ∈ configured, d.type.val ≠ 39 := by decide
+  intro qn' hqn' _ n han _
   rw [hq, List.mem_singleton] at hqn'
   subst hqn'
-  refine ⟨fun hne _ => ⟨fun ⟨src, hw⟩ => absurd hw (no_wildcard _ _),
-    fun src hw => absurd hw (no_wildcard _ _), fun _ => habsent hne⟩,
-    fun he => ⟨hexist he, fun x hx heq hc => Or.inl (hfrom x hx heq hc)⟩⟩
+  have heq := answerName_no_cname hno han
+  refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd),
+    fun hne _ => ⟨fun ⟨src, hw, _⟩ => absurd hw (no_wildcard _ _),
+      fun src hw => absurd hw (no_wildcard _ _),
+      fun src hw => absurd hw (no_wildcard _ _),
+      fun _ => habsent (fun h => hne ((nameExists_congr heq).mpr h))⟩,
+    fun he => ⟨fun _ => hexist ((nameExists_congr heq).mp he),
+      fun x hx heqx hc => Or.inl (hfrom x hx (heqx.trans heq) hc)⟩⟩
 
 /-- The negative SOA rule binds only negative answers (RFC 2308 3): a reply
 that is neither NXDOMAIN nor NODATA in any class, or the NXDOMAIN of `r2`
@@ -1367,8 +1359,8 @@ theorem aaOnly_of {r : Message}
     (hq : ∀ q ∈ r.question, zone.Contains q.qname ∧ q.qclass = 1)
     (ha : ∀ a ∈ r.answer, zone.Contains a.name ∧ a.rclass = 1) :
     AaOnlyForServedZones [(zone, 1)] r :=
-  fun _ => ⟨fun q h => ⟨(zone, 1), List.mem_singleton_self _, hq q h⟩,
-    fun a h _ => ⟨(zone, 1), List.mem_singleton_self _, ha a h⟩⟩
+  fun _ => ⟨fun q h => ⟨(zone, 1), List.mem_singleton_self _, Or.inl (hq q h).1, (hq q h).2⟩,
+    fun a h _ => ⟨(zone, 1), List.mem_singleton_self _, Or.inl (ha a h).1, (ha a h).2⟩⟩
 
 theorem fromZone {r : Message} {qn : Question}
     (h : ∀ x ∈ r.answer, Name.Equiv x.name qn.qname → x.rclass = 1 → ∃ a ∈ configured, SameRR a x) :
@@ -1382,11 +1374,11 @@ theorem additional_of {r : Message} (h : ∀ x ∈ r.answer ++ r.authority, addi
   rw [h x hx] at ht
   cases ht
 
-theorem zoneAnswer_r1 : ZoneAnswerComplete zone 1 configured q1 r1 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r1 : ZoneAnswerComplete zone 1 configured q1 r1 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r1 : ZoneWildcardRules zone 1 configured q1 r1 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r1 : NegativeSoaTtl zone configured q1 r1 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1407,11 +1399,11 @@ theorem axfr_r1 (on : Transport) : AxfrTransportOk q1 on (some r1) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_r2 : ZoneAnswerComplete zone 1 configured q2 r2 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r2 : ZoneAnswerComplete zone 1 configured q2 r2 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r2 : ZoneWildcardRules zone 1 configured q2 r2 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem aaOnly_r2 : AaOnlyForServedZones [(zone, 1)] r2 := aaOnly_of (by decide) (by decide)
 
@@ -1429,11 +1421,11 @@ theorem axfr_r2 (on : Transport) : AxfrTransportOk q2 on (some r2) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_r4 : ZoneAnswerComplete zone 1 configured q4 r4 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r4 : ZoneAnswerComplete zone 1 configured q4 r4 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r4 : ZoneWildcardRules zone 1 configured q4 r4 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r4 : NegativeSoaTtl zone configured q4 r4 := negSoa_of_not (by decide)
   (fun _ => Or.inr (by decide))
@@ -1454,11 +1446,11 @@ theorem axfr_r4 (on : Transport) : AxfrTransportOk q4 on (some r4) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_full5 : ZoneAnswerComplete zone 1 configured q5 full5 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_full5 : ZoneAnswerComplete zone 1 configured q5 full5 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_full5 : ZoneWildcardRules zone 1 configured q5 full5 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_full5 : NegativeSoaTtl zone configured q5 full5 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1479,11 +1471,11 @@ theorem axfr_full5 (on : Transport) : AxfrTransportOk q5 on (some full5) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_r6 : ZoneAnswerComplete zone 1 configured q6 r6 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r6 : ZoneAnswerComplete zone 1 configured q6 r6 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r6 : ZoneWildcardRules zone 1 configured q6 r6 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r6 : NegativeSoaTtl zone configured q6 r6 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1504,11 +1496,11 @@ theorem axfr_r6 (on : Transport) : AxfrTransportOk q6 on (some r6) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_r7 : ZoneAnswerComplete zone 1 configured q7 r7 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r7 : ZoneAnswerComplete zone 1 configured q7 r7 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r7 : ZoneWildcardRules zone 1 configured q7 r7 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r7 : NegativeSoaTtl zone configured q7 r7 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1529,11 +1521,11 @@ theorem axfr_r7 (on : Transport) : AxfrTransportOk q7 on (some r7) := by
   subst hqn
   simp at ht
 
-theorem zoneAnswer_r8 : ZoneAnswerComplete zone 1 configured q8 r8 := by
-  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
+theorem zoneAnswer_r8 : ZoneAnswerComplete zone 1 configured q8 r8 :=
+  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem wildcard_r8 : ZoneWildcardRules zone 1 configured q8 r8 :=
-  wildcard_of rfl (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r8 : NegativeSoaTtl zone configured q8 r8 := negSoa_of_not (by decide)
   (fun _ => Or.inr (by decide))
@@ -1606,6 +1598,186 @@ theorem negTr_q2 : NegativeTruncation 512 q2 r2 (some (b r2)) r2 (b r2) :=
 theorem notImp_q8 : NotImpResponse q8 r8 :=
   ⟨rt_q8_r8, fun ⟨o, h, _⟩ => by simp at h, fun _ => by decide⟩
 
+/-! ## The responder's run -/
+
+theorem responderFull_of {q full : Message}
+    (hcd : CdCopied q full) (hrec : RecursionResponseRules false false q full)
+    (haa : AaOnlyForServedZones [(zone, 1)] full) (hcomp : AnswerRRSetsComplete configured q full)
+    (hadd : AdditionalAddresses configured full)
+    (hnotimp : responder.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
+      NotImpResponse q full)
+    (hza : ZoneAnswerComplete zone 1 configured q full)
+    (hwc : ZoneWildcardRules zone 1 configured q full)
+    (hns : NegativeSoaTtl zone configured q full) :
+    ResponderFullOk responder q full :=
+  ⟨hcd, ⟨false, hrec⟩, haa, hcomp, hadd, hnotimp,
+    fun _ _ _ z hz => by simp [responder] at hz; subst hz; exact ⟨hza, hwc, hns⟩⟩
+
+theorem served_s1 : ServedOk responder s1 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s1, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+    fun err h => (by simp only [responder, s1, decT_q1] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s1, decT_q1, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s1.on q1 = 1232 := by decide
+  rw [hl]
+  exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 additional_r1
+      (fun h => by simp [responder] at h) zoneAnswer_r1 wildcard_r1 negSoa_r1⟩
+
+theorem served_s2 : ServedOk responder s2 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s2, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+    fun err h => (by simp only [responder, s2, decT_q2] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s2, decT_q2, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s2.on q2 = 512 := by decide
+  rw [hl]
+  exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 additional_r2
+      (fun h => by simp [responder] at h) zoneAnswer_r2 wildcard_r2 negSoa_r2⟩
+
+theorem served_s4 : ServedOk responder s4 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s4, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+    fun err h => (by simp only [responder, s4, decT_q4] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s4, decT_q4, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s4.on q4 = 1232 := by decide
+  rw [hl]
+  exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 additional_r4
+      (fun h => by simp [responder] at h) zoneAnswer_r4 wildcard_r4 negSoa_r4⟩
+
+theorem served_s5 : ServedOk responder s5 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s5, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+    fun err h => (by simp only [responder, s5, decT_q5] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s5, decT_q5, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s5.on q5 = 512 := by decide
+  rw [hl]
+  exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_full5 aaOnly_full5 complete_full5 additional_full5
+      (fun h => by simp [responder] at h) zoneAnswer_full5 wildcard_full5 negSoa_full5⟩
+
+theorem served_s6 : ServedOk responder s6 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s6, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ _ => rfl⟩,
+    (fun h => by cases h), (fun _ _ => ⟨rfl, rfl⟩),
+    fun err h => (by simp only [responder, s6, decT_q6] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s6, decT_q6, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s6.on q6 = tcpMessageLimit := by decide
+  rw [hl]
+  exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 additional_r6
+      (fun h => by simp [responder] at h) zoneAnswer_r6 wildcard_r6 negSoa_r6⟩
+
+theorem served_s7 : ServedOk responder s7 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s7, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ _ => rfl⟩,
+    (fun h => by cases h), (fun _ _ => ⟨rfl, rfl⟩),
+    fun err h => (by simp only [responder, s7, decT_q7] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s7, decT_q7, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s7.on q7 = tcpMessageLimit := by decide
+  rw [hl]
+  exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 additional_r7
+      (fun h => by simp [responder] at h) zoneAnswer_r7 wildcard_r7 negSoa_r7⟩
+
+theorem served_s8 : ServedOk responder s8 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s8, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    (fun _ => by simp +decide [UdpReplyAddressing, responder]), (fun _ h => by cases h),
+    fun err h => (by simp only [responder, s8, decT_q8] at h; cases h), ?_⟩
+  intro q h
+  simp only [responder, s8, decT_q8, Except.ok.injEq] at h
+  subst h
+  have hl : channelLimit s8.on q8 = 512 := by decide
+  rw [hl]
+  exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl,
+    responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 additional_r8
+      (fun _ _ => notImp_q8) zoneAnswer_r8 wildcard_r8 negSoa_r8⟩
+
+theorem served_s3 : ServedOk responder s3 := by
+  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  intro rs rd rb h
+  simp only [s3, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  obtain ⟨e, he⟩ := decT_q3
+  refine ⟨⟨rfl, fun _ h => by cases h⟩,
+    fun _ => (by simp +decide [UdpReplyAddressing, responder]), fun _ h => (by cases h),
+    fun _ _ => ⟨r3, enc_r3, formErr_q3,
+      by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl,
+      by show (b r3).length ≤ _; rw [show responder.opq = true from rfl, show s3.query = b q3 from rfl, recOpt_q3]; decide +kernel⟩, ?_⟩
+  intro q h
+  simp only [responder, s3] at h
+  rw [he] at h
+  cases h
+
+theorem pipelined : PipelinedQueriesHandled stream [b q6, b q7] := by
+  have h := deframe_frames [b q6, b q7] (by decide +kernel)
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at h
+  unfold PipelinedQueriesHandled stream
+  rw [h]
+
+theorem responderRun_ok : ResponderRunOk responder responderRun := by
+  refine ⟨?_, ?_, by decide, ?_⟩
+  · intro s hs
+    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact served_s1
+    · exact served_s2
+    · exact served_s3
+    · exact served_s4
+    · exact served_s5
+    · exact served_s6
+    · exact served_s7
+    · exact served_s8
+  · intro c x h
+    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have : responderRun.onConnection 1 = [b q6, b q7] := by decide +kernel
+    rw [this]
+    exact pipelined
+  · intro s hs c hc
+    simp only [responderRun, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hc <;> decide
+
 theorem interval_backoff : BackoffOk 7500 250000 interval := by
   refine ⟨by decide, fun k => ⟨?_, Nat.min_le_right _ _⟩, 2, 1, by decide, by decide, fun k => ?_⟩
   · have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
@@ -1615,13 +1787,13 @@ theorem interval_backoff : BackoffOk 7500 250000 interval := by
     rw [Nat.pow_succ]
     omega
 
-theorem unpredictable : UnpredictableQueryIdentity (History := List Message) (fun _ => True)
+theorem unpredictable : UnpredictableQueryIdentity (History := List Message) (fun _ => False)
     (fun _ _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0) := by
   intro _
   refine ⟨1, by decide, fun id port => ⟨fun ⟨h, _⟩ => ?_, fun h => ?_⟩⟩
   · simp only [QueryPortRange] at h
     simp [h]
-  · simp only [QueryPortRange, and_true] at h
+  · simp only [QueryPortRange, not_false_eq_true, and_true] at h
     simp [h]
 
 theorem tcpStep : TcpResponseStep [q6, q7] r7 (some q7) [q6] ∧ TcpResponseStep [q6] r6 (some q6) [] :=
@@ -1731,7 +1903,7 @@ structure WorldRules : Prop where
   portExclusions : PortExclusionsUnavailable [] (fun _ => False)
   outstandingPortsDiffer :
     OutstandingPortsDiffer [client 40000, client 40001, client 40002, client 40003]
-  unpredictable : UnpredictableQueryIdentity (History := List Message) (fun _ => True)
+  unpredictable : UnpredictableQueryIdentity (History := List Message) (fun _ => False)
     (fun _ _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0)
   -- The resolver's lookups (RFC 1123 6.1.3.3, RFC 2181 9, RFC 2308 8, RFC 5452 9.1).
   lookups : ∀ l ∈ [l1, l2, l3, l4, l5], LookupOk requestor l
@@ -1896,7 +2068,7 @@ theorem satisfiable : WorldRules where
     simp at he
     subst he
     exact ⟨by decide, fun h => by cases h⟩
-  deadApplies := ⟨by decide, rfl, fun t h => by cases h; exact ⟨rfl, rfl, rfl⟩⟩
+  deadApplies := ⟨by decide, by decide, rfl, fun t h => by cases h; exact ⟨rfl, rfl, rfl⟩⟩
   temporaryFailure := fun _ => ⟨by decide, by decide⟩
   rttSample := fun s hs => by cases hs; exact Or.inr ⟨1000, rfl, rfl⟩
   retryExhaustion := by decide
