@@ -3050,8 +3050,8 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       (if Dhcp.usesFile (ovOf ov) = true then do
           let out4 ← Slice.update out1e dhcp.FILE_AT 255#u8
           let i ← dhcp.FILE_AT + 1#usize
-          let (s, back1) ← core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) out4 { start := i, «end» := dhcp.OPTIONS_AT }
+          let (s, back1) ← core.slice.index.SliceIndexRangeUsizeSlice.index_mut
+            { start := i, «end» := dhcp.OPTIONS_AT } out4
           let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
           ok (back1 s1)
        else ok out1e) = ok out2 ∧
@@ -3080,7 +3080,7 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       refine ⟨out2, by simp [hout4, hi, hmut1, hs1, ← ho2_eq],
         hl2, fun _ => ?_, ?_⟩
       · apply List.ext_getElem
-        · simp [DhcpValues.slice_length _ _ _ (by omega)]
+        · rw [List.length_map, DhcpValues.slice_length _ _ _ (by omega)]; simp
         · intro j hj1 hj2
           simp only [List.getElem_map, List.slice, List.getElem_take, List.getElem_drop]
           simp only [List.length_cons, List.length_replicate] at hj2
@@ -3126,8 +3126,8 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       (if Dhcp.usesSname (ovOf ov) = true then do
           let out4 ← Slice.update out2 dhcp.SNAME_AT 255#u8
           let i ← dhcp.SNAME_AT + 1#usize
-          let (s, back1) ← core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) out4 { start := i, «end» := dhcp.FILE_AT }
+          let (s, back1) ← core.slice.index.SliceIndexRangeUsizeSlice.index_mut
+            { start := i, «end» := dhcp.FILE_AT } out4
           let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
           ok (back1 s1)
        else ok out2) = ok out3 ∧
@@ -3156,7 +3156,7 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       refine ⟨out3, by simp [hout4, hi, hmut1, hs1, ← ho3_eq],
         hl3, fun _ => ?_, ?_⟩
       · apply List.ext_getElem
-        · simp [DhcpValues.slice_length _ _ _ (by omega)]
+        · rw [List.length_map, DhcpValues.slice_length _ _ _ (by omega)]; simp
         · intro j hj1 hj2
           simp only [List.getElem_map, List.slice, List.getElem_take, List.getElem_drop]
           simp only [List.length_cons, List.length_replicate] at hj2
