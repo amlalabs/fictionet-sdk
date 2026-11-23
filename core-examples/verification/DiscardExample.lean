@@ -217,6 +217,7 @@ theorem meets (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit
       cases hhd
     · intro _
       exact ⟨onTime _ _ _ _, fun _ => ⟨fun _ _ _ => id, fun _ _ _ _ => trivial⟩⟩
+  unblocked := fun hr => ⟨_, rfl, hr⟩
   wake := by
     intro s l h _
     exact ⟨core.num.U64.MAX, rfl, fun _ t ht => absurd (recoverable l t) ht⟩

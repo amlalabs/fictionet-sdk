@@ -195,7 +195,8 @@ theorem meets_admits (P : discard.Discard → discard.Call → Prop)
       Related :=
   let h := meets back backUp
   { kept := h.kept, arrive := h.arrive, call := fun now q _ rel => h.call now q trivial rel,
-    pull := h.pull, header := h.header, want := h.want, prepare := h.prepare, wake := h.wake }
+    pull := h.pull, header := h.header, want := h.want, prepare := h.prepare,
+    unblocked := h.unblocked, wake := h.wake, progress := h.progress }
 
 /-- C2: an API that admits only the calls made before the count is full. -/
 theorem some_calls (port : U16) (s₀ : discard.Discard)

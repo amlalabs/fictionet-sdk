@@ -1169,9 +1169,9 @@ impl<M: Memory> Tcp<M> {
     pub fn deferred_chosen(&mut self, now: u64) {
         match self.prepared {
             Prepared::Row(row) => {
-                if let Some(conn) = self.rows.row_mut(row) {
-                    conn.cold_mask |= COLD_DEFERRED;
-                    conn.owes = false;
+                if let Some(c) = self.rows.row_mut(row) {
+                    c.cold_mask |= COLD_DEFERRED;
+                    c.owes = false;
                 }
                 self.deferred_mask |= DEFERRED_ROWS;
                 self.deferred_at = now;
@@ -1257,6 +1257,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
+        let has_deferred_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         let floor = if self.deferred_at < FAR - 1 {
             self.deferred_at + 1
         } else {
@@ -1267,7 +1268,7 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if (row.cold_mask & COLD_DEFERRED) != 0 {
+                if has_deferred_rows && (row.cold_mask & COLD_DEFERRED) != 0 {
                     if row.timers.wake < FAR {
                         let w = if row.timers.wake < floor {
                             floor

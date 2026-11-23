@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
+public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -85,14 +87,29 @@ def Tcp.choose_len
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Rows
     Clause0_Owed))
   := do
-  if (self.owed_len > 0#usize) || self.any_deferred
+  if (self.owed_len > 0#usize) || (self.deferred_mask != 0#u8)
   then
-    if self.owed_len > 0#usize
+    let self1 ←
+      if self.deferred_mask != 0#u8
+      then Tcp.maybe_clear_deferred memoryMemoryInst self now
+      else ok self
+    if self1.owed_len > 0#usize
     then
-      ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { self with prepared := Prepared.Reset })
+      let i ← lift (self1.deferred_mask &&& DEFERRED_OWED)
+      if i != 0#u8
+      then
+        let (o, self2) ← Tcp.choose_rows_cold memoryMemoryInst self1 now
+        match o with
+        | none =>
+          ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+            { self2 with prepared := Prepared.Reset })
+        | some p =>
+          let («at», len) := p
+          ok (some len, { self2 with prepared := (Prepared.Row «at») })
+      else
+        ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+          { self1 with prepared := Prepared.Reset })
     else
-      let self1 ← Tcp.maybe_clear_deferred memoryMemoryInst self now
       let count ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
           self1.rows
