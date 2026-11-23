@@ -546,25 +546,29 @@ fn deadlines_and_used_up_work_finish_lookups() {
     // Lookup 1 sends its one unit of work; lookup 2 waits for a draw.
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
-    // Lookup 1 has no work left: the next tick finishes it.
+    // Lookup 1's query is in flight until `next` (7500 ms): an early tick
+    // must wait for its reply instead of exhausting it immediately.
     engine.step(Input::Tick { elapsed_ms: 200 });
-    let out = drain(&mut engine);
-    assert!(matches!(
-        out.as_slice(),
-        [Output::Failed {
-            handle: 1,
-            why: Failure::Exhausted
-        }]
-    ));
-    engine.step(Input::Tick {
-        elapsed_ms: 200_000,
-    });
+    assert_eq!(drain(&mut engine).len(), 0);
+    // Lookup 2 times out at t = 1000 ms while lookup 1 is still waiting.
+    engine.step(Input::Tick { elapsed_ms: 800 });
     let out = drain(&mut engine);
     assert!(matches!(
         out.as_slice(),
         [Output::Failed {
             handle: 2,
             why: Failure::Timeout
+        }]
+    ));
+    // Once lookup 1's retry wait elapses (t = 7500 ms) with no work left,
+    // it finishes as exhausted.
+    engine.step(Input::Tick { elapsed_ms: 6500 });
+    let out = drain(&mut engine);
+    assert!(matches!(
+        out.as_slice(),
+        [Output::Failed {
+            handle: 1,
+            why: Failure::Exhausted
         }]
     ));
     assert_eq!(engine.retained(), 0);
@@ -607,9 +611,15 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
             ..
         }]
     ));
-    // Lookup 1 used its two units of work (the open and the send), so the
-    // next tick finishes it, and then its connection is idle.
+    // Lookup 1 used its two units of work (the open and the send), but its
+    // TCP query is still in flight until `tcp_wait` (10000 ms).
     engine.step(Input::Tick { elapsed_ms: 1 });
+    assert!(drain(&mut engine).is_empty());
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(engine.connections(), 1);
+    // Once `tcp_wait` elapses without a reply, lookup 1 finishes as
+    // exhausted and its now-idle TCP connection closes.
+    engine.step(Input::Tick { elapsed_ms: 9999 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [
@@ -618,6 +628,108 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
                 why: Failure::Exhausted
             },
             Output::Close { key: 9 }
+        ]
+    ));
+}
+
+#[test]
+fn work_limit_4_waits_for_in_flight_tcp_reply() {
+    // Reproduces the app-over-stream scenario with `work_limit = 4`:
+    // 1) UDP send (work 4 -> 3)
+    // 2) TC reply -> `retry_tcp` (work 3 -> 2)
+    // 3) TCP connect (`start_open`, work 2 -> 1)
+    // 4) TCP query send (work 1 -> 0, `next = now + tcp_wait`)
+    // Intermediate ticks before `tcp_wait` must NOT exhaust the lookup while
+    // the TCP reply is in flight.
+    type Engine4 = Dns<Received, 2, 2, 4, 16, 16, 2, 2>;
+    let mut cfg = config();
+    cfg.work_limit = 4;
+    cfg.max_retained = 16;
+    cfg.max_lookups = 2;
+    let mut engine = Engine4::new(cfg).expect("valid config");
+    let drain4 = |eng: &mut Engine4| -> std::vec::Vec<Output<Received>> {
+        let mut out = std::vec::Vec::new();
+        while let Some(item) = eng.step(Input::Drain) {
+            out.push(item);
+        }
+        out
+    };
+    let mut req = request(1, 100_000);
+    req.server_count = 1;
+    engine.step(Input::Lookup(req));
+    engine.step(Input::Entropy {
+        id: 11,
+        port: 40011,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert!(matches!(
+        drain4(&mut engine).as_slice(),
+        [Output::Query {
+            route: Route::Udp { .. },
+            id: 11,
+            ..
+        }]
+    ));
+    // Truncated UDP reply triggers TCP fallback (work 3 -> 2).
+    let slot = engine.lookups.slot(0);
+    engine.retry_tcp(slot, 0);
+    // Next tick opens TCP connection (work 2 -> 1).
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    let out = drain4(&mut engine);
+    let (local, remote) = match out.as_slice() {
+        [Output::Connect { local, remote }] => (*local, *remote),
+        _ => panic!("expected TCP connect"),
+    };
+    engine.step(Input::Established(Connection {
+        key: 42,
+        local,
+        remote,
+        client: true,
+        activity: engine.now(),
+    }));
+    engine.step(Input::Entropy { id: 12, port: 0 });
+    // Next tick sends the TCP query (work 1 -> 0, next = 20 + 10000 = 10020).
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    assert!(matches!(
+        drain4(&mut engine).as_slice(),
+        [Output::Query {
+            route: Route::Tcp { key: 42 },
+            id: 12,
+            ..
+        }]
+    ));
+    assert_eq!(engine.lookups.rows[slot].remaining, 0);
+    // While the TCP reply is in flight, ticking 100 ms must keep both the
+    // lookup and its TCP connection alive and still match the incoming reply.
+    engine.step(Input::Tick { elapsed_ms: 100 });
+    assert!(drain4(&mut engine).is_empty());
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(engine.connections(), 1);
+    let reply_bytes = [0u8, 12, 0x80, 0x00, 0, 0, 0, 0, 0, 0, 0, 0];
+    let reply_msg = crate::message::Message {
+        octets: Received(reply_bytes.to_vec()),
+        question_at: 12,
+        question_end: 12,
+        records: [crate::message::Record::ZERO; 1],
+        answers: 0,
+        authorities: 0,
+        additionals: 0,
+    };
+    assert_eq!(engine.reply_lookup(&Route::Tcp { key: 42 }, &reply_msg), 0);
+    // If no reply arrives before `tcp_wait` (10000 ms from send at t=20),
+    // the lookup exhausts at t = 10020 and the connection closes.
+    engine.step(Input::Tick { elapsed_ms: 9899 });
+    assert!(drain4(&mut engine).is_empty());
+    assert_eq!(engine.lookups(), 1);
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    assert!(matches!(
+        drain4(&mut engine).as_slice(),
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::Exhausted
+            },
+            Output::Close { key: 42 }
         ]
     ));
 }

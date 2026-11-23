@@ -22,6 +22,7 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 | 2131 §2, §3.1 step 6, §3.2 step 1, §4.2, §4.3.2 | Keep the same client identifier in subsequent messages, including REQUEST and RELEASE | `ClientSessionMust` |
 | 2131 §2, Figure 2 | Clients zero reserved flag bits; servers ignore them | `ClientSendMust`, `ServerConfig.effectiveRequest`, `ServerImplOk` |
 | 2131 §3, Table 1 | Cookie and message type distinguish DHCP; direction agrees with op | `cookie`, `decode`, `Deviation.opMismatch` |
+| 2131 §3.1, §4.3.2, §4.3.3 | Server runs chain committed bindings, preserve active leases on tick, and clear decline marks only after probation | `ServerTickStep`, `ServerRunStepOk`, `ServerRunOk` |
 | 2131 §3.1 step 3 | Selecting REQUEST carries selected server and offered address, same secs and broadcast destination as DISCOVER | `ClientSendMust`, `ClientDestOk` |
 | 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Address conflict sends DECLINE and restarts configuration | `ClientStep.ackDecline` |
 | 2131 §3.1 step 5, §3.2 step 3, §4.4.5, Figure 5 | After DECLINE, DHCPNAK, lease expiry or unanswered retransmissions, the client restarts from INIT | `ClientRestartMust`, `ClientLiveRunOk` |
@@ -4502,23 +4503,23 @@ RFC 2131 4.3.1:
 -/
 /-- RFC 2131 §4.3.1 (and §4.3.5 for DHCPINFORM): the parameters a server
 returns. `want c` is the value the §4.3.1 rules select for code `c` (see
-`ServerConfig.SelectOk`), `none` when no rule supplies one. A requested
-parameter with no value "MUST NOT" be returned; a selected value is
-returned exactly, or left out only when "as many of the requested
-parameters as possible" do not fit. The alternatives it is measured
-against carry any subset of the selected values and may drop everything
-the server is only allowed to send: unselected options whose Table 3 rule
-is not MUST (unrequested MAY parameters, site-specific options, 'message',
-T1 and T2), the server host name and boot file name; and they may use
-'sname' and 'file' for options (option 52). Optional content never pushes
-out a requested parameter: no such alternative that still meets the
-message, timer, address, encoding and size MUSTs carries more requested
-values (dropping the subnet mask can change what `ServerAddressMust` says
-of 'yiaddr', so such an alternative is no reply at all). Among
-replies carrying the same number of requested values, maximize the other
-selected values too.
-Unrequested parameters with no selected value are "All others: MAY"
-(Table 3). -/
+`ServerConfig.SelectOk`), `none` when no rule supplies one. Every configuration
+parameter value must come from a §4.3.1 rule: when `want c = none`, the server
+"MUST NOT" return a value for `c` (both when requested and when unrequested; in
+DHCPOFFER and DHCPACK to DHCPREQUEST, unrequested lease timers 58 and 59 are
+governed by §4.4.5 `ServerTimesMust` and `ServerSendShould`). A selected value
+is returned exactly, or left out only when "as many of the requested parameters
+as possible" do not fit. The alternatives it is measured against carry any
+subset of the selected values and may drop everything the server is only
+allowed to send: unselected options whose Table 3 rule is not MUST
+(site-specific options, 'message', T1 and T2), the server host name and boot
+file name; and they may use 'sname' and 'file' for options (option 52).
+Optional content never pushes out a requested parameter: no such alternative
+that still meets the message, timer, address, encoding and size MUSTs carries
+more requested values (dropping the subnet mask can change what
+`ServerAddressMust` says of 'yiaddr', so such an alternative is no reply at
+all). Among replies carrying the same number of requested values, maximize the
+other selected values too. -/
 def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : ServerSend)
     (m : Message) : Prop :=
   match s with
@@ -4526,7 +4527,9 @@ def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
   | _ =>
     let sel := fun c => isConfigParam c && (want c).isSome
     let requested := allCodes.filter s.req.requests
-    (∀ c, isConfigParam c = true → s.req.requests c = true → want c = none →
+    (∀ c, isConfigParam c = true → want c = none →
+      ((match s with | .offer _ | .ackRequest _ => c ≠ 58 ∧ c ≠ 59 | _ => True) ∨
+        s.req.requests c = true) →
       m.has c = false) ∧
     (∀ c v, isConfigParam c = true → want c = some v → m.opts c = some v ∨ m.opts c = none) ∧
     (∀ m', { m' with opts := m.opts, sname := m.sname, file := m.file } = m →
