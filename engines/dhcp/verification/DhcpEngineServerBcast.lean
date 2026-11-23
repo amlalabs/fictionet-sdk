@@ -567,4 +567,68 @@ theorem count_all_spec (c : server.config.Config) (code : U8) (x : Usize)
   simp [allSpans]
   omega
 
+
+/-- Every configured value of a code lies in a table. -/
+theorem allSpans_mem (c : server.config.Config) (code : U8) (sp : server.config.Span)
+    (h : sp ∈ allSpans c code) :
+    (∃ r ∈ c.explicit.val, r.code = code ∧ r.value = sp) ∨
+    (∃ r ∈ c.clients.val, r.code = code ∧ r.value = sp) ∨
+    (∃ r ∈ c.classes.val, r.code = code ∧ r.value = sp) ∨
+    (∃ r ∈ c.subnets.val, r.code = code ∧ r.value = sp) := by
+  simp only [allSpans, List.mem_append, List.mem_map, List.mem_filter, beq_iff_eq] at h
+  rcases h with ⟨r, ⟨hr, hc⟩, rfl⟩ | ⟨r, ⟨hr, hc⟩, rfl⟩ | ⟨r, ⟨hr, hc⟩, rfl⟩ | ⟨r, ⟨hr, hc⟩, rfl⟩
+  · exact Or.inl ⟨r, hr, hc, rfl⟩
+  · exact Or.inr (Or.inl ⟨r, hr, hc, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨r, hr, hc, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨r, hr, hc, rfl⟩))
+
+theorem allSpans_ok (c : server.config.Config) (hc : CfgOk c) (code : U8) (sp : server.config.Span)
+    (h : sp ∈ allSpans c code) : ParamOk c.values code sp := by
+  rcases allSpans_mem c code sp h with ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ |
+    ⟨r, hr, rfl, rfl⟩
+  · exact hc.explicit r hr
+  · exact (hc.clients r hr).2.2
+  · exact (hc.classes r hr).2
+  · exact (hc.subnets r hr).2
+
+/-- A configured address or mask is four octets. -/
+theorem span4 (vals : Slice U8) (code : U8) (sp : server.config.Span) (h : ParamOk vals code sp)
+    (hcode : code = 28#u8 ∨ code = 1#u8) : sp.length.val = 4 := by
+  obtain ⟨s, hs, hsv⟩ := octets_spec vals sp h.inside
+  have hv := h.valid s hs
+  have hsl : s.val.length = sp.length.val := by
+    rw [hsv]; have := h.inside; unfold SpanIn at this
+    simp [spanList, List.length_take, List.length_drop]; omega
+  rw [DhcpRfc.option_valid_rfc code s (by
+    have := DhcpEncode.usize_max_ge_2_32; have := h.len; omega), Result.ok.injEq] at hv
+  rcases hcode with rfl | rfl
+  · have hk : Dhcp.kindOf { toBitVec := (28#u8 : U8).bv } = some .addr := rfl
+    simp only [hk] at hv
+    simp only [Dhcp.Kind.decode, Dhcp.Kind.lengthOk] at hv
+    by_contra hne
+    have hl : s.val.length ≠ 4 := by omega
+    simp [hl] at hv
+  · have hk : Dhcp.kindOf { toBitVec := (1#u8 : U8).bv } = some .subnetMask := rfl
+    simp only [hk] at hv
+    simp only [Dhcp.Kind.decode, Dhcp.Kind.lengthOk] at hv
+    by_contra hne
+    have hl : s.val.length ≠ 4 := by omega
+    simp [hl] at hv
+
+/-- `word` of a configured four-octet value. -/
+theorem word_spec (vals : Slice U8) (sp : server.config.Span) (hin : SpanIn vals sp)
+    (h4 : sp.length.val = 4) :
+    ∃ s w, server.config.octets vals sp = ok s ∧ server.budget.word s = ok w ∧
+      ip w = Dhcp.word32 (spanOf vals.val sp) 0 := by
+  obtain ⟨s, hs, hsv⟩ := octets_spec vals sp hin
+  have hsl : s.val.length = 4 := by
+    rw [hsv]; unfold SpanIn at hin; simp [spanList, List.length_take, List.length_drop]; omega
+  obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec s 0#usize (by simp; omega)
+  refine ⟨s, w, hs, hw, ?_⟩
+  have hwire : spanOf vals.val sp = DhcpDecode.wire s := by
+    rw [DhcpDecode.wire, hsv]; rfl
+  rw [hwire, DhcpDecode.word32_wire s 0 (by omega)]
+  simp only [ip, hwv]
+  rfl
+
 end DhcpServerBcast
