@@ -315,7 +315,7 @@ def rules.Http1.continue_now
   (exchange : connection.Info) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
-  let r ← connection.Rules.interim_sent self.rules 100#u16
+  let r ← connection.Rules.interim_sent self.rules 100#u16 false
   let o ← fictionet_core.table.Table.get self.exchanges self.oldest
   match o with
   | none => ok { self with rules := r }

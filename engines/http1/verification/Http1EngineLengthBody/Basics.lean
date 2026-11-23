@@ -407,6 +407,8 @@ theorem receive_request_number {P : Usize} (rs : connection.Rules P) (info : con
       ∀ n, p.1 = some n → n = rs.next_number := by
   unfold connection.Rules.receive_request
   intro p h n hn
+  split at h
+  · ok_simp h; subst h; simp at hn
   ok_simp h
   obtain ⟨o, r1, hi, h⟩ := h
   have k := rules_insert_number rs info _ hi
