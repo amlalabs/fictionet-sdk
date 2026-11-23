@@ -521,7 +521,11 @@ fn a_cr_that_starts_a_trailer_line_counts_from_the_octet_after_it() {
         ..drive::LIMITS
     };
     let seen = with_limits(four, true, &chunked(true, b"a:\r\n\ra"));
-    assert_eq!(seen[2], Seen::Broken(RequestError::TrailerTooLarge), "{seen:?}");
+    assert_eq!(
+        seen[2],
+        Seen::Broken(RequestError::TrailerTooLarge),
+        "{seen:?}"
+    );
     let seen = with_limits(four, false, &chunked(false, b"a:\r\n\ra"));
     assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
     // The section limit passed by the CR's own octet count before it.
@@ -530,7 +534,11 @@ fn a_cr_that_starts_a_trailer_line_counts_from_the_octet_after_it() {
         ..drive::LIMITS
     };
     let seen = with_limits(five, true, &chunked(true, b"a:\r\n\ra"));
-    assert_eq!(seen[2], Seen::Broken(RequestError::TrailerTooLarge), "{seen:?}");
+    assert_eq!(
+        seen[2],
+        Seen::Broken(RequestError::TrailerTooLarge),
+        "{seen:?}"
+    );
     let seen = with_limits(five, false, &chunked(false, b"a:\r\n\ra"));
     assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
     // Within the limit the section ends at the CRLF.
