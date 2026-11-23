@@ -120,4 +120,59 @@ theorem request_head_head (bytes : Slice U8) (lines : http1.lines.Scanner)
     simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     kill h
 
+/-- `request_head` delivers a head only when it was given all of it, within
+the limits (`Extent::Whole`). -/
+theorem request_head_whole_only (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead) (rows' : Slice http1.lines.Row)
+    (read' : http1.head.RequestHead)
+    (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
+    extent = .Whole := by
+  cases extent
+  case Whole => rfl
+  all_goals
+    unfold http1.head.request_head at h
+    simp only [http1.lines.Scanner.impl.started, lift, Std.bind_ok, Bool.false_eq_true,
+      ↓reduceIte] at h
+    kill h
+
+/-- `request_done` reports a request head only when the scanner found the end
+of the head within the limits (`Found::End`). -/
+theorem request_done_not_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
+    (rest : Slice U8) (found : http1.lines.Found) (out : http1.decoder.Step)
+    {d1 : http1.decoder.Decoder HEAD LINES} {o1 : http1.decoder.Step}
+    (hf : ∀ n, found ≠ .End n) (hev : out.event = none)
+    (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
+    o1.event ≠ some .RequestHead := by
+  unfold http1.decoder.Decoder.request_done at h
+  cases found
+  case End n => exact absurd rfl (hf n)
+  case Start f =>
+    cases f <;> simp [http1.decoder.Decoder.stop] at h <;> rw [← h.2] <;> simp
+  all_goals
+    simp only [lift, Std.bind_ok] at h
+    rw [bind_ok_iff] at h
+    obtain ⟨⟨rh, a, verdict⟩, hv, h⟩ := h
+    cases verdict with
+    | Head =>
+      exfalso
+      revert hv
+      split
+      all_goals
+        intro hv
+        rw [bind_ok_iff] at hv
+        obtain ⟨bytes, -, hv⟩ := hv
+        simp only [Array.to_slice_mut, uncurry_eq] at hv
+        rw [bind_ok_iff] at hv
+        obtain ⟨⟨vv, s1, rh1⟩, hrh, hv⟩ := hv
+        simp only [uncurry_eq, Result.ok.injEq, Prod.mk.injEq] at hv
+        obtain ⟨-, -, rfl⟩ := hv
+        exact absurd (request_head_whole_only _ _ _ _ _ _ _ _ hrh) (by simp)
+    | Rejected e =>
+      simp only [uncurry_eq, http1.decoder.Decoder.stop, Result.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.2]; simp
+    | Unfinished =>
+      simp only [uncurry_eq, Result.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.2]; simp [hev]
+
 end Http1Rfc
