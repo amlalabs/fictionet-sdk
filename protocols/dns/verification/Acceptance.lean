@@ -5,6 +5,7 @@ import DnsTail
 import DnsChars
 import DnsNameRun
 import DnsData
+import DnsMessage
 
 /-! # DNS: the RFC acceptance test
 
@@ -458,6 +459,50 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     simp at hf)
   (pin := 15791853428496678382)
 
+/-! ## Whole-message decoder (RFC 1035 4.1, RFC 3597, RFC 4034, RFC 6891, RFC 9460) -/
+
+#rfc_acceptance DnsMessage.read_message_rfc
+  (witness := ⟨zero12, by simp [zero12]; scalar_tac, trivial⟩)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m _ => ok (0#usize, { m with out := some (.Err (.Shape .Cut)) }))
+  (refutes := by
+    intro h
+    obtain ⟨p0, posF, pF, evs, errOpt, -, hfold, -, -, ⟨res, -, hres, hdec⟩, -⟩ :=
+      h zero12 (by simp [zero12]; scalar_tac)
+    have hfold_step : ∀ (f : (Usize × dns_message.ReadMessage × List dns_message.Event ×
+          Option dns_message.Error × Bool) → Nat → Result _)
+        (st st' : _) (a : Nat) (tl : List Nat),
+        f st a = ok st' →
+        (∀ s x, s.2.2.2.2 = true → f s x = ok s) →
+        st'.2.2.2.2 = true →
+        List.foldlM f st (a :: tl) = ok st' := by
+      intro f st st' a tl hfa hf hdone
+      rw [List.foldlM_cons, hfa, bind_tc_ok]
+      induction tl with
+      | nil => rfl
+      | cons hd rest ih =>
+        rw [List.foldlM_cons, hf st' hd hdone, bind_tc_ok]
+        exact ih
+    have hlen12 : zero12.val.length + 2 = 14 := by simp [zero12]
+    rw [hlen12, show List.range 14 = 0 :: List.range' 1 13 by decide] at hfold
+    rw [hfold_step _ _ (core.num.Usize.saturating_add 0#usize 0#usize,
+        { p0 with out := none }, [], some (.Shape .Cut), true) 0 (List.range' 1 13)
+      (by simp [dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+            core.option.Option.take])
+      (fun s _ hs => by simp [hs]) rfl] at hfold
+    simp only [ok.injEq, Prod.mk.injEq] at hfold
+    obtain ⟨-, -, -, rfl, -⟩ := hfold
+    have hzero : match Dns.decodeLenient (List.map (fun b : U8 => UInt8.ofBitVec b.bv) zero12.val) with
+        | .ok _ => True | .error _ => False := by
+      simp [zero12, Dns.decodeLenient, Dns.decodeWith, Dns.be16, Dns.slice, Dns.beNat,
+        Dns.decodeQuestions, Dns.decodeRecords, Dns.plainRRs, Dns.optCount,
+        Bind.bind, Except.bind, pure, Except.pure]
+    rw [← hres] at hzero
+    cases res with
+    | error _ => exact hzero
+    | ok m => cases hdec.1)
+  (pin := 9421637701639730858)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -482,40 +527,37 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.decodeCharStrings => DnsData.txt_read
   Dns.decodeCharString => DnsData.hinfo_read
   Dns.expectEnd => DnsData.hinfo_read
-  -- The codec: the message decoder and encoder, the other RDATA.
-  -- `DnsTail` proves the one-octet step `TailRule::byte` against
-  -- typeBitmaps and svcParams, folded by the theorems themselves; the reader
-  -- reaches those tails inside the `Names` rule, after the RDATA's name
-  -- fields, and no theorem yet connects that rule to decodeRData, so those
-  -- rules are not covered. No theorem yet states the whole message
-  -- (`ReadMessage` from its header through every section) or the writer.
-  Dns.decodeWith => not covered
-  Dns.decode => not covered
-  Dns.decodeLenient => not covered
-  Dns.decodeQuestion => not covered
-  Dns.decodeQuestions => not covered
-  Dns.rdataFormat => not covered
-  Dns.RDataFormat.legacy => not covered
-  Dns.extensionLayout => not covered
-  Dns.decodeRDataNames => not covered
-  Dns.typeBitmaps => not covered
+  -- The codec: the whole-message decoder (`Message::parser` and `ReadMessage`
+  -- through header, questions, records, all RDATA layouts, and EDNS OPT),
+  -- against `Dns.decodeLenient`, `Dns.decode`, `Dns.optScan`, `Dns.receivedQuestions`,
+  -- and `Dns.recoveredOpt` (`DnsMessage`). The encoder is not yet covered.
+  Dns.decodeWith => DnsMessage.read_message_rfc
+  Dns.decode => DnsMessage.read_message_rfc
+  Dns.decodeLenient => DnsMessage.read_message_rfc
+  Dns.decodeQuestion => DnsMessage.read_message_rfc
+  Dns.decodeQuestions => DnsMessage.read_message_rfc
+  Dns.rdataFormat => DnsMessage.read_message_rfc
+  Dns.RDataFormat.legacy => DnsMessage.read_message_rfc
+  Dns.extensionLayout => DnsMessage.read_message_rfc
+  Dns.decodeRDataNames => DnsMessage.read_message_rfc
+  Dns.typeBitmaps => DnsMessage.read_message_rfc
   Dns.svcParams => DnsTail.svc_params_rfc
-  Dns.decodeExtension => not covered
-  Dns.decodeRData => not covered
-  Dns.decodeRecord => not covered
-  Dns.decodeRecords => not covered
-  Dns.plainRRs => not covered
-  Dns.optCount => not covered
-  Dns.optScan => not covered
-  Dns.scanSection => not covered
-  Dns.receivedQuestions => not covered
-  Dns.recoveredOpt => not covered
-  Dns.recoverAdditionalOpt => not covered
+  Dns.decodeExtension => DnsMessage.read_message_rfc
+  Dns.decodeRData => DnsMessage.read_message_rfc
+  Dns.decodeRecord => DnsMessage.read_message_rfc
+  Dns.decodeRecords => DnsMessage.read_message_rfc
+  Dns.plainRRs => DnsMessage.read_message_rfc
+  Dns.optCount => DnsMessage.read_message_rfc
+  Dns.optScan => DnsMessage.read_message_rfc
+  Dns.scanSection => DnsMessage.read_message_rfc
+  Dns.receivedQuestions => DnsMessage.read_message_rfc
+  Dns.recoveredOpt => DnsMessage.read_message_rfc
+  Dns.recoverAdditionalOpt => DnsMessage.read_message_rfc
   Dns.Message.literalSpelling => not covered
   Dns.Name.literalSpelling => not covered
   Dns.RData.literalSpelling => not covered
-  Dns.Valid => not covered
-  Dns.ReceiverDecodes => not covered
+  Dns.Valid => DnsMessage.read_message_rfc
+  Dns.ReceiverDecodes => DnsMessage.read_message_rfc
   Dns.Encodes => not covered
   Dns.TcpEncodes => not covered
   Dns.FullEncoding => not covered
@@ -524,7 +566,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.Label.Valid => DnsNameRun.name_run_valid
   Dns.Name.Valid => DnsNameRun.name_run_valid
   Dns.RR.WireValid => not covered
-  Dns.RR.RDataValid => not covered
+  Dns.RR.RDataValid => DnsMessage.read_message_rfc
   -- Rules of the engines, resolvers, caches, zones and transports that use the codec.
   Dns.A6PadsOnLoad => not covered
   Dns.AaCovers => not covered
@@ -606,7 +648,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
   Dns.RDataTransparent => not covered
   Dns.RRSetTtl => not covered
   Dns.ReacquireRejectedRRSet => not covered
-  Dns.ReceiverDecompressionRecommended => not covered
+  Dns.ReceiverDecompressionRecommended => DnsMessage.read_message_rfc
   Dns.RecursionResponseRules => not covered
   Dns.ReferralTruncation => not covered
   Dns.RequestorPayloadState => not covered

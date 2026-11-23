@@ -962,6 +962,69 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
       m.LayerInst.wrap s now rq out = ok (s', out') →
       Reach m api backUp s₀ sized s'
 
+/-- One call the stack makes on a layer at `now`, from `s` to `s'`: one of
+the steps of `Reach`, alone, with its time. -/
+inductive OneCall (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
+    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (now : U64) : S → S → Prop
+  | arrive {s s' : S} {b : Bl} {a : layer.Arrival Ab Rf} :
+      m.arrive s now b = ok (a, s') → OneCall m api backUp sized now s s'
+  | refused {s s' s'' : S} {b : Bl} {x : Ab} {why : Ur} :
+      m.arrive s now b = ok (.Up x, s') → backUp why x → m.refused s' now why = ok s'' →
+      OneCall m api backUp sized now s s''
+  | release {s s' s'' : S} {b : Bl} :
+      m.arrive s now b = ok (.Held, s') → m.HoldsInst.release s' now none = ok s'' →
+      OneCall m api backUp sized now s s''
+  | heldRefused {s s' s'' : S} {b : Bl} {x : Ab} {why : Ur} {k : K} :
+      m.arrive s now b = ok (.Held, s') → m.held s' = ok (some x) → backUp why x →
+      m.held_refused s' why = ok k → m.HoldsInst.release s' now (some k) = ok s'' →
+      OneCall m api backUp sized now s s''
+  | call {s s' : S} {q : Q} {x : A} :
+      api.admits s q → api.call s now q = ok (x, s') → OneCall m api backUp sized now s s'
+  | pull {s s' : S} {p : layer.Pulled Ab} :
+      m.pull s now = ok (p, s') → OneCall m api backUp sized now s s'
+  | pulledRefused {s s' s'' : S} {x : Ab} {why : Ur} :
+      m.pull s now = ok (.Up x, s') → backUp why x → m.refused s' now why = ok s'' →
+      OneCall m api backUp sized now s s''
+  | want {s s' : S} {rq : Rq} :
+      m.LayerInst.want s now rq = ok s' → OneCall m api backUp sized now s s'
+  | prepare {s s' : S} {o : Option (layer.Header Rd)} :
+      m.LayerInst.prepare s now = ok (o, s') → OneCall m api backUp sized now s s'
+  | emit {s s' s'' : S} {hd : layer.Header Rd} {out out' : Slice U8} :
+      m.LayerInst.prepare s now = ok (some hd, s') → out.length = hd.len.val →
+      m.LayerInst.emit s' now out = ok (s'', out') → OneCall m api backUp sized now s s''
+  | unsent {s s' s'' : S} {hd : layer.Header Rd} {f : N} :
+      m.LayerInst.prepare s now = ok (some hd, s') → m.LayerInst.unsent s' now f = ok s'' →
+      OneCall m api backUp sized now s s''
+  | deferred {s s' s'' : S} {hd : layer.Header Rd} :
+      m.LayerInst.prepare s now = ok (some hd, s') → m.LayerInst.deferred s' now = ok s'' →
+      OneCall m api backUp sized now s s''
+  | wrap {s s' : S} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
+      m.LayerInst.header s rq = ok (.Now hd) → hd.len.val ≤ out.length →
+      sized rq (out.length - hd.len.val) → m.LayerInst.wrap s now rq out = ok (s', out') →
+      OneCall m api backUp sized now s s'
+
+/-- A property every call keeps holds in every state the calls reach: each
+step of `Reach` is one call at its time. -/
+theorem Reach.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
+    {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {s₀ s : S} {P : S → Prop}
+    (run : Reach m api backUp s₀ sized s) (start : P s₀)
+    (step : ∀ {t t' : S} (now : U64), P t → OneCall m api backUp sized now t t' → P t') : P s := by
+  induction run with
+  | start => exact start
+  | arrive _ e ih => exact step _ ih (.arrive e)
+  | refused _ ea hb er ih => exact step _ ih (.refused ea hb er)
+  | release _ ea er ih => exact step _ ih (.release ea er)
+  | heldRefused _ ea eh hb ek er ih => exact step _ ih (.heldRefused ea eh hb ek er)
+  | call _ ha e ih => exact step _ ih (.call ha e)
+  | pull _ e ih => exact step _ ih (.pull e)
+  | pulledRefused _ ep hb er ih => exact step _ ih (.pulledRefused ep hb er)
+  | want _ e ih => exact step _ ih (.want e)
+  | prepare _ e ih => exact step _ ih (.prepare e)
+  | emit _ ep hl ee ih => exact step _ ih (.emit ep hl ee)
+  | unsent _ ep eu ih => exact step _ ih (.unsent ep eu)
+  | deferred _ ep ed ih => exact step _ ih (.deferred ep ed)
+  | wrap _ eh hl hsz ew ih => exact step _ ih (.wrap eh hl hsz ew)
+
 variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
   {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
