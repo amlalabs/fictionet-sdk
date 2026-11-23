@@ -184,6 +184,7 @@ theorem Sim.serverId : r'.serverId = r.serverId := by
 theorem Sim.requestedIp : r'.requestedIp = r.requestedIp := by
   unfold Message.requestedIp Message.addrOpt; rw [h.value]
 theorem Sim.u16Opt57 : r'.u16Opt 57 = r.u16Opt 57 := by unfold Message.u16Opt; rw [h.value]
+theorem Sim.durationOpt51 : r'.durationOpt 51 = r.durationOpt 51 := by unfold Message.durationOpt; rw [h.value]
 theorem Sim.has {c : UInt8} (h43 : c ≠ 43 := by decide) (h60 : c ≠ 60 := by decide) :
     r'.has c = r.has c := by unfold Message.has; rw [h.opts h43 h60]
 theorem Sim.prl : r'.prl = r.prl := by unfold Message.prl; rw [h.opts]
@@ -229,13 +230,14 @@ theorem withReq_withReq (s : ServerSend) (r : Message) (h : s.req = r) (r' : Mes
   cases s <;> simp_all [ServerSend.withReq, ServerSend.req]
 
 /-- An answer meeting the send rules for `r` meets them for `r'`, written to
-`r'` with the reserved bits of `r'` copied (Table 3). -/
-theorem sendMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r r') {s : ServerSend}
-    (hsr : s.req = r) {m : Message} (h : ServerSendMust self s m) :
-    ServerSendMust self (s.withReq r') { m with reservedFlags := r'.reservedFlags } := by
+`r'` with reserved bits `f` (either zero per §2 or copied from `r'` per Table 3). -/
+theorem sendMust_transfer_to {self : IPv4 → Prop} {r r' : Message} (hs : Sim r r') {s : ServerSend}
+    (hsr : s.req = r) {m : Message} {f : UInt16} (hf : f = 0 ∨ f = r'.reservedFlags)
+    (h : ServerSendMust self s m) :
+    ServerSendMust self (s.withReq r') { m with reservedFlags := f } := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _, h11, h12, h13, h14, h15, h16, h17, h18⟩ := h
   subst hsr
-  refine ⟨?_, h2, ?_, ?_, h5, ?_, h7, ?_, ?_, by rw [withReq_req], ?_, ?_, ?_, ?_,
+  refine ⟨?_, h2, ?_, ?_, h5, ?_, h7, ?_, ?_, by rw [withReq_req]; exact hf, ?_, ?_, ?_, ?_,
     fun c => by rw [withReq_rule _ _ (by rw [hs.has])]; exact h15 c, ?_, h17, ?_⟩
   · simpa [hs.msgType] using h1
   · simpa [hs.htype] using h3
@@ -243,13 +245,19 @@ theorem sendMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r r'
   · simpa [hs.xid] using h6
   · cases s <;> simpa [ServerSend.withReq, ServerSend.req, hs.ciaddr] using h8
   · cases s <;> simp only [ServerSend.withReq, ServerSend.req, hs.requestAddr] at h9 ⊢ <;> exact h9
-  · cases s <;> simpa [ServerSend.withReq, ServerSend.req, hs.giaddr, hs.isInitRebootRequest,
-      hs.broadcast] using h11
+  · cases s <;> simpa [ServerSend.withReq, ServerSend.req, hs.giaddr, hs.broadcast] using h11
   · simpa [hs.giaddr] using h12
   · simpa [hs.chaddr] using h13
   · rw [withReq_type]; exact h14
   · intro id hid; rw [withReq_req, hs.opts] at hid; exact h16 id hid
   · cases s <;> exact h18
+
+/-- An answer meeting the send rules for `r` meets them for `r'`, written to
+`r'` with the reserved bits of `r'` copied (Table 3). -/
+theorem sendMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r r') {s : ServerSend}
+    (hsr : s.req = r) {m : Message} (h : ServerSendMust self s m) :
+    ServerSendMust self (s.withReq r') { m with reservedFlags := r'.reservedFlags } :=
+  sendMust_transfer_to hs hsr (Or.inr rfl) h
 
 
 theorem withFlags_self (m : Message) (f : UInt16) (h : m.reservedFlags = f) :
@@ -286,26 +294,27 @@ theorem inOrder_patch {b : Bytes} {rd : Reading} (hd : decode b = .ok rd) {f : U
     exact this
 
 theorem orderMust_transfer {r r' : Message} (hs : Sim r r') {s : ServerSend} (hsr : s.req = r)
-    {m : Message} (hm : m.reservedFlags = r.reservedFlags) {b : Bytes} (hc : Conforms b m)
-    (hf' : r'.reservedFlags.toNat < 32768) (hfr : r.reservedFlags.toNat < 32768)
+    {m : Message} {b : Bytes} (hc : Conforms b m)
+    (hf' : r'.reservedFlags.toNat < 32768)
     (h : ServerOrderMust s m b) :
     ServerOrderMust (s.withReq r') { m with reservedFlags := r'.reservedFlags }
       (patchB m b r'.reservedFlags) := by
   intro l hl hn ⟨b2, hc2, hb2, ho2⟩
   rw [withReq_req, hs.prl, ← hsr] at hl
   obtain ⟨rd, hd, rfl, _⟩ := hc
-  refine h l hl (fun hio => hn ((inOrder_patch hd hf' l).2 hio)) ?_
+  have hfm : rd.msg.reservedFlags.toNat < 32768 := decode_reserved_lt hd
+  refine h l hl (fun hio => hn ((inOrder_patch hd hf' (normalizePrl l)).2 hio)) ?_
   obtain ⟨rd2, hd2, hm2, hdev2⟩ := hc2
   have e : { rd.msg with reservedFlags := r'.reservedFlags } = rd2.msg := hm2.symm
-  refine ⟨patchB rd2.msg b2 r.reservedFlags, ?_, ?_, ?_⟩
-  · have := patch_conforms ⟨rd2, hd2, rfl, hdev2⟩ r.reservedFlags hfr
-    have e2 : { rd2.msg with reservedFlags := r.reservedFlags } = rd.msg := by
-      rw [← e]; exact withFlags_self rd.msg _ hm
+  refine ⟨patchB rd2.msg b2 rd.msg.reservedFlags, ?_, ?_, ?_⟩
+  · have := patch_conforms ⟨rd2, hd2, rfl, hdev2⟩ rd.msg.reservedFlags hfm
+    have e2 : { rd2.msg with reservedFlags := rd.msg.reservedFlags } = rd.msg := by
+      rw [← e]
     rw [e2] at this
     exact this
-  · have := bytesMust_transfer hs.symm (withReq_req s r') ⟨rd2, hd2, rfl, hdev2⟩ hfr hb2
+  · have := bytesMust_transfer hs.symm (withReq_req s r') ⟨rd2, hd2, rfl, hdev2⟩ hfm hb2
     rwa [withReq_withReq s _ hsr] at this
-  · exact (inOrder_patch hd2 hfr l).2 ho2
+  · exact (inOrder_patch hd2 hfm (normalizePrl l)).2 ho2
 
 
 /-- The parameter rules (§4.3.1) for an answer to `r` hold for it written to
@@ -313,7 +322,8 @@ theorem orderMust_transfer {r r' : Message} (hs : Sim r r') {s : ServerSend} (hs
 reserved bits and rewriting 'flags' octets. -/
 theorem paramsMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r r')
     {s : ServerSend} (hsr : s.req = r) {want : UInt8 → Option Bytes} {m : Message}
-    (hm : m.reservedFlags = r.reservedFlags) (hfr : r.reservedFlags.toNat < 32768)
+    (hm : m.reservedFlags = 0 ∨ m.reservedFlags = r.reservedFlags)
+    (hfm : m.reservedFlags.toNat < 32768)
     (h : ServerParamsMust self want s m) :
     ServerParamsMust self want (s.withReq r') { m with reservedFlags := r'.reservedFlags } := by
   have h61 : r'.has 61 = r.has 61 := hs.has
@@ -327,22 +337,28 @@ theorem paramsMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r 
     · simp only [ServerSend.withReq, ServerSend.req, hs.requests] at hreq
       exact p1 c hc hreq hw
     · intro m4 he halt1 halt2 hopts hsel hsend htimes haddr henc
-      have hsend5 := sendMust_transfer hs.symm (withReq_req _ r') hsend
+      have hsend5 := sendMust_transfer_to hs.symm (withReq_req _ r') hm hsend
       simp only [ServerSend.withReq] at hsend5
       obtain ⟨b4, hc4, hb4⟩ := henc
-      have hb5 := bytesMust_transfer hs.symm (withReq_req _ r') hc4 hfr hb4
+      have hb5 := bytesMust_transfer hs.symm (withReq_req _ r') hc4 hfm hb4
       simp only [ServerSend.withReq] at hb5
-      have := p3 { m4 with reservedFlags := q.reservedFlags }
-        (by cases m; cases m4; simp only [Message.mk.injEq] at he hm ⊢; simp_all) halt1 halt2
+      have := p3 { m4 with reservedFlags := m.reservedFlags }
+        (by cases m; cases m4; simp only [Message.mk.injEq] at he ⊢; simp_all) halt1 halt2
         (fun c h1 h2 => by
           have := hopts c h1 h2
           rwa [withReq_rule _ _ (by simpa [ServerSend.req] using h61)] at this)
-        hsel hsend5 htimes haddr ⟨_, patch_conforms hc4 _ hfr, hb5⟩
+        hsel hsend5 htimes haddr ⟨_, patch_conforms hc4 _ hfm, hb5⟩
       simp only [ServerSend.withReq, ServerSend.req, hs.requests] at this ⊢
       exact this
 
 
 /-! ## A whole reply, written to another request -/
+
+theorem configured_sim {r r' : Message} (hs : Sim r r') (binding : Option Binding) (net : IPv4)
+    (c : UInt8) : cfg.configured binding net r' c = cfg.configured binding net r c := by
+  unfold ServerConfig.configured
+  rw [hs.key]
+  cases r'.opts 60 <;> cases r.opts 60 <;> rfl
 
 theorem later_sim {r r' : Message} (hs : Sim r r') (binding : Option Binding) (net : IPv4)
     (c : UInt8) : cfg.later binding net r' c = cfg.later binding net r c := by
@@ -354,7 +370,7 @@ theorem selectOk_sim {r r' : Message} (hs : Sim r r') (binding : Option Binding)
     (want : UInt8 → Option Bytes) :
     cfg.SelectOk binding net r' want ↔ cfg.SelectOk binding net r want := by
   unfold ServerConfig.SelectOk ServerConfig.choices
-  simp only [hs.requests, later_sim hs]
+  simp only [hs.requests, configured_sim hs, later_sim hs]
 
 /-- The answer `x`, written to request `r'`: the same kind of answer, the
 reserved bits of `r'` copied (Table 3), the 'flags' octets rewritten. -/
@@ -367,21 +383,24 @@ def retarget (r' : Message) (x : ServerSend × Message × Bytes × Dest) :
 to `r'`, when the two differ only in fields the server ignores. -/
 theorem replyOk_transfer {self : IPv4 → Prop} {iface : IPv4} {db : ServerDb} {r r' : Message}
     (hs : Sim r r') {x : ServerSend × Message × Bytes × Dest} (hx : x.1.req = r)
-    (hf' : r'.reservedFlags.toNat < 32768) (hfr : r.reservedFlags.toNat < 32768)
+    (hf' : r'.reservedFlags.toNat < 32768)
     (h : ServerReplyOk self cfg iface db r x) : ServerReplyOk self cfg iface db r' (retarget r' x) := by
   obtain ⟨s, m, b, d⟩ := x
   obtain ⟨⟨want, hsel, hc, hsend, htimes, hparams, hbytes, horder, haddr⟩, hdest, hsize, hfit, hsrc,
     hsid⟩ := h
   simp only at hx
-  have hm : m.reservedFlags = r.reservedFlags := by
+  have hm : m.reservedFlags = 0 ∨ m.reservedFlags = r.reservedFlags := by
     have := hsend.2.2.2.2.2.2.2.2.2.1
     rwa [hx] at this
+  have hfm : m.reservedFlags.toNat < 32768 := by
+    obtain ⟨rd, hd, rfl, _⟩ := hc
+    exact decode_reserved_lt hd
   have hlen : (patchB m b r'.reservedFlags).length = b.length := by
     obtain ⟨rd, hd, rfl, _⟩ := hc
     exact patch_length hd _
   refine ⟨⟨want, ?_, patch_conforms hc _ hf', sendMust_transfer hs hx hsend, htimes,
-    paramsMust_transfer hs hx hm hfr hparams, bytesMust_transfer hs hx hc hf' hbytes,
-    orderMust_transfer hs hx hm hc hf' hfr horder, ?_⟩, ?_, ?_, ?_, hsrc, ?_⟩
+    paramsMust_transfer hs hx hm hfm hparams, bytesMust_transfer hs hx hc hf' hbytes,
+    orderMust_transfer hs hx hc hf' horder, ?_⟩, ?_, ?_, ?_, hsrc, ?_⟩
   · simp only [retarget]
     cases s <;> simp only [ServerSend.withReq, ServerSend.req] at hx hsel ⊢ <;> subst hx <;>
       rw [hs.netOf] <;> first | exact (selectOk_sim hs _ _ _).2 hsel |
@@ -414,14 +433,14 @@ theorem offerLease_sim {r r' : Message} (hs : Sim r r') {db : ServerDb} {now : N
     {m : Message} {f : UInt16} (h : OfferLeaseMust cfg db now iface r m) :
     OfferLeaseMust cfg db now iface r' { m with reservedFlags := f } := by
   unfold OfferLeaseMust at h ⊢
-  rw [hs.has, hs.cfgKey]
+  rw [hs.durationOpt51, hs.cfgKey]
   exact h
 
 theorem ackCommits_sim {r r' : Message} (hs : Sim r r') {db db' : ServerDb} {now : Nat}
     {iface : IPv4} {m : Message} {f : UInt16} (h : AckCommits cfg db db' now iface r m) :
     AckCommits cfg db db' now iface r' { m with reservedFlags := f } := by
   unfold AckCommits at h ⊢
-  simp only [hs.cfgKey, hs.ciaddr]
+  simp only [hs.cfgKey, hs.netOf, hs.ciaddr]
   exact h
 
 /-- A step that answers `r` with `(s, m)` is allowed for `r'`, answering with
@@ -432,8 +451,8 @@ theorem step_transfer {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db' 
     ServerStep self cfg now iface db r' (some (s.withReq r', { m with reservedFlags := r'.reservedFlags }))
       db' := by
   unfold ServerStep at h ⊢
-  simp only [hs.op, hs.msgType, hs.cfgKey, hs.netOf, hs.serverId, hs.isInitRebootRequest,
-    hs.requestedIp] at h ⊢
+  simp only [hs.op, hs.msgType, hs.cfgKey, hs.netOf, hs.has (c := 54), hs.serverId,
+    hs.isInitRebootRequest, hs.requestedIp] at h ⊢
   revert h
   cases r.op with
   | bootReply => intro h; exact absurd h.1 (by simp)
@@ -443,33 +462,38 @@ theorem step_transfer {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db' 
   | some t =>
   cases t with
   | discover =>
-    rintro ⟨hsame, h0 | ⟨m0, heq, hmay, hlease⟩⟩
+    rintro ⟨hsame, h0 | ⟨m0, heq, hsub, hpool, hmay, hlease⟩⟩
     · cases h0
     · simp only [Option.some.injEq, Prod.mk.injEq] at heq
       obtain ⟨rfl, rfl⟩ := heq
-      exact ⟨hsame, Or.inr ⟨_, rfl, hmay, offerLease_sim hs hlease⟩⟩
+      exact ⟨hsame, Or.inr ⟨_, rfl, hsub, hpool, hmay, offerLease_sim hs hlease⟩⟩
   | request =>
-    cases r.serverId with
-    | some sid =>
-      rintro ⟨h1, h2⟩
-      refine ⟨fun hself => ?_, fun hn => absurd (h2 hn).1 (by simp)⟩
-      rcases h1 hself with ⟨h0, _⟩ | ⟨m0, heq, hsame⟩ | ⟨m0, heq, hack⟩
-      · cases h0
-      · simp only [Option.some.injEq, Prod.mk.injEq] at heq
-        obtain ⟨rfl, rfl⟩ := heq
-        exact Or.inr (Or.inl ⟨_, rfl, hsame⟩)
-      · simp only [Option.some.injEq, Prod.mk.injEq] at heq
-        obtain ⟨rfl, rfl⟩ := heq
-        exact Or.inr (Or.inr ⟨_, rfl, ackCommits_sim hs hack⟩)
-    | none =>
-      rintro ⟨h1, h0 | ⟨m0, heq, hsame⟩ | ⟨m0, heq, hack⟩⟩
+    cases h54 : r.has 54
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rintro ⟨h1, h0 | ⟨m0, heq, hsame⟩ | ⟨m0, heq, hrec, hack⟩⟩
       · cases h0.1
       · simp only [Option.some.injEq, Prod.mk.injEq] at heq
         obtain ⟨rfl, rfl⟩ := heq
         exact ⟨fun a b c => absurd (h1 a b c) (by simp), Or.inr (Or.inl ⟨_, rfl, hsame⟩)⟩
       · simp only [Option.some.injEq, Prod.mk.injEq] at heq
         obtain ⟨rfl, rfl⟩ := heq
-        exact ⟨fun a b c => absurd (h1 a b c) (by simp), Or.inr (Or.inr ⟨_, rfl, ackCommits_sim hs hack⟩)⟩
+        exact ⟨fun a b c => absurd (h1 a b c) (by simp), Or.inr (Or.inr ⟨_, rfl, hrec, ackCommits_sim hs hack⟩)⟩
+    · simp only [↓reduceIte]
+      cases r.serverId with
+      | some sid =>
+        rintro ⟨h1, h2⟩
+        refine ⟨fun hself => ?_, fun hn => absurd (h2 hn).1 (by simp)⟩
+        rcases h1 hself with ⟨h0, _⟩ | ⟨m0, heq, hsame⟩ | ⟨m0, heq, hack⟩
+        · cases h0
+        · simp only [Option.some.injEq, Prod.mk.injEq] at heq
+          obtain ⟨rfl, rfl⟩ := heq
+          exact Or.inr (Or.inl ⟨_, rfl, hsame⟩)
+        · simp only [Option.some.injEq, Prod.mk.injEq] at heq
+          obtain ⟨rfl, rfl⟩ := heq
+          exact Or.inr (Or.inr ⟨_, rfl, ackCommits_sim hs hack⟩)
+      | none =>
+        rintro ⟨h0, _⟩
+        cases h0
   | inform =>
     rintro ⟨hsame, ⟨h0, _⟩ | ⟨m0, heq⟩⟩
     · cases h0
@@ -502,20 +526,25 @@ theorem step_reply_req {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db'
     · cases h0
     · exact key _ ⟨m0, heq⟩ rfl
   | request =>
-    cases r.serverId with
-    | some sid =>
-      rintro ⟨h1, h2⟩
-      by_cases hself : self sid
-      · rcases h1 hself with ⟨h0, _⟩ | ⟨m0, heq, _⟩ | ⟨m0, heq, _⟩
-        · cases h0
-        · exact key _ ⟨m0, heq⟩ rfl
-        · exact key _ ⟨m0, heq⟩ rfl
-      · exact absurd (h2 hself).1 (by simp)
-    | none =>
+    cases h54 : r.has 54
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       rintro ⟨_, ⟨h0, _⟩ | ⟨m0, heq, _⟩ | ⟨m0, heq, _⟩⟩
       · cases h0
       · exact key _ ⟨m0, heq⟩ rfl
       · exact key _ ⟨m0, heq⟩ rfl
+    · simp only [↓reduceIte]
+      cases r.serverId with
+      | some sid =>
+        rintro ⟨h1, h2⟩
+        by_cases hself : self sid
+        · rcases h1 hself with ⟨h0, _⟩ | ⟨m0, heq, _⟩ | ⟨m0, heq, _⟩
+          · cases h0
+          · exact key _ ⟨m0, heq⟩ rfl
+          · exact key _ ⟨m0, heq⟩ rfl
+        · exact absurd (h2 hself).1 (by simp)
+      | none =>
+        rintro ⟨h0, _⟩
+        cases h0
   | inform =>
     rintro ⟨_, ⟨h0, _⟩ | ⟨m0, heq⟩⟩
     · cases h0
@@ -526,12 +555,12 @@ theorem step_reply_req {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db'
 answers `r'`, written to `r'`. -/
 theorem stepOk_transfer {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db' : ServerDb}
     {r r' : Message} (hs : Sim r r') (hf' : r'.reservedFlags.toNat < 32768)
-    (hfr : r.reservedFlags.toNat < 32768) {x : ServerSend × Message × Bytes × Dest}
+    {x : ServerSend × Message × Bytes × Dest}
     (h : ServerStepOk self cfg now iface db r (some x) db') :
     ServerStepOk self cfg now iface db r' (some (retarget r' x)) db' := by
   have hx : x.1.req = r := step_reply_req h.1
   exact ⟨step_transfer hs hx h.1, fun y hy => by
-    cases hy; exact replyOk_transfer hs hx hf' hfr (h.2 x rfl)⟩
+    cases hy; exact replyOk_transfer hs hx hf' (h.2 x rfl)⟩
 
 /-! ## The server -/
 
@@ -555,8 +584,8 @@ noncomputable def serverDecision (now : Nat) (iface : IPv4) (db : ServerDb) (e :
         x.1 = .ackInform e ∧ ServerReplyOk self cfg iface emptyDb e x then
       (some (Classical.choose h), db)
     else (none, db)
-  | .bootRequest, some .decline => (none, declined db e)
-  | .bootRequest, some .release => (none, released db (cfg.key e iface) e)
+  | .bootRequest, some .decline => (none, declined self db (cfg.key e iface) e)
+  | .bootRequest, some .release => (none, released self db (cfg.key e iface) e)
   | _, _ => (none, db)
 
 /-- The server: decide on the request without its ignored fields, then
@@ -571,33 +600,47 @@ noncomputable def implServer (_ : Unit) (now : Nat) (iface : IPv4) (db : ServerD
 
 theorem decline_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (hop : req.op = .bootRequest) (hmt : req.msgType = some .decline) :
-    ServerStepOk self cfg now iface db req none (declined db req) := by
+    ServerStepOk self cfg now iface db req none (declined self db (cfg.key req iface) req) := by
+  classical
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, hmt]
-  refine ⟨rfl, fun _ => Iff.rfl, ?_, fun _ _ => rfl⟩
-  show match db.binding (cfg.key req iface) with
-    | none => db.binding (cfg.key req iface) = none
-    | some b => if req.requestedIp = some b.addr then
-        db.binding (cfg.key req iface) = some b ∨ db.binding (cfg.key req iface) = none ∨
-          db.binding (cfg.key req iface) = some { b with released := true }
-      else db.binding (cfg.key req iface) = some b
-  cases hb : db.binding (cfg.key req iface) with
-  | none => rfl
-  | some b => by_cases hr : req.requestedIp = some b.addr <;> simp [hr]
+  refine ⟨rfl, ?_⟩
+  cases hs : req.serverId with
+  | none => unfold declined; rw [hs]; exact ⟨rfl, rfl⟩
+  | some sid =>
+    refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, ServerDb.sameLeases]⟩
+    unfold declined; rw [hs]
+    simp only [hself, ↓reduceIte]
+    refine ⟨fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
+    cases hb : db.binding (cfg.key req iface) with
+    | none => simp
+    | some b =>
+      dsimp only
+      split
+      · right; simp
+      · simp
 
 theorem release_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (hop : req.op = .bootRequest) (hmt : req.msgType = some .release) :
-    ServerStepOk self cfg now iface db req none (released db (cfg.key req iface) req) := by
+    ServerStepOk self cfg now iface db req none (released self db (cfg.key req iface) req) := by
+  classical
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, hmt]
-  refine ⟨rfl, rfl, ?_, fun k' hk => by simp [released, hk]⟩
-  cases hb : db.binding (cfg.key req iface) with
-  | none => simp [released, hb]
-  | some b =>
-    dsimp only
-    split
-    · rename_i ha; right; simp [released, hb, ha]
-    · rename_i ha; simp [released, hb, ha]
+  refine ⟨rfl, ?_⟩
+  cases hs : req.serverId with
+  | none => unfold released; rw [hs]; exact ⟨rfl, rfl⟩
+  | some sid =>
+    refine ⟨fun hself => ?_, fun hn => by unfold released; rw [hs]; simp [hn, ServerDb.sameLeases]⟩
+    unfold released; rw [hs]
+    simp only [hself, ↓reduceIte]
+    refine ⟨trivial, ?_, fun k' hk => by simp [hk]⟩
+    cases hb : db.binding (cfg.key req iface) with
+    | none => simp
+    | some b =>
+      dsimp only
+      split
+      · right; simp
+      · simp
 
 theorem other_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (h : ServerStep self cfg now iface db req none db) :
@@ -635,7 +678,7 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
       simp only [hope, hmte]
       split
       · rename_i h
-        exact stepOk_transfer hes hfr hfe (Classical.choose_spec h)
+        exact stepOk_transfer hes hfr (Classical.choose_spec h)
       · first
           | exact discover_silence_allowed self cfg now iface db req hop hmt
           | exact request_silence_allowed self cfg now iface db req hop hmt
@@ -646,7 +689,7 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
         obtain ⟨hx1, hx2⟩ := Classical.choose_spec h
         generalize Classical.choose h = x at hx1 hx2
         have hreq : x.1.req = e := by rw [hx1]; rfl
-        have hok := replyOk_transfer (db := db) hes hreq hfr hfe ((replyOk_inform_db hx1).1 hx2)
+        have hok := replyOk_transfer (db := db) hes hreq hfr ((replyOk_inform_db hx1).1 hx2)
         refine ⟨?_, fun y hy => by cases hy; exact hok⟩
         unfold ServerStep; rw [hop, hmt]
         refine ⟨⟨rfl, rfl⟩, Or.inr ⟨(retarget req x).2.1, ?_⟩⟩
@@ -660,17 +703,17 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
         refine ⟨retarget e x, by simp only [retarget, hx1, ServerSend.withReq], ?_⟩
         have hreq : x.1.req = req := by rw [hx1]; rfl
         exact (replyOk_inform_db (by simp only [retarget, hx1, ServerSend.withReq])).1
-          (replyOk_transfer hes.symm hreq hfe hfr hx2)
+          (replyOk_transfer hes.symm hreq hfe hx2)
     | decline =>
       simp only [hope, hmte, Option.map_none]
-      have e1 : declined db e = declined db req := by
-        unfold declined; rw [hes.requestedIp]
+      have e1 : declined self db (cfg.key e iface) e = declined self db (cfg.key req iface) req := by
+        unfold declined; rw [hes.serverId, hes.cfgKey, hes.requestedIp]
       rw [e1]
       exact decline_ok db hop hmt
     | release =>
       simp only [hope, hmte, Option.map_none]
-      have e1 : released db (cfg.key e iface) e = released db (cfg.key req iface) req := by
-        unfold released; rw [hes.cfgKey, hes.ciaddr]
+      have e1 : released self db (cfg.key e iface) e = released self db (cfg.key req iface) req := by
+        unfold released; rw [hes.serverId, hes.cfgKey, hes.ciaddr]
       rw [e1]
       exact release_ok db hop hmt
     | offer | ack | nak =>
@@ -706,7 +749,7 @@ theorem implServer_offers :
   have hsim := sim_effective cfg discoverMessage
   have hex : ∃ p : (ServerSend × Message × Bytes × Dest) × ServerDb,
       ServerStepOk self cfg 0 iface db0 (cfg.effectiveRequest discoverMessage) (some p.1) p.2 :=
-    ⟨(_, db0), stepOk_transfer hsim (by simp [ServerConfig.effectiveRequest]) (by decide)
+    ⟨(_, db0), stepOk_transfer hsim (by simp [ServerConfig.effectiveRequest])
       server_offers⟩
   have hop : (cfg.effectiveRequest discoverMessage).op = .bootRequest := rfl
   have hmt : (cfg.effectiveRequest discoverMessage).msgType = some .discover := by

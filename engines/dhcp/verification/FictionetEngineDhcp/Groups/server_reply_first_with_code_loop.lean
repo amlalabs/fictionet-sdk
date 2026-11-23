@@ -23,55 +23,72 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::reply::explicit_default]: loop 0:
+/-- [fictionet_engine_dhcp::server::reply::first_with_code]: loop 0:
     Source: 'engines/dhcp/src/server/reply.rs' -/
 @[rust_loop]
-def server.reply.explicit_default_loop
-  (defaults : Slice Parameter) (code : Std.U8) (i : Std.Usize) :
+def server.reply.first_with_code_loop
+  (list : Slice Parameter) (code : Std.U8) (i : Std.Usize) :
   Result (Option Parameter)
   := do
-  let i1 := Slice.len defaults
+  let i1 := Slice.len list
   if i < i1
   then
-    let p ← Slice.index_usize defaults i
+    let p ← Slice.index_usize list i
     if p.code = code
     then let p1 ← Parameter.Insts.CoreCloneClone.clone p
          ok (some p1)
-    else
-      let i2 ← i + 1#usize
-      server.reply.explicit_default_loop defaults code i2
+    else let i2 ← i + 1#usize
+         server.reply.first_with_code_loop list code i2
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::server::reply::explicit_default]:
+/-- [fictionet_engine_dhcp::server::reply::first_with_code]:
     Source: 'engines/dhcp/src/server/reply.rs' -/
 @[reducible]
-def server.reply.explicit_default
-  (defaults : Slice Parameter) (code : Std.U8) :
-  Result (Option Parameter)
-  := do
-  server.reply.explicit_default_loop defaults code 0#usize
+def server.reply.first_with_code
+  (list : Slice Parameter) (code : Std.U8) : Result (Option Parameter) := do
+  server.reply.first_with_code_loop list code 0#usize
 
 /-- [fictionet_engine_dhcp::server::reply::requested_value]:
     Source: 'engines/dhcp/src/server/reply.rs' -/
 def server.reply.requested_value
-  (config : server.ServerConfig) (pool : Std.Usize) (code : Std.U8) :
+  (config : server.ServerConfig) (existing : Slice Parameter)
+  (client : Slice Parameter) («class» : Slice Parameter)
+  (subnet : Slice Parameter) (pool : Std.Usize) (code : Std.U8) :
   Result (Option Parameter)
   := do
-  let s := alloc.vec.Vec.deref config.explicit_defaults
-  let o ← server.reply.explicit_default s code
+  let o ← server.reply.first_with_code client code
   match o with
   | none =>
-    let o1 ← server.reply.host_default config pool code
+    let o1 ← server.reply.first_with_code «class» code
     match o1 with
-    | none => ok none
-    | some value => ok (some { code, value })
+    | none =>
+      let o2 ← server.reply.first_with_code subnet code
+      match o2 with
+      | none =>
+        let o3 ← server.reply.first_with_code existing code
+        match o3 with
+        | none =>
+          let s := alloc.vec.Vec.deref config.explicit_defaults
+          let o4 ← server.reply.first_with_code s code
+          match o4 with
+          | none =>
+            let o5 ← server.reply.host_default config pool code
+            match o5 with
+            | none => ok none
+            | some value => ok (some { code, value })
+          | some _ => ok o4
+        | some _ => ok o3
+      | some _ => ok o2
+    | some _ => ok o1
   | some _ => ok o
 
 /-- [fictionet_engine_dhcp::server::reply::take_code]:
     Source: 'engines/dhcp/src/server/reply.rs' -/
 def server.reply.take_code
-  (config : server.ServerConfig) (pool : Std.Usize) (code : Std.U8)
+  (config : server.ServerConfig) (existing : Slice Parameter)
+  (client : Slice Parameter) («class» : Slice Parameter)
+  (subnet : Slice Parameter) (pool : Std.Usize) (code : Std.U8)
   (out : alloc.vec.Vec Parameter) (asked : Codes) :
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
@@ -83,7 +100,9 @@ def server.reply.take_code
     let b1 ← values.configuration_code code
     if b1
     then
-      let o ← server.reply.requested_value config pool code
+      let o ←
+        server.reply.requested_value config existing client «class» subnet
+          pool code
       match o with
       | none => ok (out, asked1)
       | some p => let out1 ← alloc.vec.Vec.push out p
@@ -94,7 +113,9 @@ def server.reply.take_code
     Source: 'engines/dhcp/src/server/reply.rs' -/
 @[rust_loop]
 def server.reply.take_requested_loop
-  (config : server.ServerConfig) (pool : Std.Usize) (requested : Slice Std.U8)
+  (config : server.ServerConfig) (existing : Slice Parameter)
+  (client : Slice Parameter) («class» : Slice Parameter)
+  (subnet : Slice Parameter) (pool : Std.Usize) (requested : Slice Std.U8)
   (out : alloc.vec.Vec Parameter) (asked : Codes) (i : Std.Usize) :
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
@@ -102,9 +123,12 @@ def server.reply.take_requested_loop
   if i < i1
   then
     let i2 ← Slice.index_usize requested i
-    let (out1, asked1) ← server.reply.take_code config pool i2 out asked
+    let (out1, asked1) ←
+      server.reply.take_code config existing client «class» subnet pool i2
+        out asked
     let i3 ← i + 1#usize
-    server.reply.take_requested_loop config pool requested out1 asked1 i3
+    server.reply.take_requested_loop config existing client «class» subnet
+      pool requested out1 asked1 i3
   else ok (out, asked)
 partial_fixpoint
 
@@ -112,11 +136,12 @@ partial_fixpoint
     Source: 'engines/dhcp/src/server/reply.rs' -/
 @[reducible]
 def server.reply.take_requested
-  (config : server.ServerConfig) (pool : Std.Usize) (requested : Slice Std.U8)
-  :
+  (config : server.ServerConfig) (existing : Slice Parameter)
+  (client : Slice Parameter) («class» : Slice Parameter)
+  (subnet : Slice Parameter) (pool : Std.Usize) (requested : Slice Std.U8) :
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
-  server.reply.take_requested_loop config pool requested (alloc.vec.Vec.new
-    Parameter) Codes.NONE 0#usize
+  server.reply.take_requested_loop config existing client «class» subnet pool
+    requested (alloc.vec.Vec.new Parameter) Codes.NONE 0#usize
 
 end fictionet_engine_dhcp

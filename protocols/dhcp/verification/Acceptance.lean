@@ -17,7 +17,7 @@ open fictionet_proto_dhcp
   (mutant dhcp.decode := fun _ => ok (.Err .TooShort))
   (refutes := DhcpRfcCheck.tooShort_wrong _ (by
     simp only [DhcpRfcCheck.discover_length, ↓reduceDIte, Result.match.ok]))
-  (pin := 1019070688367709738)
+  (pin := 8408077623028761332)
 
 #rfc_acceptance DhcpRfc.conforms_rfc
   (witness := by
@@ -29,7 +29,7 @@ open fictionet_proto_dhcp
     obtain ⟨m, hm⟩ := DhcpRfcCheck.discover_conforms
     have hv := h _ m hm
     simp only [DhcpRfcCheck.discover_length, ↓reduceDIte, Result.match.ok, reduceCtorEq] at hv)
-  (pin := 3704943979144953088)
+  (pin := 17197138603244701922)
 
 #rfc_acceptance DhcpRfc.decode_rfc
   (witness := ⟨DhcpRfcCheck.sl [], trivial⟩)
@@ -45,7 +45,7 @@ open fictionet_proto_dhcp
     obtain ⟨rd, hd, -⟩ := DhcpRfcCheck.discover_read
     rw [hd] at hv'
     cases hv')
-  (pin := 2540832352630273745)
+  (pin := 6112429519539191403)
 
 #rfc_acceptance DhcpRfc.option_rfc
   (witness := by
@@ -63,7 +63,7 @@ open fictionet_proto_dhcp
     have hv' : rd.msg.opts 53 = none := hv
     rw [(DhcpRfcCheck.discover_facts hrd).2.1] at hv'
     cases hv')
-  (pin := 7219036989569461445)
+  (pin := 18093238214171226903)
 
 #rfc_acceptance DhcpRfc.locate_rfc
   (witness := by
@@ -81,7 +81,7 @@ open fictionet_proto_dhcp
     have hv' : rd.msg.opts 53 = none := hv
     rw [(DhcpRfcCheck.discover_facts hrd).2.1] at hv'
     cases hv')
-  (pin := 6193343990541007700)
+  (pin := 10841075074132469246)
 
 #rfc_acceptance DhcpRfc.direction_rfc
   (witness := by
@@ -97,7 +97,7 @@ open fictionet_proto_dhcp
     rw [DhcpRfcCheck.discover_bytes] at hrd
     rw [(DhcpRfcCheck.discover_facts hrd).1] at hvi
     simp at hvi)
-  (pin := 3310488502513241822)
+  (pin := 3570095825320547236)
 
 #rfc_acceptance DhcpRfc.flags_rfc
   (witness := by
@@ -112,7 +112,7 @@ open fictionet_proto_dhcp
     rw [DhcpRfcCheck.discover_bytes] at hrd
     rw [(DhcpRfcCheck.discover_facts hrd).2.2] at hb
     cases hb)
-  (pin := 12035787332998154314)
+  (pin := 17761071438673371340)
 
 #rfc_acceptance DhcpRfc.scan_rfc
   (witness := ⟨DhcpRfcCheck.sl [], 0#usize, 0#usize, le_refl _, by simp, trivial⟩)
