@@ -26,7 +26,7 @@ theorem silentOnContinue_traceOk :
     cases h
   · simp only [reduceCtorEq, false_implies, implies_true, true_and, ServerEvent.recvRequest.injEq]
     exact ⟨fun j _ _ _ ⟨hj, _⟩ => ⟨hj.symm, fun ⟨_, _, _, _, hm, _⟩ => by simp at hm⟩,
-      fun i h => by simp [ServerEvent.continueDue] at h⟩
+      by simp, fun i h => by simp [ServerEvent.continueDue] at h⟩
 
 theorem silentOnContinue_refused :
     ¬ ServerStopOk strictChoices true (fun _ => false) silentOnContinue :=
@@ -46,14 +46,15 @@ theorem silentAfterClose_traceOk :
   refine ⟨?_, ?_, ?_, ?_, trivial⟩
   all_goals simp [ServerEvent.switchesAt, ServerEvent.switchedBefore, ServerEvent.answered,
     ServerEvent.processing, ServerEvent.methodOf, ServerEvent.reqCloses, ServerEvent.continueDue,
-    isInformational, isSuccessful, connect_ne_get]
+    ServerEvent.closesAfter, isInformational, isSuccessful, connect_ne_get]
   all_goals (intros; subst_vars; simp_all)
 
 theorem silentAfterClose_refused :
     ¬ ServerStopOk strictChoices true (fun _ => false) silentAfterClose :=
   fun h => h.2 ⟨by simp [silentAfterClose], Or.inl
-    ⟨[.recvRequest 0 (str "GET") http11 getCloseFields, .process 0, .finishProcessing 0], 0, 200,
-      false, rfl, Or.inr ⟨by decide, Or.inl ⟨str "GET", http11, getCloseFields, by simp, getClose_closes⟩⟩⟩⟩
+    ⟨0, 200, false, by simp [silentAfterClose],
+      Or.inr ⟨by decide, Or.inl ⟨str "GET", http11, getCloseFields, by simp [silentAfterClose],
+        getClose_closes⟩⟩⟩⟩
 
 /-- RFC 9110 10.1.1: a server that sends 100 (Continue), receives and
 processes the content, and sends no final response. -/
@@ -69,7 +70,7 @@ theorem silentAfterContinue_traceOk :
   refine ⟨?_, ?_, ?_, ?_, ?_, trivial⟩
   all_goals simp [ServerEvent.switchesAt, ServerEvent.switchedBefore, ServerEvent.answered,
     ServerEvent.processing, ServerEvent.methodOf, ServerEvent.reqCloses, ServerEvent.continueDue,
-    isInformational, isSuccessful, connect_ne_put]
+    ServerEvent.closesAfter, ServerEvent.reqMustClose, isInformational, isSuccessful, connect_ne_put]
   all_goals (intros; subst_vars; simp_all [http11_ne_http10])
 
 theorem silentAfterContinue_refused :
