@@ -106,7 +106,9 @@ def rules.Http1.server_rejected
         expect := { continue_due := false, sent100 := false, expects := false }
       }
   match o with
-  | none => ok { self with rules := r, overrun := true }
+  | none =>
+    let r1 ← connection.Rules.end_requests r
+    ok { self with read := Read.Discard, rules := r1, overrun := true }
   | some number =>
     let (o1, self1) ←
       rules.Http1.insert coreconvertAsRefBSliceU8Inst

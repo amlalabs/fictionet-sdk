@@ -198,11 +198,7 @@ theorem clear_pending_loop_quiet :
 theorem clear_pending_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.clear_pending aR aM cB hH kK cC s) (Still s) := by
   unfold rules.Http1.clear_pending
-  intro s' h
-  ok_simp h
-  obtain ⟨s1, h1, h⟩ := h
-  subst h
-  exact (clear_pending_loop_quiet s _ s1 h1).trans (by still_rfl)
+  exact clear_pending_loop_quiet s _
 
 theorem cancel_requests_loop_quiet :
     ∀ (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (left : Usize),
@@ -260,12 +256,12 @@ theorem close_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   unfold rules.Http1.close
   intro s' h
   ok_simp h
-  obtain ⟨s1, h1, s2, h2, s3, h3, h⟩ := h
+  obtain ⟨s1, h1, s2, h2, rl, -, s3, h3, h⟩ := h
   have q1 : Still s s1 := by
     split at h1
     · ok_simp h1; subst h1; exact Still.refl _
     · ok_simp h1
-      obtain ⟨s4, h4, r, b, hm, frm, -, i, -, i1, -, b2, -, h1⟩ := h1
+      obtain ⟨s4, h4, r, b, hm, fst, -, frm, -, i, -, i1, -, i2, -, b2, -, h1⟩ := h1
       have q4 := cancel_requests_quiet aR aM cB hH kK cC s s4 h4
       have hr : r = s4.read := by
         split at hm <;> (ok_simp hm; obtain ⟨rfl, -⟩ := hm; first | rfl | (symm; assumption))
@@ -287,7 +283,7 @@ theorem half_close_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   unfold rules.Http1.half_close
   intro s' h
   ok_simp h
-  obtain ⟨ended, -, r, hr, h⟩ := h
+  obtain ⟨ended, -, r, hr, r1, -, h⟩ := h
   have hr' : r = Read.Discard ∨ r = Read.Ended := by
     split at hr <;> (ok_simp hr; subst hr; simp)
   have hstep : ReadStep s.read r := by
@@ -323,13 +319,15 @@ theorem hand_over_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (hand :
   unfold rules.Http1.hand_over
   intro s' h
   ok_simp h
-  obtain ⟨s1, h1, h⟩ := h
+  obtain ⟨s1, h1, rl, -, h⟩ := h
   have q1 : Still s s1 := by
     split at h1
     · ok_simp h1; subst h1; exact Still.refl _
-    · split at h1
+    · ok_simp h1
+      obtain ⟨i, -, h1⟩ := h1
+      split at h1
       · ok_simp h1
-        obtain ⟨i, -, i1, -, h1⟩ := h1
+        obtain ⟨fst, -, i1, -, i2, -, h1⟩ := h1
         exact emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s1 h1
       · ok_simp h1; subst h1; exact Still.refl _
   have qf := emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s' h
@@ -383,5 +381,41 @@ theorem abandon_response_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   · ok_simp h; subst h
     refine ⟨rfl, rfl, [], Calm.refl _, Or.inl rfl, ?_⟩
     intro rd hrd; simp_all
+
+/-! ## The rule state: numbers given to requests -/
+
+/-- `Rules.insert` gives the new request the next number. -/
+theorem rules_insert_number {P : Usize} (rs : connection.Rules P) (info : connection.Info) :
+    Ok (connection.Rules.insert rs info) fun p => ∀ n, p.1 = some n → n = rs.next_number := by
+  unfold connection.Rules.insert
+  intro p h n hn
+  split at h
+  · ok_simp h; subst h; simp at hn
+  · ok_simp h
+    obtain ⟨at_, -, h⟩ := h
+    split at h
+    · ok_simp h; subst h; simp at hn
+    · ok_simp h
+      obtain ⟨x, back, -, i, -, i1, -, i2, -, h⟩ := h
+      split at h
+      · ok_simp h; obtain ⟨i3, -, h⟩ := h; subst h; simp at hn; exact hn.symm
+      · ok_simp h; subst h; simp at hn; exact hn.symm
+
+/-- `Rules.receive_request` gives the request the next number. -/
+theorem receive_request_number {P : Usize} (rs : connection.Rules P) (info : connection.Info) :
+    Ok (connection.Rules.receive_request rs info) fun p =>
+      ∀ n, p.1 = some n → n = rs.next_number := by
+  unfold connection.Rules.receive_request
+  intro p h n hn
+  ok_simp h
+  obtain ⟨o, r1, hi, h⟩ := h
+  have k := rules_insert_number rs info _ hi
+  simp only at k
+  split at h
+  · ok_simp h; subst h; simp at hn
+  · rename_i m
+    split at h
+    · split at h <;> (ok_simp h; subst h; exact k n hn)
+    · ok_simp h; subst h; exact k n hn
 
 end Http1EngineLengthBody

@@ -296,8 +296,8 @@ impl<const PENDING: usize> Rules<PENDING> {
         }
     }
 
-    /// No further request is read: the peer ended its side, or the
-    /// connection was handed over.
+    /// No further request is read: the peer ended its side, the
+    /// connection was handed over, or a refused request found no row.
     pub const fn end_requests(&mut self) {
         self.stop_requests = true;
     }
