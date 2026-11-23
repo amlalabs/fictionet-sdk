@@ -388,68 +388,6 @@ theorem plan_fin (c : conn.Conn B) (pl : output.Plan)
        exact plan_syn_fin iR iM c i pl
          (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho)
 
-/-! ## The FIN and SYN bits on the wire -/
-
-theorem or_preserves_bit (f m : U8) (k : Nat) (hm : m.val.testBit k = false) :
-    (f ||| m).val.testBit k = f.val.testBit k := by
-  rw [UScalar.val_or, Nat.testBit_or, hm, Bool.or_false]
-
-/-- The SYN and FIN bits of the header `outgoing` fills are the plan's: the
-ECN bits (ECE, CWR) and URG it may add are other bits. -/
-theorem outgoing_bit (c : conn.Conn B) (pl : output.Plan) (win : U16)
-    (o : fictionet_proto_tcp.segment.Outgoing) (k : Nat) (hk : k = 0 ∨ k = 1)
-    (h : output.Conn.outgoing iR iM c pl win = ok o) :
-    o.flags.val.testBit k = pl.flags.val.testBit k := by
-  have hece : arrive.ECE.val.testBit k = false := by
-    rcases hk with rfl | rfl <;> simp only [arrive.ECE] <;> decide
-  have hcwr : arrive.CWR.val.testBit k = false := by
-    rcases hk with rfl | rfl <;> simp only [arrive.CWR] <;> decide
-  have hurg : arrive.URG.val.testBit k = false := by
-    rcases hk with rfl | rfl <;> simp only [arrive.URG] <;> decide
-  unfold output.Conn.outgoing at h
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c1, ack⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨⟨e, ecn_on⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e1, ecn_en⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hfl0_b : fl0.val.testBit k = pl.flags.val.testBit k := by
-    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit k = false := by
-      rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
-    split at hfl0
-    · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-      split at hi3
-      · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hececwr
-      · split at hi3
-        · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hece
-        · rw [← ok_inj hi3]
-    · split at hfl0
-      · obtain ⟨fl1, hfl1, hfl0⟩ := bind_ok_inv hfl0
-        have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
-          split at hfl1
-          · rw [← ok_inj hfl1]; exact or_preserves_bit _ _ k hece
-          · rw [← ok_inj hfl1]
-        obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-        split at hi3
-        · rw [← ok_inj hi3, or_preserves_bit _ _ k hcwr, hfl1_b]
-        · rw [← ok_inj hi3, hfl1_b]
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨fl1, urg⟩, hfl1, h⟩ := bind_ok_inv h
-  have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
-    split at hfl1
-    · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
-      rw [or_preserves_bit _ _ k hurg, hfl0_b]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b
-  obtain ⟨sq, -, h⟩ := bind_ok_inv h
-  obtain ⟨op, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  exact hfl1_b
-
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
 
@@ -457,105 +395,6 @@ local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val
 local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
-
-/-- The FIN and SYN bits of the segment `write` writes are the plan's. -/
-theorem write_flags (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
-    (hsz : b.plan.text.val % 2 ^ System.Platform.numBits + 8 ≤ Usize.max)
-    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
-      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
-    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
-    (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
-    (h : output.Conn.write iR iM c b out = ok (true, out')) :
-    ∃ s : TcpProtoSpec.Segment,
-      TcpProtoSpec.Encodes net⟦c.ends.network⟧ (TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s)
-        ⟪out'.val⟫ ∧
-      s.header.flags.fin = b.plan.flags.val.testBit 0 ∧
-      s.header.flags.syn = b.plan.flags.val.testBit 1 := by
-  unfold output.Conn.write at h
-  simp only [lift, bind_ok] at h
-  have htv : (UScalar.cast UScalarTy.Usize b.plan.text).val =
-      b.plan.text.val % 2 ^ System.Platform.numBits := by
-    rw [UScalar.cast_val_eq]; rfl
-  generalize ht : UScalar.cast UScalarTy.Usize b.plan.text = text at h htv
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := add_ok _ _ _ hi1
-  split at h
-  · simp at h
-  rename_i hne
-  have hol : out.length = b.header.val + text.val := by
-    have : (↑out : List U8).length = i1.val := by simpa using hne
-    show out.val.length = _
-    rw [this, hi1v]
-  obtain ⟨nf, -, h⟩ := bind_ok_inv h
-  split at h
-  · -- Full-header path via `begin_syn` → `segment.begin`.
-    obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1', back'⟩, hs1', hs1v, hs1l, hback⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
-        (by show b.header.val ≤ out.length; omega))
-    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1)
-    subst e1 e2
-    obtain ⟨⟨osum, s2⟩, hbeg, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · simp at h
-    rename_i sum
-    unfold output.Conn.begin_syn at hbeg
-    obtain ⟨o, ho, hbeg⟩ := bind_ok_inv hbeg
-    simp only [lift, bind_ok] at hbeg
-    have hb0 := outgoing_bit iR iM c b.plan b.window o 0 (Or.inl rfl) ho
-    have hb1 := outgoing_bit iR iM c b.plan b.window o 1 (Or.inr rfl) ho
-    have hemp : ((Std.Array.empty U8).to_slice).val = [] := by simp [Std.Array.empty]
-    obtain ⟨r0, hr0, hp0⟩ := ok_of_spec (TcpSegmentRfc.begin_spec c.ends.network o
-      (Std.Array.empty U8).to_slice s1' text)
-    rw [hbeg] at hr0
-    obtain rfl := ok_inj hr0
-    simp only [hemp] at hp0
-    obtain ⟨hhl, hs2v, hhs⟩ := hp0
-    obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
-      TcpLayerSegmentOut.finish_write_ok iR iM c b o out out' s1' s2 back' text sum hol htv hsz hs1l
-        hback hhl hs2v hhs hbuf h
-    refine ⟨s, hencs, ?_, ?_⟩
-    · rw [hs_fl, ← hb0]; rfl
-    · rw [hs_fl, ← hb1]; rfl
-  · -- Established (non-full-header) fast path via `begin_established`.
-    obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
-    have hc1 : c1 = c := by
-      split at hack
-      · obtain ⟨_, _, hack⟩ := bind_ok_inv hack
-        exact (Prod.mk.inj (ok_inj hack)).1.symm
-      · exact (Prod.mk.inj (ok_inj hack)).1.symm
-    subst c1
-    obtain ⟨⟨st0, b0⟩, hstb, h⟩ := bind_ok_inv h
-    have hst0 : st0 = c.agreed.stamps := by
-      cases hc : c.agreed.stamps <;> rw [hc] at hstb <;> exact (Prod.mk.inj (ok_inj hstb)).1.symm
-    subst hst0
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨timestamps, -, h⟩ := bind_ok_inv h
-    obtain ⟨sq, hsq, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1', back'⟩, hs1', hs1v, hs1l, hback⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
-        (by show b.header.val ≤ out.length; omega))
-    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1)
-    subst e1 e2
-    obtain ⟨⟨osum, s2⟩, hbeg, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · simp at h
-    rename_i sum
-    obtain ⟨pc, hpc, hbs⟩ := hsum
-    obtain ⟨hhl, hs2v, hhs⟩ := TcpLayerSegmentOut.begin_established_spec c.ends.network c.tx_base_sum
-      pc c.tx_max_len c.ends.local_port c.ends.remote_port sq ack b.plan.flags b.window timestamps
-      s1' text sum s2 hpc hbs hml hbeg
-    obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
-      TcpLayerSegmentOut.finish_write_ok iR iM c b _ out out' s1' s2 back' text sum hol htv hsz hs1l
-        hback hhl hs2v hhs hbuf h
-    refine ⟨s, hencs, ?_, ?_⟩
-    · rw [hs_fl]; rfl
-    · rw [hs_fl]; rfl
 
 /-! ## The top theorem -/
 
@@ -616,13 +455,14 @@ theorem segment_fin_rfc (c : conn.Conn B) (pl : output.Plan)
     rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
   have hmax : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
-  obtain ⟨s2, hencs, hfin, hsyn⟩ := write_flags iR iM c b out out'
+  obtain ⟨-, s2, -, -, hencs, -, -, -, hsyn, hfin, -, -⟩ := TcpLayerSegmentOut.write_facts iR iM c b out out'
     (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
   have e2 : TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s2 = s := by
     have h' := hencs.1.symm.trans hs
     injection h'
   have hfl : s.header.flags = s2.header.flags := by
     rw [← e2]; simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+  simp only [TcpProtoSpec.Flags.ofNat] at hfin hsyn
   rw [hbp] at hfin hsyn
   have hfin' : s.header.flags.fin = pl.flags.val.testBit 0 := by rw [hfl, hfin]
   refine ⟨hfin', fun hf => ?_⟩
