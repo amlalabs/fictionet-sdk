@@ -55,79 +55,102 @@ theorem incrementPorts_in_range (r : Range) (bits n : Nat) :
     · exact r.min_mod_contains _
     · exact incrementPorts_in_range r bits n _ xs p hp
 
+/-- Every algorithm tries `num_ephemeral` ports for any valid draw `d`. -/
+theorem candidatesFor_length {f : Facts} {d : Draw} (hd : d.Valid f) :
+    (candidatesFor f d).length = f.range.count := by
+  unfold candidatesFor
+  unfold Draw.Valid at hd
+  cases h : f.algorithm <;> rw [h] at hd
+  · simp [traditionalPorts]
+  · simp [simplePorts]
+  · simp [randomPorts, hd.1]
+  · simp [hashPorts]
+  · simp [doubleHashPorts]
+  · rw [incrementPorts_length, hd.2.2.1]
+
 /-- Every algorithm tries `num_ephemeral` ports. -/
 theorem candidates_length {f : Facts} {ports : List Nat} (h : Candidates f ports) :
     ports.length = f.range.count := by
-  unfold Candidates at h
-  split at h
-  · obtain ⟨_, _, rfl⟩ := h; simp [traditionalPorts]
-  · obtain ⟨_, _, rfl⟩ := h; simp [simplePorts]
-  · obtain ⟨xs, hl, _, rfl⟩ := h; simp [randomPorts, hl]
-  · obtain ⟨_, _, _, _, rfl⟩ := h; simp [hashPorts]
-  · obtain ⟨_, _, _, _, rfl⟩ := h; simp [doubleHashPorts]
-  · obtain ⟨_, _, xs, _, hl, _, rfl⟩ := h; rw [incrementPorts_length, hl]
+  obtain ⟨d, hd, rfl⟩ := h
+  exact candidatesFor_length hd
+
+/-- Every port an algorithm tries for a valid draw `d` is in the range. -/
+theorem candidatesFor_in_range {f : Facts} {d : Draw} (_hd : d.Valid f) :
+    ∀ p ∈ candidatesFor f d, f.range.Contains p := by
+  unfold candidatesFor
+  cases f.algorithm
+  · simp only [traditionalPorts, List.mem_map]
+    rintro _ ⟨i, _, rfl⟩; exact f.range.after_contains _ _
+  · simp only [simplePorts, List.mem_map]
+    rintro _ ⟨i, _, rfl⟩; exact f.range.after_contains _ _
+  · simp only [randomPorts, List.mem_map]
+    rintro _ ⟨x, _, rfl⟩; exact f.range.min_mod_contains _
+  · simp only [hashPorts, List.mem_map]
+    rintro _ ⟨i, _, rfl⟩; exact f.range.min_mod_contains _
+  · simp only [doubleHashPorts, List.mem_map]
+    rintro _ ⟨i, _, rfl⟩; exact f.range.min_mod_contains _
+  · exact incrementPorts_in_range _ _ _ _ _
 
 /-- Every port an algorithm tries is in the range. -/
 theorem candidates_in_range {f : Facts} {ports : List Nat} (h : Candidates f ports) :
     ∀ p ∈ ports, f.range.Contains p := by
-  unfold Candidates at h
-  split at h
-  · obtain ⟨_, _, rfl⟩ := h
-    simp only [traditionalPorts, List.mem_map]
-    rintro _ ⟨i, _, rfl⟩; exact f.range.after_contains _ _
-  · obtain ⟨_, _, rfl⟩ := h
-    simp only [simplePorts, List.mem_map]
-    rintro _ ⟨i, _, rfl⟩; exact f.range.after_contains _ _
-  · obtain ⟨xs, _, _, rfl⟩ := h
-    simp only [randomPorts, List.mem_map]
-    rintro _ ⟨x, _, rfl⟩; exact f.range.min_mod_contains _
-  · obtain ⟨_, _, _, _, rfl⟩ := h
-    simp only [hashPorts, List.mem_map]
-    rintro _ ⟨i, _, rfl⟩; exact f.range.min_mod_contains _
-  · obtain ⟨_, _, _, _, rfl⟩ := h
-    simp only [doubleHashPorts, List.mem_map]
-    rintro _ ⟨i, _, rfl⟩; exact f.range.min_mod_contains _
-  · obtain ⟨_, _, xs, _, _, _, rfl⟩ := h
-    exact incrementPorts_in_range _ _ _ _ _
+  obtain ⟨d, hd, rfl⟩ := h
+  exact candidatesFor_in_range hd
 
 /-! ## What a selection gives -/
+
+/-- A port a draw-driven selection gives is in the range, and the receive port
+it makes gives unique five-tuples (RFC 6056 2.2). -/
+theorem selectsFor_some {f : Facts} {d : Draw} {unique inUse : Nat → Prop} {port : Nat}
+    (h : SelectsFor f d unique inUse (some port)) : f.range.Contains port ∧ unique port := by
+  obtain ⟨_, hd, check, hc, hr⟩ := h
+  have hf := List.find?_some hr.symm
+  have hm := List.mem_of_find?_eq_some hr.symm
+  exact ⟨candidatesFor_in_range hd port hm, hc.accepts_unique port hf⟩
 
 /-- A port a selection gives is in the range, and the receive port it makes
 gives unique five-tuples (RFC 6056 2.2). -/
 theorem selects_some {f : Facts} {unique inUse : Nat → Prop} {port : Nat}
     (h : Selects f unique inUse (some port)) : f.range.Contains port ∧ unique port := by
-  obtain ⟨_, check, ports, hc, hp, hr⟩ := h
-  have hf := List.find?_some hr.symm
-  have hm := List.mem_of_find?_eq_some hr.symm
-  exact ⟨candidates_in_range hp port hm, hc.accepts_unique port hf⟩
+  obtain ⟨_, hs⟩ := h
+  exact selectsFor_some hs
+
+/-- ERROR from a draw-driven selection comes only when some port of the range
+is refused for a reason RFC 6056 2.2 gives. -/
+theorem selectsFor_none {f : Facts} {d : Draw} {unique inUse : Nat → Prop}
+    (h : SelectsFor f d unique inUse none) :
+    ∃ port, f.range.Contains port ∧ (¬ unique port ∨ inUse port ∨ port ∈ f.unavailable) := by
+  obtain ⟨_, hd, check, hc, hr⟩ := h
+  have hl := candidatesFor_length hd
+  have hpos := f.range.count_pos
+  generalize hp : candidatesFor f d = ports at hl hr
+  match ports, hl, hr with
+  | p :: rest, _, hr =>
+    have hm : p ∈ p :: rest := List.mem_cons_self
+    have hn := List.find?_eq_none.1 hr.symm p hm
+    refine ⟨p, candidatesFor_in_range hd p (hp ▸ hm), hc.refuses_for_reason p ?_⟩
+    simpa using hn
 
 /-- ERROR comes only when some port of the range is refused for a reason RFC
 6056 2.2 gives: its five-tuples are not unique, it is in use, or it is on the
 host's list. -/
 theorem selects_none {f : Facts} {unique inUse : Nat → Prop} (h : Selects f unique inUse none) :
     ∃ port, f.range.Contains port ∧ (¬ unique port ∨ inUse port ∨ port ∈ f.unavailable) := by
-  obtain ⟨_, check, ports, hc, hp, hr⟩ := h
-  have hl := candidates_length hp
-  have hpos := f.range.count_pos
-  match ports, hl, hp, hr with
-  | p :: rest, _, hp, hr =>
-    have hm : p ∈ p :: rest := List.mem_cons_self
-    have hn := List.find?_eq_none.1 hr.symm p hm
-    refine ⟨p, candidates_in_range hp p hm, hc.refuses_for_reason p ?_⟩
-    simpa using hn
+  obtain ⟨_, hs⟩ := h
+  exact selectsFor_none hs
 
 /-- RFC 6056 5: a system with large lists of unavailable ports selects no
 port by Algorithm 1, and does not end one in ERROR either. -/
 theorem simple_not_selected {f : Facts} {unique inUse : Nat → Prop} {r : Option Nat}
     (hl : f.largeLists = true) (ha : f.algorithm = .simple) : ¬ Selects f unique inUse r :=
-  fun h => h.1 (Or.inl hl) ha
+  fun ⟨_, h⟩ => h.1 (Or.inl hl) ha
 
 /-- RFC 6056 5: a system whose unavailable list excludes all IANA Registered
 Ports selects no port by Algorithm 1 either. -/
 theorem registered_not_selected {f : Facts} {unique inUse : Nat → Prop} {r : Option Nat}
     (hreg : ∀ p, Registered p → p ∈ f.unavailable) (ha : f.algorithm = .simple) :
     ¬ Selects f unique inUse r :=
-  fun h => h.1 (Or.inr hreg) ha
+  fun ⟨_, h⟩ => h.1 (Or.inr hreg) ha
 
 /-! ## The algorithms that try every port -/
 
@@ -192,75 +215,73 @@ theorem after_none (r : Range) (start : Nat) (check : Nat → Bool)
   have := List.find?_eq_none.1 h p (after_covers r start p hp)
   simpa using this
 
-/-! ## A selection for every algorithm the system may use -/
+/-! ## A selection for every algorithm and valid draw -/
 
-/-- The ports the host's algorithm tries with every variable, F(), G() and
-`random()` zero (`next_ephemeral` at `min_ephemeral` for the traditional
-algorithm): none for Algorithm 5 with `N = 0`, which has no `random() % N`. -/
-def Facts.zeroPorts (f : Facts) : Option (List Nat) :=
-  match f.algorithm with
-  | .traditional => some (traditionalPorts f.range f.range.min)
-  | .simple => some (simplePorts f.range 0)
-  | .random => some (randomPorts f.range (List.replicate f.range.count 0))
-  | .hash => some (hashPorts f.range f.bits 0 0)
-  | .doubleHash => some (doubleHashPorts f.range f.bits 0 0)
-  | .randomIncrements n =>
-    if 0 < n then some (incrementPorts f.range f.bits n 0 (List.replicate f.range.count 0))
-    else none
+instance (x : Nat) : Decidable (Random x) := inferInstanceAs (Decidable (_ < _))
 
-theorem zeroPorts_candidates {f : Facts} {ports : List Nat} (h : f.zeroPorts = some ports) :
-    Candidates f ports := by
+instance (f : Facts) (d : Draw) : Decidable (d.Valid f) := by
+  unfold Draw.Valid
+  split <;> infer_instance
+
+/-- The selection driven by environment draw `d` and check `check`: the first
+port in `candidatesFor f d` that `check` accepts, or ERROR; `none` when `f` is
+not permitted or `d` is not valid for `f`. -/
+def selectFor (f : Facts) (d : Draw) (check : Nat → Bool) : Option (Option Nat) :=
+  if f.Permitted ∧ d.Valid f then some ((candidatesFor f d).find? check) else none
+
+/-- `selectFor` gives a result `SelectsFor` allows whenever it returns `some`. -/
+theorem selectFor_selects {f : Facts} {d : Draw} {unique inUse : Nat → Prop} {check : Nat → Bool}
+    (hc : SuitableCheck unique inUse f.unavailable check) {r : Option Nat}
+    (h : selectFor f d check = some r) : SelectsFor f d unique inUse r := by
+  unfold selectFor at h
+  split at h
+  · rename_i hpd
+    cases h
+    exact ⟨hpd.1, hpd.2, check, hc, rfl⟩
+  · cases h
+
+/-- A witness draw for satisfiability testing (`next = r.min` for traditional,
+zeros for other fields; valid whenever Algorithm 5 has `0 < n`). -/
+def Facts.witnessDraw (f : Facts) : Draw :=
+  { next := if f.algorithm = .traditional then f.range.min else 0,
+    rand := 0,
+    rands := List.replicate f.range.count 0,
+    offset := 0,
+    entry := 0 }
+
+theorem witnessDraw_valid (f : Facts) (hn : ∀ n, f.algorithm = .randomIncrements n → 0 < n) :
+    f.witnessDraw.Valid f := by
   have hz : (0 : Nat) < 2 ^ f.bits := Nat.two_pow_pos _
   have hr : Random 0 := by unfold Random; decide
-  unfold Facts.zeroPorts at h
-  unfold Candidates
-  split at h <;> rename_i ha <;> rw [ha]
-  · cases h; exact ⟨f.range.min, ⟨Nat.le_refl _, f.range.ordered⟩, rfl⟩
-  · cases h; exact ⟨0, hr, rfl⟩
-  · cases h
-    refine ⟨_, List.length_replicate, fun x hx => ?_, rfl⟩
+  unfold Draw.Valid Facts.witnessDraw
+  cases h : f.algorithm
+  · simp only [↓reduceIte]; exact ⟨Nat.le_refl _, f.range.ordered⟩
+  · exact hr
+  · refine ⟨List.length_replicate, fun x hx => ?_⟩
     rw [List.eq_of_mem_replicate hx]; exact hr
-  · cases h; exact ⟨0, 0, hz, hz, rfl⟩
-  · cases h; exact ⟨0, 0, hz, by decide, rfl⟩
-  · split at h
-    · rename_i hn
-      cases h
-      refine ⟨hn, 0, _, hz, List.length_replicate, fun x hx => ?_, rfl⟩
-      rw [List.eq_of_mem_replicate hx]; exact hr
-    · cases h
+  · exact ⟨hz, hz⟩
+  · exact ⟨hz, by show (0 : Nat) < 65536; decide⟩
+  · rename_i n
+    refine ⟨hn n h, hz, List.length_replicate, fun x hx => ?_⟩
+    rw [List.eq_of_mem_replicate hx]; exact hr
 
-/-- The selection with `check` as check_suitable_port: the first port the
-zero-valued algorithm tries that `check` accepts, or ERROR; none when the
-system may not use its algorithm or Algorithm 5 has `N = 0`. -/
+/-- Test/satisfiability selection using `witnessDraw`. -/
 def select (f : Facts) (check : Nat → Bool) : Option (Option Nat) :=
-  if f.Permitted then f.zeroPorts.map (fun ports => ports.find? check) else none
+  selectFor f f.witnessDraw check
 
 /-- `select` gives a result the rules allow, whenever it gives one. -/
 theorem select_selects {f : Facts} {unique inUse : Nat → Prop} {check : Nat → Bool}
     (hc : SuitableCheck unique inUse f.unavailable check) {r : Option Nat}
-    (h : select f check = some r) : Selects f unique inUse r := by
-  unfold select at h
-  split at h
-  · rename_i hp
-    cases hz : f.zeroPorts with
-    | none => rw [hz] at h; cases h
-    | some ports =>
-      rw [hz] at h
-      cases h
-      exact ⟨hp, check, ports, hc, zeroPorts_candidates hz, rfl⟩
-  · cases h
+    (h : select f check = some r) : Selects f unique inUse r :=
+  ⟨f.witnessDraw, selectFor_selects hc h⟩
 
 /-- `select` gives a result for every algorithm the system may use, but
 Algorithm 5 with `N = 0`. -/
 theorem select_some {f : Facts} (check : Nat → Bool) (hp : f.Permitted)
     (hn : ∀ n, f.algorithm = .randomIncrements n → 0 < n) : ∃ r, select f check = some r := by
-  unfold select
-  simp only [hp, ↓reduceIte]
-  unfold Facts.zeroPorts
-  split
-  all_goals first
-    | exact ⟨_, rfl⟩
-    | (rename_i n ha; simp only [hn n ha, ↓reduceIte]; exact ⟨_, rfl⟩)
+  unfold select selectFor
+  simp only [hp, witnessDraw_valid f hn, and_self, ↓reduceIte]
+  exact ⟨_, rfl⟩
 
 /-! ## Worked selections -/
 

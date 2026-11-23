@@ -58,25 +58,36 @@ structure Facts where
   sendFacts : SendRequest → SendFacts
   host : HostView
   ephemeral : Ephemeral.Facts
+  ephemeralDraw : List ReceivePort → BindRequest → Ephemeral.Draw := fun _ _ => {}
 
 /-- The configuration facts are coherent across IP queries, host addresses,
 sending, ICMPv6 tunnel validation, and ephemeral port selection:
 * `host.addresses = hostAddresses` (one set of host addresses across ICMP,
   bind, send, and IP queries; RFC 1122 4.1.3.6, 4.1.4);
-* `host.SourceSound` (`GET_SRCADDR` returns one of the host's addresses of
-  the remote's family; RFC 1122 3.3.4.3, 4.1.3.6);
+* every address in `hostAddresses` is a valid unicast, nonzero host address
+  (RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
+  MUST be one of its own IP addresses (but not a broadcast or multicast
+  address)."; RFC 4291 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the
+  unspecified address.  It must never be assigned to any node.");
+* `host.SourceSound` (`GET_SRCADDR` returns one of the host's unicast nonzero
+  addresses of the remote's family, so it always satisfies `SourceOk`;
+  RFC 1122 3.3.4.3, 4.1.3.6);
 * `ephemeral.Permitted` (RFC 6056 5);
-* each `sendFacts req` uses `hostAddresses`, `sendTunnelPorts`, IP's
-  `GET_SRCADDR` as `chosenSource`, and `GET_MAXSIZES`'s `MMS_S` as `mmsS`
-  for the resolved source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
+* each `sendFacts req` uses `hostAddresses`, `sendTunnelPorts`, allows unused
+  source port 0 (`req.srcPort = 0 → f.ownsSourcePort = true`; RFC 768 Fields:
+  "If not used, a value of zero is inserted."), uses IP's `GET_SRCADDR` as
+  `chosenSource`, and uses `GET_MAXSIZES`'s `MMS_S` as `mmsS` for the resolved
+  source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
+  (∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false) ∧
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧
   ∀ req : SendRequest,
     let f := facts.sendFacts req
     f.hostAddresses = facts.hostAddresses ∧
     f.tunnelPorts = facts.sendTunnelPorts ∧
+    (req.srcPort = 0 → f.ownsSourcePort = true) ∧
     f.chosenSource = facts.host.services.getSrcAddr req.destination (req.tos.getD 0) ∧
     ∀ src, sendSource f req = some src →
       f.mmsS = (facts.host.services.getMaxSizes src req.destination (req.tos.getD 0)).2
@@ -85,29 +96,23 @@ def Facts.Coherent (facts : Facts) : Prop :=
 * `step`: an event of `rfc/udp` carried out in one step (arrivals, ICMP
   errors, PMTU/probe notices, queries, binds, closes, receives, synchronous
   send refusals or sends, synchronous send-error pass-ups);
-* `take`: an application's send accepted and queued, reporting
-  `reportedSource`;
+* `take`: an application's send validated against `SendAllowed` and queued,
+  reporting `reportedSource`;
 * `send`: a queued send handed to IP under `rfc/udp`'s send rule;
+* `failSend`: a queued send that can no longer be sent (e.g., after a
+  postponed PMTU decrease, RFC 1191 6.2 / RFC 8201 5.2), popped and refused
+  up to the application under `rfc/udp`'s send rule;
 * `takeError`: an IP `SEND => result` refusal received from below and queued
   for `pull`;
 * `deliverError`: a queued IP `SEND => result` refusal handed up to the
   application under `rfc/udp`'s `sendError` rule. -/
 inductive Ev (Message : Type) where
   | step (event : Event Message) (result : Result Message)
-  | take (req : SendRequest) (reportedSource : Option Address)
+  | take (f : SendFacts) (req : SendRequest) (reportedSource : Option Address)
   | send (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (o : IpSend)
+  | failSend (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (r : SendRefusal)
   | takeError (reason : StackBoundary.SendRefusal)
   | deliverError (reason : StackBoundary.SendRefusal)
-
-/-- The event comes with the configuration's facts. -/
-def Ev.Factual {Message : Type} (facts : Facts) : Ev Message → Prop
-  | .step (.arrival s _) _ => s = facts.settings
-  | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
-  | .step (.send f req) _ => f = facts.sendFacts req
-  | .step (.query host _) _ => host = facts.host
-  | .step (.bind h f _) _ => h = facts.hostAddresses ∧ f = facts.ephemeral
-  | .send f req _ _ => f = facts.sendFacts req
-  | _ => True
 
 /-- The reading's state: the host's state, the sends taken and not yet given
 to IP, and IP's SEND error indications taken from below and not yet handed up
@@ -117,16 +122,49 @@ structure Run where
   sending : List (SendRequest × Option Address) := []
   errors : List StackBoundary.SendRefusal := []
 
-/-- One event, over the reading's state, by the rules of `rfc/udp`. -/
+/-- The event comes with the configuration's facts (including the
+environment-supplied ephemeral draw for `.bind`). -/
+def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
+  | .step (.arrival s _) _ => s = facts.settings
+  | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
+  | .step (.send f req) _ => f = facts.sendFacts req
+  | .step (.query host _) _ => host = facts.host
+  | .step (.bind h f d req) _ =>
+      h = facts.hostAddresses ∧ f = facts.ephemeral ∧ d = facts.ephemeralDraw q.host.ports req
+  | .take f req _ => f = facts.sendFacts req
+  | .send f req _ _ => f = facts.sendFacts req
+  | .failSend f req _ _ => f = facts.sendFacts req
+  | _ => True
+
+/-- One event, over the reading's state, by the rules of `rfc/udp`.
+* Synchronous `.step (.sendError _)` requires `q.errors.length < q.host.sent`,
+  preserving `q.errors.length ≤ q.host.sent` so synchronous and queued SEND
+  error paths can never double-consume `q.host.sent` (RFC 1122 3.4; RFC 791 3.3).
+* Sends from a port currently bound in `q.host.ports` require
+  `f.ownsSourcePort = true` (RFC 768 Fields).
+* Queued `.take` validates that the send and `rep` are currently allowed by
+  `SendAllowed`; if a later postponed PMTU decrease makes a queued send no
+  longer fit, `.failSend` pops and refuses it rather than deadlocking `q.sending`
+  (RFC 1191 6.2; RFC 8201 5.2). -/
 def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
   | .step e r, q' =>
+      (∀ reason, e = .sendError reason → q.errors.length < q.host.sent) ∧
+      (∀ f req, e = .send f req → ∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       Step q.host e r q'.host ∧ q'.sending = q.sending ∧ q'.errors = q.errors
-  | .take req rep, q' =>
+  | .take f req rep, q' =>
+      (∃ o, SendAllowed (q.host.effectiveSendFacts f req) req (.sent o rep)) ∧
+      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
       q'.host = q.host ∧ q'.sending = q.sending ++ [(req, rep)] ∧ q'.errors = q.errors
   | .send f req rep o, q' =>
       (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
-        Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host ∧
-        q'.errors = q.errors
+      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
+      Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host ∧
+      q'.errors = q.errors
+  | .failSend f req rep r, q' =>
+      (∃ pre post, q.sending = pre ++ (req, rep) :: post ∧ q'.sending = pre ++ post) ∧
+      (∀ p ∈ q.host.ports, p.port = req.srcPort → f.ownsSourcePort = true) ∧
+      Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host ∧
+      q'.errors = q.errors
   | .takeError reason, q' =>
       q.errors.length < q.host.sent ∧ q'.host = q.host ∧ q'.sending = q.sending ∧
         q'.errors = q.errors ++ [reason]
@@ -183,16 +221,16 @@ def Ev.below {Message : Type} : Ev Message → List (FromIp Message)
 def Ev.above {Message : Type} : Ev Message → List Call
   | .step (.send _ req) _ => [.send req]
   | .step (.query _ q) _ => [.query q]
-  | .step (.bind _ _ req) _ => [.bind req]
+  | .step (.bind _ _ _ req) _ => [.bind req]
   | .step (.close p) _ => [.close p]
   | .step (.receive p) _ => [.receive p]
-  | .take req _ => [.send req]
+  | .take _ req _ => [.send req]
   | _ => []
 
 /-- What an event gives the application: the result of its call (including
 synchronous send refusals), an ICMP error passed up, a PMTU or probe notice
-passed up, an IP SEND error passed up, or that a send was taken with its
-reported source. -/
+passed up, a queued send refused after a PMTU decrease, an IP SEND error
+passed up, or that a send was taken with its reported source. -/
 def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .step (.arrival ..) _ => []
   | .step (.icmp ..) (.icmp (.passedUp p err)) => [.result (.icmp (.passedUp p err))]
@@ -202,8 +240,9 @@ def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .step (.probeDue _) (.probe (.notified n)) => [.result (.probe (.notified n))]
   | .step (.probeDue _) _ => []
   | .step _ r => [.result r]
-  | .take req rep => [.taken req rep]
+  | .take _ req rep => [.taken req rep]
   | .send .. => []
+  | .failSend _ _ _ r => [.result (.send (.refused r))]
   | .takeError _ => []
   | .deliverError reason => [.result (.sendError (.passedUp reason))]
 
@@ -220,9 +259,95 @@ configuration (`Facts.Coherent`). -/
 def form (Message : Type) (facts : Facts) :
     Rfc (Ev Message) (FromIp Message) (Up Message) Call ToIp :=
   Rfc.ofSteps (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] } })
-    (fun q e q' => e.Factual facts ∧ RunStep q e q')
+    (fun q e q' => e.Factual facts q ∧ RunStep q e q')
     (fun q => q.sending = [] ∧ q.errors = [])
     Ev.below Ev.above Ev.up Ev.down (fun _ => none)
+
+/-- `RunStep` preserves `q.errors.length ≤ q.host.sent`: synchronous and queued
+SEND error events can never double-consume `q.host.sent` (RFC 1122 3.4;
+RFC 791 3.3). -/
+theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
+    (hle : q.errors.length ≤ q.host.sent) (h : RunStep q e q') :
+    q'.errors.length ≤ q'.host.sent := by
+  cases e with
+  | step ev r =>
+    obtain ⟨hse, -, hstep, -, herr⟩ := h
+    rw [herr]
+    cases ev with
+    | arrival _ _ =>
+      cases r with
+      | arrival ar => obtain ⟨-, hh⟩ := hstep; rw [hh]; cases ar <;> exact hle
+      | _ => cases hstep
+    | icmp _ _ _ =>
+      cases r with
+      | icmp _ => obtain ⟨-, hh⟩ := hstep; rw [hh]; exact hle
+      | _ => cases hstep
+    | send _ _ =>
+      cases r with
+      | send so =>
+        obtain ⟨-, hh⟩ := hstep
+        rw [hh]
+        cases so <;> dsimp only <;> omega
+      | _ => cases hstep
+    | bind _ _ _ _ =>
+      cases r with
+      | bind _ => obtain ⟨-, hh⟩ := hstep; rw [hh]; exact hle
+      | _ => cases hstep
+    | query _ _ =>
+      cases r with
+      | reply _ => obtain ⟨-, hh⟩ := hstep; rw [hh]; exact hle
+      | _ => cases hstep
+    | close _ =>
+      cases r with
+      | closed => rw [hstep]; exact hle
+      | _ => cases hstep
+    | receive _ =>
+      cases r with
+      | received _ => obtain ⟨_, -, hh⟩ := hstep; rw [hh]; exact hle
+      | _ => cases hstep
+    | pathMtu _ =>
+      cases r with
+      | path pr =>
+        cases pr with
+        | notified _ => obtain ⟨-, hh⟩ := hstep; rw [hh]; exact hle
+        | postponed => rw [hstep]; exact hle
+      | _ => cases hstep
+    | probeDue _ =>
+      cases r with
+      | probe pr =>
+        cases pr with
+        | notified _ => obtain ⟨-, hh⟩ := hstep; rw [hh]; exact hle
+        | declined => rw [hstep]; exact hle
+      | _ => cases hstep
+    | sendError _ =>
+      cases r with
+      | sendError sr =>
+        cases sr with
+        | passedUp _ =>
+          have hlt := hse _ rfl
+          obtain ⟨-, -, hh⟩ := hstep
+          rw [hh]
+          dsimp only
+          omega
+      | _ => cases hstep
+  | take _ _ _ =>
+    obtain ⟨-, -, hh, -, he⟩ := h
+    rw [hh, he]; exact hle
+  | send _ _ _ _ =>
+    obtain ⟨-, -, ⟨-, hh⟩, he⟩ := h
+    rw [hh, he]; dsimp only; omega
+  | failSend _ _ _ _ =>
+    obtain ⟨-, -, ⟨-, hh⟩, he⟩ := h
+    rw [hh, he]; exact hle
+  | takeError _ =>
+    obtain ⟨hlt, hh, -, he⟩ := h
+    rw [hh, he, List.length_append, List.length_singleton]; omega
+  | deliverError _ =>
+    obtain ⟨⟨pre, post, hq, hq'⟩, ⟨_, -, hh⟩, -⟩ := h
+    rw [hq', hh]
+    rw [hq] at hle
+    simp only [List.length_append, List.length_cons] at hle ⊢
+    omega
 
 /-- In this reading, one RFC step on an arrival uses the configuration's
 settings and gives the arrival a result `ArrivalAllowed` allows: the outcome
@@ -231,9 +356,9 @@ receive port with nothing held takes an acceptable datagram,
 `arrival_delivers`) is required here. -/
 theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
     {s : ReceiveSettings} {a : Arrival} {r : Result Message}
-    (h : (Ev.Factual facts (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
+    (h : (Ev.Factual facts q (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
     s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
-  obtain ⟨fact, step, -, -⟩ := h
+  obtain ⟨fact, -, -, step, -, -⟩ := h
   refine ⟨fact, ?_⟩
   cases r with
   | arrival ar => exact ⟨ar, rfl, step.1⟩
@@ -243,11 +368,11 @@ theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
 configuration's facts: `SendAllowed`, as one event of `Step` has it. -/
 theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFacts}
     {req : SendRequest} {rep : Option Address} {o : IpSend}
-    (h : Ev.Factual (Message := Message) facts (.send f req rep o) ∧
+    (h : Ev.Factual (Message := Message) facts q (.send f req rep o) ∧
       RunStep (Message := Message) q (.send f req rep o) q') :
     f = facts.sendFacts req ∧ (req, rep) ∈ q.sending ∧
       SendAllowed (q.host.effectiveSendFacts f req) req (.sent o rep) := by
-  obtain ⟨fact, ⟨pre, post, held, -⟩, step, -⟩ := h
+  obtain ⟨fact, ⟨pre, post, held, -⟩, -, step, -⟩ := h
   exact ⟨fact, by rw [held]; simp, step.1⟩
 
 end Udp.Host
