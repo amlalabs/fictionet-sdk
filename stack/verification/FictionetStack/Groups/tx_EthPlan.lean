@@ -31,4 +31,25 @@ structure tx.EthPlan where
   ip_request : fictionet_interface_datagrams.IpSend Std.U32 Unit
   link_request : fictionet_interface_packets.Frame Std.U32
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::EthPlan}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.EthPlan.Insts.CoreCloneClone.clone
+  (self : tx.EthPlan) : Result tx.EthPlan := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::EthPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.EthPlan.Insts.CoreCloneClone : core.clone.Clone tx.EthPlan := {
+  clone := tx.EthPlan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::EthPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.EthPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.EthPlan := {
+  cloneInst := tx.EthPlan.Insts.CoreCloneClone
+}
+
 end fictionet_stack
