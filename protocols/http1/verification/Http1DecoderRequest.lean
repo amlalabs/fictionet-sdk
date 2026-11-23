@@ -585,7 +585,7 @@ theorem chunked_body (b : BodyLimits) (d : Decoder HEAD LINES)
     (hs : d.state = .ChunkSize) (hsrv : d.server = true)
     (hline : http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
     (hb : b.maxContent = d.budget.val) (owed : Bool) (held : List U8) (segs : List (List U8))
-    (hh : held.length ≤ Usize.max) (hsg : ∀ seg ∈ segs, seg.length ≤ Usize.max)
+    (hh : held.length < Usize.max) (hsg : ∀ seg ∈ segs, seg.length < Usize.max)
     {post : List (List U8 × Step × Decoder HEAD LINES)} {d' : Decoder HEAD LINES}
     (hrun : Runs d owed held segs post d') :
     BodyOk b (chunkedRun true b (specBytes (held ++ segs.flatten))) post (held ++ segs.flatten) := by
@@ -690,7 +690,7 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
   have hB := Http1BridgeLines.bounds_shape d0.config.limits true true d0.head_bounds hbnd
   have hL := Http1BridgeLines.bounds_capacity d0.config.limits true true d0.head_bounds HEAD.val LINES.val hfits hbnd
   have heq := Http1Rfc.lbOf_server d0.config.limits d0.head_bounds lim hbnd hT hM hH hF
-  have S := Http1Rfc.scanSpec_tracks d0.head_bounds hB hL
+  have S := Http1Rfc.scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨h1, -, h3, -, -, -⟩ := hfits
   obtain ⟨hd, hs, hc⟩ := Http1Rfc.request_headAt S d0 d rfl hreq
@@ -805,6 +805,10 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
       rcases hxb with h | ⟨g, hg, h⟩
       · simp only [List.length_nil] at h; omega
       · have := hsegs g hg; omega
+    have hxl' : x.length < Usize.max := by
+      rcases hxb with h | ⟨g, hg, h⟩
+      · simp only [List.length_nil] at h; have := Http1BridgeLines.max_ge; omega
+      · have := hsegs g hg; omega
     obtain ⟨bytes, -, hR, -⟩ := hreads (Slice.from x hxl) (Slice.from_val x hxl)
     obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hent hev'
     refine ⟨pre, x, o, s1, post, he, hpq, hev', hreads, by rw [hhead, ← hw], ?_⟩
@@ -812,7 +816,7 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
     -- the body after the head's answer
     have hnext : o.stop = none → ∃ segs1, Runs s1 (Http1DecoderRun.again o) (x.drop (took o))
         segs1 post d' ∧ specBytes (x.drop (took o) ++ segs1.flatten) = ah ∧
-        (x.drop (took o)).length ≤ Usize.max ∧ ∀ g ∈ segs1, g.length ≤ Usize.max := by
+        (x.drop (took o)).length < Usize.max ∧ ∀ g ∈ segs1, g.length < Usize.max := by
       intro hst
       obtain ⟨segs1, hf', heq', hsub⟩ := hcont (by simp [Http1DecoderRun.stopped, hst])
       refine ⟨segs1, hf', (hrest _ ?_).2, by simp; omega, fun g hg => by
@@ -843,7 +847,8 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
       obtain ⟨segs1, hf', hah, hhl, hsg⟩ := hnext hst
       refine Or.inr ⟨hst, _, hah, ?_⟩
       rw [← hah]
-      exact until_close_body _ s1 hcs _ _ _ hhl hsg hf' _
+      exact until_close_body _ s1 hcs _ _ _ (Nat.le_of_lt hhl) (fun g hg => Nat.le_of_lt (hsg g hg))
+        hf' _
     · -- a length
       rename_i n m
       subst hK
@@ -854,7 +859,8 @@ theorem request_reads (lim : Limits) (ch : Choices) (hS : StrictServer ch)
       · obtain ⟨segs1, hf', hah, hhl, hsg⟩ := hnext hst
         refine Or.inr ⟨hst, _, hah, ?_⟩
         rw [← hah]
-        exact length_body _ s1 n (by omega) hls _ _ _ hhl hsg hf'
+        exact length_body _ s1 n (by omega) hls _ _ _ (Nat.le_of_lt hhl)
+          (fun g hg => Nat.le_of_lt (hsg g hg)) hf'
 
 /-- A decoder `Decoder::server config` makes: a server's, for `config`, with
 the head bounds `fn bounds` gives and a buffer and table that `fits`. -/
@@ -1337,8 +1343,8 @@ theorem head_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
         · rcases step_head_answer d _ hd.state hsrv hc with h | hev | h
           · exact absurd h.1 hq
           · obtain ⟨e1, e2, e3, e4, e5, e6⟩ := step_request_enter d _ hd.state hsrv hc hev
-            have hhl : (held.drop (took o)).length ≤ Usize.max := by simp; omega
-            have hsg : ∀ g ∈ segs, g.length ≤ Usize.max := fun g hg => by
+            have hhl : (held.drop (took o)).length < Usize.max := by simp; omega
+            have hsg : ∀ g ∈ segs, g.length < Usize.max := fun g hg => by
               have := hls g hg; omega
             have hbody : ∃ outs d', Runs d1 (Http1DecoderRun.again o) (held.drop (took o)) segs
                 outs d' := by
@@ -1351,11 +1357,13 @@ theorem head_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
                 obtain ⟨TP⟩ := hTP d1 hcs e2 (e1.trans hcfg) e4 (by rw [e5, hcfg]) (e3.trans htb)
                 exact (Http1DecoderChunked.chunked_runs _ d1 TP hcs hline
                   (by simp [serverBody, e5, hcfg, hmcB]) _ _ _ hhl hsg).1
-              · exact (Http1DecoderRun.until_close_runs d1 e6.1 _ _ _ hhl hsg).1
+              · exact (Http1DecoderRun.until_close_runs d1 e6.1 _ _ _ (Nat.le_of_lt hhl)
+                  (fun g hg => Nat.le_of_lt (hsg g hg))).1
               · rename_i len
                 rcases e6 with ⟨-, h0⟩ | ⟨h0, hls', -⟩
                 · rw [hst] at h0; cases h0
-                · exact (Http1DecoderRun.length_runs d1 len (by omega) hls' _ _ _ hhl hsg).1
+                · exact (Http1DecoderRun.length_runs d1 len (by omega) hls' _ _ _ (Nat.le_of_lt hhl)
+                    (fun g hg => Nat.le_of_lt (hsg g hg))).1
             obtain ⟨outs, d', hf⟩ := hbody
             exact ⟨_, _, Feed.Feeds.step (Or.inl hh) hv hc hso hf⟩
           · exact absurd hst h
@@ -1384,7 +1392,7 @@ theorem request_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
   have hL := Http1BridgeLines.bounds_capacity d0.config.limits true true d0.head_bounds HEAD.val
     LINES.val hfits hbnd
   have heq := Http1Rfc.lbOf_server d0.config.limits d0.head_bounds lim hbnd hT hM hH hF
-  have S := Http1Rfc.scanSpec_tracks d0.head_bounds hB hL
+  have S := Http1Rfc.scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨h1, -, h3, -, -, -⟩ := hfits
   obtain ⟨hd, hs, hc⟩ := Http1Rfc.request_headAt S d0 d rfl hreq

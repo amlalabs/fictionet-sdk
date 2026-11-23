@@ -288,3 +288,27 @@ package protoHttp1 where
 @[default_target] lean_lib Http1DecoderRespExists
 
 @[default_target] lean_lib Http1DecoderResponse
+
+@[default_target] lean_lib Http1DecoderResponseWitness
+
+@[default_target] lean_lib Http1DecoderResponseRfc
+
+@[default_target] lean_lib Http1DecoderChunkedEnd
+
+@[default_target] lean_lib Http1TrailerOctets
+
+@[default_target] lean_lib Http1TrailerScanner
+
+@[default_target] lean_lib Http1TrailerRuledLine
+
+@[default_target] lean_lib Http1TrailerRuled
+
+@[default_target] lean_lib Http1TrailerOver
+
+@[default_target] lean_lib Http1TrailerVerdict
+
+@[default_target] lean_lib Http1TrailerEnd
+
+@[default_target] lean_lib Http1TrailerStop
+
+@[default_target] lean_lib Http1TrailerPart
