@@ -72,6 +72,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The idle timer from the keep-alive and user timeout deadlines,
     /// worked out from the fields.
+    #[cold]
+    #[inline(never)]
     pub(crate) const fn arm_idle(&mut self) {
         let keep_alive = if self.keep_alive_ms == FAR {
             FAR
@@ -141,6 +143,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The planned segment `plan` is going at `now`, with keep-alives or
     /// the user timeout on: before the row's variables move.
+    #[cold]
+    #[inline(never)]
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
         let keep_alive =
             (plan.seq < self.send.next) & (plan.text == 0) & (plan.flags & crate::arrive::FIN == 0);
@@ -165,6 +169,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// on: a zero-window probe sent before it is answered. (When it moved
     /// SND.UNA, what is still outstanding was first sent no later than
     /// now: `advance_una` sets `outstanding_since`.)
+    #[cold]
+    #[inline(never)]
     pub(crate) const fn idle_acked(&mut self) {
         self.probe_answered = Answered::Yes;
         self.arm_idle();

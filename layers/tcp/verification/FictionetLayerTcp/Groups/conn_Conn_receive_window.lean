@@ -50,13 +50,16 @@ def conn.Conn.window_offered
   let room ←
     conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self
-  let i ←
-    conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self
-  let i1 ← kept + i
-  if room >= i1
-  then ok room
-  else ok kept
+  if room = kept
+  then ok kept
+  else
+    let i ←
+      conn.Conn.update_step coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self
+    let i1 ← kept + i
+    if room >= i1
+    then ok room
+    else ok kept
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::offer_window]:
     Source: 'layers/tcp/src/arrive.rs'

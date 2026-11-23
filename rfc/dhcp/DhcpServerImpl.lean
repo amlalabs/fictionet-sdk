@@ -9,9 +9,9 @@ default lease, no configured parameters, no vendor or class information it
 interprets) that meets every clause of `ServerImplOk`.
 
 The server reads each request through the fields it may not ignore: it
-computes `cfg.effectiveRequest req` (RFC 2131 §2: reserved 'flags' bits
-"ignored by servers"; RFC 2132 §8.4, §9.13: vendor information and class
-identifiers it does not interpret "MUST ignore"), decides its answer and its
+computes `cfg.effectiveRequest req` (reserved 'flags' bits "ignored by
+servers", RFC 2131 §2; vendor information and class identifiers it does not
+interpret "MUST ignore", RFC 2132 §9.13), decides its answer and its
 new database from that alone, and then writes the answer to `req`, copying
 the request's reserved bits into the reply as Table 3 requires ('flags' from
 client). Its decisions:

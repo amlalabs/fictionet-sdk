@@ -95,7 +95,8 @@ theorem icmp_error_facts (c c' : conn.Conn B) (m : fictionet_interface_datagrams
               simp only [uncurry] at h
               split at h
               · rename_i hf; simp at hf
-              · simp at h
+              · obtain ⟨_, _, h⟩ := bind_ok_inv h
+                split at h <;> simp at h
             · obtain ⟨_, _, h⟩ := bind_ok_inv h
               simp at h
             · rfl
@@ -103,7 +104,8 @@ theorem icmp_error_facts (c c' : conn.Conn B) (m : fictionet_interface_datagrams
               simp only [uncurry] at h
               split at h
               · rename_i hf; simp at hf
-              · simp at h
+              · obtain ⟨_, _, h⟩ := bind_ok_inv h
+                split at h <;> simp at h
     subst key
     exact reading_hard m v6 hs
   · intro hv hk

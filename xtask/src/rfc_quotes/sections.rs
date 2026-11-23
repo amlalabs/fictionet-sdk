@@ -333,9 +333,11 @@ fn successor_headings(
 ) -> Vec<Heading> {
     let mut found: Vec<Heading> = Vec::new();
     let mut current: Option<String> = None;
-    // Without a table of contents, every heading is as indented as the
-    // first (so list items, indented under their section, are not).
-    let mut margin: Option<usize> = None;
+    // Every heading is as indented as the first known one, or without a
+    // table of contents as the first found one, so numbered list items
+    // indented under their section are not headings (RFC 9421 2.5's
+    // algorithm steps "2.6." are not section 2.6).
+    let mut margin: Option<usize> = known.first().map(|h| indent(&lines[h.line]));
     let mut next_known = known.iter().peekable();
     for i in from..lines.len() {
         if let Some(anchor) = next_known.next_if(|h| h.line == i) {
@@ -348,7 +350,7 @@ fn successor_headings(
             continue;
         };
         let id = without_zero(id);
-        if known.is_empty() && margin.is_some_and(|m| m != indent(&lines[i])) {
+        if margin.is_some_and(|m| m != indent(&lines[i])) {
             continue;
         }
         let follows = current

@@ -6053,9 +6053,9 @@ close), `tlen` the size of the trailer section. `conn` says whether and how the
 connection ended after these bytes. A body delimited by the close is complete
 only after a close with no error from the layer below: RFC 9112 8, "if the
 header section was received intact, is considered complete unless an error was
-indicated by the underlying connection", and 9.8, "A response that has neither
-chunked transfer coding nor Content-Length is complete only if a valid closure
-alert has been received." A body framed by Content-Length or chunked is complete
+indicated by the underlying connection", and RFC 9112 9.8, "A response that has
+neither chunked transfer coding nor Content-Length is complete only if a valid
+closure alert has been received." A body framed by Content-Length or chunked is complete
 once its bytes are in, however the connection ends (9.8 items 1 and 2). -/
 inductive ReadBody (ch : Choices) (allowFold : Bool) (conn : ConnEnd) :
     BodyKind → Bytes → Bytes → List Field → Option Bytes → Nat → Prop
@@ -8350,11 +8350,12 @@ received ones (`rh`, `rt`). Header lines follow RFC 9110 5.3 (`FieldsEquiv`:
 lines combined only for list-based fields). Trailer fields (RFC 9112 7.1.2): "A
 recipient that removes the chunked coding from a message MAY selectively retain
 or discard the received trailer fields. A recipient that retains a received
-trailer field MUST either store/forward the trailer field separately from the
-received header fields or merge the received trailer field into the header
-section. A recipient MUST NOT merge a received trailer field into the header
-section unless its corresponding header field definition explicitly permits and
-instructs how the trailer field value can be safely merged." So each retained
+trailer field MUST either store/
+forward the trailer field separately from the received header fields or merge
+the received trailer field into the header section. A recipient MUST NOT merge
+a received trailer field into the header section unless its corresponding
+header field definition explicitly permits and instructs how the trailer field
+value can be safely merged." So each retained
 trailer is either among `dt` or in `merged`, only for a mergeable field, and the
 header values of a merged field are the ones its definition gives. Names with
 `skip` are not compared. -/
@@ -8603,8 +8604,8 @@ inductive ServerOutcome where
   /-- Send a final response with this status before the request content has been
   read, determined from the request head (RFC 9110 10.1.1: "an immediate
   response with a final status code, if that status can be determined by
-  examining just the method, target URI, and header fields"; RFC 9112 9.3: the
-  server then reads the entire body or closes). `head` is the request head
+  examining just the method, target URI, and header fields". RFC 9112 9.3: the
+  server then reads the entire body or closes.) `head` is the request head
   delivered to the application (content and trailers empty), `none` when the
   response answers an error in the request. `close`: the server closes the
   connection after it; otherwise it goes on reading the body (`Progress.answered`). -/
@@ -10375,7 +10376,9 @@ def canFinish (ch : Choices) (input : Bytes) : Prop :=
 /-- An outcome answers an applicable error: an error response, after which the
 server closes or reads to the request's end; sent at once or before the content
 has arrived (RFC 9110 10.1.1: "A server that responds with a final status code
-before reading the entire request content ..."). -/
+before reading the entire request content SHOULD indicate whether it intends to
+close the connection (e.g., see Section 9.6 of [HTTP/1.1]) or continue reading
+the request content."). -/
 def AnswersError (ch : Choices) (input : Bytes) (conn : ConnEnd) (e : RequestError) :
     ServerOutcome → Prop
   | .reject s r => ErrorStatusOk e s ∧
@@ -10897,11 +10900,13 @@ def contentFollows : BodyKind → Prop
 /-- RFC 9110 10.1.1: "Upon receiving an HTTP/1.1 (or later) request that has a
 method, target URI, and complete header section that contains a 100-continue
 expectation and an indication that request content will follow, an origin server
-MUST send either: an immediate response with a final status code, if that status
-can be determined by examining just the method, target URI, and header fields,
-or an immediate 100 (Continue) response to encourage the client to send the
-request content. The origin server MUST NOT wait for the content before sending
-the 100 (Continue) response." The rule binds while none of the content has
+MUST send either:
+*  an immediate response with a final status code, if that status can be
+   determined by examining just the method, target URI, and header fields, or
+*  an immediate 100 (Continue) response to encourage the client to send the
+   request content.
+The origin server MUST NOT wait for the content before sending the 100
+(Continue) response." The rule binds while none of the content has
 arrived ("A server MAY omit sending a 100 (Continue) response if it has already
 received some or all of the content"). "A server that receives a 100-continue
 expectation in an HTTP/1.0 request MUST ignore that expectation", so the version
@@ -11082,7 +11087,7 @@ definitions (list-based beyond `listBasedKnown`, mergeable trailers).
 After a final response sent before the content (`Progress.answered`), the
 server reads the rest of the request and goes on at the next one, or closes
 (RFC 9112 9.3). Before that, a 100 (Continue) response may go to an HTTP/1.1
-request whose content is still to come (RFC 9110 15.2: "A server MUST NOT send
+request whose content is still to come (RFC 9110 15.2: "a server MUST NOT send
 a 1xx response to an HTTP/1.0 client"), and while `expectsContinue` holds and no
 100 has been sent, the server does not wait (RFC 9110 10.1.1). A server that sent
 100 "MUST ultimately send a final status code, once it receives and processes the
@@ -12353,7 +12358,7 @@ def NoForbiddenRepeats (listBased : Bytes → Bool) (fs : List Field) : Prop :=
 /-- The field line a sender SHOULD write (RFC 9112 5; RFC 9110 5.6.3). RFC 9112
 5.1: "A field line value might be preceded and/or followed by optional
 whitespace (OWS); a single SP preceding the field line value is preferred for
-consistent readability by humans." RFC 9110 5.6.3: "For protocol elements where
+consistent readability by humans". RFC 9110 5.6.3: "For protocol elements where
 optional whitespace is preferred to improve readability, a sender SHOULD
 generate the optional whitespace as a single SP; otherwise, a sender SHOULD NOT
 generate optional whitespace except as needed to overwrite invalid or unwanted
@@ -14209,7 +14214,7 @@ def RequestSendWith (line : Bytes → Field → Prop) (ctx : ClientSendCtx) (req
      | .authority h p =>
          -- RFC 9112 3.2.3: host and port from the target URI's authority, "except
          -- that it sends the scheme's default port if the target URI elides the
-         -- port"; RFC 9110 9.3.6: the port is always sent
+         -- port". RFC 9110 9.3.6: the port is always sent
          req.method = str "CONNECT" ∧ connectPortValid p ∧
          ∃ a, ctx.targetUri.authority = some a ∧ h = a.host ∧
            ((∃ ap, a.port = some ap ∧ ap ≠ [] ∧ p = ap) ∨
@@ -14473,24 +14478,25 @@ def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :
 `FieldLineSpare` (RFC 9112 5.1; RFC 9110 5.6.3), and
 * RFC 9110 5.6.3, 5.6.4: known field values without whitespace or quoted-pairs
   they could do without (`SpareFields`).
-* RFC 9110 7.2: "A user agent that sends Host SHOULD send it as the first field
-  in the header section of a request."
-* RFC 9112 9.6: "A sender SHOULD send a Connection header field (Section 7.6.1
-  of [HTTP]) containing the "close" connection option when it intends to close
-  a connection."
-* RFC 9112 6.3: "Unless a transfer coding other than chunked has been applied,
-  a client that sends a request containing a message body SHOULD use a valid
-  Content-Length header field if the message body length is known in advance,
-  rather than the chunked transfer coding".
-* RFC 9110 8.6: "A user agent SHOULD send Content-Length in a request when the
-  method defines a meaning for enclosed content and it is not sending
-  Transfer-Encoding. ... A user agent SHOULD NOT send a Content-Length header
-  field when the request message does not contain content and the method
-  semantics do not anticipate such data."
-* RFC 9110 9.3.1, 9.3.2, 9.3.5: "A client SHOULD NOT generate content in a GET
-  request unless it is made directly to an origin server that has previously
-  indicated, in or out of band, that such a request has a purpose and will be
-  adequately supported"; the same for HEAD and for DELETE. -/
+* Host first: "A user agent that sends Host SHOULD send it as the first field
+  in the header section of a request" (RFC 9110 7.2).
+* Close announced: “A sender SHOULD send a Connection header field (Section
+  7.6.1 of [HTTP]) containing the "close" connection option when it intends to
+  close a connection” (RFC 9112 9.6).
+* Content-Length over chunked: "Unless a transfer coding other than chunked has
+  been applied, a client that sends a request containing a message body SHOULD
+  use a valid Content-Length header field if the message body length is known
+  in advance, rather than the chunked transfer coding" (RFC 9112 6.3).
+* Content-Length when content is meant: "A user agent SHOULD send
+  Content-Length in a request when the method defines a meaning for enclosed
+  content and it is not sending Transfer-Encoding. ... A user agent SHOULD NOT
+  send a Content-Length header field when the request message does not contain
+  content and the method semantics do not anticipate such data" (RFC 9110 8.6).
+* No content in GET: "A client SHOULD NOT generate content in a GET request
+  unless it is made directly to an origin server that has previously indicated,
+  in or out of band, that such a request has a purpose and will be adequately
+  supported" (RFC 9110 9.3.1); the same for HEAD and for DELETE (RFC 9110 9.3.2,
+  9.3.5). -/
 def RequestSendRecommended (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
   let te := combinedValue req.headers (str "Transfer-Encoding")
   RequestSendWith FieldLineSpare ctx req bytes ∧
@@ -14979,7 +14985,7 @@ structure ServerSendCtx where
 /-- A transfer coding is acceptable to the client that sent the request fields
 `reqFields` (RFC 9112 7.4): chunked always ("chunked is always acceptable for
 HTTP/1.1 recipients"); another coding only when the request's TE lists it with
-a weight other than 0 ("a value of 0 means \"not acceptable\""; "If the TE field
+a weight other than 0 (“a value of 0 means "not acceptable"”; "If the TE field
 value is empty or if no TE field is present, the only acceptable transfer coding
 is chunked"). Names compare case-insensitively (RFC 9112 7: "All transfer-coding
 names are case-insensitive"). -/
@@ -15695,9 +15701,9 @@ def ResponseSendWith (line : Bytes → Field → Prop) (ctx : ServerSendCtx) (re
         (∀ m ∈ ms, m ∈ ctx.allowedMethods) ∧ (∀ m ∈ ctx.allowedMethods, m ∈ ms)) ∧
     -- RFC 9110 15.3.7: "A server that generates a 206 response MUST generate the
     -- following header fields ... if the field would have been sent in a 200
-    -- (OK) response to the same request"; 15.4.5: "The server generating a 304
-    -- response MUST generate any of the following header fields that would have
-    -- been sent in a 200 (OK) response to the same request"
+    -- (OK) response to the same request". RFC 9110 15.4.5: "The server
+    -- generating a 304 response MUST generate any of the following header fields
+    -- that would have been sent in a 200 (OK) response to the same request"
     (resp.status = 206 ∨ resp.status = 304 →
       ∀ n ∈ ctx.fieldsIn200, sameAsIn200 n = true → countOf fs n ≥ 1) ∧
     -- RFC 9110 15.3.7: for a 206 to a request without If-Range, "a sender MUST

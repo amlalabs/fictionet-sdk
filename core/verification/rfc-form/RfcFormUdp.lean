@@ -81,20 +81,20 @@ sending, ICMPv6 tunnel validation, PMTU scope, and ephemeral port selection:
 * `host.services.pathScope = pathScope` (one PMTU path representation across
   `GET_MAXSIZES` and `SEND`; RFC 1122 4.1.4; RFC 1191 6.2; RFC 8201 5.2);
 * every address in `hostAddresses` is a valid unicast, nonzero host address
-  (RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
-  MUST be one of its own IP addresses (but not a broadcast or multicast
-  address)."; RFC 4291 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the
-  unspecified address.  It must never be assigned to any node.");
+  ("When a host sends any datagram, the IP source address MUST be one of its own
+  IP addresses (but not a broadcast or multicast address).", RFC 1122 3.2.1.3;
+  "The address 0:0:0:0:0:0:0:0 is called the unspecified address.  It must never
+  be assigned to any node.", RFC 4291 2.5.2);
 * `host.SourceSound` (`GET_SRCADDR` returns one of the host's unicast nonzero
   addresses of the remote's family, so it always satisfies `SourceOk`;
   RFC 1122 3.3.4.3, 4.1.3.6);
 * `ephemeral.Permitted` (RFC 6056 5) and every environment draw is valid for
-  `ephemeral` (`(ephemeralDraw ports req).Valid ephemeral`; RFC 6056 3.3.1:
-  "random() is a function that returns a 32-bit pseudo-random unsigned integer
-  number.  Note that the output needs to be unpredictable, and typical
-  implementations of POSIX random() function do not necessarily meet this
-  requirement."; RFC 6056 3.3.3: "The remote IP address is the primary
-  separator and must be included in the offset calculation.");
+  `ephemeral` (`(ephemeralDraw ports req).Valid ephemeral`; "random() is a
+  function that returns a 32-bit pseudo-random unsigned integer number.  Note
+  that the output needs to be unpredictable, and typical implementations of
+  POSIX random() function do not necessarily meet this requirement.", RFC 6056
+  3.3.1; "The remote IP address is the primary separator and must be included
+  in the offset calculation.", RFC 6056 3.3.3);
 * for every bound port list `ports` and send request `req`, `sendFacts ports req`:
   - uses `hostAddresses`, `sendTunnelPorts`, the host-level `localFragmentation`
     (RFC 1122 3.3.3: "A host that does not implement local fragmentation MUST
@@ -108,16 +108,16 @@ sending, ICMPv6 tunnel validation, PMTU scope, and ephemeral port selection:
     addressed in the absence of any other information.  If not used, a value of
     zero is inserted.");
   - sets `initialization = true` only when the host has no configured address of
-    `req.destination`'s family (RFC 1122 4.1.3.6: "When a host sends a UDP
-    datagram, the source address MUST be (one of) the IP address(es) of the
-    host."; RFC 1122 3.2.1.3 (a): "This host on this network.  MUST NOT be sent,
-    except as a source address as part of an initialization procedure by which
-    the host learns its own IP address."; RFC 1122 3.2.1.3 (b): "Specified host
-    on this network.  It MUST NOT be sent, except as a source address as part of
-    an initialization procedure by which the host learns its full IP address.";
-    RFC 4291 2.5.2: "One example of its use is in the Source Address field of
-    any IPv6 packets sent by an initializing host before it has learned its own
-    address.");
+    `req.destination`'s family ("When a host sends a UDP datagram, the source
+    address MUST be (one of) the IP address(es) of the host.", RFC 1122 4.1.3.6;
+    "This host on this network.  MUST NOT be sent, except as a source address as
+    part of an initialization procedure by which the host learns its own IP
+    address.", RFC 1122 3.2.1.3 (a); "Specified host on this network.  It MUST
+    NOT be sent, except as a source address as part of an initialization
+    procedure by which the host learns its full IP address.", RFC 1122
+    3.2.1.3 (b); "One example of its use is in the Source Address field of any
+    IPv6 packets sent by an initializing host before it has learned its own
+    address.", RFC 4291 2.5.2);
   - when `req.options = []` (no IPv6 extension headers / Routing header on the
     send), has no active Routing header in the checksum pseudo-header
     (`f.route = [] ∨ f.routeSegmentsLeft = 0`; RFC 8200 8.1: "If the IPv6 packet
