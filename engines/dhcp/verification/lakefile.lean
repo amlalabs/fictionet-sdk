@@ -42,3 +42,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerTick
 
 @[default_target] lean_lib DhcpEngineServerRestore
+
+@[default_target] lean_lib DhcpEngineServerInform
