@@ -143,12 +143,12 @@ theorem ClientLive.of_rows {r r' : connection.Rules P} {log : List ClientEvent}
 
 theorem ring_ne {s k p n : Nat} (hs : s < n) (hk : k < p) (hp : p < n) :
     (s + k) % n ≠ (s + p) % n := by
-  rw [mod_two (n := n) (by omega), mod_two (n := n) (by omega)]
+  rw [client_mod_two (n := n) (by omega), client_mod_two (n := n) (by omega)]
   split <;> split <;> omega
 
 /-- After `insert`, the rows before the new one are as they were, and the new
 one is at offset `pending`. -/
-theorem crow_insert {r r1 : connection.Rules P} {info : connection.Info} (hI : Inserted r r1 info)
+theorem crow_insert {r r1 : connection.Rules P} {info : connection.Info} (hI : client_Inserted r r1 info)
     (hs : r.start.val < P.val) (hp : r.pending.val < P.val) (k : Nat) (hk : k ≤ r.pending.val) :
     crowAt r1 k = if k = r.pending.val then some info else crowAt r k := by
   unfold crowAt
@@ -163,7 +163,7 @@ theorem crow_insert {r r1 : connection.Rules P} {info : connection.Info} (hI : I
     rw [List.getElem?_set_ne (ring_ne hs (by omega) hp).symm]
 
 /-- After `remove_oldest`, row `k` is the old row `k + 1`. -/
-theorem crow_remove {r r' : connection.Rules P} (hR : Removed r r') (k : Nat) :
+theorem crow_remove {r r' : connection.Rules P} (hR : client_Removed r r') (k : Nat) :
     crowAt r' k = crowAt r (k + 1) := by
   unfold crowAt
   rw [hR.rows, hR.start, Nat.mod_add_mod]
@@ -440,7 +440,7 @@ theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
   refine ⟨recv_step ch retry hclosed hsw hdue hm s v fs t, ?_⟩
   have hL := hI.live hclosed hsw
   have hpos := pending_pos hL hm
-  have hR := remove_oldest_ok hI.start hpos hr1
+  have hR := client_remove_oldest_ok hI.start hpos hr1
   have hom := om_final log m s v fs t hfinal
   have hsn := sends_recv log m s v fs t
   have hfn := finals_final log m s v fs t hfinal
@@ -536,7 +536,7 @@ theorem switch_received_spec {r : connection.Rules P} {log : List ClientEvent}
   refine ⟨recv_step ch retry hclosed hsw hdue hm s v fs t, ?_⟩
   have hL := hI.live hclosed hsw
   have hpos := pending_pos hL hm
-  have hR := remove_oldest_ok hI.start hpos hr1
+  have hR := client_remove_oldest_ok hI.start hpos hr1
   refine ⟨hI.pos, ?_, ?_,
     fun _ hsw' => absurd ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hs⟩ hsw',
     fun h' => (by cases h'), fun _ h' => (by cases h'), ?_⟩

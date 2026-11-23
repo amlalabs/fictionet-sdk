@@ -117,7 +117,7 @@ theorem field_encode (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder 
     · exact H false (Or.inl ⟨h1, rfl⟩)
     · exact H true (Or.inr ⟨h1, rfl⟩)
   intro trailer htr
-  obtain ⟨L, r, e1, o1, hr, hLdef, hL, hinv, hfull, hroom, hlim, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, hLdef, hL, hinv, hfull, hroom, hbig, hlim, hok⟩ :=
     Http1Bridge.Encoder.field_spec inst e trailer htr out nm vl
   rw [h] at hr
   simp only [ok.injEq, Prod.mk.injEq] at hr
@@ -130,12 +130,15 @@ theorem field_encode (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder 
     have hc' : e.count.val < LINES.val := by omega
     by_cases hr2 : out.val.length < e.filled.val + L.length + 2
     · exact absurd (hroom hfo hc' hr2).1 (by simp)
+    have hsmall : e.filled.val + L.length + 2 ≤ 4294967295 := by
+      by_contra hb
+      exact absurd (hbig hfo hc' (by omega) (by omega)).1 (by simp)
     have hwin : trailer = true → Http1Bridge.Encoder.withinOk e L = true := by
       intro ht
       cases hwo : Http1Bridge.Encoder.withinOk e L
-      · exact absurd (hlim hfo hc' (by omega) ht hwo).1 (by simp)
+      · exact absurd (hlim hfo hc' (by omega) hsmall ht hwo).1 (by simp)
       · rfl
-    obtain ⟨we, w, rows, hwe, hw, -, ho, -, he⟩ := hok hfo hc' (by omega) hwin
+    obtain ⟨we, w, rows, hwe, hw, -, ho, -, he⟩ := hok hfo hc' (by omega) hsmall hwin
     have hsend : Ref.sendFieldB f = true := by
       unfold Http1Bridge.Encoder.fieldOk at hfo
       simp only [Bool.and_eq_true] at hfo

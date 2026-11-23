@@ -10,6 +10,7 @@ import Http1RfcH16
 import Http1RfcScheme
 import Http1RfcClass
 import Http1RfcSendBodyWitness
+import Http1RfcSendFullWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -218,6 +219,37 @@ open Http1Spec Http1Rfc
     have := congrArg List.length hs
     simp [CRLF] at this)
   (pin := 9702207252574435611)
+
+#rfc_acceptance send_body_encode
+  (witness := by
+    obtain ⟨e0, e1, o1, hl, hs, -, w, eb, ob, hh⟩ := Witness.head_200
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, e1,
+      Witness.room64, o1, by rw [hl]; exact ⟨rfl, rfl⟩,
+      Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩, [], (fun x hx => by simp at hx),
+      .Response Witness.ctxGET, .UntilClose, w, eb, ob, hh, Or.inr (Or.inr (Or.inl rfl)), [],
+      (fun x hx => by simp at hx), (fun y hy => by simp at hy), (fun h => by cases h), trivial⟩)
+  (mutant http1.encoder.Encoder.head := fun _ e out _ _ =>
+    ok (.Ok 0#usize, { e with state := .Chunked }, out))
+  (refutes := fun claim => by
+    obtain ⟨e0, e1, o1, hl, hs, hn, -⟩ := Witness.head_200
+    obtain ⟨w, o, hf, ht⟩ := Witness.finish_chunked { e1 with state := .Chunked } rfl hn
+    obtain ⟨codings, hsb⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 e1 Witness.room64
+      o1 (by rw [hl]; exact ⟨rfl, rfl⟩) (Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩) []
+      (fun x hx => by simp at hx) (.Response Witness.ctxGET) .UntilClose 0#usize
+      { e1 with state := .Chunked } o1 rfl (Or.inr (Or.inr (Or.inl rfl)))
+      [({ { e1 with state := .Chunked } with state := .Idle }, Witness.room64, o, o.val.take w.val,
+        [], none)]
+      (fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hf, rfl, rfl, rfl⟩))))
+      (fun y hy => by simp at hy) (fun h => by cases h)
+    unfold SendBody at hsb
+    simp only [List.map_nil, List.map_cons, List.flatten_cons, List.flatten_nil, List.append_nil,
+      ht, show combinedValue [] (str "Transfer-Encoding") = none from rfl] at hsb
+    simp at hsb)
+  (pin := 16591781510429746900)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -535,12 +567,12 @@ The rules not covered yet, and what each needs:
   whole chunk, and the trailer section goes through `lines.rs`.
 * `RecvRequest`, `RecvResponse`, `RequestErrorAt`: a whole message, which
   needs the head and the body above.
-* `ChunkStrict`, `ChunkedStrict`, `SendFields`, `SendBody`, `RequestSendOk`,
+* `ChunkStrict`, `ChunkedStrict`, `SendFields`, `RequestSendOk`,
   `ResponseSendOk`: a whole message as the encoder writes it; each field
-  line (`field_encode`), the status-line, the chunk-size lines and the
-  chunked body after a head (`chunked_send_encode`, `ChunkedSend`) are
-  covered, and `send::known_field`, the check of `KnownFieldsGrammar` these
-  require, has no proof yet.
+  line (`field_encode`), the status-line, the chunk-size lines, the chunked
+  body (`chunked_send_encode`, `ChunkedSend`) and the body after a head
+  (`send_body_encode`, `SendBody`) are covered, and `send::known_field`, the
+  check of `KnownFieldsGrammar` these require, has no proof yet.
 * `TransferCodingParse`: the codec reads each transfer coding (name and
   parameters) only to decide whether the value is a list of them, how many
   there are, which are chunked, and whether a chunked or a compression coding
@@ -677,7 +709,7 @@ covered either, for these reasons, group by group:
   Http1Spec.ClientAllowed => not covered
   Http1Spec.ClientConforms => not covered
   Http1Spec.SendFields => not covered
-  Http1Spec.SendBody => not covered
+  Http1Spec.SendBody => send_body_encode
   Http1Spec.RequestSendOk => not covered
   Http1Spec.ResponseSendOk => not covered
   -- ABNF building blocks
