@@ -316,6 +316,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// The data of the entry `m`: where it lies in the queue's octets,
     /// past a received datagram's IP options.
+    #[inline]
     #[must_use]
     pub fn data(&self, m: &Meta) -> &[u8] {
         let options = m.options();
@@ -381,6 +382,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// The first datagram's entry.
+    #[inline]
     #[must_use]
     pub fn front(&self) -> Option<Meta> {
         if self.len == 0 {
@@ -390,6 +392,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// The first datagram's data: its run past any IP options.
+    #[inline]
     #[must_use]
     pub fn front_data(&self) -> &[u8] {
         if self.len == 0 {
@@ -932,7 +935,7 @@ const fn from_remote(remote: Option<(Address, u16)>, source: &Address, source_po
 /// configured yet (`source4 == 0`), source `0.0.0.0`, destination
 /// `255.255.255.255`, from client port 68 to server port 67 (RFC 1122 3.2.1.3
 /// (a); RFC 2131 section 4.1).
-#[inline]
+#[cold]
 const fn is_dhcp_init_broadcast(
     local: &Address,
     remote: &Address,
