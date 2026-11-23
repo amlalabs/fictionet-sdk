@@ -640,6 +640,7 @@ def activeAt (n : Nat) : Nat := min n (U64.max - 1)
 /-- Whether an `Owed` entry is an ARP reply matching `o : Station.Owed`. -/
 def ArpOwedRel (mac : _root_.Link.Bytes) (a : ArpOut) (o : _root_.Link.Station.Owed) : Prop :=
   a.operation = 2#u16 ∧
+  o.st.hrd = 1 ∧
   o.st.hw = mac ∧
   o.reply.toHw = a.target_link.val.map _root_.Link.ofWire ∧
   o.reply.packet =
@@ -760,7 +761,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   table_in_nb : ∀ ea ∈ q.arp.table, s.now.val < ea.2 + s.keep_ms.val →
     (∃ n ∈ s.neighbours.val, n.kept = .Resolved ∧
       ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
-      n.until.val = min U64.max (ea.2 + s.keep_ms.val)) ∨
+      ea.2 + s.keep_ms.val ≤ U64.max ∧
+      n.until.val = ea.2 + s.keep_ms.val) ∨
     (∃ u : U64, s.unheld_since = .At u ∧ ea.2 ≤ u.val)
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
     ea.2 ≤ s.now.val
@@ -769,11 +771,14 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∃ n ∈ s.neighbours.val, n.kept ≠ .Empty ∧ bytes4 n.address = p.1 ∧
       ∃ a : U64, n.asked = .At a ∧ p.2 ≤ a.val) ∨
     p.2 + 1000 ≤ s.now.val
+  asked_spacing : ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   nb_asked_le : ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
   unheld_le : ∀ u : U64, s.unheld_since = .At u → u.val ≤ s.now.val
   arp_due_bound : s.addresses_len.val > 0 →
     ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
       s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
+  nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+    n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
@@ -1139,6 +1144,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
         table_pro := by intro ea hea; simp [_root_.Link.Calls.State.initial] at hea
         table_nodup := by simp [_root_.Link.Calls.State.initial]
         asked_bound := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
+        asked_spacing := by intro target; simp [_root_.Link.Calls.State.initial, _root_.Link.Arp.RequestSpacing]
         nb_asked_le := by
           intro n hn a ha
           rw [hnbv] at hn
@@ -1146,6 +1152,11 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
           simp [NO_NEIGHBOUR] at ha
         unheld_le := by intro u hu; cases hu
         arp_due_bound := by intro h0; simp [s₀] at h0
+        nb_want_unicast := by
+          intro n hn hu
+          rw [hnbv] at hn
+          obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+          simp [hno_nb_kept] at hu
         owed_start_lt := by simp [s₀]
         owed_len_le := by simp [s₀]
         owed_arp_rel := by simp [s₀, ringElems, owedArps, _root_.Link.Calls.State.initial]
@@ -1277,9 +1288,11 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rcases inv.asked_bound p hp with h | h
         · exact Or.inl h
         · exact Or.inr (Nat.le_trans h hle)
+      asked_spacing := inv.asked_spacing
       nb_asked_le := fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
       unheld_le := fun u hu => Nat.le_trans (inv.unheld_le u hu) hle
       arp_due_bound := inv.arp_due_bound
+      nb_want_unicast := inv.nb_want_unicast
       owed_start_lt := inv.owed_start_lt
       owed_len_le := inv.owed_len_le
       owed_arp_rel := inv.owed_arp_rel
@@ -1396,9 +1409,11 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
         exact (hsub.map (·.1.spa)).nodup inv.table_nodup
       asked_bound := inv.asked_bound
+      asked_spacing := inv.asked_spacing
       nb_asked_le := inv.nb_asked_le
       unheld_le := inv.unheld_le
       arp_due_bound := inv.arp_due_bound
+      nb_want_unicast := inv.nb_want_unicast
       owed_start_lt := inv.owed_start_lt
       owed_len_le := inv.owed_len_le
       owed_arp_rel := inv.owed_arp_rel

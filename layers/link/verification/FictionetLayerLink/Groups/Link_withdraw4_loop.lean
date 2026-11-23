@@ -106,7 +106,10 @@ def Link.address4
         let places1 ← Slice.update places self.addresses_len address
         let i1 ← self.addresses_len + 1#usize
         let t := as_mut_back places1
-        ok { self with addresses := t, addresses_len := i1 }
+        let i2 ←
+          Link.next_arp memoryMemoryInst
+            { self with addresses := t, addresses_len := i1 }
+        ok { self with addresses := t, addresses_len := i1, arp_due := i2 }
       else let t := as_mut_back places
            ok { self with addresses := t }
   | fictionet_interface_packets.Address4Request.Withdraw address =>

@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
+public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
@@ -129,7 +130,10 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       else
         match a with
         | fictionet_core.addresses.Address.V4 _ =>
-          if self.addresses_len = 0#usize
+          let b2 ←
+            Link.unheld_live memoryMemoryInst
+              { self with medium := m, nd := n } self.now
+          if (self.addresses_len = 0#usize) && (¬ b2)
           then
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.LocalNetwork)

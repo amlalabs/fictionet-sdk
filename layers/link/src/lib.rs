@@ -447,6 +447,7 @@ impl<M: Memory> Link<M> {
                 if self.addresses_len < places.len() {
                     places[self.addresses_len] = address;
                     self.addresses_len += 1;
+                    self.arp_due = self.next_arp();
                 }
             }
             Address4Request::Withdraw(address) => self.withdraw4(address),
@@ -739,7 +740,13 @@ impl<M: Memory> Link<M> {
     /// the latest packet for the address is kept (RFC 1122 section
     /// 2.3.2.2). With no place free, the link wakes when one frees.
     pub fn resolve4(&mut self, now: u64, address: u32) {
+        if (address == u32::MAX) | ((address >> 28) == 14) {
+            return;
+        }
         if self.addresses_len == 0 {
+            if self.unheld_live(now) {
+                self.ask_at(when_ready_at(self.unheld_since, self.keep_ms));
+            }
             return;
         }
         let count = self.neighbours_len();
@@ -1027,6 +1034,17 @@ impl<M: Memory> Link<M> {
         }
         if self.wanted(now) == self.neighbours_len() {
             let mut due = self.next_arp();
+            if (self.addresses_len == 0) & self.unheld_live(now) {
+                let unheld = when_ready_at(self.unheld_since, self.keep_ms);
+                let unheld = if unheld == u64::MAX {
+                    u64::MAX - 1
+                } else {
+                    unheld
+                };
+                if unheld < due {
+                    due = unheld;
+                }
+            }
             if (due == u64::MAX)
                 & (now >= u64::MAX - 1)
                 & (self.free_place(now) == self.neighbours_len())
@@ -1241,7 +1259,7 @@ impl<M: Memory> Layer for Link<M> {
         }
         match request.next_hop {
             Address::V4(_) => {
-                if self.addresses_len == 0 {
+                if (self.addresses_len == 0) & !self.unheld_live(self.now) {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }

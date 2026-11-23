@@ -5,10 +5,12 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_first_empty_loop
+public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_wanted_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,11 +52,25 @@ def Link.request_header
     if i = i1
     then
       let due ← Link.next_arp memoryMemoryInst self
+      let b ← Link.unheld_live memoryMemoryInst self self.now
+      let due1 ←
+        if (self.addresses_len = 0#usize) && b
+        then
+          do
+          let unheld ← when_ready_at self.unheld_since self.keep_ms
+          let unheld1 ←
+            if unheld = core.num.U64.MAX
+            then core.num.U64.MAX - 1#u64
+            else ok unheld
+          if unheld1 < due
+          then ok unheld1
+          else ok due
+        else ok due
       let i2 ← core.num.U64.MAX - 1#u64
       let i3 ← Link.free_place memoryMemoryInst self self.now
-      if ((due = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i1)
+      if ((due1 = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i1)
       then ok (none, { self with arp_due := i2 })
-      else ok (none, { self with arp_due := due })
+      else ok (none, { self with arp_due := due1 })
     else
       ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self)
 
