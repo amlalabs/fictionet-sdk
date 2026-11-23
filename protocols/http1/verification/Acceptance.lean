@@ -9,6 +9,7 @@ import Http1RfcRequestLine
 import Http1RfcH16
 import Http1RfcScheme
 import Http1RfcClass
+import Http1RfcSendBodyWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -186,6 +187,37 @@ open Http1Spec Http1Rfc
   (mutant http1.encoder.Encoder.field := fun _ e out _ _ => ok (.Ok (), e, out))
   (refutes := fun claim => Witness.field_encode_refuted claim)
   (pin := 321634093590403196)
+
+/-! ## The body the encoder sends (RFC 9112 7.1; RFC 9110 2.3) -/
+
+#rfc_acceptance chunked_send_encode
+  (witness := by
+    obtain ⟨e0, e', o, w, hst, hl, hf, hidle⟩ := Witness.chunked_finish
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, hst,
+      by rw [hl]; exact ⟨rfl, rfl⟩, [(e', Witness.room64, o, o.val.take w.val, [], none)],
+      fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hf, rfl, rfl, rfl⟩))),
+      fun y hy => by simp at hy, hidle, trivial⟩)
+  (mutant http1.encoder.Encoder.finish := fun _ e out =>
+    ok (.Ok 0#usize, { e with state := .Idle }, out))
+  (refutes := fun claim => by
+    obtain ⟨e0, hst, -, hl⟩ := Witness.chunked_encoder
+    obtain ⟨cb, hcs, -⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 hst
+      (by rw [hl]; exact ⟨rfl, rfl⟩)
+      [({ e0 with state := .Idle }, Witness.room64, Witness.room64, [], [], none)]
+      (fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨0#usize, rfl, rfl, rfl, rfl⟩))))
+      (fun y hy => by simp at hy) rfl
+    obtain ⟨parts, last, tlines, hs, -⟩ := hcs
+    have := congrArg List.length hs
+    simp [CRLF] at this)
+  (pin := 9702207252574435611)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -505,10 +537,10 @@ The rules not covered yet, and what each needs:
   needs the head and the body above.
 * `ChunkStrict`, `ChunkedStrict`, `SendFields`, `SendBody`, `RequestSendOk`,
   `ResponseSendOk`: a whole message as the encoder writes it; each field
-  line (`field_encode`), the status-line and the chunk-size lines are
-  covered, the body's moves are bridged against this package's own
-  description (`Http1BridgeEncoderBody`), and `send::known_field`, the
-  check of `KnownFieldsGrammar` these require, has no proof yet.
+  line (`field_encode`), the status-line, the chunk-size lines and the
+  chunked body after a head (`chunked_send_encode`, `ChunkedSend`) are
+  covered, and `send::known_field`, the check of `KnownFieldsGrammar` these
+  require, has no proof yet.
 * `TransferCodingParse`: the codec reads each transfer coding (name and
   parameters) only to decide whether the value is a list of them, how many
   there are, which are chunked, and whether a chunked or a compression coding
@@ -544,7 +576,7 @@ covered either, for these reasons, group by group:
   `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
 * What a sender generates (`SenderList`, `SenderTransferEncoding`,
   `KnownFieldsGrammar`, `NoForbiddenRepeats`, `ConnectionOptionsOk`,
-  `SpareFields`, `ChunkedSend`, `Request/ResponseSendWith`,
+  `SpareFields`, `Request/ResponseSendWith`,
   `Request/ResponseSendRecommended`, `upgradeList`, `acceptableCoding`): the
   checks in `send.rs` (`known_field`, `repeats`, `connection_options`) have
   no proof yet, as for `RequestSendOk`. Its check of Content-Range is covered
@@ -728,7 +760,7 @@ covered either, for these reasons, group by group:
   Http1Spec.NoForbiddenRepeats => not covered
   Http1Spec.ConnectionOptionsOk => not covered
   Http1Spec.SpareFields => not covered
-  Http1Spec.ChunkedSend => not covered
+  Http1Spec.ChunkedSend => chunked_send_encode
   Http1Spec.RequestSendWith => not covered
   Http1Spec.ResponseSendWith => not covered
   Http1Spec.RequestSendRecommended => not covered
