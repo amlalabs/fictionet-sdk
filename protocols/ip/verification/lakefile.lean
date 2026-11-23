@@ -76,3 +76,8 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodeSend
 
 @[default_target] lean_lib Ipv6EncodeInvert
+@[default_target] lean_lib Ipv6EncodeBytes
+
+@[default_target] lean_lib Ipv6EncodeWrite
+
+@[default_target] lean_lib Ipv6EncodePut
