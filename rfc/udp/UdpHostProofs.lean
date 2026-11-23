@@ -65,29 +65,30 @@ instance {Message : Type} (h : List Address) (p : ReceivePort) (e : IcmpError Me
   unfold ReceivePort.Sent
   cases ho : e.original with
   | none =>
-    exact isFalse (by rintro ⟨_, _, _, _, _, h', _⟩; cases h')
+    exact isFalse (by rintro ⟨_, _, _, _, _, _, h', _⟩; cases h')
   | some q =>
     cases hp : e.ports with
     | none =>
-      exact isFalse (by rintro ⟨_, _, _, h', _⟩; cases h')
+      exact isFalse (by rintro ⟨_, _, _, _, h', _⟩; cases h')
     | some spdp =>
-      have hiff : (p.port = spdp.1 ∧ q.src ∈ h.map Address.octets ∧
+      have hiff : (e.protocol = protocolNumber.toNat ∧ p.port = spdp.1 ∧ q.src ∈ h.map Address.octets ∧
           (p.address = none ∨ p.address.map Address.octets = some q.src) ∧
           (match p.remote with
            | none => True
            | some (ra, rp) => ra.octets = q.dst ∧ rp = spdp.2)) ↔
-          (∃ sp dp q', some spdp = some (sp, dp) ∧ p.port = sp ∧ some q = some q' ∧
+          (e.protocol = protocolNumber.toNat ∧
+            ∃ sp dp q', some spdp = some (sp, dp) ∧ p.port = sp ∧ some q = some q' ∧
             q'.src ∈ h.map Address.octets ∧
             (p.address = none ∨ p.address.map Address.octets = some q'.src) ∧
             (match p.remote with
              | none => True
              | some (ra, rp) => ra.octets = q'.dst ∧ rp = dp)) := by
         constructor
-        · rintro ⟨h1, h2, h3, h4⟩
-          exact ⟨spdp.1, spdp.2, q, rfl, h1, rfl, h2, h3, h4⟩
-        · rintro ⟨sp, dp, q', hp', h1, ho', h2, h3, h4⟩
+        · rintro ⟨hpr, h1, h2, h3, h4⟩
+          exact ⟨hpr, spdp.1, spdp.2, q, rfl, h1, rfl, h2, h3, h4⟩
+        · rintro ⟨hpr, sp, dp, q', hp', h1, ho', h2, h3, h4⟩
           cases hp'; cases ho'
-          exact ⟨h1, h2, h3, h4⟩
+          exact ⟨hpr, h1, h2, h3, h4⟩
       haveI : Decidable (match p.remote with
           | none => True
           | some (ra, rp) => ra.octets = q.dst ∧ rp = spdp.2) := by
@@ -172,7 +173,8 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
         dontFragment := req.dontFragment, options := req.options,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
-        initializing := f.initialization }
+        initializing := f.initialization,
+        receiverLimit := req.receiverLimit }
       (some a)
 
 /-- Sends: refused only for a reason the RFCs give, sent otherwise. -/
@@ -186,11 +188,13 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
       | none => .refused .noSourceAddress
       | some a => sendVia f req a
 
-/-- The IP/transport calls: IP's answers, and the advice as given. -/
-def queryModel (host : HostView) : Query → Reply
+/-- The IP/transport calls: IP's answers (with `GET_MAXSIZES` reflecting any
+postponed PMTU notices in `pmtus`), and the advice as given. -/
+def queryModel (pmtus : List PathNotice) (host : HostView) : Query → Reply
   | .srcAddr r t => .srcAddr (host.services.getSrcAddr r t)
   | .maxSizes l r t =>
-    .maxSizes (host.services.getMaxSizes l r t).1 (host.services.getMaxSizes l r t).2
+    let (r0, s0) := host.services.getMaxSizes l r t
+    .maxSizes r0 (pmtuBound pmtus l r t.toNat s0)
   | .advise p l r t => .advise p l r t
 
 /-- The request names an address that is not the host's. -/
@@ -230,6 +234,12 @@ def remotePortRangeB (req : BindRequest) : Bool :=
   | some (_, rp) => decide (65536 ≤ rp)
   | none => false
 
+/-- The request names a remote port of zero. -/
+def remotePortZeroB (req : BindRequest) : Bool :=
+  match req.remote with
+  | some (_, rp) => decide (rp = 0)
+  | none => false
+
 /-- The request names a local address and a remote address of different IP
 families. -/
 def familyMismatchB (req : BindRequest) : Bool :=
@@ -237,14 +247,14 @@ def familyMismatchB (req : BindRequest) : Bool :=
   | some la, some (ra, _) => !la.sameFamily ra
   | _, _ => false
 
-/-- A request that names no port: the port selected from the zero-valued
-algorithm (`Udp.Ephemeral.select`), ERROR, or, when the system may not use
-its algorithm (or uses Algorithm 3/4 without a remote endpoint), the refusal
-RFC 8085 5.1 gives. -/
-def ephemeralModel (ports : List ReceivePort) (f : Ephemeral.Facts) (req : BindRequest) :
-    BindOutcome :=
+/-- A request that names no port: the port selected from the environment draw
+`d` (`Udp.Ephemeral.selectFor`), ERROR, or, when the system may not use its
+algorithm (or `d` is invalid or Algorithm 3/4 lacks a remote endpoint), the
+refusal RFC 8085 5.1 gives. -/
+def ephemeralModel (ports : List ReceivePort) (f : Ephemeral.Facts) (d : Ephemeral.Draw)
+    (req : BindRequest) : BindOutcome :=
   if req.remote = none ∧ (f.algorithm = .hash ∨ f.algorithm = .doubleHash) then .refused .portZero
-  else match Ephemeral.select f (ephemeralCheck ports f req) with
+  else match Ephemeral.selectFor f d (ephemeralCheck ports f req) with
     | some (some port) => .bound (req.withPort port)
     | some none => .refused .noEphemeralPort
     | none => .refused .portZero
@@ -252,11 +262,12 @@ def ephemeralModel (ports : List ReceivePort) (f : Ephemeral.Facts) (req : BindR
 /-- Binds: the receive port asked for, or for a request that names no port an
 ephemeral one, unless a reason to refuse applies. -/
 def bindModel (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) : BindOutcome :=
+    (d : Ephemeral.Draw) (req : BindRequest) : BindOutcome :=
   if 65536 ≤ req.port || remotePortRangeB req then .refused .portRange
+  else if remotePortZeroB req then .refused .portZero
   else if notLocalB h req = true then .refused .notLocal
   else if familyMismatchB req = true then .refused .familyMismatch
-  else if req.port = 0 then ephemeralModel ports f req
+  else if req.port = 0 then ephemeralModel ports f d req
   else if ports.any (fun q => decide (q.Overlaps req.receivePort)) then .refused .inUse
   else .bound req.receivePort
 
@@ -316,14 +327,18 @@ def model (st : State) : Event Message → Result Message × State
   | .send f req =>
     let r := sendModel (st.effectiveSendFacts f req) req
     (.send r, match r with | .sent _ _ => { st with sent := st.sent + 1 } | .refused _ => st)
-  | .query ip q => (.reply (queryModel ip q), st)
-  | .bind h f req =>
-    (.bind (bindModel h st.ports f req),
-      { st with ports := afterBind st.ports (bindModel h st.ports f req) })
+  | .query ip q => (.reply (queryModel st.pmtus ip q), st)
+  | .bind h f d req =>
+    (.bind (bindModel h st.ports f d req),
+      { st with ports := afterBind st.ports (bindModel h st.ports f d req) })
   | .close p =>
     (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
   | .receive p => receiveModel st p
-  | .pathMtu n => (.path (.notified n), st)
+  | .pathMtu n =>
+    (.path (.notified n),
+      { st with pmtus := st.pmtus.filter (fun m =>
+        !(decide (m.destination = n.destination ∧
+          (n.destination.isV4 = false ∨ (m.source = n.source ∧ m.tos = n.tos))))) })
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
 
@@ -401,7 +416,7 @@ theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
   · rename_i hn
     exact ⟨a, hsend, (ipAddrs_none_iff a req.destination).1 hn⟩
   · rename_i addrs hs
-    exact ⟨a, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, hsend,
+    exact ⟨a, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsend,
       (fun b hb => (Option.some.inj hb).symm), hok, howns, hfit, addrs, hs,
       hfit.1.1, hfit.1.2.1, hfit.1.2.2, _, rfl, Or.inl rfl⟩
 
@@ -430,22 +445,22 @@ theorem model_send_allowed (f : SendFacts) (req : SendRequest)
         · rename_i a hc
           exact sendVia_allowed f req a hfit howns (hchosen a hc) (by simp [sendSource, hsrc, hc])
 
-theorem model_query_allowed (host : HostView) (q : Query) :
-    QueryAllowed host q (queryModel host q) := by
-  cases q <;> simp [queryModel, QueryAllowed]
+theorem model_query_allowed (st : State) (host : HostView) (q : Query) :
+    Step st (.query host q : Event Message) (.reply (queryModel st.pmtus host q)) st := by
+  cases q <;> simp [Step, queryModel, QueryAllowed]
 
 theorem ReceivePort.overlaps_refl (p : ReceivePort) : p.Overlaps p :=
   ⟨rfl, Or.inr (Or.inr rfl), Or.inr (Or.inr rfl)⟩
 
 theorem ephemeralModel_allowed (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) (hz : req.port = 0)
+    (d : Ephemeral.Draw) (req : BindRequest) (hz : req.port = 0)
     (hloc : ∀ a, req.address = some a → a ∈ h)
     (hrem : ∀ ra rp, req.remote = some (ra, rp) →
-      rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true) :
-    BindAllowed h ports f req (ephemeralModel ports f req) := by
+      1 ≤ rp ∧ rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true) :
+    BindAllowed h ports f d req (ephemeralModel ports f d req) := by
   unfold ephemeralModel
   split
-  · exact hz
+  · exact Or.inl hz
   · rename_i halg
     have halg' : req.remote = none → f.algorithm ≠ .hash ∧ f.algorithm ≠ .doubleHash := by
       intro hr
@@ -454,17 +469,17 @@ theorem ephemeralModel_allowed (h : List Address) (ports : List ReceivePort) (f 
       · intro hd; exact halg ⟨hr, Or.inr hd⟩
     split
     · rename_i port hs
-      have hsel := Ephemeral.select_selects (ephemeralCheck_suitable ports f req) hs
-      have huniq := (Ephemeral.selects_some hsel).2
+      have hsel := Ephemeral.selectFor_selects (ephemeralCheck_suitable ports f req) hs
+      have huniq := (Ephemeral.selectsFor_some hsel).2
       have hnotmem : req.withPort port ∉ ports :=
         fun hm => huniq (req.withPort port) hm (ReceivePort.overlaps_refl _)
       exact ⟨hloc, hrem, hnotmem, Or.inr ⟨hz, port, rfl, halg', hsel⟩⟩
     · rename_i hs
-      exact ⟨hz, halg', Ephemeral.select_selects (ephemeralCheck_suitable ports f req) hs⟩
-    · exact hz
+      exact ⟨hz, halg', Ephemeral.selectFor_selects (ephemeralCheck_suitable ports f req) hs⟩
+    · exact Or.inl hz
 
 theorem model_bind_allowed (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) : BindAllowed h ports f req (bindModel h ports f req) := by
+    (d : Ephemeral.Draw) (req : BindRequest) : BindAllowed h ports f d req (bindModel h ports f d req) := by
   unfold bindModel
   split
   · rename_i hr
@@ -487,48 +502,63 @@ theorem model_bind_allowed (h : List Address) (ports : List ReceivePort) (f : Ep
       simp only [remotePortRangeB, hrem, decide_eq_true_eq] at this
       omega
     split
-    · rename_i hl
-      exact (notLocalB_iff h req).1 hl
-    · rename_i hl
-      have hloc : ∀ a, req.address = some a → a ∈ h := by
-        intro a ha
-        by_contra hna
-        exact hl ((notLocalB_iff h req).2 ⟨a, ha, hna⟩)
+    · rename_i hrz
+      unfold remotePortZeroB at hrz
+      cases hrem : req.remote with
+      | none => simp [hrem] at hrz
+      | some rp =>
+        rcases rp with ⟨ra, rp⟩
+        simp only [hrem, decide_eq_true_eq] at hrz
+        exact Or.inr ⟨ra, by rw [hrem, hrz]⟩
+    · rename_i hrz
+      have hnzrem : ∀ ra rp, req.remote = some (ra, rp) → 1 ≤ rp := by
+        intro ra rp hrem
+        have hne : rp ≠ 0 := by
+          intro h0; apply hrz; simp [remotePortZeroB, hrem, h0]
+        omega
       split
-      · rename_i hfm
-        unfold familyMismatchB at hfm
-        cases ha : req.address with
-        | none => simp [ha] at hfm
-        | some la =>
-          cases hrem : req.remote with
-          | none => simp [ha, hrem] at hfm
-          | some rp =>
-            simp only [ha, hrem, Bool.not_eq_true'] at hfm
-            exact ⟨la, rp.1, rp.2, ha, hrem, hfm⟩
-      · rename_i hfm
-        have hfam : ∀ ra rp, req.remote = some (ra, rp) →
-            rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true := by
-          intro ra rp hrem
-          refine ⟨hrrem ra rp hrem, fun la ha => ?_⟩
-          cases hsf : la.sameFamily ra
-          · exfalso; apply hfm; simp [familyMismatchB, ha, hrem, hsf]
-          · rfl
+      · rename_i hl
+        exact (notLocalB_iff h req).1 hl
+      · rename_i hl
+        have hloc : ∀ a, req.address = some a → a ∈ h := by
+          intro a ha
+          by_contra hna
+          exact hl ((notLocalB_iff h req).2 ⟨a, ha, hna⟩)
         split
-        · rename_i hz; exact ephemeralModel_allowed h ports f req hz hloc hfam
-        · split
-          · rename_i hu
-            obtain ⟨q, hq, hov⟩ := List.any_eq_true.1 hu
-            exact ⟨q, hq, of_decide_eq_true hov⟩
-          · rename_i hu
-            have hnotmem : req.receivePort ∉ ports := by
-              intro hm
-              apply hu
-              exact List.any_eq_true.2 ⟨req.receivePort, hm,
-                decide_eq_true (ReceivePort.overlaps_refl _)⟩
-            exact ⟨hloc, hfam, hnotmem, Or.inl ⟨rfl, hpr⟩⟩
+        · rename_i hfm
+          unfold familyMismatchB at hfm
+          cases ha : req.address with
+          | none => simp [ha] at hfm
+          | some la =>
+            cases hrem : req.remote with
+            | none => simp [ha, hrem] at hfm
+            | some rp =>
+              simp only [ha, hrem, Bool.not_eq_true'] at hfm
+              exact ⟨la, rp.1, rp.2, ha, hrem, hfm⟩
+        · rename_i hfm
+          have hfam : ∀ ra rp, req.remote = some (ra, rp) →
+              1 ≤ rp ∧ rp < 65536 ∧ ∀ la, req.address = some la → la.sameFamily ra = true := by
+            intro ra rp hrem
+            refine ⟨hnzrem ra rp hrem, hrrem ra rp hrem, fun la ha => ?_⟩
+            cases hsf : la.sameFamily ra
+            · exfalso; apply hfm; simp [familyMismatchB, ha, hrem, hsf]
+            · rfl
+          split
+          · rename_i hz; exact ephemeralModel_allowed h ports f d req hz hloc hfam
+          · split
+            · rename_i hu
+              obtain ⟨q, hq, hov⟩ := List.any_eq_true.1 hu
+              exact ⟨q, hq, of_decide_eq_true hov⟩
+            · rename_i hu
+              have hnotmem : req.receivePort ∉ ports := by
+                intro hm
+                apply hu
+                exact List.any_eq_true.2 ⟨req.receivePort, hm,
+                  decide_eq_true (ReceivePort.overlaps_refl _)⟩
+              exact ⟨hloc, hfam, hnotmem, Or.inl ⟨rfl, hpr⟩⟩
 
 theorem model_bind_recommended (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) : BindRecommended (bindModel h ports f req) := by
+    (d : Ephemeral.Draw) (req : BindRequest) : BindRecommended (bindModel h ports f d req) := by
   unfold bindModel
   split
   · trivial
@@ -537,40 +567,45 @@ theorem model_bind_recommended (h : List Address) (ports : List ReceivePort) (f 
     · split
       · trivial
       · split
-        · unfold ephemeralModel
-          split
-          · trivial
-          · split
-            · rename_i port hs
-              have hc := (Ephemeral.selects_some
-                (Ephemeral.select_selects (ephemeralCheck_suitable ports f req) hs)).1
-              show port ≠ 0
-              have := hc.1
-              have := f.range.nonzero
-              omega
+        · trivial
+        · split
+          · unfold ephemeralModel
+            split
             · trivial
+            · split
+              · rename_i port hs
+                have hc := (Ephemeral.selectsFor_some
+                  (Ephemeral.selectFor_selects (ephemeralCheck_suitable ports f req) hs)).1
+                show port ≠ 0
+                have := hc.1
+                have := f.range.nonzero
+                omega
+              · trivial
+              · trivial
+          · rename_i hz
+            split
             · trivial
-        · rename_i hz
-          split
-          · trivial
-          · exact hz
+            · exact hz
 
-/-- For every algorithm the system may use (Algorithm 5 with a positive `N`,
-and Algorithm 3/4 when a remote is named), the model selects a port or ends in
+/-- For every algorithm the system may use and every valid environment draw `d`
+(and Algorithm 3/4 when a remote is named), the model selects a port or ends in
 ERROR: RFC 6056's selection is what it does for a request that names no port. -/
 theorem model_bind_selects (h : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
-    (req : BindRequest) (hz : req.port = 0) (hrem : remotePortRangeB req = false)
+    (d : Ephemeral.Draw) (req : BindRequest) (hz : req.port = 0)
+    (hrem : remotePortRangeB req = false) (hrz : remotePortZeroB req = false)
     (hl : notLocalB h req = false) (hfm : familyMismatchB req = false)
     (halg : req.remote = none → f.algorithm ≠ .hash ∧ f.algorithm ≠ .doubleHash)
-    (hp : f.Permitted) (hn : ∀ n, f.algorithm = .randomIncrements n → 0 < n) :
-    (∃ port, bindModel h ports f req = .bound (req.withPort port) ∧
-      EphemeralSelects f ports req (some port)) ∨
-      (bindModel h ports f req = .refused .noEphemeralPort ∧ EphemeralSelects f ports req none) := by
-  obtain ⟨r, hs⟩ := Ephemeral.select_some (ephemeralCheck ports f req) hp hn
-  have hsel := Ephemeral.select_selects (ephemeralCheck_suitable ports f req) hs
-  have hb : bindModel h ports f req = ephemeralModel ports f req := by
+    (hp : f.Permitted) (hd : d.Valid f) :
+    (∃ port, bindModel h ports f d req = .bound (req.withPort port) ∧
+      EphemeralSelects f d ports req (some port)) ∨
+      (bindModel h ports f d req = .refused .noEphemeralPort ∧ EphemeralSelects f d ports req none) := by
+  have hs : Ephemeral.selectFor f d (ephemeralCheck ports f req) =
+      some ((Ephemeral.candidatesFor f d).find? (ephemeralCheck ports f req)) := by
+    unfold Ephemeral.selectFor; simp [hp, hd]
+  have hsel := Ephemeral.selectFor_selects (ephemeralCheck_suitable ports f req) hs
+  have hb : bindModel h ports f d req = ephemeralModel ports f d req := by
     unfold bindModel
-    simp [hz, hrem, hl, hfm]
+    simp [hz, hrem, hrz, hl, hfm]
   rw [hb]
   unfold ephemeralModel
   have hna : ¬ (req.remote = none ∧ (f.algorithm = .hash ∨ f.algorithm = .doubleHash)) := by
@@ -578,9 +613,9 @@ theorem model_bind_selects (h : List Address) (ports : List ReceivePort) (f : Ep
     · exact (halg hr).1 ha
     · exact (halg hr).2 ha
   simp only [hna, ↓reduceIte, hs]
-  cases r with
-  | some port => exact Or.inl ⟨port, rfl, halg, hsel⟩
-  | none => exact Or.inr ⟨rfl, halg, hsel⟩
+  cases hres : (Ephemeral.candidatesFor f d).find? (ephemeralCheck ports f req) with
+  | some port => exact Or.inl ⟨port, rfl, halg, by rwa [hres] at hsel⟩
+  | none => exact Or.inr ⟨rfl, halg, by rwa [hres] at hsel⟩
 
 theorem model_receive_allowed (st : State) (p : ReceivePort) :
     Step st (.receive p : Event Message) (receiveModel (Message := Message) st p).1
@@ -606,11 +641,11 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
       unfold State.effectiveSendFacts
       split <;> exact hf
     exact ⟨model_send_allowed (st.effectiveSendFacts f req) req hch, rfl⟩
-  | query ip q => exact ⟨model_query_allowed ip q, rfl⟩
-  | bind h f req =>
-    refine ⟨model_bind_allowed h st.ports f req, ?_⟩
-    show { st with ports := afterBind st.ports (bindModel h st.ports f req) } = _
-    cases bindModel h st.ports f req <;> rfl
+  | query ip q => exact model_query_allowed st ip q
+  | bind h f d req =>
+    refine ⟨model_bind_allowed h st.ports f d req, ?_⟩
+    show { st with ports := afterBind st.ports (bindModel h st.ports f d req) } = _
+    cases bindModel h st.ports f d req <;> rfl
   | close p => rfl
   | receive p => exact model_receive_allowed st p
   | pathMtu _ => exact ⟨rfl, rfl⟩
@@ -711,20 +746,21 @@ theorem send_sends {f : SendFacts} {req : SendRequest} {r : SendOutcome}
 
 /-- A bind with no reason to refuse it creates the receive port asked for. -/
 theorem bind_binds {h : List Address} {ports : List ReceivePort} {f : Ephemeral.Facts}
-    {req : BindRequest} {r : BindOutcome} (hr : BindAllowed h ports f req r)
-    (hn : ∀ x, ¬ BindRefusalAllowed h ports f req x) : r = .bound req.receivePort := by
+    {d : Ephemeral.Draw} {req : BindRequest} {r : BindOutcome}
+    (hr : BindAllowed h ports f d req r)
+    (hn : ∀ x, ¬ BindRefusalAllowed h ports f d req x) : r = .bound req.receivePort := by
   cases r with
   | bound p =>
     rcases hr.2.2.2 with hr' | ⟨hz, _⟩
     · rw [hr'.1]
-    · exact absurd hz (hn .portZero)
+    · exact absurd (Or.inl hz) (hn .portZero)
   | refused x => exact absurd hr (hn x)
 
 /-- The IP/transport calls answer with IP's answer, and advice goes on as
 given. -/
 theorem query_answers (host : HostView) (q : Query) (r : Reply) :
-    QueryAllowed host q r ↔ r = queryModel host q := by
-  cases q <;> cases r <;> simp [QueryAllowed, queryModel, Prod.ext_iff]
+    QueryAllowed host q r ↔ r = queryModel [] host q := by
+  cases q <;> cases r <;> simp [QueryAllowed, queryModel, pmtuBound, Prod.ext_iff]
 
 /-- The host that does nothing: it delivers no datagram, returns none to a
 receive operation, passes up no ICMP error, sends nothing, creates no receive
@@ -734,7 +770,7 @@ def idle (st : State) : Event Message → Result Message × State
   | .icmp _ _ _ => (.icmp (.discarded false), st)
   | .send _ _ => (.send (.refused .doesNotFit), st)
   | .query _ _ => (.reply (.srcAddr none), st)
-  | .bind _ _ _ => (.bind (.refused .inUse), st)
+  | .bind _ _ _ _ => (.bind (.refused .inUse), st)
   | .close _ => (.closed, st)
   | .receive _ => (.received none, st)
   | .pathMtu _ => (.path .postponed, st)
@@ -842,13 +878,16 @@ range (RFC 6056 3.2, 3.3.3). -/
 def exEphemeral : Ephemeral.Facts := { range := Ephemeral.Range.whole, algorithm := .hash }
 
 theorem exBind_no_refusal (x : BindRefusal) :
-    ¬ BindRefusalAllowed [exHost] [] exEphemeral ⟨none, 53, none⟩ x := by
+    ¬ BindRefusalAllowed [exHost] [] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ x := by
   cases x with
   | portRange =>
     rintro (h | ⟨_, _, hr, _⟩)
     · have h' : 65536 ≤ 53 := h; omega
     · cases hr
-  | portZero => intro h; cases h
+  | portZero =>
+    rintro (h | ⟨_, hr⟩)
+    · cases h
+    · cases hr
   | notLocal => rintro ⟨a, ha, _⟩; cases ha
   | familyMismatch => rintro ⟨_, _, _, ha, _⟩; cases ha
   | inUse => rintro ⟨q, hq, _⟩; cases hq
@@ -861,13 +900,13 @@ def exSmall : Ephemeral.Facts :=
 /-- RFC 6056 3.5: a request that names no port (with a remote endpoint for
 Algorithm 3), with port 1024 taken, gets port 1025. -/
 theorem exBind_ephemeral :
-    bindModel [exHost] [⟨none, 1024, none⟩] exSmall ⟨none, 0, some (exPeer, 53)⟩ =
+    bindModel [exHost] [⟨none, 1024, none⟩] exSmall exSmall.witnessDraw ⟨none, 0, some (exPeer, 53)⟩ =
       .bound ⟨none, 1025, some (exPeer, 53)⟩ :=
   rfl
 
 /-- With both ports taken, the selection ends in ERROR. -/
 theorem exBind_no_ephemeral :
-    bindModel [exHost] [⟨none, 1024, none⟩, ⟨none, 1025, none⟩] exSmall
+    bindModel [exHost] [⟨none, 1024, none⟩, ⟨none, 1025, none⟩] exSmall exSmall.witnessDraw
       ⟨none, 0, some (exPeer, 53)⟩ = .refused .noEphemeralPort :=
   rfl
 
@@ -917,9 +956,9 @@ theorem idle_fails_send :
   cases h
 
 theorem idle_fails_bind :
-    ¬ Step { ports := [] } (.bind [exHost] exEphemeral ⟨none, 53, none⟩ : Event Unit)
-      (idle (Message := Unit) { ports := [] } (.bind [exHost] exEphemeral ⟨none, 53, none⟩)).1
-      (idle (Message := Unit) { ports := [] } (.bind [exHost] exEphemeral ⟨none, 53, none⟩)).2 := by
+    ¬ Step { ports := [] } (.bind [exHost] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ : Event Unit)
+      (idle (Message := Unit) { ports := [] } (.bind [exHost] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩)).1
+      (idle (Message := Unit) { ports := [] } (.bind [exHost] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩)).2 := by
   rintro ⟨hr, _⟩
   have := bind_binds hr exBind_no_refusal
   cases this
@@ -1006,6 +1045,50 @@ theorem icmp_truncated_v6_checked :
     ¬ IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
   decide +kernel
 
+/-- R2-C1: A static-destination-port IPv6 zero-checksum tunnel (enabled on dstPort 53)
+passes `IcmpActOk` for a legitimate ICMPv6 error quoting `(srcPort 1234, dstPort 53)`. -/
+theorem icmp_static_dstport_tunnel_ok (mode : TunnelMode) :
+    let tp : TunnelPorts := ⟨[⟨mode, 53, 53, by decide, by decide, by decide⟩],
+      ⟨65535, by decide, by decide, by simp [List.find?]⟩⟩
+    IcmpActOk [exSender] [exHost6] tp exIcmp6 := by
+  intro tp
+  unfold IcmpActOk
+  have ho : exIcmp6.original = some (.v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [2]) rfl rfl) := rfl
+  have hp : exIcmp6.ports = some (1234, 53) := rfl
+  rw [ho, hp]
+  intro _ _ _
+  refine ⟨by decide +kernel, ?_⟩
+  exact ⟨exSender, List.mem_singleton_self _, (ReceivePort.sentB_iff _ _ _).1 (by decide +kernel),
+    rfl, Or.inr (by simp [TunnelEnabled, TunnelPorts.modeAt, tp])⟩
+
+/-- R2-M4: An ICMP error quoting a non-UDP IP protocol (e.g., TCP protocol 6)
+never satisfies `ReceivePort.Sent`. -/
+theorem icmp_wrong_protocol_rejected :
+    ¬ exSender.Sent [exHost] { exIcmp with protocol := 6 } := by
+  rintro ⟨h, -⟩; cases h
+
+/-- R2-C2: With `dontFragment = true`, `SendFits` enforces `mmsS` even when
+`localFragmentation = true` (RFC 1191 6.2). -/
+theorem sendFits_df_enforces_mmsS :
+    ¬ SendFits { exFacts with localFragmentation := true, mmsS := 556 }
+        { exSend with data := List.replicate 1400 0, dontFragment := true } := by
+  rintro ⟨-, -, -, h⟩
+  have hle := h (Or.inr rfl)
+  simp only [headerLen, List.length_replicate] at hle
+  omega
+
+/-- R2-M2: `pmtuBound` reflects the latest notice (allowing PMTU increases to
+supersede earlier decreases) and floors at 68 - 20 = 48 (IPv4) / 1280 - 40 = 1240 (IPv6). -/
+theorem pmtuBound_recovers_and_floors :
+    let nLow : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 576 }
+    let nHigh : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 1500 }
+    let nZero : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 0 }
+    let nZero6 : PathNotice := { source := exHost6, destination := exPeer6, tos := 0, mtu := 0 }
+    pmtuBound [nHigh, nLow] exHost exPeer 0 1480 = 1480 ∧
+    pmtuBound [nZero] exHost exPeer 0 1480 = 48 ∧
+    pmtuBound [nZero6] exHost6 exPeer6 0 1460 = 1240 := by
+  decide +kernel
+
 /-! ## Runs and liveness -/
 
 /-- A run of the host: each step allowed, from state `start` to `final`. -/
@@ -1057,9 +1140,9 @@ acceptable datagram it takes that arrives while the application has received
 everything held for the receive ports that take it is delivered, in the step it
 arrives, to a receive port that takes it, with its options. -/
 theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message × Result Message)}
-    {h : List Address} {f : Ephemeral.Facts} {req : BindRequest} {p : ReceivePort}
+    {h : List Address} {f : Ephemeral.Facts} {d0 : Ephemeral.Draw} {req : BindRequest} {p : ReceivePort}
     {s : ReceiveSettings} {a : Arrival} {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered}
-    (run : Run start (pre ++ (.bind h f req, .bind (.bound p)) :: mid) c)
+    (run : Run start (pre ++ (.bind h f d0 req, .bind (.bound p)) :: mid) c)
     (open_ : KeepsOpen p mid) (arrive : Step c (.arrival s a : Event Message) (.arrival r) c')
     (keepUp : ∀ q ∈ c.ports, q.Receives d → ¬ c.Waiting q)
     (hc : a.ctx s = some ctx) (acc : AcceptAllowed ctx a.bytes d) (recv : p.Receives d) :
@@ -1121,7 +1204,7 @@ the host binds port 53, receives the worked query with nothing held, and the
 next receive operation on port 53 returns it. -/
 theorem delivered_and_returned_premise :
     ∃ c c' final r rr,
-      Run { ports := [] } ([] ++ ((.bind [exHost] exEphemeral ⟨none, 53, none⟩ : Event Unit),
+      Run { ports := [] } ([] ++ ((.bind [exHost] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ : Event Unit),
         .bind (.bound exPort)) :: []) c ∧
       KeepsOpen exPort ([] : List (Event Unit × Result Unit)) ∧
       Step c (.arrival {} exArrival : Event Unit) (.arrival r) c' ∧
@@ -1131,9 +1214,9 @@ theorem delivered_and_returned_premise :
       (∃ o t, r = .deliver exPort exDelivered o t ∧ ⟨exPort, exDelivered, o, t⟩ ∈ c'.held) ∧
       heldFor exPort c'.held = 1 ∧
       Run c' [((.receive exPort : Event Unit), .received rr)] final ∧ rr.isSome := by
-  have hb : bindModel [exHost] [] exEphemeral ⟨none, 53, none⟩ = .bound exPort := rfl
+  have hb : bindModel [exHost] [] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩ = .bound exPort := rfl
   have h1 := model_step (Message := Unit) { ports := [] }
-    (.bind [exHost] exEphemeral ⟨none, 53, none⟩) trivial
+    (.bind [exHost] exEphemeral exEphemeral.witnessDraw ⟨none, 53, none⟩) trivial
   simp only [model, hb, afterBind] at h1
   have h2 := model_step (Message := Unit) { ports := [exPort] } (.arrival {} exArrival) exArrival_facts
   simp only [model] at h2

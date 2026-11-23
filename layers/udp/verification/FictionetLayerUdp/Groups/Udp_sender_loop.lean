@@ -8,6 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.bound_to
 public import FictionetLayerUdp.Groups.Udp
@@ -98,68 +99,71 @@ def Udp.report
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))))
   := do
-  let (a, v4) ←
-    match e.control.source with
-    | fictionet_core.addresses.Address.V4 _ => ok (e.control.source, true)
-    | fictionet_core.addresses.Address.V6 _ => ok (e.control.source, false)
-  let i ← octet e.control.bytes 0#usize
-  if v4 && (i = 4#u8)
+  if e.protocol != PROTOCOL
   then ok fictionet_core.layer.Arrival.Done
   else
-    let o ← quoted_source v4 e.original_header
-    match o with
-    | none => ok fictionet_core.layer.Arrival.Done
-    | some source =>
-      let o1 ← quoted_destination v4 e.original_header
-      match o1 with
+    let (a, v4) ←
+      match e.control.source with
+      | fictionet_core.addresses.Address.V4 _ => ok (e.control.source, true)
+      | fictionet_core.addresses.Address.V6 _ => ok (e.control.source, false)
+    let i ← octet e.control.bytes 0#usize
+    if v4 && (i = 4#u8)
+    then ok fictionet_core.layer.Arrival.Done
+    else
+      let o ← quoted_source v4 e.original_header
+      match o with
       | none => ok fictionet_core.layer.Arrival.Done
-      | some destination =>
-        let b ← Udp.own memoryMemoryInst self source
-        if b
-        then
-          let i1 := Slice.len e.quoted
-          if i1 < 4#usize
-          then ok fictionet_core.layer.Arrival.Done
-          else
-            let b1 ← zero_checksum e.quoted
-            if (¬ v4) && b1
+      | some source =>
+        let o1 ← quoted_destination v4 e.original_header
+        match o1 with
+        | none => ok fictionet_core.layer.Arrival.Done
+        | some destination =>
+          let b ← Udp.own memoryMemoryInst self source
+          if b
+          then
+            let i1 := Slice.len e.quoted
+            if i1 < 4#usize
             then ok fictionet_core.layer.Arrival.Done
             else
-              let i2 ← Slice.index_usize e.quoted 0#usize
-              let i3 ← lift (core.convert.num.FromU16U8.from i2)
-              let i4 ← i3 <<< 8#i32
-              let i5 ← Slice.index_usize e.quoted 1#usize
-              let i6 ← lift (core.convert.num.FromU16U8.from i5)
-              let src_port ← lift (i4 ||| i6)
-              let i7 ← Slice.index_usize e.quoted 2#usize
-              let i8 ← lift (core.convert.num.FromU16U8.from i7)
-              let i9 ← i8 <<< 8#i32
-              let i10 ← Slice.index_usize e.quoted 3#usize
-              let i11 ← lift (core.convert.num.FromU16U8.from i10)
-              let dst_port ← lift (i9 ||| i11)
-              let o2 ←
-                Udp.sender memoryMemoryInst self src_port source destination
-                  dst_port
-              match o2 with
-              | none => ok fictionet_core.layer.Arrival.Done
-              | some «at» =>
-                let o3 ←
-                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-                    self.rows «at»
-                match o3 with
+              let b1 ← zero_checksum e.quoted
+              if (¬ v4) && b1
+              then ok fictionet_core.layer.Arrival.Done
+              else
+                let i2 ← Slice.index_usize e.quoted 0#usize
+                let i3 ← lift (core.convert.num.FromU16U8.from i2)
+                let i4 ← i3 <<< 8#i32
+                let i5 ← Slice.index_usize e.quoted 1#usize
+                let i6 ← lift (core.convert.num.FromU16U8.from i5)
+                let src_port ← lift (i4 ||| i6)
+                let i7 ← Slice.index_usize e.quoted 2#usize
+                let i8 ← lift (core.convert.num.FromU16U8.from i7)
+                let i9 ← i8 <<< 8#i32
+                let i10 ← Slice.index_usize e.quoted 3#usize
+                let i11 ← lift (core.convert.num.FromU16U8.from i10)
+                let dst_port ← lift (i9 ||| i11)
+                let o2 ←
+                  Udp.sender memoryMemoryInst self src_port source destination
+                    dst_port
+                match o2 with
                 | none => ok fictionet_core.layer.Arrival.Done
-                | some s =>
-                  let rp ←
-                    Socket.receive_port
-                      memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                      memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                      memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                      s
-                  ok (fictionet_core.layer.Arrival.Up
-                    (fictionet_interface_datagrams_with_ports.FromUdp.Icmp
-                    «at» rp
-                    { e with control := { e.control with source := a } }))
-        else ok fictionet_core.layer.Arrival.Done
+                | some «at» =>
+                  let o3 ←
+                    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
+                      self.rows «at»
+                  match o3 with
+                  | none => ok fictionet_core.layer.Arrival.Done
+                  | some s =>
+                    let rp ←
+                      Socket.receive_port
+                        memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                        memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                        memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+                        s
+                    ok (fictionet_core.layer.Arrival.Up
+                      (fictionet_interface_datagrams_with_ports.FromUdp.Icmp
+                      «at» rp
+                      { e with control := { e.control with source := a } }))
+          else ok fictionet_core.layer.Arrival.Done
 
 end fictionet_layer_udp
