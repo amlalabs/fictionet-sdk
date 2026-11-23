@@ -36,8 +36,8 @@ reference algorithm's verdict.
 
 Left to the implementation, as the RFCs leave them: which algorithms it
 supports (RFC 5280 4.1.1.2: "other signature algorithms MAY also be
-supported"; RFC 4055 3: SHA-1 MUST be supported for RSASSA-PSS, the others
-MAY), the RFC 8032 5.1.7 and 5.2.7 choice of group equation, and support
+supported"; for RSASSA-PSS, SHA-1 MUST be supported and the others MAY, by
+RFC 4055 3), the RFC 8032 5.1.7 and 5.2.7 choice of group equation, and support
 for compressed points (RFC 5480 2.2).
 
 Algorithms named here with no reference in `CryptoSpec`, whose verdict is
@@ -288,7 +288,7 @@ RFC 3279 2.2.1:
           iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1)
           pkcs-1(1) 5  }
 
-RFC 4055 5:
+RFC 4055 6:
       sha224WithRSAEncryption  OBJECT IDENTIFIER  ::=  { pkcs-1 14 }
 
       sha256WithRSAEncryption  OBJECT IDENTIFIER  ::=  { pkcs-1 11 }
@@ -432,6 +432,7 @@ RFC 4055 3.1:
          Implementations MUST support MGF1.  MGF1
          requires a one-way hash function that is identified in the
          parameters field of the MGF1 algorithm identifier.
+
          The MGF1 algorithm identifier is comprised of the id-mgf1
          object identifier and a parameter that contains the algorithm
          identifier of the one-way hash function employed with MGF1.

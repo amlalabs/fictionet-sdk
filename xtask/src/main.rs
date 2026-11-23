@@ -1,6 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` checks those translations
-//! and builds the Lean packages, and the `ci-` commands run the merge queue.
+//! and builds the Lean packages, `cargo xtask rfc-quotes` checks the specs'
+//! RFC quotes against the vendored RFC texts, and the `ci-` commands run the
+//! merge queue.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
@@ -19,7 +21,9 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod ci;
+mod mutants;
 mod pz;
+mod rfc_quotes;
 mod split;
 
 fn main() -> ExitCode {
@@ -48,8 +52,10 @@ fn run() -> io::Result<()> {
         None | Some("--help" | "-h") => help(),
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify_command(root, arguments),
+        Some("mutants") => mutants::command(root, arguments),
+        Some("rfc-quotes") => rfc_quotes::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas or verify; use --help for usage",
+            "expected aeneas, verify, mutants or rfc-quotes; use --help for usage",
         )),
     }
 }
@@ -331,7 +337,16 @@ fn help() -> io::Result<()> {
 }
 
 /// The text `--help` prints.
-const USAGE: &str = "cargo xtask ci-server\n\
+const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--sections <text>] [<folder or file>...]\n\
+        Check every verbatim quote of an RFC or Internet-Draft in the Lean files under rfc/ and\n\
+        core/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
+        exact, normalised (whitespace, line and page breaks), elided (\"...\"), passages (each\n\
+        paragraph in order), wrong section, or not found, with the nearest RFC text. Fails on\n\
+        any quote in the wrong section, not found, without a document or text, or unreadable.\n\
+        --verbose also lists the passing quotes and the inline passages not checked.\n\
+        --sections <text> prints the section headings found in rfc/texts/<text>.\n\
+        \n\
+        cargo xtask ci-server\n\
         cargo xtask ci-submit <branch-or-commit> [targets...] [--no-wait]\n\
         cargo xtask ci-status\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\
@@ -418,7 +433,19 @@ const USAGE: &str = "cargo xtask ci-server\n\
         holds the toolchain above at the same paths (xtask/remote/image.mjs), and the\n\
         run is refused when the translators or the Aeneas Lean library here differ\n\
         from the image's. Needs node; the E2B API key is read from E2B_API_KEY or\n\
-        $HOME/.config/fictionet/e2b-api-key.";
+        $HOME/.config/fictionet/e2b-api-key.\n\
+        \n\
+        cargo xtask mutants [--base <revision>] [--work <folder>] [--trees <n>] [--keep] [<mutant>...]\n\
+        Apply each seeded mutant in xtask/mutants/ (or those named) to a fresh worktree\n\
+        of the base (HEAD), compile it, translate it, and build the Lean packages it\n\
+        names: each is killed when a theorem it names fails, survived when their\n\
+        proofs still build, or invalid when it does not compile or translate, adds\n\
+        an axiom, or leaves the translation unchanged. See xtask/mutants/README.md.\n\
+        --trees  How many worktrees build mutants at once (default: one per mutant).\n\
+        --work   Where the worktrees, logs and results.md go ($CARGO_TARGET_DIR/mutants).\n\
+        --keep   Leave the worktrees in place.\n\
+        XTASK_MUTANTS_CARGO and XTASK_MUTANTS_LAKE name commands that run cargo and\n\
+        the Lean builds (given the worktree first); unset, both run here.";
 
 /// A branch whose code must never leave this machine.
 const PRIVATE_BRANCH: &str = "private/modal-sidecar";

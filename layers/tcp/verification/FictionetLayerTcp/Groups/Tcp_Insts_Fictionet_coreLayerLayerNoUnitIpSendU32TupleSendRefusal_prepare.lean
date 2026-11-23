@@ -3,11 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
+public import FictionetLayerTcp.Groups.tx_ip_fields
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,7 +59,20 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       match o1 with
       | none => ok (none, self1)
       | some row =>
-        let requested ← send_of row.ends.network len
-        ok (some { len, requested, least := 0#usize }, self1)
+        let i ← lift (row.cold_mask &&& conn.COLD_TX)
+        let (b, (tos, hop_limit)) ←
+          if i != 0#u8
+          then
+            do
+            let p ←
+              tx_ip_fields
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+                self1.built.plan
+            ok (self1.built, p)
+          else ok (self1.built, (0#u8, none))
+        let requested ← send_of_with row.ends.network len tos hop_limit
+        ok (some { len, requested, least := 0#usize },
+          { self1 with built := b })
 
 end fictionet_layer_tcp

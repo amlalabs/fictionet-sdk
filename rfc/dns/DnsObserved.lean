@@ -21,7 +21,7 @@ inductive Relaxation where
   /-- Google Public DNS 8.8.8.8 answers the DDR query for
   `_dns.resolver.arpa` (RFC 9462 section 4) with no OPT record although the
   query carries one (dig 9.18.39 from AWS us-east-1, 2026-11-19; trace
-  `DnsTrace.Traces.Real.Google3.rgg91`). RFC 6891 section 7: "If an OPT
+  `DnsTrace.Traces.Real.Google3.rgg91`). RFC 6891 section 6.1.1: "If an OPT
   record is present in a received request, compliant responders MUST include
   an OPT record in their respective responses." Limited to queries for that
   name (`DdrQuery`). -/

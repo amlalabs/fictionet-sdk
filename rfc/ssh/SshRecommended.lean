@@ -286,14 +286,20 @@ RFC 4344 4:
 
 RFC 9142 4 (Table 12, the rows at SHOULD and SHOULD NOT):
     | curve25519-sha256     | [RFC8731]  | none           | SHOULD    |
+
     | diffie-hellman-group- | [RFC4419], | none           | SHOULD    |
     | exchange-sha1         | [RFC8270]  |                | NOT       |
+
     | diffie-hellman-       | [RFC4253]  | MUST           | SHOULD    |
     | group1-sha1           |            |                | NOT       |
+
     | diffie-hellman-       | [RFC8268]  | none           | SHOULD    |
     | group16-sha512        |            |                |           |
+
     | ecdh-sha2-nistp256    | [RFC5656]  | MUST           | SHOULD    |
+
     | ecdh-sha2-nistp384    | [RFC5656]  | MUST           | SHOULD    |
+
     | ecdh-sha2-nistp521    | [RFC5656]  | MUST           | SHOULD    |
 
 RFC 8709 1:

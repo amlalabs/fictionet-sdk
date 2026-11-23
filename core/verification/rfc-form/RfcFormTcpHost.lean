@@ -22,12 +22,12 @@ The host's events (`HostEv`):
 * `listen`: a segment a record in LISTEN took and ignored or answered with
   a reset. It is the record's, but no connection's: a connection is "defined
   by a pair of sockets" (RFC 9293 §3.4.1), and a record in LISTEN has none
-  until the SYN it takes fills it in (§3.10.7.2: "If the listen was not fully
-  specified (i.e., the remote socket was not fully specified), then the
-  unspecified fields should be filled in now"; §3.9.1.1: "a passive OPEN
-  will await an incoming connection request to any local IP address and
-  then bind the local IP address of the connection to the particular
-  address that is used"). So it never enters the record's connection log,
+  until the SYN it takes fills it in ("If the listen was not fully specified
+  (i.e., the remote socket was not fully specified), then the unspecified
+  fields should be filled in now", RFC 9293 §3.10.7.2; "a passive OPEN will
+  await an incoming connection request to any local IP address and then bind
+  the local IP address of the connection to the particular address that is
+  used", RFC 9293 §3.9.1.1). So it never enters the record's connection log,
   whose ports (`ConnectionPortsOk`) and local address (MUST-45,
   `LocalAddressOk`) are the connection's. Only the segment a record in
   LISTEN takes to open a connection is an event of that record: "A
@@ -93,10 +93,10 @@ namespace TcpProtoSpec
 
 variable {Message : Type}
 
-/-- The event takes or gives a segment, or advice for its path: what goes
-below or down with the addresses of its pair. -/
+/-- The event takes or gives a segment, an ICMP error, or advice for its path:
+what goes below or down with the addresses of its pair. -/
 def Ev.addressed : Ev Message → Bool
-  | .entry (.sent ..) | .entry (.received ..) | .entry (.negativeAdvice _) => true
+  | .entry (.sent ..) | .entry (.received ..) | .entry (.icmp ..) | .entry (.negativeAdvice _) => true
   | .dropped .. | .reset .. => true
   | _ => false
 
@@ -295,8 +295,8 @@ def OpensOk (p : Pair Address) : Option Opens → Option UserCall → Prop
   | _, _ => False
 
 /-- An event fits the pair `p`: a segment it takes or gives is for the
-pair's ports (RFC 9293 §3.4.1, "A connection is defined by a pair of sockets"; RFC
-793 §2.7, "A pair of sockets uniquely identifies each connection") and its local address, and what an OPEN names fits. -/
+pair's ports ("A connection is defined by a pair of sockets", RFC 9293 §3.4.1;
+"A pair of sockets uniquely identifies each connection", RFC 793 §1.5) and its local address, and what an OPEN names fits. -/
 def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
   (∀ lp rp la, x.ev.ends = some (lp, rp, la) →
     lp = p.localSocket.port ∧ rp = p.remoteSocket.port ∧
@@ -348,17 +348,18 @@ def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret
 
 /-- A connection log is correct for its pair: the events it adds meet
 `Ev.Ok` and it is a correct endpoint log (`EndpointTrace`), both over the IP
-layer of its pair. -/
+layer of its pair, with `reopened := (c.start == .reopened)`. -/
 def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message) : Prop :=
   ∃ net, network c.pair = some net ∧ (∀ e ∈ c.own, e.Ok net) ∧
-    EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+    EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
 
-/-- A connection log is finished for its pair (`EndpointFinished`). -/
+/-- A connection log is finished for its pair (`EndpointFinished`), with
+`reopened := (c.start == .reopened)`. -/
 def Inc.Finished {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message) : Prop :=
   ∃ net, network c.pair = some net ∧
-    EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+    EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
 
 /-- A record's events `log` read as the connection logs `cs`, as `Reads`
 reads a part's: the first starts fresh, each later one follows the one
@@ -462,11 +463,53 @@ address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
 def ListenLogged (x : Rx) : Prop :=
   x.d.action = .process ∧ ListenOk x.arrival .opens
 
+/- RFC 9293 §3.9.2.2, verbatim:
+
+   3.9.2.2.  ICMP Messages
+
+      TCP implementations MUST act on an ICMP error message passed up from
+      the IP layer, directing it to the connection that created the error
+      (MUST-54).  The necessary demultiplexing information can be found in
+      the IP header contained within the ICMP message.
+
+      This applies to ICMPv6 in addition to IPv4 ICMP.
+-/
+
+/-- The 4-tuple `<local socket, remote socket>` of the outgoing TCP segment
+quoted inside an ICMP error message (RFC 9293 §3.9.2.2 MUST-54): source and
+destination IP addresses from the quoted original IP header (`e.originalHeader`:
+bytes 12..19 for IPv4 per RFC 791 §3.1, bytes 8..39 for IPv6 per RFC 8200 §3),
+and source and destination TCP ports from the quoted TCP header (`e.quoted`:
+bytes 0..3 per RFC 9293 §3.1). Returns `none` if either header is too short. -/
+def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
+  if 4 ≤ e.quoted.length then
+    let srcPort := UInt16.ofNat (be16At e.quoted 0)
+    let dstPort := UInt16.ofNat (be16At e.quoted 2)
+    let addrs? : Option (Address × Address) :=
+      if e.ipv6 then
+        if 40 ≤ e.originalHeader.length then
+          match AddressesRoutes.decodeAddress true (((e.originalHeader.drop 8).take 16).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)),
+                AddressesRoutes.decodeAddress true (((e.originalHeader.drop 24).take 16).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) with
+          | some src, some dst => some (src, dst)
+          | _, _ => none
+        else none
+      else
+        if 20 ≤ e.originalHeader.length then
+          match AddressesRoutes.decodeAddress false (((e.originalHeader.drop 12).take 4).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)),
+                AddressesRoutes.decodeAddress false (((e.originalHeader.drop 16).take 4).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) with
+          | some src, some dst => some (src, dst)
+          | _, _ => none
+        else none
+    addrs?.map fun (src, dst) => ⟨⟨src, srcPort⟩, ⟨dst, dstPort⟩⟩
+  else none
+
 /-- The host rules of one event after the events `pre`: a segment a record
 received went there by `Lookup.Dispatch`, and if it went to a record in
-LISTEN what the record did meets `ListenOk` (`ListenLogged`); octets a record dropped or reset
-went to the TCB of their pair; a segment processed in CLOSED went there by
-`Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
+LISTEN what the record did meets `ListenOk` (`ListenLogged`); an ICMP error
+delivered to a record quotes a TCP packet whose 4-tuple matches a live TCB
+held by that record (RFC 9293 §3.9.2.2 MUST-54); octets a record dropped or
+reset went to the TCB of their pair; a segment processed in CLOSED went there
+by `Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
 ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
 allows; a SYN dropped before any record is one `Dispatch` lets the host
 drop; octets dropped before any record have the error (`Received`); a
@@ -477,6 +520,9 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
         ∀ l, w = .listen l → ListenLogged r
+    | .entry (.icmp _ e), _ =>
+      ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
+        (∀ q, x.pair = some q → q = p)
     | .dropped .., some p | .reset .., some p => Holds cs pre nm (.tcb p)
     | _, _ => True
   | .closed _ a reply =>
@@ -518,7 +564,7 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
           ∃ aw, awaitsAt nm pre = some aw ∧ aw.port = l.port) ∨
        (phase c.agreed (proj (entries evs)) ≠ .start ∧ c.pair.localSocket.port = l.port)))
 
-/- RFC 793 §2.7, verbatim:
+/- RFC 793 §1.5, verbatim:
 
     A pair of sockets uniquely identifies each connection.
     That is, a socket may be simultaneously used in multiple
@@ -526,6 +572,18 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
 -/
 
 /- RFC 9293 §3.10.1, verbatim:
+
+   SYN-SENT STATE
+
+   SYN-RECEIVED STATE
+
+   ESTABLISHED STATE
+
+   FIN-WAIT-1 STATE
+
+   FIN-WAIT-2 STATE
+
+   CLOSE-WAIT STATE
 
    CLOSING STATE
 
@@ -539,7 +597,9 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
 /-- The host rules of the log: every event's after the events before it,
 per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`), 4-tuple
 uniqueness across distinct live connection records (RFC 793 §2.7; RFC 9293
-§3.3.1, §3.10.1), and host-wide non-decreasing timestamps. -/
+§3.3.1, §3.10.1), including active OPEN collision checks using either `x.pair`
+or the record's incarnation pair so `x.pair = none` cannot skip the check,
+and host-wide non-decreasing timestamps. -/
 def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
   IncHostOpenOk log cs ∧
@@ -548,7 +608,8 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : 
     p ∉ (recordAt cs (log.take i) nm₂).tcbs) ∧
   (∀ i nm x t l b r p, log[i]? = some (.conn nm x) →
     x.ev = .entry (.user t (.openActive l b r)) →
-    x.pair = some p →
+    (x.pair = some p ∨
+      ∃ c, incAt (cs nm) (subLog nm (log.take i)).length = some c ∧ c.pair = p) →
     ∀ nm', nm' ≠ nm → p ∉ (recordAt cs (log.take i) nm').tcbs) ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log
 
@@ -873,12 +934,14 @@ theorem record_iff_form {tl : List (Tagged Message)} {p : Pair Address} {net : N
 theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some net) :
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
       (IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs ↔
-        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log))
+        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+          (c.start == .reopened))
           (cs.map Inc.toConn))
   | [], _ => Iff.rfl
   | c :: rest, hp => by
     have hc : Inc.Finished cfgOf secret tolPpm cfg c ↔
-        EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) := by
+        EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+          (c.start == .reopened) := by
       constructor
       · rintro ⟨n, hn, h⟩
         rw [hp c List.mem_cons_self, hnet] at hn
@@ -959,7 +1022,8 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
     (form Message cfgOf secret tolPpm cfg).Finished (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
-        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log))
+        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+          (c.start == .reopened))
           ((cs nm).map Inc.toConn) ∧
         (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
   constructor

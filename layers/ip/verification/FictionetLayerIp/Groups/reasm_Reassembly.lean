@@ -23,8 +23,9 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
-  (Clause0_Addresses6 : Type _) (Clause0_Slots : Type _) (Clause0_Reassembly :
-  Type _) (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
+  (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
+  Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
+  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
   memory : Clause0_Reassembly
   slots : Clause0_Slots
   count : Std.Usize
@@ -36,11 +37,14 @@ structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
-  Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
-  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
-  host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 : Type _) (Clause0_Slots
+  : Type _) (Clause0_Reassembly : Type _) (Clause0_Messages : Type _)
+  (Clause0_MessageBytes : Type _) where
+  host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes
   reasm : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
-    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes
 
 end fictionet_layer_ip

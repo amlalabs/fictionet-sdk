@@ -929,7 +929,7 @@ def UnsolicitedNaTimes (retransTimer : Nat) (times : List Nat) : Prop :=
 /-! ## Response delays and Router Advertisement spacing (RFC 4861 sections 6.2.6, 7.2.4 and 10) -/
 
 /-
-RFC 4861, verbatim:
+RFC 4861 section 10, verbatim:
 
    Router constants:
 
@@ -937,7 +937,7 @@ RFC 4861, verbatim:
 
             MAX_RA_DELAY_TIME                 .5 seconds
 
-6.2.6.  Processing Router Solicitations
+RFC 4861 section 6.2.6, verbatim:
 
    In all cases, Router Advertisements sent in response to a Router
    Solicitation MUST be delayed by a random time between 0 and
@@ -954,7 +954,7 @@ RFC 4861, verbatim:
    however, unsolicited multicast advertisements MUST NOT be sent more
    frequently than indicated by MinRtrAdvInterval.
 
-7.2.4.  Sending Solicited Neighbor Advertisements
+RFC 4861 section 7.2.4, verbatim:
 
    If the Target Address is an anycast address, the sender SHOULD delay
    sending a response for a random time between 0 and
