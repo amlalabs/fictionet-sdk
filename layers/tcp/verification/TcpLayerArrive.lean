@@ -406,23 +406,114 @@ theorem advance_una_cubic_frame (x d : conn.Conn B) (ack acked next : U64)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-theorem partial_ack_frame (x d : conn.Conn B)
-    (h : arrive.Conn.partial_ack iR iM x = ok d) :
+/-- `Conn::sack_recovery` changes exactly three things: `resend`, cwnd
+(`congestion.sack_window`) and `send_cold.room`. -/
+theorem sack_recovery_changes (x d : conn.Conn B)
+    (h : arrive.Conn.sack_recovery iR iM x = ok d) :
+    ∃ (r : conn.Resend) (cwnd room : U64),
+      d = { x with
+              resend := r,
+              congestion := { x.congestion with cwnd := cwnd },
+              send_cold := { x.send_cold with room := room } } := by
+  unfold arrive.Conn.sack_recovery at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨c, hc, h⟩ := bind_ok_inv h
+  unfold congestion.sack_window at hc
+  obtain ⟨_, _, hc⟩ := bind_ok_inv hc
+  obtain ⟨_, _, hc⟩ := bind_ok_inv hc
+  obtain ⟨w, _, hc⟩ := bind_ok_inv hc
+  have ec := ok_inj hc
+  subst ec
+  obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · rw [← ok_inj h]; exact ⟨r, w, x.send_cold.room, rfl⟩
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · rw [← ok_inj h]; exact ⟨.No, w, x.send_cold.room, rfl⟩
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · rw [← ok_inj h]; exact ⟨.No, w, x.send_cold.room, rfl⟩
+      · obtain ⟨room, _, h⟩ := bind_ok_inv h
+        rw [← ok_inj h]; exact ⟨.Lost, w, room, rfl⟩
+
+theorem sack_recovery_frame (x d : conn.Conn B)
+    (h : arrive.Conn.sack_recovery iR iM x = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
-  unfold arrive.Conn.partial_ack at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM x d h
+  rw [e]; exact ⟨rfl, rfl, rfl⟩
+
+/-- `Conn::recovery_acked`, case by case. Outside fast recovery it changes
+only `resend`, to `No`. In fast recovery without SACK (`Repair::Partial`,
+RFC 6582) it changes only `resend`, to `First`, and `karn.active`, to
+false. In fast recovery with SACK (`Repair::Sack`, RFC 6675) it is
+`Conn::sack_recovery`. -/
+theorem recovery_acked_cases (x d : conn.Conn B)
+    (h : arrive.Conn.recovery_acked iR iM x = ok d) :
+    (x.congestion.recovery ≠ .Fast → d = { x with resend := .No }) ∧
+    (x.congestion.recovery = .Fast → x.congestion.repair = .Partial →
+      d = { x with resend := .First, karn := { x.karn with active := false } }) ∧
+    (x.congestion.recovery = .Fast → x.congestion.repair = .Sack →
+      arrive.Conn.sack_recovery iR iM x = ok d) := by
+  unfold arrive.Conn.recovery_acked at h
+  cases hr : x.congestion.recovery with
+  | Fast =>
+    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+    refine ⟨fun hn => absurd rfl hn, fun _ hp => ?_, fun _ hp => ?_⟩
+    · simp only [hp, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      have hx : ({ x.congestion with
+          recovery := congestion.Recovery.Fast,
+          repair := congestion.Repair.Partial } : congestion.Congestion) = x.congestion := by
+        rw [← hr, ← hp]
+      rw [hx] at h
+      rw [← ok_inj h]
+    · simp only [hp, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+      have hx : ({ x.congestion with
+          recovery := congestion.Recovery.Fast,
+          repair := congestion.Repair.Sack } : congestion.Congestion) = x.congestion := by
+        rw [← hr, ← hp]
+      rw [hx] at h
+      exact h
+  | None | Timeout =>
+    simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+    refine ⟨fun _ => ?_, (fun hf => nomatch hf), (fun hf => nomatch hf)⟩
+    have hx : ∀ r', x.congestion.recovery = r' →
+        ({ x.congestion with recovery := r' } : congestion.Congestion) = x.congestion := by
+      intro r' hr'; rw [← hr']
+    rw [hx _ hr] at h
+    rw [← ok_inj h]
+
+theorem recovery_acked_frame (x d : conn.Conn B)
+    (h : arrive.Conn.recovery_acked iR iM x = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
+  obtain ⟨h1, h2, h3⟩ := recovery_acked_cases iR iM x d h
+  cases hr : x.congestion.recovery with
+  | Fast =>
+    cases hp : x.congestion.repair with
+    | Partial => rw [h2 hr hp]; exact ⟨rfl, rfl, rfl⟩
+    | Sack => exact sack_recovery_frame iR iM x d (h3 hr hp)
+  | None | Timeout =>
+    rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]; exact ⟨rfl, rfl, rfl⟩
+
+/-- `Conn::recovery_ack` is `congestion.recovery_ack` on the congestion
+state, then `Conn::recovery_acked`. -/
+theorem recovery_ack_steps (x d : conn.Conn B) (acked ack : U64)
+    (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
+    ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
+      arrive.Conn.recovery_acked iR iM { x with congestion := c } = ok d := by
+  unfold arrive.Conn.recovery_ack at h
+  exact bind_ok_inv h
 
 theorem recovery_ack_frame (x d : conn.Conn B) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
-  unfold arrive.Conn.recovery_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨p1, p2, p3⟩ := partial_ack_frame iR iM _ _ h
-    exact ⟨p1, p2, p3⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, h⟩ := recovery_ack_steps iR iM x d acked ack h
+  obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM _ _ h
+  exact ⟨p1, p2, p3⟩
 
 theorem advance_una_cold_frame (x d : conn.Conn B) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -445,12 +536,8 @@ theorem advance_una_cold_frame (x d : conn.Conn B) (una ack acked : U64)
           rw [← ok_inj hx3]; exact ⟨a1, a2, a3⟩
         · obtain ⟨b1, b2, b3⟩ := advance_una_cubic_frame iR iM _ _ _ _ _ hx3
           exact ⟨b1.trans a1, b2.trans a2, b3.trans a3⟩
-      obtain ⟨⟨_, _⟩, _, hx2⟩ := bind_ok_inv hx2
-      simp only [uncurry_apply_pair] at hx2
-      split at hx2
-      · obtain ⟨p1, p2, p3⟩ := partial_ack_frame iR iM _ _ hx2
-        exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
-      · rw [← ok_inj hx2]; exact h3
+      obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM _ _ hx2
+      exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
   obtain ⟨c1, c2, c3⟩ := refresh_cold_mask_frame iR iM _ _ h
   exact ⟨c1.trans h2.1, c2.trans h2.2.1, c3.trans h2.2.2⟩
 
@@ -534,12 +621,21 @@ theorem duplicate_frame (x d : conn.Conn B) (window : U16)
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
+    have h1 : x1.recv = x.recv ∧ x1.state = x.state ∧ x1.send.una = x.send.una := by
+      split at hx1
+      · obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
+        obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
+        obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM _ _ hx1
+        exact ⟨r1, r2, by rw [r3]⟩
+      · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM _ _ h
-      exact ⟨r1, r2, by rw [r3]⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨r1, r2, r3⟩ := sack_recovery_frame iR iM _ _ h
+      exact ⟨r1.trans h1.1, r2.trans h1.2.1, by rw [r3]; exact h1.2.2⟩
+    · rw [← ok_inj h]; exact h1
 
 theorem note_urgent_frame (x d : conn.Conn B) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM x sg base = ok d) :
