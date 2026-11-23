@@ -94,3 +94,9 @@ package layerTcp where
 
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
+
+-- Phase 3 (close): per-function *_spec lemmas for close_row, close, abort and the row reports.
+@[default_target] lean_lib TcpLayerTopCloseSpec
+
+-- Phase 3 (close): Tcp::pull_report and Takes::pull *_spec lemmas.
+@[default_target] lean_lib TcpLayerTopClosePull
