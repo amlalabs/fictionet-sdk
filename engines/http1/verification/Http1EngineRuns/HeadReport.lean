@@ -420,6 +420,35 @@ theorem server_head_report (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     rename_i h1
     simp [h1]
 
+/-- `server_rejected` (`Move.serverRejected`) enters a head the decoder refused
+with one call of `Rules::receive_request`, as a `Refused` row (it is answered
+with an error and the connection closes after it); when the rule state has no
+place for it, the call is followed by `end_requests`. Nothing more is read. -/
+theorem server_rejected_report (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (error : fictionet_proto_http1.http1.head.RequestError) :
+    Ok (rules.Http1.server_rejected aR aM cB hH kK cC s error) fun s' =>
+      ∃ info o r, connection.Rules.receive_request s.rules info = ok (o, r) ∧
+        Http1EngineRules.Refused info ∧ s'.read = Read.Discard ∧
+        ((o ≠ none ∧ s'.rules = r) ∨ (o = none ∧ connection.Rules.end_requests r = ok s'.rules)) := by
+  unfold rules.Http1.server_rejected
+  intro s' h
+  ok_simp h
+  obtain ⟨reason, -, status, -, rh, -, oc, -, s1, -, asked, x1, x2, -, request, -, o, r, hrr, h⟩ := h
+  refine ⟨_, o, r, hrr, ⟨rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
+  split at h
+  · ok_simp h
+    obtain ⟨r1, hr1, h⟩ := h
+    subst h
+    exact ⟨rfl, Or.inr ⟨rfl, hr1⟩⟩
+  · ok_simp h
+    obtain ⟨o1, self1, hins, h⟩ := h
+    have r1 : self1.rules = r := insert_rules aR aM cB hH kK cC _ _ _ _ hins
+    split at h
+    · ok_simp h; subst h; exact ⟨rfl, Or.inl ⟨by simp, r1⟩⟩
+    · ok_simp h
+      obtain ⟨o2, gmb, -, h⟩ := h
+      split at h <;> (ok_simp h; subst h; exact ⟨rfl, Or.inl ⟨by simp, r1⟩⟩)
+
 end ServerHead
 
 end Http1EngineRuns
@@ -428,3 +457,4 @@ end Http1EngineRuns
 #print axioms Http1EngineRuns.method_facts_spec
 #print axioms Http1EngineRuns.accepted_of_reads
 #print axioms Http1EngineRuns.server_head_report
+#print axioms Http1EngineRuns.server_rejected_report
