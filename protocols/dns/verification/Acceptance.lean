@@ -762,169 +762,356 @@ FORMERR, is accepted with no error, which the rule forbids. -/
   Dns.receivedQuestions => DnsMessage.read_message_rfc
   Dns.recoveredOpt => DnsMessage.read_message_rfc
   Dns.recoverAdditionalOpt => DnsMessage.read_message_rfc
+  Dns.Valid => DnsMessage.read_message_rfc
+  Dns.ReceiverDecodes => DnsMessage.read_message_rfc
+  -- What the reader accepts as a name field is a valid name (RFC 1035 2.3.4).
+  Dns.Label.Valid => DnsNameRun.name_run_valid
+  Dns.Name.Valid => DnsNameRun.name_run_valid
+  Dns.RR.RDataValid => DnsMessage.read_message_rfc
+  Dns.ReceiverDecompressionRecommended => DnsMessage.read_message_rfc
+
+  -- The codec, per-rule rows on the shape lemmas of `DnsRowsShape` (`DnsRows`).
+  Dns.ForwarderNoBinaryLabels => DnsRows.reader_no_binary_labels
+  Dns.MiddleboxUdpLimit => DnsRows.reader_middlebox_limit
+  Dns.MustReplyFormErr => DnsRows.reader_mustReply
+  Dns.PipelinedQueriesHandled => DnsRows.parse_pipelined
+  Dns.TcpWritesRecommended => DnsRows.write_tcpWrites
+  -- The codec's encoder, `Message::emitter` and `WriteMessage` (protocols/dns/src/dns/message.rs),
+  -- with `StreamMessage::write_to_prefix` for TCP. Not covered: no whole-message theorem of
+  -- the encoder against `Dns.Encodes` exists yet (the decoder's is `read_message_rfc`); each
+  -- row here is that theorem's, or a row on it.
   Dns.Message.literalSpelling => not covered
   Dns.Name.literalSpelling => not covered
   Dns.RData.literalSpelling => not covered
-  Dns.Valid => DnsMessage.read_message_rfc
-  Dns.ReceiverDecodes => DnsMessage.read_message_rfc
   Dns.Encodes => not covered
   Dns.TcpEncodes => not covered
   Dns.FullEncoding => not covered
   Dns.CountsFit => not covered
-  -- What the reader accepts as a name field is a valid name (RFC 1035 2.3.4).
-  Dns.Label.Valid => DnsNameRun.name_run_valid
-  Dns.Name.Valid => DnsNameRun.name_run_valid
   Dns.RR.WireValid => not covered
-  Dns.RR.RDataValid => DnsMessage.read_message_rfc
-  -- Rules of the engines, resolvers, caches, zones and transports that use the codec.
-  Dns.A6PadsOnLoad => not covered
-  Dns.AaCovers => not covered
-  Dns.AaOnlyForServedZones => not covered
-  Dns.AdCdDisregarded => not covered
-  Dns.AdResponseRule => not covered
-  Dns.AdditionalAddresses => not covered
-  Dns.AnswerRRSetsComplete => not covered
-  Dns.AuthenticByPolicy => not covered
-  Dns.AuthoritativeSource => not covered
-  Dns.AuthorityRequired => not covered
-  Dns.AxfrQueryTransportOk => not covered
-  Dns.AxfrTransportOk => not covered
-  Dns.BinaryLabelLoadPolicy => not covered
-  Dns.CacheAnswerComplete => not covered
-  Dns.CacheBelowAuthorityRecommended => not covered
-  Dns.CacheCurrent => not covered
-  Dns.CacheServes => not covered
-  Dns.CacheSkipRecommended => not covered
-  Dns.CacheUpdate => not covered
-  Dns.CdCopied => not covered
-  Dns.ClientIdleCloseRecommended => not covered
-  Dns.ClientSessionIdle => not covered
-  Dns.CnameChainFrom => not covered
-  Dns.CnameExclusive => not covered
-  Dns.CnameLoopIn => not covered
-  Dns.CnameLoopSignalledRecommended => not covered
-  Dns.CnameSynthesizable => not covered
-  Dns.ConcurrentConnectionsRecommended => not covered
-  Dns.ConflictingZoneLoad => not covered
-  Dns.ConnectionReuseRecommended => not covered
-  Dns.CutDataUsable => not covered
-  Dns.DeadServerCache => not covered
-  Dns.DeadServerCacheUpdate => not covered
-  Dns.DeadServerIndication => not covered
-  Dns.DeniedName => not covered
-  Dns.Denies => not covered
-  Dns.EdnsFallbackRecommended => not covered
-  Dns.Exceeds => not covered
-  Dns.ExternalTargetsValid => not covered
-  Dns.FailureCacheAdmit => not covered
-  Dns.FormErrReply => not covered
-  Dns.ForwarderNoBinaryLabels => not covered
-  Dns.ForwarderTransactions => not covered
-  Dns.IdleTimerResetRecommended => not covered
-  Dns.InDomainGlue => not covered
-  Dns.LowestTtlFrom => not covered
-  Dns.MatchOnConnection => not covered
-  Dns.MayIssueOnConnection => not covered
-  Dns.MiddleboxUdpLimit => not covered
-  Dns.MustReplyFormErr => not covered
-  Dns.NeededInResponse => not covered
-  Dns.NegativeCacheAdmit => not covered
-  Dns.NegativeCacheServes => not covered
-  Dns.NegativeCacheServesRecommended => not covered
-  Dns.NegativeCacheUpdate => not covered
-  Dns.NegativeSoaTtl => not covered
-  Dns.NegativeTruncation => not covered
-  Dns.NonEdnsResponse => not covered
-  Dns.NotImpResponse => not covered
-  Dns.NsMxTargetsHaveAddresses => not covered
-  Dns.NxDomainCutRecommended => not covered
-  Dns.OptNotForwarded => not covered
-  Dns.OptProcessing => not covered
-  Dns.OutstandingPortsDiffer => not covered
-  Dns.Pairwise₂ => not covered
-  Dns.PayloadAdvertisementRecommended => not covered
-  Dns.PipelinedQueriesAnsweredRecommended => not covered
-  Dns.PipelinedQueriesHandled => not covered
-  Dns.PipeliningRecommended => not covered
-  Dns.PortExclusionsUnavailable => not covered
-  Dns.PureForwarder => not covered
-  Dns.QueryAddressing => not covered
-  Dns.QueryPortRange => not covered
   Dns.QuerySenderRules => not covered
-  Dns.QuestionMatches => not covered
-  Dns.QuestionSelectsType => not covered
-  Dns.RDataOnLoad => not covered
+    -- queries are built by net/src/socket/dns.rs (FLAGS_RD, OPT TTL 0) through Message::emitter,
+    -- which checks only Z
   Dns.RDataTransparent => not covered
-  Dns.RRSetTtl => not covered
-  Dns.ReacquireRejectedRRSet => not covered
-  Dns.ReceiverDecompressionRecommended => DnsMessage.read_message_rfc
-  Dns.RecursionResponseRules => not covered
-  Dns.ReferralTruncation => not covered
-  Dns.RequestorPayloadState => not covered
-  Dns.ResolverResponseMatches => not covered
-  Dns.ResolverResponseValid => not covered
-  Dns.ResponseMatches => not covered
-  Dns.ResponseQuestions => not covered
-  Dns.ResponseRRSetRules => not covered
-  Dns.ResponseTo => not covered
-  Dns.ResponseTransportOk => not covered
-  Dns.RetryAfterCloseRecommended => not covered
-  Dns.SameData => not covered
-  Dns.SameOwnerType => not covered
-  Dns.SameRR => not covered
-  Dns.SameRRSet => not covered
-  Dns.SelectGlue => not covered
+    -- WriteMessage copies RDATA spans as stored (Piece::copy); needs the encoder theorem
   Dns.SenderRules => not covered
-  Dns.ServerFailureCache => not covered
-  Dns.ServerFailureCacheUpdate => not covered
-  Dns.ServerResponseRules => not covered
-  Dns.SoaMnameRule => not covered
-  Dns.SourceAddressUnpredictableRecommended => not covered
-  Dns.SrvTargetsValid => not covered
+    -- Message::emitter checks only Z (flags & 0x40); it does not check the TTL sign bit, the
+    -- query-only TYPEs 251-255 or the RCODE bounds
+  -- Engine rules covered in the engine's package, engines/dns/verification/Acceptance.lean
+  -- (they need the engine's state across messages; no codec function decides them).
+  Dns.AxfrQueryTransportOk => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineRetry.lookup_valid_rfc
+  Dns.ClientSessionIdle => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.close_if_idle_rfc
+  Dns.EdnsFallbackRecommended => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.edns_fallback_rfc
+  Dns.Pairwise₂ => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
+  Dns.PortExclusionsUnavailable => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.usable_port_rfc
+  Dns.QueryPortRange => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.usable_port_rfc
+  Dns.QuestionMatches => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
+  Dns.ResolverResponseMatches => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.reply_matches_udp_rfc
+  Dns.ResponseMatches => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.reply_matches_udp_rfc
   Dns.StandardQuestionError => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.serve_query_overflow_rfc
   Dns.StandardQuestionOverflow => not covered
-  Dns.SupportsBothTransports => not covered
-  Dns.TargetRules => not covered
-  Dns.TargetsNotAliases => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.serve_query_overflow_rfc
   Dns.TcReplyHandling => not covered
-  Dns.TcpCloseAllowed => not covered
-  Dns.TcpCloseRecommended => not covered
-  Dns.TcpResponseStep => not covered
-  Dns.TcpServerSchedulingRecommended => not covered
-  Dns.TcpTruncation => not covered
-  Dns.TcpWritesRecommended => not covered
-  Dns.TerminalAnswer => not covered
-  Dns.Truncates => not covered
-  Dns.Truncation => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.classify_header_tc_rfc
   Dns.UdpReplyAddressing => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.reply_route_udp_rfc
   Dns.UdpRequestFits => not covered
-  Dns.UdpResponseFits => not covered
-  Dns.UdpTruncation => not covered
-  Dns.UnpredictableQueryIdentity => not covered
-  Dns.UnsupportedQuestionError => not covered
-  Dns.WildcardSource => not covered
-  Dns.ZoneAnswerComplete => not covered
-  Dns.ZoneAvailableOnTwoServers => not covered
-  Dns.ZoneCutDataIgnored => not covered
-  Dns.ZoneNxtUnique => not covered
-  Dns.ZoneResponseTtl => not covered
-  Dns.ZoneStructure => not covered
-  Dns.ZoneTtlsUniform => not covered
-  Dns.ZoneWildcardRules => not covered
-  Dns.hasAddress => not covered
-  Dns.isAlias => not covered
-  Dns.serialLt => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.server_size_ok_rfc
   Dns.Endpoint.SameFamily => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
   Dns.Endpoint.Valid => not covered
-  Dns.FailureEntry.Applies => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.endpoint_valid_rfc
   Dns.Name.AtOrBelow => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineNames.zones_below_rfc
   Dns.Name.Equiv => not covered
+    -- engines/dns/verification/Acceptance.lean: DnsEngineNames.zones_same_name_rfc
+  -- Engine rules the DNS engine implements (engines/dns/src), not covered yet; owner
+  -- named per row. They need a resolver's or server's state across messages.
+  Dns.AxfrTransportOk => not covered
+    -- engines/dns/src/message.rs:immediate_error: qtype 251/252 => REFUSED (5); reached only
+    -- through server.rs serve_query (dead_code, not from Dns::step).
+  Dns.ClientIdleCloseRecommended => not covered
+    -- engines/dns/src/tick.rs:close_if_idle: idle client connections closed next tick; negotiated
+    -- idle timeout not read.
+  Dns.ConcurrentConnectionsRecommended => not covered
+    -- engines/dns/src/tick.rs:open_choice: OpeningTo(remote) => Wait; never a second TCP
+    -- connection to one server.
+  Dns.ConnectionReuseRecommended => not covered
+    -- engines/dns/src/tick.rs:service_tcp: sends on an existing connection before open_choice.
+  Dns.FormErrReply => not covered
+    -- engines/dns/src/server.rs:malformed: queues Origin::Malformed { octets, opt_present }; no
+    -- FORMERR message is built or sent (net drops Respond; net never reads opt_present).
+  Dns.MatchOnConnection => not covered
+    -- engines/dns/src/reply.rs:reply_lookup: Answers::test checks id and route, question_fits;
+    -- TCP reply path not wired (no Input::Message).
+  Dns.MayIssueOnConnection => not covered
+    -- engines/dns/src/tick.rs:fresh: !lookups.any(Transmission{route,id}); tcp_connection picks a
+    -- connection where the ID is fresh.
+  Dns.NotImpResponse => not covered
+    -- engines/dns/src/message.rs:immediate_error: opcode != 0 => 4, other_version => 16; the copy
+    -- of ID/OPCODE/RD is written nowhere; server_action reached only from tests.
+  Dns.OptNotForwarded => not covered
+    -- engines/dns/src/tick.rs:send: OPT built from the lookup's udp_size, version 0 (net encodes
+    -- it).
+  Dns.OptProcessing => not covered
+    -- engines/dns/src/message.rs:opt_ttl: only the first OPT TTL is read; no option codes are
+    -- read.
+  Dns.OutstandingPortsDiffer => not covered
+    -- engines/dns/src/tick.rs:udp_route: PortTaken refuses a port used by another lookup, but
+    -- skips the lookup's own handle: two attempts of one lookup can share a port.
+  Dns.PayloadAdvertisementRecommended => not covered
+    -- engines/dns/src/lookup.rs:begin: row.udp_size = udp_receive.
+  Dns.PipelinedQueriesAnsweredRecommended => not covered
+    -- engines/dns/src/server.rs:server_action: Keep while room, SERVFAIL over TCP when full;
+    -- serve_query test-only.
+  Dns.PipeliningRecommended => not covered
+    -- engines/dns/src/tick.rs:service_tcp: sends on a connection with a fresh ID without waiting;
+    -- TCP not wired in net.
+  Dns.ResolverResponseValid => not covered
+    -- engines/dns/src/reply.rs:reply_lookup: QR, OPCODE 0, route, ID, size, deadline, question;
+    -- TSIG/SIG(0) waiver absent.
+  Dns.ResponseTransportOk => not covered
+    -- engines/dns/src/server.rs:reply_route: same route for TCP, datagram endpoints for UDP.
+  Dns.RetryAfterCloseRecommended => not covered
+    -- engines/dns/src/lookup.rs:lose: removes attempts on the closed connection, next = now.
+  Dns.SupportsBothTransports => not covered
+    -- engines/dns/src/tick.rs:service_one: engine has UDP and TCP; net/src/socket/dns.rs ignores
+    -- TCP outputs; retry_tcp only from tests.
+  Dns.TcpCloseAllowed => not covered
+    -- engines/dns/src/lib.rs:Dns::step: Input::PartialRead => None.
+  Dns.TcpCloseRecommended => not covered
+    -- engines/dns/src/tick.rs:close_if_idle: keeps busy connections open; only the dormant branch
+    -- is coded.
+  Dns.TcpResponseStep => not covered
+    -- engines/dns/src/reply.rs:reply_lookup: first_answered matches by route/ID/size/question;
+    -- removal in retry.rs consume_attempt (tests only).
+  Dns.TcpServerSchedulingRecommended => not covered
+    -- engines/dns/src/lib.rs:Dns::step: step never blocks; connection table of C rows.
+  Dns.UdpResponseFits => not covered
+    -- engines/dns/src/reply.rs:Answers::test: received UDP reply size <= offered(opt); no code
+    -- sends a UDP response with data.
+  Dns.UnpredictableQueryIdentity => not covered
+    -- engines/dns/src/tick.rs:udp_route: takes the driver's (id, port) draw when usable and free;
+    -- net supplies it from cx.rand_u32().
+  Dns.UnsupportedQuestionError => not covered
+    -- engines/dns/src/message.rs:immediate_error: opcode != 0 => NOTIMP (4); reached through
+    -- server_action from tests only.
+  -- Rules no Rust in the SDK implements (finding): no zone loading or answering, no RR,
+  -- negative or failure cache, no forwarder, no responder that writes records, AA, AD,
+  -- CD or TC. What is absent, per row.
+  Dns.A6PadsOnLoad => not covered
+    -- no zone loader (Input::ReplaceZones unlanded, engines/dns/src/zones.rs:9); codec a6_byte
+    -- only checks byte > 128, not pad bits.
+  Dns.AaOnlyForServedZones => not covered
+    -- no code sets AA; net/src/socket/dns.rs drops EngineOutput::Respond.
+  Dns.AdCdDisregarded => not covered
+    -- no code reads AD or CD (engines/dns/src/message.rs flag readers cover QR, AA, TC, opcode,
+    -- RCODE).
+  Dns.AdResponseRule => not covered
+    -- no code sets AD.
+  Dns.AdditionalAddresses => not covered
+    -- Origin::Query carries only an RCODE; no glue added.
+  Dns.AnswerRRSetsComplete => not covered
+    -- no server builds an answer section.
+  Dns.BinaryLabelLoadPolicy => not covered
+    -- no zone loading.
+  Dns.CacheAnswerComplete => not covered
+    -- no RR cache (only the RTT table, rtt.rs).
+  Dns.CacheBelowAuthorityRecommended => not covered
+    -- no RR cache.
+  Dns.CacheServes => not covered
+    -- never serves RRs from a cache.
+  Dns.CacheSkipRecommended => not covered
+    -- no RR cache.
+  Dns.CacheUpdate => not covered
+    -- no cache update; Input has no Message variant.
+  Dns.CdCopied => not covered
+    -- no reply writer copies CD.
+  Dns.CnameExclusive => not covered
+    -- no CNAME-exclusivity check (zones.rs checks names, class, TTL, fixed fields).
+  Dns.CnameLoopSignalledRecommended => not covered
+    -- Failure::AliasLoop never constructed; net extract_addresses caps hops silently.
+  Dns.ConflictingZoneLoad => not covered
+    -- no zone loading.
+  Dns.DeadServerCacheUpdate => not covered
+    -- no dead-server table.
+  Dns.DeadServerIndication => not covered
+    -- Input::ConnectFailed only calls remove_opening; no 120 s rule.
+  Dns.ExternalTargetsValid => not covered
+    -- no authority or glue data checked.
+  Dns.ForwarderTransactions => not covered
+    -- no forwarding path.
+  Dns.IdleTimerResetRecommended => not covered
+    -- Input::PartialRead is a no-op; no engine or net code calls StreamMessage::parse to detect a
+    -- complete message.
+  Dns.LowestTtlFrom => not covered
+    -- no response RRSet built.
+  Dns.NegativeCacheAdmit => not covered
+    -- no negative cache.
+  Dns.NegativeCacheServes => not covered
+    -- no negative cache.
+  Dns.NegativeCacheServesRecommended => not covered
+    -- no negative cache.
+  Dns.NegativeCacheUpdate => not covered
+    -- no negative cache (only the RTT cache).
+  Dns.NegativeSoaTtl => not covered
+    -- no authoritative NXDOMAIN/NODATA with SOA.
+  Dns.NegativeTruncation => not covered
+    -- no sent response sets TC.
+  Dns.NonEdnsResponse => not covered
+    -- no path answers an OPT query without OPT.
+  Dns.NsMxTargetsHaveAddresses => not covered
+    -- no NS/MX target check.
+  Dns.NxDomainCutRecommended => not covered
+    -- no NXDOMAIN cut.
+  Dns.PureForwarder => not covered
+    -- no forwarder or middlebox code.
+  Dns.QueryAddressing => not covered
+    -- engine accepts any nonzero server port; port 53 set only in net glue (net/src/socket/dns.rs
+    -- DNS_PORT).
+  Dns.RDataOnLoad => not covered
+    -- no zone loader (Input::ReplaceZones not landed, engines/dns/src/zones.rs); the codec
+    -- DataRule checks the RDATA layout only, not the CAA flags or NSEC pseudo-type bits
+  Dns.RRSetTtl => not covered
+    -- no lowest/differing TTL handling.
+  Dns.ReacquireRejectedRRSet => not covered
+    -- no rejected-RRSet state.
+  Dns.RecursionResponseRules => not covered
+    -- no recursion, RA never written.
+  Dns.ReferralTruncation => not covered
+    -- no referral built.
+  Dns.RequestorPayloadState => not covered
+    -- no stored requestor advertisement.
+  Dns.ResponseRRSetRules => not covered
+    -- no RRSet ordering/dedup; responses carry no records.
+  Dns.SelectGlue => not covered
+    -- no glue selection in engines/dns/src, protocols/dns, net/src/socket/dns.rs; the engine
+    -- keeps no RRSet cache from replies.
+  Dns.ServerFailureCache => not covered
+    -- no failure cache; engines/dns lib.rs Failure enum records why a lookup ended and is never
+    -- stored.
+  Dns.ServerFailureCacheUpdate => not covered
+    -- no FailureEntry table in engines/dns/src.
+  Dns.ServerResponseRules => not covered
+    -- nothing sets AD; the server answers held questions with REFUSED and no data (server.rs
+    -- answer_row); net discards EngineOutput::Respond.
+  Dns.SoaMnameRule => not covered
+    -- zones.rs zone_fields_ok only checks primary != origin, never reads the origin SOA MNAME;
+    -- test-only.
+  Dns.SourceAddressUnpredictableRecommended => not covered
+    -- tick.rs udp_source returns the first fresh source in table order.
+  Dns.SrvTargetsValid => not covered
+    -- nothing checks SRV targets.
+  Dns.TargetRules => not covered
+    -- no served-data target check; Failure::AliasLoop never constructed.
+  Dns.TargetsNotAliases => not covered
+    -- no NS/PTR/MX-not-CNAME check.
+  Dns.TcpTruncation => not covered
+    -- no truncation decision; server emits REFUSED with no records.
+  Dns.TerminalAnswer => not covered
+    -- no answer section is built (server.rs answer_row REFUSED).
+  Dns.Truncates => not covered
+    -- no code builds a sent message from a full one; TC only read.
+  Dns.Truncation => not covered
+    -- no responder sets TC.
+  Dns.UdpTruncation => not covered
+    -- no responder-side UDP truncation.
+  Dns.WildcardSource => not covered
+    -- no wildcard matching.
+  Dns.ZoneAnswerComplete => not covered
+    -- zones.rs is validation only and unwired.
+  Dns.ZoneAvailableOnTwoServers => not covered
+    -- no per-zone availability model.
+  Dns.ZoneCutDataIgnored => not covered
+    -- no zone-cut handling.
+  Dns.ZoneNxtUnique => not covered
+    -- no NXT uniqueness check.
+  Dns.ZoneResponseTtl => not covered
+    -- server replies carry no records.
+  Dns.ZoneStructure => not covered
+    -- zones.rs has_apex_ns uncalled; zone_fields_ok test-only.
+  Dns.ZoneTtlsUniform => not covered
+    -- record_fields_ok checks only the TTL sign bit.
+  Dns.ZoneWildcardRules => not covered
+    -- no wildcard synthesis.
+  -- Helper definitions of the spec, not requirements on behaviour: covered only through
+  -- the rules that use them.
+  Dns.AaCovers => not covered
+    -- used by AuthoritativeSource, AaOnlyForServedZones.
+  Dns.AuthenticByPolicy => not covered
+    -- relation on the authentic set; no validator.
+  Dns.AuthoritativeSource => not covered
+    -- used by RRSetTtl, ReacquireRejectedRRSet.
+  Dns.AuthorityRequired => not covered
+    -- used by NeededInResponse, InDomainGlue, Exceeds paths; no authority section built.
+  Dns.CacheCurrent => not covered
+    -- used by CacheUpdate.
+  Dns.CnameChainFrom => not covered
+    -- used by CnameLoopIn.
+  Dns.CnameLoopIn => not covered
+    -- used by CnameLoopSignalledRecommended.
+  Dns.CnameSynthesizable => not covered
+    -- used by AdResponseRule, WildcardSource, ZoneWildcardRules; no DNAME synthesis.
+  Dns.CutDataUsable => not covered
+    -- used by ZoneCutDataIgnored.
+  Dns.DeadServerCache => not covered
+    -- used by DeadServerCacheUpdate.
+  Dns.DeniedName => not covered
+    -- used by Denies.
+  Dns.Denies => not covered
+    -- used by NegativeCacheAdmit, NegativeCacheUpdate.
+  Dns.Exceeds => not covered
+    -- used by Truncation; no Rust sets TC.
+  Dns.FailureCacheAdmit => not covered
+    -- used by DeadServerCacheUpdate, ServerFailureCacheUpdate.
+  Dns.InDomainGlue => not covered
+    -- used by NeededInResponse.
+  Dns.NeededInResponse => not covered
+    -- used by RequiredPart and TC rules; no response with records is built.
+  Dns.QuestionSelectsType => not covered
+    -- used by answer/negative-cache rules; Rust question_is matches QTYPE exactly.
+  Dns.ResponseQuestions => not covered
+    -- used by ResponseTo, NonEdnsResponse.
+  Dns.ResponseTo => not covered
+    -- used by NotImpResponse.
+  Dns.SameData => not covered
+    -- used by cache update rules.
+  Dns.SameOwnerType => not covered
+    -- used by SIG/ANY rules.
+  Dns.SameRR => not covered
+    -- used by ResponseRRSetRules and answer/cache rules.
+  Dns.SameRRSet => not covered
+    -- used by SameRR, ResponseRRSetRules.
+  Dns.hasAddress => not covered
+    -- used by SrvTargetsValid, TargetRules, NsMxTargetsHaveAddresses, ExternalTargetsValid.
+  Dns.isAlias => not covered
+    -- used by SrvTargetsValid, TargetRules, TargetsNotAliases, ExternalTargetsValid.
+  Dns.serialLt => not covered
+    -- no rule uses it; no DNS Rust compares SOA serials.
+  Dns.FailureEntry.Applies => not covered
+    -- no rule uses it.
   Dns.NegativeEntry.Covers => not covered
+    -- used by NegativeCacheServes.
   Dns.Opt.SameMeaning => not covered
+    -- no rule uses it.
   Dns.RR.Recased => not covered
+    -- used only by symmetry lemmas.
   Dns.RR.TtlReadingAllowed => not covered
+    -- no rule uses it.
   Dns.Zone.Contains => not covered
+    -- used by zone/wildcard/negative-cache rules.
   Dns.Zone.DnameMatch => not covered
+    -- used by ZoneWildcardRules.
   Dns.Zone.NameExists => not covered
+    -- used by WildcardSource, ZoneWildcardRules.
 
 end DnsAcceptance
