@@ -50,3 +50,11 @@ package protoDns where
 -- The per-rule rows on the shape lemmas (RFC 6891 5, 6.1.1, 6.2.6, 7;
 -- RFC 7766 6.2.1.1, 8).
 @[default_target] lean_lib DnsRows
+
+-- Helpers for DnsEncFlat: slices, two-octet numbers, the names and the
+-- extension layouts a field reads with no table (RFC spec only).
+@[default_target] lean_lib DnsEncFlatRData
+
+-- Fields read with no table of prior occurrences are written in full
+-- (Name.flat, flatRData, Encode.option): the encoder's input lemmas.
+@[default_target] lean_lib DnsEncFlat
