@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_of_total
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetProtoUdp.Groups.datagram_Addresses
-public import FictionetProtoUdp.Groups.datagram_pseudo_sum
+public import FictionetProtoUdp.Groups.datagram_quad_be
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

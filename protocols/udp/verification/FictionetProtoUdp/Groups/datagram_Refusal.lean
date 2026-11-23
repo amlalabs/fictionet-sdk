@@ -27,4 +27,60 @@ inductive datagram.Refusal where
 | Length : datagram.Refusal
 | Exceeds : datagram.Refusal
 
+/-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Refusal}::clone]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Refusal.Insts.CoreCloneClone.clone
+  (self : datagram.Refusal) : Result datagram.Refusal := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Refusal}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Refusal.Insts.CoreCloneClone : core.clone.Clone datagram.Refusal
+  := {
+  clone := datagram.Refusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Refusal}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Refusal.Insts.CoreMarkerCopy : core.marker.Copy datagram.Refusal
+  := {
+  cloneInst := datagram.Refusal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Refusal}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Refusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq datagram.Refusal := {
+}
+
+/-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Refusal> for fictionet_proto_udp::datagram::Refusal}::eq]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  (self : datagram.Refusal) (other : datagram.Refusal) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Refusal> for fictionet_proto_udp::datagram::Refusal}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+def datagram.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
+  datagram.Refusal datagram.Refusal := {
+  eq := datagram.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+}
+
+/-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Refusal}]
+    Source: 'protocols/udp/src/datagram.rs' -/
+@[reducible]
+impl_def datagram.Refusal.Insts.CoreCmpEq : core.cmp.Eq datagram.Refusal := {
+  partialEqInst := datagram.Refusal.Insts.CoreCmpPartialEqRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    datagram.Refusal.Insts.CoreCmpEq
+}
+
 end fictionet_proto_udp
