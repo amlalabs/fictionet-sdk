@@ -1171,6 +1171,7 @@ dependencies = [
  "fictionet-proto-dns",
  "fictionet-proto-tcp",
  "fictionet-proto-udp",
+ "fictionet-stack",
  "smoltcp",
 ]
 
@@ -1526,6 +1527,21 @@ dependencies = [
 [[package]]
 name = "fictionet-simd"
 version = "0.1.0"
+
+[[package]]
+name = "fictionet-stack"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-layer-tcp",
+ "fictionet-layer-udp",
+ "fictionet-proto-udp",
+]
 
 [[package]]
 name = "fictionet-stack-bench"

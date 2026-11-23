@@ -705,6 +705,7 @@ fn translations(root: &Path) -> io::Result<Vec<Translation>> {
         "network",
         "crypto/kdf",
         "core-examples",
+        "stack",
     ]
     .map(PathBuf::from)
     .into_iter()

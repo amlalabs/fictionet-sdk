@@ -1,0 +1,750 @@
+#![no_std]
+//! Fictionet's Aeneas-translatable fused TCP/IP/UDP/link stack core.
+//!
+//! Owns the lower chain (`Link<LinkArrays>` + `Ip<IpArena>`), configuration,
+//! source address selection, secret-key and ephemeral-port helpers, the single
+//! monotonic millisecond clock watermark (`last_now`), fused frame delivery,
+//! and right-associated transmit planning and emission in pure safe Rust
+//! without closures or heap allocation.
+
+mod tx;
+
+use fictionet_core::layer::{Arrival, Holds, Layer, Takes};
+use fictionet_interface_frames::Wire;
+use fictionet_interface_packets::{AddressReport, AddressRequest};
+use fictionet_layer_ip::{
+    ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
+    Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
+    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES,
+    Refusal as IpRefusal, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+};
+use fictionet_layer_link::{
+    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
+};
+
+pub use tx::{
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, RawUdpPlan, RawUdpStep, TcpEthStep, TcpIpStep,
+    UdpEthStep, UdpIpStep,
+};
+
+/// High bit reserved on generation stamps so a facade can flag auxiliary
+/// (DNS / `DHCPv4`) sockets and detect both config changes and auxiliary
+/// sockets in a single comparison.
+pub const AUX_GEN_BIT: u64 = 1 << 63;
+
+/// The most data octets of a datagram the stack reassembles.
+///
+/// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
+/// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
+/// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
+pub const REASSEMBLY_DATA: usize = 1504;
+
+/// Fixed byte capacity of the IP layer's reassembly arena.
+pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
+
+/// Fixed byte capacity of the IP layer's queued ICMP message arena.
+pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
+
+/// The most addresses an interface holds, matching smoltcp's default.
+pub const IFACE_MAX_ADDR_COUNT: usize = 5;
+
+/// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
+/// and byte arena, requiring no heap allocation.
+pub struct IpArena;
+
+impl IpMemory for IpArena {
+    type Addresses4 = [Cidr4; IP_ADDRESSES];
+    type Addresses6 = [Cidr6; IP_ADDRESSES];
+    type Routes4 = [Route4; IP_ROUTES];
+    type Routes6 = [Route6; IP_ROUTES];
+    type Slots = [Slot; SLOTS];
+    type Reassembly = [u8; REASSEMBLY_BYTES];
+    type Messages = [Message; QUEUE];
+    type MessageBytes = [u8; MESSAGE_BYTES];
+}
+
+/// The secret key of TCP's ISNs from the interface's seed (RFC 6528 section
+#[must_use]
+pub const fn key_of_seed(seed: u64) -> [u8; 32] {
+    let mut key = [0; 32];
+    let octets = seed.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        key[at] = octets[at];
+        at += 1;
+    }
+    key
+}
+
+/// The next value of the interface's random stream, drawn from `draw`
+/// (xorshift64*).
+pub const fn next_random(draw: &mut u64) -> u32 {
+    let mut x = *draw;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *draw = x;
+    (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+}
+
+/// An ephemeral port for an active open that names none (RFC 6056 section
+/// 3.3.1).
+pub const fn ephemeral_port(draw: &mut u64) -> u16 {
+    let sample = next_random(draw);
+    fictionet_layer_tcp::ephemeral_port(sample)
+}
+
+/// Selects the IPv4 source address for `destination`: the first configured
+/// IPv4 address in the same subnet, else the first configured IPv4 address.
+#[must_use]
+pub const fn select_source4(addrs: &[Cidr4], len: usize, destination: u32) -> Option<u32> {
+    let limit = if len < addrs.len() { len } else { addrs.len() };
+    let mut has_first = false;
+    let mut first = 0u32;
+    let mut has_match = false;
+    let mut matched = 0u32;
+    let mut at = 0;
+    while at < limit {
+        let cidr = addrs[at];
+        if !has_first {
+            has_first = true;
+            first = cidr.address;
+        }
+        if (!has_match) & (cidr.prefix <= 32) {
+            let mask = fictionet_layer_ip::mask4(cidr.prefix);
+            if (cidr.address & mask) == (destination & mask) {
+                has_match = true;
+                matched = cidr.address;
+            }
+        }
+        at += 1;
+    }
+    if has_match {
+        Some(matched)
+    } else if has_first {
+        Some(first)
+    } else {
+        None
+    }
+}
+
+/// Selects the best IPv6 source address for `destination` using RFC 6724
+/// Rules 1, 2, and 8.
+#[must_use]
+pub const fn select_source6(addrs: &[Cidr6], len: usize, destination: u128) -> Option<u128> {
+    fictionet_layer_ip::select_source6(addrs, len, destination)
+}
+
+/// Left-rotates `x` by `bits` (`0 < bits < 64`).
+#[allow(
+    clippy::manual_rotate,
+    reason = "pure shift-and-or avoids Aeneas rotate_left intrinsic"
+)]
+const fn rotl64(x: u64, bits: u32) -> u64 {
+    (x << bits) | (x >> (64 - bits))
+}
+
+/// Computes the non-zero configuration generation stamp with [`AUX_GEN_BIT`]
+/// cleared.
+#[must_use]
+pub const fn config_gen_hash(v4: u32, v6: u128, s4: usize, s6: usize) -> u64 {
+    (((v4 as u64)
+        ^ rotl64(s4 as u64, 32)
+        ^ (v6 as u64)
+        ^ rotl64((v6 >> 64) as u64, 17)
+        ^ rotl64(s6 as u64, 49))
+        | 1)
+        & !AUX_GEN_BIT
+}
+
+/// Builds the stack's link layer on arrays of the default sizes.
+fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Option<Link<LinkArrays>> {
+    Link::new(
+        &LinkConfig::DEFAULT,
+        LinkArenas::arrays(),
+        medium,
+        address,
+        seed,
+    )
+}
+
+/// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
+fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
+    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+    let arenas = IpArenas {
+        addresses4: [NO_CIDR4; IP_ADDRESSES],
+        addresses6: [NO_CIDR6; IP_ADDRESSES],
+        routes4: [NO_ROUTE4; IP_ROUTES],
+        routes6: [NO_ROUTE6; IP_ROUTES],
+        slots: [FREE; SLOTS],
+        reassembly: [0; REASSEMBLY_BYTES],
+        messages: [NO_MESSAGE; QUEUE],
+        message_bytes: [0; MESSAGE_BYTES],
+    };
+    Ip::new(IpConfig::new(mtu), &limits, arenas)
+}
+
+/// Returns whether `address` appears in `addrs6[..len]`.
+const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, address: u128) -> bool {
+    let limit = if len < IFACE_MAX_ADDR_COUNT {
+        len
+    } else {
+        IFACE_MAX_ADDR_COUNT
+    };
+    let mut found = false;
+    let mut at = 0;
+    while at < limit {
+        if addrs6[at].address == address {
+            found = true;
+        }
+        at += 1;
+    }
+    found
+}
+
+/// The Aeneas-translatable core of a Fictionet network interface: link, IP,
+/// address/route configuration, fused RX/TX operations, and the single
+/// monotonic millisecond clock watermark.
+pub struct Stack {
+    /// Single monotonic millisecond clock watermark: every time entry clamps
+    /// incoming timestamps to `max(raw_now_ms, last_now)`.
+    last_now: u64,
+    /// Generation stamp updated whenever `sources` or `sizes` change.
+    config_gen: u64,
+    /// The link's count of IPv6 address and router changes IP last took.
+    generation: u64,
+    /// The first assigned address of each family.
+    sources: (u32, u128),
+    /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
+    sizes: (usize, usize),
+    addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
+    addrs6_len: usize,
+    gateway6: u128,
+    link: Link<LinkArrays>,
+    ip: Ip<IpArena>,
+}
+
+impl Stack {
+    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, random
+    /// `seed`, and initial millisecond clock `initial_now_ms`.
+    ///
+    /// Returns `None` if the underlying link or IP constructor rejects the
+    /// parameters.
+    #[must_use]
+    pub fn new(
+        medium: LinkMedium,
+        address: [u8; 6],
+        mtu: usize,
+        seed: u64,
+        initial_now_ms: u64,
+    ) -> Option<Self> {
+        let Some(link) = link_layer(medium, address, seed) else {
+            return None;
+        };
+        let Some(ip) = ip_layer(mtu) else {
+            return None;
+        };
+        let mut stack = Self {
+            last_now: initial_now_ms,
+            config_gen: 1,
+            generation: 0,
+            sources: (0, 0),
+            sizes: (0, 0),
+            addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            addrs6_len: 0,
+            gateway6: 0,
+            link,
+            ip,
+        };
+        stack.link.advance(initial_now_ms);
+        stack.configure(
+            &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
+            0,
+            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            0,
+            0,
+            0,
+        );
+        Some(stack)
+    }
+
+    /// The latest millisecond timestamp accepted by the stack.
+    #[must_use]
+    #[inline]
+    pub const fn last_now(&self) -> u64 {
+        self.last_now
+    }
+
+    /// Returns `max(raw_now_ms, self.last_now)` without mutating the clock.
+    #[must_use]
+    #[inline]
+    pub const fn clamped_now(&self, raw_now_ms: u64) -> u64 {
+        if raw_now_ms < self.last_now {
+            self.last_now
+        } else {
+            raw_now_ms
+        }
+    }
+
+    /// Single-point monotonic clock clamp: advances `last_now` to
+    /// `max(raw_now_ms, self.last_now)` and returns it.
+    #[allow(
+        clippy::inline_always,
+        reason = "single-point clock clamp stays inline in poll entry points"
+    )]
+    #[inline(always)]
+    pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
+        let now = self.clamped_now(raw_now_ms);
+        self.last_now = now;
+        now
+    }
+
+    /// Advances the link layer's internal clock to `self.last_now`.
+    #[inline]
+    pub const fn advance_link_now(&mut self) {
+        self.link.advance(self.last_now);
+    }
+
+    /// The link medium (`Ethernet` or `Ip`).
+    #[must_use]
+    #[inline]
+    pub const fn medium(&self) -> LinkMedium {
+        self.link.medium
+    }
+
+    /// Whether the stack runs over a bare IP medium (no Ethernet header).
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "hot-path medium dispatch in egress_loop"
+    )]
+    #[inline(always)]
+    pub const fn is_ip_medium(&self) -> bool {
+        let medium = self.link.medium;
+        matches!(medium, LinkMedium::Ip)
+    }
+
+    /// The first configured IPv4 and IPv6 addresses.
+    #[must_use]
+    #[inline]
+    pub const fn sources(&self) -> (u32, u128) {
+        self.sources
+    }
+
+    /// Maximum IPv4 and IPv6 transport payload sizes (`MMS_S`).
+    #[must_use]
+    #[inline]
+    pub const fn sizes(&self) -> (usize, usize) {
+        self.sizes
+    }
+
+    /// The current configuration generation stamp (with [`AUX_GEN_BIT`] clear).
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "checked once per poll to skip slow socket synchronization"
+    )]
+    #[inline(always)]
+    pub const fn config_gen(&self) -> u64 {
+        self.config_gen
+    }
+
+    /// The packet reassembly timeout in milliseconds.
+    #[must_use]
+    pub const fn reassembly_timeout_ms(&self) -> u64 {
+        self.ip.host.config.reassembly_timeout_ms
+    }
+
+    /// Sets the packet reassembly timeout in milliseconds.
+    pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
+        self.ip.host.config.reassembly_timeout_ms = timeout_ms;
+    }
+
+    /// Updates the Ethernet hardware address; returns `false` if the stack's
+    /// medium is not Ethernet.
+    pub const fn set_ethernet_addr(&mut self, address: [u8; 6]) -> bool {
+        let medium = self.link.medium;
+        if matches!(medium, LinkMedium::Ethernet) {
+            self.link.address = address;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Applies IPv4/IPv6 interface addresses and default gateways to the link
+    /// and IP layers at the stack's current monotonic clock (`last_now`).
+    #[cold]
+    #[inline(never)]
+    pub fn configure(
+        &mut self,
+        addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
+        addrs4_len: usize,
+        addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
+        addrs6_len: usize,
+        gateway4: u32,
+        gateway6: u128,
+    ) {
+        let now = self.last_now;
+        let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
+            addrs4_len
+        } else {
+            IFACE_MAX_ADDR_COUNT
+        };
+        let len6 = if addrs6_len < IFACE_MAX_ADDR_COUNT {
+            addrs6_len
+        } else {
+            IFACE_MAX_ADDR_COUNT
+        };
+        self.addrs6 = *addrs6;
+        self.addrs6_len = len6;
+        self.gateway6 = gateway6;
+
+        let host = &mut self.ip.host;
+        host.v4_len = 0;
+        let link = &mut self.link;
+        link.addresses_len = 0;
+
+        let mut i = 0;
+        while i < len4 {
+            let cidr = addrs4[i];
+            let _ = host.add4(cidr);
+            if link.addresses_len < link.addresses.len() {
+                link.addresses[link.addresses_len] = cidr.address;
+                link.addresses_len += 1;
+            }
+            i += 1;
+        }
+
+        let mut j = 0;
+        while j < len6 {
+            link.request(
+                now,
+                AddressRequest::Install {
+                    address: addrs6[j].address,
+                    anycast: false,
+                    preferred_lifetime: None,
+                    valid_lifetime: None,
+                },
+            );
+            j += 1;
+        }
+
+        let mut at = 0;
+        while at < link.nd.own_len {
+            let held = link.nd.own[at].address;
+            if contains_addr6(addrs6, len6, held) {
+                at += 1;
+            } else {
+                link.request(now, AddressRequest::Withdraw(held));
+            }
+        }
+        host.config.gateway4 = gateway4;
+        self.configure6();
+    }
+
+    /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
+    /// section 5.4) and the default router (RFC 4861 section 6.3.6).
+    #[cold]
+    #[inline(never)]
+    fn configure6(&mut self) {
+        let link = &self.link;
+        let host = &mut self.ip.host;
+        host.v6_len = 0;
+        let mut i = 0;
+        while i < self.addrs6_len {
+            let cidr = self.addrs6[i];
+            let assigned = matches!(link.report(cidr.address), Some(AddressReport::Assigned(_)));
+            if assigned {
+                let _ = host.add6(cidr);
+            }
+            i += 1;
+        }
+        host.config.gateway6 = if self.gateway6 != 0 {
+            self.gateway6
+        } else {
+            link.nd.default_router()
+        };
+        self.generation = link.nd.generation;
+        self.ip.configured();
+        self.sources = self.first_addresses();
+        let mtu = self.ip.host.config.mtu;
+        self.sizes = (
+            mtu.saturating_sub(fictionet_layer_ip::HEADER4),
+            mtu.saturating_sub(fictionet_layer_ip::HEADER6),
+        );
+        let (v4, v6) = self.sources;
+        let (s4, s6) = self.sizes;
+        self.config_gen = config_gen_hash(v4, v6, s4, s6);
+    }
+
+    /// Syncs link-layer IPv6 address and router changes to IP; returns
+    /// whether anything changed.
+    #[allow(
+        clippy::inline_always,
+        reason = "generation check runs at the end of egress_loop and stays a single compare"
+    )]
+    #[inline(always)]
+    pub fn sync6(&mut self) -> bool {
+        if self.link.nd.generation == self.generation {
+            return false;
+        }
+        self.configure6();
+        true
+    }
+
+    /// The first assigned IPv4 and IPv6 addresses.
+    const fn first_addresses(&self) -> (u32, u128) {
+        let host = &self.ip.host;
+        let v4 = if host.v4_len > 0 {
+            host.v4[0].address
+        } else {
+            0
+        };
+        let v6 = if host.v6_len > 0 {
+            host.v6[0].address
+        } else {
+            0
+        };
+        (v4, v6)
+    }
+
+    /// Runs bounded maintenance at the current clamped clock (`self.last_now`):
+    /// expires timed-out IP reassembly slots and syncs IPv6 link state.
+    #[inline]
+    pub fn poll_maintenance_now(&mut self) {
+        let now = self.last_now;
+        if self.ip.reasm.wake() <= now {
+            self.ip.expire(now);
+        }
+        let _ = self.sync6();
+    }
+
+    /// Runs bounded maintenance at `raw_now_ms`: clamps the clock, expires
+    /// timed-out IP reassembly slots, syncs IPv6 link state, and returns the
+    /// clamped millisecond timestamp.
+    #[inline]
+    pub fn poll_maintenance(&mut self, raw_now_ms: u64) -> u64 {
+        let now = self.advance_clock(raw_now_ms);
+        self.poll_maintenance_now();
+        now
+    }
+
+    /// Earliest millisecond deadline at which the lower stack (link or IP) has
+    /// scheduled work, or `u64::MAX` for never.
+    #[must_use]
+    pub fn lower_wake(&self) -> u64 {
+        let a = self.link.wake();
+        let b = self.ip.wake();
+        if a < b { a } else { b }
+    }
+
+    /// Next millisecond deadline at which the stack or its transports need a
+    /// poll, clamped to `max(raw_now_ms, self.last_now)`, or `None` for never.
+    #[must_use]
+    pub fn next_poll_ms(&self, raw_now_ms: u64, transport_wake: u64) -> Option<u64> {
+        let now = self.clamped_now(raw_now_ms);
+        let a = self.lower_wake();
+        let at = if a < transport_wake {
+            a
+        } else {
+            transport_wake
+        };
+        if at == u64::MAX {
+            None
+        } else if at < now {
+            Some(now)
+        } else {
+            Some(at)
+        }
+    }
+
+    /// Milliseconds until the next poll relative to the clamped clock
+    /// `max(raw_now_ms, self.last_now)`, or `None` for never.
+    #[must_use]
+    pub fn poll_delay_ms(&self, raw_now_ms: u64, transport_wake: u64) -> Option<u64> {
+        let now = self.clamped_now(raw_now_ms);
+        match self.next_poll_ms(raw_now_ms, transport_wake) {
+            Some(at) => Some(at.saturating_sub(now)),
+            None => None,
+        }
+    }
+}
+
+/// Upper transport consumer above [`Stack`]'s link and IP layers.
+///
+/// Implemented by transport dispatchers (such as `fictionet-net`'s
+/// `SocketSet` and `DirectSockets`, or a concrete TCP+UDP pair).
+pub trait Upper {
+    /// Takes one IP-delivered datagram or ICMP error at `now`; returns
+    /// `Some(refusal)` if no transport or port accepts it.
+    fn arrive<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>>;
+}
+
+/// Delivers a held IP reassembly datagram to `upper` and releases the slot.
+#[cold]
+#[inline(never)]
+fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+    let refused = match ip.held() {
+        Some(record) => match upper.arrive(now, record) {
+            Some(why) => Some(ip.held_refused(why)),
+            None => None,
+        },
+        None => None,
+    };
+    ip.release(now, refused);
+}
+
+/// Delivers one IP packet from the link layer through `ip` and `upper`.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps IP and transport arrival fused into one pass per frame"
+)]
+#[inline(always)]
+fn deliver_ip_packet<U: Upper>(
+    ip: &mut Ip<IpArena>,
+    upper: &mut U,
+    now: u64,
+    packet: fictionet_interface_packets::IpInput<&[u8]>,
+) -> Option<fictionet_interface_packets::Taken> {
+    match ip.arrive(now, packet) {
+        Arrival::Up(handed) => {
+            if let Some(why) = upper.arrive(now, handed) {
+                ip.refused(now, why);
+            }
+            None
+        }
+        Arrival::Held => {
+            deliver_ip_held(ip, upper, now);
+            None
+        }
+        Arrival::Refused(why) => Some(why),
+        Arrival::Done => None,
+    }
+}
+
+/// Reads any packet held by `link`, delivers it through `ip` and `upper`,
+/// and records any refusal before the shared borrow of `link` ends.
+fn take_link_held<U: Upper>(
+    link: &Link<LinkArrays>,
+    ip: &mut Ip<IpArena>,
+    upper: &mut U,
+    now: u64,
+) -> Option<()> {
+    match link.held() {
+        Some(packet) => match deliver_ip_packet(ip, upper, now, packet) {
+            Some(why) => {
+                link.held_refused(why);
+                Some(())
+            }
+            None => None,
+        },
+        None => None,
+    }
+}
+
+impl Stack {
+    /// Delivers a held link-layer frame out-of-line so the common direct RX
+    /// path stays small and inlined.
+    #[cold]
+    #[inline(never)]
+    fn deliver_held<U: Upper>(
+        link: &mut Link<LinkArrays>,
+        ip: &mut Ip<IpArena>,
+        upper: &mut U,
+        now: u64,
+    ) {
+        let refused = take_link_held(link, ip, upper, now);
+        link.release(now, refused);
+    }
+
+    /// Delivers one received frame up through link, IP, and `upper` in a
+    /// right-associated pass at the stack's current clamped clock (`last_now`).
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into poll keeps RX fused across link, IP, and transports"
+    )]
+    #[inline(always)]
+    pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        let now = self.last_now;
+        let link = &mut self.link;
+        let ip = &mut self.ip;
+        match link.arrive(now, Wire { bytes: frame }) {
+            Arrival::Up(packet) => {
+                if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
+                    link.refused(now, why);
+                }
+            }
+            Arrival::Held => Self::deliver_held(link, ip, upper, now),
+            Arrival::Refused(_) | Arrival::Done => {}
+        }
+    }
+
+    /// Out-of-line fallback for non-unicast-IPv4 frames (ARP, IPv6, broadcast,
+    /// multicast, or short frames).
+    #[cold]
+    #[inline(never)]
+    fn deliver_frame_slow<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        self.deliver_frame(upper, frame);
+    }
+
+    /// Delivers one received frame on a bare IP medium, keeping the IPv4 hot
+    /// path free of Ethernet and IPv6 framing code.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into poll_medium<true> keeps bare-IP RX fused"
+    )]
+    #[inline(always)]
+    pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        let now = self.last_now;
+        if !frame.is_empty() {
+            let ver = frame[0] >> 4;
+            if ver == 4 {
+                let packet = fictionet_interface_packets::IpInput::Ipv4 {
+                    bytes: frame,
+                    link: fictionet_interface_packets::LinkCast::Unicast,
+                };
+                if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
+                    self.link.refused(now, why);
+                }
+            } else if ver == 6 {
+                self.deliver_frame_slow(upper, frame);
+            }
+        }
+    }
+
+    /// Delivers one received frame on an Ethernet medium, taking a fast path
+    /// for unicast IPv4 frames addressed to this interface and falling back to
+    /// [`Self::deliver_frame`] for ARP, IPv6, broadcast, multicast, or short
+    /// frames.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
+    )]
+    #[inline(always)]
+    pub fn deliver_frame_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        let now = self.last_now;
+        let addr = self.link.address;
+        if (frame.len() >= fictionet_layer_link::HEADER)
+            && (frame[12] == 0x08)
+            && (frame[13] == 0x00)
+            && ((frame[0] & 1) == 0)
+            && (frame[0] == addr[0])
+            && (frame[1] == addr[1])
+            && (frame[2] == addr[2])
+            && (frame[3] == addr[3])
+            && (frame[4] == addr[4])
+            && (frame[5] == addr[5])
+        {
+            let packet = fictionet_interface_packets::IpInput::Ipv4 {
+                bytes: &frame[fictionet_layer_link::HEADER..],
+                link: fictionet_interface_packets::LinkCast::Unicast,
+            };
+            if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
+                self.link.refused(now, why);
+            }
+        } else {
+            self.deliver_frame_slow(upper, frame);
+        }
+    }
+}
