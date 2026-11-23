@@ -3252,7 +3252,7 @@ theorem emit_direct_spec (ov : dhcp.Overload)
       · exact Or.inl h.2.1
       · exact Or.inr (Or.inl h.1)
       · exact Or.inr (Or.inl (by omega))
-    show out3.val[j]! = out.val[j]!
+    rw [← List.getElem!_eq_getElem?_getD, ← List.getElem!_eq_getElem?_getD]
     rw [h1, h2, ho1ev, getElem!_pos _ _ (by rw [List.length_set]; omega),
       List.getElem_set_ne hne_pos, ← getElem!_pos out1.val j (by omega)]
     apply hpres1 j hj
