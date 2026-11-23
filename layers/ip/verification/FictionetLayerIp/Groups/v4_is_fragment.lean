@@ -13,7 +13,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_echo
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

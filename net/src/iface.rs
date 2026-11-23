@@ -765,10 +765,9 @@ impl Interface {
         self.generation = link.nd.generation;
         self.lower.upper.configured();
         self.sources = self.first_addresses();
-        let mtu = self.lower.upper.host.config.mtu;
         self.sizes = (
-            mtu.saturating_sub(fictionet_layer_ip::HEADER4),
-            mtu.saturating_sub(fictionet_layer_ip::HEADER6),
+            self.lower.upper.host.payload_max.0 as usize,
+            self.lower.upper.host.payload_max.1 as usize,
         );
         let (v4, v6) = self.sources;
         let (s4, s6) = self.sizes;
@@ -779,6 +778,74 @@ impl Interface {
             ^ (s6 as u64).rotate_left(49))
             | 1)
             & !AUX_GEN_BIT;
+    }
+
+    /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
+    /// 3810) and queues the corresponding unsolicited membership report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        let host = &mut self.lower.upper.host;
+        match addr.into() {
+            IpAddress::Ipv4(a) => {
+                let g = a.to_bits();
+                if host.join_group4(g) {
+                    let _ = host.emit_igmp_report(g);
+                    true
+                } else {
+                    false
+                }
+            }
+            IpAddress::Ipv6(a) => {
+                let g = a.to_bits();
+                if host.join_group6(g) {
+                    let _ = host.emit_mld_report(g, true);
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// Leaves a dynamically joined IPv4 or IPv6 multicast group (`IGMPv2`
+    /// Leave / `MLDv2` `CHANGE_TO_INCLUDE_MODE` Report).
+    #[cold]
+    #[inline(never)]
+    pub fn leave_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        let host = &mut self.lower.upper.host;
+        match addr.into() {
+            IpAddress::Ipv4(a) => {
+                let g = a.to_bits();
+                if host.leave_group4(g) {
+                    let _ = host.emit_igmp_leave(g);
+                    true
+                } else {
+                    false
+                }
+            }
+            IpAddress::Ipv6(a) => {
+                let g = a.to_bits();
+                if host.leave_group6(g) {
+                    let _ = host.emit_mld_report(g, false);
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// Whether `addr` is in this interface's dynamic multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn has_multicast_group(&self, addr: impl Into<IpAddress>) -> bool {
+        let host = &self.lower.upper.host;
+        match addr.into() {
+            IpAddress::Ipv4(a) => host.has_group4(a.to_bits()),
+            IpAddress::Ipv6(a) => host.has_group6(a.to_bits()),
+        }
     }
 
     /// Takes the link's new address states and routers to IP, if any

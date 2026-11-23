@@ -917,6 +917,14 @@ host send rules (`Ipv4HostMaySend`: TTL not zero, an allowed source, no loopback
 address leaving the host). The Identification is the host's choice, under
 `Ipv4IdentificationUnique`. -/
 /- RFC text (verbatim):
+RFC 6864 4.1:
+  >> All devices that examine IPv4 headers MUST ignore the IPv4 ID
+     field of atomic datagrams.
+
+RFC 6864 4.1:
+  >> Originating sources MAY set the IPv4 ID field of atomic datagrams
+     to any value.
+
 RFC 1122 3.3.6:
   When a host sends a datagram to a link-layer broadcast address,
   the IP destination address MUST be a legal IP broadcast or IP
@@ -928,7 +936,8 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
     d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧
     d.header.ttl.toNat = req.hopLimit.getD cfg.defaultTtl ∧
-    d.header.df = req.dontFragment ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
+    (req.dontFragment = true → d.header.df = true) ∧
+    d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
     d.payload = req.payload ∧
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
@@ -1096,7 +1105,9 @@ def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Sen
   | .refused, u =>
     (u = .refused .arguments ∧ ¬ ∃ d, Ipv4Built cfg clockMs req d) ∨
     (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
-    (u = .refused .tooLarge ∧ (∃ d, Ipv4Built cfg clockMs req d) ∧
+    (u = .refused .tooLarge ∧
+      ((∃ d, Ipv4Built cfg clockMs req d) ∨
+        (20 + req.payload.length > 65535 ∧ ∃ d, Ipv4Built cfg clockMs { req with payload := [] } d)) ∧
       ∃ hop, FirstHop cfg st (sendKey req) hop)
   | .localError, u => u = .refused .localNetwork
 
@@ -1292,9 +1303,11 @@ def SendResultUp6 (cfg : HostConfig) (st : HostPaths) (req : Send)
   (frames = [] ∧
     ((u = .refused .arguments ∧ ¬ ∃ f, Ipv6Built cfg req f) ∨
      (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
-     (u = .refused .tooLarge ∧ (∃ f, Ipv6Built cfg req f) ∧
-       (∃ hop, FirstHop cfg st (sendKey req) hop) ∧
-       ∀ f, Ipv6Built cfg req f → min cfg.mtu6 (st.sendLimit cfg (sendKey req)) < f.bytes.length) ∨
+     (u = .refused .tooLarge ∧
+       (((∃ f, Ipv6Built cfg req f) ∧
+         ∀ f, Ipv6Built cfg req f → min cfg.mtu6 (st.sendLimit cfg (sendKey req)) < f.bytes.length) ∨
+        (req.payload.length > 65535 ∧ ∃ f, Ipv6Built cfg { req with payload := [] } f)) ∧
+       ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
      u = .refused .localNetwork))
 
 /- RFC text (verbatim):

@@ -263,8 +263,13 @@ impl<M: Memory> Reassembly<M> {
         slot.cast = LinkCast::Unicast;
         slot.next = 0;
         slot.field = 0;
-        if deadline < self.earliest {
-            self.earliest = deadline;
+        let wake = if deadline == u64::MAX {
+            u64::MAX - 1
+        } else {
+            deadline
+        };
+        if wake < self.earliest {
+            self.earliest = wake;
         }
         at
     }
@@ -294,8 +299,13 @@ impl<M: Memory> Reassembly<M> {
         while at < self.count {
             let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-            if used & (slot.deadline < earliest) {
-                earliest = slot.deadline;
+            let wake = if slot.deadline == u64::MAX {
+                u64::MAX - 1
+            } else {
+                slot.deadline
+            };
+            if used & (wake < earliest) {
+                earliest = wake;
             }
             at += 1;
         }
@@ -308,7 +318,7 @@ impl<M: Memory> Reassembly<M> {
     pub fn expired(&self, at: usize, now: u64) -> bool {
         let slot = &self.slots.as_ref()[at];
         let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-        used & (slot.deadline <= now)
+        used & (slot.deadline < u64::MAX) & (slot.deadline <= now)
     }
 
     /// The earliest deadline of a slot in use.

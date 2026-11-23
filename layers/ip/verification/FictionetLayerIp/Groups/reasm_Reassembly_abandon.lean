@@ -97,10 +97,16 @@ def v6.gather
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) p { start := i1, «end» := h.end }
     let i2 := Slice.len data
-    let «end» ← start + i2
-    if (at_f > reasm.HEAD) || («end» > ip.reasm.data_max)
+    let i3 := Slice.len data
+    let i4 ← ip.reasm.data_max - i3
+    if ((at_f > reasm.HEAD) || (i2 > ip.reasm.data_max)) || (start > i4)
     then ok (fictionet_core.layer.Arrival.Done, ip)
     else
+      let eff ← if now > ip.host.now
+                  then ok now
+                  else ok ip.host.now
+      let i5 := Slice.len data
+      let «end» ← start + i5
       let («at», r) ←
         v4.slot_for memoryMemoryInst ip.reasm
           {
@@ -109,7 +115,7 @@ def v6.gather
             id := f.identification,
             version := reasm.Version.V6,
             protocol := 0#u8
-          } now v6.REASSEMBLY_MS
+          } eff v6.REASSEMBLY_MS
       if «at» = r.count
       then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
       else
@@ -117,9 +123,9 @@ def v6.gather
           reasm.Reassembly.ends memoryMemoryInst r «at» «end» f.more
         if b
         then
-          let i3 ← fictionet_proto_ip.ipv6.ecn p
+          let i6 ← fictionet_proto_ip.ipv6.ecn p
           let (b1, r2) ←
-            reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i3
+            reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i6
           if b1
           then
             let (p1, r3) ←
@@ -132,7 +138,8 @@ def v6.gather
             if b2
             then
               let r4 ← reasm.Reassembly.abandon memoryMemoryInst r3 «at»
-              ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
+              ok (fictionet_core.layer.Arrival.Done,
+                { host := { ip.host with now := eff }, reasm := r4 })
             else
               let r4 ←
                 if start = 0#usize
@@ -149,13 +156,13 @@ def v6.gather
                       r5.slots
                   let (slot, index_mut_back) ←
                     Slice.index_mut_usize s1 «at»
-                  let i4 := Slice.len data
+                  let i7 := Slice.len data
                   let s2 :=
                     index_mut_back
                       {
                         slot
                           with
-                          zero := i4,
+                          zero := i7,
                           cast,
                           next := f.next_header,
                           field := h.field
@@ -166,15 +173,19 @@ def v6.gather
               let b3 ← reasm.Reassembly.complete memoryMemoryInst r4 «at»
               if b3
               then
-                v6.reassembled memoryMemoryInst { ip with reasm := r4 } now
+                v6.reassembled memoryMemoryInst
+                  { host := { ip.host with now := eff }, reasm := r4 } eff
                   «at»
               else
-                ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
+                ok (fictionet_core.layer.Arrival.Done,
+                  { host := { ip.host with now := eff }, reasm := r4 })
           else
             let r3 ← reasm.Reassembly.abandon memoryMemoryInst r2 «at»
-            ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r3 })
+            ok (fictionet_core.layer.Arrival.Done,
+              { host := { ip.host with now := eff }, reasm := r3 })
         else
           let r2 ← reasm.Reassembly.abandon memoryMemoryInst r1 «at»
-          ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
+          ok (fictionet_core.layer.Arrival.Done,
+            { host := { ip.host with now := eff }, reasm := r2 })
 
 end fictionet_layer_ip

@@ -8,7 +8,8 @@ public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.v6_Host_own6_loop
+public import FictionetLayerIp.Groups.v6_packet_payload_len_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,11 +57,11 @@ def v6.parameter
   match o with
   | none => ok host
   | some fixed =>
-    let i ← lift (UScalar.cast .Usize fixed.payload_length)
-    let «end» ← v6.HEADER + i
-    let i1 := Slice.len p
+    let pl ← v6.packet_payload_len p fixed.next_header fixed.payload_length
+    let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
+    let i := Slice.len p
     let invoking ←
-      if «end» < i1
+      if «end» < i
       then
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
@@ -81,14 +82,14 @@ def v6.parameter
           group := problem.group
         }
     | some p1 =>
-      let (i2, upper) := p1
-      match i2 with
+      let (i1, upper) := p1
+      match i1 with
       | 58#uscalar =>
-        let i3 := Slice.len invoking
-        if upper < i3
+        let i2 := Slice.len invoking
+        if upper < i2
         then
-          let i4 ← Slice.index_usize invoking upper
-          if (i4 < 128#u8) || (i4 = 137#u8)
+          let i3 ← Slice.index_usize invoking upper
+          if (i3 < 128#u8) || (i3 = 137#u8)
           then ok host
           else
             let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
