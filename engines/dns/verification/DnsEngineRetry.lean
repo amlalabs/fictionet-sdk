@@ -721,34 +721,178 @@ theorem udp_route_rfc {B : Type} {L S A C Q P X : Std.Usize}
       refine ⟨hrange, hnex, ?_⟩
       exact udp_route_loop_sound self slot all_in id port cnt hslot cnt.val 0#usize (by simp) (srv, route) hroute
 
-/-- RFC 1035 7.1, RFC 1123 6.1.3.3, RFC 1034 5.2.3: when a lookup's work
-counter reaches zero (or its deadline passes), `tick::Dns::expire` stops the
-lookup and finishes it with a soft/temporary failure (`Exhausted` or `Timeout`),
-meeting `Dns.Resolver.RetryExhaustionOk` and `Dns.Resolver.TemporaryFailureNotAbsence`. -/
-theorem expire_exhausted_rfc {B : Type} {L S A C Q P X : Std.Usize}
+/-- RFC 1035 7.1: when a lookup's work counter has reached 0 (`remaining = 0`,
+having used all `lim.work` units of `Dns.Resolver.RequestLimits`) after its last
+transmission, while `self.now < row.next` (the reply to its last send is still in
+flight) and `self.now < row.request.deadline`, `tick::Dns::expire` returns
+`(false, self)` and waits for the in-flight reply instead of exhausting the
+lookup prematurely. -/
+theorem expire_waits_in_flight_rfc {B : Type} {L S A C Q P X : Std.Usize}
     (self : Dns B L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
-    (limits : Dns.Resolver.RequestLimits) (usedWork retries : Nat)
+    (lim : Dns.Resolver.RequestLimits)
+    (hlim : lim.work = self.config.work_limit.val)
     (hslot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
     (hslot_lt : slot.val < L.val)
     (hrem : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).remaining = 0#u32)
-    (hused : usedWork = limits.work) (hret : retries ≤ limits.retries)
-    (hfin : ∀ why, ∃ s', tick.Dns.finish self at_ why = ok s') :
-    ∃ stopped self', tick.Dns.expire self at_ = ok (stopped, self') ∧
-      Dns.Resolver.RetryExhaustionOk limits usedWork retries false (!stopped) stopped ∧
-      Dns.Resolver.TemporaryFailureNotAbsence none .temporaryFailure := by
+    (hwait : self.now.val < (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).next.val)
+    (hdl : self.now.val < (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).request.deadline.val) :
+    tick.Dns.expire self at_ = ok (false, self) ∧
+      self.config.work_limit.val -
+        (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).remaining.val =
+        lim.work := by
   have hnslot : ¬ (slot >= L) := by scalar_tac
   have hidx : Array.index_usize self.lookups.rows slot =
       ok (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)) := by
     simp [Array.index_usize, Slice.index_usize,
       List.getElem?_eq_getElem (by rw [self.lookups.rows.property]; exact hslot_lt)]
+  have hndl : ¬ ((self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).request.deadline <= self.now) := by
+    scalar_tac
+  have hnnxt : ¬ ((self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).next <= self.now) := by
+    scalar_tac
+  refine ⟨?_, ?_⟩
+  · unfold tick.Dns.expire
+    simp only [hslot_eq, bind_ok, hnslot, ↓reduceIte, hidx, hndl, hrem, hnnxt,
+      decide_true, decide_false, Bool.and_false, Bool.false_eq_true]
+  · simp [hrem, hlim]
+
+/-- RFC 1035 7.1, RFC 1123 6.1.3.3, RFC 1034 5.2.3: when a lookup's work
+counter reaches zero (`remaining = 0`) and its wait timer has elapsed
+(`row.next ≤ self.now`), `tick::Dns::expire` stops the lookup (`stopped = true`)
+and finishes it with `Failure.Timeout` or `Failure.Exhausted` (the actual failure
+`why` passed to `tick::Dns::finish`), whose `Dns.Resolver.Result` meets
+`Dns.Resolver.RetryExhaustionOk` (for the engine's configured `work_limit` and
+`retry_limit`) and `Dns.Resolver.TemporaryFailureNotAbsence`. -/
+theorem expire_exhausted_rfc {B : Type} {L S A C Q P X : Std.Usize}
+    (self : Dns B L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
+    (retries : Nat)
+    (hwork_pos : 0 < self.config.work_limit.val)
+    (hret_two : 2 ≤ self.config.retry_limit.val)
+    (hslot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
+    (hslot_lt : slot.val < L.val)
+    (hrem : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).remaining = 0#u32)
+    (hdue : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).next.val ≤ self.now.val)
+    (hret : retries ≤ self.config.retry_limit.val)
+    (hfin : ∀ why, ∃ s', tick.Dns.finish self at_ why = ok s') :
+    ∃ stopped why self', tick.Dns.expire self at_ = ok (stopped, self') ∧
+      tick.Dns.finish self at_ why = ok self' ∧
+      Dns.Resolver.RetryExhaustionOk
+        ⟨self.config.work_limit.val, self.config.retry_limit.val, hwork_pos, hret_two⟩
+        (self.config.work_limit.val -
+          (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).remaining.val)
+        retries false (!stopped)
+        (decide ((match why with
+          | .NoData => Dns.Resolver.Result.dataNotFound
+          | .NameError => Dns.Resolver.Result.nameError
+          | _ => Dns.Resolver.Result.temporaryFailure) = .temporaryFailure)) ∧
+      Dns.Resolver.TemporaryFailureNotAbsence none
+        (match why with
+          | .NoData => Dns.Resolver.Result.dataNotFound
+          | .NameError => Dns.Resolver.Result.nameError
+          | _ => Dns.Resolver.Result.temporaryFailure) := by
+  have hnslot : ¬ (slot >= L) := by scalar_tac
+  have hidx : Array.index_usize self.lookups.rows slot =
+      ok (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)) := by
+    simp [Array.index_usize, Slice.index_usize,
+      List.getElem?_eq_getElem (by rw [self.lookups.rows.property]; exact hslot_lt)]
+  have hnxt : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).next <= self.now := by
+    scalar_tac
   unfold tick.Dns.expire
   simp only [hslot_eq, bind_ok, hnslot, ↓reduceIte, hidx]
   by_cases hdl : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).request.deadline <= self.now
   · obtain ⟨s', hs'⟩ := hfin .Timeout
-    refine ⟨true, s', by simp [hdl, hs'], ?_, fun _ => ⟨by decide, by decide⟩⟩
-    exact ⟨by omega, hret, fun _ _ => ⟨rfl, rfl⟩⟩
+    refine ⟨true, .Timeout, s', by simp [hdl, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩
+    simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
+    exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
   · obtain ⟨s', hs'⟩ := hfin .Exhausted
-    refine ⟨true, s', by simp [hdl, hrem, hs'], ?_, fun _ => ⟨by decide, by decide⟩⟩
-    exact ⟨by omega, hret, fun _ _ => ⟨rfl, rfl⟩⟩
+    refine ⟨true, .Exhausted, s', by simp [hdl, hrem, hnxt, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩
+    simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
+    exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
+
+/-- RFC 2181 9 and RFC 7766 5: after a truncated UDP reply `r` (`r.header.tc = true`,
+`replyLimit < Dns.tcpMessageLimit`), `retry::Dns::retry_tcp` switches the lookup in
+`slot` to TCP (`row.tcp = true`), clearing in-flight UDP attempts and scheduling an
+immediate retry (`next = self.now`) on a TCP channel whose limit (`Dns.tcpMessageLimit`)
+satisfies `Dns.TcReplyHandling`. -/
+theorem retry_tcp_rfc {B : Type} {L S A C Q P X : Std.Usize}
+    (self : Dns B L S A C Q P X) (slot server : Std.Usize)
+    (self1 : Dns B L S A C Q P X)
+    (r : Dns.Message) (replyLimit : Nat)
+    (hslot_lt : slot.val < L.val)
+    (hclear : tick.Dns.clear_queries self slot = ok self1)
+    (hrem_pos : 0 < (self1.lookups.rows.val[slot.val]'(by rw [self1.lookups.rows.property]; exact hslot_lt)).remaining.val)
+    (hcred : 2 ≤ self1.client_credits.val)
+    (hlim : replyLimit < Dns.tcpMessageLimit) :
+    ∃ self', retry.Dns.retry_tcp self slot server = ok self' ∧
+      (self'.lookups.rows.val[slot.val]'(by rw [self'.lookups.rows.property]; exact hslot_lt)).tcp = true ∧
+      (self'.lookups.rows.val[slot.val]'(by rw [self'.lookups.rows.property]; exact hslot_lt)).attempt_count = 0#usize ∧
+      (self'.lookups.rows.val[slot.val]'(by rw [self'.lookups.rows.property]; exact hslot_lt)).next = self1.now ∧
+      Dns.TcReplyHandling r replyLimit false
+        (if (self'.lookups.rows.val[slot.val]'(by rw [self'.lookups.rows.property]; exact hslot_lt)).tcp then
+          some Dns.tcpMessageLimit else none) := by
+  have hmut : ∀ (arr : Array (Pending S A) L),
+      Array.index_mut_usize arr slot =
+        ok (arr.val[slot.val]'(by rw [arr.property]; exact hslot_lt),
+          fun v => Aeneas.Std.Array.set arr slot v) := by
+    intro arr
+    simp [Array.index_mut_usize, Array.index_usize, Slice.index_usize,
+      List.getElem?_eq_getElem (by rw [arr.property]; exact hslot_lt)]
+  set row0 := self1.lookups.rows.val[slot.val]'(by rw [self1.lookups.rows.property]; exact hslot_lt)
+  set row1 : Pending S A := { row0 with attempt_count := 0#usize, next := self1.now }
+  set arr1 := Aeneas.Std.Array.set self1.lookups.rows slot row1
+  have harr1_get : arr1.val[slot.val]'(by rw [arr1.property]; exact hslot_lt) = row1 := by
+    simp [arr1, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]
+  set srvU8 : Std.U8 := UScalar.cast .U8 server
+  set row2 : Pending S A := { row1 with tcp := true, preferred := some srvU8 }
+  set arr2 := Aeneas.Std.Array.set arr1 slot row2
+  have harr2_get : arr2.val[slot.val]'(by rw [arr2.property]; exact hslot_lt) = row2 := by
+    simp [arr2, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]
+  have hgt0 : row2.remaining > 0#u32 := by
+    change row0.remaining > 0#u32; scalar_tac
+  obtain ⟨rem1, hrem1, -⟩ := ok_of_spec (UScalar.sub_spec (x := row2.remaining) (y := 1#u32) (by scalar_tac))
+  obtain ⟨cred1, hcred1, -⟩ := ok_of_spec (UScalar.sub_spec (x := self1.client_credits) (y := 2#u64) (by scalar_tac))
+  set row3 : Pending S A := { row2 with remaining := rem1 }
+  set arr3 := Aeneas.Std.Array.set arr2 slot row3
+  have harr3_get : arr3.val[slot.val]'(by rw [arr3.property]; exact hslot_lt) = row3 := by
+    simp [arr3, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]
+  have hrestart : retry.Dns.restart self slot =
+      ok { self1 with lookups := { self1.lookups with rows := arr1 } } := by
+    unfold retry.Dns.restart
+    rw [hclear, bind_ok, hmut self1.lookups.rows, bind_ok]
+    rfl
+  have hspend : retry.Dns.spend { self1 with lookups := { self1.lookups with rows := arr2 } } slot =
+      ok { self1 with client_credits := cred1, lookups := { self1.lookups with rows := arr3 } } := by
+    unfold retry.Dns.spend
+    rw [hmut arr2, bind_ok]
+    change (if (arr2.val[slot.val]'(by rw [arr2.property]; exact hslot_lt)).remaining > 0#u32 then do
+        let i ← (arr2.val[slot.val]'(by rw [arr2.property]; exact hslot_lt)).remaining - 1#u32
+        let i1 ← self1.client_credits - 2#u64
+        let a := Aeneas.Std.Array.set arr2 slot
+          { (arr2.val[slot.val]'(by rw [arr2.property]; exact hslot_lt)) with remaining := i }
+        ok { self1 with client_credits := i1, lookups := { self1.lookups with rows := a } }
+      else _) = _
+    simp only [harr2_get, hgt0, ↓reduceIte, hrem1, hcred1, bind_ok, bind_tc_ok]
+    rfl
+  refine ⟨{ self1 with client_credits := cred1, lookups := { self1.lookups with rows := arr3 } }, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold retry.Dns.retry_tcp
+    rw [hrestart, bind_ok]
+    change (do
+      let (row, index_mut_back) ← Array.index_mut_usize arr1 slot
+      let i ← lift (UScalar.cast .U8 server)
+      let a := index_mut_back { row with tcp := true, preferred := some i }
+      retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } } slot) = _
+    rw [hmut arr1, bind_tc_ok]
+    change (do
+      let i ← lift (UScalar.cast .U8 server)
+      let a := Aeneas.Std.Array.set arr1 slot
+        { (arr1.val[slot.val]'(by rw [arr1.property]; exact hslot_lt)) with tcp := true, preferred := some i }
+      retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } } slot) = _
+    simp only [harr1_get, lift, bind_ok, bind_tc_ok]
+    exact hspend
+  · simp [harr3_get, row3, row2]
+  · simp [harr3_get, row3, row2, row1]
+  · simp [harr3_get, row3, row2, row1]
+  · simp only [harr3_get, row3, row2, ↓reduceIte]
+    exact ⟨Nat.le_of_lt hlim, fun n hn => by cases hn; exact le_refl _,
+      fun _ => ⟨rfl, fun _ => ⟨Dns.tcpMessageLimit, rfl, hlim⟩⟩⟩
 
 end DnsEngineRetry
