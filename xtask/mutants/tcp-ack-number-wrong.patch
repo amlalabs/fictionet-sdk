@@ -5,12 +5,12 @@ package: layers/tcp/verification
 theorem: TcpLayerSegmentOut.segment_out_rfc
 
 diff --git a/layers/tcp/src/output.rs b/layers/tcp/src/output.rs
-index 7bd109df0b..aa5e0c85e1 100644
+index 91950bcb12..b2b22e9be0 100644
 --- a/layers/tcp/src/output.rs
 +++ b/layers/tcp/src/output.rs
-@@ -378,7 +378,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-         }
-         let mut sum = if built.plan.flags & SYN == 0 {
+@@ -551,7 +551,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+             s
+         } else {
              let ack = if built.plan.flags & ACK != 0 {
 -                wire(self.recv.next)
 +                wire(self.send.next)
