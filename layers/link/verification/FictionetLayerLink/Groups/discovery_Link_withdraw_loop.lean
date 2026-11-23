@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_NO_OWN
-public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -71,6 +71,8 @@ public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_same_reach
+public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
@@ -92,6 +94,8 @@ public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
+public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
+public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
@@ -101,8 +105,7 @@ public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.nd_NO_OWN
-public import FictionetLayerLink.Groups.ring_at
-public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_loop
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
