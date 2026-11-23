@@ -303,7 +303,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
 
 open Http1DecoderRequest in
 /-- `response_done` that reports `ResponseHead`: the body starts as `enter`
-says, with the whole count budget. -/
+says, with the whole count budget and what follows the response as the head says. -/
 theorem response_done_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (rest : Slice U8) (found : http1.lines.Found) (out : http1.decoder.Step)
     {d1 : http1.decoder.Decoder HEAD LINES} {o1 : http1.decoder.Step}
@@ -311,13 +311,14 @@ theorem response_done_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD
     (h : http1.decoder.Decoder.response_done d rest found out = ok (d1, o1))
     (hev : o1.event = some .ResponseHead) :
     d1.config = d.config ∧ d1.server = d.server ∧ d1.trailer_bounds = d.trailer_bounds ∧
-      d1.budget = core.num.U64.MAX ∧ Entered d1.response.kind o1 d1 := by
+      d1.budget = core.num.U64.MAX ∧ d1.after = d1.response.after ∧
+      Entered d1.response.kind o1 d1 := by
   unfold http1.decoder.Decoder.response_done at h
   invert h
   all_goals first
     | (have hE := enter_eq h
-       obtain ⟨-, hc, hs, ht, -, hb, -, -, hk⟩ := enter_entered _ _ _ (by simpa using hstop) h
-       refine ⟨hc, hs, ht, hb, ?_⟩
+       obtain ⟨-, hc, hs, ht, ha, hb, -, -, hk⟩ := enter_entered _ _ _ (by simpa using hstop) h
+       refine ⟨hc, hs, ht, hb, by rw [ha, hE.2.2.1], ?_⟩
        rw [hE.2.2.1]
        exact hk)
     | (simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -344,13 +345,15 @@ theorem response_done_answer {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
 open Http1DecoderRequest in
 /-- A call of the client's decoder in a head that reports `ResponseHead`
 leaves it where `enter` puts it for the head's body kind, with the
-configuration, side and trailer bounds it had and the whole count budget. -/
+configuration, side and trailer bounds it had, the whole count budget, and
+what follows the response as the head says (`response.after`). -/
 theorem step_response_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (seg : Slice U8) {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
     (hs : d.state = .Head) (hsrv : d.server = false)
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) (hev : o.event = some .ResponseHead) :
     d'.config = d.config ∧ d'.server = false ∧ d'.trailer_bounds = d.trailer_bounds ∧
-      d'.budget = core.num.U64.MAX ∧ Entered d'.response.kind o d' := by
+      d'.budget = core.num.U64.MAX ∧ d'.after = d'.response.after ∧
+      Entered d'.response.kind o d' := by
   have hh := Http1Rfc.step_in_head d seg hs h
   unfold http1.decoder.Decoder.head at hh
   rw [Http1DecoderBody.bind_eq_ok] at hh
@@ -383,8 +386,8 @@ theorem step_response_enter {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD
         obtain ⟨⟨d4, o4⟩, hdone, h6⟩ := h5
         simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at h6
         obtain ⟨-, rfl, rfl⟩ := h6
-        obtain ⟨c1, c2, c3, c4, c5⟩ := response_done_enter _ _ _ _ rfl hdone hev
-        exact ⟨c1.trans hk.1, by rw [c2, hk.2.1, hsrv], c3.trans hk.2.2, c4, c5⟩
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := response_done_enter _ _ _ _ rfl hdone hev
+        exact ⟨c1.trans hk.1, by rw [c2, hk.2.1, hsrv], c3.trans hk.2.2, c4, c5, c6⟩
 
 open Http1DecoderRequest in
 /-- A call of the client's decoder in a head answers nothing, or
@@ -494,7 +497,7 @@ theorem response_head_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
           exact ⟨_, _, Feed.Feeds.step (Or.inl hh) hv hc hso hf⟩
         · rcases step_client_answer d _ hd.state hsrv hc with h | hev | h
           · exact absurd h.1 hq
-          · obtain ⟨e1, e2, e3, e4, e6⟩ := step_response_enter d _ hd.state hsrv hc hev
+          · obtain ⟨e1, e2, e3, e4, -, e6⟩ := step_response_enter d _ hd.state hsrv hc hev
             have hhl : (held.drop (took o)).length ≤ Usize.max := by simp; omega
             have hsg : ∀ g ∈ segs, g.length ≤ Usize.max := fun g hg => by
               have := hls g hg; omega

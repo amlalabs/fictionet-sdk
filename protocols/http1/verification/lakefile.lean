@@ -286,3 +286,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1DecoderRespRun
 
 @[default_target] lean_lib Http1DecoderRespExists
+
+@[default_target] lean_lib Http1DecoderResponse
