@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.Error
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
@@ -39,11 +40,12 @@ def rules.Http1.client_invalid_upgrade
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let i ← connection.Rules.impl.first self.rules
   let self1 ←
     rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self (Event.Error
-      self.first Error.InvalidSwitch)
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self (Event.Error i
+      Error.InvalidSwitch)
   rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
