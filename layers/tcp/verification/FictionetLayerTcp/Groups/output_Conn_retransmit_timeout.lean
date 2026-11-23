@@ -148,10 +148,11 @@ def output.Conn.retransmit_timeout
       match self1.cc.algorithm with
       | congestion.Algorithm.Reno =>
         do
-        let c2 ← congestion.timeout self1.congestion flight
+        let c2 ← congestion.timeout self1.congestion flight self1.send.max
         ok (c2, self1.cc.cubic)
       | congestion.Algorithm.Cubic =>
         congestion.cubic_timeout self1.congestion self1.cc.cubic flight
+          self1.send.max
     let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt syn
     let i1 ← if syn
                then ok self1.send.iss

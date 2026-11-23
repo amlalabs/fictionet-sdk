@@ -90,6 +90,9 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
+public import FictionetLayerTcp.Groups.congestion_open_ack
+public import FictionetLayerTcp.Groups.congestion_recovery_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_partial_ack
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_Early_remove_loop
 public import FictionetLayerTcp.Groups.assemble_Early_prune_below_loop
@@ -108,6 +111,7 @@ public import FictionetLayerTcp.Groups.assemble_Early_insert_loop
 public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
 public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
+public import FictionetLayerTcp.Groups.congestion_covers
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
 public import FictionetLayerTcp.Groups.arrive_Step

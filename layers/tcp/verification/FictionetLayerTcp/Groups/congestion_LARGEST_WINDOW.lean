@@ -53,8 +53,17 @@ def congestion.Congestion.new
       mss,
       duplicate_acks := 0#u64,
       recovery := congestion.Recovery.None,
-      round_end := 0#u64
+      round_end := 0#u64,
+      recover := 0#u64
     }
+
+/-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.Congestion.opened
+  (mss : Std.U64) (iss : Std.U64) : Result congestion.Congestion := do
+  let out ← congestion.Congestion.new mss
+  ok { out with recover := iss }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::agree]:
     Source: 'layers/tcp/src/arrive.rs'
@@ -110,7 +119,7 @@ def arrive.Conn.agree
              else ok conn.Sack.Off
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
-  let c ← congestion.Congestion.new i4
+  let c ← congestion.Congestion.opened i4 self.send.iss
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst
     {

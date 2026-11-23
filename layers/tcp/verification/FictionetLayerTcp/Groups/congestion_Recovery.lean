@@ -61,6 +61,7 @@ structure congestion.Congestion where
   duplicate_acks : Std.U64
   recovery : congestion.Recovery
   round_end : Std.U64
+  recover : Std.U64
 
 /-- [fictionet_layer_tcp::conn::Conn]
     Source: 'layers/tcp/src/conn.rs'

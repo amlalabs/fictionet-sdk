@@ -47,8 +47,11 @@ def congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
         then
           if self.round_end = other.round_end
           then
-            congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq self.recovery
-              other.recovery
+            if self.recover = other.recover
+            then
+              congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq
+                self.recovery other.recovery
+            else ok false
           else ok false
         else ok false
       else ok false
