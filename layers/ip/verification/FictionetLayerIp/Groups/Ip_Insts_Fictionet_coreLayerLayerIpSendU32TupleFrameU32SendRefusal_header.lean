@@ -80,6 +80,10 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal {M :
   unsent :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     memoryMemoryInst
+  deferred := fictionet_core.layer.Layer.deferred.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_datagrams.SendRefusal
   wrap :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     memoryMemoryInst

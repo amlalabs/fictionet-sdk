@@ -751,6 +751,9 @@ pub struct Conn<B> {
     /// Whether this connection offers and accepts RFC 7323 Timestamps in the
     /// handshake (disabled by default; enable via [`set_timestamps`](Self::set_timestamps)).
     pub offer_timestamps: bool,
+    /// Whether the layer below put off this row's last prepared segment at
+    /// `Tcp::deferred_at` (`Layer::deferred`).
+    pub deferred: bool,
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
@@ -910,6 +913,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
             offer_timestamps: false,
+            deferred: false,
         }
     }
 

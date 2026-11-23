@@ -42,6 +42,9 @@ def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   emit := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.emit
   unsent :=
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.unsent
+  deferred := fictionet_core.layer.Layer.deferred.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
   wrap := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wrap
   wake := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake
 }

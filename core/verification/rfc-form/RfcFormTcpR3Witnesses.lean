@@ -1007,8 +1007,9 @@ private theorem r3c9Pos_recReads_1 :
     · intro e he
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl <;> trivial
-    · exact endpointTrace_openActive_syn 1 syn1Tx (Nat.le_refl 1) wireSynTrace
-        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
+    · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
+        _ false).mp (endpointTrace_openActive_syn 1 syn1Tx (Nat.le_refl 1) wireSynTrace
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl)).1
 
 private theorem r3c9Pos_recReads_2 :
     RecReads exWireCfgOf 0 0 ecfg (subLog 2 r3c9PosLog) (r3c9PosCs 2) := by
@@ -1048,8 +1049,9 @@ private theorem r3c9Pos_recReads_2 :
     · intro e he
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl <;> trivial
-    · exact endpointTrace_openActive_syn 2 syn2Tx (Nat.le_refl 2) syn2_validTrace
-        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
+    · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
+        _ false).mp (endpointTrace_openActive_syn 2 syn2Tx (Nat.le_refl 2) syn2_validTrace
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl)).1
 
 /-- `R3-C9` positive witness (`m9` upgraded): two distinct live records (`nm = 1`
 and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +

@@ -1248,12 +1248,16 @@ impl Interface {
             }
             if (sockets.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
                 let tcp = &mut sockets.tcp;
+                if already_changed & tcp.any_deferred {
+                    tcp.clear_deferred();
+                }
                 while let Some(unit) = tcp.prepare(now) {
                     let ip_hdr = match ip.header(&unit.requested) {
                         Sending::Now(hdr) => hdr,
                         Sending::Later => {
                             ip.want(now, &unit.requested);
-                            break;
+                            tcp.deferred(now);
+                            continue;
                         }
                         Sending::Never(why) => {
                             tcp.unsent(now, why);
@@ -1286,6 +1290,7 @@ impl Interface {
                                 continue;
                             }
                             link.want(now, &ip_hdr.requested);
+                            tcp.deferred(now);
                             if link.owed_len > 0 {
                                 if Self::drain_link(link, timestamp, now, device) {
                                     changed = true;
@@ -1293,9 +1298,8 @@ impl Interface {
                                 if link.owed_len > 0 {
                                     break;
                                 }
-                                continue;
                             }
-                            break;
+                            continue;
                         };
                         let Some(tx) = device.transmit(timestamp) else {
                             break;
@@ -1946,6 +1950,9 @@ impl<'a> SocketSet<'a> {
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
                 reports_owed: false,
+                any_deferred: false,
+                owed_deferred: false,
+                deferred_at: u64::MAX,
             },
             udp: UdpState::new(),
             tcp_count: 0,
@@ -2589,6 +2596,20 @@ impl Layer for SocketSet<'_> {
         }
     }
 
+    #[inline]
+    fn deferred(&mut self, now: u64) {
+        match self.turn {
+            Turn::First => {
+                self.tcp.deferred(now);
+                self.turn = Turn::Second;
+            }
+            Turn::Second => {
+                self.with_udp(|u| u.deferred(now));
+                self.turn = Turn::First;
+            }
+        }
+    }
+
     fn wrap(&mut self, _now: u64, _request: &Self::Request, _out: &mut [u8]) {}
 
     #[inline]
@@ -2638,6 +2659,10 @@ impl Layer for DirectSockets<'_, '_> {
 
     fn unsent(&mut self, now: u64, why: SendRefusal) {
         self.0.unsent(now, why);
+    }
+
+    fn deferred(&mut self, now: u64) {
+        self.0.deferred(now);
     }
 
     fn wrap(&mut self, _now: u64, _request: &Self::Request, _out: &mut [u8]) {}
