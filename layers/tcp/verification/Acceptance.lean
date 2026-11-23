@@ -2270,7 +2270,13 @@ The example of both files: one SACKed run `[12, 20)` with `una = 10`,
 `max = 24`, SMSS 2 and nothing sent again (`rxt = 10`). The octets 10 and
 11 are lost, the edge is 12, pipe is 4, and the first lost hole is
 `[10, 12)`. The connection rows are `TcpLayerSackRecovery.exConn` over
-`rowA`. -/
+`rowA`.
+
+No row: `TcpLayerSackRecovery.plan_owed_rfc` and
+`TcpLayerScoreboard.runs_lost_edge_eq`, `runs_pipe_eq` and
+`runs_first_hole_eq` say which translated function a translated function
+is; their statements name no constant of the RFC spec, which the
+acceptance check refuses (check 2). -/
 
 section SackRecovery
 

@@ -23,7 +23,9 @@ shows: `board⟦lw.view c.sacked.rows, c.sacked.len⟧`, a notation.
   `NextSeg` rule (1) (`NextSeg1Ok`), lies in a hole, and lies in cwnd
   (RFC 5681 section 2). `plan_lost_none_rfc`: when it answers none, no
   octet meets rule (1), or the segment the rule names does not lie in
-  cwnd.
+  cwnd. `plan_lost_within`: the segment starts at or past `SND.UNA`, ends
+  below `max`, and is at most one `send_mss`
+  (`TcpLayerSegmentOut.segment_out_rfc` reads it).
 * `sack_recovery_rfc`: cwnd is held to `ssthresh + (flight - pipe)` with
   the spec's pipe (`PipeOk`); a fast retransmit owed stays owed; otherwise
   lost segments are owed exactly when `RoomOk` holds (step C) and some
