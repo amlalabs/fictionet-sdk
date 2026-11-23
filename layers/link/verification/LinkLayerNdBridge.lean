@@ -242,7 +242,7 @@ theorem link_meets_rfc
               Rel s₀ [] []
       | none => ¬ validCfg! config :=
   LinkLayerTop.link_meets_rfc_of_deps config arenas address individual seed
-    (fun reachable _ => topDeps _)
+    (fun _ _ => topDeps _)
 
 /-- `Machines.Calls.RefinesRfc` for `Link.new` over every configuration. -/
 theorem link_refines_rfc :

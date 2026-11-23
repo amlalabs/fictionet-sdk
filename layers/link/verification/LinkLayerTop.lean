@@ -5055,7 +5055,8 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       s'.now = s.now ∧
       -- `header .Later` Busy/wake guarantee for IPv6:
       ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
-      ((Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7) ∨
+      ((Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7 ∧
+        addr ≠ 1#u128) ∨
        (Link.destination Mem s (.V6 a) = ok none ∧
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
         (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
@@ -6402,13 +6403,29 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       obtain ⟨s2, -, q2, hres6', -, -, -, -, -, -, inv2, -, hs2_now, hbusy6⟩ :=
         deps.resolve6_spec inv1 (core.num.U128.from_be_bytes a)
       rw [hres6, ok.injEq] at hres6'; subst hres6'
+      have haddr_ne1 : core.num.U128.from_be_bytes a ≠ 1#u128 := by
+        intro h1
+        have ho_u := ho
+        change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at ho_u
+        unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ho_u
+        rw [inv.medium] at ho_u
+        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, lift] at ho_u
+        change (if false = true then _ else
+          if rq.bytes > s.nd.link_mtu then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
+          else if (decide (core.num.U128.from_be_bytes a = 0#u128) || decide (core.num.U128.from_be_bytes a = 1#u128)) = true
+            then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork) else _) =
+          ok fictionet_core.layer.Sending.Later at ho_u
+        simp only [Bool.false_eq_true, ↓reduceIte, h1, decide_true, Bool.or_true] at ho_u
+        split_ifs at ho_u <;> simp at ho_u
       have hcond6_1 :
-          (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7) ∨
+          (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7 ∧
+            core.num.U128.from_be_bytes a ≠ 1#u128) ∨
           (Link.destination Mem s1 (.V6 a) = ok none ∧
             let addr := core.num.U128.from_be_bytes a
             addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
             (∃ src, nd.Nd.assigned_source Mem s1.nd = ok src ∧
-              (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) := hcond6
+              (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) :=
+        hcond6.imp (fun h => ⟨h.1, h.2, haddr_ne1⟩) id
       have hguard6 :
           (∃ s₀, linkLayer.prepare s₀ s1.now = ok (none, s1)) ∨
           (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨
