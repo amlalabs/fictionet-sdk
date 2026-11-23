@@ -674,6 +674,8 @@ def NdNaRel (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : 
   q.nd.assigned sol.target = true ∧
   _root_.Link.Nd.isMulticast sol.target = false ∧
   _root_.Link.Nd.isUnspecified sol.target = false ∧
+  _root_.Link.Nd.isLoopback sol.ip.src = false ∧
+  _root_.Link.Nd.isMulticast sol.ip.src = false ∧
   _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
   _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = [] ∧
   _root_.Link.Nd.ip6At sol.icmp 8 = sol.target
@@ -792,7 +794,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
-    q.nd.owedNa = dropped ++ live ∧
+    q.nd.owedNa.Perm (dropped ++ live) ∧
     (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
@@ -845,7 +847,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     n.sent.val = q.nd.sent (ip6Of n.address) ∧
     n.sent.val ≤ 3 ∧
     (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
-    (n.want_ns ≠ .Nothing → n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧
+    (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
+    (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
+    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
     n.deadline.val = cacheDeadline s.nd n ∧
     (∀ t : U64, n.last_ns = .At t → t.val ≤ s.now.val)
   owedNs_perm : q.nd.owedNs.Perm
@@ -893,7 +897,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val
   -- 12. ND Enabled & RS
   enabled_eq : q.nd.enabled = match s.nd.enabled with | .No => none | .Yes => some s.nd.enabled_at.val
-  enabled_inv : s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ s.nd.rs_delay.val ≤ 1000
+  enabled_inv : (s.nd.enabled = .No → s.nd.solicitations = 0#u8) ∧
+    (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ s.nd.rs_delay.val ≤ 1000)
   rs_len : q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3
   rs_last : (s.nd.solicitations = 0#u8 → s.nd.last_rs = .Never) ∧
     (s.nd.solicitations ≠ 0#u8 → ∃ l : U64, s.nd.last_rs = .At l ∧ l.val ≤ s.now.val ∧
@@ -1173,7 +1178,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
         owed_len_le := by simp [s₀]
         unresolved_owed_lt := by simp [s₀, ringElems, unresolvedCount]
         owed_arp_rel := by simp [s₀, ringElems, owedArps, _root_.Link.Calls.State.initial]
-        owed_nd_rel := ⟨[], [], rfl, by simp, by simp [s₀, ringElems, owedNds]⟩
+        owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [s₀, ringElems, owedNds]⟩
         owed_up_start_lt := by simp [s₀]
         owed_up_len_le := by simp [s₀]
         owed_up_eq := by simp [s₀, ringElems, _root_.Link.Calls.State.initial]
@@ -1253,7 +1258,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
           unfold _root_.Link.Nd.Host.ReachableTimeOk at hrok'
           simp only [s₀, nd₀]; omega
         enabled_eq := by simp [_root_.Link.Calls.State.initial, s₀, nd₀]
-        enabled_inv := by intro h; cases h
+        enabled_inv := ⟨fun _ => rfl, fun h => by cases h⟩
         rs_len := by simp [_root_.Link.Calls.State.initial, s₀, nd₀]
         rs_last := ⟨fun _ => rfl, fun h => absurd rfl h⟩
         rs_solicit_at := fun h => absurd rfl h
@@ -1338,8 +1343,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       cache_nonmcast := inv.cache_nonmcast
       cache_eq := inv.cache_eq
       cache_fields := fun n hn hnz => by
-        obtain ⟨h1, h2, h3, h4, h5, h5b, h6, h7⟩ := inv.cache_fields n hn hnz
-        exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5b, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
+        obtain ⟨h1, h2, h3, h4, h5, h5a, h5b, h5c, h6, h7⟩ := inv.cache_fields n hn hnz
+        exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5a, h5b, h5c, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
       owedNs_perm := inv.owedNs_perm
       nsTimes_bound := inv.nsTimes_bound
       ns_unheld_le := fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
@@ -1361,9 +1366,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       retrans_bounds := inv.retrans_bounds
       reachable_bounds := inv.reachable_bounds
       enabled_eq := inv.enabled_eq
-      enabled_inv := fun he =>
-        let ⟨h1, h2⟩ := inv.enabled_inv he
-        ⟨Nat.le_trans h1 hle, h2⟩
+      enabled_inv := ⟨inv.enabled_inv.1, fun he =>
+        let ⟨h1, h2⟩ := inv.enabled_inv.2 he
+        ⟨Nat.le_trans h1 hle, h2⟩⟩
       rs_len := inv.rs_len
       rs_last := ⟨inv.rs_last.1, fun h =>
         let ⟨l, h1, h2, h3⟩ := inv.rs_last.2 h
