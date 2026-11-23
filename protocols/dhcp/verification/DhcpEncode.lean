@@ -2339,7 +2339,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
       simp only [Option.map_some, List.getElem?_cons_zero, Option.some.injEq] at h1
       apply UScalar.eq_of_val_eq
       have h2 := congrArg UInt8.toNat h1
-      cases hov : fixed.overload <;> exact h2
+      cases hov : fixed.overload <;> rw [hov] at h2 <;> exact h2
     simp only [hb0, ↓reduceIte, hcost, bind_ok, hremc, hnotgt, htot]
     exact ⟨_, _, rfl⟩
   · simp only [hc52, ↓reduceIte]
