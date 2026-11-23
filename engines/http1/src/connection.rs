@@ -477,17 +477,9 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.stop_processing = true;
     }
 
-    /// HTTP ends on the connection: no request is pending any more.
+    /// HTTP ends on the connection: nothing more is read, processed or
+    /// answered.
     pub const fn close(&mut self) {
-        let mut row = 0usize;
-        while row < PENDING {
-            self.rows[row] = Info::IDLE;
-            row += 1;
-        }
-        self.start = 0;
-        self.pending = 0;
-        self.errors = 0;
-        self.unrepeatable = 0;
         self.stop_requests = true;
         self.stop_processing = true;
     }
