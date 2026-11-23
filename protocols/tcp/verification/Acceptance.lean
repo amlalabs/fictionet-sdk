@@ -448,6 +448,22 @@ open fictionet_proto_tcp TcpSegmentCheck
   -- rstInCurrentWindow; it always mitigates (as if cfg.rfc5961Rst = true) and
   -- states only RSTs with no data.
   TcpProtoSpec.rstInCurrentWindow => not covered
+  -- Layer rule (added with the Audit-2 fixes, 9de847b03c). SHLD-1, RFC 9293
+  -- section 3.4.1: the first SYN selects its ISS by the clock-plus-keyed-hash
+  -- formula. Layer theorem: TCP top theorem (pending, Row 1).
+  TcpProtoSpec.IsnFormulaOk => not covered
+  -- Layer rule. SHLD-14, RFC 9293 section 3.8.6, at segment arrival: the
+  -- right edge of the receive window is not moved left. Layer theorem: TCP top
+  -- theorem (pending).
+  TcpProtoSpec.RecvWindowKeptOk => not covered
+  -- Layer rule. SHLD-31, RFC 9293 section 3.10.7.4, and RFC 2018 section 8:
+  -- in-window out-of-order data on a taken segment is held. Layer theorem:
+  -- TCP top theorem (pending).
+  TcpProtoSpec.RetainOutOfOrderOk => not covered
+  -- Layer rule. SHLD-31 and RFC 2018 section 8 across outgoing segments:
+  -- held out-of-order data stays reported (SACK) in later segments. Layer
+  -- theorem: TCP top theorem (pending).
+  TcpProtoSpec.RetainOutOfOrderSendOk => not covered
   -- Classification unresolved: no classification was made. RFC 7323 section
   -- 4.1: "A TSecr value received in a segment MAY be used to update the
   -- averaged RTT measurement only if the segment advances the left edge of
