@@ -1029,6 +1029,103 @@ theorem readResponse_recv_closed {ch : Choices} (hC : StrictClient ch) {b : Body
   exact responseAfter_spec ch ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩
     kind none
 
+/-- The body read depends on the framing's shape only, not on the coding
+parameters. -/
+theorem bodyRun_shape (server : Bool) (b : BodyLimits) {k k' : BodyKind}
+    (h : ClientFacts.kindShape k = ClientFacts.kindShape k') (s : Bytes) :
+    bodyRun server b k s = bodyRun server b k' s := by
+  cases k <;> cases k' <;> simp [ClientFacts.kindShape] at h <;> first | rfl | (subst h; rfl)
+
+/-- Where the spec receives a response, and its trailer section is within the
+client's limits, a strict client reads a response there: a decoding of the
+same head (fields equal up to the SP each obs-fold became), with the same
+content, read to its end, or read until the close once the connection
+closed. -/
+theorem readResponse_of_recv {ch : Choices} (hC : StrictClient ch) (b : BodyLimits)
+    {conn : ConnEnd} {method w : Bytes} {resp : Response} {after : After}
+    (hR : RecvResponse ch method w conn resp after)
+    (hno : ∀ start fls ah, HeadSplit ch false w start fls ah → ¬ ∃ part,
+      ChunkedTrailerPart ch ah part ∧
+        (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) :
+    ∃ r kind run, readResponse ch b method w = some (r, kind, run) ∧
+      ClientFacts.FoldAgree resp.headers r.headers ∧ r.version = resp.version ∧ r.status = resp.status ∧
+      r.reason = resp.reason ∧
+      ((∃ ts rest, run = .done resp.content ts rest) ∨
+        (conn = .closed ∧ toClose kind = true ∧ run = .more resp.content)) := by
+  obtain ⟨v0, st0, re0, hdrs, content, cods, trs⟩ := resp
+  obtain ⟨start, fls, ah, sl, kind0, next, hsplit, hsl, hfs, hv, hst, hre, hfr, ⟨tlen, hrb⟩,
+    _, _⟩ := hR
+  simp only at hfs hv hst hre hfr hrb ⊢
+  have hc : headOf ch false w = .complete start fls ah :=
+    (headOf_complete_iff ch hC.lf false w start fls ah).mpr hsplit.1
+  have hs := (recvStatusLine_iff ch hC.cr hC.lenient _ _).mp hsl
+  obtain ⟨fs0, h0, _⟩ := parseFieldsFold_complete ch hC.toStrictLines true fls _ hfs
+  have hagree := ClientFacts.recvFieldSection_agree ch hC.toStrictLines fls _ fs0 hfs
+    (parseFieldsFold_sound ch hC.toStrictLines true fls fs0 h0)
+  have hshape := ClientFacts.framingF_shape ch method sl.code hagree
+  have hf0 : framingF ch ⟨false, method, sl.code, hdrs⟩ = .ok kind0 :=
+    ((framingF_iff _ _ _).mp hfr).symm
+  rw [hf0] at hshape
+  cases hk : framingF ch ⟨false, method, sl.code, fs0⟩ with
+  | error e => rw [hk] at hshape; cases hshape
+  | ok kind =>
+    rw [hk] at hshape
+    simp only [ClientFacts.resShape, Except.ok.injEq] at hshape
+    refine ⟨⟨sl.version, sl.code, sl.reason, fs0, [], respCodingsOf kind, []⟩, kind,
+      bodyRun false b kind ah, ?_, hagree, hv.symm, hst.symm, hre.symm, ?_⟩
+    · unfold readResponse
+      rw [hc]
+      simp only [hs, h0, hk]
+    · rw [← bodyRun_shape false b hshape]
+      cases kind0 with
+      | length n =>
+        obtain ⟨rest, he, hl, -⟩ := readBody_length_inv hrb
+        refine Or.inl ⟨[], rest, ?_⟩
+        rw [show bodyRun false b (.length n) ah =
+          if n ≤ ah.length then .done (ah.take n) [] (ah.drop n) else .more ah from rfl, he,
+          ite_eq_left_iff.mpr (fun hn => absurd (by simp [hl]) hn)]
+        simp [← hl]
+      | chunked o =>
+        obtain ⟨cb, rest, hrc, e1, -, -⟩ := readBody_chunked_inv hrb
+        obtain ⟨ts, hts⟩ := chunkedRun_client_of_recv hC.toStrictLines hrc
+          (hno start fls ah hsplit)
+        exact Or.inl ⟨ts, rest, by rw [e1]; exact hts⟩
+      | none =>
+        have hrb2 := hrb
+        generalize hkk : BodyKind.none = k at hrb2
+        cases hrb2 with
+        | none => exact Or.inl ⟨[], ah, rfl⟩
+        | _ => cases hkk
+      | tunnel =>
+        have hrb2 := hrb
+        generalize hkk : BodyKind.tunnel = k at hrb2
+        cases hrb2 with
+        | tunnel => exact Or.inl ⟨[], ah, rfl⟩
+        | _ => cases hkk
+      | switched =>
+        have hrb2 := hrb
+        generalize hkk : BodyKind.switched = k at hrb2
+        cases hrb2 with
+        | switched => exact Or.inl ⟨[], ah, rfl⟩
+        | _ => cases hkk
+      | untilClose tcs =>
+        have hrb2 := hrb
+        generalize hkk : BodyKind.untilClose tcs = k at hrb2
+        cases hrb2 with
+        | untilClose hcl =>
+          cases hkk
+          refine Or.inr ⟨hcl, ?_, rfl⟩
+          cases kind <;> simp [ClientFacts.kindShape] at hshape <;> rfl
+        | _ => cases hkk
+      | untilCloseOpaque =>
+        have hrb2 := hrb
+        generalize hkk : BodyKind.untilCloseOpaque = k at hrb2
+        cases hrb2 with
+        | untilCloseOpaque hcl =>
+          refine Or.inr ⟨hcl, ?_, rfl⟩
+          cases kind <;> simp [ClientFacts.kindShape] at hshape <;> rfl
+        | _ => cases hkk
+
 end DecodeFacts
 
 end Http1Spec.Ref
