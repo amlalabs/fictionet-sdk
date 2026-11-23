@@ -1749,7 +1749,9 @@ private theorem validate_one_option_of_ok (fixed : dhcp.Fixed)
   have hendpv' : endp.val = e.start.val + e.len.val := by simpa using hendpv
   rw [hendp, bind_ok] at hok
   obtain ⟨val, hval, hvalv⟩ := DhcpValues.range_index values e.start endp (by omega) (by omega)
-  rw [hval, bind_ok] at hok
+  have hval' : core.slice.index.SliceIndexRangeUsizeSlice.index
+      { start := e.start, «end» := endp } values = ok val := hval
+  rw [hval', bind_ok] at hok
   have hval_len : val.val.length = e.len.val := by
     rw [hvalv, DhcpValues.slice_length _ _ _ (by omega)]; omega
   have hval_wire : wire val = entryBytes e values := by
@@ -2278,6 +2280,7 @@ private theorem validate_one_option_complete (fixed : dhcp.Fixed)
     have h1 := hremv.1; change rem.val = values.val.length - e.start.val at h1; exact h1
   rw [hrem, bind_ok]
   have hln : ¬ (e.len > rem) := by change ¬ (rem.val < e.len.val); omega
+  trace_state
   simp only [hln, ↓reduceIte]
   obtain ⟨endp, hendp, hendpv⟩ := Library.ok_of_spec (Usize.add_spec (x := e.start) (y := e.len) (by scalar_tac))
   have hendpv' : endp.val = e.start.val + e.len.val := by simpa using hendpv
@@ -2956,13 +2959,15 @@ private theorem emit_direct_loop_spec (options : Slice dhcp.OptionEntry) (values
     have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
     obtain ⟨out2, pos2, hrec, hpos2v, hl2, hrec_bytes, hrec_pres⟩ :=
       ih out1 pos1 i2 (by omega) (by omega) (by rw [hi2v', hl1, hpos1v, hval_len]; omega)
+    rw [hval_len] at hpos1v
+    rw [hi2v'] at hpos2v hrec_bytes
     have heval : dhcp.emit_direct_loop options values out pos i = ok (out2, pos2) := by
       rw [dhcp.emit_direct_loop]
       simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok]
       rw [hendp, bind_ok, hval, bind_ok]
       simp [hwc, hi2, hrec, e]
     rw [heval]
-    refine ⟨out2, pos2, rfl, by rw [hdrop, List.map_cons, List.sum_cons, hpos2v, hpos1v, hval_len, hi2v']; omega,
+    refine ⟨out2, pos2, rfl, by rw [hdrop, List.map_cons, List.sum_cons]; omega,
       by omega, ?_, ?_⟩
     · rw [hdrop, directInsts, List.flatMap_cons, List.flatMap_append]
       have hsplit : out2.val.slice pos.val pos2.val =
@@ -2977,8 +2982,8 @@ private theorem emit_direct_loop_spec (options : Slice dhcp.OptionEntry) (values
           · rw [List.getElem_append_left (by rw [DhcpValues.slice_length _ _ _ (by omega)]; exact hj)]
             simp [List.slice]
           · rw [List.getElem_append_right (by rw [DhcpValues.slice_length _ _ _ (by omega)]; omega)]
-            simp only [DhcpValues.slice_length _ _ _ (by omega), List.slice, List.getElem_take,
-              List.getElem_drop]
+            simp only [List.slice, List.getElem_take, List.getElem_drop, List.length_take,
+              List.length_drop]
             congr 1; omega
       rw [hsplit, List.map_append]
       congr 1
@@ -2988,7 +2993,7 @@ private theorem emit_direct_loop_spec (options : Slice dhcp.OptionEntry) (values
           rw [← getElem!_pos out2.val j (by omega), ← getElem!_pos out1.val j (by omega)]
           exact hrec_pres j (by omega) (Or.inl hj2)
         rw [hsame, hwc_bytes, hval_wire]; rfl
-      · simpa [hi2v'] using hrec_bytes
+      · simpa using hrec_bytes
     · intro j hj hout
       rw [hrec_pres j (by omega) (by omega), hwc_pres j hj (by omega)]
 
