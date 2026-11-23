@@ -258,7 +258,9 @@ theorem request_head_words (bytes : Slice U8) (lines : http1.lines.Scanner)
     (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
     spanOctets bytes read'.method = rl.method ∧
       spanOctets bytes read'.target = rl.target.render ∧
-      read'.form = formOf rl.target := by
+      read'.form = formOf rl.target ∧
+      (read'.method.start.val ≤ read'.method.end.val ∧
+        read'.method.end.val ≤ bytes.val.length) := by
   obtain ⟨first, line, read1, sec, framed, kind', hfirst, hline, hread1, -, -, -, hrf⟩ :=
     request_head_head bytes lines rows config extent read rows' read' h
   obtain ⟨first', hfirst', hfv⟩ := Http1Bridge.part_spec bytes
@@ -309,7 +311,7 @@ theorem request_head_words (bytes : Slice U8) (lines : http1.lines.Scanner)
   have ht0 := hseg (rl.method.length + 1) (rl.method.length + 1 + rl.target.render.length)
     (by omega) hlen
   rw [hrend] at ht0
-  refine ⟨?_, ?_, by rw [hfo, hform]⟩
+  refine ⟨?_, ?_, by rw [hfo, hform], ?_⟩
   · unfold spanOctets
     rw [hm]
     simp only
@@ -322,6 +324,10 @@ theorem request_head_words (bytes : Slice U8) (lines : http1.lines.Scanner)
     rw [show rl.method ++ [bSP] ++ rl.target.render ++ [bSP] ++ rl.version.render =
       (rl.method ++ [bSP] ++ rl.target.render) ++ ([bSP] ++ rl.version.render) by simp,
       List.take_left' (by simp; omega), List.drop_left' (by simp)]
+  · rw [hm]
+    simp only
+    rw [hsp _ (by rw [hme]; omega), hbase, hme]
+    omega
 
 
 /-- The field rows a delivered head leaves: one per field line, in order, its
@@ -594,6 +600,8 @@ structure RequestHeadReads (ch : Choices) (bytes : Slice U8) (read : http1.head.
     (rows : Slice http1.lines.Row) (rl : RequestLine) (fs : List Field) (kind : BodyKind) :
     Prop where
   method : spanOctets bytes read.method = rl.method
+  /-- The method span is within `bytes`. -/
+  methodIn : read.method.start.val ≤ read.method.end.val ∧ read.method.end.val ≤ bytes.val.length
   target : spanOctets bytes read.target = rl.target.render
   form : read.form = formOf rl.target
   version : Http1Bridge.Head.specVersion read.version = rl.version
@@ -656,10 +664,10 @@ theorem request_head_reads (bytes : Slice U8) (lines : http1.lines.Scanner)
   obtain ⟨hv, hk, hc, hcl, hcc, hcu, hup, hex⟩ := request_head_facts bytes lines rows config extent read
     ch hS hinv hka start fls hstarted hs1 hs2 hstart hlen hsmall hn hrows hfit rl fs kind hd hf
     hlen' h
-  obtain ⟨hm, ht, hfo⟩ := request_head_words bytes lines rows config extent read start hstarted
+  obtain ⟨hm, ht, hfo, hmi⟩ := request_head_words bytes lines rows config extent read start hstarted
     hs1 hs2 hstart rl hdd.1 h
   have hho := request_head_host bytes lines rows config extent read ch hS start fls hs1 hs2 hstart
     hlen hsmall hn hrows6 rl fs hd h
   obtain ⟨hrl, hcount, hfl⟩ := request_head_rows bytes lines rows config extent read ch hS fls hlen
     hsmall hn hrows6 fs hdd.2 h
-  exact ⟨⟨hm, ht, hfo, hv, hk, hc, hho, hcl, hcc, hcu, hup, hex, hfl⟩, hcount, hrl⟩
+  exact ⟨⟨hm, hmi, ht, hfo, hv, hk, hc, hho, hcl, hcc, hcu, hup, hex, hfl⟩, hcount, hrl⟩
