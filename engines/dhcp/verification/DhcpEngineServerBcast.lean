@@ -631,4 +631,185 @@ theorem word_spec (vals : Slice U8) (sp : server.config.Span) (hin : SpanIn vals
   simp only [ip, hwv]
   rfl
 
+
+/-- What `broadcast_legal` checks of `b`, against every configured mask. -/
+def LegalB (c : server.config.Config) (b : Dhcp.IPv4) : Prop :=
+  Dhcp.legalBroadcast none b = true ∧
+  ∀ sp ∈ allSpans c 1#u8, Dhcp.legalBroadcast (some (Dhcp.word32 (spanOf c.values.val sp) 0)) b = true
+
+theorem bl_loop (c : server.config.Config) (hc : CfgOk c) (b : U32) (n : Usize)
+    (hn : n.val = (allSpans c 1#u8).length) :
+    ∀ k (i : Usize) (ok1 : Bool), n.val - i.val = k → i.val ≤ n.val →
+      ∀ res, server.budget.broadcast_legal_loop c.pools c.values c.explicit c.clients c.classes
+          c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
+          c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
+          c.client_id_bytes_max b n ok1 i = ok res → res = true →
+        ok1 = true ∧ ∀ j (hj : j < (allSpans c 1#u8).length), i.val ≤ j →
+          Dhcp.legalBroadcast (some (Dhcp.word32 (spanOf c.values.val
+            ((allSpans c 1#u8)[j]'hj)) 0)) (ip b) = true := by
+  intro k
+  induction k with
+  | zero =>
+    intro i ok1 hk hle res h hres
+    rw [server.budget.broadcast_legal_loop] at h
+    have hlt : ¬ (i < n) := by change ¬ (i.val < n.val); omega
+    simp only [hlt, ↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact ⟨hres, fun j hj hij => by omega⟩
+  | succ k ih =>
+    intro i ok1 hk hle res h hres
+    have hi : i.val < n.val := by omega
+    have hi' : i.val < (allSpans c 1#u8).length := by omega
+    rw [server.budget.broadcast_legal_loop] at h
+    have hlt : i < n := hi
+    simp only [hlt, ↓reduceIte] at h
+    have hsp : server.budget.nth_span { c with } 1#u8 i = ok ((allSpans c 1#u8)[i.val]'hi') :=
+      nth_span_spec { c with } 1#u8 i hi'
+    rw [hsp, bind_ok] at h
+    have hmem : (allSpans c 1#u8)[i.val]'hi' ∈ allSpans c 1#u8 := List.getElem_mem hi'
+    have hpo := allSpans_ok c hc _ _ hmem
+    obtain ⟨sl, w, hsl, hw, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inr rfl))
+    rw [hsl, bind_ok, hw, bind_ok, DhcpOptionKind.legal_broadcast_spec, bind_ok] at h
+    obtain ⟨i4, hi4, hi4v⟩ := succ_ok i n.val hi (by
+      have := DhcpEncode.usize_max_ge_2_32; have := n.hBounds; scalar_tac)
+    rw [hi4, bind_ok] at h
+    have := ih i4 _ (by omega) (by omega) res h hres
+    rw [hi4v] at this
+    obtain ⟨hand, hrest⟩ := this
+    simp only [Bool.and_eq_true] at hand
+    refine ⟨hand.1, fun j hj hij => ?_⟩
+    by_cases hji : j = i.val
+    · subst hji
+      have := hand.2
+      simp only [Option.map_some] at this
+      rw [← hwv]
+      exact this
+    · exact hrest j hj (by omega)
+
+theorem broadcast_legal_spec (c : server.config.Config) (hc : CfgOk c) (b : U32)
+    (h : server.budget.broadcast_legal c b = ok true) : LegalB c (ip b) := by
+  unfold server.budget.broadcast_legal at h
+  rw [DhcpOptionKind.legal_broadcast_spec, bind_ok] at h
+  simp only [Option.map_none] at h
+  by_cases h1 : Dhcp.legalBroadcast none (UInt32.ofNat b.val) = true
+  · simp only [h1, ↓reduceIte] at h
+    obtain ⟨n, hn, h⟩ := DhcpEncode.bind_eq_ok h
+    have hnv := count_all_spec c 1#u8 n hn
+    obtain ⟨-, hall⟩ := bl_loop c hc b n hnv _ 0#usize true rfl (by simp) true h rfl
+    refine ⟨h1, fun sp hsp => ?_⟩
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hsp
+    exact hall j hj (by simp)
+  · simp [h1] at h
+
+theorem cbl_loop (c : server.config.Config) (hc : CfgOk c) (n : Usize)
+    (hn : n.val = (allSpans c 28#u8).length) :
+    ∀ k (i : Usize) (ok1 : Bool), n.val - i.val = k → i.val ≤ n.val →
+      ∀ res, server.budget.configured_broadcasts_legal_loop c.pools c.values c.explicit c.clients
+          c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
+          c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
+          c.client_id_bytes_max n i ok1 = ok res → res = true →
+        ok1 = true ∧ ∀ j (hj : j < (allSpans c 28#u8).length), i.val ≤ j →
+          LegalB c (Dhcp.word32 (spanOf c.values.val ((allSpans c 28#u8)[j]'hj)) 0) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i ok1 hk hle res h hres
+    rw [server.budget.configured_broadcasts_legal_loop] at h
+    have hlt : ¬ (i < n) := by change ¬ (i.val < n.val); omega
+    simp only [hlt, ↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact ⟨hres, fun j hj hij => by omega⟩
+  | succ k ih =>
+    intro i ok1 hk hle res h hres
+    have hi : i.val < n.val := by omega
+    have hi' : i.val < (allSpans c 28#u8).length := by omega
+    rw [server.budget.configured_broadcasts_legal_loop] at h
+    have hlt : i < n := hi
+    simp only [hlt, ↓reduceIte] at h
+    have hsp : server.budget.nth_span { c with } 28#u8 i = ok ((allSpans c 28#u8)[i.val]'hi') :=
+      nth_span_spec { c with } 28#u8 i hi'
+    rw [hsp, bind_ok] at h
+    have hmem : (allSpans c 28#u8)[i.val]'hi' ∈ allSpans c 28#u8 := List.getElem_mem hi'
+    have hpo := allSpans_ok c hc _ _ hmem
+    obtain ⟨sl, w, hsl, hw, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inl rfl))
+    rw [hsl, bind_ok, hw, bind_ok] at h
+    obtain ⟨b1, hb1, h⟩ := DhcpEncode.bind_eq_ok h
+    obtain ⟨i4, hi4, hi4v⟩ := succ_ok i n.val hi (by
+      have := DhcpEncode.usize_max_ge_2_32; have := n.hBounds; scalar_tac)
+    rw [hi4, bind_ok] at h
+    have := ih i4 _ (by omega) (by omega) res h hres
+    rw [hi4v] at this
+    obtain ⟨hand, hrest⟩ := this
+    simp only [Bool.and_eq_true] at hand
+    refine ⟨hand.1, fun j hj hij => ?_⟩
+    by_cases hji : j = i.val
+    · subst hji
+      rw [← hwv]
+      rw [hand.2] at hb1
+      exact broadcast_legal_spec { c with } hc w hb1
+    · exact hrest j hj (by omega)
+
+theorem dbl_loop (c : server.config.Config) (hc : CfgOk c) :
+    ∀ k (i : Usize) (ok1 : Bool), c.pools.val.length - i.val = k → i.val ≤ c.pools.val.length →
+      ∀ res, server.budget.default_broadcasts_legal_loop c.pools c.values c.explicit c.clients
+          c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
+          c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
+          c.client_id_bytes_max i ok1 = ok res → res = true →
+        ok1 = true ∧ ∀ j (hj : j < c.pools.val.length), i.val ≤ j →
+          LegalB c (ip (c.pools.val[j].network ||| ~~~ c.pools.val[j].mask)) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i ok1 hk hle res h hres
+    rw [server.budget.default_broadcasts_legal_loop] at h
+    simp only [not_lt_len i c.pools (by omega), ↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact ⟨hres, fun j hj hij => by omega⟩
+  | succ k ih =>
+    intro i ok1 hk hle res h hres
+    have hi : i.val < c.pools.val.length := by omega
+    rw [server.budget.default_broadcasts_legal_loop] at h
+    simp only [lt_len i c.pools hi, ↓reduceIte, DhcpEncode.slice_idx _ i hi, bind_ok, lift] at h
+    obtain ⟨b1, hb1, h⟩ := DhcpEncode.bind_eq_ok h
+    obtain ⟨i7, hi7, hi7v⟩ := succ_ok i c.pools.val.length hi (slice_max c.pools)
+    rw [hi7, bind_ok] at h
+    have := ih i7 _ (by omega) (by omega) res h hres
+    rw [hi7v] at this
+    obtain ⟨hand, hrest⟩ := this
+    simp only [Bool.and_eq_true] at hand
+    refine ⟨hand.1, fun j hj hij => ?_⟩
+    by_cases hji : j = i.val
+    · subst hji
+      rw [hand.2] at hb1
+      exact broadcast_legal_spec { c with } hc _ hb1
+    · exact hrest j hj (by omega)
+
+/-- What `fits` establishes of broadcast addresses. -/
+theorem fits_bcast (c : server.config.Config) (hc : CfgOk c) :
+    (∀ sp ∈ allSpans c 28#u8, LegalB c (Dhcp.word32 (spanOf c.values.val sp) 0)) ∧
+    (codesHas c.recognized (oct 28#u8) = true →
+      ∀ j (hj : j < c.pools.val.length),
+        LegalB c (ip (c.pools.val[j].network ||| ~~~ c.pools.val[j].mask))) := by
+  have h := hc.fits
+  unfold server.budget.fits at h
+  obtain ⟨b, hb, h⟩ := DhcpEncode.bind_eq_ok h
+  cases b
+  · simp at h
+  simp only [↓reduceIte] at h
+  obtain ⟨b1, hb1, h⟩ := DhcpEncode.bind_eq_ok h
+  cases b1
+  · simp at h
+  simp only [↓reduceIte] at h
+  refine ⟨fun sp hsp => ?_, fun hr j hj => ?_⟩
+  · unfold server.budget.configured_broadcasts_legal at hb1
+    obtain ⟨n, hn, hb1⟩ := DhcpEncode.bind_eq_ok hb1
+    have hnv := count_all_spec c 28#u8 n hn
+    obtain ⟨-, hall⟩ := cbl_loop c hc n hnv _ 0#usize true rfl (by simp) true hb1 rfl
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hsp
+    exact hall j hj (by simp)
+  · unfold server.budget.default_broadcasts_legal at h
+    rw [codes_has_spec, bind_ok, hr] at h
+    simp only [↓reduceIte] at h
+    exact (dbl_loop c hc _ 0#usize true rfl (by simp) true h rfl).2 j hj (by simp)
+
 end DhcpServerBcast
