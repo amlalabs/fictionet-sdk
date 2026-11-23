@@ -113,6 +113,7 @@ def Http1.new
       let e ←
         fictionet_proto_http1.http1.encoder.Encoder.new LINES
           fictionet_proto_http1http1sendKnowledgeInst knowledge
+          config.decoder.limits
       let r ← connection.Rules.new PENDING config.failed_pipeline
       let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
       let q ← fictionet_core.queue.Queue.new (Wire B) WIRE

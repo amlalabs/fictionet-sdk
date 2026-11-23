@@ -584,7 +584,7 @@ impl<
             clock,
             server,
             decoder,
-            encoder: proto::Encoder::new(knowledge),
+            encoder: proto::Encoder::new(knowledge, config.decoder.limits),
             read: Read::Head,
             write: Write::Ready,
             rules: connection::Rules::new(config.failed_pipeline),
