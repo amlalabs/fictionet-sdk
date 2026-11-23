@@ -55,3 +55,6 @@ package protoDns where
 @[default_target] lean_lib DnsEncWalkDefs
 -- The encoder's name functions on names written in full.
 @[default_target] lean_lib DnsEncName
+
+-- The encoder's pass over RDATA written in full: Chars.
+@[default_target] lean_lib DnsEncWalkChars
