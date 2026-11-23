@@ -148,14 +148,17 @@ private theorem arm_idle_preserves {B : Type} (iR : core.convert.AsRef B (Slice 
     (h : alive.Conn.arm_idle iR iM c = ok c') :
     c'.send = c.send ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed := by
   unfold alive.Conn.arm_idle at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  exact ⟨rfl, rfl, rfl⟩
+  cases hst : c.state <;> rw [hst] at h <;> dsimp only at h <;>
+  · obtain ⟨w, hw, h⟩ := bind_ok_inv h
+    rw [← ok_inj hw] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]
+    exact ⟨rfl, rfl, rfl⟩
 
 private theorem syn_acked_preserves {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (c c' : conn.Conn B) (sg : arrive.Seg)
@@ -371,8 +374,9 @@ theorem arrive_syn_sent_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
           have p3 := syn_acked_preserves iR iM _ s3 sg hs3
           have p4 : s4.send = s3.send ∧ s4.state = .Established := by
             split at hs4
-            · exact note_urgent_preserves iR iM _ s4 sg _ hs4
-            · rw [← ok_inj hs4]; exact ⟨rfl, rfl⟩
+            · have pn := note_urgent_preserves iR iM _ s4 sg _ hs4
+              exact ⟨pn.1, pn.2.trans p3.2.1⟩
+            · rw [← ok_inj hs4]; exact ⟨rfl, p3.2.1⟩
           have p5 := offer_window_preserves iR iM _ s5 hs5
           have hwv : s5.send.window.val = sg.window.val := by
             rw [p5.1, p4.1, p3.1]

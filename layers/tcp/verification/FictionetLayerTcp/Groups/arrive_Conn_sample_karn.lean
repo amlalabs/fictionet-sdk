@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -20,7 +20,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -246,6 +246,7 @@ def arrive.Conn.arrive_syn_sent
                 {
                   self2
                     with
+                    state := conn.State.Established,
                     send :=
                       {
                         self2.send
@@ -263,10 +264,8 @@ def arrive.Conn.arrive_syn_sent
               if b5
               then
                 arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst
-                  { self3 with state := conn.State.Established } seg
-                  self3.recv.next
-              else ok { self3 with state := conn.State.Established }
+                  coreconvertAsMutBSliceU8Inst self3 seg self3.recv.next
+              else ok self3
             let self5 ←
               arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst

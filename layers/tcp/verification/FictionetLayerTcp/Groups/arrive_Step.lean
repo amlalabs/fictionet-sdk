@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_idle_acked
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ECE
@@ -73,14 +74,35 @@ def arrive.Conn.after_ack
     | conn.State.Established =>
       ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
     | conn.State.FinWait1 =>
-      ok (arrive.Step.Go,
-        {
-          self
-            with
-            state := conn.State.FinWait2,
-            changed := true,
-            send := { self.send with fin := f }
-        })
+      let b ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          {
+            self
+              with
+              state := conn.State.FinWait2, send := { self.send with fin := f }
+          }
+      if b
+      then
+        let self1 ←
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            {
+              self
+                with
+                state := conn.State.FinWait2,
+                send := { self.send with fin := f }
+            }
+        ok (arrive.Step.Go, { self1 with changed := true })
+      else
+        ok (arrive.Step.Go,
+          {
+            self
+              with
+              state := conn.State.FinWait2,
+              changed := true,
+              send := { self.send with fin := f }
+          })
     | conn.State.FinWait2 =>
       ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
     | conn.State.CloseWait =>

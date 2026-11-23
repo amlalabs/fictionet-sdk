@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_EcnState
@@ -130,5 +131,18 @@ def alive.Conn.idle_on
   match self.idle with
   | conn.Idle.Off => ok false
   | conn.Idle.On => ok true
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::settle_idle]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.settle_idle
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result (conn.Conn B)
+  := do
+  let i ← lift (self.keep_alive_ms &&& self.user_timeout_ms)
+  if i = seq.FAR
+  then ok { self with idle := conn.Idle.Off }
+  else ok { self with idle := conn.Idle.On }
 
 end fictionet_layer_tcp

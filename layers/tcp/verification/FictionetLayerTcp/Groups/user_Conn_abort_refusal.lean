@@ -6,6 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header_at
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_original_header
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -81,17 +82,25 @@ def user.Conn.abort
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    let (s, r) ←
+    let (a, s, r) ←
       if sends
       then
         do
+        let (e, b) ←
+          match self.agreed.ecn with
+          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+          | conn.Ecn.On => ok (conn.Ecn.On, true)
+        let tos ← if b
+                    then ok (self.tos &&& 252#u8)
+                    else ok self.tos
         let i ← seq.wire self.send.max
-        ok (self.send, conn.Reset.Owed self.ends i)
-      else ok (self.send, self.reset)
+        ok ({ self.agreed with ecn := e }, self.send, conn.Reset.Owed 
+          self.ends i tos self.hop_limit)
+      else ok (self.agreed, self.send, self.reset)
     let self1 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with owes := true, send := s, reset := r }
+        { self with owes := true, agreed := a, send := s, reset := r }
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self1.send.buffer

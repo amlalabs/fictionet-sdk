@@ -59,14 +59,31 @@ pub struct Layout {
     pub owed: usize,
 }
 
+/// Maximum supported buffer or owed-queue length: half of `usize::MAX`, so
+/// ring index additions (`start + len`) never overflow `usize`.
+pub const MAX_HALF: usize = usize::MAX / 2;
+
+/// Overflow-safe saturating multiplication of two `usize` values, written
+/// without `usize::saturating_mul` so Aeneas translates it with zero axioms.
+const fn sat_mul_usize(a: usize, b: usize) -> usize {
+    if (a == 0) | (b == 0) {
+        0
+    } else if a > usize::MAX / b {
+        usize::MAX
+    } else {
+        a * b
+    }
+}
+
 /// What `config` needs.
 #[must_use]
 pub const fn layout(config: &Config) -> Layout {
+    let per_row = config.receive_bytes.saturating_add(config.send_bytes);
     Layout {
         rows: config.connections,
         receive_bytes: config.receive_bytes,
         send_bytes: config.send_bytes,
-        buffer_bytes: config.connections * (config.receive_bytes + config.send_bytes),
+        buffer_bytes: sat_mul_usize(config.connections, per_row),
         owed: config.resets,
     }
 }
@@ -81,7 +98,7 @@ pub struct Arenas<M: Memory> {
 }
 
 /// Whether every row of `rows` that holds one has buffers at least as large
-/// as `layout` says.
+/// as `layout` says and at most [`MAX_HALF`].
 pub fn buffers_fit<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>>(
     rows: &R,
     layout: &Layout,
@@ -90,14 +107,30 @@ pub fn buffers_fit<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>>(
     let mut at = 0;
     while at < count {
         if let Some(row) = rows.row(at) {
-            if row.recv.buffer.capacity() < layout.receive_bytes {
-                return false;
-            }
-            if row.send.buffer.capacity() < layout.send_bytes {
+            let rx_cap = row.recv.buffer.capacity();
+            let tx_cap = row.send.buffer.capacity();
+            if (rx_cap < layout.receive_bytes)
+                | (rx_cap > MAX_HALF)
+                | (tx_cap < layout.send_bytes)
+                | (tx_cap > MAX_HALF)
+            {
                 return false;
             }
         }
         at += 1;
     }
     true
+}
+
+/// Resets every present row in `rows` to clean CLOSED defaults while keeping
+/// its receive and send buffer storage intact.
+pub fn reset_rows<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>>(rows: &mut R) {
+    let count = rows.count();
+    let mut at = 0;
+    while at < count {
+        if let Some(row) = rows.row_mut(at) {
+            row.reset_closed_in_place();
+        }
+        at += 1;
+    }
 }

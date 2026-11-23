@@ -32,4 +32,15 @@ def user.Conn.readable
   ring.Ring.front coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     self.recv.buffer self.recv.buffer.len
 
+/-- [fictionet_layer_tcp::stream::ready_of]:
+    Source: 'layers/tcp/src/stream.rs' -/
+def stream.ready_of
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (row : conn.Conn B) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  user.Conn.readable coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    row
+
 end fictionet_layer_tcp

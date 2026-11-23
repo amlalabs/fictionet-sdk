@@ -9,7 +9,8 @@ public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.Name
@@ -116,6 +117,7 @@ def user.Conn.open_active
     let (i7, i8) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst ends.network
+    let c ← congestion.Congestion.new i8
     let self2 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
@@ -125,6 +127,7 @@ def user.Conn.open_active
             state := conn.State.SynSent,
             agreed := { self1.agreed with send_mss := i8, receive_mss := i7 },
             recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE },
+            congestion := c,
             reopen := conn.ReopenState.NONE,
             recv_cold := { self1.recv_cold with consumed := seq.CYCLE }
         }

@@ -1079,6 +1079,7 @@ theorem retransmit_timeout_clears_sack_rfc
     unfold assemble.Early.clear at he1
     have he1' := ok_inj he1
     unfold arrive.Conn.close_row at h
+    simp only [lift, bind_ok] at h
     have hc' := ok_inj h
     rw [← hc', ← he1']
     exact ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
