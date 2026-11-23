@@ -16,8 +16,9 @@ change is made. For each mutant the command:
 5. reads the build log and decides.
 
 The unmutated base is built at the same time, once, with a report added to
-each package for each theorem named (`Closure.lean`, as
-`MutantsClosure<package><n>`): the theorem's module, the axioms it rests on
+each package for each theorem named (`Closure.lean`, once as
+`MutantsClosure<package>`, and a module `MutantsClosure<package><n>` per
+theorem that runs it): the theorem's module, the axioms it rests on
 (Lean's three foundations only, or the run stops), and the source lines of
 every declaration of this repository its statement or proof uses, directly
 or through another one, outside the generated translations. Those lines are
