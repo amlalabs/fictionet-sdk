@@ -358,10 +358,12 @@ theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.
         if core.option.Option.is_some o then
           ok (fictionet_core.layer.Sending.Now
             { len := HEADER, requested := (), least := MIN_FRAME })
-        else if s.addresses_len = 0#usize then
-          ok (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else ok fictionet_core.layer.Sending.Later) := by
+        else do
+          let b2 ← Link.unheld_live mi s s.now
+          if (s.addresses_len = 0#usize) && (¬ b2) then
+            ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later) := by
   cases s
   simp only at eth
   subst eth
@@ -422,7 +424,14 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
   · simp [big] at answered
   simp only [big, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok] at answered
   cases r with
-  | none => simp [core.option.Option.is_some] at answered; split_ifs at answered <;> simp at answered
+  | none =>
+    simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at answered
+    unfold Link.unheld_live when_elapsed at answered
+    cases hu : s.unheld_since <;> rw [hu] at answered
+    · simp only [Std.bind_tc_ok, Std.bind_ok] at answered
+      split_ifs at answered <;> simp at answered
+    · simp only [elapsed, lift, Std.bind_tc_ok, Std.bind_ok] at answered
+      split_ifs at answered <;> simp at answered
   | some x =>
     simp only [core.option.Option.is_some, Option.isSome_some,
       ↓reduceIte, Result.ok.injEq, fictionet_core.layer.Sending.Now.injEq] at answered
