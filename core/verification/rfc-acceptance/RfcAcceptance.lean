@@ -743,7 +743,16 @@ a notation, a local `def` or `abbrev` is checked as written out.
   built there (a structure, a tuple, a list, a function) fixes a value of
   the configuration and is refused. A literal stands only as a bound: an
   operand of `≤`, `<`, `≥` or `>`, or a parameter the form uses only as one
-  (`MeetsRfc`'s `bound`). Types, instances and proofs are not values.
+  (`MeetsRfc`'s `bound`). Types, instances and proofs are not values. Each
+  of the constructor's arguments is a binder or a trait-impl dictionary:
+  a closed term of a trait's type (a structure Aeneas wrote with the
+  trait's `Self` as a parameter and only methods, associated constants and
+  other dictionaries as fields) built from impl constants Aeneas wrote,
+  applied to types and such dictionaries only. Rust's monomorphisation
+  fixes a dictionary, as it fixes a type argument. Any other argument, a
+  configuration constant or structure, a number, a dictionary written in
+  place or an impl constant given a value (a size), fixes the
+  configuration and is refused.
 * **C1, the form.** After the binders, the conclusion is
   `∃ Rel, Rel s₀ [] [] ∧ F …` where `F` is one of `forms`, a form of
   `core/verification`, with the existential relation as its relation: one
@@ -965,6 +974,71 @@ def noValue (t : Expr) : MetaM Bool := do
     | some (.inductInfo i) => return i.ctors.isEmpty
     | _ => return false
   | _ => return false
+
+/-- Whether `c` is a constant Aeneas wrote: in a module of a translation
+that Aeneas generated, or in Aeneas's library. -/
+def byAeneas (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  if (← getEnv).find? c |>.isNone then return false
+  return (← constSource ctx c) matches .translation true _ | .library
+
+mutual
+
+/-- Whether the structure `c` is a trait as Aeneas translates one: a
+structure Aeneas wrote, with an explicit parameter that is a type (the
+trait's `Self`), whose every field is a method or an associated constant
+(a function, or a `Result`, as Aeneas translates a function of no
+arguments) or the dictionary of another trait (a supertrait or a bound).
+A structure translated from a Rust `struct` has a field of data, so it is
+not one. -/
+partial def traitStructure (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
+  let env ← getEnv
+  unless isStructure env c do return false
+  unless ← byAeneas ctx c do return false
+  let some (.inductInfo i) := env.find? c | return false
+  let [k] := i.ctors | return false
+  let some info := env.find? k | return false
+  -- The structure's own type says which parameters are explicit (its
+  -- constructor takes them all implicitly).
+  let self ← forallBoundedTelescope i.type i.numParams fun ps _ =>
+    ps.anyM fun p => do
+      return (← p.fvarId!.getBinderInfo).isExplicit && (← isTypeFamily (← inferType p))
+  unless self do return false
+  forallTelescope info.type fun ys _ => do
+    for y in ys.extract i.numParams ys.size do
+      unless ← traitField ctx (← inferType y) do return false
+    return true
+
+/-- Whether a field of type `t` is one a trait has: a method, an associated
+constant, or another trait's dictionary. -/
+partial def traitField (ctx : RfcAcceptance.Context) (t : Expr) : MetaM Bool := do
+  let t ← whnfR t
+  if t.isForall then return true
+  match t.getAppFn with
+  | .const c _ => return c == `Aeneas.Std.Result || (← traitStructure ctx c)
+  | _ => return false
+
+end
+
+/-- Whether `a` is a trait-impl dictionary: its type is an application of a
+trait (`traitStructure`), and it is closed (no free variable) and built from
+impl constants: a definition Aeneas wrote (not a constructor, a projection
+or an auxiliary definition), applied only to types, instances, proofs and
+other such dictionaries. Rust's monomorphisation fixes it, as it fixes a
+type argument, so it is not a value of the configuration. A structure
+written in place (`{ reserved := … }`), and a number or any other value
+given to an impl constant (a const generic's size), are not. -/
+partial def dictionary (ctx : RfcAcceptance.Context) (a : Expr) : MetaM Bool := do
+  if a.hasFVar || a.hasMVar then return false
+  let .const trait _ := (← whnfR (← inferType a)).getAppFn | return false
+  unless ← traitStructure ctx trait do return false
+  let .const c _ := a.getAppFn | return false
+  let env ← getEnv
+  unless env.find? c matches some (.defnInfo _) do return false
+  if env.isProjectionFn c || auxiliary env c then return false
+  unless ← byAeneas ctx c do return false
+  for x in a.getAppArgs do
+    unless (← notValue x) || (← dictionary ctx x) do return false
+  return true
 
 /-- The constructor answer `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, when
 `t` is one: the constructor, its arguments that are values, and the start
@@ -1202,7 +1276,9 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
       found := found.note
         s!"constructor: {← h.fvarId!.getUserName}, {c} on {← namesIn xs (mkAppN (mkConst c) config)} builds {← s.fvarId!.getUserName}"
       for a in config do
-        unless a.isFVar && xs.contains a do
+        -- A trait-impl dictionary is fixed by monomorphisation, not by the
+        -- configuration.
+        unless (a.isFVar && xs.contains a) || (← dictionary ctx a) do
           found := found.refuse
             s!"B3 (every configuration): the constructor's argument {← short a 80} is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts"
     -- C1 to C4.

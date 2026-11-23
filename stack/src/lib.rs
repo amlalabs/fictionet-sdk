@@ -579,6 +579,10 @@ pub trait Upper {
     /// Takes one IP-delivered datagram or ICMP error at `now`; returns
     /// `Some(refusal)` if no transport or port accepts it.
     fn arrive<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>>;
+
+    /// Notifies upper transports that a link-layer frame (such as an ARP reply
+    /// or Neighbor Advertisement) may have resolved a previously deferred send.
+    fn link_resolved(&mut self) {}
 }
 
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
@@ -676,7 +680,8 @@ impl Stack {
                 }
             }
             Arrival::Held => Self::deliver_held(link, ip, upper, now),
-            Arrival::Refused(_) | Arrival::Done => {}
+            Arrival::Refused(_) => {}
+            Arrival::Done => upper.link_resolved(),
         }
     }
 
@@ -726,15 +731,15 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
-            && (frame[12] == 0x08)
-            && (frame[13] == 0x00)
-            && ((frame[0] & 1) == 0)
-            && (frame[0] == addr[0])
-            && (frame[1] == addr[1])
-            && (frame[2] == addr[2])
-            && (frame[3] == addr[3])
-            && (frame[4] == addr[4])
-            && (frame[5] == addr[5])
+            && ((frame[12] == 0x08)
+                & (frame[13] == 0x00)
+                & ((frame[0] & 1) == 0)
+                & (frame[0] == addr[0])
+                & (frame[1] == addr[1])
+                & (frame[2] == addr[2])
+                & (frame[3] == addr[3])
+                & (frame[4] == addr[4])
+                & (frame[5] == addr[5]))
         {
             let packet = fictionet_interface_packets::IpInput::Ipv4 {
                 bytes: &frame[fictionet_layer_link::HEADER..],

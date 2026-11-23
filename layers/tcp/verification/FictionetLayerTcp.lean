@@ -56,7 +56,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V6
@@ -298,6 +298,8 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.RESETS
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.DEFERRED_ROWS
+public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.ends_of
@@ -322,6 +324,7 @@ public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.listen
+public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
@@ -337,7 +340,11 @@ public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.seat_syn_iss
+public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
+public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
+public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
+public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
 public import FictionetLayerTcp.Groups.output_Conn_sent_cold
@@ -345,6 +352,8 @@ public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_take_owed
+public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
+public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_earliest_loop
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.bounds_overlap
@@ -364,6 +373,8 @@ public import FictionetLayerTcp.Groups.tx_ip_fields
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare

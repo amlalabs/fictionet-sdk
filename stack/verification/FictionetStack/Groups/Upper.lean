@@ -35,5 +35,6 @@ structure Upper (Self : Type _) where
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))))) × Self)
+  link_resolved : Self → Result Self
 
 end fictionet_stack

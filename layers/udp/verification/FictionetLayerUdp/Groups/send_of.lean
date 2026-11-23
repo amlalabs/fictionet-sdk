@@ -28,7 +28,7 @@ namespace fictionet_layer_udp
 def send_of
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (entry : Entry) (len : Std.Usize)
-  :
+  (initializing : Bool) :
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
   match entry with
@@ -45,7 +45,7 @@ def send_of
         options := (),
         payload := i,
         receiver_limit := none,
-        initializing := false
+        initializing
       }
   | Entry.Datagram _ _ _ =>
     let i ← fictionet_interface_datagrams.length len

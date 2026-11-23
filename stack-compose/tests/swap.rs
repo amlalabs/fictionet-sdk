@@ -9,7 +9,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{
     Arrival, Chain, Header, Holds, Layer, NoUnit, Pair, Pulled, Sending, Takes,
 };
-use fictionet_core_examples::discard::{Call, Discard};
+use fictionet_core_examples::discard::{Call, Discard, Rfc6335};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific, Up, Upward,
 };
@@ -29,8 +29,8 @@ use fictionet_layer_tcp::{
     Owed as TcpOwed, RESETS, State as TcpState, Tcp,
 };
 use fictionet_layer_udp::{
-    Arenas as UdpArenas, Config as UdpConfig, Entry, Memory as UdpMemory, Meta, Queue as UdpQueue,
-    Socket as UdpRow, Udp,
+    Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
+    Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -143,29 +143,33 @@ fn tcp(last: u8) -> Tcp<Streams> {
 }
 
 fn udp(last: u8, port: u16) -> Udp<Datagrams> {
-    let mut row = UdpRow {
+    let row = UdpRow {
         port: 0,
         address: None,
         remote: None,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
     };
+    let config = UdpConfig {
+        sockets: 1,
+        entries: UDP_META,
+        payload_bytes: UDP_BYTES,
+    };
+    let host = UdpHostConfig {
+        source4: v4_bits(last),
+        size4_max: MTU - fictionet_layer_ip::HEADER4,
+        ..UdpHostConfig::ZERO
+    };
+    let mut udp: Udp<Datagrams> =
+        Udp::new(&config, &host, UdpArenas { rows: vec![row] }).expect("udp arenas");
     assert!(matches!(
-        row.bind(&BindRequest {
+        udp.rows[0].bind(&BindRequest {
             address: None,
             port,
             remote: None,
         }),
         BindOutcome::Bound(_)
     ));
-    let config = UdpConfig {
-        sockets: 1,
-        entries: UDP_META,
-        payload_bytes: UDP_BYTES,
-    };
-    let mut udp = Udp::new(&config, UdpArenas { rows: vec![row] }).expect("udp arenas");
-    udp.source4 = v4_bits(last);
-    udp.size4_max = MTU - fictionet_layer_ip::HEADER4;
     udp
 }
 
@@ -474,7 +478,7 @@ fn with_discard(last: u8) -> WithDiscard {
             tcp(last),
             fictionet_layer_tcp::PROTOCOL,
             DiscardOverIp {
-                service: Discard::new(DISCARD_PORT).expect("port 9"),
+                service: Discard::new::<Rfc6335>(DISCARD_PORT).expect("port 9"),
             },
             fictionet_layer_udp::PROTOCOL,
         ),
