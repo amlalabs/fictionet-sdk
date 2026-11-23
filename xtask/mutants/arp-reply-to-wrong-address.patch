@@ -1,7 +1,7 @@
 rule: RFC 826: the reply swaps the request's sender fields into its target fields; the mutant's reply names our own protocol address as the target, not the requester's
 crate: layer-link
 package: layers/link/verification
-theorem: LinkStationSend.wrap_sends
+theorem: LinkLayerNdBridge.link_meets_rfc
 
 diff --git a/layers/link/src/lib.rs b/layers/link/src/lib.rs
 index 397f26e97b..55b5989263 100644

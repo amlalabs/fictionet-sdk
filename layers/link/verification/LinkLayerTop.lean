@@ -179,7 +179,12 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       false
       600
       198
-      1000)
+      1000
+      false
+      (some 4)
+      (some 4)
+      (some 16)
+      false)
 
 local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
@@ -1075,7 +1080,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     subst t0
     obtain ⟨-, hev, -, m, hm, rfl⟩ := hstep
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) ev
-    let n1 := (q.nd.setEntry t a r.1 false).act a r.2
+    let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
     let n2 := match ev with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
@@ -1662,13 +1667,15 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         rw [List.any_eq_true]
         exact ⟨o, ho, by simpa [h1, h2] using hp⟩
       exact ⟨sol, hsol0, hany0, hready, hlt⟩
-  | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _
-  | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
-  | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _ | queryParameters _
-  | sendRefused _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ | up _
-  | bareIpIn _ _ | bareIpOut _ =>
-    simp only [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
-    simp at hb ha hu hd
+  | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
+    cases hb
+  | send6 _ _ _ _ _ | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _
+  | queryParameters _ | sendRefused _ _ _ =>
+    cases ha
+  | up _ =>
+    cases hu
+  | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | bareIpOut _ =>
+    cases hd
 
 /-- Multi-step lift of `silentAt_step_preserves_not_overdue`. -/
 theorem silentAt_runs_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
@@ -1761,6 +1768,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         · simp [hxh]
       cases hq1nd : q1.nd
       simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+        _root_.Link.Calls.pushOwedUp_nil,
         List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
       rw [hq1nd] at hc hns_f
       dsimp only at hc hns_f
@@ -2299,7 +2307,7 @@ private theorem scratch_slice_ok (n : Usize) (hle : n.val ≤ 96) :
         p.1.val = (Array.repeat 96#usize 0#u8).to_slice.val.slice 0 n.val ∧ p.1.length = n.val ∧
         ∀ s', (p.2 s').val = (Array.repeat 96#usize 0#u8).to_slice.val.setSlice! 0 s'.val ⦄ by
     step as ⟨p, h1, h2, h3⟩; exact ⟨h1, h2, h3⟩)
-  exact ⟨s1, fun o => Array.from_slice _ (b o), by simp [core.ops.index.IndexMutSlice, hs1], hs1_len⟩
+  exact ⟨s1, fun o => (Array.repeat 96#usize 0#u8).from_slice (b o), by simp [core.ops.index.IndexMutSlice, hs1], hs1_len⟩
 
 private theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {w : _root_.Link.Bytes}
@@ -2322,9 +2330,11 @@ private theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
   | station se =>
     cases se with
     | reply r w0 =>
-      exact ⟨.reply r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
+      obtain ⟨arp', m, hst, hm, hq', -⟩ := hstep
+      exact ⟨.reply r w0, ⟨arp', m, hst, hm, hq'⟩, rfl, rfl, rfl, rfl, rfl⟩
     | request t target req r w0 =>
-      exact ⟨.request t target req r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
+      obtain ⟨arp', m, hst, hm, hq', -⟩ := hstep
+      exact ⟨.request t target req r w0, ⟨arp', m, hst, hm, hq'⟩, rfl, rfl, rfl, rfl, rfl⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
     | send _ _ | flush _ _ _ | taken =>
       simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ha hd
@@ -2364,7 +2374,7 @@ private theorem unsent_run_of_emit_run {c : _root_.Link.Calls.Config}
   induction hrun with
   | nil _ => simp at hd
   | snoc hpre hstep ih =>
-    rename_i l0 q0 e0 q1
+    rename_i l0 q0 q1 e0
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
       List.append_eq_nil_iff] at hb ha hu
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at hd
@@ -2405,27 +2415,84 @@ private theorem unsent_run_of_emit_run {c : _root_.Link.Calls.Config}
         · exact ht_pre e h1
         · rw [List.mem_singleton] at h2; subst h2; rw [hte']; exact ht_e0
 
+private theorem nd_ready_len_zero_with_due (s : ArrayLink) (d now : U64)
+    (hown : s.nd.own_len.val ≤ 4)
+    (hzero : discovery.Link.nd_ready_len Mem s now = ok 0#usize) :
+    discovery.Link.nd_ready_len Mem { s with due := d } now = ok 0#usize := by
+  obtain ⟨len1, dad1, ns1, src1, rs1, hdad1, hns1, hsrc1, hrs1, hrl1, -, -, -, -, -, hiff1⟩ :=
+    LinkLayerNdWire.nd_ready_len_spec s now hown
+  rw [hzero, ok.injEq] at hrl1; subst hrl1
+  obtain ⟨hdad1_eq, hns1_eq, hrs1_f⟩ := hiff1.mp rfl
+  obtain ⟨dad1', hdad1', -, -, hdad1_all⟩ := LinkLayerNdWire.ready_dad_spec s now hown
+  rw [hdad1, ok.injEq] at hdad1'; subst hdad1'
+  obtain ⟨ns1', src1', hsrc1', hns1', -, -, hns1_all⟩ := LinkLayerNdWire.ready_ns_spec s now hown
+  rw [hsrc1, ok.injEq] at hsrc1'; subst hsrc1'; rw [hns1, ok.injEq] at hns1'; subst hns1'
+  obtain ⟨rs1', hrs1', hrs1_iff⟩ := LinkLayerNdWire.ready_rs_spec s now
+  rw [hrs1, ok.injEq] at hrs1'; subst hrs1'
+  obtain ⟨len2, dad2, ns2, src2, rs2, hdad2, hns2, hsrc2, hrs2, hrl2, -, -, -, -, -, hiff2⟩ :=
+    LinkLayerNdWire.nd_ready_len_spec { s with due := d } now hown
+  obtain ⟨dad2', hdad2', hdad2_le, hdad2_lt, -⟩ := LinkLayerNdWire.ready_dad_spec { s with due := d } now hown
+  rw [hdad2, ok.injEq] at hdad2'; subst hdad2'
+  have hdad2_eq : dad2.val = s.nd.own_len.val := by
+    by_contra hne
+    have hlt : dad2.val < s.nd.own_len.val := by change dad2.val ≤ s.nd.own_len.val at hdad2_le; omega
+    obtain ⟨o, ho, hst, hsent, hlast⟩ := hdad2_lt hlt
+    exact hdad1_all dad2.val (by rw [hdad1_eq]; exact hlt) o ho ⟨hst, hsent, hlast⟩
+  obtain ⟨ns2', src2', hsrc2', hns2', hns2_le, hns2_lt, -⟩ := LinkLayerNdWire.ready_ns_spec { s with due := d } now hown
+  rw [hsrc2, ok.injEq] at hsrc2'; subst hsrc2'; rw [hns2, ok.injEq] at hns2'; subst hns2'
+  have hsrc_eq : src2 = src1 := by
+    change nd.Nd.assigned_source Mem s.nd = ok src2 at hsrc2
+    rw [hsrc1, ok.injEq] at hsrc2; exact hsrc2.symm
+  have hns2_eq : ns2.val = 8 := by
+    by_contra hne
+    have hlt : ns2.val < 8 := by change ns2.val ≤ 8 at hns2_le; omega
+    obtain ⟨hsnz, n, hn, hpred⟩ := hns2_lt hlt
+    rcases hns1_all hns1_eq with hs0 | hnone
+    · exact hsnz (hsrc_eq.trans hs0)
+    · exact hnone ns2.val hlt n hn hpred
+  obtain ⟨rs2', hrs2', hrs2_iff⟩ := LinkLayerNdWire.ready_rs_spec { s with due := d } now
+  rw [hrs2, ok.injEq] at hrs2'; subst hrs2'
+  have hrs2_f : rs2 = false := by
+    cases h : rs2 with
+    | false => rfl
+    | true =>
+      have hp := hrs2_iff.mp h
+      have ht := hrs1_iff.mpr hp
+      rw [hrs1_f] at ht; cases ht
+  have hlen2_0 : len2.val = 0 := hiff2.mpr ⟨hdad2_eq, hns2_eq, hrs2_f⟩
+  rw [hrl2]; congr 1; exact UScalar.eq_of_val_eq hlen2_0
+
 private theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     (hhdr : ∃ r s o target, out_nd.header = .NeighborAdvertisement r s o target)
     (hn : fictionet_layer_link.Link.owed_len_of Mem (.Nd out_nd) = ok n_len) :
     n_len.val ≤ 96 := by
   obtain ⟨r, s, o, target, hhdr⟩ := hhdr
   unfold fictionet_layer_link.Link.owed_len_of at hn
+  dsimp only at hn
   unfold ndwire.packet_len ndwire.fixed_len at hn
   rw [hhdr] at hn
   have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
   have h14 : HEADER.val = 14 := by simp [HEADER]
-  obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))
-  rw [hi1, Std.bind_ok] at hn
+  have h0 : (0#usize).val = 0 := rfl
+  have h8 : (8#usize).val = 8 := rfl
+  have h24 : (24#usize).val = 24 := rfl
   cases hopt : out_nd.option with
   | Nothing =>
-    rw [hopt] at hn; simp only [Std.bind_ok] at hn
+    rw [hopt] at hn; dsimp only at hn; simp only [Std.bind_ok] at hn
+    obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))
+    rw [hi1, Std.bind_ok] at hn
+    obtain ⟨pl, hpl, hplv⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := i1) (y := 0#usize) (by scalar_tac))
+    rw [hpl, Std.bind_ok] at hn
     obtain ⟨n', hn', hn'v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := i1) (by scalar_tac))
+      (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
     rw [hn', ok.injEq] at hn; subst hn; omega
   | Source | Target =>
-    rw [hopt] at hn; simp only [Std.bind_ok] at hn
+    rw [hopt] at hn; dsimp only at hn; simp only [Std.bind_ok] at hn
+    obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))
+    rw [hi1, Std.bind_ok] at hn
     obtain ⟨pl, hpl, hplv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := i1) (y := 8#usize) (by scalar_tac))
     rw [hpl, Std.bind_ok] at hn
@@ -2434,8 +2501,8 @@ private theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     rw [hn', ok.injEq] at hn; subst hn; omega
 
 private theorem countP_set_local {α : Type*} (p : α → Bool) :
-    ∀ (l : List α) (i : Nat) (v : α), i < l.length →
-      (l.set i v).countP p + (if p l[i] then 1 else 0) = l.countP p + (if p v then 1 else 0)
+    ∀ (l : List α) (i : Nat) (v : α) (hi : i < l.length),
+      (l.set i v).countP p + (if p (l[i]'hi) then 1 else 0) = l.countP p + (if p v then 1 else 0)
   | [], _, _, hi => absurd hi (Nat.not_lt_zero _)
   | x :: xs, 0, v, _ => by simp only [List.set_cons_zero, List.countP_cons, List.getElem_cons_zero]; omega
   | x :: xs, i + 1, v, hi => by
@@ -2444,14 +2511,26 @@ private theorem countP_set_local {α : Type*} (p : α → Bool) :
     omega
 
 private theorem sum_map_set_local {α : Type*} (f : α → Nat) :
-    ∀ (l : List α) (i : Nat) (v : α), i < l.length →
-      ((l.set i v).map f).sum + f l[i] = (l.map f).sum + f v
+    ∀ (l : List α) (i : Nat) (v : α) (hi : i < l.length),
+      ((l.set i v).map f).sum + f (l[i]'hi) = (l.map f).sum + f v
   | [], _, _, hi => absurd hi (Nat.not_lt_zero _)
   | x :: xs, 0, v, _ => by simp only [List.set_cons_zero, List.map_cons, List.sum_cons, List.getElem_cons_zero]; omega
   | x :: xs, i + 1, v, hi => by
     have ih := sum_map_set_local f xs i v (Nat.lt_of_succ_lt_succ hi)
     simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ] at ih ⊢
     omega
+
+private theorem bind_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
+  cases hm : m with
+  | vis _ _ => simp [hm] at h
+  | div => simp [hm] at h
+  | ret x => exact ⟨x, rfl, by simpa [hm] using h⟩
+
+private theorem bind_pair_ok_elim {α₁ α₂ β : Type} {m : Result (α₁ × α₂)} {f : α₁ → α₂ → Result β} {y : β}
+    (h : (do let (a, b) ← m; f a b) = ok y) : ∃ a b, m = ok (a, b) ∧ f a b = ok y := by
+  obtain ⟨⟨a, b⟩, hm, hf⟩ := bind_ok_elim h
+  exact ⟨a, b, hm, hf⟩
 
 private theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (idx : Usize) (out out' : Slice U8)
@@ -2462,6 +2541,7 @@ private theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
   have hsent0 : o.dad.sent = 0#u32 := by
     have := inv.dad_one; rw [this] at hsent; simp at hsent
+    have h0v : (0#u32).val = 0 := rfl
     exact UScalar.eq_of_val_eq (by omega)
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
@@ -2472,16 +2552,18 @@ private theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLi
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
+  simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨dl, -, hemit⟩ := bind_ok_elim hemit
-  simp only [mem_own_mut, array_as_mut_eq, Std.bind_ok] at hemit
+  simp only [mem_own_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hemit
   obtain ⟨⟨tested, back1⟩, hmut, htv, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; exact hidx4))
   rw [hmut, Std.bind_ok] at hemit
+  simp only [uncurry_apply_pair] at hemit
   have hteq : tested = o := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-    rw [ho] at h1; simp only [Array.val_to_slice] at htv; rw [htv]; exact Option.some.inj h1
+    rw [ho] at h1; simp only [Array.val_to_slice] at htv; rw [htv]; exact (Option.some.inj h1).symm
   obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
     (U32.add_spec (x := tested.dad.sent) (y := 1#u32) (by rw [hteq, hsent0]; scalar_tac))
   rw [hi1, Std.bind_ok] at hemit
@@ -2491,8 +2573,9 @@ private theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLi
   let o' : nd.Own := { tested with dad := { tested.dad with sent := i1 }, deadline := dl, last := s.now }
   have hown'_val : s'.nd.own.val = s.nd.own.val.set idx.val o' := by
     rw [← hs'_eq]; dsimp only
-    rw [arrayMutBack_val _ _ (by rw [hbv, Slice.length, List.length_set, Array.val_to_slice, hown4])]
-    simpa [Array.val_to_slice] using hbv o'
+    have hb : (back1 o').val = s.nd.own.val.set idx.val o' := by
+      rw [show back1 o' = s.nd.own.to_slice.set idx o' from congrFun hbv o', slice_set_val, Array.val_to_slice]
+    exact (arrayMutBack_val s.nd.own _ (by rw [hb, List.length_set, hown4]; rfl)).trans hb
   have htake'_eq : s'.nd.own.val.take s.nd.own_len.val =
       (s.nd.own.val.take s.nd.own_len.val).set idx.val o' := by
     rw [hown'_val, List.take_set]
@@ -2517,14 +2600,20 @@ private theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     unfold LinkLayerWakeProgress.dadUnsentCount
     have hlen_eq : s'.nd.own_len = s.nd.own_len := by rw [← hs'_eq]
     rw [hlen_eq, htake'_eq]
-    have hc := countP_set_local (fun x : nd.Own => match x.state with | .Tentative => x.dad.sent == 0#u32 | _ => false)
-      (s.nd.own.val.take s.nd.own_len.val) idx.val o' (by omega)
+    let p : nd.Own → Bool := fun o => match o.state with | .Tentative => o.dad.sent == 0#u32 | _ => false
+    change ((s.nd.own.val.take s.nd.own_len.val).set idx.val o').countP p <
+      (s.nd.own.val.take s.nd.own_len.val).countP p
+    have hc := countP_set_local p (s.nd.own.val.take s.nd.own_len.val) idx.val o' (by omega)
     rw [hget_take] at hc
     have ho'_st : o'.state = .Tentative := by dsimp only [o']; rw [hteq]; exact hst
+    have ho'_sent : o'.dad.sent = i1 := rfl
     have hi1_ne0 : (i1 == 0#u32) = false := by
       have : i1.val = 1 := by rw [hteq, hsent0] at hi1v; simpa using hi1v
       exact beq_false_of_ne (fun h => by rw [h] at this; simp at this)
-    simp only [hst, hsent0, beq_self_eq_true, ho'_st, o', hi1_ne0, Bool.false_eq_true, ↓reduceIte] at hc
+    have hpo : p o = true := by dsimp only [p]; simp [hst, hsent0]
+    have hpo' : p o' = false := by dsimp only [p]; simp [ho'_st, ho'_sent, hi1_ne0]
+    rw [hpo, hpo'] at hc
+    simp only [Bool.false_eq_true, ↓reduceIte] at hc
     omega
   have hcore_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
@@ -2560,30 +2649,35 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, _, _⟩, -, hemit⟩ := bind_ok_elim hemit
+  simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
+  simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, dl⟩, -, hemit⟩ := bind_ok_elim hemit
-  simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok] at hemit
+  simp only [uncurry_apply_pair, mem_cache_mut, array_as_mut_eq, Std.bind_ok] at hemit
   obtain ⟨⟨en0, back1⟩, hmut, henv, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, hcache8]; exact hplace))
   rw [hmut, Std.bind_ok] at hemit
+  simp only [uncurry_apply_pair] at hemit
   have heneq : en0 = n := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
-    rw [hn] at h1; simp only [Array.val_to_slice] at henv; rw [henv]; exact Option.some.inj h1
+    rw [hn] at h1; simp only [Array.val_to_slice] at henv; rw [henv]; exact (Option.some.inj h1).symm
   simp only [lift, Std.bind_ok] at hemit
   obtain ⟨due', -, hemit⟩ := bind_ok_elim hemit
   rw [ok.injEq, Prod.mk.injEq] at hemit
   obtain ⟨hs'_eq, -⟩ := hemit
   let i1 : U8 := core.num.U8.saturating_add en0.sent 1#u8
   have hi1_val : i1.val = n.sent.val + 1 := by
-    dsimp only [i1]; rw [heneq, core.num.U8.saturating_add]
-    simp only [UScalar.val_ofNatCore]; have := hsent_lt3; omega
+    dsimp only [i1]; rw [heneq, LinkLayerNdWire.u8_saturating_add_val]
+    have h1v : (1#u8).val = 1 := rfl
+    have := hsent_lt3; omega
   let n' : nd.Neighbour6 := { en0 with since := s.now, deadline := dl, sent := i1, want_ns := .Nothing, last_ns := .At s.now }
   have hcache'_val : s'.nd.cache.val = s.nd.cache.val.set place.val n' := by
     rw [← hs'_eq]; dsimp only
-    rw [arrayMutBack_val _ _ (by rw [hbv, Slice.length, List.length_set, Array.val_to_slice, hcache8])]
-    simpa [Array.val_to_slice] using hbv n'
+    have hb : (back1 n').val = s.nd.cache.val.set place.val n' := by
+      rw [show back1 n' = s.nd.cache.to_slice.set place n' from congrFun hbv n', slice_set_val, Array.val_to_slice]
+    exact (arrayMutBack_val s.nd.cache _ (by rw [hb, List.length_set, hcache8]; rfl)).trans hb
   have hget_c : s.nd.cache.val[place.val]'(by omega) = n := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
     rw [hn] at h1; exact (Option.some.inj h1).symm
@@ -2616,12 +2710,13 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     cases x with
     | Arp _ => rfl
     | Nd out_x =>
+      dsimp only
       cases out_x.target_link with
       | Known => rfl
       | Resolve =>
         dsimp only
-        congr 1
-        rw [hcache'_val, Bool.eq_iff_iff]
+        rw [hcache'_val, Bool.not_eq_true', Bool.not_eq_true', Bool.eq_false_iff, Bool.eq_false_iff]
+        apply not_congr
         simp only [List.any_eq_true, Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
         constructor
         · rintro ⟨nb, hnb, h1, h2⟩
@@ -2640,11 +2735,11 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           · subst hjp
             have hnb_eq : s.nd.cache.val[place.val]'hj = n := hget_c
             rw [hnb_eq] at h1 h2
-            refine ⟨n', by rw [← List.getElem_set_self (a := n') (h := hj)]; exact List.getElem_mem hj', ?_, ?_⟩
+            refine ⟨n', List.mem_iff_getElem.mpr ⟨place.val, hj', by simp⟩, ?_, ?_⟩
             · dsimp only [n']; rw [heneq]; exact h1
             · dsimp only [n']; rw [heneq]; exact h2
-          · refine ⟨s.nd.cache.val[j]'hj, ?_, h1, h2⟩
-            rw [← List.getElem_set_ne (Ne.symm hjp) (a := n') (h := hj)]; exact List.getElem_mem hj'
+          · refine ⟨s.nd.cache.val[j]'hj,
+              List.mem_iff_getElem.mpr ⟨j, hj', by simp [List.getElem_set_ne (Ne.symm hjp)]⟩, h1, h2⟩
   have hcore_lt : LinkLayerWakeProgress.coreWakeRank s' < LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
@@ -2673,11 +2768,13 @@ private theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
+  simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨i, hi, hiv⟩ := LinkStationSend.ok_of_spec
     (U8.add_spec (x := s.nd.solicitations) (y := 1#u8) (by scalar_tac))
   rw [hi, Std.bind_ok] at hemit
   obtain ⟨⟨_, i1⟩, -, hemit⟩ := bind_ok_elim hemit
+  simp only [uncurry_apply_pair] at hemit
   obtain ⟨due', -, hemit⟩ := bind_ok_elim hemit
   rw [ok.injEq, Prod.mk.injEq] at hemit
   obtain ⟨hs'_eq, -⟩ := hemit
@@ -2685,7 +2782,7 @@ private theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
   have hcore_le : LinkLayerWakeProgress.coreWakeRank s' ≤ LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
     rw [← hs'_eq]; dsimp only; rw [hsol_b]
-    cases (i1 == core.num.U64.MAX) <;> simp <;> omega
+    cases (i1 == core.num.U64.MAX) <;> simp
   have hrs_lt : LinkLayerWakeProgress.rsBurst s' < LinkLayerWakeProgress.rsBurst s := by
     unfold LinkLayerWakeProgress.rsBurst
     rw [← hs'_eq]; dsimp only; rw [hsol_b]
@@ -2711,14 +2808,15 @@ private theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out
   rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
   have hne8 : idx ≠ 8#usize := fun e => by rw [e] at hidx_lt; simp at hidx_lt
   rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)] at hwr
-  simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok] at hwr
+  simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨⟨n1, back1⟩, hmut, hn1v, hbv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
   rw [hmut, Std.bind_ok] at hwr
+  simp only [uncurry_apply_pair] at hwr
   have hn1_eq : n1 = n := by
     have h1 := List.getElem?_eq_getElem (l := s.neighbours.val) (i := idx.val) (by omega)
-    rw [hn_get] at h1; simp only [Array.val_to_slice] at hn1v; rw [hn1v]; exact Option.some.inj h1
+    rw [hn_get] at h1; simp only [Array.val_to_slice] at hn1v; rw [hn1v]; exact (Option.some.inj h1).symm
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
@@ -2727,21 +2825,25 @@ private theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out
   let n_new : Neighbour := { n1 with want := .No, asked := .At s.now }
   have hnb'_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     rw [← hs'_eq]; dsimp only
-    rw [arrayMutBack_val _ _ (by rw [hbv, Slice.length, List.length_set, Array.val_to_slice, hnb8])]
-    simpa [Array.val_to_slice] using hbv n_new
+    have hb : (back1 n_new).val = s.neighbours.val.set idx.val n_new := by
+      rw [show back1 n_new = s.neighbours.to_slice.set idx n_new from congrFun hbv n_new, slice_set_val, Array.val_to_slice]
+    exact (arrayMutBack_val s.neighbours _ (by rw [hb, List.length_set, hnb8]; rfl)).trans hb
   have hget_nb : s.neighbours.val[idx.val]'(by omega) = n := by
     have h1 := List.getElem?_eq_getElem (l := s.neighbours.val) (i := idx.val) (by omega)
     rw [hn_get] at h1; exact (Option.some.inj h1).symm
   have harp_lt : LinkLayerWakeProgress.arpBurst s' < LinkLayerWakeProgress.arpBurst s := by
     unfold LinkLayerWakeProgress.arpBurst
     rw [hnb'_val]
-    have hc := countP_set_local (fun x : Neighbour => x.kept == .Unresolved && x.want == .Yes)
-      s.neighbours.val idx.val n_new (by omega)
+    let p : Neighbour → Bool := fun n => match n.kept, n.want with | .Unresolved, .Yes => true | _, _ => false
+    change (s.neighbours.val.set idx.val n_new).countP p < s.neighbours.val.countP p
+    have hc := countP_set_local p s.neighbours.val idx.val n_new (by omega)
     rw [hget_nb] at hc
     have hk_eq : n_new.kept = .Unresolved := by dsimp only [n_new]; rw [hn1_eq]; exact hku
-    simp only [hku, hwy, hk_eq, n_new, beq_self_eq_true, Bool.and_self, ↓reduceIte] at hc
-    have hno : (Want.No == Want.Yes) = false := rfl
-    simp only [hno, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hc
+    have hw_eq : n_new.want = .No := rfl
+    have hpn : p n = true := by dsimp only [p]; simp [hku, hwy]
+    have hpn' : p n_new = false := by dsimp only [p]; simp [hk_eq, hw_eq]
+    rw [hpn, hpn'] at hc
+    simp only [Bool.false_eq_true, ↓reduceIte] at hc
     omega
   have hrest_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s ∧
       s'.owed_len = s.owed_len ∧
@@ -3088,18 +3190,6 @@ theorem resolve4_busy_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rwa [List.getElem_set_self] at hmem
 
 /-! ### Unconditional `now`, `rsFields`, and `SolicitAtInv` preservation across all `Link` operations -/
-
-private theorem bind_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | vis _ _ => simp [hm] at h
-  | div => simp [hm] at h
-  | ret x => exact ⟨x, rfl, by simpa [hm] using h⟩
-
-private theorem bind_pair_ok_elim {α₁ α₂ β : Type} {m : Result (α₁ × α₂)} {f : α₁ → α₂ → Result β} {y : β}
-    (h : (do let (a, b) ← m; f a b) = ok y) : ∃ a b, m = ok (a, b) ∧ f a b = ok y := by
-  obtain ⟨⟨a, b⟩, hm, hf⟩ := bind_ok_elim h
-  exact ⟨a, b, hm, hf⟩
 
 private abbrev LinkTuple17 :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
@@ -3627,35 +3717,23 @@ private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Ne
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · exact apply6_now_rs h
+      exact apply6_now_rs h
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · exact apply6_now_rs h
+      exact apply6_now_rs h
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
   · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · exact apply6_now_rs h
+      exact apply6_now_rs h
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-      · exact apply6_now_rs h
+      exact apply6_now_rs h
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
 
 private theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
@@ -4060,6 +4138,7 @@ private theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨s1, hd, h⟩ := bind_ok_elim h
     exact solicitAtInv_of_rsFields ((hwo s1 s' addr h).trans (drop_owed_na_now_rs hd).2) hsol
   | Install addr anyc pref val =>
+    dsimp only at h
     split at h
     · rw [ok.injEq] at h; rw [← h]; exact hsol
     · unfold discovery.Link.install at h
@@ -6116,7 +6195,11 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             simp only [hdue, bind_tc_ok, Std.bind_ok, ok.injEq] at haddr4; subst haddr4
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
           · have hnot_lt : ¬ (s1.addresses_len < s1.addresses.to_slice.len) := by
-              simp [Slice.len, Slice.length, Array.val_to_slice, s1.addresses.property]; intro h; exact hlt4 (by scalar_tac)
+              intro h
+              have h4 : s1.addresses.to_slice.len.val = 4 := by
+                simp [Slice.len, Slice.length, Array.val_to_slice, s1.addresses.property]
+              have hlt : s1.addresses_len.val < s1.addresses.to_slice.len.val := h
+              omega
             rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), ok.injEq] at haddr4; subst haddr4
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | Withdraw a =>
@@ -6809,7 +6892,6 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           cases od with
           | none => rw [ok.injEq, Prod.mk.injEq] at hwr; rw [← hwr.1]
           | some _ =>
-            rw [inv.medium] at hwr
             simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth] at hwr
             obtain ⟨s2, _, hbr, hwr⟩ := bind_pair_ok_elim hwr
             obtain ⟨_, -, hbr⟩ := bind_ok_elim hbr
@@ -6863,14 +6945,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have ho_u := ho
         change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at ho_u
         unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ho_u
+        simp only [hhop, Std.bind_ok, uncurry_apply_pair] at ho_u
         rw [inv.medium] at ho_u
-        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, lift] at ho_u
-        change (if false = true then _ else
-          if rq.bytes > s.nd.link_mtu then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
-          else if (decide (core.num.U128.from_be_bytes a = 0#u128) || decide (core.num.U128.from_be_bytes a = 1#u128)) = true
-            then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork) else _) =
-          ok fictionet_core.layer.Sending.Later at ho_u
-        simp only [Bool.false_eq_true, ↓reduceIte, h1, decide_true, Bool.or_true] at ho_u
+        simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hs_eth, lift,
+          h1, decide_true, Bool.or_true] at ho_u
         split_ifs at ho_u <;> simp at ho_u
       have hcond6_1 :
           (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7 ∧
@@ -7130,14 +7208,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (CleanAt c s' q_r (max s'.now.val now.val) → CleanAt c s'' q'' (max s'.now.val now.val))),
       (∀ out : Slice U8, out.length = hd.len.val →
         ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-          TopRel c s'' (l ++ es_all ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+          TopRel c s'' (l ++ es_all ++ es') (h ++ [Machines.Calls.Ev.down (.unit hd.requested out'.val)]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) es' ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)
             ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)) ∧
       (∀ f : fictionet_interface_datagrams.SendRefusal,
         ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
-          TopRel c s'' (l ++ es_all ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          TopRel c s'' (l ++ es_all ++ es') (h ++ [Machines.Calls.Ev.down (.request hd.requested), Machines.Calls.Ev.unsent f]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) es' ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)
@@ -7325,11 +7403,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
                 simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
               scalar_tac
-            simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr]
+            simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
+            rw [hscr, Std.bind_ok]
+            simp only [uncurry_apply_pair]
             have hemit_now : linkLayer.emit s3 s3.now s_scr = ok (s'', out') := by
               rw [emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hemit
             change (do let (self2, _) ← linkLayer.emit s3 s3.now s_scr; ok self2) = ok s''
-            rw [hemit_now, Std.bind_ok])
+            rw [hemit_now, Std.bind_ok]; rfl)
           (fun q_r _ inv_r hsol_r _ out hout_len => by
             have hpos_v : 0 < len.val := hlen_pos
             have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by
@@ -7395,12 +7475,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               (fun f s_scr back hscr s'' out' hemit => by
                 have hlen0 : len.val = 0 := by have hnot : ¬ (0 < len.val) := fun h => hlen_pos h; omega
                 have hrl_d0 : discovery.Link.nd_ready_len Mem s3d s3d.now = ok 0#usize := by
-                  have hrl_eq : discovery.Link.nd_ready_len Mem s3d s3d.now = discovery.Link.nd_ready_len Mem s3 s1.now := by
-                    change discovery.Link.nd_ready_len Mem { s3 with due := d } s3.now = _
-                    rw [hs3_now]
-                    unfold discovery.Link.nd_ready_len discovery.Link.ready_dad discovery.Link.ready_ns discovery.Link.ready_rs
-                    rfl
-                  rw [hrl_eq, hlen_ok]; congr 1; exact UScalar.eq_of_val_eq hlen0
+                  have h0 : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
+                    rw [hs3_now, hlen_ok]; congr 1; exact UScalar.eq_of_val_eq hlen0
+                  exact nd_ready_len_zero_with_due s3 d s3.now inv3.own_len_le h0
                 have hnot_gt0 : ¬ (0#usize > 0#usize) := by intro h; have : (0 : Nat) < 0 := h; omega
                 have hadv3d : fictionet_layer_link.Link.advance Mem s3d now = ok s3d := by
                   rw [advance_spec]
@@ -7429,12 +7506,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                   have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
                     simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
                   scalar_tac
-                simp only [core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
-                  ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr]
+                simp only [uncurry_apply_pair, core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
+                  ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
+                rw [hscr, Std.bind_ok]
+                simp only [uncurry_apply_pair]
                 have hemit_now : linkLayer.emit s3d s3d.now s_scr = ok (s'', out') := by
                   rw [emit_eq_at_now s3d now (by change now.val ≤ s3.now.val; rw [hs3_now]; exact hnow_le_now1)]; exact hemit
                 change (do let (self3, _) ← linkLayer.emit s3d s3d.now s_scr; ok self3) = ok s''
-                rw [hemit_now, Std.bind_ok])
+                rw [hemit_now, Std.bind_ok]; rfl)
               (fun q_r hrun_r inv_r hsol_r _ out hout_len => by
                 obtain ⟨s'', out', es_w, q'', hwr, hout'_len, hrun_w, hbw, haw, huw, hdw, htw, inv'', hs''_nd, hcl_w⟩ :=
                   write_request_preserves_nd inv_r idx hwanted hidx_lt out (by rw [← h60]; exact hout_len)
@@ -7569,12 +7648,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
                   simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
                 scalar_tac
-              simp only [core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
-                ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr]
+              simp only [uncurry_apply_pair, core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
+                ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
+              rw [hscr, Std.bind_ok]
+              simp only [uncurry_apply_pair]
               have hemit_now : linkLayer.emit s3 s3.now s_scr = ok (s'', out') := by
                 rw [emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hemit
               change (do let (self3, _) ← linkLayer.emit s3 s3.now s_scr; ok self3) = ok s''
-              rw [hemit_now, Std.bind_ok])
+              rw [hemit_now, Std.bind_ok]; rfl)
             (fun q_r hrun_r inv_r hsol_r _ out hout_len => by
               obtain ⟨s'', out', es_w, q'', hwr, hout'_len, hrun_w, hbw, haw, huw, hdw, htw, inv'', hs''_nd, hcl_w⟩ :=
                 write_request_preserves_nd inv_r idx hwanted hidx_lt out (by rw [← h60]; exact hout_len)
@@ -7633,29 +7714,17 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s3.owed.property])
     have hidx_spec : ∃ idx : Usize, ring_at s3.owed_start ready 8#usize = ok idx ∧
         idx.val = (s3.owed_start.val + ready.val) % 8 ∧ idx.val < 8 := by
-      unfold ring_at
-      have hlen_le := inv3.owed_len_le; have hst_lt := inv3.owed_start_lt
-      obtain ⟨sa, hsa, hsav⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := s3.owed_start) (y := ready) (by scalar_tac))
-      rw [hsa, Std.bind_ok]
-      by_cases hc : sa >= 8#usize
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-        obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := sa) (y := 8#usize) (by scalar_tac))
-        refine ⟨d, hd, ?_, by scalar_tac⟩
-        have h1 : sa.val = s3.owed_start.val + ready.val := by scalar_tac
-        have h2 : d.val = sa.val - 8 := by scalar_tac
-        have h3 : 8 ≤ sa.val := by scalar_tac
-        have h4 : sa.val < 16 := by omega
-        rw [h2, ← h1, Nat.mod_eq_sub_mod h3, Nat.mod_eq_of_lt (by omega)]
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
-        have h1 : sa.val = s3.owed_start.val + ready.val := by scalar_tac
-        have h2 : sa.val < 8 := by
-          have : ¬ (8 ≤ sa.val) := fun h => hc (by scalar_tac); omega
-        exact ⟨sa, rfl, by rw [← h1, Nat.mod_eq_of_lt h2], h2⟩
+      have h8v : (8#usize).val = 8 := rfl
+      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize
+        (by rw [h8v]; exact inv3.owed_start_lt)
+        (by rw [h8v]; have := inv3.owed_len_le; omega) (by decide)
+      rw [h8v] at hidxv
+      exact ⟨idx, hidx, hidxv, by rw [hidxv]; exact Nat.mod_lt _ (show 0 < 8 by decide)⟩
     obtain ⟨idx, hidx, hidx_mod, hidx_lt⟩ := hidx_spec
+    have hidx_len : idx.val < s3.owed.to_slice.length := by
+      rw [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt
     obtain ⟨item, hitem_ok, hitem_v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx
-        (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
+      (Slice.index_usize_spec s3.owed.to_slice idx hidx_len)
     obtain ⟨n_len, hn_ok, -, hn_le1514, hn_arp, hn_nd⟩ := LinkLayerNdWire.owed_len_of_spec item
     have hprep_ow : linkLayer.prepare s now =
         ok (some { len := n_len, requested := (), least := 0#usize }, s3) := by
@@ -7682,8 +7751,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       cases hitem_case : item with
       | Arp arp =>
         have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
-        have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-        omega
+        rw [hn60]; simp [MIN_FRAME]
       | Nd out_nd =>
         have hmem_nd : Owed.Nd out_nd ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 :=
           List.mem_of_getElem? (by rwa [hitem_case] at hring_get)
@@ -7705,11 +7773,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
             simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
           scalar_tac
-        simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr]
+        simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)]
+        rw [hscr, Std.bind_ok]
+        simp only [uncurry_apply_pair]
         have hemit_now : linkLayer.emit s3 s3.now s_scr = ok (s'', out') := by
           rw [emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hemit
         change (do let (self2, _) ← linkLayer.emit s3 s3.now s_scr; ok self2) = ok s''
-        rw [hemit_now, Std.bind_ok])
+        rw [hemit_now, Std.bind_ok]; rfl)
       (fun q_r hrun_r inv_r hsol_r hfresh_r out hout_len => by
         have hmax_s3 : max s3.now.val now.val = s3.now.val :=
           Nat.max_eq_left (by rw [hs3_now]; exact hnow_le_now1)
@@ -7877,11 +7947,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             emit_frame_step_preserves_cleanAt hstep_na rfl rfl rfl rfl rfl inv''
           exact ⟨s'', out', [ev], q'', hemit, by change out'.val.length = n_len.val; rw [hout'_len]; exact hout_len,
             runs_single hstep_na,
-            by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-            by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-            by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-            by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-            by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hmax_s3],
+            by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
+            by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
+            by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
+            by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
+            fun e he => by
+              simp only [List.mem_singleton] at he; subst he
+              exact Or.inr (by rw [hmax_s3]; rfl),
             inv'', hsol'', by rw [(step_clock hstep_na).2, hmax_s3],
             by rw [hmax_s3]; exact hclean_na⟩)
     exact ⟨hn_le1514, hn_le1514, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
@@ -7975,8 +8047,9 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _ at hemit
           unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit
           rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hreq_eq)] at hemit
-          unfold discovery.Link.write_nd_ready at hemit
-          rw [hdad_s3, Std.bind_ok] at hemit
+          obtain ⟨⟨b_nd, s_nd, o_nd⟩, hwnr, hemit⟩ := bind_ok_elim hemit
+          unfold discovery.Link.write_nd_ready at hwnr
+          rw [hdad_s3, Std.bind_ok] at hwnr
           obtain ⟨dad', hdad', hdad_le, hdad_found, -⟩ := LinkLayerNdWire.ready_dad_spec s3 s3.now inv3.own_len_le
           rw [hdad_s3, ok.injEq] at hdad'; subst hdad'
           obtain ⟨ns', src', hsrc', hns', hns_le, hns_found, -⟩ := LinkLayerNdWire.ready_ns_spec s3 s3.now inv3.own_len_le
@@ -7985,9 +8058,11 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           rw [hrs_s3, ok.injEq] at hrs'; subst hrs'
           by_cases h1 : dad < s3.nd.own_len
           · have h1v : dad.val < s3.nd.own_len.val := h1
-            rw [ite_eq_left_of_eq_true _ _ (eq_true h1)] at hemit
-            obtain ⟨⟨s1', o1'⟩, hem, hemit⟩ := bind_ok_elim hemit
-            simp only [Std.bind_ok, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
+            rw [ite_eq_left_of_eq_true _ _ (eq_true h1)] at hwnr
+            obtain ⟨⟨s1', o1'⟩, hem, hwnr⟩ := bind_ok_elim hwnr
+            simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnr
+            obtain ⟨rfl, rfl, rfl⟩ := hwnr
+            simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
             obtain ⟨rfl, rfl⟩ := hemit
             obtain ⟨o, ho, hst, hsent, -⟩ := hdad_found h1v
             have hlt := emit_dad_burst_lt inv3 dad out o1' h1v o ho hst hsent hem
@@ -7995,24 +8070,28 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           · have h1v : dad.val = s3.nd.own_len.val := by
               have : ¬ dad.val < s3.nd.own_len.val := fun h => h1 h; omega
             rw [ite_eq_right_of_eq_false _ _ (eq_false h1), hns_s3, Std.bind_ok,
-              LinkLayerNdWire.nd_cache_len_spec, Std.bind_ok] at hemit
+              LinkLayerNdWire.nd_cache_len_spec, Std.bind_ok] at hwnr
             by_cases h2 : ns < 8#usize
             · have h2v : ns.val < 8 := h2
-              rw [ite_eq_left_of_eq_true _ _ (eq_true h2)] at hemit
-              obtain ⟨⟨s1', o1'⟩, hem, hemit⟩ := bind_ok_elim hemit
-              simp only [Std.bind_ok, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
+              rw [ite_eq_left_of_eq_true _ _ (eq_true h2)] at hwnr
+              obtain ⟨⟨s1', o1'⟩, hem, hwnr⟩ := bind_ok_elim hwnr
+              simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnr
+              obtain ⟨rfl, rfl, rfl⟩ := hwnr
+              simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
               obtain ⟨rfl, rfl⟩ := hemit
               obtain ⟨-, n, hn, hns_p⟩ := hns_found h2v
               have hlt := emit_ns_burst_lt inv3 ns out o1' h2v n hn hns_p hem
               omega
             · have h2v : ns.val = 8 := by have : ¬ ns.val < 8 := fun h => h2 h; omega
-              rw [ite_eq_right_of_eq_false _ _ (eq_false h2), hrs_s3, Std.bind_ok] at hemit
+              rw [ite_eq_right_of_eq_false _ _ (eq_false h2), hrs_s3, Std.bind_ok] at hwnr
               cases hrs_val : rs with
               | false => exfalso; have h0v := h0_l h1v h2v hrs_val; have : 0 < len.val := hpos; omega
               | true =>
-                rw [hrs_val] at hemit; simp only [↓reduceIte] at hemit
-                obtain ⟨⟨s1', o1'⟩, hem, hemit⟩ := bind_ok_elim hemit
-                simp only [Std.bind_ok, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
+                rw [hrs_val] at hwnr; simp only [↓reduceIte] at hwnr
+                obtain ⟨⟨s1', o1'⟩, hem, hwnr⟩ := bind_ok_elim hwnr
+                simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnr
+                obtain ⟨rfl, rfl, rfl⟩ := hwnr
+                simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hemit
                 obtain ⟨rfl, rfl⟩ := hemit
                 have hlt := emit_rs_burst_lt out o1' (hrs_iff.mp hrs_val) hem
                 omega
@@ -8026,9 +8105,11 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
             simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
           scalar_tac
         obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok len (by omega)
-        simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr] at huns
+        simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns
+        rw [hscr, Std.bind_ok] at huns
+        simp only [uncurry_apply_pair] at huns
         obtain ⟨⟨s2', out2'⟩, hem, huns⟩ := bind_ok_elim huns
-        rw [ok.injEq] at huns; subst huns
+        simp only [uncurry_apply_pair, ok.injEq] at huns; subst huns
         have hem' : linkLayer.emit s3 now s_scr = ok (s2', out2') := by
           rw [← emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hem
         exact hemit_lt s_scr s2' out2' hem'
@@ -8046,16 +8127,13 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           obtain ⟨o_r, s4, hreq, -, -, hsome_r, -⟩ := request_header_spec inv3d
           rw [hreq, ok.injEq, Prod.mk.injEq] at hprep
           obtain ⟨ho_eq, hs4_eq⟩ := hprep; subst hs4_eq
-          obtain ⟨rfl, hs4_s3d, idx, hwanted, hidx_lt⟩ := hsome_r hd ho_eq.symm
+          obtain ⟨rfl, hs4_s3d, idx, hwanted, hidx_lt⟩ := hsome_r hd ho_eq
           subst hs4_s3d
           have hlen0 : len.val = 0 := by have : ¬ 0 < len.val := fun h => hpos h; omega
           have hrl_d0 : discovery.Link.nd_ready_len Mem s3d s3d.now = ok 0#usize := by
-            have hrl_eq : discovery.Link.nd_ready_len Mem s3d s3d.now = discovery.Link.nd_ready_len Mem s3 s1.now := by
-              change discovery.Link.nd_ready_len Mem { s3 with due := d } s3.now = _
-              rw [hs3_now]
-              unfold discovery.Link.nd_ready_len discovery.Link.ready_dad discovery.Link.ready_ns discovery.Link.ready_rs
-              rfl
-            rw [hrl_eq, hrl]; congr 1; exact UScalar.eq_of_val_eq hlen0
+            have h0 : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
+              rw [hs3_now, hrl]; congr 1; exact UScalar.eq_of_val_eq hlen0
+            exact nd_ready_len_zero_with_due s3 d s3.now inv3.own_len_le h0
           have hadv3d : fictionet_layer_link.Link.advance Mem s3d now = ok s3d := by
             rw [advance_spec]
             have hnot : ¬ (now > s3d.now) := by intro h; have : s3.now.val < now.val := h; rw [hs3_now] at this; omega
@@ -8092,7 +8170,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
             unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit
             rw [hadv3d, Std.bind_ok, hready_d, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hready_d_eq),
               hwnr_f out, Std.bind_ok] at hemit
-            simp only [Bool.false_eq_true, ↓reduceIte] at hemit
+            simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
             have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
             omega
           refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
@@ -8107,10 +8185,13 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
               simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
             scalar_tac
           obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok MIN_FRAME (by omega)
-          simp only [core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
-            ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr] at huns
+          rw [ho_eq] at huns
+          simp only [uncurry_apply_pair, core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
+            ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns
+          rw [hscr, Std.bind_ok] at huns
+          simp only [uncurry_apply_pair] at huns
           obtain ⟨⟨s2', out2'⟩, hem, huns⟩ := bind_ok_elim huns
-          rw [ok.injEq] at huns; subst huns
+          simp only [uncurry_apply_pair, ok.injEq] at huns; subst huns
           have hem' : linkLayer.emit s3d now s_scr = ok (s2', out2') := by
             rw [← emit_eq_at_now s3d now (by change now.val ≤ s3.now.val; rw [hs3_now]; exact hnow_le_now1)]; exact hem
           exact hemit_lt s_scr s2' out2' hem'
@@ -8122,8 +8203,8 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
         obtain ⟨o_r, s4, hreq, -, -, hsome_r, -⟩ := request_header_spec inv3
         rw [hreq, ok.injEq, Prod.mk.injEq] at hprep
         obtain ⟨ho_eq, hs4_eq⟩ := hprep; subst hs4_eq
-        obtain ⟨rfl, hs4_s3, idx, hwanted, hidx_lt⟩ := hsome_r hd ho_eq.symm
-        subst hs4_s3
+        obtain ⟨rfl, hs4_s3, idx, hwanted, hidx_lt⟩ := hsome_r hd ho_eq
+        rw [hs4_s3] at hreq ⊢
         have hlt_due : s3.now.val < s3.due.val := by
           have : ¬ (s1.now.val ≥ s3.due.val) := fun h => hge_due h
           dsimp only [s1] at this; rw [hs3_now]; omega
@@ -8149,7 +8230,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit
           rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hreq_eq),
             hwnr_f out, Std.bind_ok] at hemit
-          simp only [Bool.false_eq_true, ↓reduceIte] at hemit
+          simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
           have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
           omega
         refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
@@ -8164,15 +8245,18 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
             simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
           scalar_tac
         obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok MIN_FRAME (by omega)
-        simp only [core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
-          ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr] at huns
+        rw [ho_eq] at huns
+        simp only [uncurry_apply_pair, core.option.Option.is_some, ↓reduceIte, lift, Std.bind_ok,
+          ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns
+        rw [hscr, Std.bind_ok] at huns
+        simp only [uncurry_apply_pair] at huns
         obtain ⟨⟨s2', out2'⟩, hem, huns⟩ := bind_ok_elim huns
-        rw [ok.injEq] at huns; subst huns
+        simp only [uncurry_apply_pair, ok.injEq] at huns; subst huns
         have hem' : linkLayer.emit s3 now s_scr = ok (s2', out2') := by
           rw [← emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hem
         exact hemit_lt s_scr s2' out2' hem'
   · -- Branch B: queued `owed` entry popped
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hreq_eq), mem_owed_ref, array_as_ref_eq, Std.bind_ok] at hprep
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hreq_eq), array_as_ref_eq, Std.bind_ok] at hprep
     have hready_lt : ready.val < s3.owed_len.val := by
       have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
     have h8 : s3.owed.to_slice.len = 8#usize :=
@@ -8180,10 +8264,12 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
     rw [h8] at hprep
     obtain ⟨idx, hidx, hidx_mod, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready 8#usize = ok idx ∧
         idx.val = (s3.owed_start.val + ready.val) % 8 ∧ idx.val < 8 := by
-      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize inv3.owed_start_lt (by have := inv3.owed_len_le; omega) (by decide)
       have h8v : (8#usize).val = 8 := rfl
+      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize
+        (by rw [h8v]; exact inv3.owed_start_lt)
+        (by rw [h8v]; have := inv3.owed_len_le; omega) (by decide)
       rw [h8v] at hidxv
-      exact ⟨idx, hidx, hidxv, by omega⟩
+      exact ⟨idx, hidx, hidxv, by rw [hidxv]; exact Nat.mod_lt _ (show 0 < 8 by decide)⟩
     rw [hidx, Std.bind_ok] at hprep
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice idx
@@ -8203,8 +8289,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
       cases hitem_case : item with
       | Arp arp =>
         have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
-        have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-        omega
+        rw [hn60]; simp [MIN_FRAME]
       | Nd out_nd =>
         have hmem_nd : Owed.Nd out_nd ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 :=
           List.mem_of_getElem? (by rwa [hitem_case] at hring_get)
@@ -8233,7 +8318,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
           obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
           rw [ok.injEq, Prod.mk.injEq] at hemit; exact hemit.1.symm
-      subst hs''_pop
+      rw [hs''_pop]
       have hcore_le : LinkLayerWakeProgress.coreWakeRank s_pop ≤ LinkLayerWakeProgress.coreWakeRank s3 := by
         have hnd_eq : s_pop.nd = s3.nd := by rw [hs_pop_eq]
         have hunres_le : LinkLayerProgress.unresolvedNoCacheCount s_pop ≤ LinkLayerProgress.unresolvedNoCacheCount s3 := by
@@ -8255,21 +8340,27 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           LinkLayerWakeProgress.arpBurst s_pop = LinkLayerWakeProgress.arpBurst s3 := by
         unfold LinkLayerWakeProgress.dadUnsentCount LinkLayerWakeProgress.rsBurst LinkLayerWakeProgress.arpBurst
         rw [hs_pop_eq]; exact ⟨rfl, rfl, rfl⟩
-      unfold LinkLayerWakeProgress.linkBurst
-      rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2]; omega
+      have hlt_s3 : LinkLayerWakeProgress.linkBurst s_pop < LinkLayerWakeProgress.linkBurst s3 := by
+        unfold LinkLayerWakeProgress.linkBurst
+        rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2, hs_pop_len]; omega
+      exact Nat.lt_of_lt_of_le hlt_s3 hb3_le
     refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _ at huns
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at huns
     rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hreq_eq),
-      mem_owed_ref, array_as_ref_eq, Std.bind_ok, h8, hidx, Std.bind_ok, hitem, Std.bind_ok, hn_ok, Std.bind_ok] at huns
+      mem_owed_ref, Std.bind_ok, h8] at huns
+    dsimp only at huns
+    rw [hidx, Std.bind_ok, hitem, Std.bind_ok, hn_ok, Std.bind_ok] at huns
     have hle_scr : n_len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
       have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
         simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
       scalar_tac
     obtain ⟨s_scr, back, hscr, -⟩ := scratch_slice_ok n_len hn_le96
-    simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr), hscr] at huns
+    simp only [lift, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hle_scr)] at huns
+    rw [hscr, Std.bind_ok] at huns
+    simp only [uncurry_apply_pair] at huns
     obtain ⟨⟨s2', out2'⟩, hem, huns⟩ := bind_ok_elim huns
-    rw [ok.injEq] at huns; subst huns
+    simp only [uncurry_apply_pair, ok.injEq] at huns; subst huns
     have hem' : linkLayer.emit s3 now s_scr = ok (s2', out2') := by
       rw [← emit_eq_at_now s3 now (by rw [hs3_now]; exact hnow_le_now1)]; exact hem
     exact hemit_lt s_scr s2' out2' hem'
@@ -8468,7 +8559,7 @@ theorem link_meets_rfc_of_deps
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
           (_root_.Link.Calls.linkLayerConfig address seed
-            (match medium with | .Ip => true | .Ethernet => false)
+            (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
@@ -8478,9 +8569,10 @@ theorem link_meets_rfc_of_deps
         _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown := by
   cases medium with
   | Ip =>
-    refine ⟨LinkLayerBareIp.BareIpRel _, LinkLayerBareIp.new_ok_bare_ip_rel config arenas address seed s₀ start, ?_⟩
     rw [linkTakes_macro_eq, linkApi_macro_eq]
-    exact LinkLayerBareIp.bare_ip_meets_rfc _
+    exact ⟨LinkLayerBareIp.BareIpRel _,
+      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address seed s₀ start,
+      LinkLayerBareIp.bare_ip_meets_rfc _⟩
   | Ethernet =>
     obtain ⟨individual, -, hsol_max, hrm_fn, q₀, hrun₀, hkept₀, inv₀⟩ :=
       new_ok_refines_eth config arenas address seed s₀ start
@@ -8500,7 +8592,6 @@ theorem link_meets_rfc_of_deps
     have hfresh₀ : ∀ ea ∈ q₀.arp.table,
         q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val).station.timeout := by
       intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
-    dsimp only
     rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val),
       ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀, hfresh₀⟩,

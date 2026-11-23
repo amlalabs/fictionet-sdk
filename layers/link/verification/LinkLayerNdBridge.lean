@@ -100,7 +100,7 @@ theorem link_meets_rfc
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
           (_root_.Link.Calls.linkLayerConfig address seed
-            (match medium with | .Ip => true | .Ethernet => false)
+            (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
