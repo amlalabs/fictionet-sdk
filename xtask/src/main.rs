@@ -23,6 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod ci;
 mod lemma_index;
+mod mutants;
 mod pz;
 mod rfc_quotes;
 mod split;
@@ -53,11 +54,12 @@ fn run() -> io::Result<()> {
         None | Some("--help" | "-h") => help(),
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify_command(root, arguments),
+        Some("mutants") => mutants::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
         Some("lemma-index") => lemma_index::index_command(root, arguments),
         Some("lemmas") => lemma_index::search_command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, rfc-quotes, lemma-index or lemmas; use --help for usage",
+            "expected aeneas, verify, mutants, rfc-quotes, lemma-index or lemmas; use --help for usage",
         )),
     }
 }
@@ -435,7 +437,19 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         holds the toolchain above at the same paths (xtask/remote/image.mjs), and the\n\
         run is refused when the translators or the Aeneas Lean library here differ\n\
         from the image's. Needs node; the E2B API key is read from E2B_API_KEY or\n\
-        $HOME/.config/fictionet/e2b-api-key.";
+        $HOME/.config/fictionet/e2b-api-key.\n\
+        \n\
+        cargo xtask mutants [--base <revision>] [--work <folder>] [--trees <n>] [--keep] [<mutant>...]\n\
+        Apply each seeded mutant in xtask/mutants/ (or those named) to a fresh worktree\n\
+        of the base (HEAD), compile it, translate it, and build the Lean packages it\n\
+        names: each is killed when a theorem it names fails, survived when their\n\
+        proofs still build, or invalid when it does not compile or translate, adds\n\
+        an axiom, or leaves the translation unchanged. See xtask/mutants/README.md.\n\
+        --trees  How many worktrees build mutants at once (default: one per mutant).\n\
+        --work   Where the worktrees, logs and results.md go ($CARGO_TARGET_DIR/mutants).\n\
+        --keep   Leave the worktrees in place.\n\
+        XTASK_MUTANTS_CARGO and XTASK_MUTANTS_LAKE name commands that run cargo and\n\
+        the Lean builds (given the worktree first); unset, both run here.";
 
 /// A branch whose code must never leave this machine.
 const PRIVATE_BRANCH: &str = "private/modal-sidecar";

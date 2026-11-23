@@ -682,13 +682,6 @@ decides the shared relation (`huffmanDecode_iff`). -/
       literal, encoded as an integer with a 7-bit prefix (see
       Section 5.1).
 
-
-
-Peon & Ruellan               Standards Track                   [Page 13]
-
-RFC 7541                          HPACK                         May 2015
-
-
    String Data:  The encoded data of the string literal.  If H is '0',
       then the encoded data is the raw octets of the string literal.  If
       H is '1', then the encoded data is the Huffman encoding of the
@@ -787,13 +780,6 @@ abbrev packBits (bs : List Bool) : Bytes := Fictionet.Spec.Huffman.bitsToOctets 
    String Length:  The number of octets used to encode the string
       literal, encoded as an integer with a 7-bit prefix (see
       Section 5.1).
-
-
-
-Peon & Ruellan               Standards Track                   [Page 13]
-
-RFC 7541                          HPACK                         May 2015
-
 
    String Data:  The encoded data of the string literal.  If H is '0',
       then the encoded data is the raw octets of the string literal.  If
@@ -896,13 +882,6 @@ theorem huffmanEncode_bound (bytes : Bytes) :
       literal, encoded as an integer with a 7-bit prefix (see
       Section 5.1).
 
-
-
-Peon & Ruellan               Standards Track                   [Page 13]
-
-RFC 7541                          HPACK                         May 2015
-
-
    String Data:  The encoded data of the string literal.  If H is '0',
       then the encoded data is the raw octets of the string literal.  If
       H is '1', then the encoded data is the Huffman encoding of the
@@ -994,13 +973,6 @@ are the Huffman spec's. -/
    String Length:  The number of octets used to encode the string
       literal, encoded as an integer with a 7-bit prefix (see
       Section 5.1).
-
-
-
-Peon & Ruellan               Standards Track                   [Page 13]
-
-RFC 7541                          HPACK                         May 2015
-
 
    String Data:  The encoded data of the string literal.  If H is '0',
       then the encoded data is the raw octets of the string literal.  If
@@ -1099,7 +1071,7 @@ theorem intEncode_rfcEncode (N : PrefixInt.PrefixSize) (hi v : Nat) (aligned : h
 -/
 
 /-- Every place QPACK carries an integer. RFC 7541 Section 5.1: "Different
-limits can be set for each of the different uses of integers." -/
+limits can be set for each of the different uses of integers". -/
 inductive IntUse where
   | capacity
   | nameIndex
@@ -1186,7 +1158,7 @@ theorem Limits.string_budget_covers (limits : Limits) (budget : Nat) :
    available for the entire instruction.
 -/
 
-/-- Section 2.1.3: "an encoder SHOULD NOT write an instruction unless sufficient
+/-- RFC 9204 Section 2.1.3: "an encoder SHOULD NOT write an instruction unless sufficient
 stream and connection flow-control credit is available for the entire
 instruction." The credits are the transport's (RFC 9000 section 4), in octets. -/
 def EncoderCreditSufficient (instructionLength streamCredit connectionCredit : Nat) : Prop :=

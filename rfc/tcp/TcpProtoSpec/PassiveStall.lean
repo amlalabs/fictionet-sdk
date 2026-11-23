@@ -5,9 +5,9 @@ import TcpProtoSpec.HandshakeRun
 
 RFC 9293 §3.10.7.4, first check: "If the RCV.WND is zero, no segments will
 be acceptable, but special allowance should be made to accept valid ACKs,
-URGs, and RSTs." Only the RST and URG fields are a MUST there (MUST-66: "A
-TCP receiver MUST process the RST and URG fields of all incoming segments,
-even when the receive window is zero"). `ActionOk` keeps that: a segment
+URGs, and RSTs." Only the RST and URG fields are a MUST there (RFC 9293 §3.4
+MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming
+segments, even when the receive window is zero"). `ActionOk` keeps that: a segment
 with data that begins at RCV.NXT, arriving at a zero window, may be answered
 with an ACK and dropped, or have its ACK processed.
 

@@ -3,12 +3,15 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
+public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.Name
+public import FictionetLayerTcp.Groups.SendParams
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
@@ -85,9 +88,29 @@ def user.Conn.close
           coreconvertAsMutBSliceU8Inst { self with owes := true }
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynSent =>
+      let r ←
+        if self.send.buffer.len > 0#usize
+        then
+          ok
+            {
+              self.reports
+                with
+                close := conn.CloseReport.Closing, pending := true
+            }
+        else ok self.reports
+      let r1 ←
+        ring.Ring.clear coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self.send.buffer
       let self1 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with owes := true }
+          coreconvertAsMutBSliceU8Inst
+          {
+            self
+              with
+              owes := true,
+              send := { self.send with buffer := r1 },
+              reports := r
+          }
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynReceived =>
       if self.send.buffer.len = 0#usize
@@ -184,9 +207,10 @@ def Tcp.call
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
   Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   (now : Std.U64) («name» : Name)
-  (call : fictionet_interface_streams.Call Unit) :
+  (call : fictionet_interface_streams.Call SendParams) :
   Result ((fictionet_interface_streams.Called (fictionet_interface_streams.Call
-    Unit) user.CallError) × (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+    SendParams) user.CallError) × (Tcp M Clause0_Buffer Clause0_Rows
+    Clause0_Owed))
   := do
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
@@ -208,14 +232,14 @@ def Tcp.call
                 else ok row.now
       let (row1, done1) ←
         match call with
-        | fictionet_interface_streams.Call.Send count _ =>
+        | fictionet_interface_streams.Call.Send count params =>
           do
           let i1 ← lift (UScalar.cast .Usize count)
           let (done2, row2) ←
-            user.Conn.send_written
+            user.Conn.send_written_urgent
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-              { row with now := i } i1
+              { row with now := i } i1 params.urgent
           ok (row2, done2)
         | fictionet_interface_streams.Call.Receive count =>
           do
@@ -242,13 +266,17 @@ def Tcp.call
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               { row with now := i }
           ok (row2, done2)
+      let b ← if row1.reports.pending
+                then ok true
+                else ok self.reports_owed
       match done1 with
       | core.result.Result.Ok _ =>
         let t := row_mut_back (some row1)
-        ok (fictionet_interface_streams.Called.Taken, { self with rows := t })
+        ok (fictionet_interface_streams.Called.Taken,
+          { self with rows := t, reports_owed := b })
       | core.result.Result.Err e =>
         let t := row_mut_back (some row1)
         ok (fictionet_interface_streams.Called.Refused e,
-          { self with rows := t })
+          { self with rows := t, reports_owed := b })
 
 end fictionet_layer_tcp

@@ -439,7 +439,8 @@ theorem listen_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B)
     (hdisc : TcpProtoSpec.discardsSyn arr = false)
     (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
-    (h : fictionet_layer_tcp.listen iR iM row d.options.mss d.options.window_scale sg ends now = ok (rep, row')) :
+    (h : fictionet_layer_tcp.listen iR iM row d.options.mss d.options.window_scale
+      d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk arr .ignore) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
@@ -478,7 +479,7 @@ theorem listen_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     subst e2
     have hst : row1.state = .SynReceived := by
       unfold user.Conn.accept_syn at hacc
-      iterate 12 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+      iterate 17 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
       obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
       rw [← ok_inj hacc]
       unfold arrive.Conn.offer_window at hr4

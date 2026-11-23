@@ -66,9 +66,9 @@ theorem deframe_append (s t : Bytes) :
     simp only [List.nil_append]
 
 /-- Never stuck: the buffer either yields a complete message or holds less
-than one frame, waiting for more octets (RFC 1035 4.2.2: the length "allows
+than one frame, waiting for more octets (the length "allows
 the low-level processing to assemble a complete message before beginning to
-parse it"; RFC 7766 8: the server does not close just because a read is
+parse it", RFC 1035 4.2.2; RFC 7766 8: the server does not close just because a read is
 incomplete). -/
 theorem deframe_progress (s : Bytes) :
     (deframe s).1 ≠ [] ∨ ¬ (2 ≤ s.length ∧ 2 + be16 s 0 ≤ s.length) := by
@@ -173,7 +173,7 @@ theorem match_unique {s : List Message} (hid : s.Pairwise fun a b => a.header.id
     · exact ih hid.2 h1 h2
 
 /-- Liveness (RFC 7766 7: "Stub and recursive resolvers MUST be able to
-process responses that arrive in a different order to that in which the
+process responses that arrive in a different order than that in which the
 requests were sent"): with the outstanding queries' IDs distinct (RFC 7766
 6.2.1, `MayIssueOnConnection`), once the network has delivered a matching
 response to each, in any order, nothing is outstanding. -/
@@ -562,8 +562,8 @@ theorem never_stuck {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
         exact hpos h1
       exact Or.inl (finish_ok h (Or.inl hnp) (fun h1 => absurd h1 hpos))
 
-/-- Liveness (RFC 1123 6.1.3.3 (2): "an implementation MUST give up and
-return a soft error to the application"; RFC 1035 7.1: the work counter
+/-- Liveness ("an implementation MUST give up and
+return a soft error to the application", RFC 1123 6.1.3.3 (2); RFC 1035 7.1: the work counter
 ends every request): every lookup in progress ends, keeping every rule,
 after at most as many more transmissions as its work limit leaves. -/
 theorem terminates {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
