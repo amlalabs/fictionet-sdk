@@ -71,6 +71,7 @@ public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_decoder_max_start
 public import FictionetProtoHttp1.Groups.http1_decoder_max_response
+public import FictionetProtoHttp1.Groups.http1_decoder_client_head
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11

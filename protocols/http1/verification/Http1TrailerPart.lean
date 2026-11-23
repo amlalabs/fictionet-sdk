@@ -102,7 +102,7 @@ theorem tr_room (hc : Ctx b d0) (w : Bytes) (n : Nat) (hn : n ≤ w.length)
     exact (noDec_take _ w n n (Nat.le_refl _)).mpr hnd
   have := Http1TrailerVerdict.tr_unsettled_le (w.take n) h1
   rw [List.length_take, Nat.min_eq_left hn] at this
-  have := hc.fits.2.1
+  have := hc.fits.2.2.1
   omega
 
 /-- The lines scanner meets `ScanSpec` with the trailer bounds. -/
@@ -898,7 +898,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
       rw [List.take_of_length_le (by rw [Http1DecoderChunks.sb_length])]
     have hrl : rest.val.length + out.consumed.val = x.val.length := by
       rw [hrv, List.length_drop]; simp only [Slice.length] at hk; omega
-    have hHD : HEAD.val ≤ 4294967295 := hc.fits.2.2.1
+    have hHD : HEAD.val ≤ 4294967295 := hc.fits.2.2.2.1
     have hmx : 4294967295 ≤ Usize.max := Http1BridgeLines.max_ge
     have hHm := hc.head
     by_cases hm : (ref (TB d0) (specBytes T ++ sb rest)).out = .more

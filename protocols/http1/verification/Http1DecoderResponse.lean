@@ -330,8 +330,7 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
     (hbnd : http1.decoder.bounds d0.config.limits false true = ok d0.head_bounds)
     (hfits : Http1BridgeDecoder.Fits d0.config.limits false HEAD.val LINES.val)
     (hHU : HEAD.val + 2 ≤ Usize.max)
-    (hT : d0.config.limits.max_target.val = lim.maxTarget)
-    (hM : d0.config.limits.max_method.val = lim.maxMethod)
+    (hS : d0.config.limits.max_status_line.val = lim.maxStatusLine)
     (hH : d0.config.limits.max_header.val = lim.maxHeader)
     (hTP : ∀ d1 : Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = false →
       d1.config = d0.config → d1.budget = core.num.U64.MAX →
@@ -345,11 +344,12 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
   have hfits' := hfits
   have hL := bounds_capacity d0.config.limits false true d0.head_bounds HEAD.val LINES.val
     hfits hbnd
-  obtain ⟨h1, -, h3, -, -, -⟩ := hfits
+  obtain ⟨-, h1, -, h3, -, -, -⟩ := hfits
+  simp only [Http1BridgeDecoder.respNeed, Bool.false_eq_true, ↓reduceIte] at h1
   have hU : 4294967295 ≤ Usize.max := by
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
   have hB := bounds_shape d0.config.limits false true d0.head_bounds hbnd
-  have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hT hM hH
+  have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hS hH
   have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨hd, hs, hc, hak⟩ := response_headAt S d0 d asked rfl hresp
@@ -364,7 +364,7 @@ theorem response_reads (lim : Limits) (ch : Choices) (hC : StrictClient ch)
   have hshape := resp_head_shape lim ch hC hka h0 S hroom (by omega) hHU m hrun [] rfl hd
     (by rw [hs]; exact hsrv) (by rw [hak]; exact hask) (by simp; omega) hsegs
   obtain ⟨-, hA, hB', -⟩ := run_response_head_segments lim ch hC hka h0 d0 d m asked hask hresp
-    hsrv hbnd hfits' hHU hT hM hH hsegs hrun
+    hsrv hbnd hfits' hHU hS hH hsegs hrun
   have hquiet : ∀ (pre : List (List U8 × Step × Decoder HEAD LINES)) x o s1 post,
       outs = pre ++ (x, o, s1) :: post → (∀ a ∈ pre, Quiet a.2.1) →
       ∀ j y o' s', j < pre.length → outs[j]? = some (y, o', s') → Quiet o' := by
@@ -546,7 +546,7 @@ not run to the close within what the client counts (a `u64`), and a chunked
 body's trailer section within the trailer limit and the field-line limit. -/
 def Within (lim : Limits) (ch : Choices) (method w : Bytes) (resp : Response) : Prop :=
   (∀ start fls ah, HeadSplit ch false w start fls ah →
-    w.length - ah.length ≤ lim.maxMethod + lim.maxTarget + lim.maxHeader + 12) ∧
+    w.length - ah.length ≤ lim.maxStatusLine + lim.maxHeader + 2) ∧
   (∀ kind, Framing ch ⟨false, method, resp.status, resp.headers⟩ (.ok kind) →
     toClose kind = false → resp.content.length ≤ 2 ^ 64 - 1) ∧
   (∀ o, Framing ch ⟨false, method, resp.status, resp.headers⟩ (.ok (.chunked o)) →
@@ -749,7 +749,7 @@ theorem delivered_recv {lim : Limits} {ch : Choices} (hC : StrictClient ch) {met
     rfl
   -- the head's bound, and the framing of `resp` is the head's
   have hW1 : ∀ start' fls' ah', HeadSplit ch false (specBytes w) start' fls' ah' →
-      (specBytes w).length - ah'.length ≤ lim.maxMethod + lim.maxTarget + lim.maxHeader + 12 := by
+      (specBytes w).length - ah'.length ≤ lim.maxStatusLine + lim.maxHeader + 2 := by
     intro start' fls' ah' hsp
     have := (headOf_complete_iff ch hC.lf false _ _ _ _).mpr hsp.1
     rw [hc] at this
@@ -1073,8 +1073,7 @@ theorem client_response_of (config : http1.head.Config) (d0 d : Decoder HEAD LIN
     (hresp : http1.decoder.Decoder.impl.response d0 asked = ok d) (hHU : HEAD.val + 2 ≤ Usize.max)
     (lim : Limits) (ch : Choices) (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)
-    (hT : config.limits.max_target.val = lim.maxTarget)
-    (hM : config.limits.max_method.val = lim.maxMethod)
+    (hS : config.limits.max_status_line.val = lim.maxStatusLine)
     (hH : config.limits.max_header.val = lim.maxHeader)
     (hTP : ∀ d1 : Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = false →
       d1.config = d0.config → d1.budget = core.num.U64.MAX →
@@ -1097,11 +1096,11 @@ theorem client_response_of (config : http1.head.Config) (d0 d : Decoder HEAD LIN
   subst hcfg
   have hbm : (clientBody lim).maxContent = core.num.U64.MAX.val := by
     rw [u64_max_val]; rfl
-  refine ⟨response_exists lim ch hC hka h0 d0 d m asked hask hresp hsrv hbnd hfits hHU hT hM hH
+  refine ⟨response_exists lim ch hC hka h0 d0 d m asked hask hresp hsrv hbnd hfits hHU hS hH
     (fun d1 h1 h2 h3 h4 h5 => (hTP d1 h1 h2 h3 h4 h5).elim fun TP _ =>
       ⟨clientBody lim, by rw [hbm, h4], ⟨TP⟩⟩) segs hsegs, fun outs d' hrun => ?_⟩
   have hR := response_reads lim ch hC hka h0 (clientBody lim) hbm d0 d m asked hask hresp hsrv hbnd
-    hfits hHU hT hM hH hTP hsegs hrun
+    hfits hHU hS hH hTP hsegs hrun
   have hfit := Http1DecoderRequest.answers_fit hrun hsegs
   exact ⟨fun resp after hD => delivered_recv hC hR hfit hD,
     fun resp after hRR hW => recv_delivered hC hR hfit hRR hW⟩
