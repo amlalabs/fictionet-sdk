@@ -75,7 +75,7 @@ Section numbers are RFC 8446 unless another RFC is named.
 | Appendix A.1 | Client alerts after ServerHello use handshake keys if possible. | `ClientAlertRekeyShould` |
 | Appendix C.2 | Applications enforce minimum and maximum key sizes. | `CertificateFault.keySize`, `ChainResult.keySizeOutOfRange` |
 | Appendix C.4 | Clients do not reuse a ticket; servers issue enough new tickets on every connection. | `ClientTicketReuseShould`, `TicketIssuanceShould` |
-| Appendix D.1, D.2 | Resume with the earlier version; send 0-RTT only to a known TLS 1.3 server; no fallback attempts; never disable TLS 1.3 (met by the MUST relation of a TLS 1.3-only client). | `clientHelloOk_tls13_only`, `clientEarlyDataOk_origin` |
+| Appendix D.1, D.3 | Resume with the earlier version; send 0-RTT only to a known TLS 1.3 server; no fallback attempts; never disable TLS 1.3 (met by the MUST relation of a TLS 1.3-only client). | `clientHelloOk_tls13_only`, `clientEarlyDataOk_origin` |
 | RFC 6066 section 3 | An unrecognized name aborts with fatal unrecognized_name or continues; no warning-level alert. | `ServerAbort.unknownName`, `unrecognizedName_fatal` |
 | RFC 6066 section 3 | A server_name after an application-protocol name carries that name. | `ApplicationNameShould` |
 | RFC 6066 section 8 | The server's OCSP request uses the client's responders and request extensions. | `OcspFetchShould` |
@@ -85,62 +85,69 @@ Section numbers are RFC 8446 unless another RFC is named.
 
 ## Not stated, with reasons
 
-* §4.1.2 "This value need not be random but SHOULD be unpredictable", §4.3.2
-  "the server SHOULD make the context unpredictable", RFC 8701 section 5
-  "SHOULD select them at random" and "SHOULD balance diversity in GREASE
-  advertisements with determinism", Appendix C.1 "It is RECOMMENDED to use
-  an existing CSPRNG implementation", Appendix C.3 "deterministic ECDSA":
-  properties of how values are generated, which no message or trace shows
-  (the module header of `TlsProtoSpec` leaves random generation to the
-  supplied primitives).
-* §4.1.3 "TLS 1.2 servers SHOULD" and "TLS 1.2 clients SHOULD", §4.2.1
-  "Implementations of TLS 1.3 which choose to support prior versions of TLS
-  SHOULD support TLS 1.2", §4.2.3 "TLS 1.2 implementations SHOULD also
-  process this extension", Appendix D (record version when negotiating
-  TLS 1.0-1.2, path validation in prior versions' handshakes, Extended
-  Master Secret in APIs), Appendix D.5 "SHOULD prefer forward secret and
-  AEAD cipher suites" and "NOT RECOMMENDED to accept an SSL version 2.0
-  compatible CLIENT-HELLO": rules for endpoints negotiating TLS 1.2 or
-  older, which this TLS 1.3-only spec does not do (a version 2.0
-  CLIENT-HELLO is in any case an undefined record type,
-  `PlainRecordFault.undefinedType`).
-* Appendix D.5 "Implementations SHOULD NOT accept any records with a
-  version less than 0x0300": §5.1 and Appendix D say legacy_record_version
-  "MUST be ignored for all purposes" / "MUST be ignored by all
-  implementations"; rejecting by it would break that MUST, so the SHOULD
-  NOT cannot be met by a TLS 1.3 receiver and is not stated.
-* §4.2.10 "SHOULD NOT take any other action that assumes that this
-  ClientHello is fresh": beyond rejecting 0-RTT (`StaleTicketShould`) the
-  RFC names no action, and none is visible.
-* §4.4.2.4 "All endpoints are RECOMMENDED to transition to SHA-256 or
-  better as soon as possible", Appendix D.2 "multi-server deployments
-  SHOULD ensure a uniform and stable deployment of TLS 1.3 without 0-RTT
-  prior to enabling 0-RTT": operational advice on deployment over time,
-  not behavior on a connection.
-* §4.6.1 "clients SHOULD NOT depend on being able to send large quantities
-  of padding in early data records": dependence is not behavior.
-* §5.3 sequence wrap and the §6.2 sentence "SHOULD send the alert indicated
-  by the descriptions below": stated for the two RFC 8446 aborts with no
-  named alert whose §6.2 description is unambiguous (`pskWithoutModes`,
-  `badBinder`); for the receiver's wrapped read sequence number
-  (`ProtectedRecordFault.seqWrap`) no §6.2 description indicates an alert.
-  RFC 8701's "fail the connection" is not one of the phrases that §6.2
+* §4.1.2 "This value need not be random but SHOULD be unpredictable"
+  (RFC 8446 §4.1.2), §4.3.2 "the server SHOULD make the context
+  unpredictable" (RFC 8446 §4.3.2), RFC 8701 section 5 "SHOULD select them
+  at random" and "SHOULD balance diversity in GREASE advertisements with
+  determinism" (RFC 8701 section 5), Appendix C.1 "It is RECOMMENDED to use
+  an existing CSPRNG implementation" (RFC 8446 Appendix C.1), Appendix C.3
+  "deterministic ECDSA": properties of how values are generated, which no
+  message or trace shows (the module header of `TlsProtoSpec` leaves random
+  generation to the supplied primitives).
+* §4.1.3 "TLS 1.2 servers SHOULD" (RFC 8446 §4.1.3) and "TLS 1.2 clients
+  SHOULD" (RFC 8446 §4.1.3), §4.2.1 "Implementations of TLS 1.3 which
+  choose to support prior versions of TLS SHOULD support TLS 1.2" (RFC 8446
+  §4.2.1), §4.2.3 "TLS 1.2 implementations SHOULD also process this
+  extension" (RFC 8446 §4.2.3), Appendix D (record version when
+  negotiating TLS 1.0-1.2, path validation in prior versions' handshakes,
+  Extended Master Secret in APIs), Appendix D.5 "SHOULD prefer forward
+  secret and AEAD cipher suites" (RFC 8446 Appendix D.5) and "NOT
+  RECOMMENDED to accept an SSL version 2.0 compatible CLIENT-HELLO"
+  (RFC 8446 Appendix D.5): rules for endpoints negotiating TLS 1.2 or older,
+  which this TLS 1.3-only spec does not do (a version 2.0 CLIENT-HELLO is
+  in any case an undefined record type, `PlainRecordFault.undefinedType`).
+* Appendix D.5 "Implementations SHOULD NOT accept any records with a version
+  less than 0x0300" (RFC 8446 Appendix D.5): §5.1 and Appendix D say
+  legacy_record_version "MUST be ignored for all purposes" (RFC 8446 §5.1) /
+  "MUST be ignored by all implementations" (RFC 8446 Appendix D); rejecting by
+  it would break that MUST, so the SHOULD NOT cannot be met by a TLS 1.3
+  receiver and is not stated.
+* §4.2.10 "SHOULD NOT take any other action that assumes that this ClientHello
+  is fresh" (RFC 8446 §4.2.10): beyond rejecting 0-RTT (`StaleTicketShould`)
+  the RFC names no action, and none is visible.
+* §4.4.2.4 "All endpoints are RECOMMENDED to transition to SHA-256 or better
+  as soon as possible" (RFC 8446 §4.4.2.4), Appendix D.3 "multi-server
+  deployments SHOULD ensure a uniform and stable deployment of TLS 1.3 without
+  0-RTT prior to enabling 0-RTT" (RFC 8446 Appendix D.3): operational advice
+  on deployment over time, not behavior on a connection.
+* §4.6.1 "clients SHOULD NOT depend on being able to send large quantities of
+  padding in early data records" (RFC 8446 §4.6.1): dependence is not
+  behavior.
+* §5.3 sequence wrap and the §6.2 sentence "SHOULD send the alert indicated by
+  the descriptions below" (RFC 8446 §6.2): stated for the two RFC 8446 aborts
+  with no named alert whose §6.2 description is unambiguous
+  (`pskWithoutModes`, `badBinder`); for the receiver's wrapped read sequence
+  number (`ProtectedRecordFault.seqWrap`) no §6.2 description indicates an
+  alert. RFC 8701's "fail the connection" is not one of the phrases that §6.2
   sentence covers.
 * §6.2 "The implementation SHOULD provide a way to facilitate logging the
-  sending and receiving of alerts", §7.5 "A separate interface for the
-  early exporter is RECOMMENDED" and "New uses of exporters SHOULD provide
-  a context", Appendix E.5.1 "the early exporter SHOULD NOT be used to
-  generate server-to-client encryption keys", RFC 6066 section 3 "the
+  sending and receiving of alerts" (RFC 8446 §6.2), §7.5 "A separate
+  interface for the early exporter is RECOMMENDED" (RFC 8446 §7.5) and "New
+  uses of exporters SHOULD provide a context" (RFC 8446 §7.5), Appendix
+  E.5.1 "the early exporter SHOULD NOT be used to generate server-to-client
+  encryption keys" (RFC 8446 Appendix E.5.1), RFC 6066 section 3 "the
   client SHOULD NOT attempt to request a different server name at the
   application layer": API and application-layer duties outside the TLS
   messages and runtime events stated here.
-* §7.1 "that secret SHOULD be erased", §7.4.2 "SHOULD use the approach
-  specified in [RFC7748]" and "SHOULD perform the additional checks
-  specified in Section 7 of [RFC7748]", Appendix E.1.1 "one SHOULD NOT use
-  an output of HKDF-Extract as an input to another application of
-  HKDF-Extract", Appendix E.1.4 "they SHOULD be erased as soon as
-  possible" and "SHOULD pre-compute the inner Derive-Secret stage": the
-  key schedule and the primitives are §7 and RFC 7748, stated in
+* §7.1 "that secret SHOULD be erased" (RFC 8446 §7.1), §7.4.2 "SHOULD use
+  the approach specified in [RFC7748]" (RFC 8446 §7.4.2) and "SHOULD
+  perform the additional checks specified in Section 7 of [RFC7748]"
+  (RFC 8446 §7.4.2), Appendix E.1.1 "one SHOULD NOT use an output of
+  HKDF-Extract as an input to another application of HKDF-Extract"
+  (RFC 8446 Appendix E.1.1), Appendix E.1.4 "they SHOULD be erased as soon as
+  possible" (RFC 8446 Appendix E.1.4) and "SHOULD pre-compute the inner
+  Derive-Secret stage" (RFC 8446 Appendix E.1.4): the key schedule and the
+  primitives are §7 and RFC 7748, stated in
   `CryptoSpec` (see `TlsProtoSpec`, "Left out"); their intermediate values
   are not observed here. §7.2's deletion of old application traffic
   secrets is stated, over named inputs (`ApplicationSecretDeletionShould`).
@@ -2386,13 +2393,13 @@ RFC 8446 Appendix D.1:
    in order to negotiate a backward-compatible connection; however, this
    practice is vulnerable to downgrade attacks and is NOT RECOMMENDED.
 
-RFC 8446 Appendix D.2:
+RFC 8446 Appendix D.3:
    A client that attempts to send 0-RTT data MUST fail a connection if
    it receives a ServerHello with TLS 1.2 or older.  It can then retry
    the connection with 0-RTT disabled.  To avoid a downgrade attack, the
    client SHOULD NOT disable TLS 1.3, only 0-RTT.
 -/
-/-- Appendix D.1, D.2: every ClientHello of this spec offers TLS 1.3 and no
+/-- Appendix D.1, D.3: every ClientHello of this spec offers TLS 1.3 and no
 older version, so a client resuming a ticket uses the version negotiated
 before (only TLS 1.3 issues NewSessionTicket), never makes a fallback
 attempt with an older version, and never disables TLS 1.3. -/

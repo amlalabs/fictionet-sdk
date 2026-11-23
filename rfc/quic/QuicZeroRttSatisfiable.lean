@@ -142,7 +142,10 @@ theorem lowered_limit_fails :
   simp [remembered] at this
 
 /-- RFC 9000 7.4.1: "A client MUST NOT use remembered values for the
-following parameters: ack_delay_exponent, ...": keeping the remembered
+following parameters: ack_delay_exponent, max_ack_delay,
+initial_source_connection_id, original_destination_connection_id,
+preferred_address, retry_source_connection_id, and stateless_reset_token.":
+keeping the remembered
 exponent 3 when the server sent 4 breaks the rule. -/
 theorem remembered_parameter_fails :
     ¬ HandshakeOnlyParametersOk sent { used with ackDelayExponent := some 3 } := by
