@@ -140,6 +140,7 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
     obtain ⟨b1, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨k, -, h⟩ := bind_ok_iff.mp h
     split at h
+    · simp [http1.encoder.Encoder.refuse] at h
     · obtain ⟨⟨ro, rs⟩, hwr, h⟩ := bind_ok_iff.mp h
       cases ro with
       | none => simp [http1.encoder.Encoder.refuse] at h
@@ -156,7 +157,6 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
           simp at h
           obtain ⟨rfl, -, rfl⟩ := h
           exact ⟨by simpa using hwt.1, hwt.2⟩
-    · simp [http1.encoder.Encoder.refuse] at h
   all_goals
     unfold http1.encoder.Encoder.head at h
     simp [hs, http1.encoder.Encoder.refuse] at h

@@ -235,7 +235,7 @@ theorem field_keeps (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encode
     (h : http1.encoder.Encoder.field inst e out nm vl = ok (.Ok (), e', o)) :
     e'.status = e.status ∧ e'.version = e.version ∧ e'.request = e.request ∧
       e'.knowledge = e.knowledge := by
-  obtain ⟨L, r, e1, o1, hr, -, -, hinv, hfull, hroom, hbig, -, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, -, -, hinv, hfull, hroom, hbig, -, hlh, hok⟩ :=
     Http1Bridge.Encoder.field_spec inst e false (Or.inl ⟨hst, rfl⟩) out nm vl
   rw [h] at hr
   simp only [ok.injEq, Prod.mk.injEq] at hr
@@ -253,6 +253,9 @@ theorem field_keeps (inst : http1.send.Knowledge K) {e e' : http1.encoder.Encode
     by_contra hb
     exact absurd (hbig hfo hc' hfit (by omega)).1 (by simp)
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hok hfo hc' hfit hsmall (fun h => by cases h)
+    (fun _ => by
+      by_contra hb
+      exact absurd (hlh hfo hc' hfit hsmall rfl (by omega)).1 (by simp))
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem fields_keep (inst : http1.send.Knowledge K) :

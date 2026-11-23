@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.table_Table
-public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_within
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_line_within
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
