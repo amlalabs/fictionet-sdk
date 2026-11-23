@@ -56,3 +56,6 @@ package protoDns where
 
 -- What WriteMessage writes: pieces, pieceOcts, Adv.
 @[default_target] lean_lib DnsEncEmitDefs
+
+-- WriteMessage: Header.
+@[default_target] lean_lib DnsEncEmitHeader
