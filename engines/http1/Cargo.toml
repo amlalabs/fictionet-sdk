@@ -19,6 +19,7 @@ fictionet-proto-http1 = { path = "../../protocols/http1" }
 
 [dev-dependencies]
 divan = "0.1"
+fictionet-interface-streams = { path = "../../interfaces/streams" }
 fictionet-bench-support = { path = "../../bench-support" }
 
 [[bench]]
