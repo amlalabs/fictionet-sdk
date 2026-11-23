@@ -233,7 +233,7 @@ Neighbor Cache). -/
 def NdState.firstHopRouter (n : NdState) (t : Nat) (d : Ip6) : Option Ip6 :=
   match n.dest d with
   | some h =>
-    if h ≠ d ∧ (alive t (n.routers h) || (n.cache h).any (·.isRouter)) then some h else none
+    if h ≠ d ∧ ((n.routers h).any (t < ·) || (n.cache h).any (·.isRouter)) then some h else none
   | none => none
 
 /-- What the receiving rules read at time `t` (`Nd.Receiver`): a host, its
@@ -640,7 +640,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
   | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
-        alive t (q.nd.routers r₁) = true ∧ alive t (q.nd.routers r₂) = true) ∧
+        (q.nd.routers r₁).any (t < ·) = true ∧ (q.nd.routers r₂).any (t < ·) = true) ∧
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a } }
