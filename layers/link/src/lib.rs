@@ -869,7 +869,6 @@ impl<M: Memory> Link<M> {
         reason = "asked for every frame sent, twice: part of the fused pass, not a call"
     )]
     #[inline(always)]
-    #[inline]
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
@@ -916,7 +915,6 @@ impl<M: Memory> Link<M> {
 
     /// Writes the Ethernet header for `request` using an already-resolved
     /// destination MAC `to`, updating IPv6 NUD state when needed.
-    #[inline]
     #[inline]
     pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
         if matches!(self.medium, Medium::Ip) {
