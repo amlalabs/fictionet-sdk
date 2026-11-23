@@ -8,7 +8,7 @@ public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_EthPlan
 @[expose] public section
@@ -42,8 +42,8 @@ def tx.Stack.emit_udp_eth
     Clause0_Rows) × (Slice Std.U8))
   := do
   let i := Slice.len out
-  if ((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
-    plan.total)) && (plan.total <= i)
+  if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
+    plan.total)) && (plan.total <= plan.frame_len)) && (plan.frame_len <= i)
   then
     let (s, index_mut_back) ←
       core.slice.index.Slice.index_mut
@@ -70,18 +70,19 @@ def tx.Stack.emit_udp_eth
       fictionet_layer_link.Link.wrap_resolved
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
         self.link self.last_now plan.link_request plan.mac s4
-    let out3 := index_mut_back2 s5
-    let i2 := Slice.len out3
-    if plan.total < i2
+    if plan.total < plan.frame_len
     then
+      let out3 := index_mut_back2 s5
       let (s6, index_mut_back3) ←
         core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
-          { start := plan.total }
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out3
+          { start := plan.total, «end» := plan.frame_len }
       let s7 ← core.slice.Slice.fill core.clone.CloneU8 s6 0#u8
       let out4 := index_mut_back3 s7
       ok ({ self with link := l, ip := i1 }, udp1, out4)
-    else ok ({ self with link := l, ip := i1 }, udp1, out3)
+    else
+      let out3 := index_mut_back2 s5
+      ok ({ self with link := l, ip := i1 }, udp1, out3)
   else ok (self, udp, out)
 
 end fictionet_stack
