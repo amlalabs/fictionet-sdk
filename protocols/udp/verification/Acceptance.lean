@@ -422,24 +422,28 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware
 UDP receive, send, tunnel-port, specific-destination and ICMPv6 origin rules
-(`UdpContext`). Every operational rule of `UdpProtoSpec` is covered (26 of 28).
+(`UdpContext`). 26 of the 28 rules of `UdpProtoSpec` are covered.
 
-Only two rules remain `not covered` in the codec, because both bind the
-external encapsulated tunnel protocol's design and deployment rather than UDP:
+The two left are not rules on any UDP code, codec or layer (rechecked by
+codec-udp-tcp-rows, 2026-11-23). Each is a Prop over `Udp.TunnelAssessment`,
+a description of a tunnel protocol's design and deployment (its corruption
+rate, its own integrity checks, keepalives, fallback), and over no datagram,
+octet, address or port. No function in the SDK computes or decides a
+`TunnelAssessment`, and the SDK has no tunnel protocol that uses zero UDP
+checksums: `layers/udp` enables no tunnel mode (`UdpLayerTop.lean`,
+`facts.sendTunnelPorts = Udp.noTunnelPorts`; `UdpLayerRfc.no_tunnel`).
 * `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):
   "This section defines requirements and recommendations for protocols and
-  tunnel encapsulations that make use of a zero UDP checksum" — corruption-rate
-  assessment, inner integrity verification, non-IP CRC / unprotected delivery
-  design, header-corruption state safety, and general-Internet fallback. As
-  `UdpProtoSpec` states, these are supplied by the transported protocol's own
-  specification and deployment assessment, not decided by UDP. In `layers/udp`
-  (`UdpLayerTop.udp_meets_rfc`), tunnel mode is disabled by default
-  (`sendTunnelPorts := Udp.noTunnelPorts`, `settings := {}`).
+  tunnel encapsulations that make use of a zero UDP checksum". The spec makes
+  it a field of `Udp.TunnelMode` (`requirements`), so whoever enables a
+  tunnel mode must supply the proof for that tunnel protocol; the UDP code
+  takes it as given and cannot establish it.
 * `Udp.TunnelRecommendations` (RFC 6936 section 5 items 2, 6, 7):
   "An integrity mechanism is always RECOMMENDED at the transported protocol
-  layer", and keepalive messages with zero / calculated checksums for protocols
-  with control feedback. These bind the encapsulated tunnel protocol rather
-  than UDP. -/
+  layer", and keepalive messages with zero and calculated checksums for
+  protocols with control feedback. These bind the transported protocol.
+Should cover: the package of a tunnel protocol that enables zero-checksum
+mode, once one exists. -/
 #rfc_coverage (spec := UdpProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
   Udp.parseHeader => UdpRfc.read_rfc
