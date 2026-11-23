@@ -36,8 +36,10 @@ namespace fictionet_proto_ip
 def ipv6.esp_valid (p : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
   let i := Slice.len p
   let i1 ← i - «at»
-  let i2 ← ipv6.be32 p «at»
-  ok ((i1 >= 10#usize) && (i2 >= 256#u32))
+  if i1 < 10#usize
+  then ok false
+  else let i2 ← ipv6.be32 p «at»
+       ok (i2 >= 256#u32)
 
 /-- [fictionet_proto_ip::ipv6::tail_valid]:
     Source: 'protocols/ip/src/ipv6.rs' -/

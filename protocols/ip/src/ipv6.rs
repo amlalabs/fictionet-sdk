@@ -1571,7 +1571,10 @@ const fn ah_valid(p: &[u8], at: usize) -> bool {
 /// `rfc/ip`'s `EspEncodes`): an SPI of at least 256, the Sequence Number,
 /// and at least two octets after them.
 const fn esp_valid(p: &[u8], at: usize) -> bool {
-    (p.len() - at >= 10) & (be32(p, at) >= 256)
+    if p.len() - at < 10 {
+        return false;
+    }
+    be32(p, at) >= 256
 }
 
 /// What follows the header chain of `p`, at `at`, named `next`, its
