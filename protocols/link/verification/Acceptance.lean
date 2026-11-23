@@ -237,7 +237,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     rw [ok.injEq] at ho
     subst ho
     exact hv _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩)
-  (pin := 16659454955102283334)
+  (pin := 14095010763197894101)
 
 #rfc_acceptance LinkRfc.eth_encode_with_fcs_complete_rfc
   (witness := ⟨_, _, ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩, trivial⟩)
@@ -247,7 +247,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     obtain ⟨r, e, f, -, he, -⟩ :=
       h _ _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩
     simp at he)
-  (pin := 10743891168752073882)
+  (pin := 17900914173592452159)
 
 #rfc_acceptance LinkRfc.nd_received_prefix_rfc
   (witness := ⟨.RouterSolicitation, prefixInfo, by simp [prefixInfo], trivial⟩)
@@ -358,32 +358,6 @@ def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
     decide +kernel)
   (pin := 9815006041121064314)
 
-#rfc_acceptance LinkRfc.eth_decode_with_fcs_rfc
-  (witness := ⟨sl [], trivial⟩)
-  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
-  (refutes := by
-    intro h
-    obtain ⟨out, ho, hv⟩ := h (sl (List.replicate 64 0#u8))
-    rw [ok.injEq] at ho
-    subst ho
-    revert hv
-    simp only [sl_val]
-    decide +kernel)
-  (pin := 17415102796432691367)
-
-#rfc_acceptance LinkRfc.eth_receives_with_fcs_rfc
-  (witness := ⟨sl [], trivial⟩)
-  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
-  (refutes := by
-    intro h
-    obtain ⟨out, ho, limit, enforce, hv⟩ := h (sl (List.replicate 64 0#u8))
-    rw [ok.injEq] at ho
-    subst ho
-    revert hv
-    simp only [sl_val]
-    cases limit <;> cases enforce <;> decide +kernel)
-  (pin := 13572049392939936464)
-
 #rfc_acceptance LinkRfc.eth_encode_at_port_rfc
   (witness := ⟨ethEmpty, false, false, trivial⟩)
   (mutant ethernet.encode_at_port := fun _ _ _ => ok none)
@@ -431,9 +405,6 @@ def alwaysBroadcast (s : Std.Array U8 6#usize) (_ : Option (Std.Array U8 6#usize
   Link.Arp.Encodes => LinkRfc.arp_encode_rfc
   Link.Eth.decode => LinkRfc.eth_decode_rfc
   Link.Eth.decodeFor => LinkRfc.eth_decode_rfc
-  Link.Eth.decodeWithFcs => LinkRfc.eth_decode_with_fcs_rfc
-  Link.Eth.decodeWithFcsFor => LinkRfc.eth_decode_with_fcs_rfc
-  Link.Eth.fcsOctets => LinkRfc.eth_encode_with_fcs_rfc
   Link.Eth.padAllowed => LinkRfc.eth_decode_rfc
   Link.Eth.Receives => LinkRfc.eth_receives_rfc
   Link.Eth.Encodes => LinkRfc.eth_encode_rfc

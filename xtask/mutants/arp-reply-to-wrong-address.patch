@@ -1,4 +1,5 @@
 rule: RFC 826: the reply swaps the request's sender fields into its target fields; the mutant's reply names our own protocol address as the target, not the requester's
+counterexample: a default Ethernet Link with local IPv4 address xIp installed via call, receiving an ARP request from (yMac, yIp) with yIp != xIp targeting xIp: link_meets_rfc requires the emitted ARP reply target protocol address to be yIp, while the mutant writes xIp
 crate: layer-link
 package: layers/link/verification
 theorem: LinkLayerNdBridge.link_meets_rfc
