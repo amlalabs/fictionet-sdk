@@ -26,12 +26,12 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::octets]:
     Source: 'engines/dhcp/src/server/config.rs' -/
 def server.config.octets
-  (values : Slice Std.U8) (span : server.config.Span) :
+  (arena : Slice Std.U8) (span : server.config.Span) :
   Result (Slice Std.U8)
   := do
   let i ← span.start + span.length
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-    Std.U8) values { start := span.start, «end» := i }
+    Std.U8) arena { start := span.start, «end» := i }
 
 /-- [fictionet_engine_dhcp::server::select::push_pick]:
     Source: 'engines/dhcp/src/server/select.rs' -/

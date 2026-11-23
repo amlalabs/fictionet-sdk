@@ -29,7 +29,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::param_sound]:
     Source: 'engines/dhcp/src/server/config.rs' -/
 def server.config.param_sound
-  (values : Slice Std.U8) (code : Std.U8) (value : server.config.Span) :
+  (arena : Slice Std.U8) (code : Std.U8) (value : server.config.Span) :
   Result Bool
   := do
   let b ← values.configuration_code code
@@ -38,13 +38,13 @@ def server.config.param_sound
     if (code = 58#u8) || (code = 59#u8)
     then ok false
     else
-      let b1 ← server.config.inside values value
+      let b1 ← server.config.inside arena value
       if b1
       then
         if value.length > 255#usize
         then ok false
         else
-          let s ← server.config.octets values value
+          let s ← server.config.octets arena value
           fictionet_proto_dhcp.dhcp.option_valid code s
       else ok false
   else ok false

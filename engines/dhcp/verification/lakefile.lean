@@ -19,7 +19,13 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineClient
 
-@[default_target] lean_lib DhcpEngineServer
+@[default_target] lean_lib DhcpEngineServerView
+
+@[default_target] lean_lib DhcpEngineServerInv
+
+@[default_target] lean_lib DhcpEngineServerRun
+
+@[default_target] lean_lib DhcpEngineServerStep
 
 @[default_target] lean_lib DhcpEngineRfc
 

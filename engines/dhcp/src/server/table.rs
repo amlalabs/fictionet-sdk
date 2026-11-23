@@ -50,7 +50,7 @@ pub(super) fn same_key(a: &Key, b: &Key) -> bool {
 }
 
 /// Whether the configured identity `span` is `key`.
-pub(super) fn span_is_key(values: &[u8], span: &KeySpan, key: &Key) -> bool {
+pub(super) fn span_is_key(arena: &[u8], span: &KeySpan, key: &Key) -> bool {
     let ks = span.kind;
     if !same_kind(ks, key.kind) {
         return false;
@@ -58,7 +58,7 @@ pub(super) fn span_is_key(values: &[u8], span: &KeySpan, key: &Key) -> bool {
     if matches!(ks, KeyKind::Hardware) & (span.htype != key.htype) {
         return false;
     }
-    same_octets(octets(values, span.octets), &key.octets[..key.length])
+    same_octets(octets(arena, span.octets), &key.octets[..key.length])
 }
 
 /// Whether row `b` is the binding of `key` on pool `pool`.
