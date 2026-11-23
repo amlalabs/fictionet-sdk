@@ -111,7 +111,8 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
       q.length ≤ st'.at.val ∧ st'.at.val ≤ (sb bytes).length ∧
       (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → st'.at.val = m) ∧
       (f = .More → first (lbOf startLine bd) (sb bytes) = none ∧
-        Tracks (lbOf startLine bd) (sb bytes) st' rows') := by
+        Tracks (lbOf startLine bd) (sb bytes) st' rows') ∧
+      (f ≠ .More → Halt (lbOf startLine bd) (sb bytes) (outOf f, s')) := by
   obtain ⟨s, hrel, hwf, hr⟩ := ht
   have hwf' := wf_extend q (sb bytes) L.val s hwf hq hw
   obtain ⟨f, st', rows', hscan, hout, hrel', hwf''⟩ :=
@@ -122,10 +123,11 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   obtain ⟨o, s'⟩ := r
   simp only at hout hrel' hwf''
   subst hout
-  obtain ⟨k1, k2, k3, k4, k5⟩ := hok
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hok
   have hat : st'.at.val = s'.pos := hrel'.1
   refine ⟨f, st', rows', s', hscan, hrel', k1, by rw [hat]; exact k2, by rw [hat]; exact k3,
-    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_⟩
+    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_,
+    fun hm => k6 (fun h => hm ((outOf_more f).mp h))⟩
   have hm' : outOf f = .more := (outOf_more f).mpr hm
   obtain ⟨j1, j2, _⟩ := k5 hm'
   exact ⟨j1, s', hrel', hwf'' hm', j2⟩
@@ -191,7 +193,7 @@ theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   | cons b bs ih =>
     intro q st rows ht hg hlen
     obtain ⟨hqb, hg'⟩ := hg
-    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore⟩ :=
+    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore, -⟩ :=
       scan_step bd startLine hB hL q st rows ht b hqb (hlen b (by simp))
     have hout : outOf f = (ref (lbOf startLine bd) (sb b)).out := by
       rw [← refRows_out, ← hfound]; rfl

@@ -15,11 +15,30 @@ set_option autoImplicit false
 
 /-! ## What the reference finds, as the scanner writes it -/
 
+/-- Where a settled scan left the scanner. At the end of the section: at the
+start of a line with nothing read of it. Short of it, once the start-line is
+read (or for a section without one): the octets looked at as `Inv0` says;
+after a CR that turned out bare, the octet after that CR either looked at or
+the next, neither LF nor CR; at an LF with no CR before it, that LF; and the
+section over its limit there, or the unfinished line over the line limit. -/
+def Halt (B : LB) (w : Bytes) (r : Out × MS) : Prop :=
+  (∀ n, (r.1 = .done n ∨ r.1 = .doneOver n) →
+    r.2.line = r.2.pos ∧ r.2.phase = .plain ∧ r.2.dirty = false ∧ r.2.bare = false) ∧
+  (r.2.started = true → (r.1 = .tooLarge ∨ r.1 = .bareLF ∨ r.1 = .bareLFOver) →
+    Inv0 B w r.2 ∧
+    (r.2.phase = .bare → (w.take r.2.pos).getLast? = some bCR →
+      r.2.line + r.2.firstCr + 1 < r.2.pos ∨
+        ∃ x, w[r.2.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR) ∧
+    ((r.1 = .bareLF ∨ r.1 = .bareLFOver) → w[r.2.pos]? = some bLF ∧ r.2.phase ≠ .cr) ∧
+    (r.1 = .tooLarge → r.2.sect + B.maxSection + 1 ≤ r.2.pos ∨
+      Http1BridgeLinesModel.lineOver B r.2 (length r.2) (octet w r.2.line) = true))
+
 /-- A settled scan: not `more`, the reference's verdict, start-line and
-field lines, and the end of the section where it ends. -/
+field lines, the end of the section where it ends, and where the scanner is
+(`Halt`). -/
 def Final (B : LB) (w : Bytes) (r : Out × MS) : Prop :=
   r.1 ≠ .more ∧ foundOf B r = refRows B w ∧
-    ∀ n, (r.1 = .done n ∨ r.1 = .doneOver n) → r.2.pos = n
+    (∀ n, (r.1 = .done n ∨ r.1 = .doneOver n) → r.2.pos = n) ∧ Halt B w r
 
 theorem refRows_of_first (B : LB) (w : Bytes) (k : Nat) (v : Out) (h : first B w = some (k, v)) :
     refRows B w = (v, (linesAt B (w.take k) v).1.map (fun p => rowM p.1 p.2),
@@ -505,7 +524,9 @@ theorem linesAt_start_of_some (B : LB) (p : Bytes) (f : Flaw) (x : List Bytes ×
 /-- `close`: the line ends. It settles the section as the reference does, or
 the scan goes on after the line's LF. -/
 theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List Bytes) (l : Bytes)
-    (h : CloseCtx B w L s lf ls l) :
+    (h : CloseCtx B w L s lf ls l) (hv : Inv0 B w s)
+    (hbv : s.phase = .bare → (w.take s.pos).getLast? = some bCR → s.line + s.firstCr + 1 < s.pos)
+    (hlen : length s = if s.bare = true then s.firstCr else lf - 1 - s.line) :
     ((close B w L s lf).1 = .more ∧ Inv B w (close B w L s lf).2 ∧
         (close B w L s lf).2.pos = lf + 1 ∧ (close B w L s lf).2.phase = .plain) ∨
       (Final B w (close B w L s lf) ∧ (close B w L s lf).1 ≠ .bareLF ∧
@@ -539,10 +560,15 @@ theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List 
     have hcv : closeVerdict B ls l (lf + 1) = some .tooLarge := by
       unfold closeVerdict; rw [← hST, hs]; simp [hne, hov]
     rw [hcv] at hf
-    refine ⟨⟨by simp, ?_, by simp⟩, by simp, Or.inl rfl⟩
-    rw [refRows_of_first B w _ _ (first_w B w _ _ _ (by simpa using hf)), found_eq B ls _ s h.hls,
-      h.linesP]
-    simp [← hST, hs, hov]
+    refine ⟨⟨by simp, ?_, by simp, fun n hn => by simp at hn, fun _ _ =>
+      ⟨hv, fun hb hlc => Or.inl (hbv hb hlc), fun ho => by simp at ho, fun _ => Or.inr ?_⟩⟩,
+      by simp, Or.inl rfl⟩
+    · rw [refRows_of_first B w _ _ (first_w B w _ _ _ (by simpa using hf)), found_eq B ls _ s h.hls,
+        h.linesP]
+      simp [← hST, hs, hov]
+    · rw [hlen]
+      simp only [Bool.and_eq_true] at hc
+      exact hc.2
   · have hc : ¬ (s.started && !decide (l = []) &&
         Http1BridgeLinesModel.lineOver B s (if s.bare = true then s.firstCr else lf - 1 - s.line)
           (octet w s.line)) = true := by
@@ -570,13 +596,15 @@ theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List 
         rw [hcv] at hf
         have hres : ∀ (v : Out) (s0 : MS), (v = .done (lf + 1) ∨ v = .doneOver (lf + 1)) →
             s0.pos = lf + 1 → LsOk B ls s0 →
+            s0.line = s0.pos ∧ s0.phase = .plain ∧ s0.dirty = false ∧ s0.bare = false →
             closeVerdict B ls [] (lf + 1) = some v →
             Final B w (v, s0) ∧ v ≠ .bareLF ∧ (s0.pos = s.pos ∨ s0.pos = lf + 1) := by
-          intro v s0 hv hp hl0 hcv'
+          intro v s0 hv hp hl0 hst0 hcv'
           have hf' := h.firstP hn
           rw [hcv'] at hf'
-          refine ⟨⟨by rcases hv with rfl | rfl <;> simp, ?_, ?_⟩, by rcases hv with rfl | rfl <;> simp,
-            Or.inr hp⟩
+          refine ⟨⟨by rcases hv with rfl | rfl <;> simp, ?_, ?_, fun _ _ => hst0,
+            fun _ ho => absurd ho (by rcases hv with rfl | rfl <;> simp)⟩,
+            by rcases hv with rfl | rfl <;> simp, Or.inr hp⟩
           · rw [refRows_of_first B w _ _ (first_w B w _ _ _ (by simpa using hf')),
               found_eq B ls _ s0 hl0, h.linesP]
             rcases hv with rfl | rfl <;> simp [hstl]
@@ -592,7 +620,8 @@ theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List 
             by rw [h5, hSTART], by rw [h6, hROWS]⟩
         by_cases hw : B.whole = true
         · rw [ite_t hw]
-          exact hres _ _ (Or.inl rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl) (by rw [hcv]; simp [hw])
+          exact hres _ _ (Or.inl rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl) ⟨rfl, rfl, rfl, rfl⟩
+            (by rw [hcv]; simp [hw])
         · rw [ite_f hw]
           have hwf : B.whole = false := by simpa using hw
           have hsz : (if B.countsEnd = true then lf + 1 else s.line) - s.sect =
@@ -604,13 +633,13 @@ theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List 
             have hb : (!B.whole && decide ((if B.countsEnd then lf + 1 else lf + 1 - 2) - sec B ls >
                 B.maxSection)) = true := by
               simpa [hwf] using hov
-            exact hres _ _ (Or.inr rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl)
+            exact hres _ _ (Or.inr rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl) ⟨rfl, rfl, rfl, rfl⟩
               (by rw [hcv, ite_t hb])
           · rw [ite_f hov]
             have hb : ¬ (!B.whole && decide ((if B.countsEnd then lf + 1 else lf + 1 - 2) - sec B ls >
                 B.maxSection)) = true := by
               simpa [hwf] using hov
-            exact hres _ _ (Or.inl rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl)
+            exact hres _ _ (Or.inl rfl) rfl (hl0 _ rfl rfl rfl rfl rfl rfl) ⟨rfl, rfl, rfl, rfl⟩
               (by rw [hcv, ite_f hb])
       · -- a field line
         have hl' : ¬ decide (l = []) = true := by simpa using hl
@@ -749,7 +778,8 @@ theorem close_ref (B : LB) (w : Bytes) (L : Nat) (s : MS) (lf : Nat) (ls : List 
           cases hfl : flaw B l with
           | some f =>
             right
-            refine ⟨⟨by simp, ?_, fun n hn' => by simp at hn'⟩, by simp, Or.inr (by simp)⟩
+            refine ⟨⟨by simp, ?_, fun n hn' => by simp at hn',
+              fun n hn' => by simp at hn', fun _ ho => by simp at ho⟩, by simp, Or.inr (by simp)⟩
             rcases h.hopen with hn | ⟨_, _, k, g, hg⟩
             · have hf := h.firstP hn
               have hcv : closeVerdict B ls l (lf + 1) = some (.start f) := by

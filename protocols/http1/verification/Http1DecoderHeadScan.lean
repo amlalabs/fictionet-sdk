@@ -58,7 +58,7 @@ def scanSpec_tracks {L : Usize} (bd : http1.lines.Bounds) (hB : Shape (lbOf true
     subst hst'
     exact ht
   scan := fun q st rows bytes ht hq hw => by
-    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, -, hat, hmore⟩ :=
+    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, -, hat, hmore, -⟩ :=
       scan_step bd true hB hL q st rows ht bytes hq hw
     have hout : outOf f = (ref (lbOf true bd) (sb bytes)).out := by
       have := congrArg Prod.fst hfound
