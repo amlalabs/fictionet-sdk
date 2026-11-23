@@ -13,9 +13,9 @@ public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.tx_RawUdpStep
+public import FictionetStack.Groups.tx_RawUdpPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -86,8 +86,7 @@ def tx.Stack.prepare_raw_udp
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
-            if ((link.owed_len > 0#usize) || (self.last_now >= link.due)) ||
-              (self.last_now >= link.arp_due)
+            if link.owed_len > 0#usize
             then ok (tx.RawUdpStep.DrainLink, { self with link })
             else ok (tx.RawUdpStep.Wait, { self with link })
         | some mac =>

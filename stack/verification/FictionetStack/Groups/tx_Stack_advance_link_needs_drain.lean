@@ -30,7 +30,7 @@ def tx.Stack.advance_link_needs_drain
     fictionet_layer_link.Link.advance
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
       self.link self.last_now
-  ok (((l.owed_len > 0#usize) || (self.last_now >= l.due)) || (self.last_now >=
-    l.arp_due), { self with link := l })
+  ok ((l.owed_len > 0#usize) || (self.last_now >= l.due),
+    { self with link := l })
 
 end fictionet_stack

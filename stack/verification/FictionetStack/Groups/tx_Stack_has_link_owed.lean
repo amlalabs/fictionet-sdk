@@ -23,7 +23,6 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.has_link_owed (self : Stack) : Result Bool := do
-  ok (((self.link.owed_len > 0#usize) || (self.last_now >= self.link.due)) ||
-    (self.last_now >= self.link.arp_due))
+  ok (self.link.owed_len > 0#usize)
 
 end fictionet_stack

@@ -150,14 +150,11 @@ theorem link_starts_net_default :
   have hfit : memory.Arenas.fit Mem defaultArenas
       ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize⟩ = ok true := by
     unfold memory.Arenas.fit defaultArenas
-    simp only [LinkLayerState.mem_addrs_ref, LinkLayerState.mem_nb_ref,
-      LinkLayerState.mem_own_ref, LinkLayerState.mem_cache_ref,
-      LinkLayerState.mem_routers_ref, LinkLayerState.mem_owed_ref,
-      LinkLayerState.array_as_ref_eq, Std.bind_ok]
+    simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]
     have hl : ∀ {α : Type} (n : Usize) (v : α), Slice.len (Std.Array.repeat n v).to_slice = n := by
       intro α n v
       apply UScalar.eq_of_val_eq
-      simp [Slice.len, Slice.length, Std.Array.to_slice, Std.Array.repeat]
+      simp [Slice.len, Std.Array.to_slice, Std.Array.repeat]
     rw [hl, hl, hl, hl, hl, hl]
     simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
       show ¬ (2#usize < 2#usize) by decide, show (8#usize ≥ 8#usize) by decide,
@@ -182,11 +179,11 @@ theorem link_starts_net_default :
   have h5 : Array.index_usize defaultMac 5#usize = ok 1#u8 := hidx 5 (by omega)
   rw [h0, Std.bind_ok, h1, Std.bind_ok, h2, Std.bind_ok, h3, Std.bind_ok, h4, Std.bind_ok,
     h5, Std.bind_ok]
-  rw [if_neg (by decide)]
-  unfold nd.Nd.new
+  simp only [show (true && (((2#u8 &&& 1#u8) != 0#u8) ||
+      decide ((((((2#u8 ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 1#u8) = 0#u8))) = false by decide,
+    Bool.false_eq_true, ↓reduceIte]
   obtain ⟨rm, st', hsam, -⟩ := LinkLayerState.sample_from_spec (1#u64 ||| 1#u64) nd.REACHABLE_TIME_MS
-    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size,
-      UScalarTy.numBits])
+    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
   obtain ⟨o1, ho1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone defaultArenas.own.to_slice nd.NO_OWN
       (LinkLayerState.own_clone_eq _))
@@ -199,11 +196,36 @@ theorem link_starts_net_default :
   obtain ⟨nb1, hnb1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone defaultArenas.neighbours.to_slice
       NO_NEIGHBOUR (LinkLayerState.nb_clone_eq _))
-  simp only [lift, Std.bind_ok, hsam,
-    LinkLayerState.mem_own_mut, LinkLayerState.mem_cache_mut,
-    LinkLayerState.mem_routers_mut, LinkLayerState.mem_nb_mut,
-    LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, hnb1]
-  exact ⟨_, rfl⟩
+  let nd₀ : LinkLayerState.ArrayNd :=
+    { own := LinkLayerState.arrayMutBack defaultArenas.own o1
+      own_len := 0#usize
+      cache := LinkLayerState.arrayMutBack defaultArenas.neighbours6 c1
+      routers := LinkLayerState.arrayMutBack defaultArenas.routers6 r1
+      base_reachable_ms := nd.REACHABLE_TIME_MS
+      reachable_ms := rm
+      retrans_ms := nd.RETRANS_TIMER_MS
+      cur_hop_limit := 0#u8
+      link_mtu := nd.MAX_ETHERNET_MTU
+      dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS
+      loopback := .No
+      solicitations := 0#u8
+      solicit_at := core.num.U64.MAX
+      seed := st'
+      generation := 0#u64
+      dests := Array.repeat 8#usize nd.NO_DEST6
+      enabled := .No
+      enabled_at := 0#u64
+      rs_delay := 0#u64
+      last_rs := .Never
+      ns_unheld := .Never
+      dest_next := 0#usize }
+  have hnd : nd.Nd.new Mem 1#u64 defaultArenas.own defaultArenas.neighbours6 defaultArenas.routers6 =
+      ok nd₀ := by
+    unfold nd.Nd.new
+    simp [lift, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
+  apply Exists.intro
+  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1]
+  rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
   (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, 1#u64,
@@ -225,25 +247,43 @@ theorem link_starts_net_default :
     have hup := hkept.up
     simp only [List.nil_append, Machines.Calls.tookAbove, Machines.Calls.ups,
       List.filterMap, Machines.Calls.Ev.asUp, _root_.Link.Calls.linkReading] at habove hup
+    let c := _root_.Link.Calls.linkLayerConfig defaultMac 1#u64 false
+      nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS
     have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
-        es.flatMap (_root_.Link.Calls.rfc _).above := by
+        es.flatMap (_root_.Link.Calls.rfc c).above := by
       rw [habove]; simp
     obtain ⟨e, he_mem, he_ab⟩ := List.mem_flatMap.mp hmem_ab
     cases e with
     | queryParameters p =>
       have hmem_up : _root_.Link.Calls.Up.answerParameters p ∈
-          (_root_.Link.Calls.rfc _).madeUp es := by
-        simp only [Machines.Rfc.madeUp, _root_.Link.Calls.rfc, List.mem_flatMap]
-        exact ⟨.queryParameters p, he_mem, by simp⟩
-      generalize hm : (_root_.Link.Calls.rfc _).madeUp es = ups at hup hmem_up
+          (_root_.Link.Calls.rfc c).madeUp es :=
+        List.mem_flatMap.mpr ⟨.queryParameters p, he_mem, List.mem_singleton.mpr rfl⟩
+      generalize hm : (_root_.Link.Calls.rfc c).madeUp es = ups at hup hmem_up
       cases hup with
       | cons hu hnil =>
         cases hnil
-        simp only [List.mem_singleton] at hmem_up
-        rw [hmem_up] at hu
+        have heq := List.mem_singleton.mp hmem_up
+        dsimp only at hu
+        rw [← heq] at hu
         cases hu
-    | _ => simp [_root_.Link.Calls.rfc] at he_ab)
-  (pin := 0)
+    | station se =>
+      cases se <;>
+        first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
+    | _ =>
+      first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
+  (pin := 13015687106809613777)
+
+#print axioms link_starts_net_default
+#print axioms LinkLayerNdBridge.link_meets_rfc
+
+/--
+info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted
+constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, seed] builds s₀
+form: Machines.Calls.MeetsRfc
+starts: LinkLayerAcceptance.link_starts_net_default
+-/
+#guard_msgs in
+#stack_shape LinkLayerNdBridge.link_meets_rfc (starts := LinkLayerAcceptance.link_starts_net_default)
 
 end LinkLayerAcceptance
 
