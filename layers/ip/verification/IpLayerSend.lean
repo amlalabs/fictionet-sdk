@@ -170,10 +170,12 @@ theorem prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨o, hfront, hnil, hcons⟩ := front_spec mem s.host.icmp q.owed hinv.owed
   have hexp := expire_noop mem s now hinv.noReasm.1
   have hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s) := by
-    have hr4_0 : ¬ (s.host.routes4_len > 0#usize) := by rw [hinv.defaults.2.1]; scalar_tac
-    have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
+    have hr4z : s.host.routes4_len = 0#usize := hinv.defaults.2.1
+    have hr6z : s.host.routes6_len = 0#usize := hinv.defaults.2.2
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare reasm.Reassembly.wake
-    simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    rw [hr4z, hr6z]
+    simp only [lift, show (0#usize ||| 0#usize) = 0#usize from by decide, bne_self_eq_false,
+      Bool.false_eq_true, ↓reduceIte, bind_ok]
     split_ifs
     · rw [hexp]; simp [hfront]
     · simp [hfront]
@@ -1001,7 +1003,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨host_new, hhost_step, hhost_id, hhost_r4, hhost_r6, hhost_eq, hlast_inv⟩ :
       ∃ hn : Host M A4 A6 R4 R6 Sl Re Ms Mb,
         (if (s.host.last4.1 != dst32) = true then
-          Host.cache_hop4 mem s.host dst32 now
+          Host.cache_hop4 mem s.host dst32
          else ok s.host) = ok hn ∧
         hn.identification = s.host.identification ∧
         hn.routes4_len = s.host.routes4_len ∧
@@ -1013,9 +1015,9 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (∀ d' nh', hn.last4 = (d', some nh') → hop4Of c.gateway4 e4 d' = some nh') := by
     by_cases hne_l : (s.host.last4.1 != dst32) = true
     · obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_v4_at_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 dst32 now)
+        ok_of_spec (next_hop4_v4_at_spec mem s.host s4 hs4 hs4le hinv.defaults.2.1 dst32 s.host.now)
       rw [hcfg, hs4eq] at ho1v
-      have hcache_ok : Host.cache_hop4 mem s.host dst32 now =
+      have hcache_ok : Host.cache_hop4 mem s.host dst32 =
           ok { s.host with last4 := (dst32, o1), last4_until := core.num.U64.MAX } := by
         unfold Host.cache_hop4
         rw [ho1, bind_ok]
@@ -1033,7 +1035,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       mem s now rq out = (do
         let host ←
           if (s.host.last4.1 != dst32) = true then
-            Host.cache_hop4 mem s.host dst32 now
+            Host.cache_hop4 mem s.host dst32
           else ok s.host
         let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
         let (_, out1) ←
@@ -1044,14 +1046,13 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               destination := dst32 }
         ok ({ s with host := { host with identification := i2 } }, out1)) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
     cases hhl : rq.hop_limit with
     | none =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, Bool.false_and, Bool.or_false, Option.getD_none]
+      simp only [bind_ok, hsrc_eq, hdst_eq, lift, Option.getD_none]
       have hhl_eq : s.host.config.hop_limit = c.hop_limit := by rw [hcfg]
       rw [hhl_eq]; rfl
     | some h =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, lift, Bool.false_and, Bool.or_false, Option.getD_some]
+      simp only [bind_ok, hsrc_eq, hdst_eq, lift, Option.getD_some]
       rfl
   rw [hstep0, hhost_step, bind_ok, hhost_id]
   simp only [lift, bind_ok]
@@ -1107,51 +1108,66 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [hhf] at hnh'; simp at hnh'
     · exact ⟨s.host.last6, by simp [hne_l], hinv.last6⟩
   refine ⟨last6_new, ?_, hlast6_inv⟩
+  have hne6 : (s.host.routes6_len != 0#usize) = false := by rw [hinv.defaults.2.2]; rfl
   have hwrap6 : wrap6 mem s.host rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
       ok ({ s.host with last6 := last6_new }, out') := by
     have hw6_step : wrap6 mem s.host rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
-        (do
-          let (i2, i3, o, i4) ←
-            if ((s.host.last6.1 != src128) || (s.host.last6.2.1 != dst128)) = true then do
-              let o1 ← Host.next_hop6_v6 mem s.host src128 dst128
-              ok (src128, dst128, o1, s.host.last6_until)
-            else ok (s.host.last6.1, s.host.last6.2.1, s.host.last6.2.2, s.host.last6_until)
-          let (_, out1) ←
+        ((if ((s.host.last6.1 != src128) || (s.host.last6.2.1 != dst128)) = true then do
+            let o1 ← Host.next_hop6_v6 mem s.host src128 dst128
+            ok (src128, dst128, o1, s.host.last6_until)
+          else ok (s.host.last6.1, s.host.last6.2.1, s.host.last6.2.2, s.host.last6_until)) >>=
+          fun (i2, i3, o, i4) =>
             fictionet_proto_ip.ipv6.write out
               { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
-                hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 }
-          ok ({ s.host with last6 := (i2, i3, o), last6_until := i4 }, out1)) := by
-      unfold wrap6; simp only [lift, bind_ok, hr6_0, decide_false, Bool.false_and,
-        Bool.or_false, ↓reduceIte]
-      rcases s.host.last6 with ⟨a, b, c0⟩; rfl
-    rw [hw6_step, hlast6_step, bind_ok]
-    rcases hln : last6_new with ⟨a, b, c0⟩
-    change (do
-        let (_, out1) ←
+                hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
+            fun (_, out1) => ok ({ s.host with last6 := (i2, i3, o), last6_until := i4 }, out1)) := by
+      unfold wrap6
+      simp only [lift, bind_ok, hr6_0, hne6, Bool.false_eq_true, ↓reduceIte]
+      rcases s.host.last6 with ⟨a, b, c0⟩
+      change ((if (a != src128) = true then
+          Host.next_hop6_v6 mem s.host src128 dst128 >>= fun o2 => ok (src128, dst128, o2, s.host.last6_until)
+        else if (b != dst128) = true then
+          Host.next_hop6_v6 mem s.host src128 dst128 >>= fun o2 => ok (src128, dst128, o2, s.host.last6_until)
+        else ok (a, b, c0, s.host.last6_until)) >>=
+        fun (i2, i3, o1, i4) =>
           fictionet_proto_ip.ipv6.write out
             { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
-              hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 }
-        ok ({ s.host with last6 := (a, b, c0), last6_until := s.host.last6_until }, out1)) = _
+              hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
+          fun (_, out1) => ok ({ s.host with last6 := (i2, i3, o1), last6_until := i4 }, out1)) = _
+      by_cases h1 : (a != src128) = true
+      · simp only [h1, Bool.true_or, ↓reduceIte]; rfl
+      · have h1f : (a != src128) = false := Bool.eq_false_iff.mpr h1
+        by_cases h2 : (b != dst128) = true
+        · simp only [h1f, h2, Bool.false_or, Bool.false_eq_true, ↓reduceIte]; rfl
+        · have h2f : (b != dst128) = false := Bool.eq_false_iff.mpr h2
+          simp only [h1f, h2f, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+    rw [hw6_step, hlast6_step, bind_tc_ok]
+    rcases hln : last6_new with ⟨a, b, c0⟩
+    change (fictionet_proto_ip.ipv6.write out
+            { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
+              hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
+        fun (_, out1) => ok ({ s.host with last6 := (a, b, c0), last6_until := s.host.last6_until }, out1)) = _
     rw [hw, bind_tc_ok]
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-  simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
   cases hhl : rq.hop_limit with
   | none =>
     simp only [bind_ok, hsrc_eq, hdst_eq]
     have hhl_eq : s.host.config.hop_limit = c.hop_limit := by rw [hcfg]
     have hwrap6' : wrap6 mem s.host rq.tos rq.protocol c.hop_limit sa da out =
         ok ({ s.host with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
-    change (do
-      let (host1, out1) ← wrap6 mem s.host rq.tos rq.protocol s.host.config.hop_limit sa da out
-      ok ({ s with host := host1 }, out1)) = _
+    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem s.host now else ok s.host) >>=
+      fun host1 => wrap6 mem host1 rq.tos rq.protocol s.host.config.hop_limit sa da out >>=
+        fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
+    rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
     rw [hhl_eq, hwrap6', bind_tc_ok]
   | some h =>
     simp only [bind_ok, hsrc_eq, hdst_eq]
     have hwrap6' : wrap6 mem s.host rq.tos rq.protocol h sa da out =
         ok ({ s.host with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
-    change (do
-      let (host1, out1) ← wrap6 mem s.host rq.tos rq.protocol h sa da out
-      ok ({ s with host := host1 }, out1)) = _
+    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem s.host now else ok s.host) >>=
+      fun host1 => wrap6 mem host1 rq.tos rq.protocol h sa da out >>=
+        fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
+    rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
     rw [hwrap6', bind_tc_ok]
 
 /-- Master specification for `Ip.header` and `Ip.wrap` (plus `send4Unsent` /
@@ -1812,8 +1828,7 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   ok (.Ok o1)
                 else ok (.Err .Later)
               | some nh0 =>
-                if (i4 = src128) && (i5 = dst128) &&
-                    ((s.host.routes6_len = 0#usize) || (s.host.now < s.host.last6_until)) then do
+                if (i4 = src128) && (i5 = dst128) then do
                   let a ← fictionet_core.addresses.Address.v6 nh0
                   ok (.Ok (some a))
                 else do
@@ -1997,8 +2012,7 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                         ok (core.result.Result.Ok o1)
                       else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
                     | some nh0 =>
-                      if (((s.host.last6.1 = src128) && (s.host.last6.2.1 = dst128)) &&
-                          ((s.host.routes6_len = 0#usize) || (s.host.now < s.host.last6_until))) = true then do
+                      if ((s.host.last6.1 = src128) && (s.host.last6.2.1 = dst128)) = true then do
                         let a ← fictionet_core.addresses.Address.v6 nh0
                         ok (core.result.Result.Ok (some a))
                       else do
@@ -2008,8 +2022,7 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                           ok (core.result.Result.Ok o1)
                         else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) =
                     ok (core.result.Result.Ok hop)
-                  rw [h6_3, h6_1, h6_2, hinv.defaults.2.2]
-                  simp only [decide_true, Bool.true_or, Bool.and_true]
+                  rw [h6_3, h6_1, h6_2]
                   cases lhop with
                   | none =>
                     rw [hb, hb_true]; simp only [bind_ok, ↓reduceIte, hnh6]

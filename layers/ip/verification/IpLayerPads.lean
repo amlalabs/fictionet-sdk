@@ -68,8 +68,7 @@ private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
                   | vis _ _ => rw [hb] at h; simp at h
                   | div => rw [hb] at h; simp at h
                 | some nh =>
-                  change (if ((decide (lsrc = core.num.U128.from_be_bytes s) && decide (ldst = d)) &&
-                      (decide (self.routes6_len = 0#usize) || decide (self.now < self.last6_until))) = true then do
+                  change (if (decide (lsrc = core.num.U128.from_be_bytes s) && decide (ldst = d)) = true then do
                     let a ← fictionet_core.addresses.Address.v6 nh
                     ok (core.result.Result.Ok (some a))
                   else do
@@ -239,8 +238,8 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by
-  rcases s with ⟨⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now0, last4, l4u, last6, l6u, ident, lim, ic, ⟨m4, m6⟩⟩, rm⟩
-  let hst : Host M A4 A6 R4 R6 Sl Re Ms Mb := ⟨cfg, a4, l4, a6, l6, r4, lr4, r6, lr6, now0, last4, l4u, last6, l6u, ident, lim, ic, (m4, m6)⟩
+  rcases s with ⟨⟨cfg, a4, l4, a6, l6, last4, last6, ident, lim, ic, ⟨m4, m6⟩, lr4, lr6, now0, l4u, l6u, r4, r6⟩, rm⟩
+  let hst : Host M A4 A6 R4 R6 Sl Re Ms Mb := ⟨cfg, a4, l4, a6, l6, last4, last6, ident, lim, ic, (m4, m6), lr4, lr6, now0, l4u, l6u, r4, r6⟩
   simp only [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
     Host.header_for] at h
   cases hdst : rq.destination with

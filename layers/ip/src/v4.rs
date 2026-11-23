@@ -145,11 +145,18 @@ impl<M: Memory> Host<M> {
             cast = classify4(cast, cidr, destination);
             at += 1;
         }
-        if matches!(cast, Cast4::Not) && self.any_ip_ours4(destination) {
-            cast = Cast4::Ours;
+        if matches!(cast, Cast4::Ours) {
+            if matches!(link, LinkCast::Broadcast) {
+                return Cast4::Not;
+            }
+            return Cast4::Ours;
         }
-        if matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Broadcast) {
-            return Cast4::Not;
+        if matches!(cast, Cast4::Not)
+            && self.config.any_ip
+            && !matches!(link, LinkCast::Broadcast)
+            && self.any_ip_ours4(destination)
+        {
+            return Cast4::Ours;
         }
         cast
     }
@@ -329,7 +336,9 @@ fn icmp<'a, M: Memory>(
     let Some(h) = taken(d) else {
         return Arrival::Done;
     };
-    let _ = now;
+    if host.routes4_len != 0 {
+        host.set_now(now);
+    }
     let Some(message) = message_of(&h, d) else {
         return Arrival::Done;
     };

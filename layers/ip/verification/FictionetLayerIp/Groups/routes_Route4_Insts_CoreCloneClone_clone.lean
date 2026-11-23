@@ -94,19 +94,19 @@ def Host.new
       v4_len := 0#usize,
       v6 := v61,
       v6_len := 0#usize,
-      routes4 := rt41,
-      routes4_len := 0#usize,
-      routes6 := rt61,
-      routes6_len := 0#usize,
-      now := 0#u64,
       last4 := (0#u32, none),
-      last4_until := core.num.U64.MAX,
       last6 := (0#u128, 0#u128, none),
-      last6_until := core.num.U64.MAX,
       identification := 0#u16,
       limit := l,
       icmp := owed,
-      payload_max := p
+      payload_max := p,
+      routes4_len := 0#usize,
+      routes6_len := 0#usize,
+      now := 0#u64,
+      last4_until := core.num.U64.MAX,
+      last6_until := core.num.U64.MAX,
+      routes4 := rt41,
+      routes6 := rt61
     }
 
 end fictionet_layer_ip

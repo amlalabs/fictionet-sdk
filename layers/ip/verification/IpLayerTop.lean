@@ -700,6 +700,15 @@ private theorem unsent_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   rw [← h]
   exact icmp_pop_size mem s.host.icmp q' hpop
 
+private theorem set_now_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
+    (h : Host.set_now mem host now = ok host') :
+    host'.icmp.size = host.icmp.size := by
+  unfold Host.set_now at h
+  obtain ⟨_, _, _, h⟩ := bind_eq_ok_p h
+  split at h <;> simp only [ok.injEq] at h <;> rw [← h]
+
 private theorem wrap_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
@@ -707,13 +716,14 @@ private theorem wrap_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out = ok (s', out')) :
     s'.host.icmp.size = s.host.icmp.size := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  obtain ⟨now1, _, h⟩ := bind_eq_ok h
   obtain ⟨c1, hops, hh, h⟩ := bind_eq_ok_p h
+  have hc1_sz : c1.icmp.size = s.host.icmp.size := by
+    cases hhl : rq.hop_limit <;> rw [hhl] at hh <;> simp only [ok.injEq, Prod.mk.injEq] at hh <;> rw [← hh.1]
   cases hs : rq.source <;> cases hd : rq.destination
   · rw [hs, hd] at h; dsimp only at h
     obtain ⟨dst32, _, h⟩ := bind_eq_ok h
     obtain ⟨hst1, hhst1, h⟩ := bind_eq_ok h
-    have hhst1_sz : hst1.icmp.size = s.host.icmp.size := by
+    have hhst1_sz : hst1.icmp.size = c1.icmp.size := by
       split at hhst1
       · unfold Host.cache_hop4 at hhst1
         obtain ⟨_, _, hhst1⟩ := bind_eq_ok hhst1
@@ -727,10 +737,15 @@ private theorem wrap_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, h⟩ := bind_eq_ok h
     obtain ⟨_, _, _, h⟩ := bind_eq_ok_p h
     simp only [ok.injEq, Prod.mk.injEq] at h
-    rw [← h.1]; exact hhst1_sz
-  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
+    rw [← h.1]; exact hhst1_sz.trans hc1_sz
+  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hc1_sz
+  · rw [hs, hd] at h; dsimp only at h; simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hc1_sz
   · rw [hs, hd] at h; dsimp only at h
+    obtain ⟨hst0, hhst0, h⟩ := bind_eq_ok h
+    have hhst0_sz : hst0.icmp.size = c1.icmp.size := by
+      split at hhst0
+      · exact set_now_size mem c1 hst0 now hhst0
+      · simp only [ok.injEq] at hhst0; rw [← hhst0]
     obtain ⟨hst1, out1, hw6, h⟩ := bind_eq_ok_p h
     unfold wrap6 at hw6
     obtain ⟨_, _, hw6⟩ := bind_eq_ok hw6
@@ -738,7 +753,7 @@ private theorem wrap_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨_, _, hw6⟩ := bind_eq_ok hw6
     obtain ⟨_, _, _, hw6⟩ := bind_eq_ok_p hw6
     simp only [ok.injEq, Prod.mk.injEq] at hw6 h
-    rw [← h.1]; dsimp only; rw [← hw6.1]
+    rw [← h.1]; dsimp only; rw [← hw6.1]; exact hhst0_sz.trans hc1_sz
 
 private theorem v4_send_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -858,9 +873,14 @@ private theorem v4_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases o with
   | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
   | some hd =>
+    obtain ⟨host1, hh1, h⟩ := bind_eq_ok h
+    have hh1_sz : host1.icmp.size = host.icmp.size := by
+      split at hh1
+      · exact set_now_size mem host host1 now hh1
+      · simp only [ok.injEq] at hh1; rw [← hh1]
     obtain ⟨o1, _, h⟩ := bind_eq_ok h
     cases o1 with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+    | none => simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
     | some msg =>
       cases msg with
       | V4EchoRequest req =>
@@ -868,14 +888,14 @@ private theorem v4_icmp_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         split at h
         · obtain ⟨h1, he, h⟩ := bind_eq_ok h
           simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact v4_echo_size mem host h1 hd req d he
-        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+          exact (v4_echo_size mem host1 h1 hd req d he).trans hh1_sz
+        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
       | _ =>
         obtain ⟨_, _, h⟩ := bind_eq_ok h
         split at h
         · obtain ⟨o2, _, h⟩ := bind_eq_ok h
-          cases o2 <;> simp only [ok.injEq, Prod.mk.injEq] at h <;> rw [← h.2]
-        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+          cases o2 <;> simp only [ok.injEq, Prod.mk.injEq] at h <;> rw [← h.2] <;> exact hh1_sz
+        · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hh1_sz
 
 private theorem v4_deliver_size {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -2073,10 +2093,7 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     cases a with | Done | Up _ => intro hc; cases hc | Held | Refused _ => exact hno_hr.elim
   have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem s now (.Ipv4 p link) = ok (a, s') := by
-    have hr4_0 : ¬ (s.host.routes4_len > 0#usize) := by rw [hinv.defaults.2.1]; scalar_tac
-    have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
     unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact hv4a
   refine ⟨a, s', harr_eq, hhands, ?_⟩
   rcases hres with ⟨e, q', hstep, hbel, habv, hup, hdwn, htime, hinv', _, hs4', he6'⟩ |
@@ -2237,10 +2254,9 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [v6_arrive_size mem s s' now lc p hinv.noReasm.1 (hrefSl s.reasm.slots) a hv6a]; exact hsz1280
   have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem s now (.Ipv6 p mc) = ok (a, s') := by
-    have hr4_0 : ¬ (s.host.routes4_len > 0#usize) := by rw [hinv.defaults.2.1]; scalar_tac
-    have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
+    have hr6z : s.host.routes6_len = 0#usize := hinv.defaults.2.2
     unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    simp only [hr6z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hcast6 : cast6 mc = ok lc := by unfold cast6; cases mc <;> rfl
     rw [hcast6, bind_ok]; exact hv6a
   have hmc_eq : (open scoped Classical in (lc != .Unicast)) = mc := by cases mc <;> simp [lc, bne, BEq.beq]
@@ -3020,11 +3036,7 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
            · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
          by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
       have harr_fail : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          mem s now (.Failure f) = ok (.Done, s) := by
-        have hr4_0 : ¬ (s.host.routes4_len > 0#usize) := by rw [hinv.defaults.2.1]; scalar_tac
-        have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
-        unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-        simp only [hr4_0, hr6_0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          mem s now (.Failure f) = ok (.Done, s) := rfl
       refine ⟨.Done, s, harr_fail, trivial, Or.inl ⟨[ev], hrel',
         (fun e0 he0 _ ht' => by
           simp only [List.mem_singleton] at he0; subst he0; cases ht'),

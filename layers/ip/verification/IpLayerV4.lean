@@ -668,9 +668,9 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (a : Slice Cidr4) (hle : host.v4_len.val ≤ a.length) :
     ∀ (n : Nat) (at' : Usize) (cast : v4.Cast4), host.v4_len.val - at'.val ≤ n →
       v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-        host.routes4 host.routes4_len host.routes6 host.routes6_len host.now
-        host.last4 host.last4_until host.last6 host.last6_until host.identification
-        host.limit host.icmp host.payload_max s d link cast a at' ⦃ r =>
+        host.last4 host.last6 host.identification host.limit host.icmp host.payload_max
+        host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+        host.routes4 host.routes6 s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
           else final4F (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -836,9 +836,9 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (do
           let addresses ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4
           v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-            host.routes4 host.routes4_len host.routes6 host.routes6_len host.now
-            host.last4 host.last4_until host.last6 host.last6_until host.identification
-            host.limit host.icmp host.payload_max s d link c0 addresses 0#usize) ⦃ r =>
+            host.last4 host.last6 host.identification host.limit host.icmp host.payload_max
+            host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+            host.routes4 host.routes6 s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
             else final4F (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
@@ -3190,11 +3190,14 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               ⟨hp1v, hacc, fun h => hia h.1, q.paths,
                 ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩, by cases q; simp⟩,
               rfl, rfl, rfl, rfl, Or.inr rfl, hinv, rfl, rfl, rfl⟩
+        have hr4z : s.host.routes4_len = 0#usize := hinv.defaults.2.1
         -- Now dispatch on `om` (result of `v4.message_of h p`):
         cases om with
         | none =>
           have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
-            rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+            rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+            simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+            rw [hom, bind_ok]; dsimp only
             simp only [bind_ok]; cases s; rfl
           refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
           apply hquiet
@@ -3244,7 +3247,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             | Not => exact absurd hcc hcast_ne
             | Broadcast =>
               have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
-                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+                simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                rw [hom, bind_ok]; dsimp only
                 rw [hcc]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; cases s; rfl
               refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
               apply hquiet
@@ -3272,7 +3277,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   rw [broadcast4_hostOf_iff]; exact ⟨e, he, hp, hd⟩
             | Multicast =>
               have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
-                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+                simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                rw [hom, bind_ok]; dsimp only
                 rw [hcc]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; cases s; rfl
               refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
               apply hquiet
@@ -3302,7 +3309,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               by_cases hs0 : s24 = 0#u32
               · have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
                   rw [harr_eq]; unfold v4.icmp v4.echo
-                  rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only; rw [hcc]
+                  rw [hot, bind_ok]; dsimp only
+                  simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                  rw [hom, bind_ok]; dsimp only; rw [hcc]
                   simp only [bind_ok, ↓reduceIte, hs24, hs0]; cases s; rfl
                 refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
                 apply hquiet
@@ -3407,7 +3416,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     (by omega) ⟨hsrc_nz, hnll_d, hnll_s, hndb_s, hnet_s, hnot_all1_s⟩
                 have harr_final : v4.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
                   rw [harr_eq]; unfold v4.icmp v4.echo
-                  rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok, hcc]
+                  rw [hot, bind_ok]; dsimp only
+                  simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                  rw [hom, bind_ok, hcc]
                   simp only [bind_ok, ↓reduceIte, hs24, hs0, hi1, hdata, lift, hslot_eq]
                   have hpmax_eq : s.host.payload_max = (1260#u32, 1240#u32) := hinv.pmax
                   rw [hpmax_eq]
@@ -3551,7 +3562,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             cases ou with
             | none =>
               have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
-                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+                simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                rw [hom, bind_ok]; dsimp only
                 simp only [v4.error_kind, bind_ok, ↓reduceIte, hou]; cases s; rfl
               refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
               apply hquiet
@@ -3582,7 +3595,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             | some up =>
               obtain ⟨pr, spec_e, te, hqp, hsp_e, hup_eq, hrup⟩ := hq_out
               have hv_res : v4.arrive mem s now link p = ok (.Up up, s) := by
-                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+                rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+                simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+                rw [hom, bind_ok]; dsimp only
                 simp only [v4.error_kind, bind_ok, ↓reduceIte, hou]; cases s; rfl
               have htype : byteAt (payload4 (wire p.val)) 0 = 3 ∨
                   byteAt (payload4 (wire p.val)) 0 = 11 ∨ byteAt (payload4 (wire p.val)) 0 = 12 := by
@@ -3632,7 +3647,9 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           | V4EchoReply _ | V4SourceQuench | V4Redirect _ _ | V4TimestampRequest _
           | V4TimestampReply _ | V4InformationRequest _ | V4InformationReply _ | V4Unknown _ _ =>
             have hv_res : v4.arrive mem s now link p = ok (.Done, s) := by
-              rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only; rw [hom, bind_ok]; dsimp only
+              rw [harr_eq]; unfold v4.icmp; rw [hot, bind_ok]; dsimp only
+              simp only [hr4z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+              rw [hom, bind_ok]; dsimp only
               simp only [v4.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]; cases s; rfl
             refine ⟨.Done, s, hv_res, trivial, Or.inl ?_⟩
             apply hquiet

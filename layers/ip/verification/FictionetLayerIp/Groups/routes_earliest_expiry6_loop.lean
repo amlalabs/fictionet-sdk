@@ -8,6 +8,7 @@ public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -84,8 +85,7 @@ def wrap6
   let destination ← lift (core.num.U128.from_be_bytes d)
   let (i, i1, o) := host.last6
   let (i2, i3, o1, i4) ←
-    if ((i != source) || (i1 != destination)) || ((host.routes6_len > 0#usize)
-      && (host.now >= host.last6_until))
+    if i != source
     then
       do
       let o2 ← Host.next_hop6_v6 memoryMemoryInst host source destination
@@ -99,7 +99,41 @@ def wrap6
           routes.earliest_expiry6 s1 host.routes6_len host.now
         else ok host.last6_until
       ok (source, destination, o2, i5)
-    else ok (i, i1, o, host.last6_until)
+    else
+      if i1 != destination
+      then
+        do
+        let o2 ← Host.next_hop6_v6 memoryMemoryInst host source destination
+        let i5 ←
+          if host.routes6_len > 0#usize
+          then
+            do
+            let s1 ←
+              memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
+                host.routes6
+            routes.earliest_expiry6 s1 host.routes6_len host.now
+          else ok host.last6_until
+        ok (source, destination, o2, i5)
+      else
+        if host.routes6_len != 0#usize
+        then
+          if host.now >= host.last6_until
+          then
+            do
+            let o2 ←
+              Host.next_hop6_v6 memoryMemoryInst host source destination
+            let i5 ←
+              if host.routes6_len > 0#usize
+              then
+                do
+                let s1 ←
+                  memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
+                    host.routes6
+                routes.earliest_expiry6 s1 host.routes6_len host.now
+              else ok host.last6_until
+            ok (source, destination, o2, i5)
+          else ok (i, i1, o, host.last6_until)
+        else ok (i, i1, o, host.last6_until)
   let (_, out1) ←
     fictionet_proto_ip.ipv6.write out
       {
@@ -131,51 +165,45 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes) × (Slice Std.U8))
   := do
-  let i ←
-    if (self.host.routes4_len > 0#usize) || (self.host.routes6_len > 0#usize)
-    then ok now
-    else ok self.host.now
-  let (c, hops) ←
+  let (host, hops) ←
     match request.hop_limit with
-    | none => ok (self.host.config, self.host.config.hop_limit)
-    | some h => ok (self.host.config, h)
+    | none => ok (self.host, self.host.config.hop_limit)
+    | some h => ok (self.host, h)
   match request.source with
   | fictionet_core.addresses.Address.V4 s =>
     match request.destination with
     | fictionet_core.addresses.Address.V4 d =>
       let destination ← lift (core.num.U32.from_be_bytes d)
-      let (i1, _) := self.host.last4
-      let host ←
-        if (i1 != destination) || ((self.host.routes4_len > 0#usize) && (i >=
-          self.host.last4_until))
-        then
-          Host.cache_hop4 memoryMemoryInst
-            { self.host with config := c, now := i } destination now
-        else ok { self.host with config := c, now := i }
-      let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
-      let i3 ← lift (core.num.U32.from_be_bytes s)
+      let (i, _) := host.last4
+      let host1 ←
+        if i != destination
+        then Host.cache_hop4 memoryMemoryInst host destination
+        else ok host
+      let i1 ← lift (core.num.U16.wrapping_add host1.identification 1#u16)
+      let i2 ← lift (core.num.U32.from_be_bytes s)
       let (_, out1) ←
         fictionet_proto_ip.ipv4.write out
           {
             tos := request.tos,
-            identification := host.identification,
+            identification := host1.identification,
             dont_fragment := request.dont_fragment,
             ttl := hops,
             protocol := request.protocol,
-            source := i3,
+            source := i2,
             destination
           }
-      ok ({ self with host := { host with identification := i2 } }, out1)
-    | fictionet_core.addresses.Address.V6 _ =>
-      ok ({ self with host := { self.host with config := c, now := i } }, out)
+      ok ({ self with host := { host1 with identification := i1 } }, out1)
+    | fictionet_core.addresses.Address.V6 _ => ok ({ self with host }, out)
   | fictionet_core.addresses.Address.V6 s =>
     match request.destination with
-    | fictionet_core.addresses.Address.V4 _ =>
-      ok ({ self with host := { self.host with config := c, now := i } }, out)
+    | fictionet_core.addresses.Address.V4 _ => ok ({ self with host }, out)
     | fictionet_core.addresses.Address.V6 d =>
-      let (host, out1) ←
-        wrap6 memoryMemoryInst { self.host with config := c, now := i }
-          request.tos request.protocol hops s d out
-      ok ({ self with host }, out1)
+      let host1 ←
+        if host.routes6_len != 0#usize
+        then Host.set_now memoryMemoryInst host now
+        else ok host
+      let (host2, out1) ←
+        wrap6 memoryMemoryInst host1 request.tos request.protocol hops s d out
+      ok ({ self with host := host2 }, out1)
 
 end fictionet_layer_ip

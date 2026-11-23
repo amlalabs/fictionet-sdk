@@ -53,10 +53,10 @@ def Host.add_route4
       {
         self
           with
-          routes4 := t,
-          routes4_len := i1,
           last4 := (0#u32, none),
-          last4_until := core.num.U64.MAX
+          routes4_len := i1,
+          last4_until := core.num.U64.MAX,
+          routes4 := t
       })
 
 end fictionet_layer_ip

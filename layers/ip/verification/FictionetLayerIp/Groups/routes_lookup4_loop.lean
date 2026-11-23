@@ -86,7 +86,7 @@ def Host.next_hop4_v4_at_loop
   {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (c : Config) (i : Std.Usize) (t : Clause0_Routes4) (i1 : Std.Usize)
+  (c : Config) (i : Std.Usize) (i1 : Std.Usize) (t : Clause0_Routes4)
   (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
   («at» : Std.Usize) :
   Result (Option Std.U32)
@@ -105,7 +105,7 @@ def Host.next_hop4_v4_at_loop
       else ok (some destination)
     else
       let at1 ← «at» + 1#usize
-      Host.next_hop4_v4_at_loop memoryMemoryInst c i t i1 destination now
+      Host.next_hop4_v4_at_loop memoryMemoryInst c i i1 t destination now
         addresses at1
   else
     if i1 > 0#usize
@@ -149,7 +149,7 @@ def Host.next_hop4_v4_at
         memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
           self.v4
       Host.next_hop4_v4_at_loop memoryMemoryInst self.config self.v4_len
-        self.routes4 self.routes4_len destination now addresses 0#usize
+        self.routes4_len self.routes4 destination now addresses 0#usize
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4_v4]:
     Source: 'layers/ip/src/lib.rs'
@@ -187,8 +187,7 @@ def Host.route4_v4
   match o with
   | none => Host.next_hop4_v4 memoryMemoryInst self destination
   | some _ =>
-    if (i = destination) && ((self.routes4_len = 0#usize) || (self.now <
-      self.last4_until))
+    if i = destination
     then ok o
     else Host.next_hop4_v4 memoryMemoryInst self destination
 

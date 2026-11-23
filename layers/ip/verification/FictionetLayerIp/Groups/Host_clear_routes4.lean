@@ -41,8 +41,8 @@ def Host.clear_routes4
     {
       self
         with
-        routes4_len := 0#usize,
         last4 := (0#u32, none),
+        routes4_len := 0#usize,
         last4_until := core.num.U64.MAX
     }
 

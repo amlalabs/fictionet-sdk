@@ -460,7 +460,7 @@ theorem next_hop4_v4_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (len : Usize) (r4 : R4) (dst : U32) (now : U64) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.next_hop4_v4_at_loop mem c len r4 0#usize dst now s k ⦃ r =>
+      Host.next_hop4_v4_at_loop mem c len 0#usize r4 dst now s k ⦃ r =>
         r = hop4Loop c.gateway4 dst ((s.val.take len.val).drop k.val) ⦄ := by
   intro n
   induction n with
@@ -585,7 +585,7 @@ theorem next_hop6_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (len : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.next_hop6_at_loop mem c len r6 0#usize dst now s k ⦃ r =>
+      Host.next_hop6_at_loop mem c len 0#usize r6 dst now s k ⦃ r =>
         r = (if ((s.val.take len.val).drop k.val).any
             (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
               (dst.bv &&& mask6Of cidr.«prefix».val))
@@ -858,14 +858,12 @@ theorem route4_v4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases hop with
   | none => exact next_hop4_v4_spec mem h s4 href hle hr4 dst
   | some nh =>
-    change (if ((last = dst) && ((h.routes4_len = 0#usize) || (h.now < h.last4_until))) = true
-      then ok (some nh) else Host.next_hop4_v4 mem h dst) ⦃ _ ⦄
-    simp only [hr4, decide_true, Bool.true_or, Bool.and_true]
+    change (if last = dst then ok (some nh) else Host.next_hop4_v4 mem h dst) ⦃ _ ⦄
     by_cases heq : last = dst
     · subst heq
-      simp only [decide_true, ↓reduceIte, WP.spec_ok]
+      simp only [↓reduceIte, WP.spec_ok]
       exact (hlast last nh hlast_eq).symm
-    · simp only [heq, decide_false, Bool.false_eq_true, ↓reduceIte]
+    · simp only [heq, ↓reduceIte]
       exact next_hop4_v4_spec mem h s4 href hle hr4 dst
 
 theorem route4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
