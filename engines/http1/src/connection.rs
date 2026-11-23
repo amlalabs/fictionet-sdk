@@ -245,10 +245,13 @@ impl<const PENDING: usize> Rules<PENDING> {
     // ---- Server: what arrives (`recvRequest`, `recvContent`) ----
 
     /// A request arrived (`recvRequest`): its number, or none when every
-    /// row is in use. A request with "close", or one that is refused,
-    /// ends reading (RFC 9112 9.6); after one with "close" no later
-    /// request is processed.
+    /// row is in use or reading has stopped. A request with "close", or
+    /// one that is refused, ends reading (RFC 9112 9.6); after one with
+    /// "close" no later request is processed.
     pub const fn receive_request(&mut self, info: Info) -> Option<u64> {
+        if self.stop_requests {
+            return None;
+        }
         let Some(number) = self.insert(info) else {
             return None;
         };
@@ -376,6 +379,9 @@ impl<const PENDING: usize> Rules<PENDING> {
     /// HTTP/1.0 request (RFC 9110 15.2), not before its error response,
     /// and when it closes, not before any error response.
     pub const fn interim_allowed(&self, closes: bool) -> bool {
+        if self.stop_processing {
+            return false;
+        }
         let Some(info) = self.oldest() else {
             return false;
         };
@@ -387,7 +393,10 @@ impl<const PENDING: usize> Rules<PENDING> {
 
     /// An interim response with `status` went to the oldest request. A
     /// 100 is what a request that waits for it is owed (RFC 9110 10.1.1).
-    pub const fn interim_sent(&mut self, status: u16) {
+    /// One that closes stops reading and processing (RFC 9112 9.6).
+    pub const fn interim_sent(&mut self, status: u16, closes: bool) {
+        self.stop_requests |= closes;
+        self.stop_processing |= closes;
         if (status != 100) | (self.pending == 0) | (self.start >= PENDING) {
             return;
         }
@@ -398,6 +407,9 @@ impl<const PENDING: usize> Rules<PENDING> {
     /// A final response to the oldest request may go: not before its error
     /// response, and when it closes, not before any error response.
     pub const fn final_allowed(&self, closes: bool) -> bool {
+        if self.stop_processing {
+            return false;
+        }
         let Some(info) = self.oldest() else {
             return false;
         };
@@ -419,6 +431,9 @@ impl<const PENDING: usize> Rules<PENDING> {
     /// upgrade, is HTTP/1.1, got the 100 it asked for, and no error
     /// response is owed.
     pub const fn upgrade_allowed(&self) -> bool {
+        if self.stop_processing {
+            return false;
+        }
         let Some(info) = self.oldest() else {
             return false;
         };
@@ -433,6 +448,9 @@ impl<const PENDING: usize> Rules<PENDING> {
 
     /// A 2xx to the oldest request, a CONNECT, may go (RFC 9110 9.3.6).
     pub const fn tunnel_allowed(&self) -> bool {
+        if self.stop_processing {
+            return false;
+        }
         let Some(info) = self.oldest() else {
             return false;
         };
@@ -447,6 +465,7 @@ impl<const PENDING: usize> Rules<PENDING> {
     pub const fn switched(&mut self) {
         self.remove_oldest();
         self.stop_requests = true;
+        self.stop_processing = true;
     }
 
     // ---- Closing ----
@@ -470,6 +489,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.errors = 0;
         self.unrepeatable = 0;
         self.stop_requests = true;
+        self.stop_processing = true;
     }
 
     // ---- Client (`sendRequest`, `recvResponse`) ----
