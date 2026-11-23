@@ -145,6 +145,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
 fn udp(last: u8, port: u16) -> Udp<Datagrams> {
     let row = UdpRow {
         port: 0,
+        deferred: false,
         address: None,
         remote: None,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),

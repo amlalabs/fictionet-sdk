@@ -320,7 +320,7 @@ theorem run_response_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Cho
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
   have hB := bounds_shape d0.config.limits false true d0.head_bounds hbnd
   have heq := lbOf_client d0.config.limits d0.head_bounds lim hbnd (by omega) hT hM hH
-  have S := scanSpec_tracks d0.head_bounds hB hL
+  have S := scanSpec_tracks true d0.head_bounds hB hL
   rw [heq] at S
   obtain ⟨hd, hs, -, hak⟩ := response_headAt S d0 d asked rfl hresp
   have hroom : respMax lim ≤ HEAD.val := by unfold respMax; omega

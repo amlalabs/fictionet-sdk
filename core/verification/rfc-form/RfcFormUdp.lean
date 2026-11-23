@@ -461,4 +461,12 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
   obtain ⟨fact, ⟨pre, post, held, -⟩, step, -, -⟩ := h
   exact ⟨fact, by rw [held]; simp, step.1⟩
 
+/-- The empty log is recoverable from time 0 under any coherent configuration:
+UDP starts with nothing queued (`sending = []`, `errors = []`) and sets no
+initial deadlines (`LayerOnTime.OnTimeAt.start`). -/
+theorem form_recoverable_empty {Message : Type} {facts : Facts} (hc : facts.Coherent) :
+    (form Message facts).Recoverable [] 0 :=
+  Rfc.Recoverable.of_finished (r := form Message facts)
+    ⟨{ host := { ports := [] } }, Rfc.Runs.nil ⟨hc, rfl⟩, rfl, rfl⟩ 0
+
 end Udp.Host

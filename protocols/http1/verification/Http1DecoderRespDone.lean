@@ -233,7 +233,7 @@ theorem clt_scanned (lim : Limits) (ch : Choices) (h0 : ch.emptyLinesBeforeRespo
     simp only [List.length_append, List.length_cons, List.length_drop] at this
     omega
   refine ⟨st, F.map Prod.snd, hc, hkl, hkm, by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hscan.started, hst]; rfl
+  · exact hscan.started (by rw [hst]; rfl)
   · obtain ⟨h, -⟩ := hscan.start 0 st hst
     rw [h]; simp [rowM]
   · obtain ⟨-, h, -⟩ := hscan.start 0 st hst

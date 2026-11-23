@@ -67,14 +67,16 @@ def Post (Inv : Decoder HEAD LINES → Bool → List U8 → List U8 → Prop)
 /-- Every call returns, as `Post` says: a run exists for every cut of the
 stream, and every run is as `Feed.Feeds.holds` says. -/
 theorem runs_of (Inv : Decoder HEAD LINES → Bool → List U8 → List U8 → Prop)
-    (Q : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop)
-    (hcall : ∀ d owed P C (x : Slice U8), Inv d owed P C → (x.val ≠ [] ∨ owed = true) →
+    (Q : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop) (M : Nat)
+    (hM : M ≤ Usize.max)
+    (hcall : ∀ d owed P C (x : Slice U8), Inv d owed P C → x.val.length ≤ M →
+      (x.val ≠ [] ∨ owed = true) →
       ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧ Post Inv Q P C x o d1)
-    (hcall' : ∀ d owed P C (x : Slice U8), Inv d owed P C →
+    (hcall' : ∀ d owed P C (x : Slice U8), Inv d owed P C → x.val.length ≤ M →
       ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧ Post Inv Q P C x o d1)
     (d : Decoder HEAD LINES) (owed : Bool) (held : List U8) (segs : List (List U8))
-    (P C : List U8) (hI : Inv d owed P C) (hh : held.length ≤ Usize.max)
-    (hsg : ∀ seg ∈ segs, seg.length ≤ Usize.max) :
+    (P C : List U8) (hI : Inv d owed P C) (hh : held.length ≤ M)
+    (hsg : ∀ seg ∈ segs, seg.length ≤ M) :
     (∃ outs d', Runs d owed held segs outs d') ∧
     ∀ outs d', Runs d owed held segs outs d' →
       (∃ pre x o y, outs = pre ++ [(x, o, d')] ∧ stopped o = true ∧
@@ -83,12 +85,13 @@ theorem runs_of (Inv : Decoder HEAD LINES → Bool → List U8 → List U8 → P
       ((∀ a ∈ outs, stopped a.2.1 = false) ∧
         Inv d' false (P ++ Feed.taken took outs) (C ++ Feed.gathered contentOf outs) ∧
         Feed.taken took outs = held ++ segs.flatten) := by
-  refine ⟨Feed.Feeds.ends Inv contentOf (fun d owed P C x hI hx => ?_) _ d owed held segs P C
-    (le_refl _) hh hsg hI, fun outs d' h => Feed.Feeds.holds Inv Q contentOf ?_ h hI⟩
-  · obtain ⟨o, d1, hc, hp⟩ := hcall d owed P C x hI hx
+  refine ⟨Feed.Feeds.ends Inv contentOf M hM (fun d owed P C x hI hxm hx => ?_) _ d owed held
+    segs P C (le_refl _) hh hsg hI, fun outs d' h => Feed.Feeds.holds Inv Q contentOf M ?_ h hh
+    hsg hI⟩
+  · obtain ⟨o, d1, hc, hp⟩ := hcall d owed P C x hI hxm hx
     exact ⟨o, d1, hc, hp.2⟩
-  · intro d owed P C x o d1 hI hc
-    obtain ⟨o', d1', hc', hp⟩ := hcall' d owed P C x hI
+  · intro d owed P C x o d1 hI hxm hc
+    obtain ⟨o', d1', hc', hp⟩ := hcall' d owed P C x hI hxm
     rw [hc] at hc'
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hc')
     exact ⟨hp.1, fun h => ⟨(hp.2 h).1, (hp.2 h).2.1⟩⟩
@@ -247,9 +250,9 @@ theorem length_runs (d : Decoder HEAD LINES) (len : U64) (hpos : 0 < len.val)
         (∀ a ∈ outs, a.2.1.stop = none) ∧ Feed.taken took outs = held ++ segs.flatten ∧
         ∃ left : U64, d'.state = .Length left) := by
   have hI : LenInv len.val d.after d owed [] [] := ⟨rfl, rfl, Or.inl ⟨len, hs, hpos, by simp⟩⟩
-  obtain ⟨hex, hall⟩ := runs_of (LenInv len.val d.after) (LenQ len.val d.after)
-    (fun d owed P C x hI _ => len_call _ _ d owed P C x hI)
-    (fun d owed P C x hI => len_call _ _ d owed P C x hI) d owed held segs [] [] hI hh hsg
+  obtain ⟨hex, hall⟩ := runs_of (LenInv len.val d.after) (LenQ len.val d.after) Usize.max le_rfl
+    (fun d owed P C x hI _ _ => len_call _ _ d owed P C x hI)
+    (fun d owed P C x hI _ => len_call _ _ d owed P C x hI) d owed held segs [] [] hI hh hsg
   refine ⟨hex, fun outs d' h => ?_⟩
   rcases hall outs d' h with ⟨pre, x, o, y, rfl, hst, hQ, ht⟩ | ⟨hns, hI', ht⟩
   · obtain ⟨hev, hstop, hc0, hlen, hC, hf⟩ := hQ
@@ -364,9 +367,9 @@ theorem until_close_runs (d : Decoder HEAD LINES) (hs : d.state = .UntilClose) (
       Feed.gathered contentOf outs = held ++ segs.flatten ∧
       (∀ a ∈ outs, a.2.1.stop = none) ∧ Feed.taken took outs = held ++ segs.flatten ∧
       d'.state = .UntilClose := by
-  obtain ⟨hex, hall⟩ := runs_of UcInv (fun _ _ _ _ _ => False)
-    (fun d owed P C x hI _ => uc_call d owed P C x hI)
-    (fun d owed P C x hI => uc_call d owed P C x hI) d owed held segs [] [] ⟨rfl, hs⟩ hh hsg
+  obtain ⟨hex, hall⟩ := runs_of UcInv (fun _ _ _ _ _ => False) Usize.max le_rfl
+    (fun d owed P C x hI _ _ => uc_call d owed P C x hI)
+    (fun d owed P C x hI _ => uc_call d owed P C x hI) d owed held segs [] [] ⟨rfl, hs⟩ hh hsg
   refine ⟨hex, fun outs d' h => ?_⟩
   rcases hall outs d' h with ⟨_, _, _, _, _, _, hQ, _⟩ | ⟨hns, ⟨hC, hs'⟩, ht⟩
   · exact hQ.elim
