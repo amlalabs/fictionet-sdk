@@ -2,10 +2,12 @@ import Http1BridgeLinesModel
 
 /-! # The lines of a section: the model computes the reference
 
-The invariant for the proof that `scan` of `Http1BridgeLinesModel`, from `MS.new` and on the section's first
-octets given whole or in any pieces, finds what `ref` of
-`Http1BridgeLinesFacts` says (the same verdict, start-line and field lines),
-and its start (`ready_new`). Imports no translation.
+The invariant of the proof that `scan` of `Http1BridgeLinesModel`, from
+`MS.new` and on the section's first octets given whole or in any pieces,
+finds what `ref` of `Http1BridgeLinesFacts` says (the same verdict,
+start-line and field lines): `Ready`, and its start (`ready_new`). The proof
+is `scan_ref` (`Http1BridgeLinesRefScan`); `Http1BridgeLinesScan` lifts it to
+the translated scanner. Imports no translation.
 
 The scanner's state after the octets `q` it looked at is described by `Abs`:
 the lines of `q`, the unfinished line, and what the scanner keeps of them.
@@ -78,12 +80,13 @@ def Fresh (B : LB) (q : Bytes) (s : MS) : Prop :=
 /-- A scanner ready for more octets after `q`: it looked at all of them and
 nothing settles the section yet. Between scans it is not in the bare-CR phase
 right after a CR (the loop leaves that phase at the next octet), it found at
-most two SP, and it searched no SP of a start-line it does not judge by its
-words. -/
+most two SP, it searched no SP of a start-line it does not judge by its
+words, and the field lines it found take three octets each at least. -/
 def Ready (B : LB) (q : Bytes) (s : MS) : Prop :=
   Abs B q s ∧ NoDec B q q.length ∧ Fresh B q s ∧
     (s.phase = .bare → q.getLast? ≠ some bCR) ∧ s.spaces ≤ 2 ∧
-    (s.started = false → B.words = false → s.wordsAt = s.line)
+    (s.started = false → B.words = false → s.wordsAt = s.line) ∧
+    3 * s.rows.length + s.sect ≤ s.line
 
 /-- What the model found, in the reference's terms. -/
 def foundOf (B : LB) (r : Out × MS) : Out × Option MRow × List MRow :=
@@ -100,7 +103,7 @@ theorem ready_new (B : LB) : Ready B [] (MS.new B.startLine) := by
       simp [PhaseOk, MS.new, skipped, started, sec, fieldStart, off, proper, fieldLines,
         placed, WordsOk, sps, range, startLength, h]
   · refine ⟨fun _ _ _ => by simp [MS.new], fun h => by simp [MS.new] at h, by simp [MS.new],
-      fun _ _ => rfl⟩
+      fun _ _ => rfl, by simp [MS.new]⟩
 
 #print axioms ready_new
 
