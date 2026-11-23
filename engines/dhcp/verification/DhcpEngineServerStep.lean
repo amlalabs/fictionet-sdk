@@ -140,4 +140,87 @@ def TickContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
     Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
     Dhcp.ServerTickStep (specCfg config) (nowOf s') (dbOf inst s) (dbOf inst s')
 
+/-! ## The replies the methods share -/
+
+/-- A reply `receive` returns, of `send` to `m` received on `rx`, from a
+state the spec sees as `db`: the octets the buffer holds, of the message
+type `send` names, meet `ServerReplyOk`. -/
+def ReplyFacts (c : server.config.Config) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
+    (m : Dhcp.Message) (send : Dhcp.ServerSend) (len : Usize) (dest : server.Dest)
+    (out' : Slice U8) : Prop :=
+  len.val ≤ out'.val.length ∧
+  (msgOf (octs (out'.val.take len.val))).msgType = some send.type ∧
+  Dhcp.ServerReplyOk (selfOf c) (specCfg c) rx db m
+    (send, msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)
+
+/-- The premises the reply contracts share: a sound configuration, pool row
+`p` the pool of the client's network, a request that is the spec's `m`,
+its key and request list the spec's, and a reply buffer of at least 548
+octets. -/
+structure ReplyPremises (c : server.config.Config) (p : Usize) (k : server.Key)
+    (r : server.request.Request) (m : Dhcp.Message) (rx : Dhcp.IPv4) (out : Slice U8) : Prop where
+  sound : server.config.sound c = ok true
+  pool : p.val < c.pools.val.length
+  poolOf : poolAt c.pools.val (Dhcp.netOf m rx) = c.pools.val[p.val]?
+  req : ReqOf r m
+  idLen : r.client_id.length.val ≤ c.client_id_bytes_max.val
+  key : keyOf k = m.key
+  keyLen : k.length.val ≤ 255
+  requests : ∀ code, server.request.Request.requests r code = ok (m.requests (oct code))
+  room : 548 ≤ out.val.length
+
+/-- `grant`: a DHCPOFFER to a DHCPDISCOVER, or a DHCPACK of the address the
+DHCPREQUEST names, built over the client's binding parameters `prm` (the
+spec's `db.binding` of the client), meets `ServerReplyOk`; it gives the
+address and the lease, and the parameters it returns for the binding are
+the configuration parameters the reply carries. -/
+def GrantContract : Prop :=
+  ∀ (c : server.config.Config) (p : Usize) (k : server.Key) (r : server.request.Request)
+    (prm : server.Params) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
+    (answer : server.reply.Answer) (address : U32) (lease : Duration) (out : Slice U8)
+    (len : Usize) (dest : server.Dest) (params : server.Params) (out' : Slice U8),
+    ReplyPremises c p k r m rx out →
+    (∀ code, ((db.binding ((specCfg c).key m rx)).bind fun b => b.params code) =
+      paramsOf prm code) →
+    prm.count.val ≤ 154 →
+    (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) →
+    lease ≠ .Seconds 0#u32 →
+    ((answer = .Offer ∧ m.msgType = some .discover) ∨
+      (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address))) →
+    server.receive.grant ⟨c, p, k, r, prm⟩ answer address lease out =
+      ok (some (len, dest, params), out') →
+    let b := octs (out'.val.take len.val)
+    ReplyFacts c rx db m (match answer with | .Offer => .offer m | _ => .ackRequest m)
+      len dest out' ∧
+    (msgOf b).yiaddr = ip address ∧ (msgOf b).durationOpt 51 = some (durOf lease) ∧
+    (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
+      paramsOf params code = some v) ∧
+    params.count.val ≤ 154 ∧
+    (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308)
+
+/-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
+state (a DHCPNAK carries no parameters). -/
+def NakContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+  ∀ (s : server.Server M B O D) (p : Usize) (k : server.Key) (r : server.request.Request)
+    (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb) (out : Slice U8)
+    (o : server.Outcome) (out' : Slice U8),
+    ReplyPremises s.config p k r m rx out → m.msgType = some .request →
+    server.acknowledge.Server.nak inst s r p out = ok (o, out') →
+    o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧ ReplyFacts s.config rx db m (.nak m) len dest out'
+
+/-- `parameters_only`: a DHCPACK to a DHCPINFORM with a nonzero 'ciaddr',
+whose pool is row `p`, meets `ServerReplyOk` from any state (RFC 2131
+section 3.4: the server "MUST NOT check for an existing lease"); and the
+server is silent only when the request's client identifier is one no
+reply may carry (a value RFC 2132 section 9.14 refuses). -/
+def InformReplyContract : Prop :=
+  ∀ (c : server.config.Config) (p : Usize) (k : server.Key) (r : server.request.Request)
+    (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb) (out : Slice U8)
+    (res : Option (Usize × server.Dest)) (out' : Slice U8),
+    ReplyPremises c p k r m rx out → m.msgType = some .inform → m.ciaddr ≠ 0 →
+    server.receive.parameters_only c r p k server.Params.EMPTY out = ok (res, out') →
+    match res with
+    | some (len, dest) => ReplyFacts c rx db m (.ackInform m) len dest out'
+    | none => ∃ id, m.opts 61 = some id ∧ (Dhcp.Kind.decode .clientId id).isNone
+
 end DhcpServerStep
