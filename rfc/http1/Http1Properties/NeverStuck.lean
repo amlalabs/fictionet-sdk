@@ -54,7 +54,8 @@ theorem server_close_step {ch : Choices} {persistent : Bool} {safe : Bytes → B
   rcases snoc_split hs with ⟨post0, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
   · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h pre e post0 rfl
     exact ⟨h1, h2, h3, h4, h5, h6, fun i s c he hcl => head_close_snoc (h7 i s c he hcl), h8⟩
-  · exact ⟨hc, fun _ => rfl, fun _ _ _ he => (by cases he), fun _ _ _ _ he => (by cases he),
+  · exact ⟨fun h => absurd h hc, fun _ => rfl, fun _ _ _ he => (by cases he),
+      fun _ _ _ _ he => (by cases he),
       fun _ he => (by cases he), fun _ he => (by cases he), fun _ _ _ he => (by cases he),
       fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))⟩
 
@@ -135,7 +136,8 @@ theorem server_continue_step {ch : Choices} {persistent : Bool} {safe : Bytes �
       | cons a as => simpa using h7
     · exact absurd ⟨pre, e, by simp, by subst he; exact hcl⟩ hlast
   · obtain ⟨⟨m, v, fs, k, hm, h11, _⟩, hnc, hn100, hna, hall⟩ := hd
-    refine ⟨hc, fun hs' => absurd hs' hsw, fun i' s c he => ?_, fun _ _ _ _ he => (by cases he),
+    refine ⟨fun h => absurd h hc, fun hs' => absurd hs' hsw, fun i' s c he => ?_,
+      fun _ _ _ _ he => (by cases he),
       fun _ he => (by cases he), fun _ he => (by cases he), fun i' s c he hcl => ?_,
       fun i' hd' => ?_⟩
     · cases he
