@@ -1177,8 +1177,9 @@ RFC 1122 3.2.1.8:
   and transport layer MUST each interpret those IP options
   that they understand and silently ignore the others.
 -/
-def interpretIpv4Option (pos : Nat) (r : RawOption) (sending : Bool := false) : Except Ipv4Error Ipv4Option :=
-  match ipv4OptionErrors pos r sending with
+def interpretIpv4Option (pos : Nat) (r : RawOption) (sending : Bool := false)
+    (timestampImplemented : Bool := true) : Except Ipv4Error Ipv4Option :=
+  match ipv4OptionErrors pos r sending timestampImplemented with
   | [] => .ok (decodeIpv4Option r)
   | e :: _ => .error e
 
@@ -1239,13 +1240,14 @@ RFC 1122 3.2.1.8:
 -/
 /-- Interpret all framed options, keeping their offsets; the first framed option
 that does not interpret yields its error. -/
-def interpretAll (items : List (Nat × RawOption)) (sending : Bool := false) :
+def interpretAll (items : List (Nat × RawOption)) (sending : Bool := false)
+    (timestampImplemented : Bool := true) :
     Except Ipv4Error (List (Nat × Ipv4Option)) :=
   match items with
   | [] => .ok []
   | (p, r) :: rest => do
-    let o ← interpretIpv4Option p r sending
-    let os ← interpretAll rest sending
+    let o ← interpretIpv4Option p r sending timestampImplemented
+    let os ← interpretAll rest sending timestampImplemented
     pure ((p, o) :: os)
 
 /- RFC text (verbatim):
@@ -1383,7 +1385,8 @@ RFC 791 3.1:
 /-- `Ipv4HasError b e`: the octets `b` delivered by the link layer break the rule
 behind `e`. Octets beyond Total Length are link-layer padding and are not part of
 the datagram (RFC 791 3.1, Total Length). -/
-def Ipv4HasError (b : Bytes) (e : Ipv4Error) (sending : Bool := false) : Prop :=
+def Ipv4HasError (b : Bytes) (e : Ipv4Error) (sending : Bool := false)
+    (timestampImplemented : Bool := true) : Prop :=
   match e with
   | .truncated =>
     b.length < 20 ∨ (v4Ihl b ≥ 5 ∧ b.length < v4HeaderLen b) ∨
@@ -1398,7 +1401,7 @@ def Ipv4HasError (b : Bytes) (e : Ipv4Error) (sending : Bool := false) : Prop :=
   | .fragmentMisaligned =>
     V4HeaderTrusted b ∧ v4TotalLength b ≥ v4HeaderLen b ∧ v4MF b = true ∧
     (v4TotalLength b - v4HeaderLen b) % 8 ≠ 0
-  | e => V4HeaderTrusted b ∧ Ipv4OptionsError (slice b 20 (v4HeaderLen b - 20)) e sending
+  | e => V4HeaderTrusted b ∧ Ipv4OptionsError (slice b 20 (v4HeaderLen b - 20)) e sending timestampImplemented
 
 /- RFC text (verbatim):
 RFC 1122 3.2.1.1:
@@ -1411,7 +1414,8 @@ RFC 1122 3.2.1.2:
   checksum.
 -/
 /-- `b` must be rejected. -/
-def Ipv4MustReject (b : Bytes) : Prop := ∃ e, Ipv4HasError b e ∧ e.mandatory = true
+def Ipv4MustReject (b : Bytes) (timestampImplemented : Bool := true) : Prop :=
+  ∃ e, Ipv4HasError b e false timestampImplemented ∧ e.mandatory = true
 
 /- RFC text (verbatim):
 RFC 791 3.1:
@@ -1434,7 +1438,8 @@ RFC 791 3.1:
   is prepared to accept the larger datagrams.
 -/
 /-- `b` breaks no rule at all. -/
-def Ipv4Valid (b : Bytes) (sending : Bool := false) : Prop := ∀ e, ¬ Ipv4HasError b e sending
+def Ipv4Valid (b : Bytes) (sending : Bool := false) (timestampImplemented : Bool := true) : Prop :=
+  ∀ e, ¬ Ipv4HasError b e sending timestampImplemented
 
 /-! ## The meaning of an IPv4 datagram -/
 
@@ -1514,12 +1519,12 @@ RFC 791 3.1:
   implementation.
 -/
 /-- The meaning of `b`, defined whenever `b` breaks no must-reject rule. -/
-def ipv4Meaning (b : Bytes) (sending : Bool := false) : Option Ipv4Datagram :=
+def ipv4Meaning (b : Bytes) (sending : Bool := false) (timestampImplemented : Bool := true) : Option Ipv4Datagram :=
   let hl := v4HeaderLen b
   let tl := v4TotalLength b
   let f := frameIpv4Options 20 (slice b 20 (hl - 20))
   if b.length ≥ 20 ∧ v4Ihl b ≥ 5 ∧ hl ≤ tl ∧ tl ≤ b.length ∧ f.error = none then
-    match interpretAll f.items sending with
+    match interpretAll f.items sending timestampImplemented with
     | .ok opts =>
       some
         { header :=
@@ -4656,20 +4661,23 @@ RFC 1122 3.2.2.6:
 RFC 1122 3.2.1.3:
   (a)  { 0, 0 }
 
-  Specified host on this network.  It MUST NOT be sent, except as
-  a source address as part of an initialization procedure by which
-  the host learns its own IP address.
+       This host on this network.  MUST NOT be sent, except as
+       a source address as part of an initialization procedure
+       by which the host learns its own IP address.
+
+       See also Section 3.3.6 for a non-standard use of {0,0}.
 
   (b)  { 0, <Host-number> }
 
-  Specified host on this network.  It MUST NOT be sent, except as
-  a source address as part of an initialization procedure by which
-  the host learns its full IP address.
+       Specified host on this network.  It MUST NOT be sent,
+       except as a source address as part of an initialization
+       procedure by which the host learns its full IP address.
 
+RFC 1122 3.2.1.3:
   (g)  { 127, <any> }
 
-  Internal host loopback address.  Addresses of this form
-  MUST NOT appear outside a host.
+       Internal host loopback address.  Addresses of this form
+       MUST NOT appear outside a host.
 -/
 /-- The first-hop destination of an IPv4 reply under `ReturnRouteRule`: the
 first hop of the reversed completed source route when one is present, else the
@@ -4882,7 +4890,7 @@ whose specific-destination address for `d` is `specific`.
 * A message that breaks a may-reject rule may instead be rejected by the decoder
   (`Icmp4ReceiverContract`). -/
 def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (specific : BitVec 32) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (specific : BitVec 32) (emtuS : Option Nat)
     (receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
     (timestampImplemented : Bool)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
@@ -4890,7 +4898,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
   let dstIsBroadcastOrMulticast := v4IsLimitedBroadcast d.header.dst ∨
     v4IsZeroBroadcast d.header.dst ∨
     host.directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst
-  host.ownAddress specific ∧
+  ((∃ a, host.ownAddress a) → host.ownAddress specific) ∧
   (¬ dstIsBroadcastOrMulticast ∧ ¬ v4IsThisNetwork d.header.dst → specific = d.header.dst) ∧
   icmp4Meaning d.payload = some x ∧
   match x with
@@ -4912,7 +4920,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
     (c.toNat ≤ 3 ∧ quotedProtocol q ≠ none ∧
       act = .updateRoute (BitVec.ofNat 32 (v4Dst q)) g (c.toNat = 1 ∨ c.toNat = 3)) ∨
     ((¬ onArrivalNetwork g ∨
-      currentGateway (BitVec.ofNat 32 (v4Dst q)) ≠ some d.header.src) ∧ act = .discard) ∨
+      ¬ isCurrentGateway (BitVec.ofNat 32 (v4Dst q)) d.header.src) ∧ act = .discard) ∨
     ((quotedProtocol q = none ∨ c.toNat > 3) ∧ act = .discard)
   | .timestamp .. =>
     (timestampImplemented = true ∧ ∃ out, act = .reply out ∧
@@ -4923,7 +4931,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
   | .timestampReply .. => act = .toIcmpUser x
   | .informationRequest _ id sq =>
     act = .discard ∨
-    (∃ out, act = .reply out ∧ out.header.src = specific ∧
+    (host.ownAddress specific ∧ ∃ out, act = .reply out ∧ out.header.src = specific ∧
       out.header.dst = informationReplyDestination specific d.header.src ∧
       out.header.protocol.toNat = 1 ∧ out.header.ttl.toNat > 0 ∧
       Ipv4Whole out ∧
@@ -6865,11 +6873,11 @@ RFC 4443 3.4:
 -/
 /- RFC text (verbatim):
 RFC 8200 4.2:
-  Options in a Hop-by-Hop Options header or a Destination Options
-  header are processed strictly in the order they appear in the
-  header; a receiver must not, for example, scan through a header
-  looking for a particular kind of option and process that option
-  prior to processing all preceding ones.
+  The sequence of options within a header must be processed strictly in
+  the order they appear in the header; a receiver must not, for
+  example, scan through a header looking for a particular kind of
+  option and process that option prior to processing all preceding
+  ones.
 -/
 /-- When `Payload Length = 0` and `Next Header = 0` (Hop-by-Hop), any option
 error in the Hop-by-Hop header (which fits in `b`) is detected in strict
@@ -7954,7 +7962,8 @@ RFC 5722 Abstract:
 RFC 8200 4.5:
   The Per-Fragment headers of the reassembled packet consists of all
   headers up to, but not including, the Fragment header of the first
-  fragment packet (that is, the packet whose Fragment Offset is zero).
+  fragment packet (that is, the packet whose Fragment Offset is
+  zero), with the following two changes:
 
 RFC 8200 4.5:
   Only the value from the Offset zero fragment packet is used for
@@ -8396,8 +8405,11 @@ RFC 8200 4:
 Hop-by-Hop header (RFC 8200 4). It must not inspect subsequent destination-only
 headers. The same option ordering and actions apply as at a destination. -/
 def ipv6TransitErrors (cfg : Ipv6Config) (inspectHopByHop : Bool) (b : Bytes) : List Ipv6Error :=
-  if b.length < 40 ∨ b.length < 40 + v6PacketPayloadLength b then [.truncated]
+  if b.length < 40 then [.truncated]
   else if v6Version b ≠ 6 then [.badVersion]
+  else if inspectHopByHop ∧ (v6EarlyHbhError cfg b).isSome then
+    (v6EarlyHbhError cfg b).toList
+  else if b.length < 40 + v6PacketPayloadLength b then [.truncated]
   else if inspectHopByHop ∧ v6NextHeader b = nhHopByHop then
     let l := if v6PayloadLength b = 0 ∧ v6ValidJumboField b = none then b.drop 40 else v6Payload b
     if v6PayloadLength b = 0 ∧ v6ValidJumboField b = none ∧ l.length < 8 then [.jumboMalformed 4]

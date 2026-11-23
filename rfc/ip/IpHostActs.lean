@@ -123,10 +123,10 @@ def specific4 : BitVec 32 := 0xC0000202
 /-- The Echo Reply is an allowed action for the unicast Echo Request: the
 Echo server rule can be met. -/
 theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (receivedAt transmittedAt : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (receivedAt transmittedAt : Option Nat)
     (receivedClock transmittedClock : Nat) (timestampImplemented : Bool)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) :
-    Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 none receivedAt transmittedAt
+    Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 none receivedAt transmittedAt
       receivedClock transmittedClock timestampImplemented ipEchoRequests echoRequest4
       (.echo 0 1 1 [0x68, 0x69]) (.reply echoReply4) := by
   have dst : echoRequest4.header.dst = 0xC0000202 := by
@@ -134,7 +134,7 @@ theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
   have rsrc : echoReply4.header.src = 0xC0000202 := by unfold echoReply4; decide +kernel
   have rdst : echoReply4.header.dst = 0xC0000201 := by unfold echoReply4; decide +kernel
   have rttl : echoReply4.header.ttl = 64 := by unfold echoReply4; decide +kernel
-  refine ⟨rfl, fun _ => dst.symm, echoRequest_payload,
+  refine ⟨fun _ => rfl, fun _ => dst.symm, echoRequest_payload,
     Or.inl ⟨echoReply4, rfl, ?_, by unfold host4; rw [rdst]; decide, ?_⟩⟩
   · unfold Ipv4HostMaySend
     simp only [rsrc, rdst, rttl, host4, v4IsThisNetwork, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback]
@@ -160,11 +160,11 @@ theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
 /-- The host that does nothing with the unicast Echo Request breaks the Echo
 server rule: discarding it is not an allowed action. -/
 theorem echo_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
     (timestampImplemented : Bool) (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
     (specific : BitVec 32) :
-    ¬ Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific emtuS receivedAt
+    ¬ Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific emtuS receivedAt
       transmittedAt receivedClock transmittedClock timestampImplemented ipEchoRequests
       echoRequest4 (.echo 0 1 1 [0x68, 0x69]) .discard := by
   rintro ⟨-, -, -, ⟨out, eq, -⟩ | ⟨-, group | thisNet | forb⟩⟩

@@ -1054,7 +1054,7 @@ def Sends6 (cfg : Config) (st : State) (a : Arrival) (out : Bytes) (ident : Opti
   a.memoryRoom = true ∧
   ∃ p pc, cfg.port p = some pc ∧
     (if v6IsLinkLocal dst.toNat then p = a.port else p ∈ nextHops6 cfg dst) ∧
-    (src = cfg.address6 ∨ src = pc.linkLocal6) ∧
+    (if v6IsLinkLocal dst.toNat then (src = pc.linkLocal6 ∨ src = cfg.address6) else src = cfg.address6) ∧
     match ident with
     | none => out.length ≤ pc.mtu ∧ wires = [(p, out)]
     | some i =>
@@ -1603,11 +1603,10 @@ RFC 1812 5.3.7:
 broadcast, multicast or Class E source (4.2.2.11's special addresses, and
 those that are not unicast; the router knows no directed broadcast); a
 destination on network 0 or 127, or Class E. -/
-def Martian4 (d : Ipv4Datagram) : Prop :=
+def Martian4 (d : Ipv4Datagram) (dst : BitVec 32) : Prop :=
   let s := d.header.src
-  let t := d.header.dst
   v4IsThisNetwork s ∨ v4IsLoopback s ∨ v4IsLimitedBroadcast s ∨ v4IsMulticast s ∨ v4IsClassE s ∨
-  v4IsThisNetwork t ∨ v4IsLoopback t ∨ v4IsClassE t
+  v4IsThisNetwork dst ∨ v4IsLoopback dst ∨ v4IsClassE dst
 
 /- RFC text (verbatim):
 RFC 1812 5.3.13.1:
@@ -1886,7 +1885,8 @@ def Forward4 (cfg : Config) (st : State) (a : Arrival) (d : Ipv4Datagram) (dst :
   let sw := cfg.switches
   let linkGroup := a.link != .unicast
   let srcBad := sw.sourceValidation = true ∧ ¬ NextHop4 cfg d.header.src a.port
-  let martian := sw.martianChecks = true ∧ Martian4 d
+  let groupDst := v4IsLimitedBroadcast dst ∨ v4IsZeroBroadcast dst ∨ v4IsMulticast dst
+  let martian := sw.martianChecks = true ∧ Martian4 d dst
   let srPresent := (firstSourceRoute d.header.options).isSome
   let strictNotAdjacent := (∃ i ptr route, sr = some (i, .strictSourceRoute ptr route)) ∧
     adjacent4 cfg dst = []
@@ -1896,29 +1896,34 @@ def Forward4 (cfg : Config) (st : State) (a : Arrival) (d : Ipv4Datagram) (dst :
   let none' := dec.origin = .nothing ∧ dec.originated = []
   match dec.fate with
   | .discard .address =>
-    (linkGroup = true ∧ none') ∨ (srcBad ∧ none') ∨
+    (linkGroup = true ∧ none') ∨ (srcBad ∧ none') ∨ (groupDst ∧ none') ∨
     (martian ∧ MayReport4 cfg st a (· = .rfc .commProhibited) dec.origin dec.originated)
   | .discard .sourceRoute =>
-    (sw.sourceRouteDiscard = true ∧ srPresent = true ∧
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧
+    ((sw.sourceRouteDiscard = true ∧ srPresent = true ∧
       MayReport4 cfg st a (fun c => c = .rfc .sourceRouteFailed ∨ c = .rfc .commProhibited)
         dec.origin dec.originated) ∨
-    (d.header.dst ≠ cfg.routerId ∧ (∃ ptr route, Ipv4Option.strictSourceRoute ptr route ∈ d.header.options) ∧
+     (d.header.dst ≠ cfg.routerId ∧ (∃ ptr route, Ipv4Option.strictSourceRoute ptr route ∈ d.header.options) ∧
       MayReport4 cfg st a (· = .strictNotOurs) dec.origin dec.originated) ∨
-    (strictNotAdjacent ∧ MustReport4 cfg st a (· = .rfc .sourceRouteFailed) dec.origin dec.originated)
+     (strictNotAdjacent ∧ MustReport4 cfg st a (· = .rfc .sourceRouteFailed) dec.origin dec.originated))
   | .discard .noRoute =>
-    noRoute ∧
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧ noRoute ∧
     MustReport4 cfg st a (· = .rfc (if fromRoute then .sourceRouteFailed else .netUnreachable))
       dec.origin dec.originated
   | .discard .ttl =>
-    expired ∧ MustReport4 cfg st a (fun c => ∃ k, c = .rfc (.ttlExpired k)) dec.origin dec.originated
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧ expired ∧
+    MustReport4 cfg st a (fun c => ∃ k, c = .rfc (.ttlExpired k)) dec.origin dec.originated
   | .discard .header =>
-    overflow ∧ MustReport4 cfg st a (· = .rfc .timestampOverflow) dec.origin dec.originated
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧ overflow ∧
+    MustReport4 cfg st a (· = .rfc .timestampOverflow) dec.origin dec.originated
   | .discard .tooBig =>
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧
     ∃ d' pc, Forwarded4 cfg dec d dst sr d' ∧ NextHop4 cfg dst p ∧ cfg.port p = some pc ∧
       pc.mtu < d'.header.totalLength.toNat ∧ d.header.df = true ∧
       MustReport4 cfg st a (· = .rfc (.fragNeeded pc.mtu)) dec.origin dec.originated
   | .forward =>
-    linkGroup = false ∧ ¬ srcBad ∧ ¬ martian ∧ ¬ (sw.sourceRouteDiscard = true ∧ srPresent = true) ∧
+    linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧
+    ¬ (sw.sourceRouteDiscard = true ∧ srPresent = true) ∧
     ¬ strictNotAdjacent ∧ ¬ noRoute ∧ ¬ expired ∧ ¬ overflow ∧ none' ∧
     NextHop4 cfg dst p ∧ ∃ d', Forwarded4 cfg dec d dst sr d' ∧ Out4 cfg p d' wires
   | _ => False
@@ -1989,7 +1994,8 @@ RFC 1812 4.2.2.11:
 the Echo server answers it; a fragment goes to reassembly first, which is
 `rfc/ip`'s host rules. -/
 def EchoRequest4 (d : Ipv4Datagram) : Prop :=
-  d.header.protocol.toNat = 1 ∧ Ipv4Whole d ∧ ∃ c id sq data, icmp4Meaning d.payload = some (.echo c id sq data)
+  d.header.protocol.toNat = 1 ∧ Ipv4Whole d ∧ ChecksumVerifies d.payload ∧
+    ∃ c id sq data, icmp4Meaning d.payload = some (.echo c id sq data)
 
 /- RFC text (verbatim):
 RFC 1812 4.3.3.6:
@@ -2032,7 +2038,9 @@ def Local4 (cfg : Config) (st : State) (a : Arrival) (d : Ipv4Datagram) (dec : D
     (EchoRequest4 d → Reply4 cfg st a d dec.origin dec.originated ∨
       (dec.origin = .nothing ∧ dec.originated = [] ∧
         (groupDst ∨ ¬ ∃ o w, Reply4 cfg st a d o w ∧ Fits cfg st w))) ∧
-    (¬ EchoRequest4 d → MayReport4 cfg st a (· = .rfc .protocolUnreachable) dec.origin dec.originated)
+    (¬ EchoRequest4 d →
+      (d.header.protocol.toNat = 1 → dec.origin = .nothing ∧ dec.originated = []) ∧
+      (d.header.protocol.toNat ≠ 1 → MayReport4 cfg st a (· = .rfc .protocolUnreachable) dec.origin dec.originated))
   | .discard .address =>
     (badSource ∨ (a.link = .broadcast ∧ ¬ groupDst) ∨ v4IsZeroBroadcast dst) ∧
     dec.origin = .nothing ∧ dec.originated = []
@@ -2168,6 +2176,7 @@ def Local6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) : Prop :=
   let src := BitVec.ofNat 128 (v6Src b)
   let dst := BitVec.ofNat 128 (v6Dst b)
   let echo := ∃ p, ipv6Meaning cfg.v6 b = some p ∧ (∃ off, p.tail = .upper nhIcmpv6 off) ∧
+    Icmp6ChecksumVerifies src dst p.body ∧
     ∃ c id sq data, icmp6Meaning p.body = some (.echoRequest c id sq data)
   let reply := fun (o : Originated) (w : List (Nat × Bytes)) => ∃ p out ident,
     ipv6Meaning cfg.v6 b = some p ∧ o = .reply6 out ident ∧
@@ -2178,7 +2187,7 @@ def Local6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) : Prop :=
     (∃ p, ipv6Meaning cfg.v6 b = some p ∧ Ipv6HostDelivery n true p.header false) ∧
     dec.origin = .nothing ∧ dec.originated = []
   | .deliver =>
-    ¬ Ipv6MustReject cfg.v6 b ∧
+    ¬ Ipv6MustReject cfg.v6 b ∧ ¬ Ipv6SourceInvalid true src ∧
     (echo → reply dec.origin dec.originated ∨
       (dec.origin = .nothing ∧ dec.originated = [] ∧
         (v6IsMulticast dst.toNat = true ∨ ¬ ∃ o w, reply o w ∧ Fits cfg st w))) ∧
@@ -2220,9 +2229,18 @@ def Forward6 (cfg : Config) (st : State) (a : Arrival) (dec : Decision) (p : Nat
   let b := a.octets
   let dst := BitVec.ofNat 128 (v6Dst b)
   let none' := dec.origin = .nothing ∧ dec.originated = []
-  if v6IsMulticast dst.toNat = true then dec.fate = .discard .address ∧ none'
+  let transitErrs := ipv6TransitErrors cfg.v6 cfg.inspectHopByHop b
+  if v6IsMulticast dst.toNat = true ∨ dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback then
+    dec.fate = .discard .address ∧ none'
+  else if transitErrs ≠ [] then
+    dec.fate = .discard .header ∧ ∃ e ∈ transitErrs, HeaderReport6 cfg st a e dec
+  else if v6IsLinkLocal dst.toNat = true then
+    dec.fate = .discard .address ∧ none'
   else if nextHops6 cfg dst = [] then
-    dec.fate = .discard .noRoute ∧ MayReport6 cfg st a (· = .noRoute) dec.origin dec.originated
+    dec.fate = .discard .noRoute ∧
+      MayReport6 cfg st a
+        (if v6IsLinkLocal (v6Src b) = true then (· = .beyondScope) else (· = .noRoute))
+        dec.origin dec.originated
   else
     p ∈ nextHops6 cfg dst ∧ ∃ pc, cfg.port p = some pc ∧
       let link := outLink6 cfg a.port p pc
@@ -2328,6 +2346,7 @@ RFC 1812 5.3.6:
   originated datagram recorded with its time. -/
 def Arrives (cfg : Config) (st : State) (a : Arrival) (dec : Decision) (st' : State) : Prop :=
   a.port < cfg.ports.length ∧ (∀ t ∈ st.errors, t ≤ a.time) ∧
+  (∀ x ∈ st.sent4, x.1 ≤ a.time) ∧ (∀ x ∈ st.sent6, x.1 ≤ a.time) ∧
   (∃ p wires,
     ((dec.fate ≠ .discard .congestion ∧ Decides cfg st a dec p wires) ∨
      (dec.fate = .discard .congestion ∧ Decides cfg st a { dec with fate := .forward } p wires ∧

@@ -40,8 +40,10 @@ takes or gives is an input or output of an event the RFC allows:
   its path (`out`: `FirstHop`, `CacheAfterSend`, within both the link MTU
   and `sendLimit`, RFC 791 3.2, RFC 8201 1), or is dropped if the link below
   refuses it (`outUnsent`, RFC 1122 3.2.2);
-* reassembly timeouts (`expireReasm4`, `expireReasm6`; RFC 1122 3.3.2, RFC
-  8200 4.5) and IPsec SA arrivals (`ipsecIn`; RFC 4302 3.4, RFC 4303 3.4);
+* reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`,
+  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4)
+  and IPsec SA management and processing (`ipsecInstall`, `ipsecIn`,
+  `ipsecOut`; RFC 4302 3.4, RFC 4303 3.4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`.
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
@@ -56,7 +58,8 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6Fragmentation Ipv6Parts natBytes)
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The host's state as `rfc/ip` reads it:
 * `paths`: routing cache and PMTU state (`HostPaths`),
@@ -64,6 +67,7 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
 * `errors6`: origination timestamps of ICMPv6 errors in milliseconds (RFC 4443 2.4 (f)),
 * `sent4`: recent IPv4 datagrams sent with timestamps in milliseconds (RFC 6864),
 * `sent6`: `(source, destination)` pairs of IPv6 packets sent (RFC 8201 4 PTB validation),
+* `sent6Frag`: recent fragmented IPv6 packets sent with timestamps and Identification (RFC 8200 4.5),
 * `reasm`: active reassembly buffers (RFC 1122 3.3.2, RFC 8200 4.5),
 * `ipsec`: active IPsec Security Associations (RFC 4302, RFC 4303). -/
 structure State where
@@ -72,6 +76,7 @@ structure State where
   errors6 : List Nat
   sent4 : List (Nat × Ipv4Datagram)
   sent6 : List (List UInt8 × List UInt8)
+  sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   reasm : List (Key × Reassembly)
   ipsec : List IpsecSa
 
@@ -79,7 +84,7 @@ structure State where
 packet sent, no open reassembly, and no IPsec SA. -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.reasm = [] ∧ q.ipsec = []
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = []
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 (RFC 791 3.3, "the user addressed does not exist"; RFC 1122 3.2.2.1, "the
@@ -162,7 +167,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
     (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : Option StackBoundary.Frame)
     (st' : HostPaths) : Prop :=
   (IcmpAccepted4 cfg p link →
-    ∃ d x spec, ipv4Meaning p = some d ∧ icmp4Meaning d.payload = some x ∧
+    ∃ d x spec, ipv4Meaning p false ch.timestamps = some d ∧ icmp4Meaning d.payload = some x ∧
       SpecDest cfg false (destination4 p) spec ∧
       let qSrc := match x with
         | .redirect _ _ q => source4 q
@@ -172,8 +177,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
         | _ => 0
       ∃ rAt tAt rc tc, Icmp4AllowedAction (hostAddresses cfg)
         (fun g => ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 g.toNat) = true)
-        (fun dst => (st.route ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩).map
-          (fun e => addr4 e.gateway))
+        (fun dst gw => FirstHop cfg st ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩ (natBytes 4 gw.toNat))
         (addr4 (spec.getD [])) (some (st.sendLimit cfg (key4 p))) rAt tAt rc tc ch.timestamps []
         d x act ∧
       match act with
@@ -190,45 +194,61 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
       | _ => owe = none ∧ st' = st) ∧
   (¬ IcmpAccepted4 cfg p link → act = .discard ∧ owe = none ∧ st' = st)
 
-/-- One or more frames carrying an IPv6 Echo Reply `out`: either a single frame
-`[f]` with `f.bytes = out` and `f.tos = trafficClass6 out`, or a valid
-RFC 8200 4.5 source fragmentation of `out` into frames fitting `cfg.mtu6`
-(RFC 4443 4.2: "the Echo Reply can be larger than the Path MTU and therefore
-may need to be fragmented by the originating node"). -/
-def Carries6Reply (cfg : HostConfig) (out : List UInt8) (fs : List StackBoundary.Frame) : Prop :=
-  (∃ f, fs = [f] ∧ f.bytes = out ∧ f.tos = trafficClass6 out) ∨
-  (∃ (ident : BitVec 32) (parts : Ipv6Parts) (pkts : List FictionetSpec.Ip.Bytes),
-    Ipv6Fragmentation cfg.mtu6 ident parts pkts ∧
-    out = parts.perFragment ++ parts.extAndUpper ++ parts.fragmentable ∧
+/-- One or more frames carrying an IPv6 Echo Reply `out` within path limit
+`limit`: either a single frame `[f]` fitting `limit` (`ident = none`), or a
+valid RFC 8200 4.5 / RFC 7112 5 source fragmentation of `out` (`Ipv6Split` +
+`Ipv6Fragmentation`, `ident = some i`) into frames fitting `limit` (RFC 4443
+4.2: "the Echo Reply can be larger than the Path MTU and therefore may need to
+be fragmented by the originating node"). -/
+def Carries6Reply (cfg : HostConfig) (limit : Nat) (out : List UInt8)
+    (fs : List StackBoundary.Frame) (ident : Option (BitVec 32)) : Prop :=
+  (ident = none ∧ ∃ f, fs = [f] ∧ f.bytes = out ∧ f.bytes.length ≤ limit ∧ f.tos = trafficClass6 out) ∨
+  (∃ (i : BitVec 32) (upperLen : Nat) (parts : Ipv6Parts) (pkts : List FictionetSpec.Ip.Bytes),
+    ident = some i ∧
+    Ipv6Split (protocolConfig6 cfg) upperLen out parts ∧
+    Ipv6Fragmentation limit i parts pkts ∧
     fs.length = pkts.length ∧
     ∀ p ∈ pkts.zip fs, p.2.bytes = p.1 ∧ p.2.tos = trafficClass6 p.1)
 
 /-- How an accepted ICMPv6 message is answered at millisecond time `now`
-(`Icmp6AllowedAction` with this node's addresses and fixed choices; a Packet
-Too Big reporting less than 1280 octets is discarded, and a Packet Too Big
-quoting nothing this node sent in `sent6` may be refused, RFC 8201 4), any
-Echo Reply owed (whole or source-fragmented if larger than `cfg.mtu6`), and
-any Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). A message
-that fails `Icmp6HasError` (truncated, bad checksum, or undefined Echo code,
-RFC 4443 2.3 and 4) is discarded. -/
+(`Icmp6AllowedAction` with this node's addresses, fixed choices, and RFC 6980 5
+`hadFragmentHeader`; a Packet Too Big reporting less than 1280 octets is
+discarded, and a Packet Too Big quoting nothing this node sent in `sent6` may
+be refused, RFC 8201 4), any Echo Reply owed (whole or source-fragmented within
+`min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with RFC 8200 4.5 Identification
+uniqueness), and any Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201
+4). A message that fails `Icmp6HasError` (truncated, bad checksum, or undefined
+Echo code, RFC 4443 2.3 and 4) is discarded. -/
 def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
-    (sent6 : List (List UInt8 × List UInt8)) (p : List UInt8) (position : Nat)
-    (act : Icmp6Action) (owe : List StackBoundary.Frame) (st' : HostPaths) : Prop :=
+    (sent6 : List (List UInt8 × List UInt8))
+    (sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
+    (p : List UInt8) (position : Nat)
+    (act : Icmp6Action) (owe : List StackBoundary.Frame)
+    (sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
+    (st' : HostPaths) : Prop :=
   let m := slice p position (limit6 p - position)
   ((∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     ∃ x refused, FictionetSpec.Ip.icmp6Meaning m = some x ∧
       (refused = true → ∃ mtu q, x = .packetTooBig mtu q ∧
         (mtu.toNat < FictionetSpec.Ip.ipv6MinMtu ∨ (source6 q, destination6 q) ∉ sent6)) ∧
       Icmp6AllowedAction (protocolConfig6 cfg) ch.recognizes6 refused (nodeAddresses cfg)
-        (addr6 (source6 p)) (addr6 (destination6 p)) m x act ∧
+        (addr6 (source6 p)) (addr6 (destination6 p)) m x act false (hasFragmentHeader6 p) ∧
       match act with
-      | .reply out => Carries6Reply cfg out owe ∧ st' = st
+      | .reply out =>
+          ∃ ident, Carries6Reply cfg (min cfg.mtu6 (st.sendLimit cfg (key6 out))) out owe ident ∧
+            sent6Frag' = sent6Frag ++
+              (match ident with
+               | none => []
+               | some i => [(now, addr6 (source6 out), addr6 (destination6 out), i, out)]) ∧
+            (ident.isSome → Ipv6IdentificationUnique cfg.mdl sent6Frag') ∧
+            st' = st
       | .toUpperLayer _ (.packetTooBig mtu q) =>
-          owe = [] ∧ TooBigReceived6 cfg st now (key6 q) mtu.toNat
+          owe = [] ∧ sent6Frag' = sent6Frag ∧
+          TooBigReceived6 cfg st now (key6 q) mtu.toNat
             (decide ((source6 q, destination6 q) ∈ sent6)) st'
-      | _ => owe = [] ∧ st' = st) ∧
+      | _ => owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st) ∧
   ((∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
-    act = .discard ∧ owe = [] ∧ st' = st)
+    act = .discard ∧ owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st)
 
 /-- The IPv6 answer to a rejected packet `p` addressed to this node that failed
 with error `e` at millisecond time `now`, after errors sent at millisecond
@@ -302,7 +322,7 @@ inductive Ev where
       (owe : List StackBoundary.Frame)
   | handBack4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
       (owe : Option StackBoundary.Frame)
-  | handBack6 (now : Nat) (p : List UInt8) (group : Bool) (why : HandBack)
+  | handBack6 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
       (owe : Option StackBoundary.Frame)
   | send4 (now clockMs : Nat) (req : Send) (r : Ipv4SendResult) (frames : List StackBoundary.Frame)
       (u : StackBoundary.SendResult)
@@ -311,10 +331,18 @@ inductive Ev where
   | send6 (now : Nat) (req : Send) (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult)
   | send6Unsent (now : Nat) (req : Send) (why : StackBoundary.SendRefusal)
       (nextHop : List UInt8) (bytes tos : Nat)
-  | out (f : StackBoundary.Frame)
+  | out (now : Nat) (f : StackBoundary.Frame)
   | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
+  | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
+  | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | expireReasm4 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
+  | frag6 (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
+  | completeReasm6 (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
+  | ipsecInstall (sa : IpsecSa)
+  | ipsecIn (crypto : IpsecTransforms) (d : Delivery) (res : IpsecCleartext)
+  | ipsecOut (crypto : IpsecTransforms) (sa sa' : IpsecSa) (nh : Nat)
+      (header payload sealed : List UInt8)
   | advice (sense : Advice) (k : PathKey)
   | linkFailure (f : StackBoundary.LinkFailure)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
@@ -337,19 +365,19 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ∧ RecvIcmp4 cfg p link out ∧
         ∃ paths, Answer4 cfg ch now q.paths p link act owe paths ∧ q' = q.owe paths owe
   | .icmp6 now p _ out act owe, q' =>
-      RecvIcmp6 cfg p out ∧ ∃ position paths, Accepted6 cfg p 58 position ∧
-        Answer6 cfg ch now q.paths q.sent6 p position act owe paths ∧
-        q' = { q with paths := paths, owed := q.owed ++ owe }
+      RecvIcmp6 cfg p out ∧ ∃ position paths sent6Frag', Accepted6 cfg p 58 position ∧
+        Answer6 cfg ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths ∧
+        q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
   | .handBack4 _ p link why owe, q' => HandBack4 cfg p link why owe ∧ q' = q.owe q.paths owe
-  | .handBack6 now p group why owe, q' =>
-      HandBack6 cfg ch now q.errors6 p group why owe ∧
+  | .handBack6 now p link why owe, q' =>
+      HandBack6 cfg ch now q.errors6 p (link != .unicast) why owe ∧
         q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .send4 now clockMs req r frames u, q' =>
       r ≠ .localError ∧
         ∃ paths, Ipv4Send cfg q.paths now clockMs req r paths ∧ HandsLink4 cfg r frames ∧
           SendResultUp4 cfg q.paths clockMs req r u ∧
           let added := match r with
-            | .sent _ wire => wire.map (now, ·)
+            | .sent _ (d0 :: _) => [(now, d0)]
             | _ => []
           let sent4' := q.sent4 ++ added
           Ipv4IdentificationUnique cfg.mdl sent4' ∧
@@ -365,11 +393,24 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       req.ipv6 = true ∧ u ≠ .refused .localNetwork ∧
         SendResultUp6 cfg q.paths req frames u ∧
         Ipv6DontFragmentHonored req frames u ∧ Ipv6NdNoFragment req frames ∧
-        (∀ f ∈ frames, Sends6 cfg req f) ∧
-        ∃ paths, (frames = [] ∧ paths = q.paths ∨
-          ∃ f, frames = [f] ∧ HandsLink6 cfg q.paths now f paths) ∧
-        let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
-        q' = { q with paths := paths, sent6 := q.sent6 ++ added }
+        ∃ paths sent6Frag',
+          ((frames = [] ∧ paths = q.paths ∧ sent6Frag' = q.sent6Frag) ∨
+           (∃ f, frames = [f] ∧ Sends6 cfg req f ∧ HandsLink6 cfg q.paths now f paths ∧
+             sent6Frag' = q.sent6Frag) ∨
+           (req.dontFragment = false ∧ neighborMessage6 req = false ∧
+             ∃ (f0 : StackBoundary.Frame) (ident : BitVec 32) (upperLen : Nat)
+               (parts : Ipv6Parts) (pkts : List FictionetSpec.Ip.Bytes),
+               Sends6 cfg req f0 ∧
+               Ipv6Split (protocolConfig6 cfg) upperLen f0.bytes parts ∧
+               Ipv6Fragmentation (min cfg.mtu6 (q.paths.sendLimit cfg (sendKey req))) ident parts pkts ∧
+               frames.length = pkts.length ∧
+               (∀ p ∈ pkts.zip frames, p.2.bytes = p.1 ∧ p.2.tos = trafficClass6 p.1 ∧
+                 HandsLink6 cfg q.paths now p.2 paths) ∧
+               sent6Frag' = q.sent6Frag ++
+                 [(now, addr6 req.source, addr6 req.destination, ident, f0.bytes)] ∧
+               Ipv6IdentificationUnique cfg.mdl sent6Frag')) ∧
+          let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
+          q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
   | .send6Unsent _ req why nextHop bytes tos, q' =>
       req.ipv6 = true ∧ why = .localNetwork ∧
         SendResultUp6 cfg q.paths req [] (.refused .localNetwork) ∧
@@ -377,27 +418,86 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         FirstHop cfg q.paths (sendKey req) nextHop ∧
         (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos) ∧
         q' = q
-  | .out f, q' =>
+  | .out now f, q' =>
       ∃ rest paths, q.owed = f :: rest ∧
         let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
         let k := if is6 then key6 f.bytes else key4 f.bytes
         f.bytes.length ≤ (if is6 then cfg.mtu6 else cfg.mtu4) ∧
         f.bytes.length ≤ q.paths.sendLimit cfg k ∧
         FirstHop cfg q.paths k f.nextHop ∧ CacheAfterSend cfg q.paths k f.nextHop paths ∧
-        q' = { q with owed := rest, paths := paths }
+        if is6 then
+          q' = { q with owed := rest, paths := paths,
+                        sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
+        else
+          ∃ d, ipv4Meaning f.bytes false ch.timestamps = some d ∧
+            let sent4' := q.sent4 ++ [(now, d)]
+            Ipv4IdentificationUnique cfg.mdl sent4' ∧
+            q' = { q with owed := rest, paths := paths, sent4 := sent4' }
   | .outUnsent f _, q' =>
       ∃ rest, q.owed = f :: rest ∧ q' = { q with owed := rest }
+  | .frag4 now p link, q' =>
+      WellFormed4 p ∧ Clean4 p ch.timestamps ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
+        let k := Host.key4 p
+        let g := piece4 p
+        Aligned g ∧
+        let z := zeroIf4 cfg p link g
+        let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
+        ∃ r',
+          ((∀ r, (k, r) ∉ q.reasm) ∧
+            r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+                   zero := z, abandoned := false }) ∨
+          (∃ r, (k, r) ∈ q.reasm ∧
+            r' = { r with fragments := r.fragments ++ [g],
+                          last := if g.more then r.last else some g.finish,
+                          zero := match r.zero with | some z0 => some z0 | none => z }) ∧
+        q' = { q with reasm := rest ++ [(k, r')] }
+  | .completeReasm4 k full link out, q' =>
+      ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
+        Finished r n z ∧ Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        full = reassembledEcn4 z.header n code ++ body ∧
+        (link != .unicast) = z.linkGroup ∧
+        Recv4 cfg full link out ∧
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.first + timeout cfg k ≤ now ∧
         (match owe with
-          | none => r.zero = none ∨ r.abandoned = true
+          | none => r.zero = none ∨ r.abandoned = true ∨
+              ∃ z, r.zero = some z ∧
+                FictionetSpec.Ip.Icmp4ErrorSuppressed false
+                  (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
+                  ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+                    broadcastTo4 cfg (destination4 z.header)⟩
           | some f => ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ Carries4 out f ∧
               Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
                 ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                   broadcastTo4 cfg (destination4 z.header)⟩
                 .reassemblyTimeout out x) ∧
         q' = { q.owe q.paths owe with reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
+  | .frag6 now p group position field, q' =>
+      Addressed6 cfg p ∧ Queueable cfg p (limit6 p) position ∧
+        let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
+        let g := piece6 p (limit6 p) position
+        let z := zeroIf6 cfg p (limit6 p) position field group g
+        let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
+        ∃ r',
+          ((∀ r, (k, r) ∉ q.reasm) ∧
+            r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+                   zero := z, abandoned := false }) ∨
+          (∃ r, (k, r) ∈ q.reasm ∧
+            let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ ¬ SameFragment g h
+            (bad ∧ r' = { r with abandoned := true }) ∨
+            (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
+                                   last := if g.more then r.last else some g.finish,
+                                   zero := match r.zero with | some z0 => some z0 | none => z })) ∧
+        q' = { q with reasm := rest ++ [(k, r')] }
+  | .completeReasm6 k full group out, q' =>
+      ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
+        r.abandoned = false ∧ ¬ r.TooLong ∧
+        Finished r n z ∧ Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
+        Recv6 cfg full group out ∧
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.first + timeout cfg k ≤ now ∧
@@ -412,6 +512,14 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
           errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
+  | .ipsecInstall sa, q' =>
+      sa.Initial ∧ (∀ b ∈ q.ipsec, b.id ≠ sa.id) ∧
+        q' = { q with ipsec := q.ipsec ++ [sa] }
+  | .ipsecIn crypto d res, q' =>
+      ∃ ipsec', IpsecReceive crypto q.ipsec d ipsec' res ∧ q' = { q with ipsec := ipsec' }
+  | .ipsecOut crypto sa sa' nh header payload sealed, q' =>
+      sa ∈ q.ipsec ∧ IpsecSend crypto sa sa' nh header payload sealed ∧
+        q' = { q with ipsec := q.ipsec.map (fun b => if b.id = sa.id then sa' else b) }
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
@@ -424,8 +532,9 @@ for a transport, down a frame or frame request to the link. -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
   Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [])
     (fun
-      | .recv4 p link _ | .icmp4 _ p link .. => [.input (.ipv4 p link)]
-      | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. => [.input (.ipv6 p group)]
+      | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link => [.input (.ipv4 p link)]
+      | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. =>
+          [.input (.ipv6 p group)]
       | .linkFailure f => [.input (.failure f)]
       | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
       | _ => [])
@@ -433,11 +542,11 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
       | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req .. =>
           [.send req]
       | .advice sense k => [.advice sense k]
-      | .handBack4 _ p link why _ => [.handBack p link why]
-      | .handBack6 _ p group why _ => [.handBack p (if group then .multicast else .unicast) why]
+      | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
       | _ => [])
     (fun
-      | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out .. =>
+      | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
+      | .completeReasm4 _ _ _ out | .completeReasm6 _ _ _ out =>
           match out with
           | .none => []
           | o => [.upward o]
@@ -448,13 +557,14 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
       | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
       | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
           [.request nh bytes tos]
-      | .out f => [.frame f]
+      | .out _ f => [.frame f]
       | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
       | _ => [])
     (fun
       | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
       | .send4 now .. | .send4Unsent now .. | .send6 now .. | .send6Unsent now ..
-      | .expireReasm4 now .. | .expireReasm6 now .. | .raise now .. | .forget now .. => some now
+      | .out now .. | .frag4 now .. | .expireReasm4 now .. | .frag6 now .. | .expireReasm6 now ..
+      | .raise now .. | .forget now .. => some now
       | _ => none)
 
 end FictionetSpec.Ip.Host.Whole

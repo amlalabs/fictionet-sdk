@@ -265,6 +265,9 @@ structure IpSend where
   /-- Unspecified sources are restricted to address initialization,
   including Neighbor Discovery's Duplicate Address Detection. -/
   initializing : Bool := false
+  /-- Whether the link layer will send this datagram to a link-layer broadcast
+  address (RFC 1122 3.3.6). -/
+  toLinkBroadcast : Bool := false
 
 /-- The datagram-facing IP metadata, independent of UDP validation. -/
 structure Datagram (Address Octet : Type) (Specific : Type := Address) where

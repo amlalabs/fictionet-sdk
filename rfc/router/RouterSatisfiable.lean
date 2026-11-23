@@ -207,8 +207,9 @@ theorem forward4_dec1 :
     Forward4 cfg st0 a1 (udpMeaning 64 0x8e2b) (BitVec.ofNat 32 0xc6336402) none false dec1 1
       [(1, udp 63)] := by
   unfold Forward4
-  refine ⟨by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨rfl, rfl⟩, by unfold NextHop4; decide, ?_⟩
+  refine ⟨by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨rfl, rfl⟩, by unfold NextHop4; decide, ?_⟩
   · simp [cfg, Switches.rfcDefaults]
+  · simp only [v4IsLimitedBroadcast, v4IsZeroBroadcast, v4IsMulticast]; decide
   · simp only [cfg, Switches.rfcDefaults, Martian4, udpMeaning, v4IsThisNetwork, v4IsLoopback,
       v4IsLimitedBroadcast, v4IsMulticast, v4IsClassE]
     decide
@@ -234,7 +235,8 @@ theorem classify_a1 :
 /-- RFC 1812 5.2.1.2: the datagram is forwarded on port 1, the port of
 198.51.100.0/24, with TTL 63 and its checksum recomputed. -/
 theorem forward_allowed : Arrives cfg st0 a1 dec1 st1 := by
-  refine ⟨by decide, by simp [st0, State.initial], ⟨1, [(1, udp 63)], Or.inl ⟨by simp [dec1], ?_⟩,
+  refine ⟨by decide, by simp [st0, State.initial], by simp [st0, State.initial],
+    by simp [st0, State.initial], ⟨1, [(1, udp 63)], Or.inl ⟨by simp [dec1], ?_⟩,
     by simp [dec1]⟩, by decide, ?_, by simp [dec1], rfl, ?_, rfl, rfl, rfl⟩
   · have b4 : (a1.octets ≠ [] ∧ v4Version a1.octets = 4) := by decide +kernel
     unfold Decides
@@ -413,7 +415,8 @@ def st3 : State := ⟨[[teHdr ++ icmpTe], []], [10], [(10, te)], []⟩
 /-- RFC 1812 5.3.1 and 5.2.7.3: TTL 1 expires when forwarded; the datagram is
 discarded and Time Exceeded code 0 goes to its source, by port 0. -/
 theorem ttl_expired_allowed : Arrives cfg st2 a2 dec2 st3 := by
-  refine ⟨by decide, by simp [st2], ⟨0, [], Or.inl ⟨by simp [dec2], ?_⟩, by simp [dec2]⟩,
+  refine ⟨by decide, by simp [st2], by simp [st2], by simp [st2],
+    ⟨0, [], Or.inl ⟨by simp [dec2], ?_⟩, by simp [dec2]⟩,
     by decide, ?_, by simp [dec2], rfl, ?_, rfl, rfl, rfl⟩
   · have b4 : (a2.octets ≠ [] ∧ v4Version a2.octets = 4) := by decide +kernel
     unfold Decides
@@ -424,7 +427,11 @@ theorem ttl_expired_allowed : Arrives cfg st2 a2 dec2 st3 := by
         (by rw [show a2.octets = udp 1 from rfl, udp1_meaning]; simp), udpMeaning 1 0xcd2b,
         udp1_meaning, Or.inr (Or.inl ⟨_, _, _, classify_a2, ?_⟩)⟩
       unfold Forward4
-      refine ⟨by simp only [Ipv4TtlExpires, udpMeaning]; decide, ?_⟩
+      refine ⟨by decide, by simp [cfg, Switches.rfcDefaults],
+        by simp only [v4IsLimitedBroadcast, v4IsZeroBroadcast, v4IsMulticast]; decide,
+        by simp only [cfg, Switches.rfcDefaults, Martian4, udpMeaning, v4IsThisNetwork, v4IsLoopback,
+             v4IsLimitedBroadcast, v4IsMulticast, v4IsClassE]; decide,
+        by simp only [Ipv4TtlExpires, udpMeaning]; decide, ?_⟩
       refine ⟨Or.inr (te_error st2 ⟨rfl, rfl⟩), ?_⟩
       intro h; cases h
     · rename_i h; exact absurd b4 h
@@ -461,7 +468,8 @@ theorem badck_fails : ¬ Passes5 badck := by
 
 /-- RFC 1812 5.2.2: a bad checksum is discarded silently. -/
 theorem bad_checksum_allowed : Arrives cfg st3 a3 dec3 st3 := by
-  refine ⟨by decide, by simp [st3, a3], ⟨0, [], Or.inl ⟨by simp [dec3], ?_⟩, by simp [dec3]⟩,
+  refine ⟨by decide, by simp [st3, a3], by simp [st3, a3], by simp [st3, a3],
+    ⟨0, [], Or.inl ⟨by simp [dec3], ?_⟩, by simp [dec3]⟩,
     by simp [dec3, Decision.outputs], ?_, by simp [dec3], rfl, ?_, rfl, rfl, rfl⟩
   · have b4 : (a3.octets ≠ [] ∧ v4Version a3.octets = 4) := by decide +kernel
     unfold Decides
@@ -527,7 +535,8 @@ theorem v6_not_mine : ¬ Ipv6DestinedForNode (nodeAddrs cfg 0) true (BitVec.ofNa
 /-- RFC 8200 3: the packet goes out port 1 with its Hop Limit decremented by one
 and every other octet unchanged. -/
 theorem forward6_allowed : Arrives cfg st3 a4 dec4 st4 := by
-  refine ⟨by decide, by simp [st3, a4], ⟨1, [(1, v6pkt 63)], Or.inl ⟨by simp [dec4], ?_⟩,
+  refine ⟨by decide, by simp [st3, a4], by simp [st3, a4], by simp [st3, a4],
+    ⟨1, [(1, v6pkt 63)], Or.inl ⟨by simp [dec4], ?_⟩,
     by simp [dec4]⟩, by decide, ?_, by simp [dec4], rfl, ?_, rfl, rfl, rfl⟩
   · have n4 : ¬ (a4.octets ≠ [] ∧ v4Version a4.octets = 4) := by decide +kernel
     have b6 : (a4.octets ≠ [] ∧ v6Version a4.octets = 6) := by decide +kernel
@@ -538,10 +547,16 @@ theorem forward6_allowed : Arrives cfg st3 a4 dec4 st4 := by
     · right; right
       refine ⟨by decide +kernel, v6_not_mine, ?_⟩
       unfold Forward6
-      intro b' dst none'
-      have hm : v6IsMulticast dst.toNat = false := by decide +kernel
+      intro b' dst none' transitErrs
+      have hbad : ¬ (v6IsMulticast dst.toNat = true ∨ dst.toNat = v6Unspecified ∨ dst.toNat = v6Loopback) := by
+        simp only [v6Unspecified, v6Loopback, v6IsMulticast]; decide +kernel
+      have hte : transitErrs = [] := by decide +kernel
+      have hll : v6IsLinkLocal dst.toNat = false := by decide +kernel
       have hr : nextHops6 cfg dst = [0, 1].drop 1 := by decide +kernel
-      rw [ite_eq_right_iff.mpr (by intro h; rw [hm] at h; cases h), ite_eq_right_iff.mpr (by intro h; rw [hr] at h; cases h)]
+      rw [ite_eq_right_iff.mpr (fun h => absurd h hbad),
+          ite_eq_right_iff.mpr (fun h => absurd hte h),
+          ite_eq_right_iff.mpr (by intro h; rw [hll] at h; cases h),
+          ite_eq_right_iff.mpr (by intro h; rw [hr] at h; cases h)]
       refine ⟨by rw [hr]; decide, _, rfl, ⟨v6pkt 63, ?_, rfl, rfl, rfl⟩⟩
       unfold Ipv6Forward
       intro scop0 errors
@@ -578,7 +593,7 @@ theorem forward_expired_refused (st : State) (dst : BitVec 32) (dec : Decision) 
     ¬ Forward4 cfg st a2 (udpMeaning 1 0xcd2b) dst none false dec p w := by
   unfold Forward4
   rw [hf]
-  rintro ⟨-, -, -, -, -, -, expired, -⟩
+  rintro ⟨-, -, -, -, -, -, -, expired, -⟩
   exact expired (by simp only [Ipv4TtlExpires, udpMeaning]; decide)
 
 /-- RFC 1812 5.3.1 and 791 3.2: the forwarded datagram must have a TTL at
@@ -594,7 +609,7 @@ theorem ttl_unchanged_refused (dec : Decision) (dst : BitVec 32) :
 discarded for congestion. -/
 theorem congestion_with_room_refused (st' : State) :
     ¬ Arrives cfg st0 a1 { dec1 with fate := .discard .congestion, forwarded := [] } st' := by
-  rintro ⟨-, -, ⟨p, wires, h, -⟩, -⟩
+  rintro ⟨-, -, -, -, ⟨p, wires, h, -⟩, -⟩
   rcases h with ⟨hne, -⟩ | ⟨-, hdec, -, -, pc, hpc, hfull⟩
   · exact hne rfl
   have hp : p < 2 ∧ pc.mtu = 1500 ∧ pc.storage = 4 := by
@@ -612,7 +627,7 @@ theorem congestion_with_room_refused (st' : State) :
   rcases hcases with ⟨-, hl⟩ | ⟨dst, sr, fr, -, hfw⟩ | ⟨-, hfate, -⟩
   · unfold Local4 at hl; exact hl
   · unfold Forward4 at hfw
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, d', ⟨-, -, -, hhdr⟩, pc', hpc', hout⟩ := hfw
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, d', ⟨-, -, -, hhdr⟩, pc', hpc', hout⟩ := hfw
     rw [hpc] at hpc'
     cases hpc'
     have tl : d'.header.totalLength.toNat = 28 := by rw [hhdr]; rfl

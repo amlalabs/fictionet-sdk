@@ -35,12 +35,15 @@ def sendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt
   receiverLimit := none
 
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the 1280-octet
-MTU and `sendLimit`, with TOS 0, and its next hop is a valid `FirstHop` with
-`CacheAfterSend` preserving `PathsInv` from any `PathsInv` state. -/
+MTU and `sendLimit`, with TOS 0, carrying a valid unfragmented IPv4 datagram
+when IPv4, and its next hop is a valid `FirstHop` with `CacheAfterSend`
+preserving `PathsInv` from any `PathsInv` state. -/
 def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (f : StackBoundary.Frame) : Prop :=
   f.bytes.length ≤ 1280 ∧ f.tos = 0 ∧
   let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
   let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
+  (is6 = false → ∃ d, ipv4Meaning f.bytes false false = some d ∧
+    d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
   ∀ st, PathsInv c st → FirstHop (hostOf c e4 e6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6) st k f.nextHop st' ∧ PathsInv c st'
 
@@ -173,52 +176,136 @@ theorem prepare_spec {M A4 A6 Sl Re Ms Mb : Type}
   obtain ⟨hd, rfl, hl, hsz, hnh, hby, htos, hleast⟩ := hcons f rest hf
   exact ⟨hd, rfl, hl, Nat.le_trans hsz hinv.icmpSize, hnh, hby, htos, hleast⟩
 
+/-- Appending a single whole IPv4 datagram preserves `Ipv4IdentificationUnique`
+when `t` is at or after all previous timestamps and its Identification is fresh
+(or atomic DF). -/
+theorem id_unique_append (mdl t : Nat) (sent4 : List (Nat × Ipv4Datagram)) (dg : Ipv4Datagram)
+    (huniq : Ipv4IdentificationUnique mdl sent4)
+    (hmono : ∀ p ∈ sent4, p.1 ≤ t)
+    (hfresh : dg.header.df = false → ∀ p ∈ sent4, t < p.1 + mdl →
+      p.2.header.identification.toNat ≠ dg.header.identification.toNat)
+    (hmf : dg.header.mf = false) (hfo : dg.header.fragmentOffset.toNat = 0) :
+    Ipv4IdentificationUnique mdl (sent4 ++ [(t, dg)]) := by
+  refine ⟨huniq.1, ?_⟩
+  intro i j t1 t2 d1 d2 hne hi hj hna1 hna2 hle hlt hsame
+  have hatomic : dg.header.df = true → Ipv4Atomic dg := fun hdf => by
+    unfold Ipv4Atomic; exact ⟨hdf, hmf, hfo⟩
+  by_cases hi_in : i < sent4.length
+  · rw [List.getElem?_append_left hi_in] at hi
+    by_cases hj_in : j < sent4.length
+    · rw [List.getElem?_append_left hj_in] at hj
+      exact huniq.2 i j t1 t2 d1 d2 hne hi hj hna1 hna2 hle hlt hsame
+    · rw [List.getElem?_append_right (by omega)] at hj
+      have hj_eq : j - sent4.length = 0 := by
+        cases h : j - sent4.length with
+        | zero => rfl
+        | succ k => simp [h] at hj
+      simp only [hj_eq, List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hj
+      obtain ⟨rfl, rfl⟩ := hj
+      have hdf : dg.header.df = false := by
+        cases h : dg.header.df
+        · rfl
+        · exact absurd (hatomic h) hna2
+      have hmem : (t1, d1) ∈ sent4 := List.mem_of_getElem? hi
+      have hne_id := hfresh hdf (t1, d1) hmem hlt
+      exact hne_id (congrArg BitVec.toNat hsame.2.2.2)
+  · rw [List.getElem?_append_right (by omega)] at hi
+    have hi_eq : i - sent4.length = 0 := by
+      cases h : i - sent4.length with
+      | zero => rfl
+      | succ k => simp [h] at hi
+    simp only [hi_eq, List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
+    obtain ⟨rfl, rfl⟩ := hi
+    by_cases hj_in : j < sent4.length
+    · rw [List.getElem?_append_left hj_in] at hj
+      have hmem : (t2, d2) ∈ sent4 := List.mem_of_getElem? hj
+      have hle2 := hmono (t2, d2) hmem
+      have hteq : t = t2 := by omega
+      have hdf : dg.header.df = false := by
+        cases h : dg.header.df
+        · rfl
+        · exact absurd (hatomic h) hna1
+      have hne_id := hfresh hdf (t2, d2) hmem (by have := huniq.1; omega)
+      exact hne_id (congrArg BitVec.toNat hsame.2.2.2).symm
+    · rw [List.getElem?_append_right (by omega)] at hj
+      have hj_eq : j - sent4.length = 0 := by
+        cases h : j - sent4.length with
+        | zero => rfl
+        | succ k => simp [h] at hj
+      omega
+
 theorem emit_spec {M A4 A6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
     (hinv : IpInv mem c e4 e6 s q) (howed : q.owed = f :: rest)
-    (hlen : out.length = f.bytes.length) :
+    (hlen : out.length = f.bytes.length)
+    (hmono : ∀ p ∈ q.sent4, p.1 ≤ t)
+    (hfresh : ∀ d, ipv4Meaning f.bytes false false = some d → d.header.df = false →
+      ∀ p ∈ q.sent4, t < p.1 + (hostOf c e4 e6).mdl →
+        p.2.header.identification.toNat ≠ d.header.identification.toNat) :
     ∃ s' out' q',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       out'.length = f.bytes.length ∧
       wire out'.val = f.bytes ∧
-      Whole.Step (hostOf c e4 e6) ipChoices q (.out f) q' ∧
+      Whole.Step (hostOf c e4 e6) ipChoices q (.out t f) q' ∧
       IpInv mem c e4 e6 s' q' ∧
       s'.host.limit.last = s.host.limit.last ∧
-      q'.sent4 = q.sent4 := by
+      (∀ p ∈ q'.sent4, p.1 ≤ t) := by
   have howed_mem : f ∈ q.owed := by rw [howed]; exact List.mem_cons_self
-  obtain ⟨hflen, hftos, hfhop⟩ := hinv.owedOk f howed_mem
+  obtain ⟨hflen, hftos, hfv4, hfhop⟩ := hinv.owedOk f howed_mem
   obtain ⟨q_icmp, out', hpop, hout_len, hout_wire, howes', hcnt, hsz⟩ :=
     pop_into_spec mem s.host.icmp f rest out (howed ▸ hinv.owed) hlen
   obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hinv.paths
   let s' : Ip M A4 A6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
-  let q' : Whole.State := { q with owed := rest, paths := paths' }
   have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out =
       ok (s', out') := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
     rw [hpop]; simp [s']
-  have hstep : Whole.Step (hostOf c e4 e6) ipChoices q (.out f) q' := by
-    refine ⟨rest, paths', howed, ?_, ?_, hfh, hcache, rfl⟩
-    · split_ifs <;> simp [hostOf, hinv.cfgOk.1, hflen]
-    · rw [sendLimit_hostOf c e4 e6 q.paths hinv.cfgOk]; exact hflen
-  have hinv' : IpInv mem c e4 e6 s' q' :=
-    { memLaws := hinv.memLaws
-      cfgEq := hinv.cfgEq
-      cfgOk := hinv.cfgOk
-      pmax := hinv.pmax
-      addr4 := hinv.addr4
-      addr6 := hinv.addr6
-      last4 := hinv.last4
-      noReasm := hinv.noReasm
-      owed := howes'
-      icmpSize := by rw [hsz]; exact hinv.icmpSize
-      owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
-      limit := hinv.limit
-      paths := hpaths'
-      sent4Unique := hinv.sent4Unique }
-  exact ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv', rfl, rfl⟩
+  by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
+  · let q' : Whole.State :=
+      { q with owed := rest, paths := paths',
+               sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
+    have hstep : Whole.Step (hostOf c e4 e6) ipChoices q (.out t f) q' := by
+      refine ⟨rest, paths', howed, ?_, ?_, hfh, hcache, ?_⟩
+      · simp [his6, hostOf, hinv.cfgOk.1, hflen]
+      · rw [sendLimit_hostOf c e4 e6 q.paths hinv.cfgOk]; exact hflen
+      · simp [his6, q']
+    have hinv' : IpInv mem c e4 e6 s' q' :=
+      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
+        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        last4 := hinv.last4, noReasm := hinv.noReasm, owed := howes',
+        icmpSize := by rw [hsz]; exact hinv.icmpSize,
+        owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
+        limit := hinv.limit, paths := hpaths', sent4Unique := hinv.sent4Unique }
+    exact ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv', rfl, hmono⟩
+  · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
+      Bool.eq_false_iff.mpr his6
+    obtain ⟨dg, hdg, hmf, hfo⟩ := hfv4 his6_f
+    have huniq' : Ipv4IdentificationUnique (hostOf c e4 e6).mdl (q.sent4 ++ [(t, dg)]) :=
+      id_unique_append _ t q.sent4 dg hinv.sent4Unique hmono (hfresh dg hdg) hmf hfo
+    let q' : Whole.State :=
+      { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
+    have hstep : Whole.Step (hostOf c e4 e6) ipChoices q (.out t f) q' := by
+      refine ⟨rest, paths', howed, ?_, ?_, hfh, hcache, ?_⟩
+      · simp [his6_f, hostOf, hinv.cfgOk.1, hflen]
+      · rw [sendLimit_hostOf c e4 e6 q.paths hinv.cfgOk]; exact hflen
+      · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨dg, hdg, huniq', rfl⟩
+    have hinv' : IpInv mem c e4 e6 s' q' :=
+      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
+        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        last4 := hinv.last4, noReasm := hinv.noReasm, owed := howes',
+        icmpSize := by rw [hsz]; exact hinv.icmpSize,
+        owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
+        limit := hinv.limit, paths := hpaths', sent4Unique := huniq' }
+    refine ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv', rfl, ?_⟩
+    intro p hp
+    simp only [q', List.mem_append, List.mem_singleton] at hp
+    rcases hp with hm | rfl
+    · exact hmono p hm
+    · exact le_refl t
 
 theorem unsent_spec {M A4 A6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
@@ -263,59 +350,93 @@ theorem unsent_spec {M A4 A6 Sl Re Ms Mb : Type}
 
 private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hok : ConfigOk c e4 e6) :
-    ∀ (fs : List StackBoundary.Frame) (l : List Whole.Ev) (q : Whole.State),
+    ∀ (fs : List StackBoundary.Frame) (t : Nat) (l : List Whole.Ev) (q : Whole.State),
       Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6) ipChoices) l q →
       q.owed = fs → q.reasm = [] → PathsInv c q.paths →
+      Ipv4IdentificationUnique (hostOf c e4 e6).mdl q.sent4 →
+      (∀ p ∈ q.sent4, p.1 ≤ t) →
       (∀ f ∈ fs, OwedFrameOk c e4 e6 f) →
       ∃ ext q',
         Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6) ipChoices) (l ++ ext) q' ∧
         (∀ e ∈ ext, (Whole.whole (hostOf c e4 e6) ipChoices).Own e) ∧
-        (∀ e ∈ ext, (Whole.whole (hostOf c e4 e6) ipChoices).time e = none) ∧
+        (∀ e ∈ ext, ∀ t', (Whole.whole (hostOf c e4 e6) ipChoices).time e = some t' → t ≤ t') ∧
         q'.owed = [] ∧ q'.reasm = [] := by
   intro fs
   induction fs with
   | nil =>
-    intro l q hrun hnil hreasm _ _
+    intro t l q hrun hnil hreasm _ _ _ _
     exact ⟨[], q, by simpa using hrun, (fun _ h => by cases h), (fun _ h => by cases h), hnil, hreasm⟩
   | cons f rest ih =>
-    intro l q hrun hcons hreasm hpaths hokfs
-    obtain ⟨hflen, _, hfhop⟩ := hokfs f List.mem_cons_self
+    intro t l q hrun hcons hreasm hpaths huniq hmono hokfs
+    obtain ⟨hflen, _, hfv4, hfhop⟩ := hokfs f List.mem_cons_self
     obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hpaths
-    let q1 : Whole.State := { q with owed := rest, paths := paths' }
-    have hstep : Whole.Step (hostOf c e4 e6) ipChoices q (.out f) q1 := by
-      refine ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, rfl⟩
-      · split_ifs <;> simp [hostOf, hok.1, hflen]
-      · rw [sendLimit_hostOf c e4 e6 q.paths hok]; exact hflen
+    let t1 := t + (hostOf c e4 e6).mdl
+    have hstep_ex : ∃ q1, Whole.Step (hostOf c e4 e6) ipChoices q (.out t1 f) q1 ∧
+        q1.owed = rest ∧ q1.reasm = [] ∧ PathsInv c q1.paths ∧
+        Ipv4IdentificationUnique (hostOf c e4 e6).mdl q1.sent4 ∧
+        (∀ p ∈ q1.sent4, p.1 ≤ t1) := by
+      by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
+      · let q1 : Whole.State :=
+          { q with owed := rest, paths := paths',
+                   sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
+        refine ⟨q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, by simp [his6, q1]⟩,
+          rfl, hreasm, hpaths', huniq, fun p hp => Nat.le_trans (hmono p hp) (Nat.le_add_right _ _)⟩
+        · simp [his6, hostOf, hok.1, hflen]
+        · rw [sendLimit_hostOf c e4 e6 q.paths hok]; exact hflen
+      · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
+          Bool.eq_false_iff.mpr his6
+        obtain ⟨dg, hdg, hmf, hfo⟩ := hfv4 his6_f
+        have huniq1 : Ipv4IdentificationUnique (hostOf c e4 e6).mdl (q.sent4 ++ [(t1, dg)]) :=
+          id_unique_append _ t1 q.sent4 dg huniq
+            (fun p hp => Nat.le_trans (hmono p hp) (Nat.le_add_right _ _))
+            (fun _ p hp hlt => by have := hmono p hp; omega)
+            hmf hfo
+        let q1 : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t1, dg)] }
+        refine ⟨q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, ?_⟩,
+          rfl, hreasm, hpaths', huniq1, ?_⟩
+        · simp [his6_f, hostOf, hok.1, hflen]
+        · rw [sendLimit_hostOf c e4 e6 q.paths hok]; exact hflen
+        · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨dg, hdg, huniq1, rfl⟩
+        · intro p hp
+          simp only [q1, List.mem_append, List.mem_singleton] at hp
+          rcases hp with hm | rfl
+          · exact Nat.le_trans (hmono p hm) (Nat.le_add_right _ _)
+          · exact le_refl t1
+    obtain ⟨q1, hstep, ho1, hr1, hp1, hu1, hm1⟩ := hstep_ex
     have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6) ipChoices)
-        (l ++ [.out f]) q1 := Machines.Rfc.Runs.snoc hrun hstep
+        (l ++ [.out t1 f]) q1 := Machines.Rfc.Runs.snoc hrun hstep
     obtain ⟨ext, q', hrun', hown, htime, ho', hr'⟩ :=
-      ih (l ++ [.out f]) q1 hrun1 rfl hreasm hpaths'
+      ih t1 (l ++ [.out t1 f]) q1 hrun1 ho1 hr1 hp1 hu1 hm1
         (fun x hx => hokfs x (List.mem_cons_of_mem _ hx))
-    refine ⟨.out f :: ext, q', ?_, ?_, ?_, ho', hr'⟩
+    refine ⟨.out t1 f :: ext, q', ?_, ?_, ?_, ho', hr'⟩
     · simpa [List.append_assoc] using hrun'
     · intro e he
       simp only [List.mem_cons] at he
       rcases he with rfl | hm
       · exact ⟨rfl, rfl⟩
       · exact hown e hm
-    · intro e he
+    · intro e he t' ht'
       simp only [List.mem_cons] at he
       rcases he with rfl | hm
-      · rfl
-      · exact htime e hm
+      · simp only [Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'
+        subst ht'; exact Nat.le_add_right _ _
+      · exact Nat.le_trans (Nat.le_add_right _ _) (htime e hm t' ht')
 
-/-- Every `IpInv` state reachable by `l` is `Recoverable` at EVERY time `t`,
-because all owed ICMP frames can be drained via untimed `.out` steps. -/
+/-- Every `IpInv` state reachable by `l` is `Recoverable` at EVERY time `t` at or
+after all recorded `q.sent4` timestamps, because all owed ICMP frames can be
+drained via `.out` steps separated by `mdl`. -/
 theorem recoverable_always {M A4 A6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (s : Ip M A4 A6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6) ipChoices) l q)
-    (hinv : IpInv mem c e4 e6 s q) (t : Nat) :
+    (hinv : IpInv mem c e4 e6 s q) (t : Nat) (hmono : ∀ p ∈ q.sent4, p.1 ≤ t) :
     (Whole.whole (hostOf c e4 e6) ipChoices).Recoverable l t := by
   obtain ⟨ext, q', hrun', hown, htime, ho', hr'⟩ :=
-    drain_owed c e4 e6 hinv.cfgOk q.owed l q hrun rfl hinv.noReasm.2.2.2 hinv.paths hinv.owedOk
-  refine ⟨ext, hown, (fun e he t' ht' => by rw [htime e he] at ht'; cases ht'), ⟨q', hrun', ho', hr'⟩⟩
+    drain_owed c e4 e6 hinv.cfgOk q.owed t l q hrun rfl hinv.noReasm.2.2.2 hinv.paths
+      hinv.sent4Unique hmono hinv.owedOk
+  exact ⟨ext, hown, htime, ⟨q', hrun', ho', hr'⟩⟩
 
 theorem finished_of_nil {M A4 A6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 Sl Re Ms Mb)
@@ -834,63 +955,6 @@ private theorem chainHasFragment_nonext (nh : Nat) (b : Bytes)
   unfold chainHasFragment
   simp [nhFragment, nhHopByHop, nhRouting, nhDestination, nhAuth, n0, n43, n44, n51, n60]
 
-/-- Preserves `Ipv4IdentificationUnique` when appending `(t, dg)` with timestamp
-`t` at or after all previous timestamps and a fresh Identification (or atomic DF). -/
-private theorem id_unique_append (mdl t : Nat) (sent4 : List (Nat × Ipv4Datagram)) (dg : Ipv4Datagram)
-    (huniq : Ipv4IdentificationUnique mdl sent4)
-    (hmono : ∀ p ∈ sent4, p.1 ≤ t)
-    (hfresh : dg.header.df = false → ∀ p ∈ sent4, t < p.1 + mdl →
-      p.2.header.identification.toNat ≠ dg.header.identification.toNat)
-    (hmf : dg.header.mf = false) (hfo : dg.header.fragmentOffset.toNat = 0) :
-    Ipv4IdentificationUnique mdl (sent4 ++ [(t, dg)]) := by
-  refine ⟨huniq.1, ?_⟩
-  intro i j t1 t2 d1 d2 hne hi hj hna1 hna2 hle hlt hsame
-  have hatomic : dg.header.df = true → Ipv4Atomic dg := fun hdf => by
-    unfold Ipv4Atomic; exact ⟨hdf, hmf, hfo⟩
-  by_cases hi_in : i < sent4.length
-  · rw [List.getElem?_append_left hi_in] at hi
-    by_cases hj_in : j < sent4.length
-    · rw [List.getElem?_append_left hj_in] at hj
-      exact huniq.2 i j t1 t2 d1 d2 hne hi hj hna1 hna2 hle hlt hsame
-    · rw [List.getElem?_append_right (by omega)] at hj
-      have hj_eq : j - sent4.length = 0 := by
-        cases h : j - sent4.length with
-        | zero => rfl
-        | succ k => simp [h] at hj
-      simp only [hj_eq, List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hj
-      obtain ⟨rfl, rfl⟩ := hj
-      have hdf : dg.header.df = false := by
-        cases h : dg.header.df
-        · rfl
-        · exact absurd (hatomic h) hna2
-      have hmem : (t1, d1) ∈ sent4 := List.mem_of_getElem? hi
-      have hne_id := hfresh hdf (t1, d1) hmem hlt
-      exact hne_id (congrArg BitVec.toNat hsame.2.2.2)
-  · rw [List.getElem?_append_right (by omega)] at hi
-    have hi_eq : i - sent4.length = 0 := by
-      cases h : i - sent4.length with
-      | zero => rfl
-      | succ k => simp [h] at hi
-    simp only [hi_eq, List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
-    obtain ⟨rfl, rfl⟩ := hi
-    by_cases hj_in : j < sent4.length
-    · rw [List.getElem?_append_left hj_in] at hj
-      have hmem : (t2, d2) ∈ sent4 := List.mem_of_getElem? hj
-      have hle2 := hmono (t2, d2) hmem
-      have hteq : t = t2 := by omega
-      have hdf : dg.header.df = false := by
-        cases h : dg.header.df
-        · rfl
-        · exact absurd (hatomic h) hna1
-      have hne_id := hfresh hdf (t2, d2) hmem (by have := huniq.1; omega)
-      exact hne_id (congrArg BitVec.toNat hsame.2.2.2).symm
-    · rw [List.getElem?_append_right (by omega)] at hj
-      have hj_eq : j - sent4.length = 0 := by
-        cases h : j - sent4.length with
-        | zero => rfl
-        | succ k => simp [h] at hj
-      omega
-
 /-- Master specification for `Ip.header` and `Ip.wrap` (plus `send4Unsent` /
 `send6Unsent` on `LocalNetwork` link refusal and `Never` refusals). -/
 theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
@@ -977,7 +1041,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
     refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .arguments),
       ⟨hv6, (by intro h; cases h), Or.inr ⟨rfl, Or.inl ⟨rfl, hbad⟩⟩,
         (fun _ h => by simp [sendOf, hdf] at h), (fun _ _ _ hf => by cases hf),
-        (fun _ hf => by cases hf), q.paths, Or.inl ⟨rfl, rfl⟩, by cases q; simp⟩,
+        q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
       rfl, rfl, rfl, rfl, rfl⟩
   -- Split on destination family
   cases hdst_eq : rq.destination with
@@ -1777,7 +1841,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                 refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .noRoute),
                   ⟨hv6_send, (by intro h; cases h), Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno⟩)⟩,
                     (fun _ h => by simp [sendOf, hdf_f] at h), (fun _ _ _ hf => by cases hf),
-                    (fun _ hf => by cases hf), q.paths, Or.inl ⟨rfl, rfl⟩, by cases q; simp⟩,
+                    q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
                   rfl, rfl, rfl, rfl, rfl⟩
               | some nh =>
                 rw [hhop_case] at hhop_eq hfh6
@@ -1848,7 +1912,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                     ⟨hv6_send, (by intro h; cases h),
                       Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, ⟨_, hbuilt_buf⟩, ⟨natBytes 16 nh.val, hfh_key⟩, htoo⟩))⟩,
                       (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf),
-                      (fun _ hf => by cases hf), q.paths, Or.inl ⟨rfl, rfl⟩, by cases q; simp⟩,
+                      q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
                     rfl, rfl, rfl, rfl, rfl⟩
                 · have hle_pay : rq.payload.val ≤ 1240 := by scalar_tac
                   have hhdr6 : v6.HEADER = 40#usize := by
@@ -1923,8 +1987,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                       refine ⟨by simp [sendOf, hdst_eq], (by intro h; cases h), Or.inl ⟨by simp, rfl⟩,
                         (fun _ _ => Or.inl ⟨rfl, by simp, fun x hx => by simp at hx; subst hx; exact hnofrag⟩),
                         (fun _ _ x hx => by simp at hx; subst hx; exact hnofrag),
-                        (fun x hx => by simp at hx; subst hx; rw [hfr_eq]; exact hbuilt),
-                        paths', Or.inr ⟨fr, rfl, hhands⟩, rfl⟩
+                        paths', q.sent6Frag, Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hbuilt, hhands, rfl⟩), rfl⟩
                     have hinv' : IpInv mem c e4 e6 s q' :=
                       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
                         pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,

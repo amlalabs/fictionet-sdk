@@ -33,11 +33,11 @@ def forwarded6 : Bytes := overwrite (example6.take 50) 7 [63]
 theorem example6_transitErrors (cfg : Ipv6Config) :
     ipv6TransitErrors cfg false example6 = [] := by
   unfold ipv6TransitErrors
-  have a : ¬ (example6.length < 40 ∨ example6.length < 40 + v6PacketPayloadLength example6) := by
-    decide +kernel
+  have a1 : ¬ example6.length < 40 := by decide +kernel
+  have a2 : ¬ example6.length < 40 + v6PacketPayloadLength example6 := by decide +kernel
   have b : ¬ v6Version example6 ≠ 6 := by decide +kernel
   have c : v6PayloadLength example6 ≠ 0 := by decide +kernel
-  simp only [a, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
+  simp only [a1, a2, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
 
 theorem example6_may_forward : ¬ Ipv6MustNotForward link6 example6 := by
   unfold Ipv6MustNotForward Ipv6PointToPointLoop
@@ -87,11 +87,11 @@ def timeExceeded6X : Icmp6Message := .timeExceeded 0 transit6
 theorem transit6_transitErrors (cfg : Ipv6Config) :
     ipv6TransitErrors cfg false transit6 = [] := by
   unfold ipv6TransitErrors
-  have a : ¬ (transit6.length < 40 ∨ transit6.length < 40 + v6PacketPayloadLength transit6) := by
-    decide +kernel
+  have a1 : ¬ transit6.length < 40 := by decide +kernel
+  have a2 : ¬ transit6.length < 40 + v6PacketPayloadLength transit6 := by decide +kernel
   have b : ¬ v6Version transit6 ≠ 6 := by decide +kernel
   have c : v6PayloadLength transit6 ≠ 0 := by decide +kernel
-  simp only [a, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
+  simp only [a1, a2, b, c, ↓reduceIte, Bool.false_eq_true, false_and]
 
 theorem transit6_timeExceeded (cfg : Ipv6Config) :
     Ipv6Forward cfg false link6 transit6 .timeExceeded := by
