@@ -40,7 +40,14 @@ def Ip.configured
     {
       self
         with
-        host := { self.host with last4 := (0#u32, none), payload_max := p }
+        host :=
+          {
+            self.host
+              with
+              last4 := (0#u32, none),
+              last6 := (0#u128, 0#u128, none),
+              payload_max := p
+          }
     }
 
 end fictionet_layer_ip

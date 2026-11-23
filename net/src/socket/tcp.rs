@@ -331,24 +331,30 @@ impl<'a> Socket<'a> {
 
     /// Wakes registered wakers when connection state or readiness changed.
     #[cfg(feature = "async")]
+    #[inline]
     pub(crate) fn wake_wakers(&mut self) {
-        let has_rx = self.rx_waker.is_registered();
-        let has_tx = self.tx_waker.is_registered();
-        if !has_rx && !has_tx {
-            self.last_waker_state = self.conn.state;
-            self.conn.changed = false;
-            return;
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
         }
+    }
+
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
         let state_changed = self.conn.state != self.last_waker_state;
         self.last_waker_state = self.conn.state;
         let has_error = self.conn.soft_error.is_some();
-        if has_rx && (state_changed || self.can_recv() || !self.may_recv() || has_error) {
+        if self.rx_waker.is_registered()
+            && (state_changed || self.can_recv() || !self.may_recv() || has_error)
+        {
             self.rx_waker.wake();
         }
-        if has_tx && (state_changed || self.can_send() || !self.may_send() || has_error) {
+        if self.tx_waker.is_registered()
+            && (state_changed || self.can_send() || !self.may_send() || has_error)
+        {
             self.tx_waker.wake();
         }
-        self.conn.changed = false;
     }
 
     /// The connection's state.

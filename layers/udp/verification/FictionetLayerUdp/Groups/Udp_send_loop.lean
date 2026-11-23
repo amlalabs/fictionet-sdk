@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Checksummed
-public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.fits

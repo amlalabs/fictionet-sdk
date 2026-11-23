@@ -234,6 +234,7 @@ impl From<EthernetAddress> for HardwareAddress {
 
 /// An IP address of either family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u64)]
 pub enum IpAddress {
     /// An IPv4 address.
     Ipv4(Ipv4Address),

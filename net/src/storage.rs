@@ -38,6 +38,7 @@ impl<T> From<Vec<T>> for ManagedSlice<'_, T> {
 }
 
 impl<T> AsRef<[T]> for ManagedSlice<'_, T> {
+    #[inline]
     fn as_ref(&self) -> &[T] {
         match self {
             Self::Borrowed(slice) => slice,
@@ -48,6 +49,7 @@ impl<T> AsRef<[T]> for ManagedSlice<'_, T> {
 }
 
 impl<T> AsMut<[T]> for ManagedSlice<'_, T> {
+    #[inline]
     fn as_mut(&mut self) -> &mut [T] {
         match self {
             Self::Borrowed(slice) => slice,

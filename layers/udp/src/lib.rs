@@ -24,8 +24,8 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, SendRefusal,
-    SendResult, Specific, TransportError, Up, Upward, length,
+    Control, Datagram, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply,
+    SendRefusal, SendResult, Specific, TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -34,7 +34,7 @@ use fictionet_interface_datagrams_with_ports::{
 
 /// What IP hands UDP: a datagram in the packet it came in, or an ICMP
 /// error.
-pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header: the
 /// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
@@ -79,6 +79,7 @@ pub enum Checksummed {
 
 /// What a queue entry holds.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub enum Entry {
     /// A datagram to send, with what the application's send asked of it
     /// beyond its addresses and data (RFC 768 User Interface; RFC 1122
@@ -110,6 +111,7 @@ pub enum Entry {
 
 /// One entry in a queue: the other end, and where its octets lie.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub struct Meta {
     /// This host's address: the destination in the IP header of a
     /// received datagram, the source of one to send (unspecified, all
@@ -197,6 +199,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Where data of `len` octets can go, in one run, or `None` when the
     /// queue has no room for it.
+    #[inline]
     #[must_use]
     pub fn place(&self, len: usize) -> Option<usize> {
         let capacity = self.payload.as_ref().len();
@@ -223,6 +226,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Appends a datagram whose data is `data`. Answers whether there was
     /// room.
+    #[inline]
     pub fn push(
         &mut self,
         local: Address,
@@ -240,6 +244,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Appends a datagram of `len` octets whose data is written in place
     /// after: answers where it lies, or `None` when there is no room.
+    #[inline]
     pub fn reserve(
         &mut self,
         local: Address,
@@ -252,7 +257,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return None;
         };
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len) % entries;
+        let slot = wrap_slot(self.start + self.len, entries);
         self.meta.as_mut()[slot] = Meta {
             local,
             remote,
@@ -273,7 +278,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return;
         }
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len - 1) % entries;
+        let slot = wrap_slot(self.start + self.len - 1, entries);
         let m = self.meta.as_ref()[slot];
         if len < m.len {
             self.meta.as_mut()[slot].len = len;
@@ -299,7 +304,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         let mut total = 0;
         let mut seen = 0;
         while seen < self.len {
-            total += self.meta.as_ref()[(self.start + seen) % entries].len;
+            total += self.meta.as_ref()[wrap_slot(self.start + seen, entries)].len;
             seen += 1;
         }
         total
@@ -308,6 +313,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// Appends the entry `m` (its `offset` and `len` set here) whose run is
     /// the octets of the two parts, one after the other. Answers whether
     /// there was room.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Udp::take eliminates the Meta stack copy STLF stall and folds empty slices"
+    )]
+    #[inline(always)]
     pub fn push_parts(&mut self, m: Meta, first: &[u8], second: &[u8]) -> bool {
         let capacity = self.payload.as_ref().len();
         let Some(len) = total(capacity, first.len(), second.len()) else {
@@ -319,7 +329,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         let mut next = self.put(at, first);
         next = self.put(next, second);
         let entries = self.meta.as_ref().len();
-        let slot = (self.start + self.len) % entries;
+        let slot = wrap_slot(self.start + self.len, entries);
         self.meta.as_mut()[slot] = Meta {
             offset: at,
             len,
@@ -332,6 +342,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Copies `part` to `at` in the octets, where `place` found room for
     /// it; answers where the next part goes.
+    #[inline]
     fn put(&mut self, at: usize, part: &[u8]) -> usize {
         if part.is_empty() {
             return at;
@@ -376,16 +387,18 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// Drops the first datagram.
+    #[inline]
     pub fn pop(&mut self) {
         if self.len == 0 {
             return;
         }
-        let entries = self.meta.as_ref().len();
-        self.start = (self.start + 1) % entries;
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
             self.tail = 0;
+        } else {
+            let entries = self.meta.as_ref().len();
+            self.start = wrap_slot(self.start + 1, entries);
         }
     }
 
@@ -394,6 +407,22 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         self.start = 0;
         self.len = 0;
         self.tail = 0;
+    }
+}
+
+/// Wraps `at` into `0..entries`, avoiding hardware division for indices
+/// below `2 * entries` while matching `at % entries` for every `at`.
+#[inline]
+const fn wrap_slot(at: usize, entries: usize) -> usize {
+    if at < entries {
+        at
+    } else {
+        let wrapped = at - entries;
+        if wrapped < entries {
+            wrapped
+        } else {
+            at % entries
+        }
     }
 }
 
@@ -1004,32 +1033,35 @@ impl<M: Memory> Udp<M> {
     }
 
     /// An ICMP error IP handed up about a datagram a socket sent, its
-    /// record carrying its octets: handed up whole, with the socket that
-    /// sent the quoted datagram (RFC 1122 4.1.3.3, 4.1.3.6; RFC 4443 2.4 (a)).
-    /// Discarded when it is a Source Quench (RFC 6633 5), when the quoted
-    /// source is not one of this host's addresses, when no socket sent the
-    /// quoted datagram (checking local address and remote filter), or when it
-    /// is an `ICMPv6` error quoting a zero-checksum or truncated (< 8-octet)
+    /// record read in the packet it came in: handed up whole, with the socket
+    /// that sent the quoted datagram (RFC 1122 4.1.3.3, 4.1.3.6; RFC 4443
+    /// 2.4 (a)). Discarded when it is a Source Quench (RFC 6633 5), when the
+    /// quoted source is not one of this host's addresses, when no socket sent
+    /// the quoted datagram (checking local address and remote filter), or when
+    /// it is an `ICMPv6` error quoting a zero-checksum or truncated (< 8-octet)
     /// UDP header, since this layer never sends zero-checksum IPv6 datagrams
     /// (RFC 6936 section 4, item 10).
     #[cold]
     #[inline(never)]
     pub fn report<'a>(
         &self,
-        e: TransportError<&'a [u8], IcmpMessage>,
+        e: Errored<&'a [u8]>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         if e.protocol != PROTOCOL {
             return Arrival::Done;
         }
-        let quoted = e.quoted;
-        let v4 = matches!(e.control.source, Address::V4(_));
-        if v4 & (octet(e.control.bytes, 0) == 4) {
+        let header = e.header();
+        let bytes = e.bytes();
+        let original = e.original_header();
+        let quoted = e.quoted();
+        let v4 = !e.ipv6();
+        if v4 & (octet(bytes, 0) == 4) {
             return Arrival::Done;
         }
-        let Some(source) = quoted_source(v4, e.original_header) else {
+        let Some(source) = quoted_source(v4, original) else {
             return Arrival::Done;
         };
-        let Some(destination) = quoted_destination(v4, e.original_header) else {
+        let Some(destination) = quoted_destination(v4, original) else {
             return Arrival::Done;
         };
         if !self.own(&source) {
@@ -1049,10 +1081,25 @@ impl<M: Memory> Udp<M> {
         let Some(s) = self.rows.row(at) else {
             return Arrival::Done;
         };
+        let error = TransportError {
+            control: Control {
+                source: e.source(),
+                destination: e.destination(),
+                spec_dest: e.specific_destination(),
+                header,
+                hop_limit: e.hop_limit,
+                fragment_header: e.fragment_header,
+                bytes,
+            },
+            original_header: original,
+            quoted,
+            protocol: e.protocol,
+            message: e.message(),
+        };
         Arrival::Up(FromUdp::Icmp {
             handle: at,
             port: s.receive_port(),
-            e,
+            e: error,
         })
     }
 
@@ -1141,6 +1188,38 @@ impl<M: Memory> Udp<M> {
     fn refuse(&mut self, at: usize) {
         if let Some(s) = self.rows.row_mut(at) {
             s.tx.pop();
+        }
+    }
+
+    /// The next sendable datagram when at least one UDP socket exists.
+    #[allow(
+        clippy::inline_always,
+        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+    )]
+    #[inline(always)]
+    fn prepare_some(&mut self) -> Option<Header<ToIp>> {
+        loop {
+            let Some(at) = self.next_sender() else {
+                self.chosen = usize::MAX;
+                return None;
+            };
+            let Some(m) = self.first(at) else {
+                return None;
+            };
+            if self.sendable(&m) {
+                self.chosen = at;
+                return Some(Header {
+                    len: HEADER + m.len,
+                    requested: send_of(
+                        resolved(m.local, self.source4, self.source6),
+                        m.remote,
+                        m.entry,
+                        HEADER + m.len,
+                    ),
+                    least: 0,
+                });
+            }
+            self.refuse(at);
         }
     }
 
@@ -1468,7 +1547,7 @@ impl<M: Memory> Layer for Udp<M> {
     /// awaits `pull`.
     #[allow(
         clippy::inline_always,
-        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+        reason = "two instructions when no UDP sockets exist; keeps UDP's send path fused"
     )]
     #[inline(always)]
     fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
@@ -1476,29 +1555,11 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        loop {
-            let Some(at) = self.next_sender() else {
-                self.chosen = usize::MAX;
-                return None;
-            };
-            let Some(m) = self.first(at) else {
-                return None;
-            };
-            if self.sendable(&m) {
-                self.chosen = at;
-                return Some(Header {
-                    len: HEADER + m.len,
-                    requested: send_of(
-                        resolved(m.local, self.source4, self.source6),
-                        m.remote,
-                        m.entry,
-                        HEADER + m.len,
-                    ),
-                    least: 0,
-                });
-            }
-            self.refuse(at);
+        if self.rows.count() == 0 {
+            self.chosen = usize::MAX;
+            return None;
         }
+        self.prepare_some()
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
@@ -1516,14 +1577,17 @@ impl<M: Memory> Layer for Udp<M> {
         if out.len() != length {
             return;
         }
-        out[HEADER..].copy_from_slice(s.tx.front_data());
         let port = match m.entry {
             Entry::Outbound { source_port, .. } => source_port,
             Entry::Datagram { .. } => s.port,
         };
         let local = resolved(m.local, source4, source6);
         if let Some(addresses) = udp_addresses(&local, &m.remote) {
-            let _ = datagram::write(&addresses, port, m.port, Checksum::Computed, out);
+            let mut sum = datagram::begin(&addresses, port, m.port, length);
+            let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);
+            datagram::seal(port, m.port, length as u16, Checksum::Computed, &sum, out);
+        } else {
+            out[HEADER..].copy_from_slice(s.tx.front_data());
         }
         s.tx.pop();
         self.turn = at + 1;

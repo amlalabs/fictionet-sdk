@@ -48,7 +48,8 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   v4_len : Std.Usize
   v6 : Clause0_Addresses6
   v6_len : Std.Usize
-  last4 : (Std.U32 × (Option fictionet_core.addresses.Address))
+  last4 : (Std.U32 × (Option Std.U32))
+  last6 : (Std.U128 × Std.U128 × (Option Std.U128))
   identification : Std.U16
   limit : icmp.Limit
   icmp : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
@@ -88,6 +89,7 @@ def Host.new
       v6 := v61,
       v6_len := 0#usize,
       last4 := (0#u32, none),
+      last6 := (0#u128, 0#u128, none),
       identification := 0#u16,
       limit := l,
       icmp := owed,
@@ -186,14 +188,14 @@ def Host.add6
     let t := as_mut_back places1
     ok (true, { self with v6 := t, v6_len := i1 })
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4_v4]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
-def Host.next_hop4_loop
+def Host.next_hop4_v4_loop
   (c : Config) (i : Std.Usize) (destination : Std.U32)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
-  Result (Option fictionet_core.addresses.Address)
+  Result (Option Std.U32)
   := do
   if «at» < i
   then
@@ -205,26 +207,20 @@ def Host.next_hop4_loop
     then
       let i3 ← lift (destination ||| mask)
       if i3 = core.num.U32.MAX
-      then
-        let a ← fictionet_core.addresses.Address.v4 core.num.U32.MAX
-        ok (some a)
-      else
-        let a ← fictionet_core.addresses.Address.v4 destination
-        ok (some a)
+      then ok (some core.num.U32.MAX)
+      else ok (some destination)
     else
       let at1 ← «at» + 1#usize
-      Host.next_hop4_loop c i destination addresses at1
-  else
-    if c.gateway4 = 0#u32
-    then ok none
-    else let a ← fictionet_core.addresses.Address.v4 c.gateway4
-         ok (some a)
+      Host.next_hop4_v4_loop c i destination addresses at1
+  else if c.gateway4 = 0#u32
+       then ok none
+       else ok (some c.gateway4)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4_v4]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Host.next_hop4
+def Host.next_hop4_v4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
   Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
@@ -233,22 +229,42 @@ def Host.next_hop4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   (destination : Std.U32) :
-  Result (Option fictionet_core.addresses.Address)
+  Result (Option Std.U32)
   := do
   if destination = core.num.U32.MAX
-  then
-    let a ← fictionet_core.addresses.Address.v4 core.num.U32.MAX
-    ok (some a)
+  then ok (some core.num.U32.MAX)
   else
     let i ← destination >>> 28#i32
     if i = 14#u32
-    then let a ← fictionet_core.addresses.Address.v4 destination
-         ok (some a)
+    then ok (some destination)
     else
       let addresses ←
         memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
           self.v4
-      Host.next_hop4_loop self.config self.v4_len destination addresses 0#usize
+      Host.next_hop4_v4_loop self.config self.v4_len destination addresses
+        0#usize
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::route4_v4]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Host.route4_v4
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (destination : Std.U32) :
+  Result (Option Std.U32)
+  := do
+  let (i, o) := self.last4
+  match o with
+  | none => Host.next_hop4_v4 memoryMemoryInst self destination
+  | some _ =>
+    if i = destination
+    then ok o
+    else Host.next_hop4_v4 memoryMemoryInst self destination
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::route4]:
     Source: 'layers/ip/src/lib.rs'
@@ -264,11 +280,31 @@ def Host.route4
   (destination : Std.U32) :
   Result (Option fictionet_core.addresses.Address)
   := do
-  let (last, hop) := self.last4
-  let b := core.option.Option.is_some hop
-  if (last = destination) && b
-  then ok hop
-  else Host.next_hop4 memoryMemoryInst self destination
+  let o ← Host.route4_v4 memoryMemoryInst self destination
+  match o with
+  | none => ok none
+  | some hop => let a ← fictionet_core.addresses.Address.v4 hop
+                ok (some a)
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Host.next_hop4
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (destination : Std.U32) :
+  Result (Option fictionet_core.addresses.Address)
+  := do
+  let o ← Host.next_hop4_v4 memoryMemoryInst self destination
+  match o with
+  | none => ok none
+  | some hop => let a ← fictionet_core.addresses.Address.v4 hop
+                ok (some a)
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop6]: loop 0:
     Source: 'layers/ip/src/lib.rs'
@@ -365,6 +401,34 @@ def Host.holds6
       self.v6
   Host.holds6_loop self.v6_len address addresses 0#usize
 
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop6_v6]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Host.next_hop6_v6
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (source : Std.U128)
+  (destination : Std.U128) :
+  Result (Option Std.U128)
+  := do
+  let b ← Host.holds6 memoryMemoryInst self source
+  if b
+  then
+    let o ← Host.next_hop6 memoryMemoryInst self destination
+    match o with
+    | none => ok none
+    | some a =>
+      match a with
+      | fictionet_core.addresses.Address.V4 _ => ok none
+      | fictionet_core.addresses.Address.V6 bytes =>
+        let i ← lift (core.num.U128.from_be_bytes bytes)
+        ok (some i)
+  else ok none
+
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::hop6]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -382,11 +446,23 @@ def Host.hop6
   match source with
   | fictionet_core.addresses.Address.V4 _ => ok none
   | fictionet_core.addresses.Address.V6 s =>
-    let i ← lift (core.num.U128.from_be_bytes s)
-    let b ← Host.holds6 memoryMemoryInst self i
-    if b
-    then Host.next_hop6 memoryMemoryInst self destination
-    else ok none
+    let src ← lift (core.num.U128.from_be_bytes s)
+    let (i, i1, o) := self.last6
+    match o with
+    | none =>
+      let b ← Host.holds6 memoryMemoryInst self src
+      if b
+      then Host.next_hop6 memoryMemoryInst self destination
+      else ok none
+    | some hop =>
+      if (i = src) && (i1 = destination)
+      then let a ← fictionet_core.addresses.Address.v6 hop
+           ok (some a)
+      else
+        let b ← Host.holds6 memoryMemoryInst self src
+        if b
+        then Host.next_hop6 memoryMemoryInst self destination
+        else ok none
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::hop6_for]:
     Source: 'layers/ip/src/lib.rs' -/
@@ -420,12 +496,27 @@ def Host.hop6_for
         ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments))
     else
-      let b ← Host.holds6 memoryMemoryInst self source
-      if b
-      then
-        let o ← Host.next_hop6 memoryMemoryInst self destination
-        ok (core.result.Result.Ok o)
-      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+      let (i, i1, o) := self.last6
+      match o with
+      | none =>
+        let b ← Host.holds6 memoryMemoryInst self source
+        if b
+        then
+          let o1 ← Host.next_hop6 memoryMemoryInst self destination
+          ok (core.result.Result.Ok o1)
+        else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+      | some hop =>
+        if (i = source) && (i1 = destination)
+        then
+          let a ← fictionet_core.addresses.Address.v6 hop
+          ok (core.result.Result.Ok (some a))
+        else
+          let b ← Host.holds6 memoryMemoryInst self source
+          if b
+          then
+            let o1 ← Host.next_hop6 memoryMemoryInst self destination
+            ok (core.result.Result.Ok o1)
+          else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header_for]:
     Source: 'layers/ip/src/lib.rs'

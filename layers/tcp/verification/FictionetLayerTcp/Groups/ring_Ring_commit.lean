@@ -65,7 +65,7 @@ def user.Conn.send_written
         ring.Ring.commit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self.send.buffer count
       ok (core.result.Result.Ok (),
-        { self with send := { self.send with buffer := r }, owes := true })
+        { self with owes := true, send := { self.send with buffer := r } })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
 end fictionet_layer_tcp

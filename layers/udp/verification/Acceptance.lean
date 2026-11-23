@@ -756,9 +756,9 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     initLayer, 1#usize, ef0, ef0_perm, lawfulS Meta, lawfulS U8, oneRow_ok, init_hs4, init_hs6,
     rfl, rfl, init_hsocks, trivial⟩)
-  (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
+  (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
     fun {X M P R} inst =>
-      { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple inst with
+      { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple inst with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by
     obtain ⟨Rel, hRel0, hMeets⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
@@ -782,8 +782,7 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
     obtain ⟨rfl, rfl⟩ := hcall1
     -- Step 2: deliver the worked datagram; the mutant silently drops it.
     let b2 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.TransportError (Slice U8)
-          fictionet_interface_datagrams.IcmpMessage) := .Upward (.Transport 17#u8 exDg)
+        (fictionet_interface_datagrams.Errored (Slice U8)) := .Upward (.Transport 17#u8 exDg)
     obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1
     rw [Result.ok.injEq, Prod.mk.injEq] at harr2
     obtain ⟨rfl, rfl⟩ := harr2
@@ -909,6 +908,6 @@ theorem ex_arrival_eq : UdpLayerSim.arrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 9443636669568566865)
+  (pin := 7009001635164905696)
 
 end UdpLayerAcceptance

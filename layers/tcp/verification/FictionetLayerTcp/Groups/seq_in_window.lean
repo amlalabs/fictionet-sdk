@@ -23,7 +23,7 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 def seq.in_window
   (next : Std.U64) (window : Std.U64) (position : Std.U64) : Result Bool := do
-  let i ← next + window
+  let i ← lift (core.num.U64.wrapping_add next window)
   ok ((next <= position) && (position < i))
 
 end fictionet_layer_tcp

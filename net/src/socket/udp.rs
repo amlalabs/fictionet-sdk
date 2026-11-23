@@ -224,7 +224,17 @@ impl<'a> Socket<'a> {
 
     /// Wakes registered wakers when readiness or error state warrants it.
     #[cfg(feature = "async")]
+    #[inline]
     pub(crate) fn wake_wakers(&mut self) {
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
+        }
+    }
+
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
         let has_error = self.icmp_error.is_some();
         if self.rx_waker.is_registered() && (self.can_recv() || has_error || !self.is_open()) {
             self.rx_waker.wake();
@@ -379,11 +389,25 @@ impl<'a> Socket<'a> {
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
+    #[inline]
     const fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
-        if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
+        if (self.row.port == 0) | (meta.endpoint.port == 0) {
             return Err(SendError::Unaddressable);
         }
-        let remote = address_of(meta.endpoint.addr);
+        let remote = match meta.endpoint.addr {
+            IpAddress::Ipv4(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V4(a.octets())
+            }
+            IpAddress::Ipv6(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V6(a.octets())
+            }
+        };
         let local = match (meta.local_address, self.row.address) {
             (Some(a), _) => address_of(a),
             (None, Some(bound)) => bound,
@@ -445,6 +469,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// As `send`.
+    #[inline]
     pub fn send_slice<T: Into<UdpMetadata>>(
         &mut self,
         data: &[u8],

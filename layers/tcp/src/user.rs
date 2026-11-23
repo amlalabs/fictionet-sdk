@@ -3,7 +3,7 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_proto_tcp::segment::{Decoded, Network};
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
@@ -257,6 +257,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Err(e);
         }
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.opened = Opened::Active;
         self.generation = self.generation.wrapping_add(1);
         self.now = now;
@@ -295,9 +299,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
     /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
     /// ISN chosen then.
-    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, now: u64) {
+    #[cold]
+    #[inline(never)]
+    pub fn accept_syn(
+        &mut self,
+        mss: Option<u16>,
+        window_scale: Option<u8>,
+        seg: Seg,
+        ends: Ends,
+        now: u64,
+    ) {
         self.owes = true;
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
         let shift = self.agreed.receive_shift;
@@ -306,7 +323,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.urgent = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
-        self.agree(decoded, shift);
+        self.agree(mss, window_scale, seg.stamps, shift);
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -363,6 +380,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
         self.recv.buffer.consume(count);
+        if (self.recv.buffer.len == 0) & (self.recv.early.len == 0) {
+            self.recv.buffer.start = 0;
+        }
         let room = self.room();
         let offered = self.receive_window();
         let step = self.update_step();

@@ -148,33 +148,77 @@ theorem sub0_spec (a b : U64) : seq.sub0 a b ⦃ r => r.val = a.val - b.val ⦄ 
 theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
     seq.lift_seq base s ⦃ p => p.val = lifted base.val s.val ⦄ := by
   unfold seq.lift_seq
-  simp only [seq.CYCLE, seq.HALF]
-  step*
-  · have hs := s.hBounds
-    rw [and_low] at i2_post d_post
-    have hi : i.val = s.val := by rw [i_post, UScalar.cast_val_eq]; simp; scalar_tac
-    unfold lifted dist
-    have hd : d.val < 2147483648 := by scalar_tac
-    split <;> omega
-  · have hs := s.hBounds
-    rw [and_low] at i2_post d_post
-    have hi : i.val = s.val := by rw [i_post, UScalar.cast_val_eq]; simp; scalar_tac
+  simp only [seq.CYCLE, seq.HALF, lift, bind_ok]
+  have hs : s.val < 4294967296 := by scalar_tac
+  have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+    rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+  have h64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+    rw [UScalar.size_def, UScalarTy.U64_numBits_eq]; rfl
+  have hcast32 : (UScalar.cast UScalarTy.U32 base).val = base.val % 4294967296 := by
+    rw [UScalar.cast_val_eq]; rfl
+  have hd : (UScalar.cast UScalarTy.U64
+      (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base))).val = dist base.val s.val := by
+    rw [UScalar.cast_val_eq, core.num.U32.wrapping_sub_val_eq, h32, hcast32]
+    have hlt : (s.val + (4294967296 - base.val % 4294967296)) % 4294967296 < 2 ^ UScalarTy.U64.numBits := by
+      simp only [UScalarTy.U64_numBits_eq]; omega
+    rw [Nat.mod_eq_of_lt hlt]
+    unfold dist
+    omega
+  split
+  · rename_i hlt
+    simp only [WP.spec_ok, core.num.U64.wrapping_add_val_eq, h64, hd]
+    have hlt' : dist base.val s.val < 2147483648 := by
+      have : (UScalar.cast UScalarTy.U64
+          (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base))).val < 2147483648 := by
+        scalar_tac
+      omega
+    unfold lifted
+    simp only [hlt', ↓reduceIte]
+    exact Nat.mod_eq_of_lt (by omega)
+  · rename_i hlt
+    have hge : 2147483648 ≤ dist base.val s.val := by
+      have : ¬ (UScalar.cast UScalarTy.U64
+          (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base))).val < 2147483648 := by
+        scalar_tac
+      omega
+    have hsub : (core.num.U64.wrapping_sub 4294967296#u64
+        (UScalar.cast UScalarTy.U64
+          (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base)))).val =
+        4294967296 - dist base.val s.val := by
+      rw [core.num.U64.wrapping_sub_val_eq, h64, hd]
+      have hdl : dist base.val s.val < 4294967296 := by unfold dist; omega
+      have h1 : (4294967296#u64 : U64).val = 4294967296 := rfl
+      rw [h1]
+      omega
     step with sub0_spec as ⟨r, hr⟩
-    have hd : ¬ d.val < 2147483648 := by scalar_tac
-    have hdv : d.val = (s.val + 4294967296 - base.val % 4294967296) % 4294967296 := by
-      rw [d_post, i3_post, i1_post, i2_post, hi]
-    have hrv : r.val = base.val + d.val - 4294967296 := by rw [hr, i4_post]
-    rw [hrv]
-    unfold lifted dist
-    rw [← hdv]
-    split
-    · exact absurd ‹_› hd
-    · rfl
+    rw [hr, hsub]
+    unfold lifted
+    have hnot : ¬ dist base.val s.val < 2147483648 := by omega
+    simp only [hnot, ↓reduceIte]
+    have hdl : dist base.val s.val < 4294967296 := by unfold dist; omega
+    omega
 
 theorem in_window_spec (n w p : U64) (h : n.val + w.val < 2 ^ 64) :
     seq.in_window n w p ⦃ b => b = decide (n.val ≤ p.val ∧ p.val < n.val + w.val) ⦄ := by
   unfold seq.in_window
-  step*
+  simp only [lift, bind_ok, WP.spec_ok]
+  have h64 : UScalar.size UScalarTy.U64 = 2 ^ 64 := by
+    rw [UScalar.size_def, UScalarTy.U64_numBits_eq]
+  have hadd : (core.num.U64.wrapping_add n w).val = n.val + w.val := by
+    rw [core.num.U64.wrapping_add_val_eq, h64, Nat.mod_eq_of_lt h]
+  by_cases h1 : n ≤ p
+  · by_cases h2 : p < core.num.U64.wrapping_add n w
+    · have hp1 : n.val ≤ p.val := by scalar_tac
+      have hp2 : p.val < n.val + w.val := by
+        have : p.val < (core.num.U64.wrapping_add n w).val := by scalar_tac
+        omega
+      simp [h1, h2, hp1, hp2]
+    · have hp2 : ¬ p.val < n.val + w.val := by
+        have : ¬ p.val < (core.num.U64.wrapping_add n w).val := by scalar_tac
+        omega
+      simp [h1, h2, hp2]
+  · have hp1 : ¬ n.val ≤ p.val := by scalar_tac
+    simp [h1, hp1]
 
 /-- The translated test is the layer's test on the lifted values. -/
 theorem acceptable_spec (next window : U64) (sequence : U32) (len : U64)

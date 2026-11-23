@@ -92,8 +92,8 @@ private theorem reset_closes {B : Type} (iR : core.convert.AsRef B (Slice U8))
 
 private theorem agree_preserves_send {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (c c' : conn.Conn B)
-    (d : fictionet_proto_tcp.segment.Decoded) (shift : U8)
-    (h : arrive.Conn.agree iR iM c d shift = ok c') :
+    (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32)) (shift : U8)
+    (h : arrive.Conn.agree iR iM c mss window_scale stamps shift = ok c') :
     c'.send = c.send := by
   unfold arrive.Conn.agree at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -110,7 +110,7 @@ private theorem sample_from_preserves {B : Type} (iR : core.convert.AsRef B (Sli
     (iM : core.convert.AsMut B (Slice U8)) (c c' : conn.Conn B) (sg : arrive.Seg)
     (h : arrive.Conn.sample_from iR iM c sg = ok c') :
     c'.send = c.send ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed := by
-  unfold arrive.Conn.sample_from at h
+  unfold arrive.Conn.sample_from arrive.Conn.sample_from_stamps at h
   cases hst' : c.agreed.stamps with
   | Off =>
     rw [hst'] at h
@@ -226,7 +226,7 @@ theorem arrive_syn_sent_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (hf : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
     (htext : sg.text.val = x.seg.data.length)
     (hlt : sg.text.val < 4294967296)
-    (h : arrive.Conn.arrive_syn_sent iR iM c d sg shift = ok (rep, c')) :
+    (h : arrive.Conn.arrive_syn_sent iR iM c d.options.mss d.options.window_scale sg shift = ok (rep, c')) :
     ∃ act : TcpProtoSpec.RxAction,
       TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { c with owes := true }) ∧
@@ -406,7 +406,7 @@ theorem arrive_syn_sent_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨i4, _, h⟩ := bind_ok_inv h
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
         subst e1 e2
-        have hsend := agree_preserves_send iR iM _ s1 d shift hs1
+        have hsend := agree_preserves_send iR iM _ s1 d.options.mss d.options.window_scale sg.stamps shift hs1
         have hwv : (core.convert.num.FromU64U16.from sg.window).val = sg.window.val := by
           simp only [core.convert.num.FromU64U16.from, UScalar.val, BitVec.toNat_setWidth,
             UScalarTy.numBits]

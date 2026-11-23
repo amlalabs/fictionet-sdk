@@ -48,7 +48,7 @@ def arrive.Conn.text_taken
       {
         self
           with
-          recv := { self.recv with unacknowledged := i }, ack_owed := true
+          ack_owed := true, recv := { self.recv with unacknowledged := i }
       }
   else
     if self.timers.ack = seq.FAR

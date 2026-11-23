@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetProtoTcp.Groups.segment_header_len
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -11,8 +10,6 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.output_Conn_window_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,7 +85,7 @@ def output.Conn.options
 def output.Conn.outgoing
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) :
+  (self : conn.Conn B) (plan : output.Plan) (window : Std.U16) :
   Result fictionet_proto_tcp.segment.Outgoing
   := do
   let i ← lift (plan.flags &&& arrive.ACK)
@@ -99,9 +96,6 @@ def output.Conn.outgoing
          ok (self, ack1)
     else ok (self, 0#u32)
   let i1 ← seq.wire plan.seq
-  let i2 ←
-    output.Conn.window_field coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1 plan.flags
   let s ←
     output.Conn.options coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1 plan.flags
@@ -112,29 +106,9 @@ def output.Conn.outgoing
       sequence := i1,
       acknowledgment := ack,
       flags := plan.flags,
-      window := i2,
+      window,
       urgent := 0#u16,
       options := s
     }
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::build]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
-def output.Conn.build
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (plan : output.Plan) :
-  Result (Option output.Built)
-  := do
-  let outgoing ←
-    output.Conn.outgoing coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self plan
-  let text ← lift (UScalar.cast .Usize plan.text)
-  let o ←
-    fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
-      text
-  match o with
-  | none => ok none
-  | some header => ok (some { plan, outgoing, header })
 
 end fictionet_layer_tcp

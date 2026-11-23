@@ -31,20 +31,23 @@ def output.Conn.arm_persist
   (self : conn.Conn B) (now : Std.U64) :
   Result (conn.Conn B)
   := do
-  let i ←
-    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self
-  if (i > 0#u64) && (self.send.next = self.send.una)
-  then
-    if self.timers.persist = seq.FAR
-    then
-      let i1 ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self
-      let i2 ← lift (core.num.U64.saturating_add now i1)
-      ok { self with timers := { self.timers with persist := i2 } }
-    else ok self
-  else ok { self with timers := { self.timers with persist := seq.FAR } }
+  if self.send.next != self.send.una
+  then ok { self with timers := { self.timers with persist := seq.FAR } }
+  else
+    let i ←
+      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self
+    if i = 0#u64
+    then ok { self with timers := { self.timers with persist := seq.FAR } }
+    else
+      if self.timers.persist = seq.FAR
+      then
+        let i1 ←
+          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self
+        let i2 ← lift (core.num.U64.saturating_add now i1)
+        ok { self with timers := { self.timers with persist := i2 } }
+      else ok self
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::hold]:
     Source: 'layers/tcp/src/output.rs'

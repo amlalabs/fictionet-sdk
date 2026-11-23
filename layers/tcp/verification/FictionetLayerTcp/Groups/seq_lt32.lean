@@ -6,8 +6,6 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,22 +27,19 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.lt32 (s : Std.U32) (t : Std.U32) : Result Bool := do
-  let i ← lift (UScalar.cast .U64 t)
-  let i1 ← i + seq.CYCLE
-  let i2 ← lift (UScalar.cast .U64 s)
-  let i3 ← i1 - i2
-  let d ← lift (i3 &&& 4294967295#u64)
-  ok ((0#u64 < d) && (d < seq.HALF))
+  let d ← lift (core.num.U32.wrapping_sub t s)
+  ok ((0#u32 < d) && (d < 2147483648#u32))
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects_fields]:
     Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.paws_rejects
+def arrive.Conn.paws_rejects_fields
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  (self : conn.Conn B) (flags : Std.U8) (stamps : Option (Std.U32 × Std.U32))
+  :
   Result Bool
   := do
-  let b ← arrive.has seg.flags arrive.RST
+  let b ← arrive.has flags arrive.RST
   if b
   then ok false
   else
@@ -54,10 +49,21 @@ def arrive.Conn.paws_rejects
       | conn.Stamps.On => ok true
     if b1
     then
-      match seg.stamps with
+      match stamps with
       | none => ok false
       | some p => let (value, _) := p
                   seq.lt32 value self.ts_recent
     else ok false
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.paws_rejects
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (seg : arrive.Seg) :
+  Result Bool
+  := do
+  arrive.Conn.paws_rejects_fields coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst self seg.flags seg.stamps
 
 end fictionet_layer_tcp
