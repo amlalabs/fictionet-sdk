@@ -329,7 +329,7 @@ theorem request_head_rows (bytes : Slice U8) (lines : http1.lines.Scanner)
     (fs : List Field) (hfs : parseFieldsStrict fls = some fs)
     {rows' : Slice http1.lines.Row} {read' : http1.head.RequestHead}
     (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
-    fs.length = lines.count.val ∧
+    rows'.val.length = rows.val.length ∧ fs.length = lines.count.val ∧
       ∀ k (hk : k < fs.length), ∃ row, rows'.val[k]? = some row ∧
         Http1Bridge.Field.seg bytes.val row.start.val row.name_end.val = fs[k].name ∧
         Http1Bridge.Field.seg bytes.val row.value_start.val row.value_end.val = fs[k].value := by
@@ -341,7 +341,7 @@ theorem request_head_rows (bytes : Slice U8) (lines : http1.lines.Scanner)
   simp only [Result.ok.injEq, Prod.mk.injEq] at hsec1
   obtain ⟨rfl, rfl⟩ := hsec1
   obtain ⟨hl, hla, -⟩ := hfsr fs ((recvFieldSection_strict_iff ch hS.toStrictLines true fls fs).mpr hfs)
-  refine ⟨hl, fun k hk => ?_⟩
+  refine ⟨hra.length, hl, fun k hk => ?_⟩
   obtain ⟨row, hrow, hre, -⟩ := hra.read k (by omega)
   refine ⟨row, hrow, ?_, ?_⟩
   · rw [hre]; exact (hla.names k hk).2.2
@@ -569,3 +569,85 @@ theorem request_head_host (bytes : Slice U8) (lines : http1.lines.Scanner)
       simp only [Option.map_some, List.map_cons, List.head?_cons, Option.some.injEq, spanOctets,
         Http1Bridge.Field.cast_usize_u32]
       rw [← seg_map bytes.val hvs hve, hseg]
+
+/-! ## A delivered request head, read as the spec reads it -/
+
+/-- What the decoder holds of a request head it delivered, in the spec's
+words, over the octets its spans name: the method and the request-target as
+received, the target's form, the version, the body kind and its codings
+(`framingF`), the host information (`hostInfoOf`), whether the server closes
+after its response (`closeRequired`), the option "close", an Upgrade naming a
+protocol, the expectation 100-continue, and one row per field line, in order,
+with its name and value. -/
+structure RequestHeadReads (ch : Choices) (bytes : Slice U8) (read : http1.head.RequestHead)
+    (rows : Slice http1.lines.Row) (rl : RequestLine) (fs : List Field) (kind : BodyKind) :
+    Prop where
+  method : spanOctets bytes read.method = rl.method
+  target : spanOctets bytes read.target = rl.target.render
+  form : read.form = formOf rl.target
+  version : Http1Bridge.Head.specVersion read.version = rl.version
+  body : Http1Bridge.Head.KindAgrees read.kind kind
+  codings : read.codings.val = (codingsOf kind).length
+  host : read.host_info.map (spanOctets bytes) = hostInfoOf rl.target fs
+  close : read.close = true ↔ closeRequired ch rl.version fs
+  connection_close : read.connection_close = true ↔ hasConnectionOption fs (str "close")
+  upgrade : read.upgrade = true ↔ ∃ v ps, combinedValue fs (str "Upgrade") = some v ∧
+    UpgradeValue v ps ∧ ps ≠ []
+  expect_continue : read.expect_continue = true ↔ hasExpect100 fs
+  fields : ∀ k (hk : k < fs.length), ∃ row, rows.val[k]? = some row ∧
+    Http1Bridge.Field.seg bytes.val row.start.val row.name_end.val = fs[k].name ∧
+    Http1Bridge.Field.seg bytes.val row.value_start.val row.value_end.val = fs[k].value
+
+/-- A request head `request_head` delivered reads as the spec's (`RequestHeadReads`),
+with as many field rows as field lines. The hypotheses are those of
+`request_head_verdict`, for a head that decodes and frames, with no content
+length over the decoder's limit. -/
+theorem request_head_reads (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead) (ch : Choices) (hS : StrictServer ch)
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
+    (start : Bytes) (fls : List Bytes)
+    (hstarted : lines.started = true)
+    (hs1 : lines.start.start.val ≤ lines.start.end.val)
+    (hs2 : lines.start.end.val ≤ bytes.val.length)
+    (hstart : ((bytes.val.take lines.start.end.val).drop lines.start.start.val).map
+      (fun b : U8 => UInt8.ofNat b.val) = start)
+    (hlen : lines.count.val ≤ rows.val.length) (hsmall : lines.count.val < 2 ^ 32)
+    (hn : fls.length = lines.count.val)
+    (hrows : ∀ k, k < lines.count.val → ∃ row, rows.val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes.val.length ∧ row.next.val = 0 ∧
+      fls[k]? = some (((bytes.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((bytes.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x) ∧
+      row.bare_cr = (((bytes.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).contains bCR)
+    (hfit : (fls.map List.length).sum + fls.length ≤ Usize.max)
+    (rl : RequestLine) (fs : List Field) (kind : BodyKind)
+    (hd : decodeHead start fls = some (rl, fs))
+    (hf : framingF ch ⟨true, [], 0, fs⟩ = .ok kind)
+    (hlen' : ∀ n, kind = .length n → n ≤ config.max_content.val)
+    {rows' : Slice http1.lines.Row} {read' : http1.head.RequestHead}
+    (h : http1.head.request_head bytes lines rows config extent read = ok (.Head, rows', read')) :
+    RequestHeadReads ch bytes read' rows' rl fs kind ∧ fs.length = lines.count.val ∧
+      rows'.val.length = rows.val.length := by
+  have hrows6 : ∀ k, k < lines.count.val → ∃ row, rows.val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes.val.length ∧ row.next.val = 0 ∧
+      fls[k]? = some (((bytes.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((bytes.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x) := by
+    intro k hk
+    obtain ⟨row, h1, h2, h3, h4, h5, h6, -⟩ := hrows k hk
+    exact ⟨row, h1, h2, h3, h4, h5, h6⟩
+  have hdd := (decodeHead_some start fls rl fs).mp hd
+  obtain ⟨hv, hk, hc, hcl, hcc, hup, hex⟩ := request_head_facts bytes lines rows config extent read
+    ch hS hinv hka start fls hstarted hs1 hs2 hstart hlen hsmall hn hrows hfit rl fs kind hd hf
+    hlen' h
+  obtain ⟨hm, ht, hfo⟩ := request_head_words bytes lines rows config extent read start hstarted
+    hs1 hs2 hstart rl hdd.1 h
+  have hho := request_head_host bytes lines rows config extent read ch hS start fls hs1 hs2 hstart
+    hlen hsmall hn hrows6 rl fs hd h
+  obtain ⟨hrl, hcount, hfl⟩ := request_head_rows bytes lines rows config extent read ch hS fls hlen
+    hsmall hn hrows6 fs hdd.2 h
+  exact ⟨⟨hm, ht, hfo, hv, hk, hc, hho, hcl, hcc, hup, hex, hfl⟩, hcount, hrl⟩
