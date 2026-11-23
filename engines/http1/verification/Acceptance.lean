@@ -124,8 +124,8 @@ theorem server_ok :
   unfold fictionet_proto_http1.http1.decoder.Decoder.impl.server
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
-  have : Http1BridgeDecoder.Fits cfg.decoder.limits 1024 180 := by
-    simp [Http1BridgeDecoder.Fits, cfg]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits true 1024 180 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, cfg]
     scalar_tac
   simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
@@ -223,8 +223,8 @@ theorem client_ok :
   unfold fictionet_proto_http1.http1.decoder.Decoder.client
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
-  have : Http1BridgeDecoder.Fits cfg.decoder.limits 1024 180 := by
-    simp [Http1BridgeDecoder.Fits, cfg]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits true 1024 180 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, cfg]
     scalar_tac
   simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,

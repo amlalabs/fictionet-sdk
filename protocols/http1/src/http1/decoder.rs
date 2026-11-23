@@ -125,12 +125,33 @@ fn max_start(limits: &Limits) -> Option<usize> {
     }
 }
 
+/// The limit a client reads a response head within, counted from its first
+/// octet: a status-line as long as the longest request-line within the
+/// limits (`max_start`), its CRLF, and a header section of `max_header`
+/// octets with the empty line that ends it (`ResponseWithin`; RFC 9110
+/// 2.3), less the octet the scanner reads past its limit. `fits` makes sure
+/// the sum does not wrap.
+fn max_response(limits: &Limits) -> usize {
+    limits
+        .max_method
+        .wrapping_add(limits.max_target)
+        .wrapping_add(limits.max_header)
+        .wrapping_add(11)
+}
+
 /// Whether a buffer of `head` octets and a table of `lines` rows hold every
-/// head and trailer section within `limits`.
-fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
+/// head and trailer section within `limits`, for a server or a client.
+fn fits(limits: &Limits, head: usize, lines: usize, server: bool) -> bool {
     let start = match max_start(limits) {
         Some(start) => start,
         None => return false,
+    };
+    // The field lines of a head: within its field section on a server,
+    // within the whole head on a client.
+    let section = if server {
+        limits.max_header
+    } else {
+        max_response(limits)
     };
     // An ignored empty line, the start-line and its CRLF, one octet past
     // it, then the field section and two octets past its limit.
@@ -145,7 +166,7 @@ fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
             (whole <= head)
                 & (trailer <= head)
                 & (head <= u32::MAX as usize)
-                & (limits.max_header < rows)
+                & (section < rows)
                 & (limits.max_trailer < rows)
         }
         _ => false,
@@ -154,7 +175,7 @@ fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
 
 impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     fn new(config: Config, server: bool) -> Option<Self> {
-        if !fits(&config.limits, HEAD, LINES) {
+        if !fits(&config.limits, HEAD, LINES, server) {
             return None;
         }
         Some(Self {
@@ -188,9 +209,14 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         Self::new(config, true)
     }
 
-    /// A decoder of responses, with the same conditions on `HEAD` and
-    /// `LINES`. The limits bound a response's head and trailer section as
-    /// they bound a request's. Call `response` before the first step.
+    /// A decoder of responses, with the same condition on `HEAD`, and
+    /// `LINES` more than a third of `max_trailer` and of the sum of
+    /// `max_method`, `max_target`, `max_header` and 11. It reads every
+    /// response head of at most that sum and one more octets: every head
+    /// whose status-line is no longer than the longest request-line within
+    /// the limits (`max_method + max_target + 10`) and whose header section
+    /// is within `max_header`. It gives up on a longer head. Call
+    /// `response` before the first step.
     pub fn client(config: Config) -> Option<Self> {
         Self::new(config, false)
     }
@@ -792,14 +818,14 @@ fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
         };
     }
     // A client gives up on a response head that is not over after
-    // `max_header` octets in all.
+    // `max_response` octets in all.
     Bounds {
         empties: 0,
         words: false,
         max_method: 0,
         max_target: 0,
         whole: true,
-        max_section: limits.max_header,
+        max_section: max_response(limits),
         counts_end: true,
         max_line: usize::MAX,
         lf_first: true,
