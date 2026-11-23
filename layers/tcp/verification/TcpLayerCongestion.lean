@@ -138,18 +138,29 @@ theorem loss_threshold_rfc (flight mss th : U64)
 
 /-- RFC 5681 §§3.1, 3.2 and 4.1: every step of `layers/tcp`'s congestion
 control (`new_ack`, `duplicate_ack`, `timeout`, `idle_restart`) satisfies
-`TcpProtoSpec.CongestionStepOk` and the idle restart window bound. -/
+`TcpProtoSpec.CongestionStepOk` and the idle restart window bound.
+
+The ACK clauses hold for both values of `c.repair`. They link the trace to
+the state by one hypothesis: the trace has a loss episode or is in fast
+recovery exactly when `c.recovery` is `Fast`. For a new ACK in fast
+recovery, a loss episode is repaired exactly by a full acknowledgment
+(`recover < ack`). Without a loss episode the spec asks cwnd ≤ ssthresh on
+every new ACK in fast recovery (RFC 5681 §3.2 step 6), and RFC 6582 §3.2
+step 3 keeps a partial acknowledgment in fast recovery ("Do not exit the
+fast recovery procedure"), so that case is the full acknowledgment. -/
 theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     (c : congestion.Congestion) :
     (∀ (bytes una ack next : U64) (c' : congestion.Congestion)
         (tr : List (TcpProtoSpec.Entry Message)) (x : TcpProtoSpec.Rx) (m : TcpProtoSpec.RecvMore),
       tr.getLast? = some (.received x m) →
       TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = true →
-      (TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome =
+      ((TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome ||
+          TcpProtoSpec.inRecovery a tr.dropLast) =
         (match c.recovery with | .Fast => true | _ => false) →
-      (TcpProtoSpec.inRecovery a tr.dropLast = true → c.recovery = .Fast) →
-      (c.recovery = .Fast →
+      (c.recovery = .Fast → (TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome = true →
         TcpProtoSpec.repairs a tr.dropLast x = decide (c.recover.val < ack.val)) →
+      (c.recovery = .Fast → (TcpProtoSpec.lossEpisode a tr.dropLast).1 = none →
+        c.recover.val < ack.val) →
       congestion.new_ack c bytes una ack next = ok c' →
       TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
     (∀ (flight una next : U64) (c' : congestion.Congestion) (res : conn.Resend)
@@ -157,9 +168,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       tr.getLast? = some (.received x m) →
       TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = false →
       TcpProtoSpec.isDuplicateAck a (TcpProtoSpec.proj tr.dropLast) x = true →
-      (TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome =
+      ((TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome ||
+          TcpProtoSpec.inRecovery a tr.dropLast) =
         (match c.recovery with | .Fast => true | _ => false) →
-      (TcpProtoSpec.inRecovery a tr.dropLast = true → c.recovery = .Fast) →
       TcpProtoSpec.dupAcks a tr = c.duplicate_acks.val + 1 →
       flight.val ≤
         TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
@@ -181,7 +192,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       c'.cwnd.val ≤ c.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- new_ack
-    intro bytes una ack next c' tr x m hlast hacks hloss hrec hrep h
+    intro bytes una ack next c' tr x m hlast hacks hloss hrep hfull h
     unfold congestion.new_ack at h
     unfold TcpProtoSpec.CongestionStepOk
     obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -191,54 +202,80 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hacks hloss hrec hrep
+    simp only [List.dropLast_concat] at hacks hloss hrep hfull
     simp only [hlt, hdrop, List.any_nil, Bool.not_false,
       Bool.false_eq_true, ↓reduceIte, List.take_left', hacks]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr] at hloss
-      have hrp := hrep hr
       simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
       have hcc : ({ c with recovery := congestion.Recovery.Fast } : congestion.Congestion) = c := by
         rw [← hr]
       rw [hcc] at h
       unfold congestion.recovery_ack at h
-      simp only [hloss, ↓reduceIte]
-      split at h
-      · rename_i hgt
-        have hgt' : c.recover.val < ack.val := hgt
-        have e := ok_inj h
-        subst e
-        have hrp' : TcpProtoSpec.repairs a pre x = true := by
-          rw [hrp]; exact decide_eq_true hgt'
-        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        simp only [hrp', ↓reduceIte]
-        exact Nat.le_refl _
-      · rename_i hng
-        have hng' : ¬ c.recover.val < ack.val := hng
-        obtain ⟨back, hback, h⟩ := bind_ok_inv h
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-        have e := ok_inj h
-        subst e
-        have hrp' : TcpProtoSpec.repairs a pre x = false := by
-          rw [hrp]; exact decide_eq_false hng'
-        have hb : back.val ≤ c.mss.val := by
-          split at hback
-          · rw [← ok_inj hback]
-          · rw [← ok_inj hback]; exact Nat.zero_le _
-        have hiv := sub0_val hi
-        have hadd := add_ok_val hi1
-        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        simp only [hrp', Bool.false_eq_true, ↓reduceIte]
-        show i1.val ≤ c.cwnd.val + c.mss.val
-        omega
+      by_cases hsome : (TcpProtoSpec.lossEpisode a pre).1.isSome = true
+      · -- a loss episode: the ACK repairs it exactly when it is a full acknowledgment
+        have hrp := hrep hr hsome
+        simp only [hsome, ↓reduceIte]
+        split at h
+        · rename_i hgt
+          have hgt' : c.recover.val < ack.val := hgt
+          have e := ok_inj h
+          subst e
+          have hrp' : TcpProtoSpec.repairs a pre x = true := by
+            rw [hrp]; exact decide_eq_true hgt'
+          refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+          simp only [hrp', ↓reduceIte]
+          exact Nat.le_refl _
+        · rename_i hng
+          have hng' : ¬ c.recover.val < ack.val := hng
+          have hrp' : TcpProtoSpec.repairs a pre x = false := by
+            rw [hrp]; exact decide_eq_false hng'
+          obtain ⟨sack, _, h⟩ := bind_ok_inv h
+          split at h
+          · -- with SACK (RFC 6675): cwnd + SMSS
+            obtain ⟨i, hi, h⟩ := bind_ok_inv h
+            have e := ok_inj h
+            subst e
+            have hadd := add_ok_val hi
+            refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            simp only [hrp', Bool.false_eq_true, ↓reduceIte]
+            show i.val ≤ c.cwnd.val + c.mss.val
+            omega
+          · -- without SACK (RFC 6582): deflated by the octets acknowledged
+            obtain ⟨back, hback, h⟩ := bind_ok_inv h
+            obtain ⟨i, hi, h⟩ := bind_ok_inv h
+            obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+            have e := ok_inj h
+            subst e
+            have hb : back.val ≤ c.mss.val := by
+              split at hback
+              · rw [← ok_inj hback]
+              · rw [← ok_inj hback]; exact Nat.zero_le _
+            have hiv := sub0_val hi
+            have hadd := add_ok_val hi1
+            refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            simp only [hrp', Bool.false_eq_true, ↓reduceIte]
+            show i1.val ≤ c.cwnd.val + c.mss.val
+            omega
+      · -- fast recovery with no loss episode: the full acknowledgment
+        have hnone : (TcpProtoSpec.lossEpisode a pre).1 = none := by
+          simpa using hsome
+        have hin : TcpProtoSpec.inRecovery a pre = true := by
+          simpa [hnone] using hloss
+        have hgt' : c.recover.val < ack.val := hfull hr hnone
+        simp only [hnone, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hin]
+        split at h
+        · have e := ok_inj h
+          subst e
+          exact ⟨Or.inl (Nat.le_refl _), Nat.le_refl _⟩
+        · rename_i hng
+          exact absurd hgt' hng
     | None | Timeout =>
-      simp only [hr, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hloss
-      have hnr : TcpProtoSpec.inRecovery a pre = false := by
-        cases hh : TcpProtoSpec.inRecovery a pre
-        · rfl
-        · exact absurd (hrec hh) (by rw [hr]; exact fun h => nomatch h)
+      simp only [hr, Bool.or_eq_false_iff] at hloss
+      obtain ⟨hnoep, hnr⟩ := hloss
+      have hloss : (TcpProtoSpec.lossEpisode a pre).1 = none := by
+        simpa using hnoep
       simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
       have hcc : ∀ r', c.recovery = r' → ({ c with recovery := r' } : congestion.Congestion) = c := by
         intro r' hr'; rw [← hr']
@@ -273,7 +310,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             show i1.val ≤ c.cwnd.val + c.mss.val
             omega
   · -- duplicate_ack
-    intro flight una next c' res tr x m hlast hacks hdup hloss hrec hcnt hfl h
+    intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl h
     unfold congestion.duplicate_ack at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
@@ -285,7 +322,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hacks hdup hloss hrec hfl
+    simp only [List.dropLast_concat] at hacks hdup hloss hfl
     have htake : (pre ++ [TcpProtoSpec.Entry.received x m]).take (pre.length + 1) =
         pre ++ [TcpProtoSpec.Entry.received x m] :=
       List.take_of_length_le (by simp)
@@ -294,22 +331,28 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     cases hr : c.recovery with
     | Fast =>
       simp only [hr] at hloss
-      have hsome : (TcpProtoSpec.lossEpisode a pre).1 ≠ none := by
-        intro hn; rw [hn] at hloss; exact absurd hloss (by simp)
+      have hn : ¬ (TcpProtoSpec.inRecovery a pre = false ∧
+          (TcpProtoSpec.lossEpisode a pre).1 = none) := by
+        rintro ⟨h1, h2⟩
+        simp [h1, h2] at hloss
+      have hor : TcpProtoSpec.inRecovery a pre = true ∨
+          (TcpProtoSpec.lossEpisode a pre).1.isSome = true := by
+        rcases Bool.or_eq_true_iff.mp hloss with h1 | h1
+        · exact Or.inr h1
+        · exact Or.inl h1
       simp only [hr, bind_ok, ↓reduceIte] at h
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
       subst e1
       have hadd := add_ok_val hi1
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-      simp only [hsome, hloss, and_false, false_and, or_true, ↓reduceIte]
+      simp only [hn, hor, and_false, ↓reduceIte]
       exact ⟨by show i1.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
     | None | Timeout =>
-      simp only [hr, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hloss
-      have hnr : TcpProtoSpec.inRecovery a pre = false := by
-        cases hh : TcpProtoSpec.inRecovery a pre
-        · rfl
-        · exact absurd (hrec hh) (by rw [hr]; exact fun h => nomatch h)
+      simp only [hr, Bool.or_eq_false_iff] at hloss
+      obtain ⟨hnoep, hnr⟩ := hloss
+      have hloss : (TcpProtoSpec.lossEpisode a pre).1 = none := by
+        simpa using hnoep
       simp only [hloss, hnr, Option.isSome_none] 
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       by_cases hi3 : i = 3#u64

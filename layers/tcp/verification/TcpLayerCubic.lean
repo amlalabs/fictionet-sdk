@@ -2102,14 +2102,25 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
     · rename_i hng
       have hng' : ¬ c.recover.val < ack.val := hng
       obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-      obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-      obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-      rw [← ok_inj hc2]
-      refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
-        fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
-      rcases hor with hnf | hl
-      · exact absurd hfast hnf
-      · exact absurd hl hng'
+      split at hc2
+      · -- with SACK (RFC 6675)
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        rw [← ok_inj hc2]
+        refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
+          fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+        rcases hor with hnf | hl
+        · exact absurd hfast hnf
+        · exact absurd hl hng'
+      · -- without SACK (RFC 6582)
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        rw [← ok_inj hc2]
+        refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
+          fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+        rcases hor with hnf | hl
+        · exact absurd hfast hnf
+        · exact absurd hl hng'
   · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
       h hfast hcwnd hmss hacked ht
     exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
