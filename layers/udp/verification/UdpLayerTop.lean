@@ -1060,7 +1060,7 @@ theorem udp_meets_rfc {X M P R : Type}
           ups h ++ (match (generalizing := false) p with | .Up x => [.record x] | _ => []) := by
         rw [ups_append]; congr 1; cases p <;> rfl
       have hsim'' : Sim refM refP rowsI c s' q' (ups (h ++ px)) n := by
-        rw [hups_eq]; exact hsim'
+        rw [hups_eq]; exact hsim'.1
       refine ⟨p, s', es, hpull, ⟨q', hrun', hk', hsim''⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
@@ -1078,9 +1078,11 @@ theorem udp_meets_rfc {X M P R : Type}
         (fun _ _ _ ht => nomatch ht),
         fun hdh ho => ?_,
         fun ho => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
-          fun _ _ _ hpullN _ => ?_⟩⟩
+          fun hpullN => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
+            fun _ _ _ hdue => hdue, fun _ _ _ _ => ?_⟩⟩⟩
       · obtain ⟨hle, hready⟩ := hsome hdh ho
-        refine ⟨hle, (fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _), ?_, ?_⟩
+        refine ⟨hle, trivial, (fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _),
+          ?_, ?_, ?_⟩
         · -- emit
           intro out hout
           obtain ⟨s2, out', ev, q2, hemit, hout', hfact, hstep, hbe, hae, hue, hde, hsim2⟩ :=
@@ -1099,7 +1101,7 @@ theorem udp_meets_rfc {X M P R : Type}
               (ups (h ++ [.down (.unit hdh.requested out'.val)])) n := by
             rw [ups_append, show ups [.down (.unit hdh.requested out'.val)] = [] from rfl,
               List.append_nil]
-            exact hsim2
+            exact hsim2.1
           refine ⟨s2, out', [ev], hemit, hout',
             ⟨q2, hrun2, hk2, hsim2'⟩,
             (fun _ _ _ ht => nomatch ht),
@@ -1122,18 +1124,28 @@ theorem udp_meets_rfc {X M P R : Type}
               (ups (h ++ [.down (.request hdh.requested), .unsent f])) n := by
             rw [ups_append, show ups [.down (.request hdh.requested), .unsent f] = [] from rfl,
               List.append_nil]
-            exact hsim2
+            exact hsim2.1
           refine ⟨s2, es', hunsent,
             ⟨q2, hrun2, hk2, hsim2'⟩,
             (fun _ _ _ ht => nomatch ht),
             (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
+        · -- deferred: UDP keeps `Layer::deferred`'s default, which changes nothing
+          have hrun2 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+              (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
+              (l ++ [] ++ []) q := by
+            simp only [List.append_nil]; exact hrun
+          have hk2 : Kept (Udp.Host.form Msg facts) rd (l ++ [] ++ []) h := by
+            simp only [List.append_nil]; exact hk
+          exact ⟨s1, [], rfl, ⟨q, hrun2, hk2, hsim1⟩,
+            (fun _ _ _ ht => nomatch ht),
+            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim1 _)⟩
       · -- o = none, pull = Nothing ⇒ Finished
         obtain ⟨s'', hpullN⟩ := hpullN
         exact ⟨q, hrun1, hnone ho _ s'' hpullN⟩
     · -- wake
       intro s l h ⟨q, hrun, _, hsim⟩
       obtain ⟨w, hw⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim
-      exact ⟨w, hw, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
+      exact ⟨w, hw.1, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
 
 #print axioms udp_meets_rfc
 
