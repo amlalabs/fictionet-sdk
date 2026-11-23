@@ -202,10 +202,11 @@ structure Cfg where
   cap : Nat
 
 /-- Valid configuration of the UDP layer: each receive queue holds at least
-65527 octets (maximum UDP payload), and any configured interface address is
-not a group address (RFC 1122 3.2.1.3). -/
+the RFC minimum receive buffer size (`Udp.Host.minReceiveBuffer false`,
+RFC 1122 3.3.2 / RFC 8200 5), and any configured interface address is not a
+group address (RFC 1122 3.2.1.3). -/
 def CfgOk (c : Cfg) : Prop :=
-  65527 ≤ c.cap ∧
+  Udp.Host.minReceiveBuffer false ≤ c.cap ∧
   (c.s4 ≠ 0#u32 → group4 c.s4 = ok false) ∧
   (c.s6 ≠ 0#u128 → group6 c.s6 = ok false)
 
@@ -3062,7 +3063,7 @@ theorem quoted_destination_spec (v4 : Bool) (h : Slice U8) {q : Udp.IpAddrs}
 theorem zero_checksum_spec (q : Slice U8) :
     zero_checksum q = ok (match octs q.val with
       | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-      | _ => true) := by
+      | _ => false) := by
   by_cases h8 : 8 ≤ q.length
   · have h8v : 8 ≤ q.val.length := h8
     have hlt : ¬ Slice.len q < 8#usize := by have := slice_len_val q; scalar_tac
@@ -3315,7 +3316,7 @@ theorem report_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hzc := zero_checksum_spec quoted
   have hzc_eq : (match octs quoted.val with
       | _ :: _ :: _ :: _ :: _ :: _ :: x :: y :: _ => x == 0 && y == 0
-      | _ => true) = (erroredOf e).zeroChecksum := by
+      | _ => false) = (erroredOf e).zeroChecksum := by
     simp only [Udp.Host.IcmpError.zeroChecksum, hquoted_eq]
     rfl
   rw [hzc_eq] at hzc
@@ -3689,41 +3690,20 @@ theorem arrivalOf_ipDelivery (dg : fictionet_interface_datagrams.Datagram (Slice
       simp only [arrivalOf, hnv6, decide_false, Bool.false_eq_true, ↓reduceIte, hd_raw]
       rw [hgb]; rfl
 
-/-- For any accepted UDP datagram inside `dg`, its IP options plus UDP data
-fit in 65,527 octets (RFC 791 Total Length / RFC 8200 Payload Length). -/
-theorem arrivalOf_options_bound (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (hLen : Nat) (h8 : 8 ≤ hLen) (hmax : hLen ≤ 65535) (hfit : hLen ≤ (arrivalOf dg).bytes.length) :
-    (optionsOf dg).length + (hLen - 8) ≤ 65527 := by
-  set fixed : Nat := if (dg.packet.val.headD 0#u8).val / 16 = 6 then 40 else 20
-  by_cases hcond : fixed ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧
-      dg.end.val ≤ dg.packet.length ∧ dg.end.val - fixed ≤ 65535
-  · rw [ite_eq_left hcond]
-    obtain ⟨h1, h2, h3, h4⟩ := hcond
-    have hbl : (arrivalOf dg).bytes.length = dg.end.val - dg.start.val := by
-      simp only [arrivalOf, h2, h3, and_self, ↓reduceIte, octs_length, List.slice,
-        List.length_take, List.length_drop]
-      simp only [Slice.length] at h3
-      omega
-    simp only [octs_length, List.length_take, List.length_drop]
-    simp only [Slice.length] at h3
-    omega
-  · rw [ite_eq_right hcond]
-    simp only [List.length_nil, Nat.zero_add]
-    omega
-
 /-- A datagram arrival from IP is `rfc/udp`'s `Step` on `.arrival` and keeps
-`Sim` (when each receive queue holds at least one maximum-size datagram,
-65,527 octets). -/
+`Sim`, for any configured receive buffer capacity `c.cap` meeting the RFC
+minimum (`Udp.Host.minReceiveBuffer false ≤ c.cap`). -/
 theorem take_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hRows : RowsOk rowsI)
-    {c : Cfg} (hcap : 65527 ≤ c.cap) {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {c : Cfg} (hcap : Udp.Host.minReceiveBuffer false ≤ c.cap) {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim refM refP rowsI c s q ups n)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ a s', Udp.take (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s dg = ok (a, s') ∧
       (∀ pu, a = .Refused pu → pu.datagram = dg) ∧
-      ∃ r host', Udp.Host.Step (Message := Msg) q.host (.arrival {} (arrivalOf dg))
+      ∃ r host', Udp.Host.Step (Message := Msg) q.host
+          (.arrival { receiveBuffer := some c.cap } (arrivalOf dg))
           (.arrival r) host' ∧
         (match a with
           | .Done => r ≠ .unclaimed true
@@ -3731,11 +3711,13 @@ theorem take_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           | _ => False) ∧
         Sim refM refP rowsI c s' { q with host := host' } ups n := by
   set a := arrivalOf dg with hadef
+  set rset : Udp.Host.ReceiveSettings := { receiveBuffer := some c.cap } with hrsetdef
   obtain ⟨src, dst, hends, haddr⟩ := addresses_total dg
   obtain ⟨octets, hbin, hbytes⟩ := datagram_total dg
   obtain ⟨A, hA, hctx⟩ := arrival_ctx src dst a haddr
-  have hdel' : Udp.IpDelivery (a.ctxAt {} A) := arrivalOf_ipDelivery dg _ hctx
-  set ctx := a.ctxAt {} A with hctxdef
+  have hctx' : a.ctx rset = some (a.ctxAt rset A) := hctx
+  have hdel' : Udp.IpDelivery (a.ctxAt rset A) := arrivalOf_ipDelivery dg _ hctx
+  set ctx := a.ctxAt rset A with hctxdef
   have hrf : ctx.refuseNoChecksum = false := rfl
   have htp : ctx.tunnelPorts = Udp.noTunnelPorts := rfl
   have hctxA : ctx.addrs = A := rfl
@@ -3938,10 +3920,6 @@ theorem take_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           congr 1; rw [List.drop_take, hdl, hHlen]; simp only [HEADER]; rfl
         obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
         have hoptl : opts.length = (optionsOf dg).length := by rw [← hoptsv, octs_length]
-        have hsum_fit : opts.length + s2.length ≤ pay.length := by
-          have hbound := arrivalOf_options_bound dg (spec dd.header).length h8 hHmax
-            (by rw [hbytes, octs_length]; exact hoctl)
-          omega
         obtain ⟨ch, hcs, hcsv⟩ := checksummed_spec octets H (by rw [← hbytes]; exact hp)
         set m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp ch (Slice.len opts)⟩ with hm0def
         obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_view refM mutM refP mutP hM hP hv m0 opts s2
@@ -3958,27 +3936,34 @@ theorem take_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
           simp [hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
             ← hsportdef, hspc, hfind, hrm, hs2, hopts, hcs, ← hm0def, hpush]
         cases b
-        · -- Receive buffer full: `es ≠ []`, so `q.host.Waiting p` and `lost`.
+        · -- Receive buffer full or datagram exceeds configured receive buffer: `.lost`.
           obtain ⟨rfl, hfull⟩ := hfalse rfl
-          have hes_ne : es ≠ [] := by
-            rcases hfull with h1 | h2
-            · exact h1
-            · omega
-          have hwait : q.host.Waiting p := by
-            have hf := hheld hsj0
-            cases es with
-            | nil => exact absurd rfl hes_ne
-            | cons e0 _ =>
-              have hmem : heldOfEntry sj pay.val e0 ∈
-                  q.host.held.filter (fun h => decide (h.port = p)) := by
-                rw [hf]; exact List.mem_cons_self
-              rw [List.mem_filter] at hmem
-              exact ⟨_, hmem.1, of_decide_eq_true hmem.2⟩
+          have hlost : q.host.Waiting p ∨ rset.ExceedsBuffer a D := by
+            rcases hfull with hes_ne | hover
+            · left
+              have hf := hheld hsj0
+              cases es with
+              | nil => exact absurd rfl hes_ne
+              | cons e0 _ =>
+                have hmem : heldOfEntry sj pay.val e0 ∈
+                    q.host.held.filter (fun h => decide (h.port = p)) := by
+                  rw [hf]; exact List.mem_cons_self
+                rw [List.mem_filter] at hmem
+                exact ⟨_, hmem.1, of_decide_eq_true hmem.2⟩
+            · right
+              have hdlen' : D.data.length = s2.length := by
+                rw [← hs2data, octs_length]
+              refine ⟨?_, ?_⟩
+              · cases D.addrs <;>
+                  simp only [Udp.Host.minReceiveBuffer, Bool.false_eq_true, ↓reduceIte] at hcap ⊢ <;>
+                  omega
+              · change c.cap < (optionsOf dg).length + D.data.length
+                omega
           obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
           have hsame : ∀ i, rowsI.row (back (some sj)) i = rowsI.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
           refine ⟨.Done, _, htake, (fun _ h => by cases h), .lost p D, q.host,
-            ⟨⟨ctx, hctx, hD, hpmem, hrecv, hwait⟩, rfl⟩, (fun h => by cases h), ?_⟩
+            ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, (fun h => by cases h), ?_⟩
           refine ⟨hs.config, by rw [show ({ s with rows := back (some sj) } : Udp X M P R).rows =
               back (some sj) from rfl, hcnt, hs.count],
             fun p' => by rw [hs.ports p']; simp [hsame], hs.nodup,
@@ -4155,7 +4140,7 @@ theorem arrive_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hRows : RowsOk rowsI)
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64) (b : Bl)
-    (facts : Udp.Host.Facts) (hset : facts.settings = {})
+    (facts : Udp.Host.Facts) (hset : facts.settings = { receiveBuffer := some c.cap })
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts) :
     ∃ a s',
@@ -4175,7 +4160,7 @@ theorem arrive_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
       obtain ⟨a, s', htake, hpu, r, host', hstep, hmatch, hsim⟩ :=
         take_sim refM mutM refP mutP rowsI hM hP hRows hcfg.1 hs dg
       refine ⟨a, s', htake, (fun h => by subst h; exact hmatch), ?_,
-        .step (.arrival {} (arrivalOf dg)) (.arrival r),
+        .step (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
         { q with host := host' }, hset.symm,
         ⟨(fun _ h => by cases h), hstep, rfl, rfl⟩, rfl, rfl, ?_, ?_, ?_⟩
       · cases a with
@@ -4373,6 +4358,7 @@ theorem hostAddr6_not_zero {s6 : U128} (h : s6 ≠ 0#u128) :
 whenever `CfgOk c`, `facts.ephemeral.Permitted`, and every environment draw
 is valid for `facts.ephemeral`. -/
 theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
+    (hset : facts.settings = { receiveBuffer := some c.cap })
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
     (hfrag : facts.localFragmentation = false)
@@ -4396,7 +4382,9 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       · simp only [hc6, ↓reduceIte, List.mem_singleton] at ha
         subst ha
         exact ⟨hostAddr6_not_group (hcfg.2.2 hc6), hostAddr6_not_zero hc6⟩
-  refine ⟨by rw [hview, hhosts]; rfl, by rw [hview, hscope]; rfl, by rw [hhosts]; exact hvalid,
+  refine ⟨by rw [hview, hhosts]; rfl, by rw [hview, hscope]; rfl,
+    (by rw [hset]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.1),
+    by rw [hhosts]; exact hvalid,
     ⟨by rw [hview]; exact hvalid, ?_⟩, hef, hdraw, fun ports req => ?_⟩
   · intro remote tos a hget
     rw [hview] at hget
