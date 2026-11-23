@@ -552,8 +552,12 @@ fn baseline(run: &Run, tree: &Path, mutants: &[Mutant]) -> io::Result<Baseline> 
     ))
 }
 
-/// Adds the closure report to a package: for each theorem a module
-/// `MutantsClosure<package><n>.lean` and a default `lean_lib` for it.
+/// Adds the closure report to a package: the module
+/// `MutantsClosure<package>.lean` holding the report's definitions once, and
+/// for each theorem a module `MutantsClosure<package><n>.lean` that imports
+/// it and reports the theorem, each with a default `lean_lib`. The
+/// definitions are written once so that the modules can be imported
+/// together (the lemma index imports a package's modules together).
 fn add_probe(
     package: &Path,
     probe: &str,
@@ -575,14 +579,16 @@ fn add_probe(
         let _ = writeln!(imports, "import {library}");
     }
     let skip: Vec<String> = skip.iter().map(|root| format!("`{root}")).collect();
+    let shared = format!("MutantsClosure{}{}", name[..1].to_uppercase(), &name[1..]);
+    fs::write(
+        package.join(format!("{shared}.lean")),
+        format!("{imports}{probe}"),
+    )?;
+    let _ = write!(lakefile, "\n@[default_target] lean_lib {shared}\n");
     for (index, theorem) in theorems.iter().enumerate() {
-        let lib = format!(
-            "MutantsClosure{}{}{index}",
-            name[..1].to_uppercase(),
-            &name[1..]
-        );
+        let lib = format!("{shared}{index}");
         let text = format!(
-            "{imports}{probe}\n#eval MutantsClosure.report `{theorem} #[{}]\n",
+            "import {shared}\n\n#eval MutantsClosure.report `{theorem} #[{}]\n",
             skip.join(", ")
         );
         fs::write(package.join(format!("{lib}.lean")), text)?;

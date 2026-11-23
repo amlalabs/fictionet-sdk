@@ -28,34 +28,4 @@ def http1.decoder.max_start
   | none => ok none
   | some sum => ok (Usize.checked_add sum 10#usize)
 
-/-- [fictionet_proto_http1::http1::decoder::fits]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-def http1.decoder.fits
-  (limits : http1.head.Limits) (head : Std.Usize) (lines : Std.Usize) :
-  Result Bool
-  := do
-  let o ← http1.decoder.max_start limits
-  match o with
-  | none => ok false
-  | some start =>
-    let o1 ← lift (Usize.checked_add start limits.max_header)
-    let whole ←
-      match o1 with
-      | none => ok none
-      | some sum => ok (Usize.checked_add sum 9#usize)
-    let trailer ← lift (Usize.checked_add limits.max_trailer 2#usize)
-    let rows ← lift (Usize.checked_mul lines 3#usize)
-    match whole with
-    | none => ok false
-    | some whole1 =>
-      match trailer with
-      | none => ok false
-      | some trailer1 =>
-        match rows with
-        | none => ok false
-        | some rows1 =>
-          let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-          ok (((((whole1 <= head) && (trailer1 <= head)) && (head <= i)) &&
-            (limits.max_header < rows1)) && (limits.max_trailer < rows1))
-
 end fictionet_proto_http1

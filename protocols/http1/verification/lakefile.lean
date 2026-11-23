@@ -267,6 +267,28 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1DecoderHeadScan
 
+@[default_target] lean_lib Http1DecoderRespRead
+
+@[default_target] lean_lib Http1DecoderRespLines
+
+@[default_target] lean_lib Http1DecoderRespDone
+
+@[default_target] lean_lib Http1DecoderRespStep
+
+@[default_target] lean_lib Http1DecoderHeadTotal
+
+@[default_target] lean_lib Http1DecoderRequest
+
+@[default_target] lean_lib Http1DecoderRequestWitness
+
+@[default_target] lean_lib Http1DecoderRequestRfc
+
+@[default_target] lean_lib Http1DecoderRespRun
+
+@[default_target] lean_lib Http1DecoderRespExists
+
+@[default_target] lean_lib Http1DecoderResponse
+
 @[default_target] lean_lib Http1DecoderChunkedEnd
 
 @[default_target] lean_lib Http1TrailerOctets
@@ -280,14 +302,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1TrailerOver
 
 @[default_target] lean_lib Http1TrailerVerdict
-@[default_target] lean_lib Http1DecoderHeadTotal
-
-@[default_target] lean_lib Http1DecoderRequest
-
-@[default_target] lean_lib Http1DecoderRequestWitness
-
-@[default_target] lean_lib Http1DecoderRequestRfc
 
 @[default_target] lean_lib Http1TrailerEnd
+
 @[default_target] lean_lib Http1TrailerStop
+
 @[default_target] lean_lib Http1TrailerPart

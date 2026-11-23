@@ -4,6 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCoreExamples.Groups.discard_Discard
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wake
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wrap
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_unsent
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_emit
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_prepare
+public import FictionetCoreExamples.Groups.discard_Discard_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +36,29 @@ def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
     fictionet_core.layer.NoUnit)
   := do
   ok fictionet_core.layer.Sending.Later
+
+/-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::discard::Discard}]
+    Source: 'core-examples/src/discard.rs' -/
+@[reducible]
+def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
+  fictionet_core.layer.Layer discard.Discard fictionet_core.layer.NoUnit
+  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit := {
+  header :=
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
+  want := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
+  prepare :=
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare
+  emit := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.emit
+  unsent :=
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.unsent
+  deferred := fictionet_core.layer.Layer.deferred.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  unblocked := fictionet_core.layer.Layer.unblocked.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  wrap := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wrap
+  wake := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake
+}
 
 end fictionet_core_examples

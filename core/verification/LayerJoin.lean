@@ -2008,50 +2008,45 @@ section ReachJoin
 
 variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
-/-- A lawful layer that takes refusals of what it handed up keeps its
-invariant in every state the calls bring it to. -/
-theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat}
+/-- One call at a time the invariant admits (`okT`), on a lawful layer that
+takes refusals of what it handed up, keeps its invariant. -/
+theorem Lawful.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat}
     {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
     {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
-    (hm : Lawful m api bound back backUp Inv sized sizedDown (fun _ => True))
-    (ha : Answers m backUp Inv (fun _ => True)) {s₀ s : S} (run : Reach m api backUp s₀ sized s)
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (i : Inv s₀ h) : ∃ h', Inv s h' := by
-  induction run with
-  | start => exact ⟨h, i⟩
-  | arrive _ e ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨a, s', e', -, j⟩ := hm.arrive _ trivial _ i₁
+    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop}
+    (hm : Lawful m api bound back backUp Inv sized sizedDown okT)
+    (ha : Answers m backUp Inv okT) {now : U64} (hn : okT now) {s s' : S}
+    (call : OneCall m api backUp sized now s s') {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (i : Inv s h) : ∃ h', Inv s' h' := by
+  cases call with
+  | arrive e =>
+    obtain ⟨a, s', e', -, j⟩ := hm.arrive now hn _ i
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     rcases j with ⟨ls, j, -⟩ | ⟨-, j⟩
     · exact ⟨_, j⟩
     · exact ⟨_, j⟩
-  | refused _ ea hb er ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨s₂, er', j⟩ := ha.refused _ trivial _ _ _ i₁ ea hb
+  | refused ea hb er =>
+    obtain ⟨s₂, er', j⟩ := ha.refused now hn _ _ _ i ea hb
     rw [er] at er'
     simp only [ok.injEq] at er'
     subst er'
     exact ⟨_, j⟩
-  | pull _ e ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨p, s', e', j⟩ := hm.pull _ trivial i₁
+  | pull e =>
+    obtain ⟨p, s', e', j⟩ := hm.pull now hn i
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨_, j⟩
-  | pulledRefused _ ep hb er ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨s₂, er', j⟩ := ha.pulled _ trivial _ _ i₁ ep hb
+  | pulledRefused ep hb er =>
+    obtain ⟨s₂, er', j⟩ := ha.pulled now hn _ _ i ep hb
     rw [er] at er'
     simp only [ok.injEq] at er'
     subst er'
     exact ⟨_, j⟩
-  | release _ ea er ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨a, s', e', -, j⟩ := hm.arrive _ trivial _ i₁
+  | release ea er =>
+    obtain ⟨a, s', e', -, j⟩ := hm.arrive now hn _ i
     rw [ea] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
@@ -2062,9 +2057,8 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
       subst er'
       exact ⟨_, j'⟩
     · cases c
-  | heldRefused _ ea eh hb ek er ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨a, s', e', -, j⟩ := hm.arrive _ trivial _ i₁
+  | heldRefused ea eh hb ek er =>
+    obtain ⟨a, s', e', -, j⟩ := hm.arrive now hn _ i
     rw [ea] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
@@ -2083,30 +2077,26 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
       subst er'
       exact ⟨_, j'⟩
     · cases c
-  | call _ ha e ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨x, s', e', j⟩ := hm.call _ trivial _ ha i₁
+  | call ha' e =>
+    obtain ⟨x, s', e', j⟩ := hm.call now hn _ ha' i
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨_, j⟩
-  | want _ e ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨s', e', j⟩ := hm.want _ trivial _ i₁
+  | want e =>
+    obtain ⟨s', e', j⟩ := hm.want now hn _ i
     rw [e] at e'
     simp only [ok.injEq] at e'
     subst e'
     exact ⟨_, j⟩
-  | prepare _ e ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, s', e', j, -⟩ := hm.prepare _ trivial i₁
+  | prepare e =>
+    obtain ⟨o, s', e', j, -⟩ := hm.prepare now hn i
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨_, j⟩
-  | emit _ ep hl ee ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, s', e', -, k⟩ := hm.prepare _ trivial i₁
+  | emit ep hl ee =>
+    obtain ⟨o, s', e', -, k⟩ := hm.prepare now hn i
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
@@ -2116,9 +2106,8 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     simp only [ok.injEq, Prod.mk.injEq] at ee'
     obtain ⟨rfl, rfl⟩ := ee'
     exact ⟨_, j⟩
-  | unsent _ ep eu ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, s', e', -, k⟩ := hm.prepare _ trivial i₁
+  | unsent ep eu =>
+    obtain ⟨o, s', e', -, k⟩ := hm.prepare now hn i
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
@@ -2128,9 +2117,8 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     simp only [ok.injEq] at eu'
     subst eu'
     exact ⟨_, j⟩
-  | deferred _ ep ed ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, s', e', -, k⟩ := hm.prepare _ trivial i₁
+  | deferred ep ed =>
+    obtain ⟨o, s', e', -, k⟩ := hm.prepare now hn i
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
@@ -2140,18 +2128,28 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     simp only [ok.injEq] at ed'
     subst ed'
     exact ⟨_, j⟩
-  | wrap _ eh hl hsz ew ih =>
-    obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨o, eh', k, -⟩ := hm.header _ i₁
+  | wrap eh hl hsz ew =>
+    obtain ⟨o, eh', k, -⟩ := hm.header _ i
     rw [eh] at eh'
     simp only [ok.injEq] at eh'
     subst eh'
     obtain ⟨-, -, k, -⟩ := k _ rfl
-    obtain ⟨s', out', ew', -, -, -, j⟩ := k _ trivial _ hl hsz
+    obtain ⟨s', out', ew', -, -, -, j⟩ := k now hn _ hl hsz
     rw [ew] at ew'
     simp only [ok.injEq, Prod.mk.injEq] at ew'
     obtain ⟨rfl, rfl⟩ := ew'
     exact ⟨_, j⟩
+
+/-- A lawful layer that takes refusals of what it handed up keeps its
+invariant in every state the calls bring it to. -/
+theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat}
+    {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
+    {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+    (hm : Lawful m api bound back backUp Inv sized sizedDown (fun _ => True))
+    (ha : Answers m backUp Inv (fun _ => True)) {s₀ s : S} (run : Reach m api backUp s₀ sized s)
+    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (i : Inv s₀ h) : ∃ h', Inv s h' :=
+  run.oneCall (P := fun s => ∃ h', Inv s h') ⟨h, i⟩ fun _ ⟨_, j⟩ c => hm.oneCall ha trivial c j
 
 /-- `PadsNothing` on the states related to some log and what crossed, as
 the joins read it. -/
@@ -2770,6 +2768,7 @@ end Whole
 #print axioms pair_answers
 #print axioms Merge.arrivals_first
 #print axioms Merge.arrivals_second
+#print axioms Lawful.oneCall
 #print axioms Lawful.reach
 #print axioms Joined.rfc
 #print axioms chain_reach_joined

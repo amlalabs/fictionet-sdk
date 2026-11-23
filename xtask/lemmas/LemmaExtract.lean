@@ -11,8 +11,9 @@ output and their imports' (Lake's augmented environment). Each line of
 `<list>` is `<module> <source> <out> <tree|library> <key>`, tab-separated:
 `<source>` is the module's `.lean` file, `library` says the module is not in
 the tree (the Aeneas Lean library's), and `<key>` is written to `<out>.key`
-once `<out>` is written. The modules are imported together, once, and their
-declarations read on `LEAN_NUM_THREADS` threads (default 4).
+once `<out>` is written. The modules are imported together (halves of them,
+when some cannot be imported together), and their declarations read on
+`LEAN_NUM_THREADS` threads (default 4).
 
 The first line of `<out>` is the module's header: `module`, its name;
 `origin`; `declarations`, how many lines follow; and `source_size` and
@@ -203,21 +204,27 @@ def readIn (env : Environment) (items : Array Item) (jobs : Nat) : IO Unit := do
     write item ((read.extract start (start + ds.size)).filterMap id)
     start := start + ds.size
 
+/-- Imports `items` together and reads them. If they cannot be imported
+together (two declare the same name), each half on its own, down to the
+modules that clash. -/
+unsafe def importRead (items : Array Item) (jobs : Nat) : IO Unit := do
+  -- A failed or finished import clears the flag; set it before each.
+  enableInitializersExecution
+  let imports := items.map fun item => { module := item.module, importAll := true : Import }
+  match ← (importModules imports {} (loadExts := true)).toBaseIO with
+  | .ok env => readIn env items jobs
+  | .error e =>
+    if items.size ≤ 1 then throw e
+    let half := items.size / 2
+    importRead (items.extract 0 half) jobs
+    importRead (items.extract half items.size) jobs
+
 unsafe def main (args : List String) : IO UInt32 := do
   let [list] := args
     | IO.eprintln "usage: lemma-extract <list>"; return 2
   let items ← readList list
   if items.isEmpty then return 0
   initSearchPath (← findSysroot)
-  enableInitializersExecution
   let jobs := ((← IO.getEnv "LEAN_NUM_THREADS").bind String.toNat?).getD 4
-  let imports := items.map fun item => { module := item.module, importAll := true : Import }
-  -- One import for all of them; if they cannot be imported together (two
-  -- declare the same name), each on its own.
-  match ← (importModules imports {} (loadExts := true)).toBaseIO with
-  | .ok env => readIn env items jobs
-  | .error _ =>
-    for item in items do
-      let env ← importModules #[{ module := item.module, importAll := true }] {} (loadExts := true)
-      readIn env #[item] jobs
+  importRead items jobs
   return 0

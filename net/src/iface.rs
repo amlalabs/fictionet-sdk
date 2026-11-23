@@ -1,8 +1,9 @@
 //! The interface: smoltcp's `Interface`, `Config` and `SocketSet`.
 //!
-//! Thin smoltcp-compatible facade over [`fictionet_stack::Stack`]: translates
-//! smoltcp's configuration, device tokens, time types, and caller-provided
-//! [`SocketStorage`] into calls on the Aeneas-translated stack core.
+//! Thin smoltcp-compatible facade over [`fictionet_stack::Stack`] and
+//! [`fictionet_stack::facade`]: translates smoltcp's configuration, device
+//! tokens, time types, and caller-provided [`SocketStorage`] into calls on
+//! the Aeneas-translated stack core.
 //!
 //! What differs from smoltcp:
 //! - An IPv6 address on Ethernet is tested for duplicates before it is
@@ -16,22 +17,27 @@
 //!   ([`Interface::reassembly_timeout`],
 //!   [`Interface::set_reassembly_timeout`]).
 //! - The layers count whole milliseconds, clamped monotonically inside
-//!   [`fictionet_stack::Stack`].
+//!   [`fictionet_stack::Stack`] and [`fictionet_stack::facade`].
+
+mod types;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Routed, Rows, Takes};
 use fictionet_interface_datagrams::{Datagram, IpSend, SendRefusal};
 use fictionet_interface_datagrams_with_ports::FromUdp;
-use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
     Built, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
 };
 use fictionet_layer_udp::{Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
 use fictionet_proto_udp::datagram as udp_datagram;
+use fictionet_stack::facade::{
+    ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
+    micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
+    select_transport_wake,
+};
 use fictionet_stack::{
-    AUX_GEN_BIT, IpStep, RawUdpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
-    key_of_seed,
+    IpStep, RawUdpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper, key_of_seed,
 };
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
@@ -41,353 +47,26 @@ use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address};
 
+pub use types::{
+    Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
+    RouteTableFull, Routes, SocketHandle, SocketStorage,
+};
+
 /// The most data octets of a datagram the interface reassembles.
 pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
 
-/// The most addresses an interface holds, as smoltcp's default.
-pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
-
-/// Maximum millisecond timestamp representable without `Instant` overflow.
-const MAX_INSTANT_MS: u64 = (i64::MAX / 1000) as u64;
-
-/// Converts an `Instant` to whole non-negative milliseconds.
+/// Converts an `Instant` to whole non-negative milliseconds via
+/// [`fictionet_stack::facade::micros_to_ms`].
 #[inline]
 const fn instant_to_ms(timestamp: Instant) -> u64 {
-    let micros = timestamp.total_micros();
-    if micros < 0 { 0 } else { micros as u64 / 1000 }
+    micros_to_ms(timestamp.total_micros())
 }
 
-/// Converts a millisecond timestamp from the stack into an `Instant`,
-/// saturating at [`MAX_INSTANT_MS`].
+/// Converts a millisecond timestamp from the stack into an `Instant` via
+/// [`fictionet_stack::facade::ms_to_micros`].
 #[inline]
 const fn ms_to_instant(ms: u64) -> Instant {
-    let capped = if ms > MAX_INSTANT_MS {
-        MAX_INSTANT_MS
-    } else {
-        ms
-    };
-    Instant::from_millis_const(capped as i64)
-}
-
-/// An interface's settings.
-#[derive(Debug, Clone, Copy)]
-#[non_exhaustive]
-pub struct Config {
-    /// The seed of the interface's secrets: IP's identification stream,
-    /// and, for the socket set it first polls, TCP's keys of initial
-    /// sequence numbers and ephemeral ports (RFC 6528, RFC 6056).
-    pub random_seed: u64,
-    /// The hardware address.
-    pub hardware_addr: HardwareAddress,
-}
-
-impl Config {
-    /// Settings with `hardware_addr` and a seed of zero.
-    #[must_use]
-    pub const fn new(hardware_addr: HardwareAddress) -> Self {
-        Self {
-            random_seed: 0,
-            hardware_addr,
-        }
-    }
-}
-
-/// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
-#[derive(Debug, Clone, Copy)]
-pub struct IpAddrs {
-    len: usize,
-    view: [IpCidr; IFACE_MAX_ADDR_COUNT],
-}
-
-impl IpAddrs {
-    const fn new() -> Self {
-        let none = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
-        Self {
-            len: 0,
-            view: [none; IFACE_MAX_ADDR_COUNT],
-        }
-    }
-
-    /// Adds `cidr` at the end.
-    ///
-    /// # Errors
-    ///
-    /// `cidr` back when the list is full.
-    pub const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
-        if self.len == IFACE_MAX_ADDR_COUNT {
-            return Err(cidr);
-        }
-        self.view[self.len] = cidr;
-        self.len += 1;
-        Ok(())
-    }
-
-    /// Removes every address.
-    pub const fn clear(&mut self) {
-        *self = Self::new();
-    }
-
-    /// Removes and gives the last address.
-    pub const fn pop(&mut self) -> Option<IpCidr> {
-        if self.len == 0 {
-            return None;
-        }
-        self.len -= 1;
-        Some(self.view[self.len])
-    }
-
-    /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
-    /// [`fictionet_stack`].
-    const fn split_cidrs(
-        &self,
-    ) -> (
-        [Cidr4; IFACE_MAX_ADDR_COUNT],
-        usize,
-        [Cidr6; IFACE_MAX_ADDR_COUNT],
-        usize,
-    ) {
-        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
-        let mut n4 = 0;
-        let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
-        let mut n6 = 0;
-        let mut i = 0;
-        while i < self.len {
-            let cidr = self.view[i];
-            match cidr.address() {
-                IpAddress::Ipv4(a) => {
-                    v4[n4] = Cidr4 {
-                        address: a.to_bits(),
-                        prefix: cidr.prefix_len(),
-                    };
-                    n4 += 1;
-                }
-                IpAddress::Ipv6(a) => {
-                    v6[n6] = Cidr6 {
-                        address: a.to_bits(),
-                        prefix: cidr.prefix_len(),
-                    };
-                    n6 += 1;
-                }
-            }
-            i += 1;
-        }
-        (v4, n4, v6, n6)
-    }
-}
-
-impl core::ops::Deref for IpAddrs {
-    type Target = [IpCidr];
-    fn deref(&self) -> &[IpCidr] {
-        &self.view[..self.len]
-    }
-}
-
-impl core::ops::DerefMut for IpAddrs {
-    fn deref_mut(&mut self) -> &mut [IpCidr] {
-        &mut self.view[..self.len]
-    }
-}
-
-/// The routes: default gateways.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Routes {
-    ipv4: Option<Ipv4Address>,
-    ipv6: Option<Ipv6Address>,
-    changed: bool,
-}
-
-/// The route table is full.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RouteTableFull;
-
-impl core::fmt::Display for RouteTableFull {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("route table is full")
-    }
-}
-
-impl core::error::Error for RouteTableFull {}
-
-impl Routes {
-    /// Sets the IPv4 default gateway; gives the one it replaces.
-    ///
-    /// # Errors
-    ///
-    /// Never: there is one place.
-    pub const fn add_default_ipv4_route(
-        &mut self,
-        gateway: Ipv4Address,
-    ) -> Result<Option<Ipv4Address>, RouteTableFull> {
-        self.changed = true;
-        Ok(self.ipv4.replace(gateway))
-    }
-
-    /// Sets the IPv6 default gateway; gives the one it replaces.
-    ///
-    /// # Errors
-    ///
-    /// Never: there is one place.
-    pub const fn add_default_ipv6_route(
-        &mut self,
-        gateway: Ipv6Address,
-    ) -> Result<Option<Ipv6Address>, RouteTableFull> {
-        self.changed = true;
-        Ok(self.ipv6.replace(gateway))
-    }
-
-    /// The configured IPv4 default gateway, if any.
-    #[must_use]
-    pub const fn get_default_ipv4_route(&self) -> Option<Ipv4Address> {
-        self.ipv4
-    }
-
-    /// The configured IPv6 default gateway, if any.
-    #[must_use]
-    pub const fn get_default_ipv6_route(&self) -> Option<Ipv6Address> {
-        self.ipv6
-    }
-
-    /// Removes the IPv4 default gateway.
-    pub const fn remove_default_ipv4_route(&mut self) -> Option<Ipv4Address> {
-        self.changed = true;
-        self.ipv4.take()
-    }
-
-    /// Removes the IPv6 default gateway.
-    pub const fn remove_default_ipv6_route(&mut self) -> Option<Ipv6Address> {
-        self.changed = true;
-        self.ipv6.take()
-    }
-}
-
-/// What the sockets read of the interface: its time, addresses and
-/// secrets. smoltcp names it `InterfaceInner`.
-#[derive(Debug)]
-pub struct Context {
-    now: Instant,
-    addrs: IpAddrs,
-    routes: Routes,
-    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
-    /// interface's seed.
-    tcp_key: [u8; 32],
-    /// The state of the random stream of ephemeral ports (RFC 6056).
-    draw: u64,
-}
-
-impl Context {
-    /// The time of the last poll.
-    #[must_use]
-    pub const fn now(&self) -> Instant {
-        self.now
-    }
-
-    /// The time of the last poll in milliseconds.
-    pub(crate) const fn now_ms(&self) -> u64 {
-        instant_to_ms(self.now)
-    }
-
-    /// The interface's addresses.
-    #[must_use]
-    pub fn ip_addrs(&self) -> &[IpCidr] {
-        &self.addrs
-    }
-
-    /// The first IPv4 address.
-    #[must_use]
-    pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv4(a) => Some(a),
-            IpAddress::Ipv6(_) => None,
-        })
-    }
-
-    /// The first IPv6 address.
-    #[must_use]
-    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv6(a) => Some(a),
-            IpAddress::Ipv4(_) => None,
-        })
-    }
-
-    /// The IPv4 source address for `dst_addr`: the first configured IPv4
-    /// address in the same subnet, else the first IPv4 address.
-    #[must_use]
-    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
-        let (v4, n4, _, _) = self.addrs.split_cidrs();
-        fictionet_stack::select_source4(&v4, n4, dst_addr.to_bits()).map(Ipv4Address::from_bits)
-    }
-
-    /// Selects an IPv6 source address for `dst_addr` using RFC 6724 Rules 1,
-    /// 2, and 8, returning `::1` when `dst_addr` is loopback or the interface
-    /// has no configured IPv6 address (matching smoltcp).
-    ///
-    /// # Panics
-    ///
-    /// Panics if `dst_addr` is the unspecified address `::`.
-    #[must_use]
-    pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
-        assert!(!dst_addr.is_unspecified());
-        if dst_addr.is_loopback() {
-            return Ipv6Address::LOCALHOST;
-        }
-        self.select_source_address_ipv6(dst_addr)
-            .unwrap_or(Ipv6Address::LOCALHOST)
-    }
-
-    /// Internal RFC 6724 IPv6 source selection returning `None` when the
-    /// interface has no eligible IPv6 address.
-    fn select_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Option<Ipv6Address> {
-        let (_, _, v6, n6) = self.addrs.split_cidrs();
-        fictionet_stack::select_source6(&v6, n6, dst_addr.to_bits()).map(Ipv6Address::from_bits)
-    }
-
-    /// The source for `destination`: an address on its network, else the
-    /// best matching address of its family (RFC 6724 for IPv6).
-    #[must_use]
-    pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
-        match destination {
-            IpAddress::Ipv4(d) => self.get_source_address_ipv4(d).map(IpAddress::Ipv4),
-            IpAddress::Ipv6(d) => {
-                if d.is_unspecified() {
-                    return self.ipv6_addr().map(IpAddress::Ipv6);
-                }
-                self.select_source_address_ipv6(d).map(IpAddress::Ipv6)
-            }
-        }
-    }
-
-    /// The next value of the interface's random stream, drawn from its
-    /// seed (xorshift64*).
-    pub(crate) const fn rand_u32(&mut self) -> u32 {
-        fictionet_stack::next_random(&mut self.draw)
-    }
-
-    /// An ephemeral port for an active open that names none (RFC 6056
-    /// section 3.3.1).
-    pub(crate) const fn ephemeral_port(&mut self) -> u16 {
-        fictionet_stack::ephemeral_port(&mut self.draw)
-    }
-}
-
-/// What a poll did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PollResult {
-    /// Nothing a socket can see.
-    None,
-    /// A socket may have changed.
-    SocketStateChanged,
-}
-
-/// What [`Interface::poll_ingress_single`] did, matching smoltcp 0.14.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PollIngressSingleResult {
-    /// No packet was waiting in the device.
-    None,
-    /// One packet was processed, with no socket state change.
-    PacketProcessed,
-    /// One packet was processed and at least one socket may have changed.
-    SocketStateChanged,
+    Instant::from_micros_const(ms_to_micros(ms))
 }
 
 /// A network interface backed by [`fictionet_stack::Stack`].
@@ -422,8 +101,7 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let initial_now_ms = instant_to_ms(now);
-        let stack = Stack::new(medium, address, mtu, config.random_seed, initial_now_ms)
+        let stack = Stack::new(medium, address, mtu, config.random_seed, instant_to_ms(now))
             .expect("default stack arenas fit");
         Self {
             inner: Context {
@@ -460,9 +138,7 @@ impl Interface {
                 assert!(self.stack.set_ethernet_addr(eth.0));
                 self.hardware = addr;
             }
-            (LinkMedium::Ip, HardwareAddress::Ip) => {
-                self.hardware = addr;
-            }
+            (LinkMedium::Ip, HardwareAddress::Ip) => self.hardware = addr,
             _ => panic!("hardware address does not match interface medium"),
         }
     }
@@ -542,9 +218,9 @@ impl Interface {
         &mut self.inner.routes
     }
 
-    /// Single facade time entry point: clamps `timestamp` against the stack's
-    /// monotonic `last_now` watermark, updates `self.inner.now`, and returns
-    /// the effective `Instant`.
+    /// Single facade time entry point: clamps `timestamp` against both
+    /// `self.inner.now` and `self.stack.last_now()` via
+    /// [`fictionet_stack::facade::clamp_micros`].
     #[allow(
         clippy::inline_always,
         reason = "single-point clock clamp stays inline in poll entry points"
@@ -554,32 +230,27 @@ impl Interface {
         if timestamp.total_micros() == self.inner.now.total_micros() {
             return timestamp;
         }
-        let raw_ms = instant_to_ms(timestamp);
-        let prev = self.stack.last_now();
-        if raw_ms >= prev {
-            if raw_ms > prev {
-                let _ = self.stack.advance_clock(raw_ms);
-                self.stack.advance_link_now();
-            }
-            self.inner.now = timestamp;
-            timestamp
-        } else {
-            let eff = ms_to_instant(prev);
-            self.inner.now = eff;
-            eff
+        let clamped = clamp_micros(
+            self.inner.now.total_micros(),
+            self.stack.last_now(),
+            timestamp.total_micros(),
+        );
+        if clamped.ms_advanced {
+            let _ = self.stack.advance_clock(clamped.ms);
+            self.stack.advance_link_now();
         }
+        let eff = Instant::from_micros_const(clamped.micros);
+        self.inner.now = eff;
+        eff
     }
 
     /// Non-mutating clamped instant for `poll_at` / `poll_delay`.
     #[inline]
     const fn effective_timestamp(&self, timestamp: Instant) -> Instant {
-        let raw_ms = instant_to_ms(timestamp);
-        let clamped_ms = self.stack.clamped_now(raw_ms);
-        if raw_ms == clamped_ms {
-            timestamp
-        } else {
-            ms_to_instant(clamped_ms)
-        }
+        Instant::from_micros_const(effective_micros(
+            self.stack.last_now(),
+            timestamp.total_micros(),
+        ))
     }
 
     /// Applies the facade's address and route lists to [`Stack`].
@@ -597,7 +268,7 @@ impl Interface {
     /// path (masking out [`AUX_GEN_BIT`]).
     #[inline]
     const fn prepare_sockets_aux(&self, sockets: &mut SocketSet<'_>) {
-        if (sockets.config_gen & !AUX_GEN_BIT) != self.stack.config_gen() {
+        if needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(sockets);
         }
     }
@@ -615,7 +286,7 @@ impl Interface {
             sockets.tcp.key = self.inner.tcp_key;
             sockets.seeded = true;
         }
-        sockets.config_gen = self.stack.config_gen() | (sockets.config_gen & AUX_GEN_BIT);
+        sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
     }
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time, applies
@@ -645,9 +316,7 @@ impl Interface {
         sockets.arrived_changed = false;
         let stack = &mut self.stack;
         let mut direct = DirectSockets(sockets);
-        rx.consume(|frame| {
-            stack.deliver_frame(&mut direct, frame);
-        });
+        rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
         let _ = self.stack.sync6();
         let changed = sockets.arrived_changed
             | sockets.finish_poll()
@@ -676,34 +345,7 @@ impl Interface {
         sockets.clear_tcp_changed();
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
-        #[cfg(feature = "socket-dhcpv4")]
-        let has_dhcp = sockets.dhcp_count != 0;
-        #[cfg(not(feature = "socket-dhcpv4"))]
-        let has_dhcp = false;
-        if has_dhcp {
-            #[cfg(feature = "socket-dhcpv4")]
-            {
-                let medium = match self.stack.medium() {
-                    LinkMedium::Ethernet => Medium::Ethernet,
-                    LinkMedium::Ip => Medium::Ip,
-                };
-                let hardware = self.hardware;
-                let seed = self.inner.draw;
-                let stack = &mut self.stack;
-                rx.consume(|frame| {
-                    if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
-                        sockets.arrived_changed = true;
-                    } else {
-                        stack.deliver_frame(sockets, frame);
-                    }
-                });
-            }
-        } else {
-            let stack = &mut self.stack;
-            rx.consume(|frame| {
-                stack.deliver_frame(sockets, frame);
-            });
-        }
+        self.deliver_rx_aux(rx, timestamp, sockets);
         let _ = self.stack.sync6();
         let changed = sockets.arrived_changed
             | sockets.finish_poll()
@@ -713,6 +355,38 @@ impl Interface {
         } else {
             PollIngressSingleResult::PacketProcessed
         }
+    }
+
+    /// Processes one received token on the cold auxiliary (`DHCPv4`/DNS) path.
+    #[cold]
+    #[inline(never)]
+    fn deliver_rx_aux<R: RxToken>(
+        &mut self,
+        rx: R,
+        timestamp: Instant,
+        sockets: &mut SocketSet<'_>,
+    ) {
+        #[cfg(feature = "socket-dhcpv4")]
+        if sockets.dhcp_count != 0 {
+            let medium = match self.stack.medium() {
+                LinkMedium::Ethernet => Medium::Ethernet,
+                LinkMedium::Ip => Medium::Ip,
+            };
+            let hardware = self.hardware;
+            let seed = self.inner.draw;
+            let stack = &mut self.stack;
+            rx.consume(|frame| {
+                if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
+                    sockets.arrived_changed = true;
+                } else {
+                    stack.deliver_frame(sockets, frame);
+                }
+            });
+            return;
+        }
+        let _ = timestamp;
+        let stack = &mut self.stack;
+        rx.consume(|frame| stack.deliver_frame(sockets, frame));
     }
 
     /// Processes at most one incoming packet queued in `device`.
@@ -749,9 +423,7 @@ impl Interface {
             let Some(tx) = device.transmit(timestamp) else {
                 break;
             };
-            tx.consume(plan.frame_len, |buf| {
-                stack.emit_link(&plan, buf);
-            });
+            tx.consume(plan.frame_len, |buf| stack.emit_link(&plan, buf));
             sent = true;
         }
         sent
@@ -772,9 +444,7 @@ impl Interface {
                     let Some(tx) = device.transmit(timestamp) else {
                         break;
                     };
-                    tx.consume(plan.frame_len, |buf| {
-                        stack.emit_ip(&plan, buf);
-                    });
+                    tx.consume(plan.frame_len, |buf| stack.emit_ip(&plan, buf));
                     sent = true;
                 }
             }
@@ -782,32 +452,25 @@ impl Interface {
         sent
     }
 
-    /// Emits queued outbound UDP datagrams in a dedicated right-associated
-    /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
-    #[inline(never)]
-    fn drain_udp_tx<D: Device + ?Sized>(
+    /// Specialized UDP TX drain body (inlined into `drain_udp_tx` for forward
+    /// layout and `drain_udp_tx_rev` for reverse layout).
+    #[allow(
+        clippy::inline_always,
+        reason = "eliminates wrapper frame between drain_udp_tx and the medium loop"
+    )]
+    #[inline(always)]
+    fn drain_udp_tx_body<D: Device + ?Sized, const IS_IP: bool, const REV: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
-        let udp_slice = &mut sockets.tcp.rows.storage.as_mut()[sockets.udp_start..sockets.udp_end];
-        let mut udp: Udp<UdpView<'_, '_>> = Udp {
-            rows: UdpRowsMut(udp_slice),
-            turn: start_at,
-            chosen: usize::MAX,
-            source4: sockets.udp.source4,
-            source6: sockets.udp.source6,
-            size4_max: sockets.udp.size4_max,
-            size6_max: sockets.udp.size6_max,
-            send_error: None,
-            send_error_at: 0,
-            ephemeral_seed: 0,
-            ephemeral_binds: 0,
-        };
+        let slice = &mut sockets.tcp.rows.storage.as_mut()
+            [sockets.bounds.udp_start..sockets.bounds.udp_end];
+        let mut udp = sockets.udp.make_tx_view::<REV>(slice, start_at);
         let mut sent = false;
-        if self.stack.is_ip_medium() {
+        if IS_IP {
             loop {
                 match self.stack.prepare_udp_ip(&mut udp) {
                     UdpIpStep::None => break,
@@ -820,6 +483,14 @@ impl Interface {
                             self.stack.emit_udp_ip(&mut udp, &plan, buf);
                         });
                         sent = true;
+                        if udp.rows.0.len() == 1
+                            && matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            )
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -844,14 +515,45 @@ impl Interface {
                             self.stack.emit_udp_eth(&mut udp, &plan, buf);
                         });
                         sent = true;
+                        if udp.rows.0.len() == 1
+                            && matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            )
+                        {
+                            break;
+                        }
                     }
                 }
             }
         }
-        sockets.udp.turn = udp.turn;
-        sockets.udp.send_error = udp.send_error;
-        sockets.udp.send_error_at = udp.send_error_at;
+        sockets.udp.save_tx_view(&udp);
         sent
+    }
+
+    /// Emits queued outbound UDP datagrams in a dedicated right-associated
+    /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
+    #[inline(never)]
+    fn drain_udp_tx_fwd<D: Device + ?Sized, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        start_at: usize,
+    ) -> bool {
+        self.drain_udp_tx_body::<D, IS_IP, false>(timestamp, device, sockets, start_at)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn drain_udp_tx_rev<D: Device + ?Sized, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        start_at: usize,
+    ) -> bool {
+        self.drain_udp_tx_body::<D, IS_IP, true>(timestamp, device, sockets, start_at)
     }
 
     /// Right-associated TX loop shared by `poll_egress` and `poll`: delegates
@@ -897,7 +599,7 @@ impl Interface {
                     continue;
                 }
             }
-            if (sockets.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
+            if (sockets.bounds.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
                 if IS_IP {
                     loop {
                         match self.stack.prepare_tcp_ip(&mut sockets.tcp) {
@@ -940,10 +642,17 @@ impl Interface {
                     }
                 }
             }
-            if sockets.udp_count > 0 {
+            if sockets.bounds.udp_count > 0 {
                 let udp_at = sockets.first_udp_tx();
-                if udp_at != usize::MAX && self.drain_udp_tx(timestamp, device, sockets, udp_at) {
-                    changed = true;
+                if udp_at != usize::MAX {
+                    let sent = if sockets.bounds.is_udp_reverse() {
+                        self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, udp_at)
+                    } else {
+                        self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, udp_at)
+                    };
+                    if sent {
+                        changed = true;
+                    }
                 }
             }
             if AUX && sockets.has_aux() {
@@ -1087,11 +796,7 @@ impl Interface {
         } else {
             self.egress_loop::<D, false, true>(timestamp, device, sockets, false)
         } | sockets.finish_poll();
-        if changed {
-            PollResult::SocketStateChanged
-        } else {
-            PollResult::None
-        }
+        poll_result_of(changed)
     }
 
     /// Pulls upward notices and transmits frames owed by the interface and
@@ -1117,11 +822,7 @@ impl Interface {
         } else {
             self.egress_loop::<D, false, false>(eff_ts, device, sockets, false)
         } | sockets.finish_poll();
-        if changed {
-            PollResult::SocketStateChanged
-        } else {
-            PollResult::None
-        }
+        poll_result_of(changed)
     }
 
     /// Out-of-line `poll` path when at least one `DHCPv4` or DNS socket is
@@ -1136,46 +837,16 @@ impl Interface {
         let timestamp = self.inner.now;
         self.prepare_sockets_aux(sockets);
         let mut received = false;
-        #[cfg(feature = "socket-dhcpv4")]
-        let has_dhcp = sockets.dhcp_count != 0;
-        #[cfg(not(feature = "socket-dhcpv4"))]
-        let has_dhcp = false;
-        if has_dhcp {
-            #[cfg(feature = "socket-dhcpv4")]
-            {
-                let medium = device.capabilities().medium;
-                let hardware = self.hardware;
-                let seed = self.inner.draw;
-                while let Some((rx, _)) = device.receive(timestamp) {
-                    let stack = &mut self.stack;
-                    rx.consume(|frame| {
-                        if !sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed)
-                        {
-                            stack.deliver_frame(sockets, frame);
-                        }
-                    });
-                    received = true;
-                }
-            }
-        } else {
-            while let Some((rx, _)) = device.receive(timestamp) {
-                let stack = &mut self.stack;
-                rx.consume(|frame| {
-                    stack.deliver_frame(sockets, frame);
-                });
-                received = true;
-            }
+        while let Some((rx, _)) = device.receive(timestamp) {
+            self.deliver_rx_aux(rx, timestamp, sockets);
+            received = true;
         }
         let changed = if self.stack.is_ip_medium() {
             self.egress_loop::<D, true, true>(timestamp, device, sockets, received)
         } else {
             self.egress_loop::<D, false, true>(timestamp, device, sockets, received)
         } | sockets.finish_poll();
-        if changed {
-            PollResult::SocketStateChanged
-        } else {
-            PollResult::None
-        }
+        poll_result_of(changed)
     }
 
     /// Medium-specialized poll body so IP and Ethernet each keep their own
@@ -1212,11 +883,7 @@ impl Interface {
         }
         let changed = self.egress_loop::<D, IS_IP, false>(eff_ts, device, sockets, received)
             | sockets.finish_poll();
-        if changed {
-            PollResult::SocketStateChanged
-        } else {
-            PollResult::None
-        }
+        poll_result_of(changed)
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,
@@ -1240,10 +907,8 @@ impl Interface {
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let base = self.effective_timestamp(timestamp);
         let raw_ms = instant_to_ms(timestamp);
-        let mut wake = self.stack.next_poll_ms(raw_ms, sockets.wake()).map(|at| {
-            let w = ms_to_instant(at);
-            if w < base { base } else { w }
-        });
+        let next_ms = self.stack.next_poll_ms(raw_ms, sockets.wake());
+        let mut wake = poll_at_micros(base.total_micros(), next_ms).map(Instant::from_micros_const);
         if sockets.has_aux() {
             wake = sockets.aux_poll_at(base, wake);
         }
@@ -1254,36 +919,17 @@ impl Interface {
     pub fn poll_delay(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Duration> {
         let base = self.effective_timestamp(timestamp);
         self.poll_at(timestamp, sockets).map(|at| {
-            let diff = at.total_micros().saturating_sub(base.total_micros());
-            if diff > 0 {
-                Duration::from_micros(diff as u64)
-            } else {
-                Duration::ZERO
-            }
+            Duration::from_micros(poll_delay_micros(base.total_micros(), at.total_micros()))
         })
     }
 }
 
-/// A place for one socket in a [`SocketSet`]: holds a socket in place with
-/// zero heap allocation, matching smoltcp's `SocketStorage`.
-#[derive(Debug, Default)]
-pub struct SocketStorage<'a> {
-    pub(crate) socket: Option<Socket<'a>>,
-}
-
-impl SocketStorage<'_> {
-    /// An empty place.
-    pub const EMPTY: Self = Self { socket: None };
-}
-
-/// A socket's handle in its [`SocketSet`]. A removed socket's handle may be
-/// reused by the next socket added.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct SocketHandle(usize);
-
-impl core::fmt::Display for SocketHandle {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "#{}", self.0)
+#[inline]
+const fn poll_result_of(changed: bool) -> PollResult {
+    if changed {
+        PollResult::SocketStateChanged
+    } else {
+        PollResult::None
     }
 }
 
@@ -1334,16 +980,23 @@ impl<'a> TcpMemory for TcpArena<'a> {
 type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
 
 /// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice.
-pub(crate) struct UdpRowsMut<'b, 'a>(&'b mut [SocketStorage<'a>]);
+/// `REV == false` indexes forward (`Owned`), `REV == true` indexes in reverse
+/// from the end of the slice (`Borrowed`).
+pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool>(&'b mut [SocketStorage<'a>]);
 
-impl<'a> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a> {
+impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
     #[inline]
     fn count(&self) -> usize {
         self.0.len()
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
-        match self.0.get(at) {
+        let idx = if REV {
+            self.0.len().checked_sub(1)?.checked_sub(at)?
+        } else {
+            at
+        };
+        match self.0.get(idx) {
             Some(SocketStorage {
                 socket: Some(Socket::Udp(s)),
             }) => Some(&s.row),
@@ -1352,7 +1005,12 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a> {
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
-        match self.0.get_mut(at) {
+        let idx = if REV {
+            self.0.len().checked_sub(1)?.checked_sub(at)?
+        } else {
+            at
+        };
+        match self.0.get_mut(idx) {
             Some(SocketStorage {
                 socket: Some(Socket::Udp(s)),
             }) => Some(&mut s.row),
@@ -1362,16 +1020,21 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a> {
 }
 
 /// Read-only view of the UDP sockets inside a [`SocketSet`]'s storage slice.
-pub(crate) struct UdpRowsRef<'b, 'a>(&'b [SocketStorage<'a>]);
+pub(crate) struct UdpRowsRef<'b, 'a, const REV: bool>(&'b [SocketStorage<'a>]);
 
-impl<'a> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a> {
+impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV> {
     #[inline]
     fn count(&self) -> usize {
         self.0.len()
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
-        match self.0.get(at) {
+        let idx = if REV {
+            self.0.len().checked_sub(1)?.checked_sub(at)?
+        } else {
+            at
+        };
+        match self.0.get(idx) {
             Some(SocketStorage {
                 socket: Some(Socket::Udp(s)),
             }) => Some(&s.row),
@@ -1385,21 +1048,21 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a> {
 }
 
 /// Mutable UDP memory view borrowing the set's storage slice.
-pub(crate) struct UdpView<'b, 'a>(core::marker::PhantomData<&'b mut &'a ()>);
+pub(crate) struct UdpView<'b, 'a, const REV: bool>(core::marker::PhantomData<&'b mut &'a ()>);
 
-impl<'b, 'a> UdpMemory for UdpView<'b, 'a> {
+impl<'b, 'a, const REV: bool> UdpMemory for UdpView<'b, 'a, REV> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsMut<'b, 'a>;
+    type Rows = UdpRowsMut<'b, 'a, REV>;
 }
 
 /// Read-only UDP memory view for `&self` wake queries.
-pub(crate) struct UdpRefView<'b, 'a>(core::marker::PhantomData<&'b &'a ()>);
+pub(crate) struct UdpRefView<'b, 'a, const REV: bool>(core::marker::PhantomData<&'b &'a ()>);
 
-impl<'b, 'a> UdpMemory for UdpRefView<'b, 'a> {
+impl<'b, 'a, const REV: bool> UdpMemory for UdpRefView<'b, 'a, REV> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsRef<'b, 'a>;
+    type Rows = UdpRowsRef<'b, 'a, REV>;
 }
 
 /// Persistent host-level UDP state stored alongside the socket slice.
@@ -1414,6 +1077,7 @@ struct UdpState {
     send_error_at: usize,
     ephemeral_seed: u32,
     ephemeral_binds: u32,
+    deferred_at: u64,
 }
 
 impl UdpState {
@@ -1429,6 +1093,107 @@ impl UdpState {
             send_error_at: 0,
             ephemeral_seed: 0,
             ephemeral_binds: 0,
+            deferred_at: u64::MAX,
+        }
+    }
+
+    #[inline(always)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates Udp view copies on hot TX/RX paths"
+    )]
+    const fn make_tx_view<'b, 'a, const REV: bool>(
+        &self,
+        slice: &'b mut [SocketStorage<'a>],
+        turn: usize,
+    ) -> Udp<UdpView<'b, 'a, REV>> {
+        Udp {
+            rows: UdpRowsMut(slice),
+            turn,
+            chosen: usize::MAX,
+            source4: self.source4,
+            source6: self.source6,
+            size4_max: self.size4_max,
+            size6_max: self.size6_max,
+            send_error: None,
+            send_error_at: 0,
+            ephemeral_seed: 0,
+            ephemeral_binds: 0,
+            deferred_at: self.deferred_at,
+        }
+    }
+
+    #[inline(always)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates Udp view copies on hot TX/RX paths"
+    )]
+    const fn save_tx_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV>>) {
+        self.turn = udp.turn;
+        self.send_error = udp.send_error;
+        self.send_error_at = udp.send_error_at;
+        self.deferred_at = udp.deferred_at;
+    }
+
+    #[inline(always)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates Udp view copies on hot RX/pull paths"
+    )]
+    const fn make_full_view<'b, 'a, const REV: bool>(
+        &self,
+        slice: &'b mut [SocketStorage<'a>],
+    ) -> Udp<UdpView<'b, 'a, REV>> {
+        Udp {
+            rows: UdpRowsMut(slice),
+            turn: self.turn,
+            chosen: self.chosen,
+            source4: self.source4,
+            source6: self.source6,
+            size4_max: self.size4_max,
+            size6_max: self.size6_max,
+            send_error: self.send_error,
+            send_error_at: self.send_error_at,
+            ephemeral_seed: self.ephemeral_seed,
+            ephemeral_binds: self.ephemeral_binds,
+            deferred_at: self.deferred_at,
+        }
+    }
+
+    #[inline(always)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates Udp view copies on hot RX/pull paths"
+    )]
+    const fn save_full_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV>>) {
+        self.turn = udp.turn;
+        self.chosen = udp.chosen;
+        self.size4_max = udp.size4_max;
+        self.size6_max = udp.size6_max;
+        self.send_error = udp.send_error;
+        self.send_error_at = udp.send_error_at;
+        self.ephemeral_binds = udp.ephemeral_binds;
+        self.deferred_at = udp.deferred_at;
+    }
+
+    #[inline]
+    const fn make_ref_view<'b, 'a, const REV: bool>(
+        &self,
+        slice: &'b [SocketStorage<'a>],
+    ) -> Udp<UdpRefView<'b, 'a, REV>> {
+        Udp {
+            rows: UdpRowsRef(slice),
+            turn: self.turn,
+            chosen: self.chosen,
+            source4: self.source4,
+            source6: self.source6,
+            size4_max: self.size4_max,
+            size6_max: self.size6_max,
+            send_error: self.send_error,
+            send_error_at: self.send_error_at,
+            ephemeral_seed: self.ephemeral_seed,
+            ephemeral_binds: self.ephemeral_binds,
+            deferred_at: self.deferred_at,
         }
     }
 }
@@ -1462,10 +1227,7 @@ enum AddedKind {
 pub struct SocketSet<'a> {
     tcp: Tcp<TcpArena<'a>>,
     udp: UdpState,
-    tcp_count: usize,
-    udp_count: usize,
-    udp_start: usize,
-    udp_end: usize,
+    bounds: SlotBounds,
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
@@ -1501,10 +1263,17 @@ impl<'a> SocketSet<'a> {
     /// storage, or a `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for
     /// growable storage.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
+        let storage = sockets.into();
+        let udp_layout = match &storage {
+            ManagedSlice::Borrowed(_) => UdpLayout::Reverse,
+            #[cfg(feature = "alloc")]
+            ManagedSlice::Owned(_) => UdpLayout::Forward,
+        };
+        let bounds = SlotBounds::new(storage.len(), udp_layout);
         Self {
             tcp: Tcp {
                 rows: SocketRows {
-                    storage: sockets.into(),
+                    storage,
                     tcp_end: 0,
                 },
                 owed: [NO_RESET; RESETS],
@@ -1519,10 +1288,7 @@ impl<'a> SocketSet<'a> {
                 deferred_at: u64::MAX,
             },
             udp: UdpState::new(),
-            tcp_count: 0,
-            udp_count: 0,
-            udp_start: 0,
-            udp_end: 0,
+            bounds,
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
@@ -1536,7 +1302,7 @@ impl<'a> SocketSet<'a> {
     /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
     #[inline]
     const fn has_aux(&self) -> bool {
-        (self.config_gen & AUX_GEN_BIT) != 0
+        has_aux_flag(self.config_gen)
     }
 
     /// Recomputes [`AUX_GEN_BIT`] on `config_gen` from the auxiliary socket counts.
@@ -1545,15 +1311,10 @@ impl<'a> SocketSet<'a> {
         let any = (self.dhcp_count | self.dns_count) != 0;
         #[cfg(not(feature = "socket-dhcpv4"))]
         let any = self.dns_count != 0;
-        if any {
-            self.config_gen |= AUX_GEN_BIT;
-        } else {
-            self.config_gen &= !AUX_GEN_BIT;
-        }
+        self.config_gen = aux_gen_set(self.config_gen, any);
     }
 
-    /// Updates cached socket counts and TCP/UDP index bounds after inserting
-    /// at `index`.
+    /// Updates cached socket counts and TCP/UDP index bounds via [`SlotBounds`].
     #[allow(
         clippy::missing_const_for_fn,
         reason = "allocates Box<DnsRuntime> when the alloc feature is enabled"
@@ -1561,38 +1322,25 @@ impl<'a> SocketSet<'a> {
     fn note_added(&mut self, index: usize, kind: AddedKind) {
         match kind {
             AddedKind::Tcp => {
-                self.tcp_count += 1;
-                if index + 1 > self.tcp.rows.tcp_end {
-                    self.tcp.rows.tcp_end = index + 1;
-                }
+                self.bounds.note_add_tcp(index);
+                self.tcp.rows.tcp_end = self.bounds.tcp_end;
             }
             AddedKind::Udp => {
-                if self.udp_count == 0 {
-                    if self.udp.send_error.is_none() {
-                        self.udp_start = index;
-                    }
-                    self.udp_end = index + 1;
+                if self
+                    .bounds
+                    .note_add_udp(index, self.udp.send_error.is_some())
+                {
                     self.udp.turn = 0;
-                } else {
-                    if index < self.udp_start && self.udp.send_error.is_none() {
-                        let shift = self.udp_start - index;
-                        self.udp_start = index;
-                        self.udp.turn = self.udp.turn.saturating_add(shift);
-                    }
-                    if index + 1 > self.udp_end {
-                        self.udp_end = index + 1;
-                    }
                 }
-                self.udp_count += 1;
             }
             #[cfg(feature = "socket-dhcpv4")]
             AddedKind::Dhcpv4 => {
                 self.dhcp_count += 1;
-                self.config_gen |= AUX_GEN_BIT;
+                self.config_gen = aux_gen_set(self.config_gen, true);
             }
             AddedKind::Dns => {
                 self.dns_count += 1;
-                self.config_gen |= AUX_GEN_BIT;
+                self.config_gen = aux_gen_set(self.config_gen, true);
                 if self.dns_runtime.is_none() {
                     #[cfg(feature = "alloc")]
                     {
@@ -1607,44 +1355,47 @@ impl<'a> SocketSet<'a> {
         }
     }
 
-    /// Recomputes cached TCP/UDP index bounds after removing a socket.
+    /// Recomputes cached TCP/UDP index bounds via [`SlotBounds::apply_recomputed`].
     fn recompute_bounds(&mut self) {
+        let capacity = self.tcp.rows.storage.len();
         let mut tcp_end = 0;
-        let mut udp_start = usize::MAX;
-        let mut udp_end = 0;
+        let mut min_udp = capacity;
+        let mut max_udp_end = 0;
         for (i, slot) in self.tcp.rows.storage.iter().enumerate() {
             match &slot.socket {
                 Some(Socket::Tcp(_)) => tcp_end = i + 1,
                 Some(Socket::Udp(_)) => {
-                    if udp_start == usize::MAX {
-                        udp_start = i;
+                    if i < min_udp {
+                        min_udp = i;
                     }
-                    udp_end = i + 1;
+                    max_udp_end = i + 1;
                 }
                 #[cfg(feature = "socket-dhcpv4")]
                 Some(Socket::Dhcpv4(_)) => {}
                 Some(Socket::Dns(_)) | None => {}
             }
         }
-        self.tcp.rows.tcp_end = tcp_end;
-        if self.tcp.turn >= tcp_end {
-            self.tcp.turn = 0;
-        }
-        if self.udp.send_error.is_none() {
-            if udp_start == usize::MAX {
-                self.udp_start = 0;
-                self.udp_end = 0;
-            } else {
-                self.udp_start = udp_start;
-                self.udp_end = udp_end;
-            }
-            self.udp.turn = 0;
-        } else if udp_end > self.udp_end {
-            self.udp_end = udp_end;
-        }
+        let turns = self.bounds.apply_recomputed(
+            ScanBounds {
+                tcp_end,
+                min_udp,
+                max_udp_end,
+                capacity,
+                has_send_error: self.udp.send_error.is_some(),
+            },
+            self.tcp.turn,
+            self.udp.turn,
+        );
+        self.tcp.rows.tcp_end = self.bounds.tcp_end;
+        self.tcp.turn = turns.tcp_turn;
+        self.udp.turn = turns.udp_turn;
     }
 
     /// Adds `socket` to the set and returns its handle.
+    ///
+    /// TCP and auxiliary sockets take the lowest empty slot; UDP sockets grow
+    /// top-down on fixed `Borrowed` slices and at slots `>= udp_start` on
+    /// growable `Owned` storage so existing UDP relative row indices never move.
     ///
     /// # Panics
     ///
@@ -1659,11 +1410,20 @@ impl<'a> SocketSet<'a> {
             Socket::Dhcpv4(_) => AddedKind::Dhcpv4,
             Socket::Dns(_) => AddedKind::Dns,
         };
+        let index = if matches!(kind, AddedKind::Udp) {
+            self.insert_udp_slot(socket)
+        } else {
+            self.insert_front_slot(socket)
+        };
+        self.note_added(index, kind);
+        SocketHandle(index)
+    }
+
+    fn insert_front_slot(&mut self, socket: Socket<'a>) -> usize {
         for (index, slot) in self.tcp.rows.storage.iter_mut().enumerate() {
             if slot.socket.is_none() {
                 slot.socket = Some(socket);
-                self.note_added(index, kind);
-                return SocketHandle(index);
+                return index;
             }
         }
         match &mut self.tcp.rows.storage {
@@ -1673,9 +1433,36 @@ impl<'a> SocketSet<'a> {
                 vec.push(SocketStorage {
                     socket: Some(socket),
                 });
-                let index = vec.len() - 1;
-                self.note_added(index, kind);
-                SocketHandle(index)
+                vec.len() - 1
+            }
+        }
+    }
+
+    fn insert_udp_slot(&mut self, socket: Socket<'a>) -> usize {
+        match &mut self.tcp.rows.storage {
+            ManagedSlice::Borrowed(slice) => {
+                for index in (0..slice.len()).rev() {
+                    if slice[index].socket.is_none() {
+                        slice[index].socket = Some(socket);
+                        return index;
+                    }
+                }
+                panic!("adding a socket to a full SocketSet");
+            }
+            #[cfg(feature = "alloc")]
+            ManagedSlice::Owned(vec) => {
+                let start = self.bounds.udp_search_start(self.udp.send_error.is_some());
+                let from = start.min(vec.len());
+                for (offset, slot) in vec[from..].iter_mut().enumerate() {
+                    if slot.socket.is_none() {
+                        slot.socket = Some(socket);
+                        return from + offset;
+                    }
+                }
+                vec.push(SocketStorage {
+                    socket: Some(socket),
+                });
+                vec.len() - 1
             }
         }
     }
@@ -1728,8 +1515,8 @@ impl<'a> SocketSet<'a> {
             .and_then(|s| s.socket.take())
             .expect("handle does not refer to a valid socket");
         match removed {
-            Socket::Tcp(_) => self.tcp_count -= 1,
-            Socket::Udp(_) => self.udp_count -= 1,
+            Socket::Tcp(_) => self.bounds.tcp_count -= 1,
+            Socket::Udp(_) => self.bounds.udp_count -= 1,
             #[cfg(feature = "socket-dhcpv4")]
             Socket::Dhcpv4(_) => {
                 self.dhcp_count -= 1;
@@ -1898,60 +1685,34 @@ impl<'a> SocketSet<'a> {
         f(&self.tcp)
     }
 
-    /// Runs `f` on a zero-copy mutable [`Udp`] view over this set's storage.
-    #[allow(
-        clippy::inline_always,
-        reason = "inlining eliminates Udp view copies into the stack during poll"
-    )]
-    #[inline(always)]
-    fn with_udp<R>(&mut self, f: impl FnOnce(&mut Udp<UdpView<'_, 'a>>) -> R) -> R {
-        let slice = &mut self.tcp.rows.storage.as_mut()[self.udp_start..self.udp_end];
-        let mut udp: Udp<UdpView<'_, '_>> = Udp {
-            rows: UdpRowsMut(slice),
-            turn: self.udp.turn,
-            chosen: self.udp.chosen,
-            source4: self.udp.source4,
-            source6: self.udp.source6,
-            size4_max: self.udp.size4_max,
-            size6_max: self.udp.size6_max,
-            send_error: self.udp.send_error,
-            send_error_at: self.udp.send_error_at,
-            ephemeral_seed: self.udp.ephemeral_seed,
-            ephemeral_binds: self.udp.ephemeral_binds,
-        };
-        let out = f(&mut udp);
-        self.udp.turn = udp.turn;
-        self.udp.chosen = udp.chosen;
-        self.udp.send_error = udp.send_error;
-        self.udp.send_error_at = udp.send_error_at;
-        self.udp.ephemeral_binds = udp.ephemeral_binds;
-        out
+    /// Clears deferred UDP sockets once a lower-layer arrival may have
+    /// resolved an earlier `Sending::Later` (e.g., ARP/ND completion).
+    #[inline]
+    fn unblock_udp(&mut self) {
+        if self.udp.deferred_at != u64::MAX {
+            self.unblock_udp_cold();
+        }
     }
 
-    /// Runs `f` on a read-only [`Udp`] view over this set's storage.
-    #[inline]
-    fn with_udp_ref<R>(&self, f: impl FnOnce(&Udp<UdpRefView<'_, 'a>>) -> R) -> R {
-        let slice = &self.tcp.rows.storage.as_ref()[self.udp_start..self.udp_end];
-        let udp = Udp {
-            rows: UdpRowsRef(slice),
-            turn: self.udp.turn,
-            chosen: self.udp.chosen,
-            source4: self.udp.source4,
-            source6: self.udp.source6,
-            size4_max: self.udp.size4_max,
-            size6_max: self.udp.size6_max,
-            send_error: self.udp.send_error,
-            send_error_at: self.udp.send_error_at,
-            ephemeral_seed: self.udp.ephemeral_seed,
-            ephemeral_binds: self.udp.ephemeral_binds,
-        };
-        f(&udp)
+    #[cold]
+    #[inline(never)]
+    fn unblock_udp_cold(&mut self) {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        if self.bounds.is_udp_reverse() {
+            let mut udp = self.udp.make_full_view::<true>(slice);
+            udp.unblocked();
+            self.udp.save_full_view(&udp);
+        } else {
+            let mut udp = self.udp.make_full_view::<false>(slice);
+            udp.unblocked();
+            self.udp.save_full_view(&udp);
+        }
     }
 
     /// Clears `changed` on all TCP sockets before a single-packet ingress check.
     #[inline]
     fn clear_tcp_changed(&mut self) {
-        if self.tcp_count == 0 {
+        if self.bounds.tcp_count == 0 {
             return;
         }
         for slot in &mut self.tcp.rows.storage.as_mut()[..self.tcp.rows.tcp_end] {
@@ -1964,11 +1725,11 @@ impl<'a> SocketSet<'a> {
     /// Total queued received UDP datagrams across all UDP sockets in the set.
     #[inline]
     fn udp_rx_total(&self) -> usize {
-        if self.udp_count == 0 {
+        if self.bounds.udp_count == 0 {
             return 0;
         }
         let mut total = 0;
-        for slot in &self.tcp.rows.storage.as_ref()[self.udp_start..self.udp_end] {
+        for slot in &self.tcp.rows.storage.as_ref()[self.bounds.udp_start..self.bounds.udp_end] {
             if let Some(Socket::Udp(s)) = &slot.socket {
                 total += s.row.rx.len;
             }
@@ -1982,28 +1743,57 @@ impl<'a> SocketSet<'a> {
     #[inline(never)]
     fn drain_udp_send_errors(&mut self, now: u64) {
         while self.udp.send_error.is_some() {
-            let _ = self.with_udp(|u| u.pull(now));
+            let slice =
+                &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+            if self.bounds.is_udp_reverse() {
+                let mut udp = self.udp.make_full_view::<true>(slice);
+                let _ = udp.pull(now);
+                self.udp.save_full_view(&udp);
+            } else {
+                let mut udp = self.udp.make_full_view::<false>(slice);
+                let _ = udp.pull(now);
+                self.udp.save_full_view(&udp);
+            }
         }
     }
 
-    /// Relative index within `udp_start..udp_end` of the first UDP socket with
-    /// a queued outbound datagram, or `usize::MAX` if none.
+    /// Relative index within `0..udp_span` of the first UDP socket with a
+    /// queued outbound datagram, or `usize::MAX` if none.
     #[inline]
     fn first_udp_tx(&self) -> usize {
         let slice = self.tcp.rows.storage.as_ref();
-        if self.udp_end - self.udp_start == 1 {
-            return match slice.get(self.udp_start) {
+        if self.bounds.udp_end - self.bounds.udp_start == 1 {
+            return match slice.get(self.bounds.udp_start) {
                 Some(SocketStorage {
                     socket: Some(Socket::Udp(s)),
                 }) if s.row.tx.len > 0 => 0,
                 _ => usize::MAX,
             };
         }
-        for (i, slot) in slice[self.udp_start..self.udp_end].iter().enumerate() {
-            if let Some(Socket::Udp(s)) = &slot.socket
-                && s.row.tx.len > 0
-            {
-                return i;
+        self.first_udp_tx_many()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn first_udp_tx_many(&self) -> usize {
+        let slice = self.tcp.rows.storage.as_ref();
+        let span = self.bounds.udp_span();
+        let sub = &slice[self.bounds.udp_start..self.bounds.udp_end];
+        if self.bounds.is_udp_reverse() {
+            for rel in 0..span {
+                if let Some(Socket::Udp(s)) = &sub[span - 1 - rel].socket
+                    && s.row.tx.len > 0
+                {
+                    return rel;
+                }
+            }
+        } else {
+            for (rel, slot) in sub.iter().enumerate() {
+                if let Some(Socket::Udp(s)) = &slot.socket
+                    && s.row.tx.len > 0
+                {
+                    return rel;
+                }
             }
         }
         usize::MAX
@@ -2077,25 +1867,118 @@ impl<'a> SocketSet<'a> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        let a = if self.tcp_count > 0 {
+        let tcp_wake = if (self.bounds.tcp_count > 0) | (self.tcp.owed_len > 0) {
             self.tcp.earliest()
         } else {
             u64::MAX
         };
-        let b = if self.udp_count > 0 {
-            self.with_udp_ref(|u| u.wake())
+        let udp_wake = if self.bounds.udp_count > 0 {
+            let slice = &self.tcp.rows.storage.as_ref()[self.bounds.udp_start..self.bounds.udp_end];
+            if self.bounds.is_udp_reverse() {
+                self.udp.make_ref_view::<true>(slice).wake()
+            } else {
+                self.udp.make_ref_view::<false>(slice).wake()
+            }
         } else {
             u64::MAX
         };
-        if a < b { a } else { b }
+        select_transport_wake(
+            self.bounds.tcp_count,
+            self.tcp.owed_len,
+            tcp_wake,
+            self.bounds.udp_count,
+            udp_wake,
+        )
     }
-}
 
-/// Zero-cost wrapper over [`SocketSet`] used by hot ingress paths that already
-/// checked `!sockets.has_aux()`, statically omitting DNS fallback checks.
-struct DirectSockets<'s, 'a>(&'s mut SocketSet<'a>);
+    #[cold]
+    #[inline(never)]
+    fn handle_udp_icmp(&mut self, handle: usize, msg: fictionet_interface_datagrams::IcmpMessage) {
+        if let Some(abs) = self.bounds.udp_rel_to_abs(handle)
+            && let Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) = self.tcp.rows.storage.get_mut(abs)
+        {
+            s.icmp_error = Some(msg);
+            self.arrived_changed = true;
+        }
+    }
 
-impl SocketSet<'_> {
+    #[cold]
+    #[inline(never)]
+    fn handle_udp_pmtu(
+        &mut self,
+        pmtu: fictionet_interface_datagrams::PathNotice,
+        new_s4: usize,
+        new_s6: usize,
+    ) {
+        self.udp.size4_max = new_s4;
+        self.udp.size6_max = new_s6;
+        for slot in &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end]
+        {
+            if let Some(Socket::Udp(s)) = &mut slot.socket
+                && s.is_open()
+            {
+                s.path_mtu = Some(pmtu);
+                self.arrived_changed = true;
+            }
+        }
+    }
+
+    #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
+    #[inline(always)]
+    fn arrive_udp<'x, const CHECK_DNS: bool, const REV: bool>(
+        &mut self,
+        now: u64,
+        below: fictionet_layer_ip::Above<'x>,
+    ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        let mut udp = self.udp.make_tx_view::<REV>(slice, 0);
+        let outcome = udp.arrive(now, below);
+        let new_s4 = udp.size4_max;
+        let new_s6 = udp.size6_max;
+        match outcome {
+            Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
+                self.handle_udp_icmp(handle, e.message);
+                None
+            }
+            Arrival::Up(FromUdp::PathMtu(pmtu)) => {
+                self.handle_udp_pmtu(pmtu, new_s4, new_s6);
+                None
+            }
+            Arrival::Up(_) => {
+                self.arrived_changed = true;
+                None
+            }
+            Arrival::Held | Arrival::Done => None,
+            Arrival::Refused(why) => {
+                if CHECK_DNS && self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
+                    return None;
+                }
+                Some(PairRefusal::Refused(why))
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn arrive_udp_fwd<'x, const CHECK_DNS: bool>(
+        &mut self,
+        now: u64,
+        below: fictionet_layer_ip::Above<'x>,
+    ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        self.arrive_udp::<CHECK_DNS, false>(now, below)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn arrive_udp_rev<'x, const CHECK_DNS: bool>(
+        &mut self,
+        now: u64,
+        below: fictionet_layer_ip::Above<'x>,
+    ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        self.arrive_udp::<CHECK_DNS, true>(now, below)
+    }
+
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[inline(always)]
     fn arrive_upper<'x, const CHECK_DNS: bool>(
@@ -2111,59 +1994,18 @@ impl SocketSet<'_> {
             };
         }
         if number == fictionet_layer_udp::PROTOCOL {
-            let udp_start = self.udp_start;
-            let udp_end = self.udp_end;
-            let mut udp: Udp<UdpView<'_, '_>> = Udp {
-                rows: UdpRowsMut(&mut self.tcp.rows.storage.as_mut()[udp_start..udp_end]),
-                turn: 0,
-                chosen: usize::MAX,
-                source4: self.udp.source4,
-                source6: self.udp.source6,
-                size4_max: 0,
-                size6_max: 0,
-                send_error: None,
-                send_error_at: 0,
-                ephemeral_seed: 0,
-                ephemeral_binds: 0,
-            };
-            return match udp.arrive(now, below) {
-                Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
-                    if let Some(SocketStorage {
-                        socket: Some(Socket::Udp(s)),
-                    }) = self.tcp.rows.storage.get_mut(udp_start + handle)
-                    {
-                        s.icmp_error = Some(e.message);
-                        self.arrived_changed = true;
-                    }
-                    None
-                }
-                Arrival::Up(FromUdp::PathMtu(notice)) => {
-                    for slot in &mut self.tcp.rows.storage.as_mut()[udp_start..udp_end] {
-                        if let Some(Socket::Udp(s)) = &mut slot.socket
-                            && s.is_open()
-                        {
-                            s.path_mtu = Some(notice);
-                            self.arrived_changed = true;
-                        }
-                    }
-                    None
-                }
-                Arrival::Up(_) => {
-                    self.arrived_changed = true;
-                    None
-                }
-                Arrival::Held | Arrival::Done => None,
-                Arrival::Refused(why) => {
-                    if CHECK_DNS && self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
-                        return None;
-                    }
-                    Some(PairRefusal::Refused(why))
-                }
-            };
+            if self.bounds.is_udp_reverse() {
+                return self.arrive_udp_rev::<CHECK_DNS>(now, below);
+            }
+            return self.arrive_udp_fwd::<CHECK_DNS>(now, below);
         }
         Some(PairRefusal::Neither(below))
     }
 }
+
+/// Zero-cost wrapper over [`SocketSet`] used by hot ingress paths that already
+/// checked `!sockets.has_aux()`, statically omitting DNS fallback checks.
+struct DirectSockets<'s, 'a>(&'s mut SocketSet<'a>);
 
 impl Upper for DirectSockets<'_, '_> {
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
@@ -2178,6 +2020,7 @@ impl Upper for DirectSockets<'_, '_> {
 
     fn link_resolved(&mut self) {
         self.0.tcp.unblocked();
+        self.0.unblock_udp();
     }
 }
 
@@ -2194,6 +2037,7 @@ impl Upper for SocketSet<'_> {
 
     fn link_resolved(&mut self) {
         self.tcp.unblocked();
+        self.unblock_udp();
     }
 }
 

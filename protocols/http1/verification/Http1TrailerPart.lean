@@ -68,7 +68,7 @@ limits (`fn fits`), positions up to four past its buffer fit a `usize`, and `b`
 bounds the trailer section as the decoder does. -/
 structure Ctx : Prop where
   bounds : http1.decoder.bounds d0.config.limits d0.server false = ok d0.trailer_bounds
-  fits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val
+  fits : Http1BridgeDecoder.Fits d0.config.limits d0.server HEAD.val LINES.val
   head : HEAD.val + 4 ≤ Usize.max
   trailer : b.maxTrailer = d0.config.limits.max_trailer.val
   line : b.maxFieldLine = d0.config.limits.max_field_line.val

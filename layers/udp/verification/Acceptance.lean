@@ -95,10 +95,11 @@ def bigRx : Queue (Slice Meta) (Slice U8) :=
 def emptyTx : Queue (Slice Meta) (Slice U8) := ⟨sl [Meta.EMPTY], sl [], 0#usize, 0#usize, 0#usize⟩
 
 /-- A socket bound to port 53 on every local address. -/
-def sock53 : Sock := ⟨53#u16, none, none, bigRx, emptyTx⟩
+def sock53 : Sock := ⟨53#u16, false, none, none, bigRx, emptyTx⟩
 
 def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize, 0#u32, 0#u32⟩
+  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize, 0#u32,
+    0#u32, core.num.U64.MAX⟩
 
 /-- The receive port the socket stands for. -/
 def port53 : Udp.Host.ReceivePort := ⟨none, 53, none⟩
@@ -218,7 +219,7 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 13803426418784510794)
+  (pin := 14165575772268720277)
 
 /-! ## Send -/
 
@@ -230,11 +231,12 @@ def exTx : Queue (Slice Meta) (Slice U8) :=
   ⟨sl [exMeta], sl [97#u8, 98#u8, 99#u8], 0#usize, 1#usize, 3#usize⟩
 
 /-- A socket bound to port 1234 with the datagram queued. -/
-def sock1234 : Sock := ⟨1234#u16, none, none, emptyTx, exTx⟩
+def sock1234 : Sock := ⟨1234#u16, false, none, none, emptyTx, exTx⟩
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
 def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize, 0#u32, 0#u32⟩
+  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize,
+    0#u32, 0#u32, core.num.U64.MAX⟩
 
 theorem oneRow_law : (rowsLaw oneRow) := by
   refine ⟨fun _ _ => ⟨_, _, rfl, rfl⟩, fun t i s back h s' => ?_⟩
@@ -312,12 +314,12 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
 
 #rfc_acceptance send_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
-    sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, send_queues, trivial⟩)
+    sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun {X M P R} _ self _ out => ok (self, out))
   (refutes := fun claim => by
     obtain ⟨o, self1, -, hrows1, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
-      sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl send_queues
+      sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl send_queues
     rcases o with _ | h
     · rcases hm with hall | ⟨i, s, met, m, hi, hrow, -, hmet, hmm, huns⟩
       · have h0 := hall 0#usize sock1234 (by decide) (by rw [hrows1]; rfl)
@@ -363,7 +365,7 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 1398910406957698032)
+  (pin := 6448191821739554973)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -376,10 +378,10 @@ def netQueue8192 : Queue (Slice Meta) (Slice U8) :=
    0#usize, 0#usize, 0#usize⟩
 
 /-- An unbound socket with `net`'s real 8-entry, 8192-byte rx and tx queues. -/
-def sock0 : Sock := ⟨0#u16, none, none, netQueue8192, netQueue8192⟩
+def sock0 : Sock := ⟨0#u16, false, none, none, netQueue8192, netQueue8192⟩
 
 /-- The same socket bound to port 53 on every local address. -/
-def sock53Top : Sock := ⟨53#u16, none, none, netQueue8192, netQueue8192⟩
+def sock53Top : Sock := ⟨53#u16, false, none, none, netQueue8192, netQueue8192⟩
 
 /-- The `Memory` dictionary on `oneRow` and slices. -/
 def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) :=
@@ -400,12 +402,12 @@ def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) := 
 `defaultHost`, `defaultArenas`. -/
 def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
   ⟨some sock0, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, 1480#usize, 1460#usize, none,
-    0#usize, 0#u32, 0#u32⟩
+    0#usize, 0#u32, 0#u32, core.num.U64.MAX⟩
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
 def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
   ⟨some sock53Top, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, 1480#usize, 1460#usize, none,
-    0#usize, 0#u32, 0#u32⟩
+    0#usize, 0#u32, 0#u32, core.num.U64.MAX⟩
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨oneRow_law, ?_, ?_⟩
@@ -540,7 +542,7 @@ theorem udp_new_net_default :
       let rows1 ← (do
         let row1 ← Socket.close (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0
         let q ← Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) row1.tx
-        ok (some { row1 with tx := q }))
+        ok (some { row1 with deferred := false, tx := q }))
       let at1 ← 0#usize + 1#usize
       Udp.new_loop memOne 1#usize rows1 at1) = ok (some sock0)
     rw [hcl, bind_ok, hclr, bind_ok, bind_ok, h01, bind_ok]
@@ -672,7 +674,7 @@ theorem bound53_not_owes :
       fun k hk => by simp only [sock53Top, netQueue8192] at hk; exact absurd hk (Nat.not_lt_zero k)⟩
   obtain ⟨o, self1, hprep, hrows1, hm⟩ :=
     send_rfc (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow bound53Layer 0#u64 1#usize
-      (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl hq
+      (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl hq
   rintro ⟨hd, s', hp⟩
   change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne bound53Layer 0#u64 = _ at hprep
   rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hp

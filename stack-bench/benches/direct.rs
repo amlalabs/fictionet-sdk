@@ -304,6 +304,7 @@ mod direct {
 
         let urow = UdpRow {
             port: 0,
+            deferred: false,
             address: None,
             remote: None,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
