@@ -48,15 +48,22 @@
 //! - Per-connection hop limit, Diffserv/TOS and congestion control
 //!   (Reno or RFC 9438 CUBIC) are wired directly into the TCP layer.
 
+#[cfg(feature = "async")]
+use core::task::Waker;
+
 use fictionet_layer_tcp::{
     Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row,
 };
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
+#[cfg(feature = "async")]
+use crate::socket::WakerRegistration;
 use crate::storage::ManagedSlice;
 use crate::time::Duration;
-use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address};
+use crate::wire::{
+    IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address, TcpTimestampGenerator,
+};
 
 /// The connection states of RFC 9293 3.3.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -162,7 +169,7 @@ macro_rules! display_as_debug {
                 write!(f, "{self:?}")
             }
         }
-        impl std::error::Error for $t {}
+        impl core::error::Error for $t {}
     )*};
 }
 
@@ -189,6 +196,12 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
+/// Default timestamp generator marker; the TCP layer keeps RFC 7323
+/// timestamps enabled by default using the interface millisecond clock.
+const fn default_tsval() -> u32 {
+    0
+}
+
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
     /// The row.
@@ -197,6 +210,13 @@ pub struct Socket<'a> {
     keep_alive: Option<Duration>,
     ack_delay: Option<Duration>,
     hop_limit: Option<u8>,
+    tsval_generator: Option<TcpTimestampGenerator>,
+    #[cfg(feature = "async")]
+    rx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    tx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    last_waker_state: Row,
 }
 
 impl core::fmt::Debug for Socket<'_> {
@@ -262,9 +282,82 @@ impl<'a> Socket<'a> {
             keep_alive: None,
             ack_delay: None,
             hop_limit: None,
+            tsval_generator: Some(default_tsval),
+            #[cfg(feature = "async")]
+            rx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            tx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            last_waker_state: Row::Closed,
         };
         socket.set_ack_delay(Some(Duration::from_millis(10)));
         socket
+    }
+
+    /// Sets the TCP timestamp generator (RFC 7323).
+    ///
+    /// Unlike smoltcp, Fictionet enables RFC 7323 timestamps by default for
+    /// PAWS and RTT estimation. Passing `None` records that timestamps were
+    /// requested off; the underlying TCP layer currently continues to emit
+    /// millisecond timestamps from the interface clock.
+    pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
+        self.tsval_generator = generator;
+    }
+
+    /// Whether TCP timestamps are enabled on this socket (on by default).
+    #[must_use]
+    pub const fn timestamp_enabled(&self) -> bool {
+        self.tsval_generator.is_some()
+    }
+
+    /// Registers a waker for receive operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `recv` (arriving data, state change, close, abort, or ICMP
+    /// error).
+    #[cfg(feature = "async")]
+    pub fn register_recv_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.rx_waker.register(waker);
+    }
+
+    /// Registers a waker for send operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `send` (handshake completion, buffer space freed by an ACK,
+    /// close, abort, or ICMP error).
+    #[cfg(feature = "async")]
+    pub fn register_send_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.tx_waker.register(waker);
+    }
+
+    /// Wakes registered wakers when connection state or readiness changed.
+    #[cfg(feature = "async")]
+    #[inline]
+    pub(crate) fn wake_wakers(&mut self) {
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
+        }
+    }
+
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
+        let state_changed = self.conn.state != self.last_waker_state;
+        self.last_waker_state = self.conn.state;
+        let has_error = self.conn.soft_error.is_some();
+        if self.rx_waker.is_registered()
+            && (state_changed || self.can_recv() || !self.may_recv() || has_error)
+        {
+            self.rx_waker.wake();
+        }
+        if self.tx_waker.is_registered()
+            && (state_changed || self.can_send() || !self.may_send() || has_error)
+        {
+            self.tx_waker.wake();
+        }
     }
 
     /// The connection's state.
@@ -575,14 +668,36 @@ impl<'a> Socket<'a> {
     }
 
     /// Closes this end (CLOSE): the FIN goes after the data.
-    pub const fn close(&mut self) {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn close(&mut self) {
         let _ = self.conn.close();
+        #[cfg(feature = "async")]
+        {
+            self.tx_waker.wake();
+            if !self.may_recv() {
+                self.rx_waker.wake();
+            }
+            self.last_waker_state = self.conn.state;
+        }
     }
 
     /// Aborts the connection (ABORT): the socket is CLOSED at once, and
     /// the reset RFC 9293 section 3.10.5 sends goes at the next poll.
-    pub const fn abort(&mut self) {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn abort(&mut self) {
         let _ = self.conn.abort();
+        #[cfg(feature = "async")]
+        {
+            self.rx_waker.wake();
+            self.tx_waker.wake();
+            self.last_waker_state = self.conn.state;
+        }
     }
 
     /// Writes as much of `data` as fits the send buffer (SEND).

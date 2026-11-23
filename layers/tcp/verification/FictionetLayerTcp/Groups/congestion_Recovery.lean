@@ -60,37 +60,39 @@ structure congestion.Congestion where
     Visibility: public -/
 structure conn.Conn (B : Type _) where
   state : conn.State
-  opened : conn.Opened
-  isn : conn.Isn
+  owes : Bool
+  ack_owed : Bool
+  changed : Bool
+  nagle : conn.Nagle
+  idle : conn.Idle
+  resend : conn.Resend
+  keep_alive_owed : conn.KeepAlive
+  ts_recent : Std.U32
+  now : Std.U64
+  last_ack_sent : Std.U64
+  last_send : Std.U64
+  ack_delay_ms : Std.U64
   ends : conn.Ends
-  bound : conn.Bound
-  reset : conn.Reset
+  tx_base_sum : Std.U64
+  tx_max_len : Std.Usize
+  agreed : conn.Agreed
+  timers : conn.Timers
   send : conn.Sending B
   recv : conn.Receiving B
-  agreed : conn.Agreed
-  ts_recent : Std.U32
-  last_ack_sent : Std.U64
-  timers : conn.Timers
+  congestion : congestion.Congestion
   rtt : fictionet_core.rtt.Tcp
   rtt_config : fictionet_core.rtt.TcpConfig
-  congestion : congestion.Congestion
-  ack_owed : Bool
-  ack_delay_ms : Std.U64
-  nagle : conn.Nagle
-  last_send : Std.U64
-  now : Std.U64
-  changed : Bool
-  owes : Bool
+  opened : conn.Opened
+  isn : conn.Isn
+  probes_unanswered : Std.U8
+  probe_answered : conn.Answered
+  bound : conn.Bound
+  reset : conn.Reset
   keep_alive_ms : Std.U64
   user_timeout_ms : Std.U64
   last_heard : Std.U64
   keep_alive_from : Std.U64
-  probes_unanswered : Std.U8
-  keep_alive_owed : conn.KeepAlive
   outstanding_since : Std.U64
-  probe_answered : conn.Answered
-  idle : conn.Idle
-  resend : conn.Resend
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
   soft_error : Option fictionet_interface_datagrams.IcmpMessage

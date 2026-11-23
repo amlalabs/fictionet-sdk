@@ -30,39 +30,37 @@ def v6.write_header
   let i := Slice.len out
   let i1 ← i - v6.HEADER
   let payload ← lift (UScalar.cast .U16 i1)
+  let i2 ← lift (core.convert.num.FromU64U16.from payload)
+  let i3 ← i2 <<< 16#i32
+  let i4 ← lift (6917529027641081856#u64 ||| i3)
+  let i5 ← lift (core.convert.num.FromU64U8.from next)
+  let i6 ← i5 <<< 8#i32
+  let i7 ← lift (i4 ||| i6)
+  let i8 ← lift (core.convert.num.FromU64U8.from hops)
+  let first ← lift (i7 ||| i8)
   let (s, index_mut_back) ←
     core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-      { start := 0#usize, «end» := 4#usize }
-  let a ← lift (core.num.U32.to_be_bytes 1610612736#u32)
+      { start := 0#usize, «end» := 8#usize }
+  let a ← lift (core.num.U64.to_be_bytes first)
   let s1 ← lift (Array.to_slice a)
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
   let out1 := index_mut_back s2
   let (s3, index_mut_back1) ←
     core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-      { start := 4#usize, «end» := 6#usize }
-  let a1 ← lift (core.num.U16.to_be_bytes payload)
+      { start := 8#usize, «end» := 24#usize }
+  let a1 ← lift (core.num.U128.to_be_bytes source)
   let s4 ← lift (Array.to_slice a1)
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let out2 := index_mut_back1 s5
-  let out3 ← Slice.update out2 6#usize next
-  let out4 ← Slice.update out3 7#usize hops
   let (s6, index_mut_back2) ←
     core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
-      { start := 8#usize, «end» := 24#usize }
-  let a2 ← lift (core.num.U128.to_be_bytes source)
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
+      { start := 24#usize, «end» := 40#usize }
+  let a2 ← lift (core.num.U128.to_be_bytes destination)
   let s7 ← lift (Array.to_slice a2)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
-  let out5 := index_mut_back2 s8
-  let (s9, index_mut_back3) ←
-    core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out5
-      { start := 24#usize, «end» := 40#usize }
-  let a3 ← lift (core.num.U128.to_be_bytes destination)
-  let s10 ← lift (Array.to_slice a3)
-  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
-  ok (index_mut_back3 s11)
+  ok (index_mut_back2 s8)
 
 end fictionet_layer_ip

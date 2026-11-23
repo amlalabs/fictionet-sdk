@@ -48,20 +48,20 @@ pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
 
+use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, TransportError, Up,
-    Upward, length,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
 
-/// What IP hands TCP: a datagram in the packet it came in, or an ICMP
-/// error.
-pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+/// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
+/// in.
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// TCP's SEND to IP, the segment written in place behind IP's header: the
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
@@ -333,6 +333,8 @@ pub const fn addresses_of(network: &Network) -> (Address, Address) {
 /// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
 /// `isn_hash`).
 #[must_use]
+#[cold]
+#[inline(never)]
 pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     let offset = isn_hash(
@@ -453,6 +455,12 @@ const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
 }
 
+/// Big-endian 32 bits at `at` in `bytes`.
+#[inline]
+const fn be32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
 impl<M: Memory> Tcp<M> {
     /// A host for `config` on the arenas `arenas`, the key of its ISNs
     /// `key`; `None` when an arena is smaller than `layout(config)` says,
@@ -489,6 +497,11 @@ impl<M: Memory> Tcp<M> {
     /// The row whose connection the segment with `ends` belongs to: a
     /// synchronizing or synchronized row with those ends, or else a row in
     /// LISTEN on the local port.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take keeps Ends in registers and avoids stack STLF"
+    )]
+    #[inline(always)]
     #[must_use]
     pub fn find(&self, ends: &Ends) -> Option<usize> {
         let count = self.rows.count();
@@ -497,6 +510,44 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 match matches_row(row, ends) {
+                    Match::Connection => return Some(at),
+                    Match::Listener => {
+                        if listener == count {
+                            listener = at;
+                        }
+                    }
+                    Match::No => {}
+                }
+            }
+            at += 1;
+        }
+        if listener < count {
+            Some(listener)
+        } else {
+            None
+        }
+    }
+
+    /// Like [`find`](Self::find), comparing against the incoming `network`
+    /// (peer as source) and ports in place without copying `Network` into
+    /// `Ends` on the hot path.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
+    )]
+    #[inline(always)]
+    fn find_for(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let count = self.rows.count();
+        let mut listener = count;
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                match matches_peer(row, network, source_port, destination_port) {
                     Match::Connection => return Some(at),
                     Match::Listener => {
                         if listener == count {
@@ -532,8 +583,8 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// An ICMP error `e` about a segment this host sent, read in `packet`,
-    /// the packet it came in: for the connection that sent it (RFC 1122
+    /// An ICMP error `e` about a segment this host sent, read in the packet
+    /// it came in: for the connection that sent it (RFC 1122
     /// section 4.2.3.9: "TCP MUST act on an ICMP error message passed up
     /// from the IP layer, directing it to the connection that created the
     /// error"), found by the quoted header's addresses and the quoted
@@ -541,12 +592,12 @@ impl<M: Memory> Tcp<M> {
     /// number (RFC 792 quotes eight octets).
     #[cold]
     #[inline(never)]
-    pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
-        let quoted = e.quoted;
+    pub fn report(&mut self, e: Errored<&[u8]>) {
+        let quoted = e.quoted();
         if quoted.len() < 8 {
             return;
         }
-        let Some((source, destination)) = quoted_ends(e.original_header) else {
+        let Some((source, destination)) = quoted_ends(e.original_header()) else {
             return;
         };
         let Some(network) = network_of(source, destination) else {
@@ -564,9 +615,10 @@ impl<M: Memory> Tcp<M> {
         let Some(at) = self.connection(&ends) else {
             return;
         };
-        let v6 = matches!(e.control.source, Address::V6(_));
+        let message = e.message();
+        let v6 = e.ipv6();
         let reported = if let Some(row) = self.rows.row_mut(at) {
-            if matches!(row.icmp_error(e.message, v6, quoted_seq), Effect::Abort) {
+            if matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort) {
                 // A hard error in SYN-SENT: the connection is aborted (RFC 1122
                 // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
                 let _ = row.abort();
@@ -581,6 +633,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Queues a reset for `ends`, unless the queue is full.
+    #[cold]
+    #[inline(never)]
     fn owe(&mut self, ends: Ends, reply: Reply) {
         let places = self.owed.as_mut();
         let size = places.len();
@@ -614,12 +668,25 @@ impl<M: Memory> Tcp<M> {
     /// address the source), at `now`, a SYN among them taken or ignored as
     /// `syns` says. While the host holds as many resets as it can it takes
     /// no segment: one taken might owe another reset, which would be lost.
+    ///
+    /// Established, in-order ACK/data segments with standard 20-byte or
+    /// 32-byte Timestamps headers take the speculative fused path: header
+    /// fields are validated in registers using the connection's precomputed
+    /// `tx_base_sum`, payload octets are copied directly into the receive
+    /// ring's free tail while folding into the checksum (committed only if
+    /// the checksum verifies to zero), and pure ACKs verify in registers
+    /// without invoking `segment::decode`. Every other segment takes
+    /// `take_general` with identical RFC 9293/7323/5961 semantics.
     pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         self.take_with_ce(network, bytes, syns, false, now)
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
     /// (RFC 3168 section 6.1).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
     pub fn take_with_ce(
         &mut self,
         network: &Network,
@@ -631,6 +698,158 @@ impl<M: Memory> Tcp<M> {
         if self.owed_len == self.owed.as_ref().len() {
             return Arrived::Untaken;
         }
+        if bytes.len() >= 20 {
+            let w0 = be32(bytes, 0);
+            let source_port = (w0 >> 16) as u16;
+            let destination_port = (w0 & 0xffff) as u16;
+            let seq_wire = be32(bytes, 4);
+            let ack_wire = be32(bytes, 8);
+            let w3 = be32(bytes, 12);
+            let data_offset = (w3 >> 28) as usize;
+            let flags = ((w3 >> 16) & 0xff) as u8;
+            let window = (w3 & 0xffff) as u16;
+            let w4 = be32(bytes, 16);
+            let header_len = data_offset * 4;
+            if ((data_offset == 8) | (data_offset == 5))
+                & (header_len <= bytes.len())
+                & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
+                & !ce
+                && let Some(at) = self.find_for(network, source_port, destination_port)
+                && let Some(row) = self.rows.row_mut(at)
+                && (bytes.len() <= row.tx_max_len)
+                    & matches!(row.state, State::Established)
+                    & (seq_wire == wire(row.recv.next))
+                    & (row.recv.early.len == 0)
+                    & matches!(row.send.fin, Fin::None)
+                    & matches!(row.idle, Idle::Off)
+                    & !reached(row.timers.wake, now)
+            {
+                let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
+                    let o0 = be32(bytes, 20);
+                    let o1 = be32(bytes, 24);
+                    let o2 = be32(bytes, 28);
+                    let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
+                    if o0 == 0x0101_080a {
+                        (true, sum, Some((o1, o2)))
+                    } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
+                        (
+                            true,
+                            sum,
+                            Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
+                        )
+                    } else {
+                        (false, 0, None)
+                    }
+                } else {
+                    (true, 0, None)
+                };
+                if opt_ok & !row.paws_rejects_fields(flags, stamps) {
+                    let hdr_total = row.tx_base_sum
+                        + (bytes.len() as u64)
+                        + u64::from(seq_wire)
+                        + u64::from(ack_wire)
+                        + u64::from(w3)
+                        + u64::from(w4)
+                        + opt_sum;
+                    let text = bytes.len() - header_len;
+                    if text > 0 {
+                        let text64 = text as u64;
+                        if (ack_wire == wire(row.send.una))
+                            & (row.send.una <= row.send.max)
+                            & (text64 <= row.receive_window())
+                            & (text64 <= row.room())
+                        {
+                            let mut sum = Internet::of_total(hdr_total);
+                            row.recv
+                                .buffer
+                                .copy_into_free(&mut sum, &bytes[header_len..]);
+                            if sum.value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            row.heard(now);
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.update_window(row.recv.next, row.send.una, window);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            row.recv.buffer.len += text;
+                            row.recv.next += text64;
+                            row.changed = true;
+                            row.text_taken();
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    } else {
+                        let ack = lift_seq(row.send.una, ack_wire);
+                        if (row.send.una < ack) & (ack <= row.send.max) {
+                            if Internet::of_total(hdr_total).value() != 0 {
+                                return Arrived::Dropped;
+                            }
+                            if now > row.now {
+                                row.now = now;
+                            }
+                            row.heard(now);
+                            let offered = u64::from(window) << row.agreed.send_shift;
+                            if offered > row.send.max_window {
+                                row.send.max_window = offered;
+                            }
+                            row.advance_una(ack, stamps);
+                            row.update_window(row.recv.next, ack, window);
+                            if let Some((value, _)) = stamps
+                                && row.recv.next <= row.last_ack_sent
+                            {
+                                row.ts_recent = value;
+                            }
+                            if row.recv.next >= seq::LIMIT {
+                                row.reset();
+                            }
+                            if row.ack_owed
+                                | (row.unsent() > 0)
+                                | !matches!(row.resend, congestion::Resend::No)
+                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                | (row.send.next == row.send.iss)
+                            {
+                                row.owes = true;
+                            }
+                            return Arrived::Row(at);
+                        }
+                    }
+                }
+            }
+        }
+        self.take_general(network, bytes, syns, ce, now)
+    }
+
+    /// General RFC 9293 segment reception path for handshake, control,
+    /// out-of-order, non-standard option, and unmatched segments.
+    #[cold]
+    #[inline(never)]
+    fn take_general(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };
@@ -638,18 +857,26 @@ impl<M: Memory> Tcp<M> {
         if syn_ignored(seg.flags, syns, network) {
             return Arrived::Ignored;
         }
-        let ends = ends_of(
-            network,
-            decoded.fields.source_port,
-            decoded.fields.destination_port,
-        );
-        let Some(at) = self.find(&ends) else {
-            self.owe(ends, arrive::reset_for(&seg));
+        let source_port = decoded.fields.source_port;
+        let destination_port = decoded.fields.destination_port;
+        let Some(at) = self.find_for(network, source_port, destination_port) else {
+            let ends = ends_of(network, source_port, destination_port);
+            self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
         let (reply, reported) = match self.rows.row_mut(at) {
             Some(row) => {
-                let r = arrive_row_with(row, &decoded, &seg, bytes, ends, ce, now);
+                let r = arrive_row_with(
+                    row,
+                    &decoded,
+                    seg,
+                    bytes,
+                    network,
+                    source_port,
+                    destination_port,
+                    ce,
+                    now,
+                );
                 (r, row.reports.pending)
             }
             None => (Reply::None, false),
@@ -657,7 +884,10 @@ impl<M: Memory> Tcp<M> {
         if reported {
             self.reports_owed = true;
         }
-        self.owe(ends, reply);
+        if !matches!(reply, Reply::None) {
+            let ends = ends_of(network, source_port, destination_port);
+            self.owe(ends, reply);
+        }
         Arrived::Row(at)
     }
 
@@ -670,21 +900,40 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
+        match self.prepared {
+            Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => Some((len, row.ends.network)),
+                None => None,
+            },
+            Prepared::Nothing => None,
+        }
+    }
+
+    /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
+    /// and returns only its wire length so callers can read its `Network` in
+    /// place without copying the 48-byte enum through the stack.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
+    fn choose_len(&mut self, now: u64) -> Option<usize> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
             self.chosen_tos = 0;
             self.chosen_hop_limit = None;
-            return Some((
-                segment::FIXED_LEN,
-                self.owed.as_ref()[self.owed_start].ends.network,
-            ));
+            return Some(segment::FIXED_LEN);
         }
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            if let Some(chosen) = self.offer(at, now) {
-                return Some(chosen);
+            if let Some(len) = self.offer(at, now) {
+                return Some(len);
             }
             seen += 1;
             at += 1;
@@ -697,14 +946,14 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
-    /// for `emit`: its length and addresses. A row found to owe none is
-    /// marked so, and passed over until something makes it owe one.
+    /// for `emit`: its length. A row found to owe none is marked so, and
+    /// passed over until something makes it owe one.
     #[allow(
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
     #[inline(always)]
-    fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
+    fn offer(&mut self, at: usize, now: u64) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
@@ -726,21 +975,21 @@ impl<M: Memory> Tcp<M> {
         let tos = row.tx_tos(
             self.built.plan.seq,
             self.built.plan.text,
-            self.built.outgoing.flags,
+            self.built.plan.flags,
         );
         let hop = row.hop_limit;
-        let net = row.ends.network;
         self.chosen_tos = tos;
         self.chosen_hop_limit = hop;
         self.prepared = Prepared::Row(at);
-        Some((self.built.length(), net))
+        Some(self.built.length())
     }
 
     /// The reset an ABORT left owed on the row at `at`, moved to the host's
     /// owed segments and chosen. Out of line: an abort is rare, and the walk
     /// over rows stays a few instructions where it is made.
+    #[cold]
     #[inline(never)]
-    fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
+    fn offer_reset(&mut self, at: usize) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
@@ -752,7 +1001,7 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Reset;
         self.chosen_tos = 0;
         self.chosen_hop_limit = None;
-        Some((segment::FIXED_LEN, ends.network))
+        Some(segment::FIXED_LEN)
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -826,6 +1075,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Writes the first reset owed into `out`, twenty octets.
+    #[cold]
+    #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
         let outgoing = Outgoing {
@@ -1088,6 +1339,76 @@ enum Match {
     No,
 }
 
+/// How `row` stands to an arriving segment over `network` (peer as source)
+/// with `source_port` and `destination_port`.
+#[inline]
+const fn matches_peer<B>(
+    row: &Conn<B>,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+) -> Match {
+    let state = row.state;
+    if matches!(state, State::Listen) {
+        if (row.ends.local_port == destination_port) & bound_to_peer(row.bound, network) {
+            return Match::Listener;
+        }
+        return Match::No;
+    }
+    if matches!(state, State::Closed) {
+        return Match::No;
+    }
+    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+        return Match::No;
+    }
+    match (row.ends.network, *network) {
+        (
+            Network::V4 {
+                source: local,
+                destination: remote,
+            },
+            Network::V4 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        (
+            Network::V6 {
+                source: local,
+                destination: remote,
+            },
+            Network::V6 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        _ => Match::No,
+    }
+}
+
+/// Whether a listener bound to `bound` takes an arriving segment whose peer
+/// network (peer as source, local as destination) is `network`.
+const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
+    match (bound, network) {
+        (Bound::Any, _) => true,
+        (Bound::V4(a), Network::V4 { destination, .. }) => a == *destination,
+        (Bound::V6(a), Network::V6 { destination, .. }) => a == *destination,
+        _ => false,
+    }
+}
+
 /// How `row` stands to a segment with `ends`.
 const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     let state = row.state;
@@ -1158,17 +1479,27 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     let Some(b) = row.build(&plan) else {
         return false;
     };
-    *built = b;
+    built.plan.seq = b.plan.seq;
+    built.plan.text = b.plan.text;
+    built.plan.flags = b.plan.flags;
+    built.header = b.header;
+    built.window = b.window;
     true
 }
 
-/// The segment for `row`, by its state, with IP's CE flag.
+/// The segment for `row`, by its state, with decoded options and IP's CE flag.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cold general arrival path avoids constructing Ends until needed"
+)]
 fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
     decoded: &segment::Decoded,
-    seg: &Seg,
+    seg: Seg,
     bytes: &[u8],
-    ends: Ends,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
     ce: bool,
     now: u64,
 ) -> Reply {
@@ -1182,22 +1513,46 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
     }
     row.heard(now);
     match row.state {
-        State::Listen => listen(row, decoded, seg, ends, now),
+        State::Listen => {
+            let ends = ends_of(network, source_port, destination_port);
+            listen(
+                row,
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                ends,
+                now,
+            )
+        }
         State::SynSent => {
             let shift = row.agreed.receive_shift;
-            row.arrive_syn_sent(decoded, seg, shift)
+            row.arrive_syn_sent(
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                shift,
+            )
         }
         State::Closed => arrive::reset_for(seg),
-        _ => row.arrive_open_with(decoded, seg, bytes, ends, ce, now),
+        _ => {
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
     }
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
 /// ACK answered with a reset, a SYN taken.
+#[cold]
+#[inline(never)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
-    decoded: &segment::Decoded,
-    seg: &Seg,
+    mss: Option<u16>,
+    window_scale: Option<u8>,
+    sack_permitted: segment::Permitted,
+    seg: Seg,
     ends: Ends,
     now: u64,
 ) -> Reply {
@@ -1208,7 +1563,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(decoded, seg, ends, now);
+        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
     }
     Reply::None
 }
@@ -1295,14 +1650,24 @@ impl<M: Memory> Layer for Tcp<M> {
     )]
     #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
-        match self.choose(now) {
-            Some((len, network)) => Some(Header {
-                len,
-                requested: send_of_with(&network, len, self.chosen_tos, self.chosen_hop_limit),
-                least: 0,
-            }),
-            None => None,
-        }
+        let Some(len) = self.choose_len(now) else {
+            return None;
+        };
+        let requested = match self.prepared {
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => {
+                    send_of_with(&row.ends.network, len, self.chosen_tos, self.chosen_hop_limit)
+                }
+                None => return None,
+            },
+            Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network, len),
+            Prepared::Nothing => return None,
+        };
+        Some(Header {
+            len,
+            requested,
+            least: 0,
+        })
     }
 
     #[inline]

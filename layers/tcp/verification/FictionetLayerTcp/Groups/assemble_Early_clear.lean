@@ -52,10 +52,10 @@ def arrive.Conn.listen_again
       self
         with
         state := conn.State.Listen,
-        send := { self.send with buffer := r, fin := conn.Fin.None },
-        recv := { self.recv with fin := false, buffer := r1, early := e },
+        ack_owed := false,
         timers := conn.Timers.NONE,
-        ack_owed := false
+        send := { self.send with buffer := r, fin := conn.Fin.None },
+        recv := { self.recv with buffer := r1, fin := false, early := e }
     }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::reset]:
@@ -105,9 +105,9 @@ def arrive.Conn.reset
       {
         self1
           with
+          changed := true,
           send := { self1.send with buffer := r },
-          recv := { self1.recv with buffer := r1, early := e },
-          changed := true
+          recv := { self1.recv with buffer := r1, early := e }
       }
 
 end fictionet_layer_tcp

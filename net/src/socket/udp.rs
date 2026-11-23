@@ -10,14 +10,19 @@
 //!
 //! What differs from smoltcp: a datagram's source address, when neither
 //! the datagram nor the socket names one, is the interface's first address
-//! of the destination's family, chosen at the poll that sends it; the hop
-//! limit is kept but datagrams go with the interface's.
+//! of the destination's family, chosen at the poll that sends it.
+
+#[cfg(feature = "async")]
+use core::task::Waker;
 
 use fictionet_core::Address;
+use fictionet_interface_datagrams::{IcmpMessage, PathNotice};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row};
 
 use crate::phy::PacketMeta;
+#[cfg(feature = "async")]
+use crate::socket::WakerRegistration;
 use crate::storage::ManagedSlice;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address};
 
@@ -105,7 +110,7 @@ macro_rules! display_as_debug {
                 write!(f, "{self:?}")
             }
         }
-        impl std::error::Error for $t {}
+        impl core::error::Error for $t {}
     )*};
 }
 
@@ -121,6 +126,14 @@ pub struct Socket<'a> {
     hop_limit: Option<u8>,
     /// What the last `peek` read of the first datagram's entry.
     peeked: UdpMetadata,
+    /// Last verified ICMP error routed to this socket.
+    pub(crate) icmp_error: Option<IcmpMessage>,
+    /// Last Path MTU notice routed to this socket.
+    pub(crate) path_mtu: Option<PathNotice>,
+    #[cfg(feature = "async")]
+    rx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    tx_waker: WakerRegistration,
 }
 
 impl core::fmt::Debug for Socket<'_> {
@@ -170,6 +183,64 @@ impl<'a> Socket<'a> {
             },
             hop_limit: None,
             peeked: UdpMetadata::from(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0)),
+            icmp_error: None,
+            path_mtu: None,
+            #[cfg(feature = "async")]
+            rx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            tx_waker: WakerRegistration::new(),
+        }
+    }
+
+    /// Takes the last verified ICMP error delivered to this socket (RFC 1122
+    /// section 4.1.3.3). smoltcp has no such call.
+    pub const fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
+        self.icmp_error.take()
+    }
+
+    /// Takes the last Path MTU notice delivered to this socket. smoltcp has
+    /// no such call.
+    pub const fn take_path_mtu(&mut self) -> Option<PathNotice> {
+        self.path_mtu.take()
+    }
+
+    /// Registers a waker for receive operations.
+    ///
+    /// The waker is woken when a datagram arrives, an ICMP error is
+    /// delivered, or the socket is closed.
+    #[cfg(feature = "async")]
+    pub fn register_recv_waker(&mut self, waker: &Waker) {
+        self.rx_waker.register(waker);
+    }
+
+    /// Registers a waker for send operations.
+    ///
+    /// The waker is woken when space becomes available in the transmit
+    /// buffer, an ICMP error is delivered, or the socket is closed.
+    #[cfg(feature = "async")]
+    pub fn register_send_waker(&mut self, waker: &Waker) {
+        self.tx_waker.register(waker);
+    }
+
+    /// Wakes registered wakers when readiness or error state warrants it.
+    #[cfg(feature = "async")]
+    #[inline]
+    pub(crate) fn wake_wakers(&mut self) {
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
+        }
+    }
+
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
+        let has_error = self.icmp_error.is_some();
+        if self.rx_waker.is_registered() && (self.can_recv() || has_error || !self.is_open()) {
+            self.rx_waker.wake();
+        }
+        if self.tx_waker.is_registered() && (self.can_send() || has_error || !self.is_open()) {
+            self.tx_waker.wake();
         }
     }
 
@@ -202,8 +273,19 @@ impl<'a> Socket<'a> {
     }
 
     /// Unbinds the socket and empties its buffers.
-    pub const fn close(&mut self) {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn close(&mut self) {
         self.row.close();
+        self.icmp_error = None;
+        self.path_mtu = None;
+        #[cfg(feature = "async")]
+        {
+            self.rx_waker.wake();
+            self.tx_waker.wake();
+        }
     }
 
     /// The endpoint the socket is bound to.
@@ -279,8 +361,8 @@ impl<'a> Socket<'a> {
         self.hop_limit
     }
 
-    /// Sets the hop limit; it is kept but datagrams go with the
-    /// interface's.
+    /// Sets the time-to-live (IPv4) or hop limit (IPv6) of datagrams sent by
+    /// this socket; `None` uses the interface's default.
     ///
     /// # Panics
     ///
@@ -307,11 +389,25 @@ impl<'a> Socket<'a> {
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
+    #[inline]
     const fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
-        if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
+        if (self.row.port == 0) | (meta.endpoint.port == 0) {
             return Err(SendError::Unaddressable);
         }
-        let remote = address_of(meta.endpoint.addr);
+        let remote = match meta.endpoint.addr {
+            IpAddress::Ipv4(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V4(a.octets())
+            }
+            IpAddress::Ipv6(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V6(a.octets())
+            }
+        };
         let local = match (meta.local_address, self.row.address) {
             (Some(a), _) => address_of(a),
             (None, Some(bound)) => bound,
@@ -373,6 +469,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// As `send`.
+    #[inline]
     pub fn send_slice<T: Into<UdpMetadata>>(
         &mut self,
         data: &[u8],

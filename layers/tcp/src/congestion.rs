@@ -76,6 +76,11 @@ impl Congestion {
     clippy::manual_checked_ops,
     reason = "`checked_div` is an axiom in Aeneas's library"
 )]
+#[allow(
+    clippy::inline_always,
+    reason = "small arithmetic called on every ACK; out of line returns 48-byte Congestion via stack STLF"
+)]
+#[inline(always)]
 pub const fn new_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congestion {
     let mut out = c;
     out.duplicate_acks = 0;
@@ -116,6 +121,8 @@ pub const fn loss_threshold(flight: u64, mss: u64) -> u64 {
 /// plus three segments; each later one inflates cwnd by one segment.
 /// Answers the new state and whether the first unacknowledged segment is
 /// to be sent again now (fast retransmit).
+#[cold]
+#[inline(never)]
 #[must_use]
 pub const fn duplicate_ack(c: Congestion, flight: u64) -> (Congestion, Resend) {
     let mut out = c;
@@ -137,6 +144,8 @@ pub const fn duplicate_ack(c: Congestion, flight: u64) -> (Congestion, Resend) {
 /// A retransmission timeout with `flight` octets outstanding (section 3.1,
 /// equations 4 and 5): ssthresh halves the flight unless a timeout is
 /// already being recovered from, and cwnd is one segment, the loss window.
+#[cold]
+#[inline(never)]
 #[must_use]
 pub const fn timeout(c: Congestion, flight: u64) -> Congestion {
     let mut out = c;
@@ -152,6 +161,8 @@ pub const fn timeout(c: Congestion, flight: u64) -> Congestion {
 /// The restart window after `idle_ms` of no sending, with the RTO `rto_ms`
 /// (section 4.1): cwnd falls to the smaller of the initial window and cwnd
 /// when the idle time passed one RTO.
+#[cold]
+#[inline(never)]
 #[must_use]
 pub const fn idle_restart(c: Congestion, idle_ms: u64, rto_ms: u64) -> Congestion {
     let mut out = c;

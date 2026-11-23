@@ -383,6 +383,7 @@ impl<M: Memory> Link<M> {
     /// the cache; when this host is the target, added if new, and a request
     /// answered with a reply to the sender's hardware address. Out of
     /// line, so the frame `arrive` reads for IP stays a few instructions.
+    #[cold]
     #[inline(never)]
     pub fn arp(&mut self, now: u64, p: &[u8]) {
         if p.len() < ARP_LEN {
@@ -416,6 +417,8 @@ impl<M: Memory> Link<M> {
     /// same address within the last second (RFC 1122 section 2.3.2.1). The
     /// unit that waits for it stays in the layer above, so the latest
     /// packet for the address is kept (RFC 1122 section 2.3.2.2).
+    #[cold]
+    #[inline(never)]
     pub fn resolve4(&mut self, now: u64, address: u32) {
         if self.addresses_len == 0 {
             return;
@@ -502,8 +505,25 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Writes the Ethernet header for `request` using an already-resolved
+    /// destination MAC `to`, updating IPv6 NUD state when needed.
+    #[inline]
+    pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
+        if matches!(self.medium, Medium::Ip) {
+            return;
+        }
+        let hop = request.next_hop;
+        if let Address::V6(a) = hop {
+            self.sending6(now, u128::from_be_bytes(a));
+        }
+        let address = self.address;
+        write_header(out, to, address, ether_type(&hop));
+    }
+
     /// Writes the ARP packet `arp` in its frame into `out`, padded with
     /// zero octets to the minimum frame (RFC 894, RFC 826).
+    #[cold]
+    #[inline(never)]
     fn write_arp(&self, arp: &ArpOut, out: &mut [u8]) {
         let to = if arp.operation == 1 {
             BROADCAST
@@ -670,6 +690,8 @@ impl<M: Memory> Layer for Link<M> {
         Sending::Later
     }
 
+    #[cold]
+    #[inline(never)]
     fn want(&mut self, now: u64, request: &Frame<u32>) {
         if matches!(self.medium, Medium::Ip) {
             return;
@@ -697,6 +719,8 @@ impl<M: Memory> Layer for Link<M> {
         })
     }
 
+    #[cold]
+    #[inline(never)]
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         if self.owed_len == 0 {
             return;
@@ -726,15 +750,10 @@ impl<M: Memory> Layer for Link<M> {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let hop = request.next_hop;
-        let Some(to) = self.destination(&hop) else {
+        let Some(to) = self.destination(&request.next_hop) else {
             return;
         };
-        if let Address::V6(a) = hop {
-            self.sending6(now, u128::from_be_bytes(a));
-        }
-        let address = self.address;
-        write_header(out, to, address, ether_type(&hop));
+        self.wrap_resolved(now, request, to, out);
     }
 
     #[inline]

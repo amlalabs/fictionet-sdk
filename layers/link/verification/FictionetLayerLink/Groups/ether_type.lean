@@ -2,8 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.write_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +32,43 @@ def ether_type (hop : fictionet_core.addresses.Address) : Result Std.U16 := do
   match hop with
   | fictionet_core.addresses.Address.V4 _ => ok IPV4
   | fictionet_core.addresses.Address.V6 _ => ok IPV6
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::wrap_resolved]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.wrap_resolved
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (request : fictionet_interface_packets.Frame Std.U32)
+  («to» : Array Std.U8 6#usize) (out : Slice Std.U8) :
+  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
+  := do
+  let (m, b) ←
+    match self.medium with
+    | Medium.Ethernet => ok (Medium.Ethernet, false)
+    | Medium.Ip => ok (Medium.Ip, true)
+  if b
+  then ok ({ self with medium := m }, out)
+  else
+    let (self1, hop) ←
+      match request.next_hop with
+      | fictionet_core.addresses.Address.V4 _ =>
+        ok ({ self with medium := m }, request.next_hop)
+      | fictionet_core.addresses.Address.V6 a =>
+        do
+        let i ← lift (core.num.U128.from_be_bytes a)
+        let self2 ←
+          discovery.Link.sending6 memoryMemoryInst { self with medium := m }
+            now i
+        ok (self2, request.next_hop)
+    let i ← ether_type hop
+    let out1 ← write_header out «to» self1.address i
+    ok (self1, out1)
 
 end fictionet_layer_link

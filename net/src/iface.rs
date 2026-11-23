@@ -2,12 +2,14 @@
 //!
 //! The stack is Fictionet's fused stack: the link and IP layers in the
 //! interface, joined by core's `Chain`, and the TCP and UDP layers in the
-//! socket set, side by side under core's `Pair`; each socket is one row of
-//! its transport. [`Interface::poll`] joins the two halves for the call:
-//! each frame the device received goes up through the link, IP and the
-//! transport in one call, read where it lies; then each frame to send is
-//! sized by one call and written, top layer first, into the device's
-//! buffer by another.
+//! socket set, side by side over one [`SocketStorage`] slice; each socket is
+//! one row of its transport. [`Interface::poll`] joins the two halves for
+//! the call: each frame the device received goes up through the link, IP
+//! and the transport in one call, read where it lies; then each frame to
+//! send is sized by one call and written, top layer first, into the
+//! device's buffer by another. Callers that need bounded work per step can
+//! drive [`Interface::poll_maintenance`], [`Interface::poll_ingress_single`]
+//! and [`Interface::poll_egress`] directly.
 //!
 //! What differs from smoltcp:
 //! - An IPv6 address on Ethernet is tested for duplicates before it is
@@ -16,37 +18,42 @@
 //!   router when no IPv6 route is set.
 //! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
 //!   894).
-//! - Fragments are dropped: reassembly is not yet in the IP layer.
+//! - IPv4 and IPv6 fragment reassembly is supported up to
+//!   [`REASSEMBLY_DATA`] octets per datagram, with configurable timeout
+//!   ([`Interface::reassembly_timeout`],
+//!   [`Interface::set_reassembly_timeout`]).
 //! - The layers count whole milliseconds.
 
+use fictionet_core::Address;
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, Pulled, Rows, arrive_through, emit_through, prepare_through,
-    pull_through,
+    Arrival, Chain, Either, Header, Holds, Layer, NoUnit, PairRefusal, Pulled, Routed, Rows,
+    Sending, Takes, Turn, arrive_through,
 };
+use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_datagrams_with_ports::{FromUdp, RecvError as UdpRecvError};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
-    QUEUE, SLOTS, Slot,
+    QUEUE, SLOTS, Slot, reassembly_bytes,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
 };
 use fictionet_layer_tcp::{
-    Arenas as TcpArenas, Config as TcpConfig, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
-    RESETS,
+    Built, CallError as TcpCallError, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
+    Prepared, RESETS, Tcp, ToIp,
 };
-use fictionet_layer_tcp::{Conn, Tcp, ToIp};
-use fictionet_layer_udp::{
-    Arenas as UdpArenas, Config as UdpConfig, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
-};
+use fictionet_layer_udp::{Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
-use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+use crate::wire::{
+    HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
+};
 
 /// The most data octets of a datagram the interface reassembles.
 ///
@@ -54,6 +61,12 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 /// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
 /// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
 pub const REASSEMBLY_DATA: usize = 1504;
+
+/// Fixed byte capacity of the IP layer's reassembly arena.
+const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
+
+/// Fixed byte capacity of the IP layer's queued ICMP message arena.
+const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
 
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
@@ -151,6 +164,14 @@ pub struct Routes {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteTableFull;
 
+impl core::fmt::Display for RouteTableFull {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("route table is full")
+    }
+}
+
+impl core::error::Error for RouteTableFull {}
+
 impl Routes {
     /// Sets the IPv4 default gateway; gives the one it replaces.
     ///
@@ -178,11 +199,76 @@ impl Routes {
         Ok(self.ipv6.replace(gateway))
     }
 
+    /// The configured IPv4 default gateway, if any.
+    #[must_use]
+    pub const fn get_default_ipv4_route(&self) -> Option<Ipv4Address> {
+        self.ipv4
+    }
+
+    /// The configured IPv6 default gateway, if any.
+    #[must_use]
+    pub const fn get_default_ipv6_route(&self) -> Option<Ipv6Address> {
+        self.ipv6
+    }
+
     /// Removes the IPv4 default gateway.
     pub const fn remove_default_ipv4_route(&mut self) -> Option<Ipv4Address> {
         self.changed = true;
         self.ipv4.take()
     }
+
+    /// Removes the IPv6 default gateway.
+    pub const fn remove_default_ipv6_route(&mut self) -> Option<Ipv6Address> {
+        self.changed = true;
+        self.ipv6.take()
+    }
+}
+
+/// RFC 6724 section 3.1 address scope for source address selection.
+const fn ipv6_scope(addr: &Ipv6Address) -> u8 {
+    if addr.is_multicast() {
+        return addr.octets()[1] & 0x0f;
+    }
+    if addr.is_loopback() || addr.is_unicast_link_local() {
+        return 0x02;
+    }
+    if (addr.segments()[0] & 0xffc0) == 0xfec0 {
+        return 0x05;
+    }
+    0x0e
+}
+
+/// RFC 6724 section 2.2 common prefix length bounded by `cidr.prefix_len()`.
+const fn common_prefix_len6(cidr: &Ipv6Cidr, dst: &Ipv6Address) -> u32 {
+    let common = (cidr.address().to_bits() ^ dst.to_bits()).leading_zeros();
+    let max = cidr.prefix_len() as u32;
+    if common < max { common } else { max }
+}
+
+/// Whether `src` is a better RFC 6724 source candidate than `best` for `dst`
+/// (Rules 1, 2, and 8).
+const fn better_ipv6_source(best: &Ipv6Cidr, cand: &Ipv6Cidr, dst: &Ipv6Address) -> bool {
+    let best_addr = best.address();
+    let cand_addr = cand.address();
+    // Rule 1: Prefer same address.
+    if cand_addr.to_bits() == dst.to_bits() && best_addr.to_bits() != dst.to_bits() {
+        return true;
+    }
+    if best_addr.to_bits() == dst.to_bits() && cand_addr.to_bits() != dst.to_bits() {
+        return false;
+    }
+    // Rule 2: Prefer appropriate scope.
+    let s_best = ipv6_scope(&best_addr);
+    let s_cand = ipv6_scope(&cand_addr);
+    let s_dst = ipv6_scope(dst);
+    if s_best != s_cand {
+        if s_best < s_cand {
+            return s_best < s_dst;
+        }
+        return s_cand >= s_dst;
+    }
+    // Rule 8: Use longest matching prefix.
+    common_prefix_len6(cand, dst) > common_prefix_len6(best, dst)
 }
 
 /// What the sockets read of the interface: its time, addresses and
@@ -240,22 +326,97 @@ impl Context {
         })
     }
 
+    /// The first IPv6 address.
+    #[must_use]
+    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
+        self.addrs.iter().find_map(|c| match c.address() {
+            IpAddress::Ipv6(a) => Some(a),
+            IpAddress::Ipv4(_) => None,
+        })
+    }
+
+    /// The IPv4 source address for `dst_addr`: the first configured IPv4
+    /// address in the same subnet, else the first IPv4 address.
+    #[must_use]
+    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
+        let mut first = None;
+        for cidr in self.addrs.iter() {
+            if let IpAddress::Ipv4(addr) = cidr.address() {
+                if first.is_none() {
+                    first = Some(addr);
+                }
+                if Ipv4Cidr::new(addr, cidr.prefix_len()).contains_addr(dst_addr) {
+                    return Some(addr);
+                }
+            }
+        }
+        first
+    }
+
+    /// Selects an IPv6 source address for `dst_addr` using RFC 6724 Rules 1,
+    /// 2, and 8, returning `::1` when `dst_addr` is loopback or the interface
+    /// has no configured IPv6 address (matching smoltcp).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `dst_addr` is the unspecified address `::`.
+    #[must_use]
+    pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
+        assert!(!dst_addr.is_unspecified());
+        if dst_addr.is_loopback() {
+            return Ipv6Address::LOCALHOST;
+        }
+        self.select_source_address_ipv6(dst_addr)
+            .unwrap_or(Ipv6Address::LOCALHOST)
+    }
+
+    /// Internal RFC 6724 IPv6 source selection returning `None` when the
+    /// interface has no eligible IPv6 address.
+    fn select_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Option<Ipv6Address> {
+        let mut best: Option<Ipv6Cidr> = None;
+        for cidr in self.addrs.iter() {
+            let IpAddress::Ipv6(addr) = cidr.address() else {
+                continue;
+            };
+            if addr.is_unspecified() || addr.is_multicast() {
+                continue;
+            }
+            if dst_addr.is_unicast_link_local() && !addr.is_unicast_link_local() {
+                // Keep non-link-local only as fallback if no link-local exists.
+                if best.is_none() {
+                    best = Some(Ipv6Cidr::new(addr, cidr.prefix_len()));
+                }
+                continue;
+            }
+            let cand = Ipv6Cidr::new(addr, cidr.prefix_len());
+            match best {
+                None => best = Some(cand),
+                Some(ref current) => {
+                    if (dst_addr.is_unicast_link_local()
+                        && !current.address().is_unicast_link_local())
+                        || better_ipv6_source(current, &cand, dst_addr)
+                    {
+                        best = Some(cand);
+                    }
+                }
+            }
+        }
+        best.map(|c| c.address())
+    }
+
     /// The source for `destination`: an address on its network, else the
-    /// first of its family.
+    /// best matching address of its family (RFC 6724 for IPv6).
     #[must_use]
     pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
-        let same = |c: &&IpCidr| {
-            matches!(
-                (c.address(), destination),
-                (IpAddress::Ipv4(_), IpAddress::Ipv4(_)) | (IpAddress::Ipv6(_), IpAddress::Ipv6(_))
-            )
-        };
-        self.addrs
-            .iter()
-            .filter(same)
-            .find(|c| c.contains_addr(destination))
-            .or_else(|| self.addrs.iter().find(same))
-            .map(IpCidr::address)
+        match destination {
+            IpAddress::Ipv4(d) => self.get_source_address_ipv4(d).map(IpAddress::Ipv4),
+            IpAddress::Ipv6(d) => {
+                if d.is_unspecified() {
+                    return self.ipv6_addr().map(IpAddress::Ipv6);
+                }
+                self.select_source_address_ipv6(d).map(IpAddress::Ipv6)
+            }
+        }
     }
 
     /// The next value of the interface's random stream, drawn from its
@@ -286,6 +447,17 @@ pub enum PollResult {
     SocketStateChanged,
 }
 
+/// What [`Interface::poll_ingress_single`] did, matching smoltcp 0.14.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollIngressSingleResult {
+    /// No packet was waiting in the device.
+    None,
+    /// One packet was processed, with no socket state change.
+    PacketProcessed,
+    /// One packet was processed and at least one socket may have changed.
+    SocketStateChanged,
+}
+
 /// An interface's link layer on arrays of the default sizes
 /// (`fictionet_layer_link::Config::DEFAULT`).
 fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Link<LinkArrays> {
@@ -299,34 +471,31 @@ fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Link<LinkArray
     .expect("the arrays are the default layout's")
 }
 
-/// The IP layer's memory in an interface: arrays of the default sizes for
-/// its tables, and the reassembly octets and the ICMP messages' octets (a
-/// message of up to `MESSAGE_MAX` octets each) in vectors sized once, when
-/// the interface is made.
+/// The IP layer's memory in an interface: fixed-size arrays for every table
+/// and byte arena, requiring no heap allocation.
 pub(crate) struct IpArena;
 
 impl IpMemory for IpArena {
     type Addresses4 = [Cidr4; IP_ADDRESSES];
     type Addresses6 = [Cidr6; IP_ADDRESSES];
     type Slots = [Slot; SLOTS];
-    type Reassembly = Vec<u8>;
+    type Reassembly = [u8; REASSEMBLY_BYTES];
     type Messages = [Message; QUEUE];
-    type MessageBytes = Vec<u8>;
+    type MessageBytes = [u8; MESSAGE_BYTES];
 }
 
 /// An interface's IP layer for a link of MTU `mtu`, reassembling datagrams
 /// of `REASSEMBLY_DATA` data octets, owing ICMP messages of up to
-/// `MESSAGE_MAX` octets, as before the memory was the caller's.
+/// `MESSAGE_MAX` octets, with zero heap allocation.
 fn ip_layer(mtu: usize) -> Ip<IpArena> {
     let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
-    let need = fictionet_layer_ip::layout(&limits);
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
         slots: [FREE; SLOTS],
-        reassembly: vec![0; need.reassembly_bytes],
+        reassembly: [0; REASSEMBLY_BYTES],
         messages: [NO_MESSAGE; QUEUE],
-        message_bytes: vec![0; need.messages_bytes],
+        message_bytes: [0; MESSAGE_BYTES],
     };
     Ip::new(IpConfig::new(mtu), &limits, arenas).expect("the arenas are the layout's")
 }
@@ -339,8 +508,6 @@ pub struct Interface {
     inner: Context,
     hardware: HardwareAddress,
     lower: Lower,
-    /// What the last `prepare` chose between the two halves.
-    pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination: the MTU less the
@@ -348,6 +515,8 @@ pub struct Interface {
     sizes: (usize, usize),
     /// The link's count of address and router changes IP last took.
     generation: u64,
+    /// Monotonic count incremented whenever interface sources/sizes change.
+    config_gen: u64,
 }
 
 impl core::fmt::Debug for Interface {
@@ -383,10 +552,10 @@ impl Interface {
             },
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
-            pending: Pending::Nothing,
             sources: (0, 0),
             sizes: (0, 0),
             generation: 0,
+            config_gen: 1,
         };
         iface.configure();
         iface
@@ -403,6 +572,26 @@ impl Interface {
         self.hardware
     }
 
+    /// Updates the interface's hardware address.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `addr` does not match the interface's medium (for example,
+    /// setting `HardwareAddress::Ip` on an Ethernet interface or an Ethernet
+    /// address on an IP interface).
+    pub fn set_hardware_addr(&mut self, addr: HardwareAddress) {
+        match (self.lower.lower.medium, addr) {
+            (LinkMedium::Ethernet, HardwareAddress::Ethernet(eth)) => {
+                self.hardware = addr;
+                self.lower.lower.address = eth.0;
+            }
+            (LinkMedium::Ip, HardwareAddress::Ip) => {
+                self.hardware = addr;
+            }
+            _ => panic!("hardware address does not match interface medium"),
+        }
+    }
+
     /// The interface's addresses.
     #[must_use]
     pub fn ip_addrs(&self) -> &[IpCidr] {
@@ -413,6 +602,12 @@ impl Interface {
     #[must_use]
     pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
         self.inner.ipv4_addr()
+    }
+
+    /// The first IPv6 address.
+    #[must_use]
+    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
+        self.inner.ipv6_addr()
     }
 
     /// Whether `addr` is one of the interface's addresses.
@@ -426,6 +621,33 @@ impl Interface {
     #[must_use]
     pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
         self.inner.get_source_address(destination)
+    }
+
+    /// The IPv4 source address for `dst_addr`.
+    #[must_use]
+    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
+        self.inner.get_source_address_ipv4(dst_addr)
+    }
+
+    /// The IPv6 source address for `dst_addr` (RFC 6724).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `dst_addr` is unspecified (`::`).
+    #[must_use]
+    pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
+        self.inner.get_source_address_ipv6(dst_addr)
+    }
+
+    /// The packet reassembly timeout.
+    #[must_use]
+    pub const fn reassembly_timeout(&self) -> Duration {
+        Duration::from_millis(self.lower.upper.host.config.reassembly_timeout_ms)
+    }
+
+    /// Sets the packet reassembly timeout.
+    pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
+        self.lower.upper.host.config.reassembly_timeout_ms = timeout.total_millis();
     }
 
     /// Changes the addresses with `f`.
@@ -449,6 +671,8 @@ impl Interface {
     /// both, IPv6's to the link as `AddressRequest`s (each new one
     /// installed, each dropped one withdrawn), and to IP once the link
     /// reports it assigned (`configure6`).
+    #[cold]
+    #[inline(never)]
     fn configure(&mut self) {
         let now = self.inner.now_ms();
         let host = &mut self.lower.upper.host;
@@ -500,6 +724,8 @@ impl Interface {
     /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
     /// section 5.4) and the default router: the route set, else one the
     /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
+    #[cold]
+    #[inline(never)]
     fn configure6(&mut self) {
         let link = &self.lower.lower;
         let host = &mut self.lower.upper.host;
@@ -529,6 +755,14 @@ impl Interface {
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
             mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         );
+        let (v4, v6) = self.sources;
+        let (s4, s6) = self.sizes;
+        self.config_gen = (u64::from(v4)
+            ^ (s4 as u64).rotate_left(32)
+            ^ (v6 as u64)
+            ^ ((v6 >> 64) as u64).rotate_left(17)
+            ^ (s6 as u64).rotate_left(49))
+            | 1;
     }
 
     /// Takes the link's new address states and routers to IP, if any
@@ -558,8 +792,487 @@ impl Interface {
         (v4, v6)
     }
 
-    /// Brings the interface and `sockets` to `timestamp`: each frame the
-    /// device received goes up, and each frame the layers owe goes down.
+    /// Synchronizes interface-owned parameters into `sockets` before driving
+    /// ingress or egress.
+    #[inline]
+    const fn prepare_sockets(&self, sockets: &mut SocketSet<'_>) {
+        if sockets.config_gen != self.config_gen {
+            self.sync_sockets_slow(sockets);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    const fn sync_sockets_slow(&self, sockets: &mut SocketSet<'_>) {
+        let (v4, v6) = self.sources;
+        let (s4, s6) = self.sizes;
+        sockets.udp.source4 = v4;
+        sockets.udp.source6 = v6;
+        sockets.udp.size4_max = s4;
+        sockets.udp.size6_max = s6;
+        if !sockets.seeded {
+            sockets.tcp.key = self.inner.tcp_key;
+            sockets.seeded = true;
+        }
+        sockets.config_gen = self.config_gen;
+    }
+
+    /// Runs bounded interface maintenance at `timestamp`: applies pending
+    /// route updates, expires timed-out IP reassembly slots, and syncs any
+    /// link-layer IPv6 address or router changes.
+    pub fn poll_maintenance(&mut self, timestamp: Instant) {
+        self.inner.now = timestamp;
+        if self.inner.routes.changed {
+            self.configure();
+        }
+        let now = self.inner.now_ms();
+        if self.lower.upper.reasm.wake() <= now {
+            self.lower.upper.expire(now);
+        }
+        let _ = self.sync6();
+    }
+
+    /// Delivers a held link-layer frame (out of line so the common direct RX
+    /// path stays small and inlined inside `Interface::poll`).
+    #[cold]
+    #[inline(never)]
+    fn deliver_held<U>(lower: &mut Lower, upper: &mut U, now: u64)
+    where
+        U: for<'x> Takes<
+                'x,
+                Below = fictionet_layer_ip::Above<'x>,
+                Refusal = fictionet_layer_ip::Refusal<'x>,
+            >,
+    {
+        let link = &mut lower.lower;
+        let ip = &mut lower.upper;
+        let refused = match link.held() {
+            Some(packet) => match arrive_through(ip, upper, now, packet) {
+                Arrival::Refused(why) => {
+                    link.held_refused(why);
+                    Some(())
+                }
+                Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
+            },
+            None => None,
+        };
+        link.release(now, refused);
+    }
+
+    /// Delivers one received frame up through link, IP, and `upper` in a
+    /// right-associated pass so LLVM fuses the layers without `Pending` spills.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into poll and socket_ingress keeps RX fused across link, IP, and transports"
+    )]
+    #[inline(always)]
+    fn deliver_frame<U>(lower: &mut Lower, upper: &mut U, now: u64, frame: &[u8])
+    where
+        U: for<'x> Takes<
+                'x,
+                Below = fictionet_layer_ip::Above<'x>,
+                Refusal = fictionet_layer_ip::Refusal<'x>,
+            >,
+    {
+        let link = &mut lower.lower;
+        let ip = &mut lower.upper;
+        match link.arrive(now, Wire { bytes: frame }) {
+            Arrival::Up(packet) => {
+                if let Arrival::Refused(why) = arrive_through(ip, upper, now, packet) {
+                    link.refused(now, why);
+                }
+            }
+            Arrival::Held => Self::deliver_held(lower, upper, now),
+            Arrival::Refused(_) | Arrival::Done => {}
+        }
+    }
+
+    /// Processes at most one incoming packet from `device` into `sockets`
+    /// without running maintenance again.
+    #[inline]
+    fn socket_ingress<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> PollIngressSingleResult {
+        let Some((rx, _)) = device.receive(timestamp) else {
+            return PollIngressSingleResult::None;
+        };
+        let now = self.inner.now_ms();
+        sockets.clear_tcp_changed();
+        let udp_before = sockets.udp_rx_total();
+        sockets.arrived_changed = false;
+        let lower = &mut self.lower;
+        rx.consume(|frame| {
+            Self::deliver_frame(lower, sockets, now, frame);
+        });
+        let _ = self.sync6();
+        let changed = sockets.arrived_changed
+            | sockets.finish_poll()
+            | (sockets.udp_rx_total() != udp_before);
+        if changed {
+            PollIngressSingleResult::SocketStateChanged
+        } else {
+            PollIngressSingleResult::PacketProcessed
+        }
+    }
+
+    /// Processes at most one incoming packet queued in `device`.
+    ///
+    /// Performs bounded work per call, matching smoltcp 0.14's
+    /// `poll_ingress_single`.
+    pub fn poll_ingress_single<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> PollIngressSingleResult {
+        self.poll_maintenance(timestamp);
+        self.prepare_sockets(sockets);
+        self.socket_ingress(timestamp, device, sockets)
+    }
+
+    /// Emits any frames owed by the link layer (ARP / Neighbor Discovery)
+    /// and advances link timers when due.
+    #[cold]
+    #[inline(never)]
+    fn drain_link<D: Device + ?Sized>(
+        link: &mut Link<LinkArrays>,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+    ) -> bool {
+        let mut sent = false;
+        while let Some(next) = link.prepare(now) {
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let len = if next.len < next.least {
+                next.least
+            } else {
+                next.len
+            };
+            tx.consume(len, |buf| {
+                link.emit(now, &mut buf[..next.len]);
+                if next.len < len {
+                    buf[next.len..].fill(0);
+                }
+            });
+            sent = true;
+        }
+        sent
+    }
+
+    /// Emits any packets owed by the IP layer (ICMP echo / errors) and
+    /// expires reassembly timers when due, wrapping each through `link`.
+    #[cold]
+    #[inline(never)]
+    fn drain_ip<D: Device + ?Sized>(
+        link: &mut Link<LinkArrays>,
+        ip: &mut Ip<IpArena>,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+    ) -> bool {
+        let mut sent = false;
+        while let Some(unit) = ip.prepare(now) {
+            let link_hdr = match link.header(&unit.requested) {
+                Sending::Now(hdr) => hdr,
+                Sending::Later => {
+                    link.want(now, &unit.requested);
+                    sent |= Self::drain_link(link, timestamp, now, device);
+                    break;
+                }
+                Sending::Never(why) => {
+                    ip.unsent(now, why);
+                    continue;
+                }
+            };
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let total = link_hdr.len + unit.len;
+            let len = if total < link_hdr.least {
+                link_hdr.least
+            } else {
+                total
+            };
+            tx.consume(len, |buf| {
+                ip.emit(now, &mut buf[link_hdr.len..total]);
+                link.wrap(now, &unit.requested, &mut buf[..total]);
+                if total < len {
+                    buf[total..].fill(0);
+                }
+            });
+            sent = true;
+        }
+        sent
+    }
+
+    /// Emits queued outbound UDP datagrams in a dedicated right-associated
+    /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "dedicated right-associated UDP TX loop stays fused across UDP, IP, and link"
+    )]
+    #[inline(never)]
+    fn drain_udp_tx<D: Device + ?Sized>(
+        link: &mut Link<LinkArrays>,
+        ip: &mut Ip<IpArena>,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        start_at: usize,
+    ) -> bool {
+        sockets.udp.turn = start_at;
+        let udp_slice = &mut sockets.tcp.rows.storage.as_mut()[sockets.udp_start..sockets.udp_end];
+        let mut udp: Udp<UdpView<'_, '_>> = Udp {
+            rows: UdpRowsMut(udp_slice),
+            turn: sockets.udp.turn,
+            chosen: usize::MAX,
+            source4: sockets.udp.source4,
+            source6: sockets.udp.source6,
+            size4_max: sockets.udp.size4_max,
+            size6_max: sockets.udp.size6_max,
+            send_error: sockets.udp.send_error,
+            send_error_at: sockets.udp.send_error_at,
+        };
+        let mut sent = false;
+        while let Some(unit) = udp.prepare(now) {
+            let ip_hdr = match ip.header(&unit.requested) {
+                Sending::Now(hdr) => hdr,
+                Sending::Later => {
+                    ip.want(now, &unit.requested);
+                    break;
+                }
+                Sending::Never(why) => {
+                    udp.unsent(now, why);
+                    while !matches!(udp.pull(now), Pulled::Nothing) {}
+                    sent = true;
+                    continue;
+                }
+            };
+            let (link_len, dst_mac, min_frame) = if matches!(link.medium, LinkMedium::Ip) {
+                (0, [0u8; 6], 0)
+            } else {
+                if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+                    udp.unsent(now, SendRefusal::TooLarge);
+                    while !matches!(udp.pull(now), Pulled::Nothing) {}
+                    sent = true;
+                    continue;
+                }
+                let Some(mac) = link.destination(&ip_hdr.requested.next_hop) else {
+                    if matches!(ip_hdr.requested.next_hop, Address::V4(_))
+                        & (link.addresses_len == 0)
+                    {
+                        udp.unsent(now, SendRefusal::LocalNetwork);
+                        while !matches!(udp.pull(now), Pulled::Nothing) {}
+                        sent = true;
+                        continue;
+                    }
+                    link.want(now, &ip_hdr.requested);
+                    if link.owed_len > 0 {
+                        if Self::drain_link(link, timestamp, now, device) {
+                            sent = true;
+                        }
+                        if link.owed_len > 0 {
+                            break;
+                        }
+                        continue;
+                    }
+                    break;
+                };
+                (
+                    fictionet_layer_link::HEADER,
+                    mac,
+                    fictionet_layer_link::MIN_FRAME,
+                )
+            };
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let hdr_len = link_len + ip_hdr.len;
+            let total = hdr_len + unit.len;
+            let frame_len = if total < min_frame { min_frame } else { total };
+            tx.consume(frame_len, |buf| {
+                udp.emit(now, &mut buf[hdr_len..total]);
+                ip.wrap(now, &unit.requested, &mut buf[link_len..total]);
+                if link_len > 0 {
+                    link.wrap_resolved(now, &ip_hdr.requested, dst_mac, &mut buf[..total]);
+                    if total < frame_len {
+                        buf[total..].fill(0);
+                    }
+                }
+            });
+            sent = true;
+        }
+        sockets.udp.turn = udp.turn;
+        sockets.udp.send_error = udp.send_error;
+        sockets.udp.send_error_at = udp.send_error_at;
+        sent
+    }
+
+    /// Right-associated TX loop shared by `poll_egress` and `poll`: avoids
+    /// `Pending` spills and resolves Ethernet MACs once per frame.
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_lines,
+        reason = "right-associated TX loop stays in one body so LLVM fuses layers without Pending spills"
+    )]
+    #[inline(always)]
+    fn egress_loop<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        already_changed: bool,
+    ) -> bool {
+        let mut changed = already_changed;
+        loop {
+            while sockets.udp.send_error.is_some() {
+                let _ = sockets.pull(now);
+                changed = true;
+            }
+            let link = &mut self.lower.lower;
+            let ip = &mut self.lower.upper;
+            link.advance(now);
+            if (link.owed_len > 0) | (now >= link.due) {
+                if Self::drain_link(link, timestamp, now, device) {
+                    changed = true;
+                }
+                if link.owed_len > 0 {
+                    if !self.sync6() {
+                        break;
+                    }
+                    continue;
+                }
+            }
+            if (ip.host.icmp.len > 0) | (ip.reasm.wake() <= now) {
+                if Self::drain_ip(link, ip, timestamp, now, device) {
+                    changed = true;
+                }
+                if ip.host.icmp.len > 0 {
+                    if !self.sync6() {
+                        break;
+                    }
+                    continue;
+                }
+            }
+            if (sockets.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
+                let tcp = &mut sockets.tcp;
+                while let Some(unit) = tcp.prepare(now) {
+                    let ip_hdr = match ip.header(&unit.requested) {
+                        Sending::Now(hdr) => hdr,
+                        Sending::Later => {
+                            ip.want(now, &unit.requested);
+                            break;
+                        }
+                        Sending::Never(why) => {
+                            tcp.unsent(now, why);
+                            changed = true;
+                            continue;
+                        }
+                    };
+                    let (link_len, dst_mac, min_frame) = if matches!(link.medium, LinkMedium::Ip) {
+                        (0, [0u8; 6], 0)
+                    } else {
+                        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+                            tcp.unsent(now, SendRefusal::TooLarge);
+                            changed = true;
+                            continue;
+                        }
+                        let Some(mac) = link.destination(&ip_hdr.requested.next_hop) else {
+                            if matches!(ip_hdr.requested.next_hop, Address::V4(_))
+                                & (link.addresses_len == 0)
+                            {
+                                tcp.unsent(now, SendRefusal::LocalNetwork);
+                                changed = true;
+                                continue;
+                            }
+                            link.want(now, &ip_hdr.requested);
+                            if link.owed_len > 0 {
+                                if Self::drain_link(link, timestamp, now, device) {
+                                    changed = true;
+                                }
+                                if link.owed_len > 0 {
+                                    break;
+                                }
+                                continue;
+                            }
+                            break;
+                        };
+                        (
+                            fictionet_layer_link::HEADER,
+                            mac,
+                            fictionet_layer_link::MIN_FRAME,
+                        )
+                    };
+                    let Some(tx) = device.transmit(timestamp) else {
+                        break;
+                    };
+                    let hdr_len = link_len + ip_hdr.len;
+                    let total = hdr_len + unit.len;
+                    let frame_len = if total < min_frame { min_frame } else { total };
+                    tx.consume(frame_len, |buf| {
+                        tcp.emit(now, &mut buf[hdr_len..total]);
+                        ip.wrap(now, &unit.requested, &mut buf[link_len..total]);
+                        if link_len > 0 {
+                            link.wrap_resolved(now, &ip_hdr.requested, dst_mac, &mut buf[..total]);
+                            if total < frame_len {
+                                buf[total..].fill(0);
+                            }
+                        }
+                    });
+                    changed = true;
+                }
+            }
+            if (sockets.udp_count > 0) & sockets.udp.send_error.is_none() {
+                let udp_at = sockets.first_udp_tx();
+                if udp_at != usize::MAX
+                    && Self::drain_udp_tx(link, ip, timestamp, now, device, sockets, udp_at)
+                {
+                    changed = true;
+                }
+            }
+            // An address the link found unique, or a router it learned,
+            // lets units wait no longer: IP takes them and the layers send
+            // again.
+            if !self.sync6() {
+                break;
+            }
+        }
+        changed
+    }
+
+    /// Pulls upward notices and transmits frames owed by the interface and
+    /// `sockets` through `device`.
+    pub fn poll_egress<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> PollResult {
+        self.inner.now = timestamp;
+        if self.inner.routes.changed {
+            self.configure();
+        }
+        let now = self.inner.now_ms();
+        self.prepare_sockets(sockets);
+        let changed =
+            self.egress_loop(timestamp, now, device, sockets, false) | sockets.finish_poll();
+        if changed {
+            PollResult::SocketStateChanged
+        } else {
+            PollResult::None
+        }
+    }
+
+    /// Brings the interface and `sockets` to `timestamp`: runs maintenance,
+    /// drains every frame the device received, and emits every frame the
+    /// layers owe.
     pub fn poll<D: Device + ?Sized>(
         &mut self,
         timestamp: Instant,
@@ -571,48 +1284,17 @@ impl Interface {
             self.configure();
         }
         let now = self.inner.now_ms();
-        let (v4, v6) = self.sources;
-        let upper = &mut sockets.transports;
-        upper.second.source4 = v4;
-        upper.second.source6 = v6;
-        (upper.second.size4_max, upper.second.size6_max) = self.sizes;
-        if !sockets.seeded {
-            upper.first.key = self.inner.tcp_key;
-            sockets.seeded = true;
-        }
-        let mut changed = false;
+        self.prepare_sockets(sockets);
+        let mut received = false;
         while let Some((rx, _)) = device.receive(timestamp) {
             let lower = &mut self.lower;
             rx.consume(|frame| {
-                let _ = arrive_through(lower, upper, now, Wire { bytes: frame });
+                Self::deliver_frame(lower, sockets, now, frame);
             });
-            changed = true;
+            received = true;
         }
-        loop {
-            // What the layers owe up with no frame goes up before any
-            // output is chosen.
-            while !matches!(pull_through(&mut self.lower, upper, now), Pulled::Nothing) {
-                changed = true;
-            }
-            while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
-                let Some(tx) = device.transmit(timestamp) else {
-                    self.pending = Pending::Nothing;
-                    break;
-                };
-                let lower = &mut self.lower;
-                let pending = &mut self.pending;
-                tx.consume(next.len, |buf| {
-                    emit_through(lower, upper, pending, now, buf);
-                });
-                changed = true;
-            }
-            // An address the link found unique, or a router it learned,
-            // lets units wait no longer: IP takes them and the layers send
-            // again.
-            if !self.sync6() {
-                break;
-            }
-        }
+        let changed =
+            self.egress_loop(timestamp, now, device, sockets, received) | sockets.finish_poll();
         if changed {
             PollResult::SocketStateChanged
         } else {
@@ -623,7 +1305,7 @@ impl Interface {
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let a = self.lower.wake();
-        let b = sockets.transports.wake();
+        let b = sockets.wake();
         let at = if a < b { a } else { b };
         if at == u64::MAX {
             return None;
@@ -644,23 +1326,20 @@ impl Interface {
     }
 }
 
-/// A place for one socket in a [`SocketSet`]: smoltcp's storage, which a
-/// set of this crate does not need; a set keeps its rows itself.
+/// A place for one socket in a [`SocketSet`]: holds a socket in place with
+/// zero heap allocation, matching smoltcp's `SocketStorage`.
 #[derive(Debug, Default)]
 pub struct SocketStorage<'a> {
-    socket: core::marker::PhantomData<Socket<'a>>,
+    pub(crate) socket: Option<Socket<'a>>,
 }
 
 impl SocketStorage<'_> {
     /// An empty place.
-    pub const EMPTY: Self = Self {
-        socket: core::marker::PhantomData,
-    };
+    pub const EMPTY: Self = Self { socket: None };
 }
 
-/// A socket's name in its set: the place of its row, the TCP rows at even
-/// numbers and the UDP rows at odd ones. A removed socket's handle names
-/// the next socket of its kind added.
+/// A socket's handle in its [`SocketSet`]. A removed socket's handle may be
+/// reused by the next socket added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SocketHandle(usize);
 
@@ -670,78 +1349,56 @@ impl core::fmt::Display for SocketHandle {
     }
 }
 
-impl SocketHandle {
-    /// The handle of the TCP row at `at`.
-    const fn tcp(at: usize) -> Self {
-        Self(2 * at)
-    }
-
-    /// The handle of the UDP row at `at`.
-    const fn udp(at: usize) -> Self {
-        Self(2 * at + 1)
-    }
-
-    /// The row it names: its place, and whether that is among the UDP
-    /// rows.
-    const fn place(self) -> (usize, bool) {
-        (self.0 / 2, self.0 % 2 == 1)
-    }
+/// The TCP layer's rows backed directly by the set's [`SocketStorage`] slice.
+/// `tcp_end` tracks one past the highest occupied TCP slot so scans skip
+/// trailing UDP and empty slots.
+pub(crate) struct SocketRows<'a> {
+    storage: ManagedSlice<'a, SocketStorage<'a>>,
+    tcp_end: usize,
 }
 
-/// The places of one transport's rows: each a socket, or empty.
-type Places<'a> = Vec<Option<Socket<'a>>>;
-
-/// The TCP layer's rows: the set's TCP sockets.
-pub(crate) struct TcpRows<'a>(Places<'a>);
-
-impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
+impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for SocketRows<'a> {
     #[inline]
     fn count(&self) -> usize {
-        self.0.len()
+        self.tcp_end
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>>> {
-        match self.0.get(at) {
-            Some(Some(Socket::Tcp(s))) => Some(&s.conn),
+        match self.storage.as_ref().get(at) {
+            Some(SocketStorage {
+                socket: Some(Socket::Tcp(s)),
+            }) => Some(&s.conn),
             _ => None,
         }
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>>> {
-        match self.0.get_mut(at) {
-            Some(Some(Socket::Tcp(s))) => Some(&mut s.conn),
+        match self.storage.as_mut().get_mut(at) {
+            Some(SocketStorage {
+                socket: Some(Socket::Tcp(s)),
+            }) => Some(&mut s.conn),
             _ => None,
         }
     }
 }
 
-/// The TCP layer's memory in a set: its rows are the set's TCP sockets,
-/// each on the two buffers it was made with (smoltcp's `SocketBuffer`s);
-/// the resets it owes are an array.
+/// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
+/// caller's [`SocketStorage`] slice and fixed reset ring, zero heap allocation.
 pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
 
 impl<'a> TcpMemory for TcpArena<'a> {
     type Buffer = ManagedSlice<'a, u8>;
-    type Rows = TcpRows<'a>;
+    type Rows = SocketRows<'a>;
     type Owed = [TcpOwed; RESETS];
 }
-
-/// The configuration of a set's TCP layer: no rows at first (a socket
-/// brings its own row and buffers when added), [`RESETS`] resets owed.
-const TCP: TcpConfig = TcpConfig {
-    connections: 0,
-    receive_bytes: 0,
-    send_bytes: 0,
-    resets: RESETS,
-};
-
-/// The UDP layer's rows: the set's UDP sockets.
-pub(crate) struct UdpRows<'a>(Places<'a>);
 
 /// A UDP row of the set.
 type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
 
-impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
+/// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice.
+pub(crate) struct UdpRowsMut<'b, 'a>(&'b mut [SocketStorage<'a>]);
+
+impl<'a> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a> {
     #[inline]
     fn count(&self) -> usize {
         self.0.len()
@@ -749,135 +1406,249 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         match self.0.get(at) {
-            Some(Some(Socket::Udp(s))) => Some(&s.row),
+            Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) => Some(&s.row),
             _ => None,
         }
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
         match self.0.get_mut(at) {
-            Some(Some(Socket::Udp(s))) => Some(&mut s.row),
+            Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) => Some(&mut s.row),
             _ => None,
         }
     }
 }
 
-/// The UDP layer's memory in a set: its rows are the set's UDP sockets,
-/// each on the two queues it was made with (smoltcp's `PacketBuffer`s).
-pub(crate) struct UdpArena<'a>(core::marker::PhantomData<&'a ()>);
+/// Read-only view of the UDP sockets inside a [`SocketSet`]'s storage slice.
+pub(crate) struct UdpRowsRef<'b, 'a>(&'b [SocketStorage<'a>]);
 
-impl<'a> UdpMemory for UdpArena<'a> {
+impl<'a> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a> {
+    #[inline]
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+    #[inline]
+    fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
+        match self.0.get(at) {
+            Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) => Some(&s.row),
+            _ => None,
+        }
+    }
+    #[inline]
+    fn row_mut(&mut self, _at: usize) -> Option<&mut UdpQueues<'a>> {
+        None
+    }
+}
+
+/// Mutable UDP memory view borrowing the set's storage slice.
+pub(crate) struct UdpView<'b, 'a>(core::marker::PhantomData<&'b mut &'a ()>);
+
+impl<'b, 'a> UdpMemory for UdpView<'b, 'a> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRows<'a>;
+    type Rows = UdpRowsMut<'b, 'a>;
 }
 
-/// The configuration of a set's UDP layer: no rows at first (a socket
-/// brings its own row and queues when added).
-const UDP: UdpConfig = UdpConfig {
-    sockets: 0,
-    entries: 0,
-    payload_bytes: 0,
-};
+/// Read-only UDP memory view for `&self` wake queries.
+pub(crate) struct UdpRefView<'b, 'a>(core::marker::PhantomData<&'b &'a ()>);
 
-/// A set's UDP layer, on its arenas: no rows yet.
-fn udp_layer<'a>() -> Udp<UdpArena<'a>> {
-    let arenas = UdpArenas {
-        rows: UdpRows(Vec::new()),
-    };
-    Udp::new(&UDP, arenas).expect("no arena is needed at first")
+impl<'b, 'a> UdpMemory for UdpRefView<'b, 'a> {
+    type Meta = ManagedSlice<'a, Meta>;
+    type Payload = ManagedSlice<'a, u8>;
+    type Rows = UdpRowsRef<'b, 'a>;
 }
 
-/// The set's half of the stack: TCP and UDP side by side.
-type Transports<'a> = Pair<Tcp<TcpArena<'a>>, Udp<UdpArena<'a>>>;
+/// Persistent host-level UDP state stored alongside the socket slice.
+struct UdpState {
+    turn: usize,
+    chosen: usize,
+    source4: u32,
+    source6: u128,
+    size4_max: usize,
+    size6_max: usize,
+    send_error: Option<SendRefusal>,
+    send_error_at: usize,
+}
 
-/// A set of sockets: the transports' rows.
-///
-/// What differs from smoltcp: a set grows as sockets are added and keeps
-/// no storage of the caller's; `iter` and `iter_mut` give the sockets in
-/// the order of their handles, as smoltcp's do; a socket put in the place
-/// of one of the other kind through `iter_mut` is kept but not run.
+impl UdpState {
+    const fn new() -> Self {
+        Self {
+            turn: 0,
+            chosen: 0,
+            source4: 0,
+            source6: 0,
+            size4_max: 0,
+            size6_max: 0,
+            send_error: None,
+            send_error_at: 0,
+        }
+    }
+}
+
+/// A set of sockets backed by caller-provided [`SocketStorage`] (borrowed
+/// slice in `no_std`, or growable `Vec` with the `alloc` feature).
 pub struct SocketSet<'a> {
-    transports: Transports<'a>,
+    tcp: Tcp<TcpArena<'a>>,
+    udp: UdpState,
+    tcp_count: usize,
+    udp_count: usize,
+    udp_start: usize,
+    udp_end: usize,
+    turn: Turn,
     seeded: bool,
+    config_gen: u64,
+    arrived_changed: bool,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let count = self
+            .tcp
+            .rows
+            .storage
+            .iter()
+            .filter(|slot| slot.socket.is_some())
+            .count();
         f.debug_struct("SocketSet")
-            .field("tcp", &self.transports.first.rows.0.len())
-            .field("udp", &self.transports.second.rows.0.len())
+            .field("sockets", &count)
+            .field("capacity", &self.tcp.rows.storage.len())
             .finish_non_exhaustive()
     }
 }
 
-/// Puts `socket` in the first empty place of `places`, or a new one at the
-/// end. Answers its place.
-fn put<'a>(places: &mut Places<'a>, socket: Socket<'a>) -> usize {
-    if let Some(at) = places.iter().position(Option::is_none) {
-        places[at] = Some(socket);
-        return at;
-    }
-    places.push(Some(socket));
-    places.len() - 1
-}
-
-/// A set's TCP layer, on its arenas: no rows yet, and the places of the
-/// resets it owes.
-fn tcp_layer<'a>() -> Tcp<TcpArena<'a>> {
-    let arenas = TcpArenas {
-        rows: TcpRows(Vec::new()),
-        owed: [NO_RESET; RESETS],
-    };
-    Tcp::new(&TCP, arenas, [0; 32]).expect("the owed arena is the layout's")
-}
-
 impl<'a> SocketSet<'a> {
-    /// An empty set. The storage smoltcp's set takes is not needed: the
-    /// set keeps its rows itself.
+    /// Creates a socket set backed by `sockets`.
+    ///
+    /// Pass `&mut [SocketStorage::EMPTY; N]` for fixed-capacity zero-heap
+    /// storage, or a `Vec<SocketStorage<'_>>` (when `alloc` is enabled) for
+    /// growable storage.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
-        let _ = sockets.into();
         Self {
-            transports: Pair::new(
-                tcp_layer(),
-                fictionet_layer_tcp::PROTOCOL,
-                udp_layer(),
-                fictionet_layer_udp::PROTOCOL,
-            ),
+            tcp: Tcp {
+                rows: SocketRows {
+                    storage: sockets.into(),
+                    tcp_end: 0,
+                },
+                owed: [NO_RESET; RESETS],
+                owed_start: 0,
+                owed_len: 0,
+                key: [0; 32],
+                turn: 0,
+                prepared: Prepared::Nothing,
+                built: Built::NONE,
+                chosen_tos: 0,
+                chosen_hop_limit: None,
+                reports_owed: false,
+            },
+            udp: UdpState::new(),
+            tcp_count: 0,
+            udp_count: 0,
+            udp_start: 0,
+            udp_end: 0,
+            turn: Turn::First,
             seeded: false,
+            config_gen: 0,
+            arrived_changed: false,
         }
     }
 
-    /// Adds `socket`; gives its handle.
+    /// Updates cached TCP/UDP index bounds after inserting at `index`.
+    const fn note_added(&mut self, index: usize, is_tcp: bool) {
+        if is_tcp {
+            self.tcp_count += 1;
+            if index + 1 > self.tcp.rows.tcp_end {
+                self.tcp.rows.tcp_end = index + 1;
+            }
+        } else {
+            if self.udp_count == 0 {
+                if self.udp.send_error.is_none() {
+                    self.udp_start = index;
+                }
+                self.udp_end = index + 1;
+                self.udp.turn = 0;
+            } else {
+                if index < self.udp_start && self.udp.send_error.is_none() {
+                    let shift = self.udp_start - index;
+                    self.udp_start = index;
+                    self.udp.turn = self.udp.turn.saturating_add(shift);
+                }
+                if index + 1 > self.udp_end {
+                    self.udp_end = index + 1;
+                }
+            }
+            self.udp_count += 1;
+        }
+    }
+
+    /// Recomputes cached TCP/UDP index bounds after removing a socket.
+    fn recompute_bounds(&mut self) {
+        let mut tcp_end = 0;
+        let mut udp_start = usize::MAX;
+        let mut udp_end = 0;
+        for (i, slot) in self.tcp.rows.storage.iter().enumerate() {
+            match &slot.socket {
+                Some(Socket::Tcp(_)) => tcp_end = i + 1,
+                Some(Socket::Udp(_)) => {
+                    if udp_start == usize::MAX {
+                        udp_start = i;
+                    }
+                    udp_end = i + 1;
+                }
+                None => {}
+            }
+        }
+        self.tcp.rows.tcp_end = tcp_end;
+        if self.tcp.turn >= tcp_end {
+            self.tcp.turn = 0;
+        }
+        if self.udp.send_error.is_none() {
+            if udp_start == usize::MAX {
+                self.udp_start = 0;
+                self.udp_end = 0;
+            } else {
+                self.udp_start = udp_start;
+                self.udp_end = udp_end;
+            }
+            self.udp.turn = 0;
+        } else if udp_end > self.udp_end {
+            self.udp_end = udp_end;
+        }
+    }
+
+    /// Adds `socket` to the set and returns its handle.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the set is backed by a fixed-size borrowed slice and has no
+    /// empty slot left.
     pub fn add<T: AnySocket<'a>>(&mut self, socket: T) -> SocketHandle {
-        match socket.upcast() {
-            s @ Socket::Tcp(_) => SocketHandle::tcp(put(&mut self.transports.first.rows.0, s)),
-            s @ Socket::Udp(_) => SocketHandle::udp(put(&mut self.transports.second.rows.0, s)),
+        let socket = socket.upcast();
+        let is_tcp = matches!(socket, Socket::Tcp(_));
+        for (index, slot) in self.tcp.rows.storage.iter_mut().enumerate() {
+            if slot.socket.is_none() {
+                slot.socket = Some(socket);
+                self.note_added(index, is_tcp);
+                return SocketHandle(index);
+            }
         }
-    }
-
-    /// The place `handle` names.
-    fn place(&self, handle: SocketHandle) -> Option<&Socket<'a>> {
-        let (at, udp) = handle.place();
-        let places = if udp {
-            &self.transports.second.rows.0
-        } else {
-            &self.transports.first.rows.0
-        };
-        places.get(at).and_then(Option::as_ref)
-    }
-
-    /// The place `handle` names, to change.
-    fn place_mut(&mut self, handle: SocketHandle) -> &mut Option<Socket<'a>> {
-        let (at, udp) = handle.place();
-        let places = if udp {
-            &mut self.transports.second.rows.0
-        } else {
-            &mut self.transports.first.rows.0
-        };
-        places
-            .get_mut(at)
-            .expect("handle does not refer to a valid socket")
+        match &mut self.tcp.rows.storage {
+            ManagedSlice::Borrowed(_) => panic!("adding a socket to a full SocketSet"),
+            #[cfg(feature = "alloc")]
+            ManagedSlice::Owned(vec) => {
+                vec.push(SocketStorage {
+                    socket: Some(socket),
+                });
+                let index = vec.len() - 1;
+                self.note_added(index, is_tcp);
+                SocketHandle(index)
+            }
+        }
     }
 
     /// The socket at `handle`.
@@ -888,7 +1659,11 @@ impl<'a> SocketSet<'a> {
     #[must_use]
     pub fn get<T: AnySocket<'a>>(&self, handle: SocketHandle) -> &T {
         let socket = self
-            .place(handle)
+            .tcp
+            .rows
+            .storage
+            .get(handle.0)
+            .and_then(|s| s.socket.as_ref())
             .expect("handle does not refer to a valid socket");
         T::downcast(socket).expect("handle refers to a socket of a wrong type")
     }
@@ -900,8 +1675,11 @@ impl<'a> SocketSet<'a> {
     /// When `handle` names no socket, or one of another kind.
     pub fn get_mut<T: AnySocket<'a>>(&mut self, handle: SocketHandle) -> &mut T {
         let socket = self
-            .place_mut(handle)
-            .as_mut()
+            .tcp
+            .rows
+            .storage
+            .get_mut(handle.0)
+            .and_then(|s| s.socket.as_mut())
             .expect("handle does not refer to a valid socket");
         T::downcast_mut(socket).expect("handle refers to a socket of a wrong type")
     }
@@ -913,52 +1691,414 @@ impl<'a> SocketSet<'a> {
     ///
     /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
-        self.place_mut(handle)
-            .take()
-            .expect("handle does not refer to a valid socket")
+        let removed = self
+            .tcp
+            .rows
+            .storage
+            .get_mut(handle.0)
+            .and_then(|s| s.socket.take())
+            .expect("handle does not refer to a valid socket");
+        match removed {
+            Socket::Tcp(_) => self.tcp_count -= 1,
+            Socket::Udp(_) => self.udp_count -= 1,
+        }
+        self.recompute_bounds();
+        removed
     }
 
-    /// The sockets with their handles, in the order of the handles.
+    /// The sockets with their handles, in handle order.
     pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<'a>)> {
-        let tcp = &self.transports.first.rows.0;
-        let udp = &self.transports.second.rows.0;
-        let places = tcp.len().max(udp.len());
-        (0..places).flat_map(move |at| {
-            let t = tcp.get(at).and_then(Option::as_ref);
-            let u = udp.get(at).and_then(Option::as_ref);
-            [
-                t.map(|s| (SocketHandle::tcp(at), s)),
-                u.map(|s| (SocketHandle::udp(at), s)),
-            ]
-            .into_iter()
-            .flatten()
-        })
+        self.tcp
+            .rows
+            .storage
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| slot.socket.as_ref().map(|s| (SocketHandle(i), s)))
     }
 
-    /// The sockets with their handles, to change, in the order of the
-    /// handles.
+    /// The sockets with their handles, to change, in handle order.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (SocketHandle, &mut Socket<'a>)> {
-        let mut tcp = self.transports.first.rows.0.iter_mut();
-        let mut udp = self.transports.second.rows.0.iter_mut();
-        let places = tcp.len().max(udp.len());
-        (0..places).flat_map(move |at| {
-            let t = tcp.next().and_then(Option::as_mut);
-            let u = udp.next().and_then(Option::as_mut);
-            [
-                t.map(|s| (SocketHandle::tcp(at), s)),
-                u.map(|s| (SocketHandle::udp(at), s)),
-            ]
-            .into_iter()
-            .flatten()
-        })
+        self.tcp
+            .rows
+            .storage
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, slot)| slot.socket.as_mut().map(|s| (SocketHandle(i), s)))
+    }
+
+    /// Runs `f` on the set's in-place [`Tcp`] layer.
+    #[cfg(all(test, feature = "std"))]
+    #[inline]
+    pub(crate) fn with_tcp<R>(&mut self, f: impl FnOnce(&mut Tcp<TcpArena<'a>>) -> R) -> R {
+        f(&mut self.tcp)
+    }
+
+    /// Runs `f` on a read-only reference to the set's in-place [`Tcp`] layer.
+    #[cfg(all(test, feature = "std"))]
+    #[inline]
+    pub(crate) fn with_tcp_ref<R>(&self, f: impl FnOnce(&Tcp<TcpArena<'a>>) -> R) -> R {
+        f(&self.tcp)
+    }
+
+    /// Runs `f` on a zero-copy mutable [`Udp`] view over this set's storage.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates Udp view copies into the stack during poll"
+    )]
+    #[inline(always)]
+    fn with_udp<R>(&mut self, f: impl FnOnce(&mut Udp<UdpView<'_, 'a>>) -> R) -> R {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.udp_start..self.udp_end];
+        let mut udp: Udp<UdpView<'_, '_>> = Udp {
+            rows: UdpRowsMut(slice),
+            turn: self.udp.turn,
+            chosen: self.udp.chosen,
+            source4: self.udp.source4,
+            source6: self.udp.source6,
+            size4_max: self.udp.size4_max,
+            size6_max: self.udp.size6_max,
+            send_error: self.udp.send_error,
+            send_error_at: self.udp.send_error_at,
+        };
+        let out = f(&mut udp);
+        self.udp.turn = udp.turn;
+        self.udp.chosen = udp.chosen;
+        self.udp.send_error = udp.send_error;
+        self.udp.send_error_at = udp.send_error_at;
+        out
+    }
+
+    /// Runs `f` on a read-only [`Udp`] view over this set's storage.
+    #[inline]
+    fn with_udp_ref<R>(&self, f: impl FnOnce(&Udp<UdpRefView<'_, 'a>>) -> R) -> R {
+        let slice = &self.tcp.rows.storage.as_ref()[self.udp_start..self.udp_end];
+        let udp = Udp {
+            rows: UdpRowsRef(slice),
+            turn: self.udp.turn,
+            chosen: self.udp.chosen,
+            source4: self.udp.source4,
+            source6: self.udp.source6,
+            size4_max: self.udp.size4_max,
+            size6_max: self.udp.size6_max,
+            send_error: self.udp.send_error,
+            send_error_at: self.udp.send_error_at,
+        };
+        f(&udp)
+    }
+
+    /// Clears `changed` on all TCP sockets before a single-packet ingress check.
+    #[inline]
+    fn clear_tcp_changed(&mut self) {
+        if self.tcp_count == 0 {
+            return;
+        }
+        for slot in &mut self.tcp.rows.storage.as_mut()[..self.tcp.rows.tcp_end] {
+            if let Some(Socket::Tcp(s)) = &mut slot.socket {
+                s.conn.changed = false;
+            }
+        }
+    }
+
+    /// Total queued received UDP datagrams across all UDP sockets in the set.
+    #[inline]
+    fn udp_rx_total(&self) -> usize {
+        if self.udp_count == 0 {
+            return 0;
+        }
+        let mut total = 0;
+        for slot in &self.tcp.rows.storage.as_ref()[self.udp_start..self.udp_end] {
+            if let Some(Socket::Udp(s)) = &slot.socket {
+                total += s.row.rx.len;
+            }
+        }
+        total
+    }
+
+    /// Relative index within `udp_start..udp_end` of the first UDP socket with
+    /// a queued outbound datagram, or `usize::MAX` if none.
+    #[inline]
+    fn first_udp_tx(&self) -> usize {
+        let slice = self.tcp.rows.storage.as_ref();
+        if self.udp_end - self.udp_start == 1 {
+            return match slice.get(self.udp_start) {
+                Some(SocketStorage {
+                    socket: Some(Socket::Udp(s)),
+                }) if s.row.tx.len > 0 => 0,
+                _ => usize::MAX,
+            };
+        }
+        for (i, slot) in slice[self.udp_start..self.udp_end].iter().enumerate() {
+            if let Some(Socket::Udp(s)) = &slot.socket
+                && s.row.tx.len > 0
+            {
+                return i;
+            }
+        }
+        usize::MAX
+    }
+
+    /// Post-poll sweep: collects and clears TCP `changed` flags and wakes any
+    /// registered async wakers.
+    #[inline]
+    fn finish_poll(&mut self) -> bool {
+        #[cfg(feature = "async")]
+        let check_wakers = crate::socket::WakerRegistration::any_registered();
+        #[cfg(not(feature = "async"))]
+        let check_wakers = false;
+        if check_wakers {
+            return self.finish_poll_with_wakers();
+        }
+        let end = self.tcp.rows.tcp_end;
+        if end == 0 {
+            return false;
+        }
+        let slice = self.tcp.rows.storage.as_mut();
+        if end == 1 {
+            if let Some(SocketStorage {
+                socket: Some(Socket::Tcp(s)),
+            }) = slice.get_mut(0)
+                && s.conn.changed
+            {
+                s.conn.changed = false;
+                return true;
+            }
+            return false;
+        }
+        let mut any = false;
+        for slot in slice.iter_mut().take(end) {
+            if let Some(Socket::Tcp(s)) = &mut slot.socket
+                && s.conn.changed
+            {
+                any = true;
+                s.conn.changed = false;
+            }
+        }
+        any
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn finish_poll_with_wakers(&mut self) -> bool {
+        let mut any = false;
+        for slot in self.tcp.rows.storage.iter_mut() {
+            match &mut slot.socket {
+                Some(Socket::Tcp(s)) => {
+                    if s.conn.changed {
+                        any = true;
+                        s.conn.changed = false;
+                    }
+                    #[cfg(feature = "async")]
+                    s.wake_wakers();
+                }
+                Some(Socket::Udp(s)) => {
+                    #[cfg(feature = "async")]
+                    s.wake_wakers();
+                    let _ = s;
+                }
+                None => {}
+            }
+        }
+        any
     }
 }
 
-#[cfg(test)]
+impl Holds for SocketSet<'_> {
+    type Answer = ();
+
+    fn release(&mut self, _now: u64, _refused: Option<Self::Answer>) {}
+}
+
+impl Layer for SocketSet<'_> {
+    type Request = Either<NoUnit, NoUnit>;
+    type Requested = ToIp;
+    type Unsendable = SendRefusal;
+
+    fn header(&self, _request: &Self::Request) -> Sending<ToIp, SendRefusal> {
+        Sending::Later
+    }
+
+    fn want(&mut self, _now: u64, _request: &Self::Request) {}
+
+    #[allow(clippy::inline_always, reason = "keeps mixed-set egress fused")]
+    #[inline(always)]
+    fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
+        if self.udp_count == 0 {
+            if self.tcp_count == 0 {
+                return None;
+            }
+            let out = self.tcp.prepare(now)?;
+            self.turn = Turn::First;
+            return Some(out);
+        }
+        if self.tcp_count == 0 {
+            let out = self.with_udp(|u| u.prepare(now))?;
+            self.turn = Turn::Second;
+            return Some(out);
+        }
+        let first_go = matches!(self.turn, Turn::First);
+        if first_go {
+            if let Some(out) = self.tcp.prepare(now) {
+                return Some(out);
+            }
+            if let Some(out) = self.with_udp(|u| u.prepare(now)) {
+                self.turn = Turn::Second;
+                return Some(out);
+            }
+        } else {
+            if let Some(out) = self.with_udp(|u| u.prepare(now)) {
+                return Some(out);
+            }
+            if let Some(out) = self.tcp.prepare(now) {
+                self.turn = Turn::First;
+                return Some(out);
+            }
+        }
+        None
+    }
+
+    #[allow(clippy::inline_always, reason = "keeps mixed-set egress fused")]
+    #[inline(always)]
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        match self.turn {
+            Turn::First => {
+                self.tcp.emit(now, out);
+                self.turn = Turn::Second;
+            }
+            Turn::Second => {
+                self.with_udp(|u| u.emit(now, out));
+                self.turn = Turn::First;
+            }
+        }
+    }
+
+    #[inline]
+    fn unsent(&mut self, now: u64, why: SendRefusal) {
+        match self.turn {
+            Turn::First => {
+                self.tcp.unsent(now, why);
+                self.turn = Turn::Second;
+            }
+            Turn::Second => {
+                self.with_udp(|u| u.unsent(now, why));
+                self.turn = Turn::First;
+            }
+        }
+    }
+
+    fn wrap(&mut self, _now: u64, _request: &Self::Request, _out: &mut [u8]) {}
+
+    #[inline]
+    fn wake(&self) -> u64 {
+        let a = if self.tcp_count > 0 {
+            self.tcp.earliest()
+        } else {
+            u64::MAX
+        };
+        let b = if self.udp_count > 0 {
+            self.with_udp_ref(|u| u.wake())
+        } else {
+            u64::MAX
+        };
+        if a < b { a } else { b }
+    }
+}
+
+impl<'x> Takes<'x> for SocketSet<'_> {
+    type Below = fictionet_layer_ip::Above<'x>;
+    type Above = Either<fictionet_layer_tcp::ToUser, fictionet_layer_udp::ToUser<'x>>;
+    type Refusal = fictionet_layer_ip::Refusal<'x>;
+    type UpperRefusal = Either<TcpCallError, UdpRecvError>;
+
+    #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
+    #[inline(always)]
+    fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
+        let number = below.protocol();
+        if number == fictionet_layer_tcp::PROTOCOL {
+            let out = self.tcp.arrive(now, below);
+            return match out {
+                Arrival::Up(above) => Arrival::Up(Either::First(above)),
+                Arrival::Held => Arrival::Held,
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
+        }
+        if number == fictionet_layer_udp::PROTOCOL {
+            let udp_start = self.udp_start;
+            let udp_end = self.udp_end;
+            let mut udp: Udp<UdpView<'_, '_>> = Udp {
+                rows: UdpRowsMut(&mut self.tcp.rows.storage.as_mut()[udp_start..udp_end]),
+                turn: 0,
+                chosen: usize::MAX,
+                source4: self.udp.source4,
+                source6: self.udp.source6,
+                size4_max: 0,
+                size6_max: 0,
+                send_error: None,
+                send_error_at: 0,
+            };
+            let out = udp.arrive(now, below);
+            return match out {
+                Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
+                    if let Some(SocketStorage {
+                        socket: Some(Socket::Udp(s)),
+                    }) = self.tcp.rows.storage.get_mut(udp_start + handle)
+                    {
+                        s.icmp_error = Some(e.message);
+                        self.arrived_changed = true;
+                    }
+                    Arrival::Done
+                }
+                Arrival::Up(FromUdp::PathMtu(notice)) => {
+                    for slot in &mut self.tcp.rows.storage.as_mut()[udp_start..udp_end] {
+                        if let Some(Socket::Udp(s)) = &mut slot.socket
+                            && s.is_open()
+                        {
+                            s.path_mtu = Some(notice);
+                            self.arrived_changed = true;
+                        }
+                    }
+                    Arrival::Done
+                }
+                Arrival::Up(above) => {
+                    self.arrived_changed = true;
+                    Arrival::Up(Either::Second(above))
+                }
+                Arrival::Held => Arrival::Held,
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
+        }
+        Arrival::Refused(PairRefusal::Neither(below))
+    }
+
+    fn refused(&mut self, _now: u64, _why: Self::UpperRefusal) {}
+
+    fn held(&'x self) -> Option<Self::Above> {
+        None
+    }
+
+    fn held_refused(&self, _why: Self::UpperRefusal) {}
+
+    #[allow(clippy::inline_always, reason = "fast check on Udp send_error")]
+    #[inline(always)]
+    fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
+        if self.udp.send_error.is_none() {
+            return Pulled::Nothing;
+        }
+        match self.with_udp(|u| u.pull(now)) {
+            Pulled::Up(above) => Pulled::Up(Either::Second(above)),
+            Pulled::Taken => Pulled::Taken,
+            Pulled::Nothing => Pulled::Nothing,
+        }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
 mod harness;
 #[cfg(test)]
+mod nostd_tests;
+#[cfg(all(test, feature = "std"))]
 mod tcp_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "std"))]
 mod tcp_tests2;
-#[cfg(test)]
+#[cfg(all(test, feature = "std"))]
 mod tcp_tests3;

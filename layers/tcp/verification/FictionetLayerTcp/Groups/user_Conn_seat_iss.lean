@@ -37,7 +37,6 @@ def user.Conn.seat_iss
     {
       self
         with
-        isn := conn.Isn.Seated,
         send :=
           {
             self.send
@@ -47,7 +46,8 @@ def user.Conn.seat_iss
               next := start,
               max := start,
               wl2 := start
-          }
+          },
+        isn := conn.Isn.Seated
     }
 
 end fictionet_layer_tcp

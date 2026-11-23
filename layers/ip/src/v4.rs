@@ -1,11 +1,8 @@
 //! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
 
-use fictionet_codec::checksum::internet;
-use fictionet_core::Address;
+use fictionet_codec::checksum::{Internet, internet};
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
@@ -39,8 +36,14 @@ fn put32(b: &mut [u8], at: usize, value: u32) {
     b[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
+/// Writes `value` big-endian at `at`.
+fn put64(b: &mut [u8], at: usize, value: u64) {
+    b[at..at + 8].copy_from_slice(&value.to_be_bytes());
+}
+
 /// What an IPv4 header says, once its form is checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct V4 {
     /// The header's length in octets (IHL times four).
     pub header: usize,
@@ -62,12 +65,48 @@ pub struct V4 {
 /// Length at least the header and at most the packet, the header checksum
 /// right (RFC 1122 section 3.2.1.1 and 3.2.1.2: "MUST silently discard"),
 /// and options of a form RFC 791 allows.
+#[allow(
+    clippy::inline_always,
+    reason = "inlining into v4::arrive keeps the 5 header words in registers and eliminates Option<V4> stack return STLF"
+)]
+#[inline(always)]
 #[must_use]
 pub fn header_ok4(p: &[u8]) -> Option<V4> {
     if p.len() < HEADER {
         return None;
     }
-    let first = p[0];
+    let w0 = be32(p, 0);
+    let first = (w0 >> 24) as u8;
+    if first != 0x45 {
+        return header_ok4_options(p, first);
+    }
+    let total = (w0 & 0xffff) as usize;
+    if (total < HEADER) | (total > p.len()) {
+        return None;
+    }
+    let w1 = be32(p, 4);
+    let w2 = be32(p, 8);
+    let source = be32(p, 12);
+    let destination = be32(p, 16);
+    let sum =
+        u64::from(w0) + u64::from(w1) + u64::from(w2) + u64::from(source) + u64::from(destination);
+    if Internet::of_total(sum).value() != 0 {
+        return None;
+    }
+    Some(V4 {
+        header: HEADER,
+        total,
+        fragment: (w1 & 0x3fff) != 0,
+        protocol: ((w2 >> 16) & 0xff) as u8,
+        source,
+        destination,
+    })
+}
+
+/// IPv4 header check when the first octet is not `0x45` (version != 4 or IHL != 5).
+#[cold]
+#[inline(never)]
+fn header_ok4_options(p: &[u8], first: u8) -> Option<V4> {
     if first >> 4 != 4 {
         return None;
     }
@@ -100,6 +139,8 @@ pub fn header_ok4(p: &[u8]) -> Option<V4> {
 /// option one octet (End of Option List, No Operation) or a type, a length
 /// of at least two within the area, and its data; no source route, which a
 /// host that does not forward cannot follow on (RFC 1122 section 3.2.1.8).
+#[cold]
+#[inline(never)]
 const fn options_ok(area: &[u8]) -> bool {
     let mut at = 0;
     while at < area.len() {
@@ -192,6 +233,11 @@ const fn single_host(source: u32) -> bool {
 /// reassembled, the whole datagram handed up with IP's facts about it
 /// (`interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
 /// answered here.
+#[allow(
+    clippy::inline_always,
+    reason = "fusing IPv4 arrival with Chain::arrive lets LLVM thread Transport straight to TCP/UDP"
+)]
+#[inline(always)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -268,7 +314,13 @@ fn datagram<'a, M: Memory>(
 ) -> Datagram<&'a [u8]> {
     let ours = matches!(cast, Cast4::Ours);
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
-    let source_directed = matches!(host.for_us4(h.source), Cast4::Broadcast);
+    // Every IPv4 broadcast address (limited 255.255.255.255, or directed with
+    // prefix < 31) has its low two bits set.
+    let source_directed = if (h.source & 3) == 3 {
+        matches!(host.for_us4(h.source), Cast4::Broadcast)
+    } else {
+        false
+    };
     Datagram {
         packet,
         start: h.header as u32,
@@ -304,6 +356,7 @@ fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
 /// dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
+#[cold]
 #[inline(never)]
 fn icmp<'a, M: Memory>(
     host: &mut Host<M>,
@@ -367,28 +420,17 @@ fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
         return None;
     }
     let protocol = quote[9];
-    let message = &d[h.header..h.total];
-    let destination = Address::v4(h.destination);
     Some(Up::Upward(Upward::Error {
         protocol,
-        e: TransportError {
-            control: Control {
-                source: Address::v4(h.source),
-                destination,
-                hop_limit: d[8],
-                fragment_header: fragments,
-                header: &d[..h.header],
-                spec_dest: Some(destination),
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.total],
+            start: h.header as u32,
+            upper: (h.header + 8 + header) as u32,
+            end: h.total as u32,
             protocol,
-            original_header: &quote[..header],
-            quoted: &quote[header..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: d[8],
+            fragment_header: fragments,
+            specific: Specific::Destination,
         },
     }))
 }
@@ -433,8 +475,8 @@ fn fragment<'a, M: Memory>(
     link: LinkCast,
     p: &[u8],
 ) -> Arrival<Above<'a>, Taken> {
-    // Read again here rather than handed over: the datagram path keeps its
-    // header in registers.
+    // Read again here rather than handed over: taking `&h` would spill V4
+    // to the stack on the non-fragmented datagram hot path.
     let Some(h) = header_ok4(p) else {
         return Arrival::Done;
     };
@@ -496,7 +538,7 @@ fn fragment<'a, M: Memory>(
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
-        if matches!(gathered.slot(found).phase, Phase::Abandoned) {
+        if matches!(gathered.slots.as_ref()[found].phase, Phase::Abandoned) {
             return gathered.count;
         }
         return found;
@@ -509,38 +551,64 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 /// More Fragments and the offset cleared and "TL <- TDL+(IHL*4)"; RFC 3168
 /// section 5.3's ECN), then handled as a datagram that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
-    let slot = ip.reasm.slot(at);
-    let header = slot.head;
+    let header = ip.reasm.slots.as_ref()[at].head;
+    let ecn_seen = ip.reasm.slots.as_ref()[at].ecn;
+    let cast = ip.reasm.slots.as_ref()[at].cast;
     let unit = ip.reasm.unit_mut(at);
-    let total = unit.len() as u16;
-    put16(unit, 2, total);
-    let df = be16(unit, 6) & 0x4000;
-    put16(unit, 6, df);
-    unit[1] = (unit[1] & 0xfc) | ecn_of(slot.ecn, unit[1]);
-    put16(unit, 10, 0);
-    let sum = internet(&unit[..header]);
-    put16(unit, 10, sum);
+    let unit_len = unit.len();
+    let total = unit_len as u16;
+    let protocol = if header == HEADER {
+        let w0_old = be32(unit, 0);
+        let tos_old = ((w0_old >> 16) & 0xff) as u8;
+        let tos_new = (tos_old & 0xfc) | ecn_of(ecn_seen, tos_old);
+        let w0 = (w0_old & 0xff00_0000) | (u32::from(tos_new) << 16) | u32::from(total);
+        let w1 = be32(unit, 4) & 0xffff_4000;
+        let w2_no_csum = be32(unit, 8) & 0xffff_0000;
+        let w3 = be32(unit, 12);
+        let w4 = be32(unit, 16);
+        let sum = Internet::of_total(
+            u64::from(w0) + u64::from(w1) + u64::from(w2_no_csum) + u64::from(w3) + u64::from(w4),
+        )
+        .value();
+        put32(unit, 0, w0);
+        put32(unit, 4, w1);
+        put32(unit, 8, w2_no_csum | u32::from(sum));
+        ((w2_no_csum >> 16) & 0xff) as u8
+    } else {
+        put16(unit, 2, total);
+        let df = be16(unit, 6) & 0x4000;
+        put16(unit, 6, df);
+        unit[1] = (unit[1] & 0xfc) | ecn_of(ecn_seen, unit[1]);
+        put16(unit, 10, 0);
+        let sum = internet(&unit[..header]);
+        put16(unit, 10, sum);
+        unit[9]
+    };
+    if protocol != ICMP {
+        ip.reasm.hold(at);
+        return Arrival::Held;
+    }
     let h = V4 {
         header,
-        total: unit.len(),
+        total: unit_len,
         fragment: false,
-        protocol: unit[9],
+        protocol,
         source: be32(unit, 12),
         destination: be32(unit, 16),
     };
     let arrived = Arrived {
         cast: ip.host.for_us4(h.destination),
-        link: slot.cast,
+        link: cast,
         fragments: true,
     };
     let _ = now;
-    if held(&ip.host, slot.cast, ip.reasm.unit(at)).is_some() {
+    if held(&ip.host, cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
         return Arrival::Held;
     }
     // Not for a transport: an Echo to this host is answered, as `deliver`
     // answers one that came whole; anything else is dropped.
-    if (h.protocol == ICMP) & matches!(arrived.cast, Cast4::Ours) {
+    if matches!(arrived.cast, Cast4::Ours) {
         echo_whole(&mut ip.host, &h, ip.reasm.unit(at));
     }
     ip.reasm.free(at);
@@ -727,23 +795,52 @@ fn send<M: Memory>(host: &mut Host<M>, to: u32, from: u32, d: &[u8], header: usi
 }
 
 /// Writes a twenty-octet header into the front of `out`, a datagram of
+/// `out.len()` octets: version 4, IHL 5, `tos`, Total Length, `id`, no
+/// flags and offset 0, `ttl`, `protocol`, the addresses and the header
+/// checksum (RFC 791 section 3.1). The checksum is computed directly from
+/// the header fields without reading `out` back, and the header is written
+/// in three wide stores.
+#[inline(always)]
+pub fn write_header_tos(
+    out: &mut [u8],
+    tos: u8,
+    protocol: u8,
+    ttl: u8,
+    id: u16,
+    source: u32,
+    destination: u32,
+) {
+    let total = out.len() as u16;
+    let ver_tos = 0x4500u16 | u16::from(tos);
+    let ttl_proto = (u16::from(ttl) << 8) | u16::from(protocol);
+    let sum = Internet::of_total(
+        u64::from(ver_tos)
+            + u64::from(total)
+            + u64::from(id)
+            + u64::from(ttl_proto)
+            + u64::from(source)
+            + u64::from(destination),
+    )
+    .value();
+    put64(
+        out,
+        0,
+        (u64::from(ver_tos) << 48) | (u64::from(total) << 32) | (u64::from(id) << 16),
+    );
+    put64(
+        out,
+        8,
+        (u64::from(ttl_proto) << 48) | (u64::from(sum) << 32) | u64::from(source),
+    );
+    put32(out, 16, destination);
+}
+
+/// Writes a twenty-octet header into the front of `out`, a datagram of
 /// `out.len()` octets: version 4, IHL 5, no type of service, Total Length,
 /// `id`, no flags and offset 0, `ttl`, `protocol`, the addresses and the
 /// header checksum (RFC 791 section 3.1). Written in every datagram
 /// sent: part of the fused pass, not a call.
 #[inline(always)]
 pub fn write_header(out: &mut [u8], protocol: u8, ttl: u8, id: u16, source: u32, destination: u32) {
-    let total = out.len() as u16;
-    out[0] = 0x45;
-    out[1] = 0;
-    put16(out, 2, total);
-    put16(out, 4, id);
-    put16(out, 6, 0);
-    out[8] = ttl;
-    out[9] = protocol;
-    put16(out, 10, 0);
-    put32(out, 12, source);
-    put32(out, 16, destination);
-    let sum = internet(&out[..HEADER]);
-    put16(out, 10, sum);
+    write_header_tos(out, 0, protocol, ttl, id, source, destination);
 }

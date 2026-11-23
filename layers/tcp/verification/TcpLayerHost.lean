@@ -218,7 +218,7 @@ variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
 
 /-- The TCP layer's two traits. -/
 local notation "tcpTakes " a:max =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
 
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
@@ -254,17 +254,17 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
     omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
   obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
-  have hc : Tcp.choose mem s now =
-      ok (some (fictionet_proto_tcp.segment.FIXED_LEN, o.ends.network),
+  have hc : Tcp.choose_len mem s now =
+      ok (some fictionet_proto_tcp.segment.FIXED_LEN,
         { s with prepared := Prepared.Reset }) := by
-    unfold Tcp.choose
-    simp only [hpos, ↓reduceIte, lw.as_ref, ho, bind_ok]
+    unfold Tcp.choose_len
+    simp only [hpos, ↓reduceIte]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
     { s with prepared := Prepared.Reset }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hc, bind_ok]
-  simp [hr]
+  simp [lw.as_ref, ho, hr]
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the

@@ -6,6 +6,8 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_HEAD
+public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_be16
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
@@ -86,12 +88,36 @@ def reasm.Reassembly.free
   Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let (s, as_mut_back) ←
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
+  let s1 ← Slice.index_usize s «at»
+  let t ←
+    if s1.reach > 0#usize
+    then
+      do
+      let i ← reasm.Reassembly.base memoryMemoryInst self «at»
+      let i1 ← i + reasm.HEAD
+      let blocks ← i1 + self.data_max
+      let i2 ← core.num.Usize.div_ceil s1.reach 8#usize
+      let «end» ← blocks + i2
+      let (s2, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
+          self.memory
+      let (s3, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s2
+          { start := blocks, «end» }
+      let s4 ← core.slice.Slice.fill core.clone.CloneU8 s3 0#u8
+      let s5 := index_mut_back s4
+      ok (as_mut_back s5)
+    else ok self.memory
+  let (s2, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots
-  let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
-  let s2 := index_mut_back { s1 with phase := reasm.Phase.Free }
-  let t := as_mut_back s2
-  reasm.Reassembly.recount memoryMemoryInst { self with slots := t }
+  let (s3, index_mut_back) ← Slice.index_mut_usize s2 «at»
+  let s4 := index_mut_back { s3 with phase := reasm.Phase.Free }
+  let t1 := as_mut_back s4
+  reasm.Reassembly.recount memoryMemoryInst
+    { self with memory := t, slots := t1 }
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::expire]: loop 0:
     Source: 'layers/ip/src/lib.rs'
