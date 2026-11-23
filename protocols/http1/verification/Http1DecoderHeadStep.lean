@@ -223,7 +223,8 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent)
-    (seg : Slice U8) (hseg : seg.val ≠ [])
+    (seg : Slice U8) (hseg : seg.val ≠ []) (hmaxlen : seg.val.length < Usize.max)
+    (hHu : HEAD.val < Usize.max)
     {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     ((ref (srvLB lim) (q ++ sb seg)).out = .more →
@@ -255,7 +256,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
   · -- nothing kept: the scanner reads the segment where it is
     obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD
+      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -292,7 +293,10 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         refine ⟨fun h => absurd h hm, fun _ => ⟨hstep.1, hstep.2.1, fun he => ⟨?_, ?_⟩⟩⟩
         · rw [request_done_consumed _ _ _ _ hdone]
           simp only [List.length_nil, Nat.add_zero]
-          exact htk
+          first
+          | (rw [htk _ (Or.inl rfl)]
+             exact ((srv_done lim ch hS _ _ (Or.inl hout.symm)).2.1).symm)
+          | exact absurd he (request_done_not_head _ _ _ _ (fun n e => by cases e) rfl hdone)
         · obtain ⟨hr, -, -, hbu, hor⟩ := hstep.2.2 he
           intro start fls ah rl fs kind ha
           refine ⟨rest, ?_, hr start fls ah rl fs kind ha⟩
@@ -303,7 +307,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
           exact hrest
   · -- the head's first octets are kept: the scanner goes on in the buffer
     obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'

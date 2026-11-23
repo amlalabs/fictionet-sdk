@@ -370,7 +370,7 @@ theorem content_length_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (cou
   obtain ⟨cl, hcl, hclv⟩ := first_cast out http1.field.CONTENT_LENGTH
   refine ⟨out, rows', cl, hsec, hcl, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
   obtain ⟨-, -, -, -, ks, hfirst, hvals, hchain⟩ := section_known sec rows rows' s r out fs hsi hra
     hl 2 (str "Content-Length") (by decide) (by decide) knownRef_cl

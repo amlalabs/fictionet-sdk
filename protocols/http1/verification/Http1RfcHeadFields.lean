@@ -214,7 +214,7 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
       SectionIs s r count.val out ∧ RowsAre rows rows' s r count.val ∧
       ∀ fs, RecvFieldSection ch afterStart false fls fs →
         fs.length = count.val ∧ LinesAre sec.val s r fs ∧
-        Each2 (fun l f => parseFieldLine l = some f) fls fs := by
+        Each2 (fun l f => parseFieldLine l = some f) fls fs ∧ NamesAre sec.val r fs := by
   have hex : ∀ k, ∃ p : http1.field.Shape × http1.lines.Row, k < count.val →
       http1.field.field_line sec (rows.val[k]?.getD http1.lines.Row.EMPTY) = ok p := by
     intro k
@@ -233,7 +233,7 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
   rw [recvFieldSection_strict_iff ch hch afterStart fls fs, parseFieldsStrict_eq,
     parseFieldLines_iff] at hfs
   have hlen' : fs.length = count.val := by rw [← each2_length hfs, hn]
-  refine ⟨hlen', ?_, hfs⟩
+  refine ⟨hlen', ?_⟩
   -- each line, through `field_line_known`
   have hk : ∀ k (h : k < fs.length), ∃ row', http1.field.field_line sec
       (rows.val[k]?.getD http1.lines.Row.EMPTY) = ok (.Field, row') ∧
@@ -259,12 +259,12 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
     rw [(hk k h).choose_spec.1] at hP
     simp only [ok.injEq] at hP
     exact hP.symm
-  refine ⟨fun k h => by rw [hc k h], fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.1,
+  exact ⟨⟨fun k h => by rw [hc k h], fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.1,
-    fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.1,
-    fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.2⟩
+    fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.1⟩, hfs,
+    ⟨fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.2⟩⟩
 
 theorem first_cast (out : http1.head.Section) (known : U8) :
     ∃ fi, http1.head.first_of out known = ok fi ∧ fi.val = (wordAt out.first known.val).val :=
@@ -323,7 +323,7 @@ theorem transfer_encoding_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (
   obtain ⟨te, hte, htev⟩ := first_cast out http1.field.TRANSFER_ENCODING
   refine ⟨out, rows', te, hsec, hte, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
   obtain ⟨-, hz, hj, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 3
     (str "Transfer-Encoding") (by decide) (by decide) knownRef_te
@@ -513,7 +513,7 @@ theorem upgrade_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
   obtain ⟨fi, hfi, hfiv⟩ := first_cast out http1.field.UPGRADE
   refine ⟨out, rows', fi, hsec, hfi, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
   obtain ⟨-, hz, hj, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 6
     (str "Upgrade") (by decide) (by decide) knownRef_upgrade
