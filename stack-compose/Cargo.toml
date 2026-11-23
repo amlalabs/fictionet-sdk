@@ -1,0 +1,27 @@
+# Separability of the fused stack, enforced by `cargo test`: stacks built from
+# core's `Chain` and `Pair` with layers swapped, each run with real traffic.
+# Test code only; nothing here is translated.
+[package]
+name = "fictionet-stack-compose"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Tests that Fictionet's layers are separable: stacks with a layer swapped, run end to end, and wrong orders rejected by the compiler."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+fictionet-core = { path = "../core" }
+fictionet-core-examples = { path = "../core-examples" }
+fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }

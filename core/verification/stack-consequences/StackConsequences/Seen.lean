@@ -7,6 +7,8 @@ The consequences of check D (`crm/ideas/stack-acceptance-proposal-fable-20261123
 section 5) are stated over what crossed the stack's two outer sides, in
 order: the frames the device received and sent, the user's calls and their
 answers, and the clock readings. No internal record of the stack appears.
+Where a consequence names an `rfc/tcp` endpoint log (the R2 end of D12),
+it is any correct log that records exactly what crossed.
 
 **The stack (`Box`).** A stack is observed as a machine: a start state (the
 constructor's result), one step per input, and the time it asks to be polled
@@ -24,7 +26,10 @@ CLOSE, STATUS) and the UDP calls of RFC 1122 section 4.1.4 and RFC 768's User
 Interface (bind a receive port, send, receive). A refused TCP call is
 answered with the RFC's own error (`TcpProtoSpec.CallError`); STATUS answers
 the connection's state by its RFC 9293 section 3.3.2 name, or "error:
-connection does not exist" (RFC 9293 section 3.10.6).
+connection does not exist" (RFC 9293 section 3.10.6). TCP's reports to the
+user without a call (ERROR_REPORT, RFC 9293 section 3.9.1.8; "closed
+normally or was aborted", section 3.6) are answers too, by `rfc/tcp`'s
+`Report`.
 
 **The environment.** `Driven`: whenever the stack's state asks to be polled
 by `t`, a poll comes no later than `t` (or at once, when `t` has passed)
@@ -78,7 +83,7 @@ inductive Call where
   | udpReceive (sock : Nat)
 deriving DecidableEq, Repr
 
-/-- What a call is answered with. -/
+/-- What the stack tells the user: a call's answer, or a report. -/
 inductive Answer where
   /-- Done (OPEN, SEND, CLOSE, bind, send). -/
   | ok
@@ -92,6 +97,11 @@ inductive Answer where
   | datagram (src : Addr) (srcPort : Nat) (data : Bytes)
   /-- No datagram is waiting. -/
   | noDatagram
+  /-- A report TCP gives the user on connection `sock` without a call:
+  ERROR_REPORT (RFC 9293 3.9.1.8, MUST-47) and the notice that a connection
+  closed normally or was aborted (RFC 9293 3.6, MUST-12), as `rfc/tcp`'s
+  `Report` names them. -/
+  | report (sock : Nat) (r : TcpProtoSpec.Report)
 deriving DecidableEq, Repr
 
 /-- What crosses into the stack: a frame the device received, room to send
@@ -103,7 +113,8 @@ inductive In where
   | call (now : Nat) (c : Call)
 deriving DecidableEq, Repr
 
-/-- What crosses out of the stack: a frame for the device, or a call's answer. -/
+/-- What crosses out of the stack: a frame for the device, or an answer to the
+user (a call's answer or a report). -/
 inductive Out where
   | frame (octets : Bytes)
   | answer (a : Answer)

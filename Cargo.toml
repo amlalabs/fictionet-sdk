@@ -4,6 +4,7 @@ members = [
     "bench-support",
     "checksum-bench",
     "stack-bench",
+    "stack-compose",
     "core",
     "packets",
     "codec",
