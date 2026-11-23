@@ -70,13 +70,16 @@ def lines (c : Name) : CoreM (Option (Nat × Nat)) := do
     n := n.getPrefix
   return none
 
-/-- Prints the report for each theorem as one info message. -/
+/-- Prints the report for each theorem this package can see as one info
+message. A mutant can name packages that hold different theorems; each
+package reports those it has, and `cargo xtask mutants` stops when a
+theorem is reported by none. -/
 def report (theorems : Array Name) : CoreM Unit := do
   let env ← getEnv
   let mut text := ""
   for t in theorems do
     unless env.contains t do
-      throwError "cargo xtask mutants: no declaration {t}"
+      continue
     let axioms ← collectAxioms t
     let names := ",".intercalate (axioms.toList.map toString)
     text := text ++ s!"MUTANTS-THEOREM\t{t}\t{moduleOf env t}\t{names}\n"

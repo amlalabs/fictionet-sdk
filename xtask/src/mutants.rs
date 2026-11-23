@@ -482,7 +482,7 @@ fn baseline(run: &Run, tree: &Path, mutants: &[Mutant]) -> io::Result<Baseline> 
     for theorem in by_package.values().flatten() {
         let Some((_, axioms)) = report.theorems.get(*theorem) else {
             return Err(Error::other(format!(
-                "the baseline printed no report for {theorem}; see {}",
+                "no package the mutants name holds {theorem}; see {}",
                 log.display()
             )));
         };
