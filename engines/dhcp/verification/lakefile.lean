@@ -60,3 +60,19 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerTable
 
 @[default_target] lean_lib DhcpEngineServerNotice
+
+@[default_target] lean_lib DhcpEngineServerTableR
+
+@[default_target] lean_lib DhcpEngineServerConfigR
+
+@[default_target] lean_lib DhcpEngineServerRequestA
+
+@[default_target] lean_lib DhcpEngineServerRequestB
+
+@[default_target] lean_lib DhcpEngineServerMaskR
+
+@[default_target] lean_lib DhcpEngineServerCommitR
+
+@[default_target] lean_lib DhcpEngineServerAckR
+
+@[default_target] lean_lib DhcpEngineServerRequest
