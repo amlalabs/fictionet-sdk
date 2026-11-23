@@ -1401,9 +1401,9 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               arp_due_bound := fun _ => (hdue1_pos (by change len1.val > 0; scalar_tac)).1 }
       · have hnot_lt : ¬ (s.addresses_len < 4#usize) := by intro h; exact hlt4 (by scalar_tac)
         have hback_id : arrayMutBack s.addresses s.addresses.to_slice = s.addresses := by
-          apply Subtype.ext
+          rw [Std.Array.eq_iff]
           rw [arrayMutBack_val s.addresses s.addresses.to_slice (by simp [Array.val_to_slice, s.addresses.property])]
-          rfl
+          exact Array.val_to_slice _
         have hrun : (let (places, as_mut_back) := (s.addresses.to_slice, arrayMutBack s.addresses)
             if s.addresses_len < places.len then do
               let places1 ← places.update s.addresses_len addr

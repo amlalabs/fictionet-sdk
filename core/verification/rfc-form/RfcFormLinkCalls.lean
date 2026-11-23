@@ -312,13 +312,40 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     owedNs := n.owedNs.filter fun p =>
       if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 
+/-- Append upward reports to `owedUp`, dropping excess when optional capacity
+`cap` is reached (`none` = unbounded). -/
+def pushOwedUp (cap : Option Nat) (owed extra : List Up) : List Up :=
+  if cap.any (· ≤ owed.length) then owed else owed ++ extra
+
+@[simp] theorem pushOwedUp_nil (cap : Option Nat) (owed : List Up) :
+    pushOwedUp cap owed [] = owed := by
+  unfold pushOwedUp; split <;> simp
+
+@[simp] theorem pushOwedUp_length_le (cap : Option Nat) (owed extra : List Up) :
+    owed.length ≤ (pushOwedUp cap owed extra).length := by
+  unfold pushOwedUp; split <;> simp
+
+theorem pushOwedUp_length_le_add (cap : Option Nat) (owed extra : List Up) :
+    (pushOwedUp cap owed extra).length ≤ owed.length + extra.length := by
+  unfold pushOwedUp; split <;> simp
+
+theorem pushOwedUp_perm {cap : Option Nat} {xs₁ xs₂ extra : List Up}
+    (h : xs₁.Perm xs₂) :
+    (pushOwedUp cap xs₁ extra).Perm (pushOwedUp cap xs₂ extra) := by
+  unfold pushOwedUp
+  rw [h.length_eq]
+  split
+  · exact h
+  · exact h.append_right extra
+
 /-- What a step's actions for neighbor `a` make the host do: solicitations
 owed, the router removed from the Default Router List with the Destination
 Cache entries that use it (`DestinationCache.dropRouter`), and IP told when
 address resolution failed (dropping any pending unicast NA whose resolution
 of `a` failed, RFC 4861 sections 7.2.2 and 7.2.4). Sending the queued packets
 is IP's: they wait in IP. -/
-def NdState.act (n : NdState) (a : Ip6) (acts : List Action) : NdState :=
+def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat := none) :
+    NdState :=
   let removes := acts.contains .removeRouter
   let unreach := acts.contains .addressUnreachable
   { n with
@@ -328,7 +355,7 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) : NdState :=
     owedNs := n.owedNs ++ (acts.filter fun x => x == .multicastNs || x == .unicastNs).map (a, ·)
     routers := if removes then fun x => if x = a then none else n.routers x else n.routers
     dest := if removes then n.dest.dropRouter a else n.dest
-    owedUp := n.owedUp ++
+    owedUp := pushOwedUp cap n.owedUp
       (if unreach then [Up.unreachable a.toList] else []) }
 
 /-- The tentative address `a`'s test becomes `d`. -/
@@ -351,7 +378,7 @@ def NdState.Ends (c : Config) (n : NdState) (a : Ip6) (v : DadVerdict) (n' : NdS
     n' = { n with
       own := if dis then own'.filter (fun o => match o.status with
         | .assigned _ => true | .tentative _ => false) else own'
-      owedUp := n.owedUp ++ reports.map Up.report
+      owedUp := pushOwedUp c.maxOwedUp n.owedUp (reports.map Up.report)
       owedNa := if dis then [] else n.owedNa
       owedNs := if dis then [] else n.owedNs
       cache := if dis then (fun _ => none) else n.cache
@@ -408,7 +435,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
         dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest
         ras := if lifetime = 0 then n.ras else n.ras ++ [t]
         retransChangedAt := if retrans.getD 0 ≠ 0 then t else n.retransChangedAt
-        owedUp := n.owedUp ++
+        owedUp := pushOwedUp c.maxOwedUp n.owedUp
           (if vars'.parameters = n.vars.parameters then [] else [Up.parameters vars'.parameters]) }
   | .redirect target destination, os, n' =>
     n' = { (n.setEntry t target (redirectLearn target destination (tlla os) (n.cache target))
@@ -416,6 +443,25 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
   | .rs, _, n' => n' = n
 
 /-! ## The events -/
+
+/-- Which link-generated frame the layer below refused without octets
+(RFC 1122 section 3.4), consuming that pending output so the link does not spin. -/
+inductive OwnRefused where
+  | keep
+  | reply (r : Request) (w : Bytes)
+  | request (t : Nat) (target : Bytes) (req : Arp.Packet) (r : Request) (w : Bytes)
+  | na (t : Nat) (s : Solicited) (reply : Reply) (opts : List RawOption) (ip : IpFields)
+      (icmp : Bytes) (r : Request) (w : Bytes)
+  | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
+      (icmp : Bytes) (r : Request) (w : Bytes)
+  | dadNs (t : Nat) (a : Ip6) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
+      (r : Request) (w : Bytes)
+  | rs (t : Nat) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes)
+
+/-- Timestamp of an `OwnRefused` event, matching the underlying own-output event. -/
+def OwnRefused.time : OwnRefused → Option Nat
+  | .keep | .reply .. => none
+  | .request t .. | .na t .. | .ns t .. | .dadNs t .. | .rs t .. => some t
 
 /-- What happens at the host's sides. -/
 inductive Ev where
@@ -518,7 +564,7 @@ inductive Ev where
   /-- A SEND whose frame the layer below refused without octets. -/
   | deviceRefusedSend (nextHop : List UInt8) (bytes : Nat) (f : StackBoundary.SendRefusal)
   /-- An own frame of the link that the layer below refused without octets. -/
-  | deviceRefusedOwn (f : StackBoundary.SendRefusal)
+  | deviceRefusedOwn (f : StackBoundary.SendRefusal) (dropped : OwnRefused := .keep)
   /-- Something owed to IP, handed up. -/
   | up (u : Up)
   /-- A packet arriving on a bare IP medium (no Ethernet framing). -/
@@ -610,6 +656,59 @@ def filterAssignedNa (own : List OwnAddress) (owed : List Solicited) : List Soli
     o.address == s.target && match o.status with
       | .assigned _ => true
       | .tentative _ => false
+
+/-- State transition when the layer below refuses one of the link's own frames
+without octets: either no state change (`OwnRefused.keep`) or consuming that
+pending output exactly as the corresponding own-output event would. -/
+def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
+  | .keep, q' => q' = q
+  | .reply r w, q' => ∃ arp' m, Station.Step (q.station c) q.arp (.reply r w) arp' ∧
+      m = q.nd.missedDeadline ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
+  | .request t target req r w, q' => ∃ arp' m, Station.Step (q.station c) q.arp (.request t target req r w) arp' ∧
+      missedAt c q.nd t m ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
+  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+      Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
+        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
+      EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+        (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
+      ip.dst = reply.destination ∧
+      (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
+        en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
+      hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
+      q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
+  | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      (target, act) ∈ q.nd.owedNs ∧
+      NsAddressed q.nd target act ip r ∧
+      NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
+      EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd with
+        owedNs := q.nd.owedNs.erase (target, act)
+        nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
+        lastAnyNs := t
+        sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
+        since := fun x => if x = target then t else q.nd.since x
+        missedDeadline := m } }
+  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      ∃ d, q.nd.test a = some d ∧
+      d.sent < c.transmits ∧
+      let due := match (q.nd.dadTimes a).getLast? with
+        | none => q.nd.started a
+        | some prev => prev + q.nd.vars.retransTimer
+      due ≤ t ∧
+      ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
+      EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
+        dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
+        missedDeadline := m } }
+  | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
+        RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
+      EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
 /-- One event, over the host's state, by the rules of `rfc/link`. -/
 def Step (c : Config) (q : State) : Ev → State → Prop
@@ -739,7 +838,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep (q.nd.cache a) ev
-      let n1 := (q.nd.setEntry t a r.1 false).act a r.2
+      let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
       let n2 := match ev with
         | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
         | _ => n1
@@ -787,7 +886,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q.at t with nd := { q.nd with
         own := own'
         owedNa := filterAssignedNa own' q.nd.owedNa
-        owedUp := q.nd.owedUp ++ reports.map Up.report
+        owedUp := pushOwedUp c.maxOwedUp q.nd.owedUp (reports.map Up.report)
         missedDeadline := m } }
   | .address4 rq, q' =>
       match rq with
@@ -856,7 +955,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
   | .sendRefused nextHop bytes f, q' => SendRefusable q nextHop bytes f ∧ q' = q
   | .deviceRefusedSend _ _ _, q' => q' = q
-  | .deviceRefusedOwn _, q' => q' = q
+  | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
   | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
@@ -914,7 +1013,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .station (.bad b _) | .station (.ip b _ _) | .station (.arp b _ _ _ _)
       | .station (.arpBad b _ _) | .station (.arpIgnored b _) | .ipv6DisabledDrop b _
       | .nd b .. | .bareIpIn b _ => [.frame b]
-      | .deviceRefusedSend _ _ f | .deviceRefusedOwn f => [.deviceRefused f]
+      | .deviceRefusedSend _ _ f | .deviceRefusedOwn f _ => [.deviceRefused f]
       | _ => [])
     (fun
       | .station (.send f _) | .send6 _ f .. | .bareIpOut f => [.send f]
@@ -939,7 +1038,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .na _ _ _ _ _ _ _ w | .ns _ _ _ _ _ _ _ w | .dadNs _ _ _ _ _ _ w | .rs _ _ _ _ _ w
       | .send6 _ _ _ _ w => [.frame w]
       | .bareIpOut f => [.frame f.bytes]
-      | .deviceRefusedSend .. | .deviceRefusedOwn _ => [.deviceRequest]
+      | .deviceRefusedSend .. | .deviceRefusedOwn _ _ => [.deviceRequest]
       | _ => [])
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
@@ -948,7 +1047,63 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
       | .collect t _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
         some t
+      | .deviceRefusedOwn _ dropped => dropped.time
       | _ => none)
+    (controlOnly := fun _ b => match b with
+      | .frame raw =>
+          (∃ f, Eth.Receives raw (.ok f) ∧ (Arp.ofFrame f).isSome) ∨
+          (∃ f ip icmp, CarriesNd raw f ip icmp)
+      | .deviceRefused _ => False)
+
+/-- The empty log is recoverable at time `0`: `State.initial c` is already `Done`. -/
+theorem rfc_recoverable_empty (c : Config) : (rfc c).Recoverable [] 0 := by
+  refine ⟨[], (fun _ h => by cases h), (fun _ h => by cases h), ?_⟩
+  refine ⟨State.initial c, .nil rfl, ?_⟩
+  refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, rfl, fun _ => ?_⟩
+  refine ⟨rfl, rfl, (fun _ h => by cases h), ?_, ?_, ⟨rfl, rfl⟩⟩
+  · intro _ _ h; simp [State.initial] at h
+  · intro _ _ h; simp [State.initial] at h
+
+/-- Map a non-`.keep` `OwnRefused` payload to the corresponding own-output `Ev`. -/
+def OwnRefused.toEv : OwnRefused → Option Ev
+  | .keep => none
+  | .reply r w => some (.station (.reply r w))
+  | .request t target req r w => some (.station (.request t target req r w))
+  | .na t s rep opts ip icmp r w => some (.na t s rep opts ip icmp r w)
+  | .ns t target act opts ip icmp r w => some (.ns t target act opts ip icmp r w)
+  | .dadNs t a opts ip icmp r w => some (.dadNs t a opts ip icmp r w)
+  | .rs t opts ip icmp r w => some (.rs t opts ip icmp r w)
+
+/-- Every non-`.keep` `OwnRefused` step has the exact same state transition as
+its underlying own-output event. -/
+theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State) :
+    StepOwn c q d q' ↔
+      match d.toEv with
+      | none => q' = q
+      | some e => Step c q e q' := by
+  cases d with
+  | keep | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ => rfl
+  | reply r w =>
+    simp only [StepOwn, OwnRefused.toEv, Step]
+    constructor
+    · rintro ⟨arp', m, hs, hm, hq⟩
+      exact ⟨arp', m, hs, hm, hq, fun _ _ _ h => by cases h⟩
+    · rintro ⟨arp', m, hs, hm, hq, -⟩
+      exact ⟨arp', m, hs, hm, hq⟩
+  | request t target req r w =>
+    simp only [StepOwn, OwnRefused.toEv, Step]
+    constructor
+    · rintro ⟨arp', m, hs, hm, hq⟩
+      exact ⟨arp', m, hs, hm, hq, fun _ _ _ h => by cases h⟩
+    · rintro ⟨arp', m, hs, hm, hq, -⟩
+      exact ⟨arp', m, hs, hm, hq⟩
+
+/-- Every `OwnRefused` timestamp matches its underlying own-output event. -/
+theorem ownRefused_time_eq (c : Config) (d : OwnRefused) :
+    d.time = match d.toEv with
+      | none => none
+      | some e => (rfc c).time e := by
+  cases d <;> rfl
 
 
 /-! ## Checks: the reading is not vacuous

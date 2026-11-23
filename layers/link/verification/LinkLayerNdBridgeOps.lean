@@ -2052,16 +2052,9 @@ private theorem timers_loop1_no_expired :
                       · exact hprev j (by omega) nb hnb
                 · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                     unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
-                  simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.true_and] at hx1
-                  by_cases hf : x.owed_up_len = OWED_UP
-                  · simp only [hf, decide_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
-                    refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
-                    by_cases hje : j = pl.val
-                    · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ hpr; rw [hrc] at hpr; cases hpr
-                    · exact hprev j (by omega) nb hnb
-                  · simp only [decide_eq_false hf, Bool.false_eq_true, ↓reduceIte] at hx1
-                    obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
-                    exact ⟨hnow1, hret1, fun _ => Or.inl hhole⟩
+                  simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hx1
+                  obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
+                  exact ⟨hnow1, hret1, fun _ => Or.inl hhole⟩
               · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
                 refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                 by_cases hje : j = pl.val
@@ -2898,9 +2891,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb_mem
                 have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
                 have hnz : (s1.nd.cache.val[j]'hj).address ≠ 0#u128 := hpred.1
-                have hup0 : s1.owed_up_len.val = 0 := by
-                  by_contra hne; exact hhat1 (Or.inl (by omega))
-                have hq := hq1 (by omega)
+                have hq := hq1
                 apply hhat1; right; left
                 refine ⟨j, hj8, _, List.getElem?_eq_getElem hj, hnz, ?_⟩
                 cases hrc : (s1.nd.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred
@@ -3231,17 +3222,13 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                                     have hge := List.getElem?_eq_getElem hj; rw [hnb1, Option.some.injEq] at hge; rw [← hge, hnb1a] at heq; exact haddr_ne heq
                                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                                       unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
-                                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.true_and] at hnt
-                                    by_cases hf : x.owed_up_len = OWED_UP
-                                    · simp only [hf, decide_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact habs _ (List.getElem_mem hj) heq
-                                    · simp only [decide_eq_false hf, Bool.false_eq_true, ↓reduceIte] at hnt
-                                      have hlt16 : x.owed_up_len.val < 16 := by have := hcp.2.2.2.2.2.2.1; have : x.owed_up_len.val ≠ 16 := fun h => hf (UScalar.eq_of_val_eq (by simpa [OWED_UP] using h)); omega
-                                      obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, hplnone, _⟩ :=
-                                        apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none { nd.NO_ACTIONS with queued := .Unreachable } (by simp [nd.NO_ACTIONS])
-                                          (fun _ => hlt16) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
-                                          (fun _ h => by cases h)
-                                      simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
-                                      have hge := List.getElem?_eq_getElem hj; rw [hplnone rfl, Option.some.injEq] at hge; rw [← hge] at heq; simp [nd.NO_NEIGHBOUR6] at heq; exact h0 heq.symm
+                                    simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
+                                    obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, hplnone, _⟩ :=
+                                      apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none { nd.NO_ACTIONS with queued := .Unreachable } (by simp [nd.NO_ACTIONS])
+                                        (fun _ => hcp.2.2.2.2.2.2.1) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+                                        (fun _ h => by cases h)
+                                    rw [happa, ok.injEq] at hnt; subst hnt
+                                    have hge := List.getElem?_eq_getElem hj; rw [hplnone rfl, Option.some.injEq] at hge; rw [← hge] at heq; simp [nd.NO_NEIGHBOUR6] at heq; exact h0 heq.symm
                                 · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; subst hnt; exact habs _ (List.getElem_mem hj) heq
                               | Probe =>
                                 simp only [hrc, elapsed_spec, Std.bind_ok] at hnt
@@ -3434,7 +3421,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hnz : (n3.cache.val[j]'hj).address ≠ 0#u128 := hpred.1
                 have hup0 : s2.owed_up_len.val = 0 := by
                   by_contra hne; exact hnh (Or.inl (by change 0 < s2.owed_up_len.val; omega))
-                have hq := hq1 (by change s2.owed_up_len.val < 16; omega)
+                have hq := hq1
                 apply hnh; right; left
                 refine ⟨j, hj8, _, List.getElem?_eq_getElem hj, hnz, ?_⟩
                 cases hrc : (n3.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred

@@ -80,6 +80,18 @@ pub trait Layer {
     /// answers `why` as its RFC says of a SEND that returned that error.
     fn unsent(&mut self, now: u64, why: Self::Unsendable);
 
+    /// The output `prepare` answered cannot go yet: the layer below answered
+    /// [`Sending::Later`] for it and started what lets it go (`want`). This
+    /// layer may mark that output as waiting so `wake` stops asking for
+    /// immediate polls while the layer below resolves, and offer other work
+    /// instead.
+    fn deferred(&mut self, _now: u64) {}
+
+    /// A lower layer handled a control arrival internally (`Arrival::Done`,
+    /// such as ARP or Neighbor Discovery) that may have resolved an earlier
+    /// `Sending::Later`: this layer may clear any outputs it marked deferred.
+    fn unblocked(&mut self) {}
+
     /// Writes this layer's header for `request` into the front of `out`,
     /// whose rest holds the unit the layer above wrote; `out` is as long as
     /// `header`'s length and that unit together.
@@ -309,7 +321,10 @@ where
             Arrival::Done
         }
         Arrival::Refused(why) => Arrival::Refused(why),
-        Arrival::Done => Arrival::Done,
+        Arrival::Done => {
+            upper.unblocked();
+            Arrival::Done
+        }
     }
 }
 
@@ -459,6 +474,7 @@ where
         }
         Sending::Later => {
             lower.want(now, &unit.requested);
+            upper.deferred(now);
             prepare_lower(lower, pending, now)
         }
         Sending::Never(why) => {
@@ -539,6 +555,26 @@ pub fn unsent_through<L, U>(
     *pending = Pending::Nothing;
 }
 
+/// The output `prepare_through` chose cannot go yet: the layer whose output
+/// it is is told (`deferred`).
+#[inline(always)]
+pub fn deferred_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    pending: &mut Pending<U::Requested>,
+    now: u64,
+) where
+    L: Layer,
+    U: Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+{
+    match pending {
+        Pending::Lower => lower.deferred(now),
+        Pending::Upper { .. } => upper.deferred(now),
+        Pending::Nothing => {}
+    }
+    *pending = Pending::Nothing;
+}
+
 /// Writes the headers of two layers for `request` into the front of `out`:
 /// the upper layer's behind the lower layer's, then the lower layer's.
 #[inline(always)]
@@ -611,6 +647,16 @@ where
             now,
             why,
         );
+    }
+
+    #[inline(always)]
+    fn deferred(&mut self, now: u64) {
+        deferred_through(&mut self.lower, &mut self.upper, &mut self.pending, now);
+    }
+
+    #[inline(always)]
+    fn unblocked(&mut self) {
+        self.upper.unblocked();
     }
 
     #[inline(always)]
@@ -851,6 +897,26 @@ where
             self.second.unsent(now, why);
             self.turn = Turn::First;
         }
+    }
+
+    /// The output `prepare` answered cannot go yet: the layer whose turn it
+    /// was is told (`deferred`), and the turn passes as after `emit`.
+    #[inline(always)]
+    fn deferred(&mut self, now: u64) {
+        let first_go = matches!(self.turn, Turn::First);
+        if first_go {
+            self.first.deferred(now);
+            self.turn = Turn::Second;
+        } else {
+            self.second.deferred(now);
+            self.turn = Turn::First;
+        }
+    }
+
+    #[inline(always)]
+    fn unblocked(&mut self) {
+        self.first.unblocked();
+        self.second.unblocked();
     }
 
     #[inline(always)]

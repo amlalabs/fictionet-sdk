@@ -1383,8 +1383,33 @@ impl<M: Memory> Layer for Link<M> {
         }
     }
 
-    /// The link is the lowest layer: no layer below refuses its frames.
-    fn unsent(&mut self, _now: u64, _why: SendRefusal) {}
+    /// Consumes the link-generated frame that `prepare` offered when the layer
+    /// below refuses it (RFC 1122 section 3.4), so the link never spins on an
+    /// unsendable frame.
+    #[cold]
+    #[inline(never)]
+    fn unsent(&mut self, now: u64, _why: SendRefusal) {
+        self.advance(now);
+        let now = self.now;
+        let ready = self.ready_owed_offset();
+        let len = if ready == self.owed_len {
+            let nd_len = self.nd_ready_len(now);
+            if nd_len > 0 {
+                nd_len
+            } else if self.request_header().is_some() {
+                MIN_FRAME
+            } else {
+                return;
+            }
+        } else {
+            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
+            Self::owed_len_of(&self.owed.as_ref()[idx])
+        };
+        let mut scratch = [0u8; 96];
+        if len <= scratch.len() {
+            self.emit(now, &mut scratch[..len]);
+        }
+    }
 
     #[allow(
         clippy::inline_always,

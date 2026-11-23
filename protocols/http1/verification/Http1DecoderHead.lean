@@ -1,4 +1,5 @@
 import Http1RfcHeadAccept
+import Http1DecoderHeadFacts
 import Http1DecoderHeadBound
 import Http1BridgeLines
 import Http1BridgeLinesRef
@@ -120,7 +121,7 @@ the lines says (`HeadScanned`, with the verdict `done n`, or `doneOver n` when
 is over the limits exactly when the RFC spec says so, and `request_head`
 gives `headVerdict`'s outcome for it. -/
 theorem request_head_scanned (lim : Limits) (ch : Choices) (hS : StrictServer ch)
-    (hinv : ch.invalidTeUntilClose = false)
+    (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
     (bytes : Slice U8) (lines : http1.lines.Scanner) (rows : Slice http1.lines.Row)
     (config : http1.head.Config) (read : http1.head.RequestHead) (n : Nat) (over : Bool)
     (hout : (ref (srvLB lim) (sb bytes)).out = if over then .doneOver n else .done n)
@@ -134,7 +135,12 @@ theorem request_head_scanned (lim : Limits) (ch : Choices) (hS : StrictServer ch
       ∃ v rows' read', http1.head.request_head bytes lines rows config
           (if over then .WholeOver else .Whole) read = ok (v, rows', read') ∧
         Http1Bridge.Head.VerdictAgrees v
-          (Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly over start fls) := by
+          (Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly over start fls) ∧
+        (v = .Head → ∀ rl fs kind, decodeHead start fls = some (rl, fs) →
+          framingF ch ⟨true, [], 0, fs⟩ = .ok kind →
+          (∀ m, kind = .length m → m ≤ config.max_content.val) →
+          RequestHeadReads ch bytes read' rows' rl fs kind ∧ fs.length = lines.count.val ∧
+            rows'.val.length = rows.val.length) := by
   generalize hw : sb bytes = w at hout hscan ⊢
   have hdone : (ref (srvLB lim) w).out = .done n ∨ (ref (srvLB lim) w).out = .doneOver n := by
     cases over <;> simp [hout]
@@ -222,7 +228,18 @@ theorem request_head_scanned (lim : Limits) (ch : Choices) (hS : StrictServer ch
     (by rw [hs_start, hs_end, hm1, hm2]; omega) (by rw [hs_end, hm2]; omega)
     (by rw [hs_start, hs_end, hm1, hm2]; exact hstart)
     (by rw [hs_bare]; rfl) hlenrows hsmall hn hrows hfitU hmc
-  refine ⟨st, fls, hc, ?_, vv, rows', read', hrh, ?_⟩
+  have hreads : vv = .Head → ∀ rl fs kind, decodeHead st fls = some (rl, fs) →
+      framingF ch ⟨true, [], 0, fs⟩ = .ok kind →
+      (∀ m, kind = .length m → m ≤ config.max_content.val) →
+      RequestHeadReads ch bytes read' rows' rl fs kind ∧ fs.length = lines.count.val ∧
+        rows'.val.length = rows.val.length := by
+    intro hv rl fs kind hd hf hl
+    subst hv
+    exact request_head_reads bytes lines rows config _ read ch hS hinv hka st fls hstarted
+      (by rw [hs_start, hs_end, hm1, hm2]; omega) (by rw [hs_end, hm2]; omega)
+      (by rw [hs_start, hs_end, hm1, hm2]; exact hstart) hlenrows hsmall hn hrows hfitU rl fs kind
+      hd hf hl hrh
+  refine ⟨st, fls, hc, ?_, vv, rows', read', hrh, ?_, hreads⟩
   · cases over
     · simp only [Bool.false_eq_true, false_iff]
       intro h
@@ -241,16 +258,18 @@ theorem request_head_scanned (lim : Limits) (ch : Choices) (hS : StrictServer ch
 theorem enter_intro {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (kind : http1.head.BodyKind) (out : http1.decoder.Step)
     (P : http1.decoder.Decoder HEAD LINES → http1.decoder.Step → Prop)
-    (h : ∀ d1 o1, o1.event = out.event → d1.request = d.request → d1.fields = d.fields → P d1 o1) :
+    (h : ∀ d1 o1, o1.event = out.event → d1.request = d.request → d1.fields = d.fields →
+      d1.rows = d.rows → d1.buffer = d.buffer → d1.filled = d.filled →
+      d1.buffered = d.buffered → d1.origin = d.origin → P d1 o1) :
     ∃ d1 o1, http1.decoder.Decoder.enter d kind out = ok (d1, o1) ∧ P d1 o1 := by
   cases kind <;>
     simp only [http1.decoder.Decoder.enter, http1.decoder.Decoder.chunk_line,
       http1.chunk_line.ChunkLine.new, http1.numeral.Numeral.new, Std.bind_ok]
   case Length n =>
     split
-    · exact ⟨_, _, rfl, h _ _ rfl rfl rfl⟩
-    · exact ⟨_, _, rfl, h _ _ rfl rfl rfl⟩
-  all_goals exact ⟨_, _, rfl, h _ _ rfl rfl rfl⟩
+    · exact ⟨_, _, rfl, h _ _ rfl rfl rfl rfl rfl rfl rfl rfl⟩
+    · exact ⟨_, _, rfl, h _ _ rfl rfl rfl rfl rfl rfl rfl rfl⟩
+  all_goals exact ⟨_, _, rfl, h _ _ rfl rfl rfl rfl rfl rfl rfl rfl⟩
 
 /-- `request_done` on a head the scanner read to its end (`Found::End`, or
 `Found::EndOver` when `over`), with the scanner and its rows as the reference
@@ -259,7 +278,7 @@ delivers the complete head the RFC reference reads in the octets, and the
 decoder then holds the head `request_head` wrote. -/
 theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
-    (d : http1.decoder.Decoder HEAD LINES) (rest bytes : Slice U8) (out : http1.decoder.Step)
+    (hka : ch.honorKeepAlive = true) (d : http1.decoder.Decoder HEAD LINES) (rest bytes : Slice U8) (out : http1.decoder.Step)
     (n : Nat) (over : Bool) (nn : Usize)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
@@ -273,16 +292,24 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       (over = true ↔ headerTooLargeAt lim ch ((sb bytes).take n)) ∧
       ∃ v rows' read', http1.head.request_head bytes d.scanner (Array.to_slice d.rows) d.config
           (if over then .WholeOver else .Whole) d.request = ok (v, rows', read') ∧
+        (v = .Head → ∀ rl fs kind, decodeHead start fls = some (rl, fs) →
+          framingF ch ⟨true, [], 0, fs⟩ = .ok kind →
+          (∀ m, kind = .length m → m ≤ d.config.max_content.val) →
+          RequestHeadReads ch bytes read' rows' rl fs kind ∧ fs.length = d.scanner.count.val ∧
+            rows'.val.length = (Array.to_slice d.rows).val.length) ∧
         ∃ d1 o1, http1.decoder.Decoder.request_done d rest
             (if over then .EndOver nn else .End nn) out = ok (d1, o1) ∧
           (o1.event = some .RequestHead ↔
             ∃ x, Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly over
               start fls = .ok x) ∧
-          (o1.event = some .RequestHead → d1.request = read' ∧
-            d1.fields = d.scanner.count) := by
-  obtain ⟨start, fls, hc, hover, v, rows', read', hrh, hva⟩ := request_head_scanned lim ch hS hinv
-    bytes d.scanner (Array.to_slice d.rows) d.config d.request n over hout hscan hfit32 hT hM hmc
-  refine ⟨start, fls, hc, hover, v, rows', read', hrh, ?_⟩
+          (o1.event = some .RequestHead → v = .Head ∧ d1.request = read' ∧
+            d1.fields = d.scanner.count ∧ d1.rows = Array.from_slice d.rows rows' ∧
+            d1.buffer = d.buffer ∧ d1.filled = d.filled ∧ d1.buffered = d.buffered ∧
+            d1.origin = d.origin) := by
+  obtain ⟨start, fls, hc, hover, v, rows', read', hrh, hva, hreads⟩ := request_head_scanned lim ch
+    hS hinv hka bytes d.scanner (Array.to_slice d.rows) d.config d.request n over hout hscan hfit32
+    hT hM hmc
+  refine ⟨start, fls, hc, hover, v, rows', read', hrh, hreads, ?_⟩
   have hagree : v = .Head →
       ∃ x, Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly over
         start fls = .ok x := by
@@ -303,8 +330,10 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       cases over <;> simp only [Bool.false_eq_true, ↓reduceIte] at hrh <;>
         simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes, Array.to_slice_mut,
           hrh, uncurry_apply_pair, lift] <;>
-        apply enter_intro <;> intro d1 o1 hev hreq hf <;> simp only at hev hreq hf <;>
-        exact ⟨by simp only [hev, true_iff]; exact hagree rfl, fun _ => ⟨hreq, hf⟩⟩
+        apply enter_intro <;> intro d1 o1 hev hreq hf hr hb hfi hbu hor <;>
+        simp only at hev hreq hf hr hb hfi hbu hor <;>
+        exact ⟨by simp only [hev, true_iff]; exact hagree rfl,
+          fun _ => ⟨trivial, hreq, hf, hr, hb, hfi, by simp_all, hor⟩⟩
     | Rejected e =>
       have hno : ¬ ∃ x, Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly
           over start fls = .ok x := by
@@ -341,8 +370,16 @@ theorem over_eq (lim : Limits) (ch : Choices) (hS : StrictServer ch) (w start : 
 words: the step reports `RequestHead` exactly when the octets begin with a
 complete request head, of `n` octets, that the strict server accepts
 (`ServerAccepts`); and the decoder then holds what `request_head` wrote. -/
+theorem reads_rows {ch : Choices} {bytes : Slice U8} {read : http1.head.RequestHead}
+    {rows rows' : Slice http1.lines.Row} {rl : RequestLine} {fs : List Field} {kind : BodyKind}
+    (h : RequestHeadReads ch bytes read rows rl fs kind) (e : rows'.val = rows.val) :
+    RequestHeadReads ch bytes read rows' rl fs kind :=
+  ⟨h.method, h.target, h.form, h.version, h.body, h.codings, h.host, h.close, h.connection_close,
+    h.upgrade, h.expect_continue, fun k hk => by rw [e]; exact h.fields k hk⟩
+
 theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
+    (hka : ch.honorKeepAlive = true)
     (d : http1.decoder.Decoder HEAD LINES) (rest bytes : Slice U8) (out : http1.decoder.Step)
     (n : Nat) (over : Bool) (nn : Usize)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
@@ -353,31 +390,54 @@ theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent) :
-    ∃ v rows' read', http1.head.request_head bytes d.scanner (Array.to_slice d.rows) d.config
-        (if over then .WholeOver else .Whole) d.request = ok (v, rows', read') ∧
-      ∃ d1 o1, http1.decoder.Decoder.request_done d rest
-          (if over then .EndOver nn else .End nn) out = ok (d1, o1) ∧
-        (o1.event = some .RequestHead ↔
-          ∃ start fls rl fs kind, ServerAccepts lim ch (sb bytes) start fls ((sb bytes).drop n)
-            rl fs kind) ∧
-        (o1.event = some .RequestHead → d1.request = read' ∧ d1.fields = d.scanner.count) := by
-  obtain ⟨start, fls, hc, hover, v, rows', read', hrh, d1, o1, hdone, hev, hkeep⟩ :=
-    request_done_scanned lim ch hS hinv d rest bytes out n over nn hbytes hout hscan hfit32 hT hM
-      hmc
+    ∃ d1 o1, http1.decoder.Decoder.request_done d rest
+        (if over then .EndOver nn else .End nn) out = ok (d1, o1) ∧
+      (o1.event = some .RequestHead ↔
+        ∃ start fls rl fs kind, ServerAccepts lim ch (sb bytes) start fls ((sb bytes).drop n)
+          rl fs kind) ∧
+      (o1.event = some .RequestHead →
+        (∀ start fls rl fs kind, ServerAccepts lim ch (sb bytes) start fls ((sb bytes).drop n)
+          rl fs kind →
+          RequestHeadReads ch bytes d1.request (Array.to_slice d1.rows) rl fs kind ∧
+            d1.fields.val = fs.length) ∧
+        d1.buffer = d.buffer ∧ d1.filled = d.filled ∧ d1.buffered = d.buffered ∧
+        d1.origin = d.origin) := by
+  obtain ⟨start, fls, hc, hover, v, rows', read', hrh, hreads, d1, o1, hdone, hev, hkeep⟩ :=
+    request_done_scanned lim ch hS hinv hka d rest bytes out n over nn hbytes hout hscan hfit32 hT
+      hM hmc
   have ho := over_eq lim ch hS _ start fls n over hc hover
-  refine ⟨v, rows', read', hrh, d1, o1, hdone, ?_, hkeep⟩
-  rw [hev]
-  constructor
-  · rintro ⟨⟨rl, fs, kind⟩, hx⟩
-    rw [ho] at hx
-    exact ⟨start, fls, rl, fs, kind, (headVerdict_accepts_iff hS hc rl fs kind).mp hx⟩
-  · rintro ⟨start', fls', rl, fs, kind, hacc⟩
+  refine ⟨d1, o1, hdone, ?_, fun he => ?_⟩
+  · rw [hev]
+    constructor
+    · rintro ⟨⟨rl, fs, kind⟩, hx⟩
+      rw [ho] at hx
+      exact ⟨start, fls, rl, fs, kind, (headVerdict_accepts_iff hS hc rl fs kind).mp hx⟩
+    · rintro ⟨start', fls', rl, fs, kind, hacc⟩
+      have hc' := hacc.1
+      rw [hc] at hc'
+      cases hc'
+      refine ⟨(rl, fs, kind), ?_⟩
+      rw [ho]
+      exact (headVerdict_accepts_iff hS hc rl fs kind).mpr hacc
+  · obtain ⟨hv, hreq, hfields, hrows, hb, hfi, hbu, hor⟩ := hkeep he
+    refine ⟨fun start' fls' rl fs kind hacc => ?_, hb, hfi, hbu, hor⟩
     have hc' := hacc.1
     rw [hc] at hc'
-    cases hc'
-    refine ⟨(rl, fs, kind), ?_⟩
-    rw [ho]
-    exact (headVerdict_accepts_iff hS hc rl fs kind).mpr hacc
+    simp only [HeadScan.complete.injEq] at hc'
+    obtain ⟨rfl, rfl, -⟩ := hc'
+    have hpass := hacc.2.1 trustedContext (trusted_not_misdirected rl fs)
+    have hlen : ∀ m, kind = .length m → m ≤ d.config.max_content.val := by
+      intro m hm
+      subst hm
+      have h7 := (hacc.2.2 trustedContext .open).2.2.2.2.2.2 m rfl
+      rw [contentTooLarge_length hS hc hpass.decode hpass.framing, ← hmc] at h7
+      omega
+    obtain ⟨hr, hcnt, hrl⟩ := hreads hv rl fs kind hpass.decode hpass.framing hlen
+    rw [hreq, hrows, hfields]
+    refine ⟨reads_rows hr ?_, by rw [hcnt]⟩
+    have hl : rows'.val.length = LINES.val := by
+      rw [hrl]; simp [Array.to_slice]
+    simp [Array.to_slice, Array.from_slice_val _ _ hl]
 
 end Http1Rfc
 

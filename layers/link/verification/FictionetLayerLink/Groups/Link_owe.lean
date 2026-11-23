@@ -16,7 +16,6 @@ public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Queued
@@ -270,7 +269,7 @@ def discovery.Link.discovery
     let s1 ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
     let i1 := Slice.len s1
-    if (self1.owed_len = i1) || (self1.owed_up_len = OWED_UP)
+    if self1.owed_len = i1
     then ok (true, self1)
     else
       if now >= self1.due
@@ -288,7 +287,7 @@ def discovery.Link.discovery
           memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
             self3.owed
         let i3 := Slice.len s3
-        if (self3.owed_len = i3) || (self3.owed_up_len = OWED_UP)
+        if self3.owed_len = i3
         then ok (true, self3)
         else
           let b ←
