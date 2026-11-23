@@ -31,7 +31,7 @@ theorem peer_close_allowed :
   rw [splits_iff]
   simp only [allSplits, List.nil_append]
   refine ⟨?_, ?_, trivial⟩
-  · simp only [List.not_mem_nil, not_false_eq_true, true_and]
+  · simp only [List.not_mem_nil, not_false_eq_true, true_and, false_implies]
     refine ⟨fun h => ?_, ?_, ?_⟩
     · obtain ⟨_, _, _, h, _⟩ := h
       cases h
