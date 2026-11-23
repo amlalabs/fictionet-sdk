@@ -466,7 +466,7 @@ theorem response_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   · ok_simp h; subst h; exact ⟨cl_fr_refl s, Or.inl ⟨rfl, Pushed.refl _⟩⟩
   · rename_i exchange
     ok_simp h
-    obtain ⟨facts, -, modern, -, faulty, -, h⟩ := h
+    obtain ⟨modern, -, faulty, -, h⟩ := h
     split at h
     · rename_i h101
       have hst : s.decoder.response.status.val = 101 := by rw [h101]; rfl

@@ -126,7 +126,7 @@ mod direct {
     };
     use fictionet_layer_tcp::{
         Arenas as TcpArenas, Bound, Config as TcpConfig, Conn, Ends, Memory as TcpMemory, NO_RESET,
-        Owed as TcpOwed, RESETS, State as TcpState, Tcp,
+        Owed as TcpOwed, RESETS, Run, State as TcpState, Tcp, runs_for,
     };
     use fictionet_layer_udp::{
         Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
@@ -173,19 +173,19 @@ mod direct {
     }
 
     struct TcpFlowRows {
-        rows: Vec<Conn<Vec<u8>>>,
+        rows: Vec<Conn<Vec<u8>, Vec<Run>>>,
     }
-    impl Rows<Conn<Vec<u8>>> for TcpFlowRows {
+    impl Rows<Conn<Vec<u8>, Vec<Run>>> for TcpFlowRows {
         #[inline]
         fn count(&self) -> usize {
             self.rows.len()
         }
         #[inline]
-        fn row(&self, at: usize) -> Option<&Conn<Vec<u8>>> {
+        fn row(&self, at: usize) -> Option<&Conn<Vec<u8>, Vec<Run>>> {
             self.rows.get(at)
         }
         #[inline]
-        fn row_mut(&mut self, at: usize) -> Option<&mut Conn<Vec<u8>>> {
+        fn row_mut(&mut self, at: usize) -> Option<&mut Conn<Vec<u8>, Vec<Run>>> {
             self.rows.get_mut(at)
         }
     }
@@ -193,6 +193,7 @@ mod direct {
     struct DirectTcp;
     impl TcpMemory for DirectTcp {
         type Buffer = Vec<u8>;
+        type Runs = Vec<Run>;
         type Rows = TcpFlowRows;
         type Owed = [TcpOwed; RESETS];
     }
@@ -280,7 +281,12 @@ mod direct {
 
         let mut rows = Vec::with_capacity(tcp_flows);
         for _ in 0..tcp_flows {
-            let mut conn = Conn::closed(vec![0; TCP_BUF], vec![0; TCP_BUF]);
+            let mut conn = Conn::closed(
+                vec![0; TCP_BUF],
+                vec![0; TCP_BUF],
+                vec![Run::EMPTY; runs_for(TCP_BUF)],
+                vec![Run::EMPTY; runs_for(TCP_BUF)],
+            );
             conn.ack_delay_ms = 0;
             rows.push(conn);
         }
@@ -288,6 +294,7 @@ mod direct {
             connections: tcp_flows,
             receive_bytes: TCP_BUF,
             send_bytes: TCP_BUF,
+            runs: runs_for(TCP_BUF),
             resets: RESETS,
         };
         let mut key = [0u8; 32];
@@ -304,6 +311,7 @@ mod direct {
 
         let urow = UdpRow {
             port: 0,
+            deferred: false,
             address: None,
             remote: None,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
@@ -365,22 +373,22 @@ mod direct {
     }
 
     #[inline]
-    fn tcp_row_mut(stack: &mut Stack) -> &mut Conn<Vec<u8>> {
+    fn tcp_row_mut(stack: &mut Stack) -> &mut Conn<Vec<u8>, Vec<Run>> {
         &mut stack.upper.first.rows.rows[0]
     }
 
     #[inline]
-    fn tcp_row(stack: &Stack) -> &Conn<Vec<u8>> {
+    fn tcp_row(stack: &Stack) -> &Conn<Vec<u8>, Vec<Run>> {
         &stack.upper.first.rows.rows[0]
     }
 
     #[inline]
-    fn tcp_row_at_mut(stack: &mut Stack, idx: usize) -> &mut Conn<Vec<u8>> {
+    fn tcp_row_at_mut(stack: &mut Stack, idx: usize) -> &mut Conn<Vec<u8>, Vec<Run>> {
         &mut stack.upper.first.rows.rows[idx]
     }
 
     #[inline]
-    fn tcp_row_at(stack: &Stack, idx: usize) -> &Conn<Vec<u8>> {
+    fn tcp_row_at(stack: &Stack, idx: usize) -> &Conn<Vec<u8>, Vec<Run>> {
         &stack.upper.first.rows.rows[idx]
     }
 
@@ -389,7 +397,7 @@ mod direct {
         &mut stack.upper.second.rows.0[0]
     }
 
-    fn tcp_read_all(conn: &mut Conn<Vec<u8>>, dst: &mut [u8]) -> usize {
+    fn tcp_read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>, dst: &mut [u8]) -> usize {
         let n = conn.recv.buffer.len.min(dst.len());
         if n > 0 {
             conn.recv.buffer.read_at(0, &mut dst[..n]);

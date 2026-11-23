@@ -313,6 +313,33 @@ theorem chunkedRun_client_done {b : BodyLimits} {s c rest : Bytes} {ts : List Fi
     obtain ⟨cb, hrc, hc, htc⟩ := framed_recv hfr hl (parseFieldsFold_sound ch h false ls ts hp)
     exact ⟨cb, _, hrc, hc.trans hd.symm, htc⟩
 
+/-- A body the client's chunked reader ends is within the client's limits: its
+content within what it can count, and no part of its trailer section over the
+trailer limit or with a field line over the field-line limit (RFC 9110 5.4). -/
+theorem chunkedRun_client_within {b : BodyLimits} {s c rest : Bytes} {ts : List Field}
+    (hr : chunkedRun false b s = .done c ts rest) :
+    c.length ≤ b.maxContent ∧ ¬ ∃ part, ChunkedTrailerPart ch s part ∧
+      (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part) := by
+  rw [chunkedRun_frame] at hr
+  cases hF : fr (some b) [] s with
+  | more d => rw [hF] at hr; cases hr
+  | broken d e => rw [hF] at hr; cases hr
+  | trailer d t =>
+    rw [hF] at hr
+    obtain ⟨rfl, sect, ls, rfl, hl, hbig, -⟩ := trailerRun_done h hr
+    obtain ⟨d', hd, hfr, hlim⟩ := fr_trailer h (some b) _ s [] _ _ (Nat.le_refl _) hF
+    simp only [List.nil_append] at hd
+    refine ⟨?_, ?_⟩
+    · by_cases hz : d' = []
+      · rw [hd, hz]; exact Nat.zero_le _
+      · exact hlim b rfl hz
+    · rintro ⟨part, hpart, hbad⟩
+      obtain ⟨d2, t2, hfr2, hpo⟩ := ctp_framed.mp hpart
+      obtain ⟨-, rfl⟩ := framed_unique h hfr hfr2
+      have hp := (partOf_complete h hl rest part).mp hpo
+      subst hp
+      rw [(tooLarge_iff h b part).mpr hbad] at hbig
+      cases hbig
 /-- Where the spec's `RecvChunked` reads a chunked body with obs-fold replaced,
 its content within what the client can count and its trailer section within
 the client's limits, the client's reader ends the body there, with the same
@@ -1037,19 +1064,20 @@ theorem bodyRun_shape (server : Bool) (b : BodyLimits) {k k' : BodyKind}
     bodyRun server b k s = bodyRun server b k' s := by
   cases k <;> cases k' <;> simp [ClientFacts.kindShape] at h <;> first | rfl | (subst h; rfl)
 
-/-- Where the spec receives a response, its content within what the client can
-count and its trailer section within the client's limits, a strict client
-reads a response there: a decoding of the
+/-- Where the spec receives a response, a chunked body's content within what
+the client can count and its trailer section within the client's limits, a
+strict client reads a response there: a decoding of the
 same head (fields equal up to the SP each obs-fold became), with the same
 content, read to its end, or read until the close once the connection
 closed. -/
 theorem readResponse_of_recv {ch : Choices} (hC : StrictClient ch) (b : BodyLimits)
     {conn : ConnEnd} {method w : Bytes} {resp : Response} {after : After}
     (hR : RecvResponse ch method w conn resp after)
-    (hcount : resp.content.length ≤ b.maxContent)
-    (hno : ∀ start fls ah, HeadSplit ch false w start fls ah → ¬ ∃ part,
-      ChunkedTrailerPart ch ah part ∧
-        (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) :
+    (hch : ∀ o, Framing ch ⟨false, method, resp.status, resp.headers⟩ (.ok (.chunked o)) →
+      resp.content.length ≤ b.maxContent ∧
+      ∀ start fls ah, HeadSplit ch false w start fls ah → ¬ ∃ part,
+        ChunkedTrailerPart ch ah part ∧
+          (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) :
     ∃ r kind run, readResponse ch b method w = some (r, kind, run) ∧
       ClientFacts.FoldAgree resp.headers r.headers ∧ r.version = resp.version ∧ r.status = resp.status ∧
       r.reason = resp.reason ∧
@@ -1090,6 +1118,7 @@ theorem readResponse_of_recv {ch : Choices} (hC : StrictClient ch) (b : BodyLimi
         simp [← hl]
       | chunked o =>
         obtain ⟨cb, rest, hrc, e1, -, -⟩ := readBody_chunked_inv hrb
+        obtain ⟨hcount, hno⟩ := hch o (by rw [hst]; exact hfr)
         obtain ⟨ts, hts⟩ := chunkedRun_client_of_recv hC.toStrictLines hrc
           (by rw [← e1]; exact hcount) (hno start fls ah hsplit)
         exact Or.inl ⟨ts, rest, by rw [e1]; exact hts⟩

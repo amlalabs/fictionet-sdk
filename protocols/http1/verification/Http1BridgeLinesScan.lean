@@ -37,19 +37,30 @@ response head, a trailer section) has the decoder's shape, with the start-line
 flag `Decoder` creates its scanner with (`Scanner::new(head)`). -/
 theorem bounds_shape (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
     (h : http1.decoder.bounds limits server head = ok bd) : Shape (lbOf head bd) := by
+  obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec limits
   unfold http1.decoder.bounds at h
-  cases head <;> cases server <;> simp at h <;> subst h <;>
+  cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
     simp [Shape, LB.Profile, lbOf]
 
 /-- The row table of a decoder whose sizes `fn fits` accepts holds the field
-lines of every section within its limit. -/
+lines of every section of its side within its limit. -/
 theorem bounds_capacity (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
-    (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits HEAD LINES)
+    (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits server HEAD LINES)
     (h : http1.decoder.bounds limits server head = ok bd) :
     (lbOf head bd).maxSection < 3 * LINES := by
-  obtain ⟨_, _, _, h1, h2, _⟩ := hfits
+  obtain ⟨h0, hn, _, h3, h1, h2, _⟩ := hfits
+  obtain ⟨r, hr, hrv⟩ := Http1BridgeDecoder.max_response_spec limits
+  have hU : 4294967295 ≤ Usize.max := by
+    rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
+  have hr' : server = false → r.val = Http1BridgeDecoder.respLimit limits := fun hs => hrv (by
+    subst hs
+    simp only [Http1BridgeDecoder.respNeed, Bool.false_eq_true, ↓reduceIte] at hn
+    unfold Http1BridgeDecoder.respLimit
+    omega)
   unfold http1.decoder.bounds at h
-  cases head <;> cases server <;> simp at h <;> subst h <;> simp [lbOf] <;> omega
+  cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
+    simp [lbOf, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed] at h1 hn hr' ⊢ <;>
+    omega
 
 /-! ## Octets that grow -/
 
@@ -94,6 +105,82 @@ theorem new_tracks {L : Usize} (rows : Array http1.lines.Row L) (startLine : Boo
   refine ⟨st, hst, MS.new startLine, hrel, new_wf [] L.val startLine (by have := max_ge; simp; omega), ?_⟩
   exact ready_new (lbOf startLine bd)
 
+/-! ## Once started, the model stays started -/
+
+theorem words_started (w : Bytes) (upto : Nat) (s : MS) :
+    (words w upto s).started = s.started := by
+  induction s using words.induct w upto with
+  | case1 s h i hi ih =>
+    have hi' : s.wordsAt + lead (· != bSP) (range w s.wordsAt upto) < upto := hi
+    rw [words]
+    simp only [h.1, h.2, and_self, ↓reduceIte, hi']
+    exact ih
+  | case2 s h i hi =>
+    have hi' : ¬ s.wordsAt + lead (· != bSP) (range w s.wordsAt upto) < upto := hi
+    rw [words]
+    simp only [h.1, h.2, and_self, ↓reduceIte, hi']
+  | case3 s h =>
+    rw [words]
+    simp only [h, ↓reduceIte]
+
+theorem stop_started (w : Bytes) (s : MS) (e : Nat) : (stop w s e).2.started = s.started := by
+  unfold stop; dsimp only; split_ifs <;> rfl
+
+theorem close_started (B : LB) (w : Bytes) (lines : Nat) (s : MS) (lf : Nat)
+    (h : s.started = true) : (close B w lines s lf).2.started = true := by
+  unfold close
+  simp only [h, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
+  split_ifs <;> simp [h]
+
+theorem advance_started (B : LB) (w : Bytes) (lines : Nat) (s : MS) (e : Nat)
+    (h : s.started = true) : (advance B w lines s e).2.started = true := by
+  unfold advance
+  dsimp only
+  split <;> (try split_ifs) <;>
+    first
+    | exact h
+    | exact close_started B w lines _ _ h
+    | (rw [stop_started]; exact h)
+
+theorem judge_started (B : LB) (w : Bytes) (s : MS) (e : Nat) (h : s.started = true) :
+    (judge B w s e).2.started = true := by
+  unfold judge
+  simp only [h, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  split_ifs <;> exact h
+
+theorem loop_started (B : LB) (w : Bytes) (lines : Nat) :
+    ∀ (fuel : Nat) (s : MS), s.started = true →
+      (Http1BridgeLinesModel.loop B w lines fuel s).2.started = true
+  | 0, s, h => h
+  | fuel + 1, s, h => by
+    unfold Http1BridgeLinesModel.loop
+    dsimp only
+    split_ifs
+    · exact judge_started B w s _ h
+    · have ha := advance_started B w lines s (window B w s) h
+      revert ha
+      rcases advance B w lines s (window B w s) with ⟨o, s'⟩
+      intro ha
+      cases o <;> first | exact loop_started B w lines fuel s' ha | exact ha
+
+theorem linesF_started (B : LB) (w : Bytes) (lines fuel : Nat) (s : MS) (h : s.started = true) :
+    (linesF B w lines fuel s).2.started = true := by
+  have hl := loop_started B w lines fuel s h
+  unfold linesF
+  revert hl
+  rcases Http1BridgeLinesModel.loop B w lines fuel s with ⟨o, s'⟩
+  intro hl
+  cases o <;> try exact hl
+  dsimp only at hl ⊢
+  simp only [hl, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
+  split_ifs <;> exact hl
+
+theorem scan_started (B : LB) (w : Bytes) (lines fuel : Nat) (s : MS) (h : s.started = true) :
+    (scan B w lines fuel s).2.started = true := by
+  unfold scan
+  dsimp only
+  split_ifs <;> first | exact h | exact linesF_started B w lines fuel _ h
+
 /-- One call of the translated `Scanner::scan`, on a slice that extends the
 octets the scanner is ready after: it returns `ok`; its answer, the start-line
 row and the field-line rows it keeps are what `ref` finds on the slice; it
@@ -111,21 +198,30 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
       q.length ≤ st'.at.val ∧ st'.at.val ≤ (sb bytes).length ∧
       (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → st'.at.val = m) ∧
       (f = .More → first (lbOf startLine bd) (sb bytes) = none ∧
-        Tracks (lbOf startLine bd) (sb bytes) st' rows') := by
+        Tracks (lbOf startLine bd) (sb bytes) st' rows') ∧
+      (f ≠ .More → Halt (lbOf startLine bd) (sb bytes) (outOf f, s')) ∧
+      (startLine = false → s'.started = true) := by
   obtain ⟨s, hrel, hwf, hr⟩ := ht
+  have hs0 : startLine = false → s.started = true := by
+    intro h0
+    obtain ⟨ls0, t0, -, -, -, -, -, hst0, -⟩ := hr.1
+    rw [hst0]; simp [started, lbOf, h0]
   have hwf' := wf_extend q (sb bytes) L.val s hwf hq hw
   obtain ⟨f, st', rows', hscan, hout, hrel', hwf''⟩ :=
     scan_spec st rows bd startLine bytes s hrel hwf'
   have hok := scan_ref (lbOf startLine bd) hB L.val hL q (sb bytes) s hq hr (fuel (sb bytes))
     (by unfold fuel; omega)
-  generalize scan (lbOf startLine bd) (sb bytes) L.val (fuel (sb bytes)) s = r at hout hrel' hwf'' hok
+  have hss := fun h0 => scan_started (lbOf startLine bd) (sb bytes) L.val (fuel (sb bytes)) s
+    (hs0 h0)
+  generalize scan (lbOf startLine bd) (sb bytes) L.val (fuel (sb bytes)) s = r at hout hrel' hwf'' hok hss
   obtain ⟨o, s'⟩ := r
   simp only at hout hrel' hwf''
   subst hout
-  obtain ⟨k1, k2, k3, k4, k5⟩ := hok
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := hok
   have hat : st'.at.val = s'.pos := hrel'.1
   refine ⟨f, st', rows', s', hscan, hrel', k1, by rw [hat]; exact k2, by rw [hat]; exact k3,
-    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_⟩
+    fun m hm => by rw [hat]; exact k4 m hm, fun hm => ?_,
+    fun hm => k6 (fun h => hm ((outOf_more f).mp h)), hss⟩
   have hm' : outOf f = .more := (outOf_more f).mpr hm
   obtain ⟨j1, j2, _⟩ := k5 hm'
   exact ⟨j1, s', hrel', hwf'' hm', j2⟩
@@ -191,7 +287,7 @@ theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   | cons b bs ih =>
     intro q st rows ht hg hlen
     obtain ⟨hqb, hg'⟩ := hg
-    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore⟩ :=
+    obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore, -⟩ :=
       scan_step bd startLine hB hL q st rows ht b hqb (hlen b (by simp))
     have hout : outOf f = (ref (lbOf startLine bd) (sb b)).out := by
       rw [← refRows_out, ← hfound]; rfl

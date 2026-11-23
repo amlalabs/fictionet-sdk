@@ -132,7 +132,7 @@ impl proto::Knowledge for Knowledge {
     }
 }
 
-pub type Engine = Http1<Buf, Parts, 1024, 180, 4, 12, 6, Knowledge, NoClock>;
+pub type Engine = Http1<Buf, Parts, 1024, 270, 4, 12, 6, Knowledge, NoClock>;
 pub type Cmd = Command<Buf, Parts>;
 
 pub const SEGMENT: usize = 1460;
@@ -146,6 +146,7 @@ pub fn config() -> Config {
                 max_method: 16,
                 max_trailer: 256,
                 max_field_line: 256,
+                max_status_line: 282,
             },
             max_content: 1 << 20,
         },

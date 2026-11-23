@@ -251,6 +251,14 @@ theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] :=
   ⟨HostForm.form_finished_nil, rfl, List.Pairwise.nil⟩
 
+/-- The empty log is `Recoverable` from time 0, matching
+`Machines.Calls.OnTimeAt.start`. -/
+theorem tcp_recoverable_empty :
+    (form Message cfgOf secret tolPpm cfg).Recoverable [] 0 := by
+  refine ⟨[], ?_, ?_, form_finished_nil⟩
+  · intro _ h; cases h
+  · intro _ h; cases h
+
 /-- Draining a queued list of replies produces `Own` events timed at `t` that
 leave `toHostLog` unchanged and empty `owedFrom`. -/
 def drainEvents (t : Nat) (q : List QueuedReply) : List (CallsEv Message) :=
@@ -385,14 +393,36 @@ theorem witness_unsolicited_reply_rejected (cfg : EndpointConfig) (bs : Bytes) :
   rintro ⟨-, ⟨q, hq⟩, -⟩
   simp [owedQueue, owedFrom, owedStep] at hq
 
+/-- Positive witness: an accepted `RECEIVE` in `HostCalls` emits one `Above.call`
+request (`UserAsk.receive`) and delivers its octets on `up`. -/
+theorem witness_calls_receive_above_pos :
+    CallsEv.above (Message := Unit)
+      (.host (.conn 0 ⟨none, none, .entry (.user 5 (.receive [1, 2]))⟩)) =
+      [.call 0 .receive] ∧
+    CallsEv.up (Message := Unit)
+      (.host (.conn 0 ⟨none, none, .entry (.user 5 (.receive [1, 2]))⟩)) =
+      [.user 0 (.data [1, 2])] :=
+  ⟨rfl, rfl⟩
+
+/-- Negative witness: an accepted `RECEIVE` in `HostCalls` never has empty
+`CallsEv.above`. -/
+theorem witness_calls_receive_above_neg :
+    CallsEv.above (Message := Unit)
+      (.host (.conn 0 ⟨none, none, .entry (.user 5 (.receive [1, 2]))⟩)) ≠ [] := by
+  intro h
+  cases h
+
 end Witnesses
 
 #print axioms calls_allowed_projects_to_hostForm
 #print axioms calls_finished_projects_to_hostForm
+#print axioms tcp_recoverable_empty
 #print axioms recoverable_of_hostFinished
 #print axioms Witnesses.witness_owed_not_finished
 #print axioms Witnesses.witness_owed_then_sent_queue
 #print axioms Witnesses.witness_unsolicited_reply_rejected
+#print axioms Witnesses.witness_calls_receive_above_pos
+#print axioms Witnesses.witness_calls_receive_above_neg
 
 end HostCalls
 end TcpProtoSpec

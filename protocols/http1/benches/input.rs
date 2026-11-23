@@ -38,6 +38,7 @@ const CONFIG: Config = Config {
         max_method: 32,
         max_trailer: 8192,
         max_field_line: 16384,
+        max_status_line: 8042,
     },
     max_content: u64::MAX,
 };

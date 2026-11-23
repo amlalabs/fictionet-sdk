@@ -21,10 +21,27 @@ pub struct Congestion {
     /// In fast recovery (section 3.2).
     pub recovery: Recovery,
     /// SND.NXT when congestion avoidance last raised cwnd: the next raise
-    /// waits for an ACK at or past it, so cwnd grows at most once per RTT
-    /// there (section 3.1, "MUST NOT be increased by more than SMSS bytes
-    /// per RTT").
+    /// waits for an ACK at or past it, so cwnd grows once per RTT there
+    /// (section 3.1, "SHOULD increment cwnd per equation (2) once per RTT";
+    /// "MUST NOT be increased by more than SMSS bytes per RTT").
     pub round_end: u64,
+    /// RFC 6582 `recover`: the highest sequence number transmitted when fast
+    /// retransmit was last entered or the retransmission timer last expired
+    /// (RFC 6582 section 3.2 steps 1, 2 and 4).
+    pub recover: u64,
+    /// How fast recovery repairs loss.
+    pub repair: Repair,
+}
+
+/// How fast recovery repairs the losses of one window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repair {
+    /// By partial acknowledgments (RFC 6582), on "TCP connections that are
+    /// unable to use the TCP Selective Acknowledgment (SACK) option"
+    /// (RFC 6582 section 1).
+    Partial,
+    /// By the SACK scoreboard (RFC 6675), when SACK was agreed.
+    Sack,
 }
 
 /// Whether a connection is in fast recovery, or recovering from a
@@ -62,33 +79,55 @@ impl Congestion {
             duplicate_acks: 0,
             recovery: Recovery::None,
             round_end: 0,
+            recover: 0,
+            repair: Repair::Partial,
         }
+    }
+
+    /// The state when the connection is synchronized, with ISS `iss`:
+    /// "When the TCP protocol control block is initialized, recover is set
+    /// to the initial send sequence number" (RFC 6582 section 3.2 step 1).
+    /// Fast recovery repairs loss as `repair` says.
+    #[must_use]
+    pub const fn opened(mss: u64, iss: u64, repair: Repair) -> Self {
+        let mut out = Self::new(mss);
+        out.recover = iss;
+        out.repair = repair;
+        out
     }
 }
 
-/// An ACK that moves SND.UNA from `una`, acknowledging `bytes` octets,
-/// with SND.NXT at `next` (sections 3.1 and 3.2). Slow start grows cwnd by
-/// at most SMSS per ACK; congestion avoidance by SMSS*SMSS/cwnd once per
-/// RTT; an ACK in fast recovery deflates cwnd to ssthresh (section 3.2,
-/// step 6).
+/// An ACK that moves SND.UNA from `una` to `ack`, acknowledging `bytes`
+/// octets, with SND.NXT at `next` (RFC 5681 sections 3.1 and 3.2, RFC 6582
+/// section 3.2 step 3). In fast recovery the ACK is full or partial
+/// ([`recovery_ack`]); otherwise [`open_ack`].
 #[must_use]
 #[allow(
-    clippy::manual_checked_ops,
-    reason = "`checked_div` is an axiom in Aeneas's library"
-)]
-#[allow(
     clippy::inline_always,
-    reason = "small arithmetic called on every ACK; out of line returns 48-byte Congestion via stack STLF"
+    reason = "small arithmetic called on every ACK; out of line returns the Congestion via stack STLF"
 )]
 #[inline(always)]
-pub const fn new_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congestion {
+pub const fn new_ack(c: Congestion, bytes: u64, una: u64, ack: u64, next: u64) -> Congestion {
+    if matches!(c.recovery, Recovery::Fast) {
+        return recovery_ack(c, bytes, ack);
+    }
+    open_ack(c, bytes, una, next)
+}
+
+/// An ACK that moves SND.UNA from `una`, acknowledging `bytes` octets,
+/// with SND.NXT at `next`, outside fast recovery (RFC 5681 section 3.1).
+/// Slow start grows cwnd by equation (2), `min(N, SMSS)`, per ACK;
+/// congestion avoidance by equation (2) once per RTT.
+#[must_use]
+#[allow(
+    clippy::inline_always,
+    reason = "small arithmetic called on every ACK; out of line returns the Congestion via stack STLF"
+)]
+#[inline(always)]
+pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congestion {
     let mut out = c;
     out.duplicate_acks = 0;
     out.recovery = Recovery::None;
-    if matches!(c.recovery, Recovery::Fast) {
-        out.cwnd = c.ssthresh;
-        return out;
-    }
     if bytes == 0 {
         return out;
     }
@@ -99,14 +138,59 @@ pub const fn new_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congesti
     if una < c.round_end {
         return out;
     }
-    let quotient = if c.cwnd == 0 {
-        0
-    } else {
-        c.mss * c.mss / c.cwnd
-    };
-    out.cwnd = c.cwnd + min64(c.mss, max64(1, quotient));
+    out.cwnd = c.cwnd + min64(bytes, c.mss);
     out.round_end = next;
     out
+}
+
+/// An ACK of new data in fast recovery, up to `ack`, acknowledging `bytes`
+/// octets (RFC 6582 section 3.2 step 3; RFC 6675 section 5, steps A and
+/// B). A full acknowledgment, of all the data up to and including
+/// `recover`, deflates cwnd to ssthresh and ends fast recovery. A partial
+/// one stays in fast recovery. Without SACK it deflates cwnd by `bytes` and
+/// adds back SMSS when `bytes` is at least SMSS, and the caller retransmits
+/// the first unacknowledged segment. With SACK cwnd rises by no more than
+/// SMSS (RFC 5681 section 3.1), and the caller holds it to what the
+/// scoreboard shows ([`sack_window`]).
+#[cold]
+#[inline(never)]
+#[must_use]
+pub const fn recovery_ack(c: Congestion, bytes: u64, ack: u64) -> Congestion {
+    let mut out = c;
+    out.duplicate_acks = 0;
+    if ack > c.recover {
+        out.cwnd = c.ssthresh;
+        out.recovery = Recovery::None;
+        return out;
+    }
+    if matches!(c.repair, Repair::Sack) {
+        out.cwnd = c.cwnd + c.mss;
+        return out;
+    }
+    let back = if bytes >= c.mss { c.mss } else { 0 };
+    out.cwnd = sub0(c.cwnd, bytes) + back;
+    out
+}
+
+/// In fast recovery with SACK, cwnd held to what the scoreboard shows: no
+/// more than ssthresh plus the octets of the `flight` that are not in the
+/// `pipe` of RFC 6675 section 4, which have left the network. RFC 5681
+/// section 3.2 inflates cwnd for exactly those ("the additional segment
+/// that has left the network", step 4), so with cwnd under this bound new
+/// data goes only when RFC 6675 section 5 step C allows it, "cwnd - pipe >=
+/// 1 SMSS" with the cwnd of its step 4.2, which is ssthresh.
+#[must_use]
+pub const fn sack_window(c: Congestion, flight: u64, pipe: u64) -> Congestion {
+    let mut out = c;
+    out.cwnd = min64(c.cwnd, c.ssthresh + sub0(flight, pipe));
+    out
+}
+
+/// RFC 6582 section 3.2: the Cumulative Acknowledgment `ack` "covers more
+/// than recover" when `ack_number - 1 > recover`.
+#[must_use]
+pub const fn covers(ack: u64, recover: u64) -> bool {
+    sub0(ack, 1) > recover
 }
 
 /// ssthresh after a loss with `flight` octets outstanding (section 3.1,
@@ -116,15 +200,23 @@ pub const fn loss_threshold(flight: u64, mss: u64) -> u64 {
     max64(flight / 2, 2 * mss)
 }
 
-/// A duplicate ACK with `flight` octets outstanding (section 3.2). The
-/// third starts fast recovery: ssthresh from equation 4 and cwnd ssthresh
-/// plus three segments; each later one inflates cwnd by one segment.
-/// Answers the new state and whether the first unacknowledged segment is
-/// to be sent again now (fast retransmit).
+/// A duplicate ACK with `flight` octets outstanding, SND.UNA at `una` and
+/// SND.NXT at `next` (RFC 5681 section 3.2, RFC 6582 section 3.2 step 2).
+/// The third starts fast recovery when `una` covers more than `recover`:
+/// `recover` becomes `next - 1`, ssthresh equation 4 and cwnd ssthresh plus
+/// three segments; each later one inflates cwnd by one segment. A third
+/// that does not cover `recover` does not enter fast retransmit
+/// ([`held`]). Answers the new state and whether the first unacknowledged
+/// segment is to be sent again now (fast retransmit).
 #[cold]
 #[inline(never)]
 #[must_use]
-pub const fn duplicate_ack(c: Congestion, flight: u64) -> (Congestion, Resend) {
+pub const fn duplicate_ack(
+    c: Congestion,
+    flight: u64,
+    una: u64,
+    next: u64,
+) -> (Congestion, Resend) {
     let mut out = c;
     out.duplicate_acks = c.duplicate_acks + 1;
     if matches!(c.recovery, Recovery::Fast) {
@@ -132,22 +224,41 @@ pub const fn duplicate_ack(c: Congestion, flight: u64) -> (Congestion, Resend) {
         return (out, Resend::No);
     }
     if out.duplicate_acks == 3 {
-        let threshold = loss_threshold(flight, c.mss);
-        out.recovery = Recovery::Fast;
-        out.ssthresh = threshold;
-        out.cwnd = threshold + 3 * c.mss;
-        return (out, Resend::First);
+        if covers(una, c.recover) {
+            let threshold = loss_threshold(flight, c.mss);
+            out.recovery = Recovery::Fast;
+            out.ssthresh = threshold;
+            out.cwnd = threshold + 3 * c.mss;
+            out.recover = sub0(next, 1);
+            return (out, Resend::First);
+        }
+        return (held(out, flight), Resend::No);
     }
     (out, Resend::No)
 }
 
-/// A retransmission timeout with `flight` octets outstanding (section 3.1,
-/// equations 4 and 5): ssthresh halves the flight unless a timeout is
-/// already being recovered from, and cwnd is one segment, the loss window.
+/// A third duplicate ACK that does not cover `recover` (RFC 6582 section
+/// 3.2 step 2: "the TCP does not enter fast retransmit and does not reset
+/// ssthresh"). ssthresh stays, but no higher than equation 4 of `flight`,
+/// and cwnd no higher than ssthresh plus three segments, which RFC 5681
+/// section 3.2 steps 2 and 3 require after every third duplicate ACK.
+#[must_use]
+pub const fn held(c: Congestion, flight: u64) -> Congestion {
+    let mut out = c;
+    out.ssthresh = min64(c.ssthresh, loss_threshold(flight, c.mss));
+    out.cwnd = min64(c.cwnd, out.ssthresh + 3 * c.mss);
+    out
+}
+
+/// A retransmission timeout with `flight` octets outstanding and SND.NXT
+/// at `next` (section 3.1, equations 4 and 5; RFC 6582 section 3.2 step
+/// 4): ssthresh halves the flight unless a timeout is already being
+/// recovered from, cwnd is one segment, the loss window, `recover` is the
+/// highest sequence number transmitted, and fast recovery ends.
 #[cold]
 #[inline(never)]
 #[must_use]
-pub const fn timeout(c: Congestion, flight: u64) -> Congestion {
+pub const fn timeout(c: Congestion, flight: u64, next: u64) -> Congestion {
     let mut out = c;
     if !matches!(c.recovery, Recovery::Timeout) {
         out.ssthresh = loss_threshold(flight, c.mss);
@@ -155,6 +266,7 @@ pub const fn timeout(c: Congestion, flight: u64) -> Congestion {
     out.cwnd = c.mss;
     out.duplicate_acks = 0;
     out.recovery = Recovery::Timeout;
+    out.recover = sub0(next, 1);
     out
 }
 
@@ -181,7 +293,7 @@ pub const fn flight(una: u64, next: u64) -> u64 {
 /// Which congestion control algorithm a connection runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Algorithm {
-    /// RFC 5681 `NewReno` (default).
+    /// RFC 5681 Reno with RFC 6582 `NewReno` fast recovery (default).
     Reno,
     /// RFC 9438 CUBIC, fixed-point integer arithmetic.
     Cubic,
@@ -372,13 +484,20 @@ pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion,
     (out, cb_out)
 }
 
-/// RFC 9438 section 4.8: retransmission timeout.
+/// RFC 9438 section 4.8: retransmission timeout, with SND.NXT at `next`.
 ///
 /// Reduces `cwnd` to 1 SMSS, sets `ssthresh` using `beta_cubic = 0.7` (unless
 /// already in timeout recovery), and resets `K = 0` and `W_max = 0` so the
 /// next congestion avoidance stage starts from `W_max = cwnd_epoch`, `K = 0`.
+/// `recover` becomes the highest sequence number transmitted (RFC 6582
+/// section 3.2 step 4).
 #[must_use]
-pub const fn cubic_timeout(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
+pub const fn cubic_timeout(
+    c: Congestion,
+    cb: Cubic,
+    flight: u64,
+    next: u64,
+) -> (Congestion, Cubic) {
     let mut out = c;
     let mut cb_out = cb;
     if !matches!(c.recovery, Recovery::Timeout) {
@@ -388,6 +507,7 @@ pub const fn cubic_timeout(c: Congestion, cb: Cubic, flight: u64) -> (Congestion
     out.cwnd = c.mss;
     out.duplicate_acks = 0;
     out.recovery = Recovery::Timeout;
+    out.recover = sub0(next, 1);
     cb_out.k_ms = 0;
     cb_out.w_max = 0;
     cb_out.epoch_active = false;
@@ -460,8 +580,9 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 
 /// RFC 9438 sections 4.2-4.5, 4.10 and 5.8: CUBIC update on a new ACK.
 ///
-/// Acknowledges `acked` octets at `now` with smoothed RTT `rtt_ms`.
-/// When `app_limited` is true, `cwnd` is not increased and `epoch_active`
+/// Acknowledges `acked` octets, up to `ack`, at `now` with smoothed RTT
+/// `rtt_ms`. In fast recovery the ACK is full or partial ([`recovery_ack`],
+/// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
 /// resets so application-limited periods are excluded from `t` (section 4.2).
 #[must_use]
 #[allow(
@@ -472,19 +593,19 @@ pub const fn cubic_new_ack(
     c: Congestion,
     cb: Cubic,
     acked: u64,
+    ack: u64,
     rtt_ms: u64,
     now: u64,
     app_limited: bool,
 ) -> (Congestion, Cubic) {
-    let mut out = c;
     let mut cb_out = cb;
+    if matches!(c.recovery, Recovery::Fast) {
+        cb_out.epoch_active = false;
+        return (recovery_ack(c, acked, ack), cb_out);
+    }
+    let mut out = c;
     out.duplicate_acks = 0;
     out.recovery = Recovery::None;
-    if matches!(c.recovery, Recovery::Fast) {
-        out.cwnd = c.ssthresh;
-        cb_out.epoch_active = false;
-        return (out, cb_out);
-    }
     if acked == 0 {
         return (out, cb_out);
     }
@@ -532,14 +653,19 @@ pub const fn cubic_new_ack(
 
 /// RFC 9438 sections 4.2 and 4.6: duplicate ACK handling for CUBIC.
 ///
-/// On the third duplicate ACK, applies CUBIC's multiplicative decrease and
-/// fast convergence, enters fast recovery (`cwnd = ssthresh + 3 * SMSS`),
-/// and triggers fast retransmit.
+/// On the third duplicate ACK, when SND.UNA `una` covers more than
+/// `recover` (RFC 6582 section 3.2 step 2), applies CUBIC's multiplicative
+/// decrease and fast convergence, enters fast recovery
+/// (`cwnd = ssthresh + 3 * SMSS`), sets `recover` to `next - 1`, and
+/// triggers fast retransmit. A third that does not cover `recover` changes
+/// neither cwnd nor ssthresh.
 #[must_use]
 pub const fn cubic_duplicate_ack(
     c: Congestion,
     cb: Cubic,
     flight: u64,
+    una: u64,
+    next: u64,
 ) -> (Congestion, Cubic, Resend) {
     let mut out = c;
     out.duplicate_acks = c.duplicate_acks + 1;
@@ -548,10 +674,14 @@ pub const fn cubic_duplicate_ack(
         return (out, cb, Resend::No);
     }
     if out.duplicate_acks == 3 {
-        let (mut reduced, cb_out) = cubic_on_loss(out, cb, flight);
-        reduced.recovery = Recovery::Fast;
-        reduced.cwnd = min64(reduced.ssthresh.saturating_add(3 * c.mss), LARGEST_WINDOW);
-        return (reduced, cb_out, Resend::First);
+        if covers(una, c.recover) {
+            let (mut reduced, cb_out) = cubic_on_loss(out, cb, flight);
+            reduced.recovery = Recovery::Fast;
+            reduced.cwnd = min64(reduced.ssthresh.saturating_add(3 * c.mss), LARGEST_WINDOW);
+            reduced.recover = sub0(next, 1);
+            return (reduced, cb_out, Resend::First);
+        }
+        return (out, cb, Resend::No);
     }
     (out, cb, Resend::No)
 }

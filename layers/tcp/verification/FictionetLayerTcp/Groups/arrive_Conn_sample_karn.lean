@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -20,7 +21,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -45,13 +46,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_karn]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_karn]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.sample_karn
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   if self.now < self.karn.sent_at
   then ok { self with karn := { self.karn with active := false } }
@@ -66,13 +69,16 @@ def arrive.Conn.sample_karn
         }
     ok { self with rtt := t, karn := { self.karn with active := false } }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from_ack]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_from_ack]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.sample_from_ack
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (stamps : Option (Std.U32 × Std.U32)) (ack : Std.U64) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
+  (ack : Std.U64) :
+  Result (conn.Conn B E)
   := do
   let (s, on) ←
     match self.agreed.stamps with
@@ -92,7 +98,8 @@ def arrive.Conn.sample_from_ack
     | some p =>
       let (_, echo) := p
       arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self
             with
@@ -103,27 +110,32 @@ def arrive.Conn.sample_from_ack
     if self.karn.active && (ack >= self.karn.seq)
     then
       arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         { self with agreed := { self.agreed with stamps := s } }
     else ok { self with agreed := { self.agreed with stamps := s } }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::syn_acked]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::syn_acked]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.syn_acked
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
+  Result (conn.Conn B E)
   := do
   let self1 ←
     arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self seg.stamps self.send.una
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self seg.stamps self.send.una
   let t ← fictionet_core.rtt.Tcp.begin_data self1.rtt
   let self2 ←
     if self1.send.una >= self1.send.max
     then
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self1
             with
@@ -133,7 +145,8 @@ def arrive.Conn.syn_acked
       do
       let i ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self1
               with
@@ -147,7 +160,8 @@ def arrive.Conn.syn_acked
           }
       let «at» ← lift (core.num.U64.saturating_add self1.now i)
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self1
             with
@@ -158,23 +172,28 @@ def arrive.Conn.syn_acked
         } «at»
   let b ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self2
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self2
   if b
   then
     alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self2
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self2
   else ok self2
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::arrive_syn_sent]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_syn_sent]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Conn.arrive_syn_sent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
+  (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (shift : Std.U8) :
-  Result (arrive.Reply × (conn.Conn B))
+  Result (arrive.Reply × (conn.Conn B E))
   := do
   let b ← arrive.has seg.flags arrive.ACK
   if b
@@ -191,7 +210,8 @@ def arrive.Conn.arrive_syn_sent
         then
           let self1 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { self with owes := true }
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst { self with owes := true }
           ok (arrive.Reply.None, self1)
         else ok (arrive.Reply.None, { self with owes := true })
       else
@@ -203,7 +223,8 @@ def arrive.Conn.arrive_syn_sent
           let i2 ← i1 + 1#u64
           let self1 ←
             arrive.Conn.agree coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -227,7 +248,8 @@ def arrive.Conn.arrive_syn_sent
             else ok self1.agreed
           let self2 ←
             conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self1 with agreed := a, ecn := { self1.ecn with enabled := e }
               }
           let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
@@ -242,10 +264,12 @@ def arrive.Conn.arrive_syn_sent
             let i6 ← lift (core.convert.num.FromU64U16.from seg.window)
             let self3 ←
               arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 {
                   self2
                     with
+                    state := conn.State.Established,
                     send :=
                       {
                         self2.send
@@ -263,13 +287,13 @@ def arrive.Conn.arrive_syn_sent
               if b5
               then
                 arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst
-                  { self3 with state := conn.State.Established } seg
-                  self3.recv.next
-              else ok { self3 with state := conn.State.Established }
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self3 seg self3.recv.next
+              else ok self3
             let self5 ←
               arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 { self4 with ack_owed := true, changed := true }
             ok (arrive.Reply.None, self5)
           else
@@ -304,7 +328,8 @@ def arrive.Conn.arrive_syn_sent
         let i2 ← i1 + 1#u64
         let self1 ←
           arrive.Conn.agree coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -326,7 +351,8 @@ def arrive.Conn.arrive_syn_sent
           else ok self1.agreed
         let self2 ←
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             { self1 with agreed := a, ecn := { self1.ecn with enabled := e } }
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let i4 ← i3 <<< self2.agreed.send_shift

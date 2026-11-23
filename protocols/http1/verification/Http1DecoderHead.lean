@@ -65,11 +65,12 @@ theorem headerTooLargeB_complete (lim : Limits) (ch : Choices) (h : Bytes) (st :
 /-! ## The scanner's state, as the reference of the lines says -/
 
 /-- The scanner and its rows hold the lines `R` the reference of the lines
-found: the start-line when one was read, and one row per field line, each row
+found: the start-line when one was read (and the scanner then has read it),
+and one row per field line, each row
 the scanner's (`RowIs` of `rowM`: its place, `clean` and `bare_cr`). -/
 structure RowsOf (R : Found) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) : Prop where
-  started : lines.started = R.start.isSome
+  started : R.start.isSome = true → lines.started = true
   start : ∀ o l, R.start = some (o, l) → RowIs lines.start (rowM o l)
   count : lines.count.val = R.fields.length
   rows : ∀ i (h : i < R.fields.length), ∃ hi : i < rows.val.length,
@@ -173,7 +174,7 @@ theorem request_head_scanned (lim : Limits) (ch : Choices) (hS : StrictServer ch
   have hsr := hscan.start o st hst
   obtain ⟨hs_start, hs_end, -, hs_bare, -⟩ := hsr
   obtain ⟨hm1, hm2⟩ := rowM_start o st (by omega)
-  have hstarted : lines.started = true := by rw [hscan.started, hst]; rfl
+  have hstarted : lines.started = true := hscan.started (by rw [hst]; rfl)
   -- the field-line rows
   have hcount := hscan.count
   have hlenrows : lines.count.val ≤ rows.val.length := by
@@ -374,8 +375,8 @@ theorem reads_rows {ch : Choices} {bytes : Slice U8} {read : http1.head.RequestH
     {rows rows' : Slice http1.lines.Row} {rl : RequestLine} {fs : List Field} {kind : BodyKind}
     (h : RequestHeadReads ch bytes read rows rl fs kind) (e : rows'.val = rows.val) :
     RequestHeadReads ch bytes read rows' rl fs kind :=
-  ⟨h.method, h.target, h.form, h.version, h.body, h.codings, h.host, h.close, h.connection_close,
-    h.upgrade, h.expect_continue, fun k hk => by rw [e]; exact h.fields k hk⟩
+  ⟨h.method, h.methodIn, h.target, h.form, h.version, h.body, h.codings, h.host, h.close, h.connection_close,
+    h.connection_upgrade, h.upgrade, h.expect_continue, fun k hk => by rw [e]; exact h.fields k hk⟩
 
 theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)

@@ -432,6 +432,30 @@ theorem verdict_none_of_noDec (B : LB) (w : Bytes) (hn : NoDec B w w.length) :
     have := hn (y :: r).length (by simp) le_rfl
     simpa using this
 
+/-- A section judged over its limit at `e` has more octets than the limit
+past where the section starts. -/
+theorem sectionOver_le (B : LB) (s : MS) (e : Nat) (h : sectionOver B s e = true) :
+    s.sect + B.maxSection + 1 ≤ e := by
+  rw [sectionOver_eq] at h
+  simp only [decide_eq_true_eq] at h
+  split at h <;> omega
+
+/-- `sectionOver` at the end `e` of the window, with the scanner past it:
+the section is past its limit there, and not by a CR alone on its line. -/
+theorem sectionOver_halt (B : LB) (s : MS) (e : Nat) (h : sectionOver B s e = true)
+    (hge : e ≤ s.pos) :
+    s.sect + B.maxSection + 1 ≤ s.pos ∧
+      ¬ (B.countsEnd = false ∧ s.phase = .cr ∧ s.line + 1 = s.pos ∧ s.bare = false ∧
+        s.sect + B.maxSection + 1 = s.pos) := by
+  rw [sectionOver_eq] at h
+  simp only [decide_eq_true_eq] at h
+  refine ⟨by split at h <;> omega, fun ⟨h1, h2, h3, h4, h5⟩ => ?_⟩
+  by_cases he : e = s.pos
+  · subst he
+    rw [ite_t ⟨h1, h2, h3, h4⟩] at h
+    omega
+  · split at h <;> omega
+
 /-! ## The window used up -/
 
 /-- What the loop's last turn gives when the window is used up. -/
@@ -459,26 +483,39 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
   rw [ite_f hc]
   -- the three outcomes of `judge` on these octets
   have hres : ∀ r : Out × MS, r.2 = s →
+      (r.1 = .tooLarge → (s.sect + B.maxSection + 1 ≤ s.pos ∧
+          ¬ (B.countsEnd = false ∧ s.phase = .cr ∧ s.line + 1 = s.pos ∧ s.bare = false ∧
+            s.sect + B.maxSection + 1 = s.pos)) ∨
+        Http1BridgeLinesModel.lineOver B s (length s) (octet w s.line) = true) →
       ((r.1 = .tooLarge ∧ (first B (w.take s.pos) = some (s.pos, .tooLarge) ∨
           (s.pos < w.length ∧ first B (w.take (s.pos + 1)) = some (s.pos + 1, .tooLarge) ∧
             ∃ ls' u, split (w.take (s.pos + 1)) = some (ls', u) ∧ u ≠ [] ∧ LsOk B ls' s))) ∨
         (s.pos = w.length ∧ NoDec B w w.length ∧
           r.1 = (if started B ls && Http1BridgeLinesFacts.lineOver B ls t then .tooLarge else .more))) →
       Judged B w s r := by
-    intro r hr2 hcase
+    intro r hr2 hwhy hcase
     obtain ⟨o, s'⟩ := r
-    simp only at hr2 hcase
+    simp only at hr2 hcase hwhy
     rw [hr2]
+    have hhalt : Halt B w (o, s) := by
+      refine ⟨fun n hn => ?_, fun _ ho => ⟨hinv.1, fun hb hlc => Or.inr (hinv.2 hb hlc).2,
+        fun hb => ?_, hwhy⟩⟩
+      · rcases hcase with ⟨ho, -⟩ | ⟨-, -, ho⟩
+        · rw [ho] at hn; simp at hn
+        · rw [ho] at hn; split at hn <;> simp at hn
+      · rcases hcase with ⟨ho', -⟩ | ⟨-, -, ho'⟩
+        · rw [ho'] at hb; simp at hb
+        · rw [ho'] at hb; split at hb <;> simp at hb
     rcases hcase with ⟨ho, hA | ⟨hpw, hf, ls', u, hs', hu, hls'⟩⟩ | ⟨hpw, hn, ho⟩
     · subst ho
       left
-      refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp, rfl⟩
+      refine ⟨⟨by simp, ?_, fun n hn => by simp at hn, hhalt⟩, by simp, rfl⟩
       rw [refRows_of_first B w _ _ (first_w B w _ _ _ hA), found_eq B ls _ s hlso,
         linesAt_placed B _ ls t _ hsplit (Or.inr rfl) hlast (Or.inr (verdict_first B _ _
           (by rw [htl]; exact hA)))]
     · subst ho
       left
-      refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp, rfl⟩
+      refine ⟨⟨by simp, ?_, fun n hn => by simp at hn, hhalt⟩, by simp, rfl⟩
       have hlp : (w.take (s.pos + 1)).length = s.pos + 1 := by simp; omega
       rw [refRows_of_first B w _ _ (first_w B w _ _ _ hf), found_eq B ls' _ s hls',
         linesAt_placed B _ ls' _ _ hs' (Or.inr rfl)
@@ -507,7 +544,7 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
           obtain ⟨x, hx, _⟩ := this
           rw [List.getElem?_eq_none (by omega)] at hx; cases hx
       · left
-        refine ⟨⟨hm, hrr.symm, fun n hn' => ?_⟩, ?_, rfl⟩
+        refine ⟨⟨hm, hrr.symm, fun n hn' => ?_, hhalt⟩, ?_, rfl⟩
         · rw [ho] at hn'; split at hn' <;> simp at hn'
         · rw [ho]; split <;> simp
   have hncr : ¬ (!s.started) = true ↔ s.started = true := by simp
@@ -515,21 +552,24 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
     ⟨hpw, hf, hso, ls', hs', x, hx, hxlf⟩
   · by_cases hs : s.started = true
     · rw [ite_f (hncr.mpr hs), ite_t hso]
-      exact hres _ rfl (Or.inl ⟨rfl, Or.inl hA⟩)
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
+        (Or.inl ⟨rfl, Or.inl hA⟩)
     · rw [ite_t (by simpa using hs), ite_t hso]
-      exact hres _ rfl (Or.inl ⟨rfl, Or.inl hA⟩)
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
+        (Or.inl ⟨rfl, Or.inl hA⟩)
   · by_cases hs : s.started = true
-    · rw [ite_f (hncr.mpr hs), ite_f (by simp [hso]),
-        lineOver_open B w s ls t hsplit hle hl hph hlso.2.2.2.1 (by omega)]
+    · have hlo := lineOver_open B w s ls t hsplit hle hl hph hlso.2.2.2.1 (by omega)
+      rw [ite_f (hncr.mpr hs), ite_f (by simp [hso]), hlo]
       have hstl : started B ls = true := by rw [← hlso.2.1]; exact hs
       split
       · rename_i ho
-        exact hres _ rfl (Or.inr ⟨hpw, hn, by simp [hstl, ho]⟩)
+        exact hres _ rfl (fun _ => Or.inr (by rw [hlo]; exact ho))
+          (Or.inr ⟨hpw, hn, by simp [hstl, ho]⟩)
       · rename_i ho
-        exact hres _ rfl (Or.inr ⟨hpw, hn, by simp [hstl, ho]⟩)
+        exact hres _ rfl (fun h => by simp at h) (Or.inr ⟨hpw, hn, by simp [hstl, ho]⟩)
     · have hstl : started B ls = false := by rw [← hlso.2.1]; simpa using hs
       rw [ite_t (by simpa using hs), ite_f (by simp [hso])]
-      exact hres _ rfl (Or.inr ⟨hpw, hn, by simp [hstl]⟩)
+      exact hres _ rfl (fun h => by simp at h) (Or.inr ⟨hpw, hn, by simp [hstl]⟩)
   · have hls' : ls' = ls := by
       rw [hsplit] at hs'; simp only [Option.some.injEq, Prod.mk.injEq] at hs'; exact hs'.1.symm
     subst hls'
@@ -541,9 +581,11 @@ theorem judge_limit (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
       Or.inr ⟨hpw, hf, ls', _, hsp, by simp, hlso⟩
     by_cases hs : s.started = true
     · rw [ite_f (hncr.mpr hs), ite_t hso]
-      exact hres _ rfl (Or.inl ⟨rfl, hC⟩)
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
+        (Or.inl ⟨rfl, hC⟩)
     · rw [ite_t (by simpa using hs), ite_t hso]
-      exact hres _ rfl (Or.inl ⟨rfl, hC⟩)
+      exact hres _ rfl (fun _ => Or.inl (sectionOver_halt B s _ hso hge))
+        (Or.inl ⟨rfl, hC⟩)
 
 theorem crOk_first (y : Bytes) (line : Nat) : CrOk y line (some (line + (beforeCr y).length)) := by
   simp only [CrOk]
@@ -765,7 +807,8 @@ theorem judge_words (B : LB) (hB : Shape B) (w : Bytes) (s : MS) (hinv : Inv B w
     have hft := first_start_flaw B _ ls t k f hsplit hstl hf
     rw [flaw_mono B _ _ f hft hopy]
     left
-    refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp, by simp⟩
+    refine ⟨⟨by simp, ?_, fun n hn => by simp at hn,
+      fun n hn => by simp at hn, fun _ ho => by simp at ho⟩, by simp, by simp⟩
     rw [refRows_start B w s.pos k f _ hsplit hf]
     have hrows0 : s.rows = [] := by rw [hlso.2.2.2.2.2, placed_not_started B ls hstl]; rfl
     simp [foundOf, hns, hrows0]
@@ -835,6 +878,7 @@ reference does. -/
 theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
     Final B w (bareEnd B w s) ∧ (bareEnd B w s).2.pos = s.pos := by
   obtain ⟨hinv0, hopen, hlf, hncr, ls, t, hsplit, hlastt⟩ := hb
+  have hinv0c := hinv0
   obtain ⟨hle, habs, _, _, _, _, _⟩ := hinv0
   rw [abs_iff] at habs
   obtain ⟨ls', t', hsplit', hp, hl, hph, hlso, hwo⟩ := habs
@@ -855,6 +899,19 @@ theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
     intro v; rw [hP]; exact linesAt_bare B _ ls t v hsplit hlastt
   have htr := t_range w s.pos ls t hsplit hle
   rw [← hl] at htr
+  -- where the scanner stops, at the LF
+  have hbh : ∀ o : Out, (o = .bareLF ∨ o = .bareLFOver) → Halt B w (o, s) := by
+    intro o ho
+    refine ⟨fun n hn => by rcases ho with rfl | rfl <;> simp at hn, fun _ _ =>
+      ⟨hinv0c, fun hb hlc => ?_, fun _ => ⟨hlf, hncr⟩, fun ht => by
+        rcases ho with rfl | rfl <;> simp at ht⟩⟩
+    exfalso
+    have hcrt : bCR ∈ t := by
+      unfold PhaseOk at hph; rw [hb] at hph; exact hph.2.1
+    have hpos1 : 1 ≤ s.pos := by
+      have := List.length_pos_iff.mpr (List.ne_nil_of_mem hcrt); omega
+    rw [take_last w _ hpos1 hle, ← last_t w s.pos ls t hsplit hle (List.ne_nil_of_mem hcrt)] at hlc
+    exact hlastt hlc
   have hslt : startLength s = s.pos - s.line := by unfold startLength; simp [hncr]
   have hopt : open_ t = t := by
     unfold open_; rw [ite_f (by simpa using hlastt)]
@@ -896,11 +953,13 @@ theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
       rw [ite_t (by simp [hsl, hwd, hstl])] at hrr
       cases hfl : flaw B t with
       | none =>
-        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp⟩
+        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn,
+          fun n hn => by simp at hn, fun hst _ => by simp [hns] at hst⟩, by simp⟩
         rw [hrr, found_eq B ls _ _ ((lsOk_words _ _ _ _ _).mpr hlso)]
         simp [hfl]
       | some g =>
-        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp⟩
+        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn,
+          fun n hn => by simp at hn, fun _ ho => by simp at ho⟩, by simp⟩
         rw [hrr, found_eq B ls _ _ ((lsOk_words _ _ _ _ _).mpr hlso)]
         simp [hfl]
     · have hc : ¬ (!s.started && B.words) = true := by simpa using hJ
@@ -924,7 +983,7 @@ theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
             Final B w (o, s) ∧ (o, s).2.pos = s.pos := by
           intro o ho
           refine ⟨⟨by rw [ho]; split <;> simp, ?_, fun n hn => by rw [ho] at hn; split at hn <;>
-            simp at hn⟩, rfl⟩
+            simp at hn, hbh o (by rw [ho]; split <;> simp)⟩, rfl⟩
           rw [hrr, found_eq B ls _ _ hlso, ← ho]
         split
         · rename_i h1; exact key _ (by simp [hs2', h1])
@@ -934,7 +993,7 @@ theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
           · rename_i h2; exact key _ (by simp [hs2', h1, h2])
       · rw [ite_f hs2]
         have hs2' : ¬ (started B ls && !B.lfFirst) = true := by rw [← hlso.2.1]; exact hs2
-        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, rfl⟩
+        refine ⟨⟨by simp, ?_, fun n hn => by simp at hn, hbh _ (Or.inl rfl)⟩, rfl⟩
         rw [hrr, found_eq B ls _ _ hlso]
         rw [ite_f (by rw [Bool.and_eq_true]; exact fun h => hs2' h.1)]
   · -- a flaw settled the octets before
@@ -942,7 +1001,8 @@ theorem bare_ref (B : LB) (w : Bytes) (s : MS) (hb : BareAt B w s) :
     rw [hopt] at hft
     unfold bareEnd
     rw [ite_t (by simp [hns, hwd]), hwf hns hwd, hft]
-    refine ⟨⟨by simp, ?_, fun n hn => by simp at hn⟩, by simp⟩
+    refine ⟨⟨by simp, ?_, fun n hn => by simp at hn,
+      fun n hn => by simp at hn, fun _ ho => by simp at ho⟩, by simp⟩
     rw [refRows_start B w s.pos k f _ hsplit hf]
     simp [foundOf, hns, hrows0 hns]
 

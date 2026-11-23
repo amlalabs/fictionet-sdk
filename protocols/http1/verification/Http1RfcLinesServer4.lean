@@ -222,7 +222,7 @@ theorem srv_method_target_zero (lim : Limits) (ch : Choices) (hS : StrictServer 
 
 /-- The limits of the counterexample to item 8 as first stated: methods of at
 most one octet, request-targets of none. -/
-def limZero : Limits := ⟨0, 12, 1, 10, 6, 10⟩
+def limZero : Limits := ⟨0, 12, 1, 10, 6, 10, 0⟩
 
 theorem strict_server : StrictServer strictChoices :=
   ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩

@@ -43,6 +43,7 @@ fn row(port: u16) -> Row {
     let need = layout(&CONFIG);
     Socket {
         port,
+        deferred: false,
         address: None,
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
@@ -1417,4 +1418,57 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
         ),
         Some(FromUdp::Reply(Reply::Advise { positive: true, .. }))
     ));
+}
+
+#[test]
+fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let peer_a = Address::v4(YOU);
+    let peer_b = Address::v4(0x0a00_0003);
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::v4(ME), peer_a, 1000, out(53), b"aaa")
+    );
+    assert!(
+        u.rows[1]
+            .tx
+            .push(Address::v4(ME), peer_b, 2000, out(54), b"bbbb")
+    );
+
+    // Row 0 is chosen first; deferring it at t=5 advances turn to row 1 while
+    // keeping wake() == 0 because row 1 is still ready.
+    let h0 = u.prepare(5).expect("row 0 prepared");
+    assert_eq!(h0.requested.destination, peer_a);
+    u.deferred(5);
+    assert_eq!(u.wake(), 0, "non-deferred row 1 still wakes immediately");
+
+    // Row 1 is prepared and emitted while row 0 stays deferred at t=5.
+    let h1 = u.prepare(5).expect("row 1 prepared");
+    assert_eq!(h1.requested.destination, peer_b);
+    let mut buf = vec![0u8; h1.len];
+    u.emit(5, &mut buf);
+
+    // Only deferred row 0 remains: prepare(5) returns None, pull(5) returns
+    // Nothing, and wake() returns u64::MAX - 1 (non-quiescent, not 0).
+    assert!(u.prepare(5).is_none());
+    assert!(matches!(u.pull(5), Pulled::Nothing));
+    assert_eq!(u.wake(), u64::MAX - 1);
+
+    // Layer::unblocked clears the deferral immediately at the same timestamp.
+    u.unblocked();
+    assert_eq!(u.wake(), 0);
+    let h0_again = u.prepare(5).expect("row 0 ready after unblocked");
+    assert_eq!(h0_again.requested.destination, peer_a);
+
+    // Deferring again at t=5 and advancing time to t=6 auto-clears deferrals.
+    u.deferred(5);
+    assert_eq!(u.wake(), u64::MAX - 1);
+    let h0_next = u.prepare(6).expect("row 0 ready at t=6");
+    assert_eq!(h0_next.requested.destination, peer_a);
+    let mut buf0 = vec![0u8; h0_next.len];
+    u.emit(6, &mut buf0);
+    assert_eq!(u.wake(), u64::MAX);
 }

@@ -125,12 +125,40 @@ fn max_start(limits: &Limits) -> Option<usize> {
     }
 }
 
+/// The limit a client reads a response head within, counted from its first
+/// octet: a status-line of `max_status_line` octets, its CRLF, and a header
+/// section of `max_header` octets with the empty line that ends it
+/// (`ResponseWithin`; RFC 9110 2.3), less the octet the scanner reads past
+/// its limit. `fits` makes sure the sum does not wrap.
+fn max_response(limits: &Limits) -> usize {
+    limits
+        .max_status_line
+        .wrapping_add(limits.max_header)
+        .wrapping_add(1)
+}
+
+/// The head buffer a client needs: a response head within `max_response`
+/// and the octets the scanner reads past it.
+fn client_head(limits: &Limits) -> Option<usize> {
+    match limits.max_status_line.checked_add(limits.max_header) {
+        Some(sum) => sum.checked_add(9),
+        None => None,
+    }
+}
+
 /// Whether a buffer of `head` octets and a table of `lines` rows hold every
-/// head and trailer section within `limits`.
-fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
+/// head and trailer section within `limits`, for a server or a client.
+fn fits(limits: &Limits, head: usize, lines: usize, server: bool) -> bool {
     let start = match max_start(limits) {
         Some(start) => start,
         None => return false,
+    };
+    // The field lines of a head: within its field section on a server,
+    // within the whole head on a client.
+    let section = if server {
+        limits.max_header
+    } else {
+        max_response(limits)
     };
     // An ignored empty line, the start-line and its CRLF, one octet past
     // it, then the field section and two octets past its limit.
@@ -138,14 +166,17 @@ fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
         Some(sum) => sum.checked_add(9),
         None => None,
     };
+    // A client also holds a response head at its limit.
+    let response = if server { Some(0) } else { client_head(limits) };
     let trailer = limits.max_trailer.checked_add(2);
     let rows = lines.checked_mul(3);
-    match (whole, trailer, rows) {
-        (Some(whole), Some(trailer), Some(rows)) => {
+    match (whole, response, trailer, rows) {
+        (Some(whole), Some(response), Some(trailer), Some(rows)) => {
             (whole <= head)
+                & (response <= head)
                 & (trailer <= head)
                 & (head <= u32::MAX as usize)
-                & (limits.max_header < rows)
+                & (section < rows)
                 & (limits.max_trailer < rows)
         }
         _ => false,
@@ -154,7 +185,7 @@ fn fits(limits: &Limits, head: usize, lines: usize) -> bool {
 
 impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     fn new(config: Config, server: bool) -> Option<Self> {
-        if !fits(&config.limits, HEAD, LINES) {
+        if !fits(&config.limits, HEAD, LINES, server) {
             return None;
         }
         Some(Self {
@@ -188,9 +219,13 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         Self::new(config, true)
     }
 
-    /// A decoder of responses, with the same conditions on `HEAD` and
-    /// `LINES`. The limits bound a response's head and trailer section as
-    /// they bound a request's. Call `response` before the first step.
+    /// A decoder of responses, with the same condition on `HEAD`, `HEAD`
+    /// at least `max_status_line + max_header + 9`, and `LINES` more than a
+    /// third of `max_trailer` and of `max_status_line + max_header + 1`. It
+    /// reads every response head of at most that sum and one more octets:
+    /// every head whose status-line is within `max_status_line` and whose
+    /// header section is within `max_header`. It gives up on a longer head. Call
+    /// `response` before the first step.
     pub fn client(config: Config) -> Option<Self> {
         Self::new(config, false)
     }
@@ -490,10 +525,15 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         } else {
             rest
         };
+        // A field line over its limit is judged when it ends (lines.rs). An
+        // LF with no CR before it that ends one which passed the limit
+        // earlier is one more octet that rules the section out after the
+        // limit was passed: which came first decides, below.
         let over = matches!(
             found,
             Found::TooLarge | Found::EndOver(_) | Found::BareLfOver
-        );
+        ) | (matches!(found, Found::BareLf)
+            & (self.scanner.over_at(bytes, &bounds) != usize::MAX));
         let known = over | matches!(found, Found::More | Found::End(_));
         let mut flaw = true;
         if known {
@@ -792,14 +832,14 @@ fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
         };
     }
     // A client gives up on a response head that is not over after
-    // `max_header` octets in all.
+    // `max_response` octets in all.
     Bounds {
         empties: 0,
         words: false,
         max_method: 0,
         max_target: 0,
         whole: true,
-        max_section: limits.max_header,
+        max_section: max_response(limits),
         counts_end: true,
         max_line: usize::MAX,
         lf_first: true,
@@ -910,6 +950,11 @@ fn line_ruled_out(bytes: &[u8], start: usize, end: usize, ended: bool, prev: boo
             return usize::MAX;
         }
         if (at(line, colon) != b':' as u16) | (colon == start) {
+            if (colon == start) & (first == b'\r' as u16) {
+                // A CR that starts a line can begin the CRLF that ends the
+                // section: the octet after it, no LF, rules it out.
+                return start.wrapping_add(2);
+            }
             return colon.wrapping_add(1);
         }
         value = colon.wrapping_add(1);

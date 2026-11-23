@@ -8,7 +8,8 @@ public import FictionetProtoHttp1.Groups.http1_lines_Bounds
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_decoder_max_start
+public import FictionetProtoHttp1.Groups.http1_decoder_max_response
+public import FictionetProtoHttp1.Groups.http1_decoder_client_head
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck_NEW
@@ -52,6 +53,7 @@ def http1.decoder.bounds
           lf_first := false
         }
     else
+      let i ← http1.decoder.max_response limits
       ok
         {
           empties := 0#usize,
@@ -59,7 +61,7 @@ def http1.decoder.bounds
           max_method := 0#usize,
           max_target := 0#usize,
           whole := true,
-          max_section := limits.max_header,
+          max_section := i,
           counts_end := true,
           max_line := core.num.Usize.MAX,
           lf_first := true
@@ -85,7 +87,7 @@ def http1.decoder.Decoder.new
   (server : Bool) :
   Result (Option (http1.decoder.Decoder HEAD LINES))
   := do
-  let b ← http1.decoder.fits config.limits HEAD LINES
+  let b ← http1.decoder.fits config.limits HEAD LINES server
   if b
   then
     let s ← http1.lines.Scanner.new true

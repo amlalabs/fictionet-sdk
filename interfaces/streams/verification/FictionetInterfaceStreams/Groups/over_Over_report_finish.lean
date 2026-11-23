@@ -6,10 +6,12 @@ public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.machine_Up
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceByteStream.Groups.Event
-public import FictionetInterfaceStreams.Groups.over_One_Insts_Fictionet_codecMachineSource
+public import FictionetInterfaceStreams.Groups.InPlace
+public import FictionetInterfaceStreams.Groups.over_Ending
+public import FictionetInterfaceStreams.Groups.over_One
 public import FictionetInterfaceStreams.Groups.over_Sending
 public import FictionetInterfaceStreams.Groups.over_Finish
-public import FictionetInterfaceStreams.Groups.over_Over
+public import FictionetInterfaceStreams.Groups.over_Over_report_gone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,5 +71,32 @@ def over.Over.report_finish
           ok ({ self with finish := over.Finish.Told }, user1)
         else ok (self, user)
   else ok (self, user)
+
+/-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::report]:
+    Source: 'interfaces/streams/src/over.rs' -/
+def over.Over.report
+  {S : Type _} {B : Type _} {E : Type _} {P : Type _} {N : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B)
+  (fictionet_codecmachineSMEUpEventInst : fictionet_codec.machine.SM E
+  (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B)))
+  (fictionet_codecmachineRoomEUpEventInst : fictionet_codec.machine.Room E
+  (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B)))
+  (InPlaceInst : InPlace P S N) (EndingInst : over.Ending N)
+  (self : over.Over S B) (user : E) (provider : P) (now : fictionet_core.Time)
+  :
+  Result ((over.Over S B) × E)
+  := do
+  let o ← InPlaceInst.status provider self.slot
+  match o with
+  | none =>
+    over.Over.report_gone coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      fictionet_codecmachineSMEUpEventInst
+      fictionet_codecmachineRoomEUpEventInst self user now
+  | some info =>
+    let i ← EndingInst.queued info
+    over.Over.report_finish coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      fictionet_codecmachineSMEUpEventInst
+      fictionet_codecmachineRoomEUpEventInst self user now i
 
 end fictionet_interface_streams

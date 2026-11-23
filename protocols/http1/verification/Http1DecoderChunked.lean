@@ -41,7 +41,8 @@ structure TrailerPart where
   start : ∀ d, Same d0 d → TrailerStart d → At d []
   more : ∀ d T, Same d0 d → At d T → ∀ c, trailerRun d0.server b c (specBytes T) = .more c
   move : ∀ d T P C (x : Slice U8) (out : Step), Same d0 d → d.state = .Trailers → At d T →
-    out.consumed.val ≤ x.length → out.event = none → out.stop = none →
+    x.val.length < Usize.max → out.consumed.val ≤ x.length → out.event = none →
+    out.stop = none →
     (∀ y, fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val) ++ y) =
       .trailer (specBytes C) (specBytes T ++ y)) →
     ∃ d1 o1, http1.decoder.Decoder.advance d x out = ok (false, d1, o1) ∧ Same d d1 ∧
@@ -67,7 +68,7 @@ def Mid (P C : List U8) (x : Slice U8) (d : Decoder HEAD LINES) (out : Step) : P
     ChInv b d0 TP d true (P ++ x.val.take out.consumed.val) C
 
 theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x : Slice U8)
-    (hI : ChInv b d0 TP d owed P C) :
+    (hI : ChInv b d0 TP d owed P C) (hx : x.val.length < Usize.max) :
     ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧
       Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1 := by
   refine step_ok x (Mid b d0 TP P C x)
@@ -87,7 +88,7 @@ theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x :
         refine ⟨hst, fun h => ?_⟩
         obtain ⟨hle, ⟨C0', R', hfr', hF'⟩, ha1, ha2⟩ := hns h
         exact ⟨hle, ⟨hS.trans hS1, Or.inl ⟨C0', R', by simpa using hfr', hF'⟩⟩, ha1, ha2⟩
-    · obtain ⟨d1, o1, ha, hS1, hst, hns⟩ := TP.move d T P C x out hS hs hT hk hev hstop
+    · obtain ⟨d1, o1, ha, hS1, hst, hns⟩ := TP.move d T P C x out hS hs hT hx hk hev hstop
         (by simpa using hfr)
       refine ⟨false, d1, o1, ha, nofun, fun _ => ⟨hst, fun h => ?_⟩⟩
       obtain ⟨hev1, htook, hs1, T', hT', hfr'⟩ := hns h
@@ -112,7 +113,7 @@ head (a fresh chunk-size line reader against the budget, the content limit
 theorem chunked_runs (d : Decoder HEAD LINES) (TP : TrailerPart b d) (hs : d.state = .ChunkSize)
     (hline : http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
     (hb : b.maxContent = d.budget.val) (owed : Bool) (held : List U8) (segs : List (List U8))
-    (hh : held.length ≤ Usize.max) (hsg : ∀ seg ∈ segs, seg.length ≤ Usize.max) :
+    (hh : held.length < Usize.max) (hsg : ∀ seg ∈ segs, seg.length < Usize.max) :
     (∃ outs d', Runs d owed held segs outs d') ∧
     ∀ outs d', Runs d owed held segs outs d' →
       ((∀ a ∈ outs, a.2.1.stop = none) ∧ Feed.taken took outs = held ++ segs.flatten ∧
@@ -131,9 +132,13 @@ theorem chunked_runs (d : Decoder HEAD LINES) (TP : TrailerPart b d) (hs : d.sta
   have hI : ChInv b d TP d owed [] [] := ⟨Same.refl d, Or.inl ⟨[], [], fun y => rfl,
     Or.inl ⟨hs, rfl, by simp [hb], _, _, _, by rw [hl]; exact hrel,
       Http1ChunkLineFacts.inv_init strictChoices⟩⟩⟩
-  obtain ⟨hex, hall⟩ := runs_of (ChInv b d TP) (StopOk b d.server TP.Done)
-    (fun d' owed P C x hI _ => chunked_call b d TP d' owed P C x hI)
-    (fun d' owed P C x hI => chunked_call b d TP d' owed P C x hI) d owed held segs [] [] hI hh hsg
+  have hmx : 4294967295 ≤ Usize.max := by
+    rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq]
+  obtain ⟨hex, hall⟩ := runs_of (ChInv b d TP) (StopOk b d.server TP.Done) (Usize.max - 1)
+    (by omega)
+    (fun d' owed P C x hI hx _ => chunked_call b d TP d' owed P C x hI (by omega))
+    (fun d' owed P C x hI hx => chunked_call b d TP d' owed P C x hI (by omega)) d owed held segs
+    [] [] hI (by omega) (fun g hg => by have := hsg g hg; omega)
   refine ⟨hex, fun outs d' h => ?_⟩
   rcases hall outs d' h with ⟨pre, x, o, y, rfl, _, hQ, ht⟩ | ⟨hns, ⟨hS, hI'⟩, ht⟩
   · simp only [List.nil_append] at hQ

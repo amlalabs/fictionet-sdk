@@ -9,9 +9,9 @@ public import FictionetInterfaceByteStream.Groups.Event
 public import FictionetInterfaceByteStream.Groups.ReceiveEnd
 public import FictionetInterfaceStreams.Groups.InPlace
 public import FictionetInterfaceStreams.Groups.over_Ending
-public import FictionetInterfaceStreams.Groups.over_One_Insts_Fictionet_codecMachineSource
+public import FictionetInterfaceStreams.Groups.over_One
 public import FictionetInterfaceStreams.Groups.over_Told
-public import FictionetInterfaceStreams.Groups.over_Over
+public import FictionetInterfaceStreams.Groups.over_Finish
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

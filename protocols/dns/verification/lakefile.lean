@@ -36,3 +36,17 @@ package protoDns where
 
 -- Character-string RDATA through the reader's loop, ReadMessage::run.
 @[default_target] lean_lib DnsData
+
+-- Complete RDATA and EDNS OPT decoding through ReadMessage::run.
+@[default_target] lean_lib DnsRData
+
+-- Whole-message DNS parsing (Header -> Question -> Answer -> Authority -> Additional).
+@[default_target] lean_lib DnsMessage
+
+-- Shape lemmas for the per-rule rows: the reader accepts exactly what
+-- decodeLenient decodes, OPT obligations, frames on a stream.
+@[default_target] lean_lib DnsRowsShape
+
+-- The per-rule rows on the shape lemmas (RFC 6891 5, 6.1.1, 6.2.6, 7;
+-- RFC 7766 6.2.1.1, 8).
+@[default_target] lean_lib DnsRows

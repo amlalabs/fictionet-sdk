@@ -25,4 +25,25 @@ structure tx.LinkPlan where
   len : Std.Usize
   frame_len : Std.Usize
 
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LinkPlan}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.LinkPlan.Insts.CoreCloneClone.clone
+  (self : tx.LinkPlan) : Result tx.LinkPlan := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LinkPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.LinkPlan.Insts.CoreCloneClone : core.clone.Clone tx.LinkPlan := {
+  clone := tx.LinkPlan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::LinkPlan}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.LinkPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.LinkPlan := {
+  cloneInst := tx.LinkPlan.Insts.CoreCloneClone
+}
+
 end fictionet_stack
