@@ -219,17 +219,16 @@ impl Test<Attempt> for FromPort {
     }
 }
 
-/// Another lookup than `handle` with a UDP transmission from `port`.
+/// A lookup, the one about to send included, with a UDP transmission in
+/// flight from `port` (RFC 5452 section 9.2: "Use multiple different source
+/// ports simultaneously in case of multiple outstanding queries", which
+/// two attempts of one lookup are).
 pub struct PortTaken {
-    pub handle: u64,
     pub port: u16,
 }
 
 impl<const S: usize, const A: usize> Test<Pending<S, A>> for PortTaken {
     fn test(&self, row: &Pending<S, A>) -> bool {
-        if row.request.handle == self.handle {
-            return false;
-        }
         any(&row.attempts, row.attempt_count, &FromPort(self.port))
     }
 }
