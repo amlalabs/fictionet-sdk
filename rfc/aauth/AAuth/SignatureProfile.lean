@@ -31,11 +31,11 @@ Agents MUST NOT include the alg signature parameter, and verifiers
 MUST ignore it if present, per [RFC9421], Section 3.3.7; the
 algorithm is determined from the key Section 11.3.1."
 
-§11.12.1: "The caller signs as a server Section 11.3.2, and recipients MUST
-verify the caller's identity via HTTP Message Signatures. The signature MUST
-cover content-digest and content-type along with the base components
-Section 11.3.3.1, at a resource's revocation endpoint as much as a PS's or an
-AS's." -/
+draft-hardt-oauth-aauth-protocol-11 §11.12.1: "The caller signs as a server
+Section 11.3.2, and recipients MUST verify the caller's identity via HTTP
+Message Signatures. The signature MUST cover content-digest and content-type
+along with the base components Section 11.3.3.1, at a resource's revocation
+endpoint as much as a PS's or an AS's." -/
 
 namespace AAuth.SignatureProfile
 
