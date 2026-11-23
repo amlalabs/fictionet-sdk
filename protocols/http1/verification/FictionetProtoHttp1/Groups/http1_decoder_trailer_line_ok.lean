@@ -183,7 +183,7 @@ def http1.decoder.Decoder.trailers
         let s ← lift (Array.to_slice self2.buffer)
         http1.class.part s 0#usize self2.filled
       else ok rest
-    let over ←
+    let b1 ←
       match found with
       | http1.lines.Found.More => ok false
       | http1.lines.Found.End _ => ok false
@@ -192,7 +192,18 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.Start _ => ok false
       | http1.lines.Found.TooLarge => ok true
       | http1.lines.Found.BareLfOver => ok true
-    let b1 ←
+    let b2 ←
+      match found with
+      | http1.lines.Found.More => ok false
+      | http1.lines.Found.End _ => ok false
+      | http1.lines.Found.EndOver _ => ok false
+      | http1.lines.Found.BareLf => ok true
+      | http1.lines.Found.Start _ => ok false
+      | http1.lines.Found.TooLarge => ok false
+      | http1.lines.Found.BareLfOver => ok false
+    let i1 ←
+      http1.lines.Scanner.over_at self2.scanner bytes self.trailer_bounds
+    let b3 ←
       match found with
       | http1.lines.Found.More => ok true
       | http1.lines.Found.End _ => ok true
@@ -202,7 +213,7 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.TooLarge => ok false
       | http1.lines.Found.BareLfOver => ok false
     let (tc, flaw) ←
-      if over || b1
+      if (b1 || (b2 && (i1 != core.num.Usize.MAX))) || b3
       then
         do
         let s ← lift (Array.to_slice self2.rows)
@@ -211,16 +222,14 @@ def http1.decoder.Decoder.trailers
         ok (tc1, flaw1)
       else ok (self2.check, true)
     let flaw1 ←
-      if flaw && over
+      if flaw && (b1 || (b2 && (i1 != core.num.Usize.MAX)))
       then
         do
         let s ← lift (Array.to_slice self2.rows)
         let ruled ← http1.decoder.ruled_out_at self2.scanner s bytes
-        let passed ←
-          http1.lines.Scanner.over_at self2.scanner bytes self.trailer_bounds
         if self2.server
-        then ok (ruled < passed)
-        else ok (ruled <= passed)
+        then ok (ruled < i1)
+        else ok (ruled <= i1)
       else ok flaw
     if flaw1
     then
@@ -234,7 +243,7 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.More =>
         ok (false, { self2 with check := tc }, { out with consumed := i })
       | http1.lines.Found.End length =>
-        let (b2, i1, a, a1, count) ←
+        let (b4, i2, a, a1, count) ←
           if self2.server
           then
             ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
@@ -249,10 +258,10 @@ def http1.decoder.Decoder.trailers
                 http1.class.part s 0#usize self2.filled
               else ok rest
             let s ← lift (Array.to_slice self2.rows)
-            let b3 ← http1.decoder.folded rest1 s self2.scanner.count
-            if b3
+            let b5 ← http1.decoder.folded rest1 s self2.scanner.count
+            if b5
             then
-              let (b4, i2, a2) ←
+              let (b6, i3, a2) ←
                 if self2.buffered
                 then ok (self2.buffered, self2.filled, self2.buffer)
                 else
@@ -270,16 +279,16 @@ def http1.decoder.Decoder.trailers
                 http1.head.unfold s1 s2 self2.scanner.count
               let a3 := to_slice_mut_back1 s4
               let a4 := to_slice_mut_back s3
-              ok (b4, i2, a3, a4, count1)
+              ok (b6, i3, a3, a4, count1)
             else
               ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
                 self2.scanner.count)
         let (a2, «section») ←
-          if b2
+          if b4
           then
             do
             let s ← lift (Array.to_slice a1)
-            let s1 ← http1.class.part s 0#usize i1
+            let s1 ← http1.class.part s 0#usize i2
             let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut a)
             let (section1, s3) ← http1.head.field_section s1 s2 count
             let a3 := to_slice_mut_back s3
@@ -297,8 +306,8 @@ def http1.decoder.Decoder.trailers
               {
                 self2
                   with
-                  buffered := b2,
-                  filled := i1,
+                  buffered := b4,
+                  filled := i2,
                   fields := count,
                   check := tc,
                   rows := a2,
@@ -312,8 +321,8 @@ def http1.decoder.Decoder.trailers
               {
                 self2
                   with
-                  buffered := b2,
-                  filled := i1,
+                  buffered := b4,
+                  filled := i2,
                   fields := count,
                   check := tc,
                   rows := a2,
