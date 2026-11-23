@@ -67,3 +67,5 @@ package coreProofs where
 @[default_target] lean_lib LayerRfc
 
 @[default_target] lean_lib LayerJoin
+
+@[default_target] lean_lib StreamOver
