@@ -35,7 +35,14 @@ def http1.lines.Scanner.over_at
   let «section» ← lift (core.num.Usize.saturating_add i 1#usize)
   let first ←
     if «section» <= self.at
-    then ok «section»
+    then
+      do
+      let i1 ← lift (core.num.Usize.wrapping_add self.line 1#usize)
+      let i2 ← http1.class.at bytes self.line
+      let i3 ← lift (UScalar.cast .U16 13#u8)
+      if ((¬ bounds.counts_end) && (i1 = «section»)) && (i2 = i3)
+      then ok (core.num.Usize.saturating_add «section» 1#usize)
+      else ok «section»
     else ok core.num.Usize.MAX
   let i1 ← http1.lines.Scanner.length self
   let i2 ← http1.class.at bytes self.line
