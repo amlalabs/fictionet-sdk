@@ -21,6 +21,7 @@ import Ipv6Valid
 import Ipv4Deliver
 import Ipv6Fragment
 import IpAcceptanceFacts
+import Ipv6Carries
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -626,6 +627,27 @@ def k6Frag (p : Slice U8) : ipv6.Packet :=
     exact absurd hs (by decide))
   (pin := 11116698706970206969)
 
+/-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
+Limit 64, both addresses zero) and the first four octets of an ICMPv6
+Destination Unreachable (type 1, code 4). -/
+def unreach6 : Slice U8 :=
+  sl ([96#u8, 0#u8, 0#u8, 0#u8, 0#u8, 4#u8, 58#u8, 64#u8] ++ List.replicate 32 0#u8 ++
+    [1#u8, 4#u8, 0#u8, 0#u8]) (by simp)
+
+#rfc_acceptance Ipv6Carries.carries_icmp6_error_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv6.carries_icmp6_error_or_redirect := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim unreach6
+    rw [WP.spec_ok] at h
+    have hc := (h ⟨List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) unreach6.val,
+      false, false, false⟩ rfl).mpr
+    apply Bool.false_ne_true
+    apply hc
+    unfold carriesIcmp6ErrorOrRedirect
+    exact ⟨40, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩)
+  (pin := 9495764134796537043)
+
 /-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
 sequence number 1. -/
 def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 1#u8]
@@ -949,7 +971,7 @@ ff02::1. -/
   FictionetSpec.Ip.TimestampStep => not covered
   FictionetSpec.Ip.TimestampValue => not covered
   FictionetSpec.Ip.TunnelIngress => not covered
-  FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect => not covered
+  FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect => Ipv6Carries.carries_icmp6_error_rfc
   FictionetSpec.Ip.v4IsClassE => IpAddress.class_e4_rfc
   FictionetSpec.Ip.v4IsLimitedBroadcast => IpAddress.limited_broadcast4_rfc
   FictionetSpec.Ip.v4IsLoopback => IpAddress.loopback4_rfc
