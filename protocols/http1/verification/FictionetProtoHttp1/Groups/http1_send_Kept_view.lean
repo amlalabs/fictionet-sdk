@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
-public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
-public import FictionetProtoHttp1.Groups.http1_send_MAX_OPTIONS
+public import FictionetProtoHttp1.Groups.http1_send_Headers_new
 public import FictionetProtoHttp1.Groups.http1_head_written_section_loop
 public import FictionetProtoHttp1.Groups.http1_send_trailers_ok_loop
 @[expose] public section
@@ -37,13 +37,7 @@ def http1.send.Kept.view
   let s := alloc.vec.Vec.deref self.bytes
   let s1 := alloc.vec.Vec.deref self.rows
   ok
-    {
-      bytes := s,
-      rows := s1,
-      count := self.count,
-      «section» := self.section,
-      options_valid := self.options_valid,
-      options := self.options
+    { bytes := s, rows := s1, count := self.count, «section» := self.section
     }
 
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::finish]:

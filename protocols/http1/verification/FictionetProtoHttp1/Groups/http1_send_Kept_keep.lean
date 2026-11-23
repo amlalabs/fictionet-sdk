@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
-public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,27 +40,11 @@ def http1.send.Kept.keep
       http1.lines.Row) h.rows { «end» := h.count }
   match o with
   | none =>
-    ok
-      {
-        bytes := v1,
-        rows := v2,
-        count := h.count,
-        «section» := h.section,
-        options_valid := h.options_valid,
-        options := h.options
-      }
+    ok { bytes := v1, rows := v2, count := h.count, «section» := h.section }
   | some lines =>
     let v3 ←
       alloc.vec.Vec.extend_from_slice http1.lines.Row.Insts.CoreCloneClone v2
         lines
-    ok
-      {
-        bytes := v1,
-        rows := v3,
-        count := h.count,
-        «section» := h.section,
-        options_valid := h.options_valid,
-        options := h.options
-      }
+    ok { bytes := v1, rows := v3, count := h.count, «section» := h.section }
 
 end fictionet_proto_http1
