@@ -29,9 +29,9 @@ def reasm.Key.Insts.CoreCmpPartialEqKey.eq
   then
     if self.destination = other.destination
     then
-      if self.protocol = other.protocol
+      if self.id = other.id
       then
-        if self.id = other.id
+        if self.protocol = other.protocol
         then
           reasm.Version.Insts.CoreCmpPartialEqVersion.eq self.version
             other.version

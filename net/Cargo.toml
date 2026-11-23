@@ -48,3 +48,7 @@ harness = false
 [[bench]]
 name = "frames"
 harness = false
+
+[[bench]]
+name = "workloads"
+harness = false

@@ -211,8 +211,8 @@ theorem pop_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   unfold Queue.pop
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 1#usize) (by
     have := v.fitsM; scalar_tac))
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.rem_spec (x := i) (y := Slice.len met)
-    (by rw [slice_len_val]; have := v.entries; omega))
+  obtain ⟨i1, hi1, hi1v⟩ := wrap_slot_spec i (Slice.len met)
+    (by rw [slice_len_val]; exact v.entries)
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by
     simp at hlen ⊢; omega))
   have hi2v' : i2.val = es.length := by rw [hi2v.1, hlen]; simp
@@ -223,7 +223,7 @@ theorem pop_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       exact List.eq_nil_of_length_eq_zero (by omega)
     subst hes
     refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      by simp [hne, v.hmeta, hi, hi1, hi2, h0], ⟨v.hmeta, v.hpay, v.entries, hi2v', ?_,
+      by simp [hne, hi2, h0], ⟨v.hmeta, v.hpay, v.entries, hi2v', ?_,
         by simp; exact v.entries, fun k hk => by simp at hk, by simp [UdpRing.Layout],
         v.fitsP, v.fitsM⟩⟩
     rw [h0]; simp
@@ -333,8 +333,8 @@ theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     have hn : es.length < met.length := by have := v.len; omega
     obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := q.len) (by
       have := v.fitsM; omega))
-    obtain ⟨slot, hslot, hslotv⟩ := ok_of_spec (Usize.rem_spec (x := s1) (y := Slice.len met) (by
-      rw [slice_len_val]; have := v.entries; omega))
+    obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec s1 (Slice.len met)
+      (by rw [slice_len_val]; exact v.entries)
     have hslot_eq : slot.val = (q.start.val + es.length) % met.length := by
       rw [hslotv, hs1v, slice_len_val, v.len]
     have hslotlt : slot.val < met.length := by

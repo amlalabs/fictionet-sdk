@@ -3,7 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_bytes
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header_at
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_original_header
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
@@ -91,8 +96,7 @@ def Udp.report
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (e : fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage) :
+  (e : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
   Result (fictionet_core.layer.Arrival
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)
@@ -102,43 +106,45 @@ def Udp.report
   if e.protocol != PROTOCOL
   then ok fictionet_core.layer.Arrival.Done
   else
-    let (a, v4) ←
-      match e.control.source with
-      | fictionet_core.addresses.Address.V4 _ => ok (e.control.source, true)
-      | fictionet_core.addresses.Address.V6 _ => ok (e.control.source, false)
-    let i ← octet e.control.bytes 0#usize
-    if v4 && (i = 4#u8)
+    let header ← fictionet_interface_datagrams.ErroredSharedASliceU8.header e
+    let bytes ← fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e
+    let original ←
+      fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e
+    let quoted ← fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e
+    let b ← fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e
+    let i ← octet bytes 0#usize
+    if (¬ b) && (i = 4#u8)
     then ok fictionet_core.layer.Arrival.Done
     else
-      let o ← quoted_source v4 e.original_header
+      let o ← quoted_source (¬ b) original
       match o with
       | none => ok fictionet_core.layer.Arrival.Done
       | some source =>
-        let o1 ← quoted_destination v4 e.original_header
+        let o1 ← quoted_destination (¬ b) original
         match o1 with
         | none => ok fictionet_core.layer.Arrival.Done
         | some destination =>
-          let b ← Udp.own memoryMemoryInst self source
-          if b
+          let b1 ← Udp.own memoryMemoryInst self source
+          if b1
           then
-            let i1 := Slice.len e.quoted
+            let i1 := Slice.len quoted
             if i1 < 4#usize
             then ok fictionet_core.layer.Arrival.Done
             else
-              let b1 ← zero_checksum e.quoted
-              if (¬ v4) && b1
+              let b2 ← zero_checksum quoted
+              if (¬ (¬ b)) && b2
               then ok fictionet_core.layer.Arrival.Done
               else
-                let i2 ← Slice.index_usize e.quoted 0#usize
+                let i2 ← Slice.index_usize quoted 0#usize
                 let i3 ← lift (core.convert.num.FromU16U8.from i2)
                 let i4 ← i3 <<< 8#i32
-                let i5 ← Slice.index_usize e.quoted 1#usize
+                let i5 ← Slice.index_usize quoted 1#usize
                 let i6 ← lift (core.convert.num.FromU16U8.from i5)
                 let src_port ← lift (i4 ||| i6)
-                let i7 ← Slice.index_usize e.quoted 2#usize
+                let i7 ← Slice.index_usize quoted 2#usize
                 let i8 ← lift (core.convert.num.FromU16U8.from i7)
                 let i9 ← i8 <<< 8#i32
-                let i10 ← Slice.index_usize e.quoted 3#usize
+                let i10 ← Slice.index_usize quoted 3#usize
                 let i11 ← lift (core.convert.num.FromU16U8.from i10)
                 let dst_port ← lift (i9 ||| i11)
                 let o2 ←
@@ -153,6 +159,18 @@ def Udp.report
                   match o3 with
                   | none => ok fictionet_core.layer.Arrival.Done
                   | some s =>
+                    let a ←
+                      fictionet_interface_datagrams.ErroredSharedASliceU8.source
+                        e
+                    let a1 ←
+                      fictionet_interface_datagrams.ErroredSharedASliceU8.destination
+                        e
+                    let o4 ←
+                      fictionet_interface_datagrams.ErroredSharedASliceU8.specific_destination
+                        e
+                    let im ←
+                      fictionet_interface_datagrams.ErroredSharedASliceU8.message
+                        e
                     let rp ←
                       Socket.receive_port
                         memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -163,7 +181,22 @@ def Udp.report
                     ok (fictionet_core.layer.Arrival.Up
                       (fictionet_interface_datagrams_with_ports.FromUdp.Icmp
                       «at» rp
-                      { e with control := { e.control with source := a } }))
+                      {
+                        control :=
+                          {
+                            source := a,
+                            destination := a1,
+                            hop_limit := e.hop_limit,
+                            fragment_header := e.fragment_header,
+                            header,
+                            spec_dest := o4,
+                            bytes
+                          },
+                        protocol := e.protocol,
+                        original_header := original,
+                        quoted,
+                        message := im
+                      }))
           else ok fictionet_core.layer.Arrival.Done
 
 end fictionet_layer_udp

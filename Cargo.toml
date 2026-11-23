@@ -3,6 +3,7 @@ members = [
     "xtask",
     "bench-support",
     "checksum-bench",
+    "stack-bench",
     "core",
     "packets",
     "codec",

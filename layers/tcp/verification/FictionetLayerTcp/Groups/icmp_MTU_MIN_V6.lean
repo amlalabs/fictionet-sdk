@@ -83,9 +83,9 @@ def icmp.Conn.path_mtu
           {
             self
               with
+              owes := true,
               ends := { self.ends with network := n },
-              agreed := { self.agreed with send_mss := mss, stamps := s },
-              owes := true
+              agreed := { self.agreed with send_mss := mss, stamps := s }
           }
       else
         ok

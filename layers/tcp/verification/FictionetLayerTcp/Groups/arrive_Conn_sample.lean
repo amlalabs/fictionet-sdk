@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -61,19 +60,19 @@ def arrive.Conn.sample
         }
     ok { self with rtt := t }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from_stamps]:
     Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.sample_from
+def arrive.Conn.sample_from_stamps
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  (self : conn.Conn B) (stamps : Option (Std.U32 × Std.U32)) :
   Result (conn.Conn B)
   := do
   let (s, on) ←
     match self.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
-  match seg.stamps with
+  match stamps with
   | none => ok { self with agreed := { self.agreed with stamps := s } }
   | some p =>
     let (_, echo) := p
@@ -83,6 +82,17 @@ def arrive.Conn.sample_from
         coreconvertAsMutBSliceU8Inst
         { self with agreed := { self.agreed with stamps := s } } echo
     else ok { self with agreed := { self.agreed with stamps := s } }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.sample_from
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (seg : arrive.Seg) :
+  Result (conn.Conn B)
+  := do
+  arrive.Conn.sample_from_stamps coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst self seg.stamps
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::syn_acked]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -124,7 +134,7 @@ def arrive.Conn.syn_acked
 def arrive.Conn.arrive_syn_sent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
   (seg : arrive.Seg) (shift : Std.U8) :
   Result (arrive.Reply × (conn.Conn B))
   := do
@@ -159,11 +169,11 @@ def arrive.Conn.arrive_syn_sent
               {
                 self
                   with
-                  recv :=
-                    { self.recv with irs := i1, next := i2, urgent := i2 },
+                  owes := true,
                   last_ack_sent := i2,
-                  owes := true
-              } decoded shift
+                  recv :=
+                    { self.recv with next := i2, irs := i1, urgent := i2 }
+              } mss window_scale seg.stamps shift
           let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
           let i4 ← i3 <<< self1.agreed.send_shift
           if (self.send.una < ack) && (ack <= self.send.max)
@@ -210,6 +220,7 @@ def arrive.Conn.arrive_syn_sent
                 self1
                   with
                   state := conn.State.SynReceived,
+                  ack_owed := true,
                   send :=
                     {
                       self1.send
@@ -218,8 +229,7 @@ def arrive.Conn.arrive_syn_sent
                         window := i5,
                         wl1 := self1.recv.irs,
                         max_window := i4
-                    },
-                  ack_owed := true
+                    }
               })
         else ok (arrive.Reply.None, { self with owes := true })
   else
@@ -239,10 +249,10 @@ def arrive.Conn.arrive_syn_sent
             {
               self
                 with
-                recv := { self.recv with irs := i1, next := i2, urgent := i2 },
+                owes := true,
                 last_ack_sent := i2,
-                owes := true
-            } decoded shift
+                recv := { self.recv with next := i2, irs := i1, urgent := i2 }
+            } mss window_scale seg.stamps shift
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let i4 ← i3 <<< self1.agreed.send_shift
         let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
@@ -251,6 +261,7 @@ def arrive.Conn.arrive_syn_sent
             self1
               with
               state := conn.State.SynReceived,
+              ack_owed := true,
               send :=
                 {
                   self1.send
@@ -259,8 +270,7 @@ def arrive.Conn.arrive_syn_sent
                     window := i5,
                     wl1 := self1.recv.irs,
                     max_window := i4
-                },
-              ack_owed := true
+                }
           })
       else ok (arrive.Reply.None, { self with owes := true })
 

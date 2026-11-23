@@ -40,7 +40,7 @@ def conn.Conn.enter_time_wait
   let i ← 2#u64 * conn.MSL_MS
   let i1 ← lift (core.num.U64.saturating_add now i)
   let t ← conn.Timers.settle { conn.Timers.NONE with time_wait := i1 }
-  ok { self with state := conn.State.TimeWait, timers := t, changed := true }
+  ok { self with state := conn.State.TimeWait, changed := true, timers := t }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::arrive_fin]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -80,27 +80,27 @@ def arrive.Conn.arrive_fin
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.Listen =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.SynSent =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.SynReceived =>
       ok
@@ -108,9 +108,9 @@ def arrive.Conn.arrive_fin
           self
             with
             state := conn.State.CloseWait,
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.Established =>
       ok
@@ -118,9 +118,9 @@ def arrive.Conn.arrive_fin
           self
             with
             state := conn.State.CloseWait,
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.FinWait1 =>
       let (f, acked) ←
@@ -135,10 +135,10 @@ def arrive.Conn.arrive_fin
           {
             self
               with
-              send := { self.send with fin := f },
-              recv := { self.recv with next := i, fin := true },
               ack_owed := true,
-              changed := true
+              changed := true,
+              send := { self.send with fin := f },
+              recv := { self.recv with next := i, fin := true }
           } self.now
       else
         ok
@@ -146,10 +146,10 @@ def arrive.Conn.arrive_fin
             self
               with
               state := conn.State.Closing,
-              send := { self.send with fin := f },
-              recv := { self.recv with next := i, fin := true },
               ack_owed := true,
-              changed := true
+              changed := true,
+              send := { self.send with fin := f },
+              recv := { self.recv with next := i, fin := true }
           }
     | conn.State.FinWait2 =>
       conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
@@ -157,45 +157,45 @@ def arrive.Conn.arrive_fin
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         } self.now
     | conn.State.CloseWait =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.Closing =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.LastAck =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
     | conn.State.TimeWait =>
       ok
         {
           self
             with
-            recv := { self.recv with next := i, fin := true },
             ack_owed := true,
-            changed := true
+            changed := true,
+            recv := { self.recv with next := i, fin := true }
         }
 
 end fictionet_layer_tcp

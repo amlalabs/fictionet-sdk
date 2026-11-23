@@ -41,7 +41,7 @@ theorem pads_nothing {X M P R : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P)) (Pr : Udp X M P R → Prop) :
     PadsNothing
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         ⟨refM, mutM, refP, mutP, rowsI⟩) Pr :=
   fun _ rq _ _ _ => nomatch rq
 
@@ -190,6 +190,95 @@ scoped notation:max "icmpN " e:max =>
     Udp.Host.IcmpError fictionet_interface_datagrams.IcmpMessage)
 
 set_option quotPrecheck false in
+scoped notation:max "erroredN " e:max =>
+  (let hdrAt : Nat := if fictionet_interface_datagrams.Errored.start e = 0#u32 then 8 else 0
+   let v6 : Bool := decide (((fictionet_interface_datagrams.Errored.packet e).val.getD hdrAt 0#u8).val / 16 = 6)
+   let src : Udp.Bytes :=
+     if v6 then
+       if hdrAt + 24 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+         octs (((fictionet_interface_datagrams.Errored.packet e).val.drop (hdrAt + 8)).take 16)
+       else List.replicate 16 0
+     else
+       if hdrAt + 16 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+         octs (((fictionet_interface_datagrams.Errored.packet e).val.drop (hdrAt + 12)).take 4)
+       else List.replicate 4 0
+   let dst : Udp.Bytes :=
+     if fictionet_interface_datagrams.Errored.start e = 0#u32 then src
+     else if v6 then
+       if 40 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+         octs (((fictionet_interface_datagrams.Errored.packet e).val.drop 24).take 16)
+       else List.replicate 16 0
+     else
+       if 20 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+         octs (((fictionet_interface_datagrams.Errored.packet e).val.drop 16).take 4)
+       else List.replicate 4 0
+   let sd : Option Udp.Bytes :=
+     match fictionet_interface_datagrams.Errored.specific e with
+     | .Destination => some dst
+     | .Own4 a => some (octs a.val)
+     | .Unknown => none
+   let hdr : Udp.Bytes :=
+     if (fictionet_interface_datagrams.Errored.start e).val ≤
+         (fictionet_interface_datagrams.Errored.packet e).length then
+       octs ((fictionet_interface_datagrams.Errored.packet e).val.slice 0
+         (fictionet_interface_datagrams.Errored.start e).val)
+     else []
+   let bytes : Udp.Bytes :=
+     if (fictionet_interface_datagrams.Errored.start e).val ≤
+          (fictionet_interface_datagrams.Errored.end e).val ∧
+        (fictionet_interface_datagrams.Errored.end e).val ≤
+          (fictionet_interface_datagrams.Errored.packet e).length then
+       octs ((fictionet_interface_datagrams.Errored.packet e).val.slice
+         (fictionet_interface_datagrams.Errored.start e).val
+         (fictionet_interface_datagrams.Errored.end e).val)
+     else []
+   let orig : Udp.Bytes :=
+     if (fictionet_interface_datagrams.Errored.start e).val + 8 ≤
+          (fictionet_interface_datagrams.Errored.upper e).val ∧
+        (fictionet_interface_datagrams.Errored.upper e).val ≤
+          (fictionet_interface_datagrams.Errored.packet e).length then
+       octs ((fictionet_interface_datagrams.Errored.packet e).val.slice
+         ((fictionet_interface_datagrams.Errored.start e).val + 8)
+         (fictionet_interface_datagrams.Errored.upper e).val)
+     else []
+   let quoted : Udp.Bytes :=
+     if (fictionet_interface_datagrams.Errored.upper e).val ≤
+          (fictionet_interface_datagrams.Errored.end e).val ∧
+        (fictionet_interface_datagrams.Errored.end e).val ≤
+          (fictionet_interface_datagrams.Errored.packet e).length then
+       octs ((fictionet_interface_datagrams.Errored.packet e).val.slice
+         (fictionet_interface_datagrams.Errored.upper e).val
+         (fictionet_interface_datagrams.Errored.end e).val)
+     else []
+   let msg : fictionet_interface_datagrams.IcmpMessage :=
+     { kind := (fictionet_interface_datagrams.Errored.packet e).val.getD
+         (fictionet_interface_datagrams.Errored.start e).val 0#u8
+       code := (fictionet_interface_datagrams.Errored.packet e).val.getD
+         ((fictionet_interface_datagrams.Errored.start e).val + 1) 0#u8
+       rest := Std.Array.make 4#usize [
+         (fictionet_interface_datagrams.Errored.packet e).val.getD
+           ((fictionet_interface_datagrams.Errored.start e).val + 4) 0#u8,
+         (fictionet_interface_datagrams.Errored.packet e).val.getD
+           ((fictionet_interface_datagrams.Errored.start e).val + 5) 0#u8,
+         (fictionet_interface_datagrams.Errored.packet e).val.getD
+           ((fictionet_interface_datagrams.Errored.start e).val + 6) 0#u8,
+         (fictionet_interface_datagrams.Errored.packet e).val.getD
+           ((fictionet_interface_datagrams.Errored.start e).val + 7) 0#u8 ] }
+   ({ control :=
+        { ipv6 := v6
+          source := src
+          destination := dst
+          hopLimit := (fictionet_interface_datagrams.Errored.hop_limit e).val
+          fragmentHeader := fictionet_interface_datagrams.Errored.fragment_header e
+          header := hdr
+          specDest := sd
+          bytes := bytes }
+      protocol := (fictionet_interface_datagrams.Errored.protocol e).val
+      originalHeader := orig
+      quoted := quoted
+      message := msg } : Udp.Host.IcmpError fictionet_interface_datagrams.IcmpMessage))
+
+set_option quotPrecheck false in
 scoped notation:max "pathNoticeN " pn:max =>
   ({ source := toAddrN (fictionet_interface_datagrams.PathNotice.source pn)
      destination := toAddrN (fictionet_interface_datagrams.PathNotice.destination pn)
@@ -284,7 +373,7 @@ scoped notation:max "udpReadingN" =>
        match b with
        | .never f => Udp.Host.FromIp.sendError (ipRefusalN f)
        | .record (.Upward (.Transport _ dg)) => .arrival (arrivalN dg)
-       | .record (.Upward (.Error _ e)) => .icmp (icmpN e)
+       | .record (.Upward (.Error _ e)) => .icmp (erroredN e)
        | .record (.PathMtu _ pn) => .pathMtu (pathNoticeN pn)
        | .record (.ProbeDue _ pn) => .probeDue (pathNoticeN pn)
      above := fun ups w =>
@@ -386,8 +475,7 @@ scoped notation:max "udpReadingN" =>
       Udp.Host.Call Udp.Host.ToIp
       (Took (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
-          (fictionet_interface_datagrams.TransportError (Slice U8)
-            fictionet_interface_datagrams.IcmpMessage))
+          (fictionet_interface_datagrams.Errored (Slice U8)))
         fictionet_interface_datagrams.SendRefusal)
       (Told (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
           fictionet_interface_datagrams.IcmpMessage)
@@ -418,8 +506,7 @@ scoped notation:max "udpBackN" =>
         (fictionet_interface_datagrams.Datagram (Slice U8)))
        (b : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.TransportError (Slice U8)
-          fictionet_interface_datagrams.IcmpMessage)) =>
+        (fictionet_interface_datagrams.Errored (Slice U8))) =>
     ∃ proto, b = fictionet_interface_datagrams.Up.Upward
       (fictionet_interface_datagrams.Upward.Transport proto pu.datagram))
 
@@ -448,6 +535,9 @@ private theorem icmpN_eq (e : fictionet_interface_datagrams.TransportError (Slic
   rcases e with ⟨⟨s, d, hl, fh, hdr, sd, bs⟩, pr, oh, q, m⟩
   cases s <;> cases d <;> (rcases sd with _ | ⟨_⟩ | ⟨_⟩ <;> rfl)
 
+private theorem erroredN_eq (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    (erroredN e) = erroredOf e := rfl
+
 private theorem arrivalN_eq (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     (arrivalN dg) = arrivalOf dg := rfl
 
@@ -469,7 +559,7 @@ private theorem belowN_eq (b : Took Bl Nr) :
     | Upward u =>
       cases u with
       | Transport _ dg => exact congrArg Udp.Host.FromIp.arrival (arrivalN_eq dg)
-      | Error _ e => exact congrArg Udp.Host.FromIp.icmp (icmpN_eq e)
+      | Error _ e => exact congrArg Udp.Host.FromIp.icmp (erroredN_eq e)
     | PathMtu _ pn => exact congrArg Udp.Host.FromIp.pathMtu (pathNoticeN_eq pn)
     | ProbeDue _ pn => exact congrArg Udp.Host.FromIp.probeDue (pathNoticeN_eq pn)
 
@@ -681,7 +771,7 @@ theorem udp_meets_rfc {X M P R : Type}
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           ⟨refM, mutM, refP, mutP, rowsI⟩)
         (udpApiN refM mutM refP mutP rowsI)
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage (udpFactsN s₀ ef))
@@ -1021,8 +1111,8 @@ theorem udp_meets_rfc {X M P R : Type}
           cases hse : s1.send_error with
           | none => rfl
           | some why =>
-            simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-              Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+            simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+              Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
               hse] at hpullN
         exact ⟨q, hrun1, hnone ho hse1⟩
     · -- wake
