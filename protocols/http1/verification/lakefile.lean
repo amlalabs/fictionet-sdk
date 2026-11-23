@@ -208,3 +208,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcSendBody
 
 @[default_target] lean_lib Http1RfcSendBodyWitness
+
+@[default_target] lean_lib Http1RfcSendHead
+
+@[default_target] lean_lib Http1RfcSendFull
+
+@[default_target] lean_lib Http1RfcSendFullWitness

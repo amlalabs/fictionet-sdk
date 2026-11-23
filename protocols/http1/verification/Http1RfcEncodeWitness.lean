@@ -80,12 +80,13 @@ theorem writes_field :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize, e.state = .Head ∧
     ∃ out e' o, http1.encoder.Encoder.field KnownInst e out hostA valueB = ok (.Ok (), e', o) := by
   obtain ⟨-, -, e, o, -, hst, hc, hf, hl⟩ := writes_status
-  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, -, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, -, -, hok⟩ :=
     Http1Bridge.Encoder.field_spec KnownInst e false (Or.inl ⟨hst, rfl⟩) o hostA valueB
   have hfo : Http1Bridge.Encoder.fieldOk false ⟨Http1Bridge.sb hostA, Http1Bridge.sb valueB⟩ = true := by
     simp only [Http1Bridge.sb, hostA, valueB, slice_val]; decide
   have hLl : L.length = 4 := by rw [hLdef, hostA, valueB, slice_val, slice_val]; rfl
-  obtain ⟨-, -, -, -, -, hr1, -⟩ := hok hfo (by rw [hc]; decide) (by omega) (fun h => by cases h)
+  obtain ⟨-, -, -, -, -, hr1, -⟩ := hok hfo (by rw [hc]; decide) (by omega) (by omega)
+    (fun h => by cases h)
   exact ⟨e, hst, o, e1, o1, by rw [hr, hr1]⟩
 
 /-- `status_line_encode` with a `status_line` that claims it wrote and wrote

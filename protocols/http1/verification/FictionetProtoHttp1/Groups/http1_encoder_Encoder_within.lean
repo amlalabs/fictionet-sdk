@@ -151,46 +151,58 @@ def http1.encoder.Encoder.field
                 { self with state := s } http1.encoder.Refused.Room
             ok (core.result.Result.Err r, self1, out4)
           | some next =>
-            let b6 ←
-              http1.encoder.Encoder.within sendKnowledgeInst
-                { self with state := s } self.filled «end» next
-            if trailer && (¬ b6)
+            let i4 ← lift (UScalar.cast .U64 next)
+            if i4 > 4294967295#u64
             then
               let (r, self1) ←
                 http1.encoder.Encoder.refuse sendKnowledgeInst
-                  { self with state := s } http1.encoder.Refused.Invalid
+                  { self with state := s } http1.encoder.Refused.Room
               ok (core.result.Result.Err r, self1, out4)
             else
-              let i4 ← lift (UScalar.cast .U32 self.filled)
-              let i5 ← lift (UScalar.cast .U32 «end»)
-              let i6 := Slice.len «name»
-              let i7 ← lift (core.num.Usize.wrapping_add self.filled i6)
-              let i8 ← lift (UScalar.cast .U32 i7)
-              let i9 := Slice.len value
-              let i10 ← lift (core.num.Usize.wrapping_sub «end» i9)
-              let i11 ← lift (UScalar.cast .U32 i10)
-              let i12 ← lift (UScalar.cast .U32 «end»)
-              let i13 ← http1.field.known_name «name»
-              let (s3, to_slice_mut_back) ←
-                lift (Array.to_slice_mut self.rows)
-              let s4 ←
-                http1.lines.set_row s3 self.count
+              let b6 ←
+                http1.encoder.Encoder.within sendKnowledgeInst
+                  { self with state := s } self.filled «end» next
+              if trailer && (¬ b6)
+              then
+                let (r, self1) ←
+                  http1.encoder.Encoder.refuse sendKnowledgeInst
+                    { self with state := s } http1.encoder.Refused.Invalid
+                ok (core.result.Result.Err r, self1, out4)
+              else
+                let i5 ← lift (UScalar.cast .U32 self.filled)
+                let i6 ← lift (UScalar.cast .U32 «end»)
+                let i7 := Slice.len «name»
+                let i8 ← lift (core.num.Usize.wrapping_add self.filled i7)
+                let i9 ← lift (UScalar.cast .U32 i8)
+                let i10 := Slice.len value
+                let i11 ← lift (core.num.Usize.wrapping_sub «end» i10)
+                let i12 ← lift (UScalar.cast .U32 i11)
+                let i13 ← lift (UScalar.cast .U32 «end»)
+                let i14 ← http1.field.known_name «name»
+                let (s3, to_slice_mut_back) ←
+                  lift (Array.to_slice_mut self.rows)
+                let s4 ←
+                  http1.lines.set_row s3 self.count
+                    {
+                      http1.lines.Row.EMPTY
+                        with
+                        start := i5,
+                        «end» := i6,
+                        name_end := i9,
+                        value_start := i12,
+                        value_end := i13,
+                        clean := true,
+                        known := i14
+                    }
+                let i15 ←
+                  lift (core.num.Usize.wrapping_add self.count 1#usize)
+                let a := to_slice_mut_back s4
+                ok (core.result.Result.Ok (),
                   {
-                    http1.lines.Row.EMPTY
+                    self
                       with
-                      start := i4,
-                      «end» := i5,
-                      name_end := i8,
-                      value_start := i11,
-                      value_end := i12,
-                      clean := true,
-                      known := i13
-                  }
-              let i14 ← lift (core.num.Usize.wrapping_add self.count 1#usize)
-              let a := to_slice_mut_back s4
-              ok (core.result.Result.Ok (),
-                { self with state := s, filled := next, count := i14, rows := a
-                }, out4)
+                      state := s, filled := next, count := i15, rows := a
+                  }, out4)
   else
     let (r, self1) ←
       http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
