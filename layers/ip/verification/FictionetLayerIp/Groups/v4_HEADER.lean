@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.length
+public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v6_HEADER
 @[expose] public section
@@ -24,7 +25,8 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::HEADER]
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
-@[global_simps, irreducible] def v4.HEADER : Std.Usize := 20#usize
+@[global_simps, irreducible]
+def v4.HEADER : Std.Usize := fictionet_proto_ip.ipv4.HEADER_MIN
 
 /-- [fictionet_layer_ip::payload_limits]:
     Source: 'layers/ip/src/lib.rs'

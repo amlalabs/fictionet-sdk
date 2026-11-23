@@ -314,8 +314,8 @@ strict-kex-01 3.3:
 sequence_number is initialized to zero for the first packet, and is
 incremented after every packet (regardless of whether encryption or MAC is
 in use). It is never reset, even if keys/algorithms are renegotiated later.
-It wraps around to zero after every 2^32 packets." With strict KEX on (draft
-§3.3: "the sequence number used when sending packets MUST be reset to zero
+It wraps around to zero after every 2^32 packets." With strict KEX on
+(draft-miller-sshm-strict-kex-01 §3.3: "the sequence number used when sending packets MUST be reset to zero
 immediately after any SSH_MSG_NEWKEYS packet is sent. Likewise, the expected
 sequence number for packets received from the peer MUST be reset after a
 SSH_MSG_NEWKEYS is received") it is the number of earlier packets of the
@@ -1302,8 +1302,8 @@ structure AuthPolicy where
   /-- Whether the methods that have succeeded, in order, for this user and
   service complete the authentication (RFC 4252 §5.1: SUCCESS "is not sent
   after each step in a multi-method authentication sequence, but only when
-  the authentication is complete"). `enough user service []` means "no
-  authentication is needed for the user" (§5.2). -/
+  the authentication is complete"). `enough user service []` means, in
+  RFC 4252 §5.2, "no authentication is needed for the user". -/
   enough : (user service : Bytes) → List Bytes → Bool
   /-- "the key is a valid authenticator for the user". -/
   keyAuthorized : (user alg key : Bytes) → Bool
@@ -1345,8 +1345,8 @@ RFC 4252 4:
 -/
 /-- RFC 4252 §5.1 FAILURE: "The value of 'partial success' MUST be TRUE if
 the authentication request to which this is a response was successful. It
-MUST be FALSE if the request was not successfully processed." §5.2: "none"
-"MUST NOT be listed as supported by the server". -/
+MUST be FALSE if the request was not successfully processed." RFC 4252
+§5.2: "none" "MUST NOT be listed as supported by the server". -/
 def isFailure (partialSuccess : Bool) : Msg → Prop
   | .userauthFailure l p => p = partialSuccess ∧ nm "none" ∉ l
   | _ => False
@@ -1622,7 +1622,7 @@ RFC 4252 5.1:
   to flush an authentication state, it MUST disconnect if the 'user name' or
   'service name' changes";
 * a DISCONNECT is allowed at any request (RFC 4253 §11: "Either party may
-  send any of the following messages at any time"; RFC 4252 §5 "If the
+  send any of the following messages at any time". RFC 4252 §5: "If the
   requested service is not available, the server MAY disconnect immediately
   or at any later time", "If the requested 'user name' does not exist, the
   server MAY disconnect");
@@ -1824,7 +1824,7 @@ RFC 4252 9:
 -/
 /-- RFC 4252 §7: "The value of 'signature' is a signature by the corresponding
 private key over the following data" (`publickeySignedData`, with this
-connection's session identifier `sid`); §9: "The value of 'signature' is a
+connection's session identifier `sid`); RFC 4252 §9: "The value of 'signature' is a
 signature with the private host key of the following data"
 (`hostbasedSignedData`). Every signed request a client sends carries a
 signature that verifies, under the key it names, over exactly that data,
@@ -1886,7 +1886,7 @@ RFC 4252 5.1:
 /-- RFC 4252 §6: "Message numbers of 80 and higher are reserved for protocols
 running after this authentication protocol, so receiving one of them before
 authentication is complete is an error, to which the server MUST respond by
-disconnecting"; §5.1: "Any non-authentication messages sent by the client
+disconnecting". RFC 4252 §5.1: "Any non-authentication messages sent by the client
 after the request that resulted in SSH_MSG_USERAUTH_SUCCESS being sent MUST
 be passed to the service being run on top of this protocol. Such messages
 can be identified by their message numbers". A message the service does not
@@ -2493,8 +2493,8 @@ RFC 4254 5.3:
      SSH_MSG_CHANNEL_CLOSE without having sent or received
      SSH_MSG_CHANNEL_EOF.
 -/
-/-- RFC 4254 §5.1: "it allocates a local number for the channel"; §5.3: "The
-channel is considered closed for a party when it has both sent and received
+/-- RFC 4254 §5.1: "it allocates a local number for the channel"; RFC 4254
+§5.3: "The channel is considered closed for a party when it has both sent and received
 SSH_MSG_CHANNEL_CLOSE, and the party may then reuse the channel number". A
 number is not reused while a channel with it is open for this party, or
 while an open with it awaits its reply. -/
@@ -3803,7 +3803,7 @@ RFC 4251 4.1:
      [FIPS-186-2]).
 -/
 /-- RFC 4251 §4.1: "If a host has keys at all, it MUST have at least one key
-that uses each REQUIRED public key algorithm (DSS [FIPS-186-2])." RFC 4253
+that uses each REQUIRED public key algorithm (DSS [FIPS-186-2])". RFC 4253
 §6.6 marks only "ssh-dss" REQUIRED. -/
 def HostKeysHeldOk (c : Conn) : Prop :=
   c.side = .server → (∃ alg key, c.hostKeys alg = some key) →
@@ -4932,11 +4932,12 @@ strict-kex-01 3.2:
      sent a single time by a well-behaved client.  A server implementing
      this extension MUST only accept it once.
 -/
-/-- Strict KEX §3.2: what the peer may send in the initial exchange, at
-position i after its first KEXINIT at position p. "Permitted messages include
-only SSH_MSG_KEXINIT, SSH_MSG_NEWKEYS and the messages specific to each KEX
-algorithm", and "any message permitted during KEX only be accepted the
-expected number of times".
+/-- Strict KEX (draft-miller-sshm-strict-kex-01 §3.2): what the peer may send
+in the initial exchange, at position i after its first KEXINIT at position p.
+"Permitted messages include only SSH_MSG_KEXINIT, SSH_MSG_NEWKEYS and the
+messages specific to each KEX algorithm", and (draft-miller-sshm-strict-kex-01
+§3.2) "any message permitted during KEX only be accepted the expected number
+of times".
 * The packet after a wrong guess (RFC 4253 §7.1) is a message of the guessed
   method: its number is 30 to 49.
 * In a DH exchange: NEWKEYS, and the one DH message of the peer's role
@@ -5126,8 +5127,8 @@ RFC 8308 2.4:
 /-- RFC 8308 §2.4, in receive order: where the peer's EXT_INFO may come. "If
 a client sends SSH_MSG_EXT_INFO, it MUST send it as the next packet following
 the client's first SSH_MSG_NEWKEYS message to the server." A server "MAY send
-it at zero, one, or both of the following opportunities: As the next packet
-following the server's first SSH_MSG_NEWKEYS. ... Immediately preceding the
+it at zero, one, or both of the following opportunities": "As the next packet
+following the server's first SSH_MSG_NEWKEYS" and "Immediately preceding the
 server's SSH_MSG_USERAUTH_SUCCESS". So position i is the first packet after
 the peer's first NEWKEYS, or, at a client, the packet just before
 USERAUTH_SUCCESS (or the last packet received so far, which the next one may
@@ -5154,7 +5155,7 @@ RFC 8308 2.4:
 -/
 /-- RFC 8308 §2.2: "If a client or server offers "ext-info-c" or "ext-info-s"
 respectively, it MUST be prepared to accept an SSH_MSG_EXT_INFO message from
-the peer." §2.4: "A client that sent "ext-info-c" MUST accept a server's
+the peer". RFC 8308 §2.4: "A client that sent "ext-info-c" MUST accept a server's
 SSH_MSG_EXT_INFO at both opportunities". The message received at position i
 is the peer's EXT_INFO: number 7 (`SSH_MSG_EXT_INFO`), at a place of §2.4,
 at a party that offered the indicator. Anywhere else number 7 is an
@@ -5341,8 +5342,8 @@ RFC 4254 5.2:
 rules of this spec as far as this party's trace shows: the role allows it
 (`senderOf`); a KEXINIT starts an exchange only when the previous one has
 ended on this party's side too (RFC 4253 §9: "Key re-exchange is started by
-sending an SSH_MSG_KEXINIT packet when not already doing a key exchange";
-§7.3: "Key exchange ends by each side sending an SSH_MSG_NEWKEYS message"; a
+sending an SSH_MSG_KEXINIT packet when not already doing a key exchange".
+RFC 4253 §7.3: "Key exchange ends by each side sending an SSH_MSG_NEWKEYS message"; a
 peer whose KEXINIT arrives before this party sent its NEWKEYS of the
 previous exchange was still doing that exchange) and does not carry this
 party's own extension indicator (RFC 8308 §2.2: "Implementations MAY
@@ -5454,8 +5455,8 @@ RFC 4254 5.2:
      window is empty.
 -/
 /-- When a party may drop a received message without effect: IGNORE (RFC 4253
-§11.2: "understand (and ignore)"); DEBUG ("allowed to ignore it", §11.3); an
-unrecognized message (§11.4: "MUST be otherwise ignored"); the packet after
+§11.2: "understand (and ignore)"); DEBUG (RFC 4253 §11.3: "allowed to ignore it"); an
+unrecognized message (RFC 4253 §11.4: "MUST be otherwise ignored"); the packet after
 a wrong guess (§7.1); a USERAUTH_REQUEST after SUCCESS was sent (RFC 4252
 §5.1: "SHOULD be silently ignored"); channel data once this party's window
 is empty (RFC 4254 §5.2: "Both parties MAY ignore all extra data sent after
@@ -5516,7 +5517,7 @@ RFC 8308 2.2:
 -/
 /-- When a party must not act on a received message: IGNORE, an unrecognized
 message and the packet after a wrong guess must be ignored (§11.2, §11.4,
-§7.1); a DH value out of range "MUST NOT be ... accepted" (§8); the client
+§7.1); a DH value out of range (RFC 4253 §8: "MUST NOT be ... accepted"); the client
 does not proceed on a KEXDH_REPLY it does not accept (§8 step 3); the server
 does not pass on a message numbered 80 or higher before authentication is
 complete (RFC 4252 §6). The peer's EXT_INFO (`extInfoRecvAt`) is not an
@@ -5596,8 +5597,8 @@ strict-kex-01 3.2:
 /-- When each reason for refusing a received message applies. An
 unrecognized message is never refused for its content or state: it is
 answered with UNIMPLEMENTED (§11.4). The peer's EXT_INFO whose body is not
-in the format of RFC 8308 §2.3 may be refused for its content; §2.5 requires
-accepting only "well-formed SSH_MSG_EXT_INFO messages". With strict KEX on,
+in the format of RFC 8308 §2.3 may be refused for its content; RFC 8308 §2.5
+requires accepting only "well-formed SSH_MSG_EXT_INFO messages". With strict KEX on,
 a message that breaks a rule of the initial exchange is refused
 (`StrictViolation`). -/
 /- RFC text (verbatim):
@@ -5852,8 +5853,8 @@ RFC 4252 7:
 (updating RFC 4253) "diffie-hellman-group14-sha256"; RFC 4252 §7
 requires publickey authentication. RFC 4253 §8.1 and §8.2 required
 "diffie-hellman-group1-sha1" and "diffie-hellman-group14-sha1"; RFC 9142 §4
-changes them to SHOULD NOT and MAY ("The diffie-hellman-group14-sha1 key
-exchange MAY be implemented"), so neither is required here. Every advertised
+changes them to SHOULD NOT and MAY (RFC 9142 §3.4: "The
+diffie-hellman-group14-sha1 key exchange MAY be implemented"), so neither is required here. Every advertised
 algorithm is actually implemented. These predicates describe the
 implementation, not wire data. -/
 def CapabilitiesOk (a : Capabilities) (t : Trace) : Prop :=
@@ -6153,7 +6154,7 @@ RFC 4253 7.1:
         byte         SSH_MSG_KEXINIT
 -/
 /-- RFC 4253 §4.2: "Key exchange will begin immediately after sending this
-identifier", and §7.1: "Key exchange begins by each side sending" its
+identifier". And RFC 4253 §7.1: "Key exchange begins by each side sending" its
 SSH_MSG_KEXINIT. Each party owes its first KEXINIT from the start of the
 binary packet protocol, whether or not the peer has sent anything: it does not
 wait for input before sending it, and in every infinite run it sends it

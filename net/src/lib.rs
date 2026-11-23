@@ -1,3 +1,4 @@
+#![no_std]
 //! Fictionet's stack behind smoltcp's interface.
 //!
 //! A program written against smoltcp 0.14 (`iface::{Interface, Config,
@@ -17,7 +18,7 @@
 //!
 //! ```
 //! use fictionet_core::layer::{Chain, Pair};
-//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Slot};
+//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Route4, Route6, Slot};
 //! use fictionet_layer_tcp::{Conn, Memory, Owed, Tcp};
 //! use fictionet_layer_udp::{Meta, Socket, Udp};
 //!
@@ -25,6 +26,8 @@
 //! impl fictionet_layer_ip::Memory for Packets {
 //!     type Addresses4 = Vec<Cidr4>;
 //!     type Addresses6 = Vec<Cidr6>;
+//!     type Routes4 = Vec<Route4>;
+//!     type Routes6 = Vec<Route6>;
 //!     type Slots = Vec<Slot>;
 //!     type Reassembly = Vec<u8>;
 //!     type Messages = Vec<Message>;
@@ -51,13 +54,15 @@
 //!
 //! ```compile_fail,E0271
 //! use fictionet_core::layer::Chain;
-//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Slot};
+//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Route4, Route6, Slot};
 //! use fictionet_layer_udp::{Memory, Meta, Socket, Udp};
 //!
 //! struct Packets;
 //! impl fictionet_layer_ip::Memory for Packets {
 //!     type Addresses4 = Vec<Cidr4>;
 //!     type Addresses6 = Vec<Cidr6>;
+//!     type Routes4 = Vec<Route4>;
+//!     type Routes6 = Vec<Route6>;
 //!     type Slots = Vec<Slot>;
 //!     type Reassembly = Vec<u8>;
 //!     type Messages = Vec<Message>;
@@ -73,6 +78,11 @@
 //! type Datagrams = Udp<Heap>;
 //! fn stack(_: Chain<Datagrams, Ip<Packets>>) {}
 //! ```
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 pub mod iface;
 pub mod phy;

@@ -214,7 +214,9 @@ theorem iss_step (st : SndState) (pe : List Event × Event) {s : UInt32} (h : st
   · split
     · exact h
     · rw [h]
-  · split <;> exact h
+  · split
+    · exact h
+    · split <;> exact h
   · exact h
 
 omit hv in
@@ -528,7 +530,7 @@ theorem passive_quiet (j0 : Nat) (hfirst : ∀ m < j0, ∀ y, rb m ≠ .received
       have hack : x.seg.header.flags.ack = false := by
         cases h : x.seg.header.flags.ack with
         | false => rfl
-        | true => have := (hs.2.2.2.2.2.1 hsyn h).1; rw [hph] at this; cases this
+        | true => have := (hs.2.2.2.2.2.1 hsyn h).1; simp [peerSyn, hrx] at this
       have hos : ourSyns (pre rb m) = [] := by simp [ourSyns, ht]
       have hp := hpass (m + 1)
       rw [pre_succ, hr, passiveOpen, ourSyns_sent, hos] at hp
@@ -593,11 +595,7 @@ theorem passive_syn_seg (m : Nat) (z : Tx) (hz : rb m = .sent z) (hsyn : z.seg.h
       have hp := hpass (m + 1)
       rw [pre_succ, hz] at hp
       simp [passiveOpen, ourSyns_sent, Segment.isSyn, hsyn, Segment.isInitialSyn, h] at hp
-  obtain ⟨hph, hall⟩ := hs.2.2.2.2.2.1 hsyn hack
-  have hps : (peerSyn (pre rb m)).isSome = true := by
-    unfold phase at hph
-    split_ifs at hph with h1 h2
-    exact h2
+  obtain ⟨hps, _, hall⟩ := hs.2.2.2.2.2.1 hsyn hack
   obtain ⟨ps, hps'⟩ := Option.isSome_iff_exists.1 hps
   exact ⟨hack, hrst, ps, hps', hall ps hps'⟩
 

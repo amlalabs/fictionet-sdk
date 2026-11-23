@@ -1,11 +1,21 @@
 //! RFC 826 packets for arbitrary hardware and protocol address spaces.
 //! Decoding preserves the operation and returns address spans, excluding
 //! Ethernet padding. Encoding borrows the addresses and checks their lengths.
+//! On Ethernet, [`ethernet_request`] addresses the frame that carries one.
 
 use fictionet_codec::emit::{Emit, PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+
+use crate::ethernet;
+
+/// ether_type$ADDRESS_RESOLUTION, the type of an Ethernet frame that
+/// carries an ARP packet (RFC 826 Packet format; RFC 7042 appendix B).
+pub const ETHER_TYPE: u16 = 0x0806;
+
+/// The broadcast Ethernet address (IEEE 802.3 clause 3.2.3.1).
+const BROADCAST: [u8; 6] = [0xff; 6];
 
 /// RFC 826's fixed fields, independent of address family and operation.
 #[derive(
@@ -128,6 +138,30 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<impl Emit + 'a> {
     ))
 }
 
+/// The Ethernet frame that carries the ARP packet `packet` from the station
+/// whose own hardware address is `sender` (RFC 826 Packet format: "48.bit:
+/// Ethernet address of sender"): to every station, for a request, which "is
+/// broadcast to all stations", when `to` is `None`; to `to`, the requester's
+/// hardware address, for a reply. Its type is [`ETHER_TYPE`], with no tag.
+#[must_use]
+pub const fn ethernet_request<'a>(
+    sender: [u8; 6],
+    to: Option<[u8; 6]>,
+    packet: &'a [u8],
+) -> ethernet::Request<'a> {
+    let destination = match to {
+        Some(hardware) => hardware,
+        None => BROADCAST,
+    };
+    ethernet::Request {
+        destination,
+        source: sender,
+        tag: None,
+        body: ethernet::Client::Typed(ETHER_TYPE),
+        data: packet,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,6 +214,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn requests_are_broadcast_and_replies_go_to_the_requester() {
+        let packet = [9; 28];
+        let own = [2, 0, 0, 0, 0, 1];
+        let request = ethernet_request(own, None, &packet);
+        assert_eq!(request.destination, [0xff; 6]);
+        assert_eq!(request.source, own);
+        assert!(request.tag.is_none());
+        assert!(matches!(request.body, ethernet::Client::Typed(0x0806)));
+        assert_eq!(request.data, &packet);
+        let requester = [2, 0, 0, 0, 0, 7];
+        let reply = ethernet_request(own, Some(requester), &packet);
+        assert_eq!(reply.destination, requester);
+        assert_eq!(reply.source, own);
+        let bytes = emit_in(ethernet::encode(&reply).expect("an ARP frame"), 1);
+        assert_eq!(bytes.len(), 60);
+        assert_eq!(bytes[..6], requester);
+        assert_eq!(bytes[6..12], own);
+        assert_eq!(bytes[12..14], [0x08, 0x06]);
+        assert_eq!(bytes[14..42], packet);
     }
 
     #[test]

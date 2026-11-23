@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.Config
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
-public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_HEAD
+public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,6 +32,8 @@ namespace fictionet_layer_ip
 structure memory.Limits where
   addresses4 : Std.Usize
   addresses6 : Std.Usize
+  routes4 : Std.Usize
+  routes6 : Std.Usize
   slots : Std.Usize
   data_max : Std.Usize
   messages : Std.Usize
@@ -55,6 +56,8 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
     {
       addresses4 := limits.addresses4,
       addresses6 := limits.addresses6,
+      routes4 := limits.routes4,
+      routes6 := limits.routes6,
       slots := limits.slots,
       data_max,
       reassembly_bytes := i2,
@@ -63,20 +66,23 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       messages_bytes := i3
     }
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.new
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes) (config : Config)
-  (limits : memory.Limits)
-  (arenas : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
-  Result (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (config : Config) (limits : memory.Limits)
+  (arenas : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) :
+  Result (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   let need ← memory.layout limits
   let b ← memory.Arenas.fit memoryMemoryInst arenas need
@@ -85,7 +91,8 @@ def Ip.new
     let owed ←
       icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes need
     let h ←
-      Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6 owed
+      Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
+        arenas.routes4 arenas.routes6 owed
     let r ←
       reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots need
     ok (some { host := h, reasm := r })

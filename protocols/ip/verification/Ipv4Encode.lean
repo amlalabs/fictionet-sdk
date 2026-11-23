@@ -314,7 +314,7 @@ theorem opts_spec (bytes : Slice U8) :
 
 /-! ## The walk before sending
 
-What `walkOk true 0` of the framed options gives: no option breaks a rule of
+What `walkOk true false 0` of the framed options gives: no option breaks a rule of
 its definition when sending, no Security option a sender may not send, no
 kind that appears twice, and not both source routes. -/
 
@@ -344,16 +344,16 @@ theorem six_mono_left : ∀ s, s < 64 → ∀ b ∈ bits, ∀ c ∈ bits,
 
 /-- One step of the walk before sending. -/
 theorem walk_head (s p : Nat) (r : RawOption) (rest : List (Nat × RawOption))
-    (h : Ipv4Options.walkOk true s ((p, r) :: rest) = true) :
+    (h : Ipv4Options.walkOk true false s ((p, r) :: rest) = true) :
     s &&& Ipv4Options.bitOf r = 0 ∧ (s ||| Ipv4Options.bitOf r) &&& 6 ≠ 6 ∧
       ipv4OptionErrors p r true = [] ∧ ¬ Ipv4Options.SecBadOpt r ∧
-      Ipv4Options.walkOk true (s ||| Ipv4Options.bitOf r) rest = true := by
+      Ipv4Options.walkOk true false (s ||| Ipv4Options.bitOf r) rest = true := by
   unfold Ipv4Options.walkOk at h
   by_cases h1 : Ipv4Options.onceBad true s (Ipv4Options.bitOf r) = true
   · simp [h1] at h
   by_cases h2 : Ipv4Options.optErr true p r = true
   · simp [h1, h2] at h
-  simp only [h1, h2, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [h1, h2, Bool.false_eq_true, Bool.false_and, Bool.or_false, ↓reduceIte] at h
   simp only [Ipv4Options.onceBad, Bool.true_and, Bool.or_eq_true, bne_iff_ne, ne_eq,
     beq_iff_eq, not_or, not_not] at h1
   simp only [Ipv4Options.optErr, decide_eq_true_eq, not_or, not_and, ne_eq, not_not] at h2
@@ -361,7 +361,7 @@ theorem walk_head (s p : Nat) (r : RawOption) (rest : List (Nat × RawOption))
 
 /-- Every option the walk passes, before sending. -/
 theorem walk_all (items : List (Nat × RawOption)) : ∀ s, s < 64 →
-    Ipv4Options.walkOk true s items = true → ∀ p r, (p, r) ∈ items →
+    Ipv4Options.walkOk true false s items = true → ∀ p r, (p, r) ∈ items →
       s &&& Ipv4Options.bitOf r = 0 ∧ (s ||| Ipv4Options.bitOf r) &&& 6 ≠ 6 ∧
       ipv4OptionErrors p r true = [] ∧ ¬ Ipv4Options.SecBadOpt r := by
   induction items with
@@ -381,7 +381,7 @@ theorem walk_all (items : List (Nat × RawOption)) : ∀ s, s < 64 →
 
 /-- Two options the walk passes, the earlier first, before sending. -/
 theorem walk_pairs (items : List (Nat × RawOption)) : ∀ s, s < 64 →
-    Ipv4Options.walkOk true s items = true →
+    Ipv4Options.walkOk true false s items = true →
     ∀ (i j pi pj : Nat) (ri rj : RawOption), i < j → items[i]? = some (pi, ri) →
       items[j]? = some (pj, rj) →
       Ipv4Options.bitOf ri &&& Ipv4Options.bitOf rj = 0 ∧
@@ -442,7 +442,7 @@ padding, that the walk passes, breaks no option rule. -/
 theorem send_no_option_error (area : Bytes) (fe : (frameIpv4Options 20 area).error = none)
     (fp : ∀ k, k < (frameIpv4Options 20 area).padding.length →
       byteAt (frameIpv4Options 20 area).padding k = 0)
-    (hw : Ipv4Options.walkOk true 0 (frameIpv4Options 20 area).items = true) :
+    (hw : Ipv4Options.walkOk true false 0 (frameIpv4Options 20 area).items = true) :
     ∀ e, ¬ Ipv4OptionsError area e true := by
   intro e ho
   rcases ho with f | ⟨p, r, mem, err⟩ | ⟨i, j, pi, pj, ri, rj, k, hij, hi, hj, ki, kj, -⟩ |
@@ -650,14 +650,18 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
     (fe : (frameIpv4Options 20 (wire O)).error = none)
     (fp : ∀ k, k < (frameIpv4Options 20 (wire O)).padding.length →
       byteAt (frameIpv4Options 20 (wire O)).padding k = 0)
-    (hw : Ipv4Options.walkOk true 0 (frameIpv4Options 20 (wire O)).items = true) :
+    (hw : Ipv4Options.walkOk true false 0 (frameIpv4Options 20 (wire O)).items = true) :
     ∃ d, Ipv4Encodes d ((wire (hdrList z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 s dd O)) ++ payload) ∧
       d.header.tos.toNat = z1.val ∧ d.header.identification.toNat = z4.val * 256 + z5.val ∧
       d.header.reservedFlag = false ∧ d.header.df = df ∧ d.header.mf = mf ∧
       d.header.fragmentOffset.toNat = frag ∧
       d.header.ttl.toNat = z8.val ∧ d.header.protocol.toNat = z9.val ∧
       d.header.src.toNat = beNat (wire s) 0 4 ∧ d.header.dst.toNat = beNat (wire dd) 0 4 ∧
-      d.payload = payload := by
+      d.payload = payload ∧
+      d.header.ihl.toNat * 4 = 20 + O.length ∧
+      d.header.totalLength.toNat = 20 + O.length + payload.length ∧
+      (interpretAll (frameIpv4Options 20 (wire O)).items true).map (List.map Prod.snd) =
+        .ok d.header.options := by
   set H := hdrList z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 s dd O with hH
   set b := (wire H) ++ payload with hb
   have hlen : H.length = 20 + O.length := by simp [hH, hdrList, hs, hd]; omega
@@ -775,7 +779,8 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
       ⟨by omega, by omega, by omega, by omega, fe⟩
     rw [area]
     simp only [cond, true_and, ↓reduceIte, interp]
-  refine ⟨_, ⟨valid, by omega, wc, ?_, mean⟩, ?_, ?_, rsv, dfv, mfv, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, ⟨valid, by omega, wc, ?_, mean⟩, ?_, ?_, rsv, dfv, mfv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · exact security_ok _ (fun p r m => (walk_all _ 0 (by omega) hw p r m).2.2.2)
   · show (BitVec.ofNat 8 (v4Tos b)).toNat = _
     rw [BitVec.toNat_ofNat]; unfold v4Tos; rw [b1]; have := z1.hBounds; simp at this; omega
@@ -822,6 +827,14 @@ theorem encodes_of (z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 c0 c1 : U8) (s dd O : List U8)
     rw [List.drop_append_of_le_length (by simp [hlen]), List.drop_eq_nil_of_le (by simp [hlen]),
       List.nil_append, show 20 + O.length + payload.length - (20 + O.length) = payload.length by omega,
       List.take_of_length_le (by simp)]
+  · show (BitVec.ofNat 4 (v4Ihl b)).toNat * 4 = _
+    rw [BitVec.toNat_ofNat, ihl]; omega
+  · show (BitVec.ofNat 16 (v4TotalLength b)).toNat = _
+    have z2l := z2.hBounds
+    have z3l := z3.hBounds
+    simp only [UScalarTy.U8_numBits_eq] at z2l z3l
+    rw [BitVec.toNat_ofNat, tl]; omega
+  · rw [interp]; rfl
 
 
 /-! ## What `PutIpv4::new` builds -/
@@ -888,24 +901,75 @@ def Built (h : ip.Ipv4) (backing : Slice U8) (put : ip.PutIpv4) : Prop :=
     (frameIpv4Options 20 (wire O)).error = none ∧
     (∀ k, k < (frameIpv4Options 20 (wire O)).padding.length →
       byteAt (frameIpv4Options 20 (wire O)).padding k = 0) ∧
-    Ipv4Options.walkOk true 0 (frameIpv4Options 20 (wire O)).items = true
+    Ipv4Options.walkOk true false 0 (frameIpv4Options 20 (wire O)).items = true
+
+/-- What the emitter needs to build a header: an options span within its
+backing, at most forty octets and a whole number of words, that the spec frames
+with zero padding and whose options pass the walk before sending; a fragment
+offset of thirteen bits; data of a multiple of eight octets when More
+Fragments is set; and a Total Length of sixteen bits. -/
+def Accepts (h : ip.Ipv4) (backing : Slice U8) : Prop :=
+  h.options.start.val ≤ h.options.end.val ∧ h.options.end.val ≤ backing.val.length ∧
+  ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length ≤ 40 ∧
+  ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length % 4 = 0 ∧
+  h.fragment_offset.val ≤ 8191 ∧
+  (h.more_fragments = true → h.payload_length.val % 8 = 0) ∧
+  20 + ((Wire.Span.mk h.options.start.val h.options.end.val).of backing.val).length +
+    h.payload_length.val ≤ 65535 ∧
+  (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val h.options.end.val).of
+    backing.val))).error = none ∧
+  (∀ k, k < (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+      h.options.end.val).of backing.val))).padding.length →
+    byteAt (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+      h.options.end.val).of backing.val))).padding k = 0) ∧
+  Ipv4Options.walkOk true false 0 (frameIpv4Options 20 (wire ((Wire.Span.mk h.options.start.val
+    h.options.end.val).of backing.val))).items = true
 
 theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
-    ip.PutIpv4.new h backing ⦃ r => ∀ put, r = .Ok put → Built h backing put ⦄ := by
+    ip.PutIpv4.new h backing ⦃ r => (∀ put, r = .Ok put → Built h backing put) ∧
+      (Accepts h backing → ∃ put, r = .Ok put) ⦄ := by
   unfold ip.PutIpv4.new
   obtain ⟨o, ho, hsome, hval⟩ := Library.ok_of_spec (CodecRfc.Span.span_of_rfc h.options backing)
   rw [ho, bind_ok]
   cases o with
-  | none => simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+  | none =>
+    simp [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from]
+    intro acc
+    have := hsome.mpr ⟨acc.1, acc.2.1⟩
+    simp at this
   | some val =>
     have hv := hval val rfl
     simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     split
-    · simp
+    · rename_i h40
+      simp only [WP.spec_ok, reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := acc.2.2.1
+      rw [← hv] at this
+      simp [Slice.len] at h40
+      scalar_tac
     rename_i h40
     step*
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := ‹h.fragment_offset > 8191#u16›
+      have := acc.2.2.2.2.1
+      scalar_tac
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have hmf := ‹(h.more_fragments && decide ¬b1 = true) = true›
+      have := acc.2.2.2.2.2.1
+      cases hm : h.more_fragments <;> simp_all
+    pick_goal 2
+    · simp only [reduceCtorEq, false_implies, implies_true, exists_false, true_and]
+      intro acc
+      have := acc.2.2.2.1
+      rw [← hv] at this
+      have hb := ‹¬b = true›
+      rw [b_post] at hb
+      exact hb (by simpa [Slice.len] using this)
     have h4 : val.val.length % 4 = 0 := by
       have hb := ‹b = true›
       rw [b_post] at hb
@@ -927,6 +991,10 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
     swap
     · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from]
+      intro acc
+      obtain ⟨-, -, -, -, -, -, -, fe, fp, -⟩ := acc
+      rw [← hv] at fe fp
+      exact absurd (hiff1.mpr ⟨fe, fp⟩) (by simp)
     have clean := hiff1.mp rfl
     simp only [bind_ok]
     step*
@@ -947,6 +1015,16 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       simp only [bind_ok]
       split
       · simp
+        intro acc
+        have := acc.2.2.2.2.2.2.1
+        rw [← hv] at this
+        have hm := ‹val2 > core.convert.num.FromUsizeU16.from core.num.U16.MAX›
+        have hU : (core.convert.num.FromUsizeU16.from core.num.U16.MAX).val = 65535 := by
+          rw [core.convert.num.FromUsizeU16.from_val_eq]; rfl
+        rw [gt_iff_lt, UScalar.lt_equiv, hU] at hm
+        rw [hv2, core.convert.num.FromUsizeU16.from_val_eq, hv1] at hm
+        simp [Slice.len] at hm
+        omega
       rename_i hmax
       step*
       · simp only [Slice.length] at s12_post1
@@ -1019,6 +1097,8 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       split
       swap
       · simp
+        rename_i hr
+        exact fun _ => hr ⟨by scalar_tac, by simp [Array.to_slice, Slice.length]; omega⟩
       rename_i hrange
       simp only [bind_ok, uncurry_apply_pair]
       apply WP.spec_bind (core.slice.Slice.copy_from_slice.step_spec _ _ val (by
@@ -1062,14 +1142,22 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       swap
       · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           core.convert.FromSame.from]
+        intro acc
+        have aw := acc.2.2.2.2.2.2.2.2.2
+        rw [← hv] at aw
+        simp only [show (20#usize : Usize).val = 20 by simp, show (0#u8 : U8).val = 0 by simp, hbL,
+          Ipv4Options.snd, Ipv4Options.dlv] at hiff4
+        exact absurd (hiff4.mpr aw) (by simp)
       have walk := hiff4.mp rfl
       simp only [show (20#usize : Usize).val = 20 by simp, show (0#u8 : U8).val = 0 by simp, hbL,
-        Ipv4Options.snd] at walk
+        Ipv4Options.snd, Ipv4Options.dlv] at walk
       simp only [bind_ok, core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get]
       split
       swap
       · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           core.convert.FromSame.from]
+        rename_i hr
+        exact fun _ => hr (by simp [Array.to_slice, Slice.length]; omega)
       rename_i hto
       simp only [bind_ok]
       apply WP.spec_bind (CodecMeaning.internet_spec _)
@@ -1086,7 +1174,7 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       · simp only [Slice.length] at s18_post1
         simp [Array.to_slice]
         omega
-      intro put hp
+      refine ⟨fun put hp => ?_, fun _ => ⟨_, rfl⟩⟩
       simp only [core.result.Result.Ok.injEq] at hp
       subst hp
       have s20v : s20.val = [c0, c1] := by rw [s20_post]; simp [Array.to_slice, hc]
@@ -1170,6 +1258,7 @@ theorem ipv4_header_encode (h : ip.Ipv4) (backing : Slice U8) :
           d.payload = payload ⦄ := by
   apply WP.spec_mono (new_spec h backing)
   intro r hr put hp
+  replace hr := hr.1
   obtain ⟨z0, z2, z3, z4, z5, z6, z7, c0, c1, O, hO, hat, hlen, hbytes, hOl, hO4, h0, h2, h4, h6,
     hfrag, hmf, hc, fe, fp, hw⟩ := hr put hp
   have hs : h.source.val.length = 4 := by simp
@@ -1180,7 +1269,7 @@ theorem ipv4_header_encode (h : ip.Ipv4) (backing : Slice U8) :
     rw [List.drop_left' (by simp [hs, hd])]
   · intro payload hpl
     rw [hbytes]
-    obtain ⟨d, he, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ :=
+    obtain ⟨d, he, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, -, -, -⟩ :=
       encodes_of z0 h.traffic_class z2 z3 z4 z5 z6 z7 h.ttl h.protocol c0 c1 h.source.val
         h.destination.val O payload h.dont_fragment h.more_fragments h.fragment_offset.val hs hd hOl
         hO4 h0 (by rw [hpl]; exact h2) h6 hfrag (fun m => by rw [hpl]; exact hmf m) hc fe fp hw

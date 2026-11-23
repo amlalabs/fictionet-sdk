@@ -28,4 +28,21 @@ def udp.Error.Insts.CoreCmpPartialEqError.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
+  udp.Error := {
+  eq := udp.Error.Insts.CoreCmpPartialEqError.eq
+}
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
+  partialEqInst := udp.Error.Insts.CoreCmpPartialEqError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    udp.Error.Insts.CoreCmpEq
+}
+
 end fictionet_proto_udp

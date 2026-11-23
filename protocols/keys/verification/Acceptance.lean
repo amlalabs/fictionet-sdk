@@ -114,6 +114,33 @@ theorem point_ok : ∀ e, ¬ Keys.EcPublicMust (some .p256) (point.flatMap Asn1S
     simp at this)
   (pin := 7632925450101853354)
 
+/-- A compressed P-256 point: the form octet 2 and one coordinate. -/
+def compressed : List UInt8 := 2 :: List.replicate 32 0
+
+theorem compressed_bits_whole : (compressed.flatMap Asn1Spec.octetBits).length % 8 = 0 := by
+  rw [KeysChecks.octetBits_length]
+  simp [compressed]
+
+#rfc_acceptance KeysChecks.ec_point_compressed_rfc
+  (witness := ⟨0 :: compressed, compressed.flatMap Asn1Spec.octetBits, .p256, 32#usize, 0#usize,
+    by have := usize_max_ge; simp [compressed]; omega, by simp [Keys.Curve.fieldBytes],
+    octets_bits compressed,
+    ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _, Or.inl rfl⟩,
+    compressed_bits_whole,
+    ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _,
+      Or.inr ⟨Or.inl rfl, by simp [Keys.Curve.fieldBytes]⟩⟩, trivial⟩)
+  (mutant keys.point_length := fun _ _ => ok (.Err .Bits))
+  (refutes := fun claim => by
+    obtain ⟨f, _, _, h⟩ := claim (0 :: compressed) (compressed.flatMap Asn1Spec.octetBits) .p256
+      32#usize 0#usize (by have := usize_max_ge; simp [compressed]; omega)
+      (by simp [Keys.Curve.fieldBytes]) (octets_bits compressed)
+      ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _, Or.inl rfl⟩
+      (compressed_bits_whole)
+      ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _,
+        Or.inr ⟨Or.inl rfl, by simp [Keys.Curve.fieldBytes]⟩⟩
+    simp at h)
+  (pin := 11110285146238427625)
+
 theorem version_node (a : UInt8) (h : a.toNat < 128) :
     Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) [a]) a.toNat :=
   ⟨[a], rfl, ⟨by simp, fun _ _ _ he => by simp at he⟩, by
@@ -290,7 +317,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.EcPublicMust => KeysParse.one_asymmetric_key_rfc
   Keys.RsaKeyMust => KeysParse.rsa_versions_rfc
   Keys.AlgIdTlv => not covered
-  Keys.AlgMay => not covered
+  Keys.AlgMay => KeysParse.one_asymmetric_key_rfc
   Keys.AlgMust => not covered
   Keys.AttributeTlv => not covered
   Keys.AttributesTlv => not covered
@@ -299,9 +326,9 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.EcAffineValid => not covered
   Keys.EcInnerDer => not covered
   Keys.EcKeyMay => not covered
-  Keys.EcKeyMust => not covered
+  Keys.EcKeyMust => KeysParse.ec_private_key_rfc
   Keys.EcKeyReceiver => not covered
-  Keys.EcPointCompressed => not covered
+  Keys.EcPointCompressed => KeysChecks.ec_point_compressed_rfc
   Keys.EcPointEncoding => not covered
   Keys.EcPrivateKeyTlv => not covered
   Keys.EcPublicMay => not covered
@@ -328,7 +355,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.OakReceiver => not covered
   Keys.OakRecommended => not covered
   Keys.OakTlv => not covered
-  Keys.OtherNamedCurve => not covered
+  Keys.OtherNamedCurve => KeysParse.one_asymmetric_key_rfc
   Keys.OtherPrimeTlv => not covered
   Keys.PackageReceiver => not covered
   Keys.PackageRecommended => not covered
@@ -339,7 +366,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.PssParamsAllow => not covered
   Keys.PssParamsTlv => not covered
   Keys.PssRecommended => not covered
-  Keys.RsaKeyMay => not covered
+  Keys.RsaKeyMay => KeysParse.rsa_versions_rfc
   Keys.RsaPrivateKeyTlv => not covered
   Keys.RsaPubField => not covered
   Keys.RsaPubOfBits => not covered

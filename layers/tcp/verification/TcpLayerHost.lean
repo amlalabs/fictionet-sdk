@@ -1,0 +1,282 @@
+import FictionetLayerTcp
+import TcpProtoSpec.Lookup
+import TcpProtoSpec.Endpoint
+import LayerRfc
+import AddressOctets
+import TcpLayerQueue
+
+/-! # The host's arrival rules, against rfc/tcp and the call form
+
+Three facts of the whole TCP layer (`Tcp`), each a piece of its top theorem
+in the call form (`Calls.MeetsRfc`, `core/verification/LayerRfc.lean`):
+
+* `syn_ignored_rfc`: the SYN a host drops before any row sees it is exactly
+  the one `rfc/tcp`'s `discardsSyn` names (RFC 9293 section 3.9.2.3, MUST-57
+  and MUST-63; `Lookup.Dispatch`'s `.ignored`), for the arrival IP's record
+  is read as (`arrivalOf`).
+* `untaken_while_owed`: while the host holds as many resets as it can, it
+  takes no segment and leaves its state as it was, and it owes an output
+  (`prepare` answers one): the call form's room rule (`MeetsRfc.arrive`'s
+  second case, `Owes`).
+* `pads_nothing`: TCP asks the layer below for no padding (`PadsNothing`),
+  the fact the whole-stack joins take of each layer above the link. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option quotPrecheck false
+
+namespace TcpLayerHost
+
+theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+/-! ## Reading IP's record -/
+
+/-- The network of a connection a segment over `n` (the peer's address the
+source, this host's the destination) is for, as `rfc/tcp` names it: this
+host's address first (`Network.localAddress`). A notation, so the
+statements name no definition of this package (the acceptance test's
+check 2). -/
+local notation "connNet " n:max => (match n with
+  | fictionet_proto_tcp.segment.Network.V4 src dst =>
+    TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
+  | fictionet_proto_tcp.segment.Network.V6 src dst =>
+    TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src) : TcpProtoSpec.Network)
+
+/-- What IP hands up with the segment `seg` in the datagram `d` over `n`, as
+`rfc/tcp`'s `Arrival` (`StackBoundary.Arrival`) reads it: addressed to a
+broadcast or multicast address when IP says the destination is a directed
+broadcast, the frame was not sent to this host alone, or this host's
+address is a group (`Network.localGroup`); its source valid when it is no
+directed broadcast, no IPv6 anycast address and no group
+(`Network.remoteGroup`). The TCP model reads the datagram record the same
+way (`engines/tcp/model`, `dgArrival`). -/
+local notation "arrivalOf " dg:max nn:max sg:max =>
+  ({ segment := sg
+     broadcastDestination := fictionet_interface_datagrams.Datagram.directed_broadcast dg ||
+       (match fictionet_interface_datagrams.Datagram.link dg with
+         | fictionet_interface_packets.LinkCast.Unicast => false
+         | _ => true) || TcpProtoSpec.Network.localGroup (connNet nn)
+     sourceValid := !fictionet_interface_datagrams.Datagram.source_directed_broadcast dg &&
+       !fictionet_interface_datagrams.Datagram.source_anycast dg &&
+       !TcpProtoSpec.Network.remoteGroup (connNet nn) } : TcpProtoSpec.Arrival)
+
+/-! ## Groups -/
+
+theorem group_v4 (x : U32) :
+    fictionet_core.endpoints.Address.is_group
+        (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes x)) =
+      ok (decide ((0xE0000000 ≤ x.val ∧ x.val < 0xF0000000) ∨ x.val = 0xFFFFFFFF)) := by
+  unfold fictionet_core.endpoints.Address.is_group
+  simp only [lift, bind_ok, AddressOctets.u32_from_to]
+  obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec x 28#i32 (by decide) (by decide))
+  rw [hi, bind_ok]
+  have hv : i.val = x.val / 2 ^ 28 := by rw [hiv, Nat.shiftRight_eq_div_pow]; rfl
+  have hx : x.val < 2 ^ 32 := by have := x.hBounds; simpa using this
+  by_cases h14 : i = 14#u32
+  · have e : i.val = 14 := by rw [h14]; rfl
+    simp only [h14, ↓reduceIte, ok.injEq]
+    symm; simp only [decide_eq_true_eq]; left; omega
+  · have e : i.val ≠ 14 := fun e => h14 (UScalar.eq_of_val_eq (by simpa using e))
+    simp only [h14, ↓reduceIte, ok.injEq]
+    rw [Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq]
+    constructor
+    · intro hm; right; rw [hm]; rfl
+    · rintro (⟨a, b⟩ | hm)
+      · omega
+      · exact UScalar.eq_of_val_eq (by rw [hm]; rfl)
+
+theorem group_v6 (x : U128) :
+    fictionet_core.endpoints.Address.is_group
+        (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes x)) =
+      ok (decide (x.val / 2 ^ 120 = 0xFF)) := by
+  unfold fictionet_core.endpoints.Address.is_group
+  simp only [lift, bind_ok, AddressOctets.u128_from_to]
+  obtain ⟨i, hi, hiv, -⟩ :=
+    ok_of_spec (UScalar.ShiftRight_IScalar_spec x 120#i32 (by decide) (by decide))
+  rw [hi, bind_ok]
+  have hv : i.val = x.val / 2 ^ 120 := by rw [hiv, Nat.shiftRight_eq_div_pow]; rfl
+  simp only [ok.injEq]
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq]
+  constructor
+  · intro e; rw [← hv, e]; rfl
+  · intro e; exact UScalar.eq_of_val_eq (by rw [hv, e]; rfl)
+
+/-- `addresses_of` builds the two addresses of the network. -/
+theorem addresses_of_v4 (s d : U32) :
+    addresses_of (.V4 s d) = ok (.V4 (core.num.U32.to_be_bytes s), .V4 (core.num.U32.to_be_bytes d)) := by
+  simp [addresses_of, fictionet_core.addresses.Address.v4, lift]
+
+theorem addresses_of_v6 (s d : U128) :
+    addresses_of (.V6 s d) =
+      ok (.V6 (core.num.U128.to_be_bytes s), .V6 (core.num.U128.to_be_bytes d)) := by
+  simp [addresses_of, fictionet_core.addresses.Address.v6, lift]
+
+/-- The group test of the two addresses of `n` is `rfc/tcp`'s: this host's
+address (`localGroup`) or the peer's (`remoteGroup`). -/
+theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
+    (do
+      let (source, destination) ← addresses_of n
+      let b1 ← fictionet_core.endpoints.Address.is_group source
+      let b2 ← fictionet_core.endpoints.Address.is_group destination
+      ok (b1 || b2)) = ok ((connNet n).remoteGroup || (connNet n).localGroup) := by
+  cases n with
+  | V4 s d =>
+    rw [addresses_of_v4, bind_ok]
+    show (do
+        let b1 ← fictionet_core.endpoints.Address.is_group
+          (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes s))
+        let b2 ← fictionet_core.endpoints.Address.is_group
+          (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes d))
+        ok (b1 || b2)) = _
+    rw [group_v4, group_v4]
+    simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
+  | V6 s d =>
+    rw [addresses_of_v6, bind_ok]
+    show (do
+        let b1 ← fictionet_core.endpoints.Address.is_group
+          (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes s))
+        let b2 ← fictionet_core.endpoints.Address.is_group
+          (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes d))
+        ok (b1 || b2)) = _
+    rw [group_v6, group_v6]
+    simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
+
+/-! ## SYNs the address rules ignore -/
+
+theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn := by
+  unfold arrive.has
+  simp only [lift, bind_ok]
+  have hm : arrive.SYN.val = 2 ^ 1 := by simp [arrive.SYN]
+  by_cases h : f &&& arrive.SYN = 0#u8
+  · have e : (f &&& arrive.SYN).val = 0 := by rw [h]; rfl
+    rw [UScalar.val_and, hm, Nat.and_two_pow] at e
+    simp only [h, ne_eq, not_true_eq_false, decide_false, ok.injEq]
+    simp only [TcpProtoSpec.Flags.ofNat]
+    cases hb : f.val.testBit 1 <;> simp_all
+  · have e : (f &&& arrive.SYN).val ≠ 0 := fun e => h (UScalar.eq_of_val_eq (by simpa using e))
+    rw [UScalar.val_and, hm, Nat.and_two_pow] at e
+    simp only [h, ne_eq, not_false_eq_true, decide_true, ok.injEq]
+    simp only [TcpProtoSpec.Flags.ofNat]
+    cases hb : f.val.testBit 1 <;> simp_all
+
+theorem syns_of_eq (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    syns_of d = ok (if (d.directed_broadcast || (match d.link with
+        | .Unicast => false
+        | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+      then Syns.Ignored else Syns.Taken) := by
+  unfold syns_of
+  cases d.link <;> by_cases h1 : d.directed_broadcast <;> by_cases h2 : d.source_directed_broadcast <;>
+    by_cases h3 : d.source_anycast <;> simp [h1, h2, h3]
+
+/-- RFC 9293 section 3.9.2.3 as `rfc/tcp` states it (`discardsSyn`, the
+`.ignored` of `Lookup.Dispatch`): "An incoming SYN with an invalid source
+address MUST be ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
+implementation MUST silently discard an incoming SYN segment that is
+addressed to a broadcast or multicast address (MUST-57)". For a segment
+`seg` whose control bits are the octet `f`, in the datagram `d` over `n`:
+`Tcp::take` drops it before any row sees it (`syns_of`, then `syn_ignored`)
+exactly when `discardsSyn` holds of the arrival IP's record is read as. -/
+theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (n : fictionet_proto_tcp.segment.Network) (f : U8) (seg : TcpProtoSpec.Segment)
+    (hf : seg.header.flags = TcpProtoSpec.Flags.ofNat f.val) :
+    ∃ syns, syns_of d = ok syns ∧
+      syn_ignored f syns n = ok (TcpProtoSpec.discardsSyn (arrivalOf d n seg)) := by
+  refine ⟨_, syns_of_eq d, ?_⟩
+  unfold syn_ignored syn_ignored_at
+  rw [has_syn, bind_ok]
+  simp only [TcpProtoSpec.discardsSyn, hf]
+  cases hs : (TcpProtoSpec.Flags.ofNat f.val).syn
+  · simp
+  · simp only [↓reduceIte, Bool.true_and]
+    have hg := groups_eq n
+    cases hb : (d.directed_broadcast || (match d.link with
+        | .Unicast => false
+        | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hg]
+      simp only [Bool.or_eq_false_iff] at hb
+      obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
+      rw [h1, h2, h3, h4]
+      simp only [Bool.false_or, Bool.not_false, Bool.true_and, Bool.not_not]
+      rw [Bool.or_comm]
+    · simp only [↓reduceIte, bind_ok, ok.injEq]
+      simp only [Bool.or_eq_true] at hb
+      rcases hb with (h | h) | (h | h) <;> simp [h]
+
+/-! ## No room while resets fill the queue -/
+
+section room
+variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
+  (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+    mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+
+/-- The TCP layer's two traits. -/
+local notation "tcpTakes " a:max =>
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
+    a
+
+theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
+  unfold fictionet_interface_datagrams.length
+  simp only [lift, bind_ok]
+  split <;> exact ⟨_, rfl⟩
+
+theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
+    ∃ r, send_of n len = ok r := by
+  obtain ⟨p, hp⟩ := length_ok len
+  cases n with
+  | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
+  | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
+
+/-- The call form's room rule (`MeetsRfc.arrive`, its second case) for TCP:
+while the host holds as many resets as its owed arena has places,
+`Tcp::take` takes no segment and leaves the host as it was, whatever the
+octets, and the host owes an output: `prepare` answers one (`Owes`), the
+first reset. Hypothesis: the queue's invariant (`TcpLayerQueue.HostOk`,
+which every call of the host keeps and `Tcp::new` sets). -/
+theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (now : U64) (hq : TcpLayerQueue.HostOk lw s)
+    (hfull : s.owed_len.val = (lw.view s.owed).length) :
+    Tcp.take mem s n bytes syns now = ok (.Untaken, s) ∧
+      Machines.Calls.Owes (tcpTakes mem) s now := by
+  have heq : s.owed_len = Slice.len (lw.view s.owed) :=
+    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
+  refine ⟨by unfold Tcp.take; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
+  have hpos : s.owed_len > 0#usize := by
+    have h0 : (0#usize).val = 0 := by simp
+    have := hq.1
+    show (0#usize).val < s.owed_len.val
+    omega
+  obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
+  obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+  have hc : Tcp.choose_len mem s now =
+      ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+        { s with prepared := Prepared.Reset }) := by
+    unfold Tcp.choose_len
+    simp only [hpos, ↓reduceIte]
+  refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
+    { s with prepared := Prepared.Reset }, ?_⟩
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  rw [hc, bind_ok]
+  simp [lw.as_ref, ho, hr]
+
+/-- TCP pads nothing: its `header` answers no header, so no least length
+(`PadsNothing`, which the whole-stack joins take of each layer above the
+link). -/
+theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True) := by
+  intro s rq hd _ h
+  simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header] at h
+
+end room
+
+#print axioms syn_ignored_rfc
+#print axioms untaken_while_owed
+#print axioms pads_nothing
+
+end TcpLayerHost

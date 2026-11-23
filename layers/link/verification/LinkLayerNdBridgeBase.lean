@@ -483,10 +483,12 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
   | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
   | deviceRefusedSend _ _ _ | deviceRefusedOwn _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
-  | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _ | queryParameters _ =>
+  | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _ | queryParameters _ | bareIpOut _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hab
   | sendRefused _ _ _ | up _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
+  | bareIpIn _ _ =>
+    obtain ⟨-, rfl, -⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩
   | dropUnresolvedNa t' sol =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, pre, post, m, hsplit, hm, -, -, -, rfl⟩ := hstep
@@ -886,7 +888,9 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     cases rq with
     | install _ => subst hstep; split_ifs <;> exact hclk
     | withdraw _ => subst hstep; exact hclk
-  | request t' _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, _, -, rfl⟩ := hstep; exact ht'
+  | request t' _ _ _ =>
+    have ht' := hte t' rfl
+    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := hstep <;> exact ht'
   | confirm t' _ =>
     have ht' := hte t' rfl
     obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := hstep <;> exact ht'
@@ -896,6 +900,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | deviceRefusedSend _ _ _ => subst hstep; exact hclk
   | deviceRefusedOwn _ => subst hstep; exact hclk
   | up _ => obtain ⟨_, _, -, rfl⟩ := hstep; exact hclk
+  | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hstep; exact hclk
 
 /-- Any run whose events all have timestamp `none` or `some t` preserves `q.arp.clock = t`. -/
 theorem runs_clock_const {c : _root_.Link.Calls.Config}

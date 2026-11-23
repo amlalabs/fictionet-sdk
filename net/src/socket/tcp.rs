@@ -42,18 +42,27 @@
 //!   reset in SYN-RECEIVED.
 //! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
-//!   timestamps on every SYN.
+//!   timestamps when enabled via `set_tsval_generator` (off by default,
+//!   matching smoltcp).
 //! - The delayed ACK (10 ms unless set) waits for its time or a second
 //!   segment of text, whichever comes first.
-//! - The hop limit is kept but segments go with the interface's.
+//! - Per-connection hop limit, Diffserv/TOS and congestion control
+//!   (Reno or RFC 9438 CUBIC) are wired directly into the TCP layer.
 
-use fictionet_layer_tcp::{Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
+#[cfg(feature = "async")]
+use core::task::Waker;
+
+use fictionet_layer_tcp::{Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
+#[cfg(feature = "async")]
+use crate::socket::WakerRegistration;
 use crate::storage::ManagedSlice;
 use crate::time::Duration;
-use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address};
+use crate::wire::{
+    IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address, TcpTimestampGenerator,
+};
 
 /// The connection states of RFC 9293 3.3.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -159,7 +168,7 @@ macro_rules! display_as_debug {
                 write!(f, "{self:?}")
             }
         }
-        impl std::error::Error for $t {}
+        impl core::error::Error for $t {}
     )*};
 }
 
@@ -194,6 +203,13 @@ pub struct Socket<'a> {
     keep_alive: Option<Duration>,
     ack_delay: Option<Duration>,
     hop_limit: Option<u8>,
+    tsval_generator: Option<TcpTimestampGenerator>,
+    #[cfg(feature = "async")]
+    rx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    tx_waker: WakerRegistration,
+    #[cfg(feature = "async")]
+    last_waker_state: Row,
 }
 
 impl core::fmt::Debug for Socket<'_> {
@@ -259,9 +275,82 @@ impl<'a> Socket<'a> {
             keep_alive: None,
             ack_delay: None,
             hop_limit: None,
+            tsval_generator: None,
+            #[cfg(feature = "async")]
+            rx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            tx_waker: WakerRegistration::new(),
+            #[cfg(feature = "async")]
+            last_waker_state: Row::Closed,
         };
         socket.set_ack_delay(Some(Duration::from_millis(10)));
         socket
+    }
+
+    /// Sets the TCP timestamp generator (RFC 7323).
+    ///
+    /// Matching smoltcp, RFC 7323 timestamps are disabled by default. Passing
+    /// `Some(_)` enables offering and negotiating timestamps (with PAWS and
+    /// timestamp RTT estimation); passing `None` disables them.
+    pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
+        self.tsval_generator = generator;
+        self.conn.set_timestamps(generator.is_some());
+    }
+
+    /// Whether TCP timestamps are enabled on this socket (off by default).
+    #[must_use]
+    pub const fn timestamp_enabled(&self) -> bool {
+        self.tsval_generator.is_some()
+    }
+
+    /// Registers a waker for receive operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `recv` (arriving data, state change, close, abort, or ICMP
+    /// error).
+    #[cfg(feature = "async")]
+    pub fn register_recv_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.rx_waker.register(waker);
+    }
+
+    /// Registers a waker for send operations.
+    ///
+    /// The waker is woken on state changes or readiness transitions that may
+    /// affect `send` (handshake completion, buffer space freed by an ACK,
+    /// close, abort, or ICMP error).
+    #[cfg(feature = "async")]
+    pub fn register_send_waker(&mut self, waker: &Waker) {
+        self.last_waker_state = self.conn.state;
+        self.tx_waker.register(waker);
+    }
+
+    /// Wakes registered wakers when connection state or readiness changed.
+    #[cfg(feature = "async")]
+    #[inline]
+    pub(crate) fn wake_wakers(&mut self) {
+        if self.rx_waker.is_registered() | self.tx_waker.is_registered() {
+            self.wake_wakers_registered();
+        }
+    }
+
+    #[cfg(feature = "async")]
+    #[cold]
+    #[inline(never)]
+    fn wake_wakers_registered(&mut self) {
+        let state_changed = self.conn.state != self.last_waker_state;
+        self.last_waker_state = self.conn.state;
+        let has_error = self.conn.soft_error.is_some();
+        if self.rx_waker.is_registered()
+            && (state_changed || self.can_recv() || !self.may_recv() || has_error)
+        {
+            self.rx_waker.wake();
+        }
+        if self.tx_waker.is_registered()
+            && (state_changed || self.can_send() || !self.may_send() || has_error)
+        {
+            self.tx_waker.wake();
+        }
     }
 
     /// The connection's state.
@@ -452,8 +541,7 @@ impl<'a> Socket<'a> {
         self.hop_limit
     }
 
-    /// Sets the hop limit; it is kept, and segments go with the
-    /// interface's.
+    /// Sets the per-connection hop limit / TTL (RFC 9293 MUST-49).
     ///
     /// # Panics
     ///
@@ -464,6 +552,29 @@ impl<'a> Socket<'a> {
             panic!("the time-to-live value of a packet must not be zero");
         }
         self.hop_limit = hop_limit;
+        let _ = self.conn.set_hop_limit(hop_limit);
+    }
+
+    /// Sets the per-connection Diffserv / TOS field (RFC 9293 MUST-48).
+    pub const fn set_tos(&mut self, tos: u8) {
+        self.conn.set_tos(tos);
+    }
+
+    /// The per-connection Diffserv / TOS field.
+    #[must_use]
+    pub const fn tos(&self) -> u8 {
+        self.conn.tos
+    }
+
+    /// Selects the congestion control algorithm (Reno or RFC 9438 CUBIC).
+    pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+        self.conn.set_congestion_control(algorithm);
+    }
+
+    /// The selected congestion control algorithm.
+    #[must_use]
+    pub const fn congestion_control(&self) -> Algorithm {
+        self.conn.cc.algorithm
     }
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
@@ -550,14 +661,36 @@ impl<'a> Socket<'a> {
     }
 
     /// Closes this end (CLOSE): the FIN goes after the data.
-    pub const fn close(&mut self) {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn close(&mut self) {
         let _ = self.conn.close();
+        #[cfg(feature = "async")]
+        {
+            self.tx_waker.wake();
+            if !self.may_recv() {
+                self.rx_waker.wake();
+            }
+            self.last_waker_state = self.conn.state;
+        }
     }
 
     /// Aborts the connection (ABORT): the socket is CLOSED at once, and
     /// the reset RFC 9293 section 3.10.5 sends goes at the next poll.
-    pub const fn abort(&mut self) {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "wakes registered wakers when the async feature is enabled"
+    )]
+    pub fn abort(&mut self) {
         let _ = self.conn.abort();
+        #[cfg(feature = "async")]
+        {
+            self.rx_waker.wake();
+            self.tx_waker.wake();
+            self.last_waker_state = self.conn.state;
+        }
     }
 
     /// Writes as much of `data` as fits the send buffer (SEND).

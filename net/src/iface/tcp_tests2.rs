@@ -9,6 +9,9 @@
     clippy::cloned_ref_to_slice_refs
 )]
 
+use std::vec;
+use std::vec::Vec;
+
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_END, LOCAL_SEQ, RECV_TEMPL, REMOTE_END, REMOTE_SEQ, Repr,
     SEND_TEMPL, TestSocket, recv, recv_nothing, socket_with_buffer_sizes,
@@ -597,7 +600,11 @@ fn test_bad_seq_syn_with_data_rate_limited() {
 
 /// A passive open whose SYN offers timestamps (TSval 7) and `mss`.
 fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
+    const fn ts_gen() -> u32 {
+        0
+    }
     let mut s = socket_with_buffer_sizes(tx_len, 64);
+    s.set_tsval_generator(Some(ts_gen));
     s.listen(LISTEN_END).unwrap();
     s.send(
         0,
@@ -673,8 +680,20 @@ fn test_established_options_reduce_payload_when_remote_mss_limited() {
 /// MSS to its minimum and sends.
 #[test]
 fn test_established_tiny_mss_with_options_makes_progress() {
-    let mut s = socket_syn_sent();
-    recv(&mut s, 0, &[our_syn(0)]);
+    const fn ts_gen() -> u32 {
+        0
+    }
+    let mut s = socket_with_buffer_sizes(64, 64);
+    s.set_tsval_generator(Some(ts_gen));
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 0)),
+            ..our_syn(0)
+        }],
+    );
     s.send(
         0,
         &Repr {

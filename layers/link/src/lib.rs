@@ -333,6 +333,13 @@ impl<M: Memory> Link<M> {
         if !arenas.fit(&layout(config)) {
             return None;
         }
+        if matches!(medium, Medium::Ethernet)
+            & (((address[0] & 1) != 0)
+                | ((address[0] | address[1] | address[2] | address[3] | address[4] | address[5])
+                    == 0))
+        {
+            return None;
+        }
         let Arenas {
             addresses,
             neighbours,
@@ -693,6 +700,7 @@ impl<M: Memory> Link<M> {
     /// if new, and a request answered with a reply to the sender's hardware
     /// address. The caller leaves room for the reply. Out of line, so the
     /// frame `arrive` reads for IP stays a few instructions.
+    #[cold]
     #[inline(never)]
     pub fn arp(&mut self, now: u64, p: &[u8]) {
         let Ok(decoded) = fictionet_proto_link::arp::decode(p) else {
@@ -739,6 +747,8 @@ impl<M: Memory> Link<M> {
     /// 2.3.2.1). The unit that waits for it stays in the layer above, so
     /// the latest packet for the address is kept (RFC 1122 section
     /// 2.3.2.2). With no place free, the link wakes when one frees.
+    #[cold]
+    #[inline(never)]
     pub fn resolve4(&mut self, now: u64, address: u32) {
         if (address == u32::MAX) | ((address >> 28) == 14) {
             return;
@@ -898,9 +908,26 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Writes the Ethernet header for `request` using an already-resolved
+    /// destination MAC `to`, updating IPv6 NUD state when needed.
+    #[inline]
+    pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
+        if matches!(self.medium, Medium::Ip) {
+            return;
+        }
+        let hop = request.next_hop;
+        if let Address::V6(a) = hop {
+            self.wrapping6(now, u128::from_be_bytes(a), out);
+        }
+        let address = self.address;
+        write_header(out, to, address, ether_type(&hop));
+    }
+
     /// Writes the ARP packet `arp` in its frame into `out` through
     /// `fictionet_proto_link::arp::encode`, padded with zero octets to the
     /// minimum frame (RFC 894, RFC 826).
+    #[cold]
+    #[inline(never)]
     fn write_arp(&self, arp: &ArpOut, out: &mut [u8]) {
         let to = if arp.operation == 1 {
             BROADCAST
@@ -1236,19 +1263,19 @@ impl<M: Memory> Layer for Link<M> {
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        if matches!(self.medium, Medium::Ip) {
-            return Sending::Now(Header {
-                len: 0,
-                requested: Device,
-                least: 0,
-            });
-        }
         let mtu = match request.next_hop {
             Address::V4(_) => MTU,
             Address::V6(_) => self.nd.link_mtu,
         };
         if request.bytes > mtu {
             return Sending::Never(SendRefusal::TooLarge);
+        }
+        if matches!(self.medium, Medium::Ip) {
+            return Sending::Now(Header {
+                len: 0,
+                requested: Device,
+                least: 0,
+            });
         }
         // RFC 4291 sections 2.5.2 and 2.5.3: the unspecified and loopback
         // addresses must never be sent on a link regardless of cache state.
@@ -1283,6 +1310,8 @@ impl<M: Memory> Layer for Link<M> {
         Sending::Later
     }
 
+    #[cold]
+    #[inline(never)]
     fn want(&mut self, now: u64, request: &Frame<u32>) {
         if matches!(self.medium, Medium::Ip) {
             return;
@@ -1331,6 +1360,8 @@ impl<M: Memory> Layer for Link<M> {
         })
     }
 
+    #[cold]
+    #[inline(never)]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
@@ -1364,15 +1395,10 @@ impl<M: Memory> Layer for Link<M> {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let hop = request.next_hop;
-        let Some(to) = self.destination(&hop) else {
+        let Some(to) = self.destination(&request.next_hop) else {
             return;
         };
-        if let Address::V6(a) = hop {
-            self.wrapping6(now, u128::from_be_bytes(a), out);
-        }
-        let address = self.address;
-        write_header(out, to, address, ether_type(&hop));
+        self.wrap_resolved(now, request, to, out);
     }
 
     #[inline]

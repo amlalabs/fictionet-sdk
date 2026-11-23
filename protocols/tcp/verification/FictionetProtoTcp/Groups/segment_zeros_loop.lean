@@ -8,6 +8,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
+public import FictionetProtoTcp.Groups.segment_be16
 public import FictionetProtoTcp.Groups.segment_be32
 public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetProtoTcp.Groups.segment_wrong_length
@@ -52,11 +53,10 @@ def segment.zeros
   (area : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
   segment.zeros_loop area «at»
 
-/-- [fictionet_proto_tcp::segment::options]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs'
-    Visibility: public -/
+/-- [fictionet_proto_tcp::segment::options_general]: loop 0:
+    Source: 'protocols/tcp/src/segment.rs' -/
 @[rust_loop]
-def segment.options_loop
+def segment.options_general_loop
   (area : Slice Std.U8) (summary : segment.Summary) («at» : Std.Usize) :
   Result (core.result.Result segment.Summary segment.DecodeError)
   := do
@@ -73,8 +73,9 @@ def segment.options_loop
       else ok (core.result.Result.Err segment.DecodeError.NonZeroPadding)
     else
       if kind = segment.NOP
-      then let at1 ← «at» + 1#usize
-           segment.options_loop area summary at1
+      then
+        let at1 ← «at» + 1#usize
+        segment.options_general_loop area summary at1
       else
         let i1 := Slice.len area
         let i2 ← i1 - «at»
@@ -107,9 +108,18 @@ def segment.options_loop
                 let i7 ← «at» + 2#usize
                 let i8 ← «at» + length
                 let summary1 ← segment.record summary kind area i7 i8
-                segment.options_loop area summary1 i8
+                segment.options_general_loop area summary1 i8
   else ok (core.result.Result.Ok summary)
 partial_fixpoint
+
+/-- [fictionet_proto_tcp::segment::options_general]:
+    Source: 'protocols/tcp/src/segment.rs' -/
+def segment.options_general
+  (area : Slice Std.U8) :
+  Result (core.result.Result segment.Summary segment.DecodeError)
+  := do
+  let summary ← segment.Summary.absent
+  segment.options_general_loop area summary 0#usize
 
 /-- [fictionet_proto_tcp::segment::options]:
     Source: 'protocols/tcp/src/segment.rs'
@@ -118,8 +128,38 @@ def segment.options
   (area : Slice Std.U8) :
   Result (core.result.Result segment.Summary segment.DecodeError)
   := do
-  let summary ← segment.Summary.absent
-  segment.options_loop area summary 0#usize
+  let b ← core.slice.Slice.is_empty area
+  if b
+  then let s ← segment.Summary.absent
+       ok (core.result.Result.Ok s)
+  else
+    let i := Slice.len area
+    if i = 12#usize
+    then
+      let i1 ← segment.be16 area 0#usize
+      let i2 ← segment.be16 area 10#usize
+      if (i1 = 2058#u16) && (i2 = 0#u16)
+      then
+        let stamps ← segment.be64_in area 2#usize
+        let summary ← segment.Summary.absent
+        let i3 ← stamps >>> 32#i32
+        let i4 ← lift (UScalar.cast .U32 i3)
+        let i5 ← lift (UScalar.cast .U32 stamps)
+        ok (core.result.Result.Ok
+          { summary with timestamps := (some { value := i4, echo := i5 }) })
+      else
+        let i3 ← segment.be32 area 0#usize
+        if i3 = 16844810#u32
+        then
+          let stamps ← segment.be64_in area 4#usize
+          let summary ← segment.Summary.absent
+          let i4 ← stamps >>> 32#i32
+          let i5 ← lift (UScalar.cast .U32 i4)
+          let i6 ← lift (UScalar.cast .U32 stamps)
+          ok (core.result.Result.Ok
+            { summary with timestamps := (some { value := i5, echo := i6 }) })
+        else segment.options_general area
+    else segment.options_general area
 
 /-- [fictionet_proto_tcp::segment::decode]:
     Source: 'protocols/tcp/src/segment.rs'
@@ -137,14 +177,15 @@ def segment.decode
     if i1 < i2
     then ok (core.result.Result.Err segment.DecodeError.TooLong)
     else
-      let fields ← segment.fields bytes
-      if fields.data_offset < 5#u8
+      let i3 ← Slice.index_usize bytes 12#usize
+      let data_offset ← i3 >>> 4#i32
+      if data_offset < 5#u8
       then ok (core.result.Result.Err segment.DecodeError.DataOffsetTooSmall)
       else
-        let i3 ← lift (UScalar.cast .Usize fields.data_offset)
-        let header_len ← 4#usize * i3
-        let i4 := Slice.len bytes
-        if i4 < header_len
+        let i4 ← lift (UScalar.cast .Usize data_offset)
+        let header_len ← 4#usize * i4
+        let i5 := Slice.len bytes
+        if i5 < header_len
         then
           ok (core.result.Result.Err
             segment.DecodeError.DataOffsetBeyondSegment)
@@ -152,6 +193,7 @@ def segment.decode
           let b ← segment.checksum_ok network bytes
           if b
           then
+            let fields ← segment.fields bytes
             let s ←
               core.slice.index.Slice.index
                 (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes

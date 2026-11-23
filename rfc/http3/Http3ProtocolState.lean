@@ -1803,12 +1803,12 @@ inductive Event where
   whatever the cause (RFC 9000 §3.1). -/
   | sendClosed
   /-- This endpoint reset the sending part of this stream with this error code
-  (RESET_STREAM, RFC 9000 §19.4; §4.1.1: "an implementation resets the sending parts
-  of streams"). -/
+  (RESET_STREAM, RFC 9000 §19.4; RFC 9114 §4.1.1: "an implementation resets the
+  sending parts of streams"). -/
   | localReset (code : Nat)
   /-- This endpoint aborted reading the receiving part of this stream with this error
-  code (STOP_SENDING, RFC 9000 §19.5; §4.1.1: "and aborts reading on the receiving
-  parts of streams"). QPACK reads this as abandoning the stream (RFC 9204
+  code (STOP_SENDING, RFC 9000 §19.5; RFC 9114 §4.1.1: "and aborts reading on the
+  receiving parts of streams"). QPACK reads this as abandoning the stream (RFC 9204
   §2.2.2.2). -/
   | abortReading (code : Nat)
   /-- This endpoint sent a HEADERS frame on this request stream, with this
@@ -3171,7 +3171,7 @@ H3_CLOSED_CRITICAL_STREAM" (§6.2.1): for the peer's control stream, a clean end
 reset alike (a clean end inside a frame also breaks §7.1); for this endpoint's own
 control stream, the closing of its sending part for any cause, and a STOP_SENDING
 from the peer, since "the receiver MUST NOT request that the sender close the control
-stream" and the request closes it (RFC 9000 §3.5). The QPACK encoder and decoder
+stream" (RFC 9114 §6.2.1) and the request closes it (RFC 9000 §3.5). The QPACK encoder and decoder
 streams alike: "Closure of either unidirectional stream type MUST be treated as a
 connection error of type H3_CLOSED_CRITICAL_STREAM" (RFC 9204 §4.2).
 
@@ -6129,8 +6129,9 @@ def MessageSendHistoryOk (k : MsgKind) (init : MsgState) (frames : List SentFram
 -/
 
 /-- "Therefore, the transport parameters sent by both clients and servers MUST allow the
-peer to create at least three unidirectional streams" (§6.2); `initialMaxStreamsUni` is the
-QUIC initial_max_streams_uni transport parameter (RFC 9000 §18.2). -/
+peer to create at least three unidirectional streams" (RFC 9114 §6.2);
+`initialMaxStreamsUni` is the QUIC initial_max_streams_uni transport parameter (RFC
+9000 §18.2). -/
 def TransportParamsOk (initialMaxStreamsUni : Nat) : Prop := 3 ≤ initialMaxStreamsUni
 
 /-! ## 9a. Recommendations, and rules whose facts come from other layers
@@ -6164,11 +6165,12 @@ recommendation is stated apart from the MUST rules, like `withinPeerFieldLimit`.
    unidirectional stream.
 -/
 
-/-- §6.1: "an HTTP/3 server SHOULD configure non-zero minimum values for the number of
-permitted streams and the initial stream flow-control window. So as to not
-unnecessarily limit parallelism, at least 100 request streams SHOULD be permitted at
-a time." §6.2: the transport parameters "SHOULD also provide at least 1,024 bytes of
-flow-control credit to each unidirectional stream." The arguments are the QUIC
+/-- RFC 9114 §6.1: "an HTTP/3 server SHOULD configure non-
+zero minimum values for the number of permitted streams and the initial stream
+flow-control window. So as to not unnecessarily limit parallelism, at least 100
+request streams SHOULD be permitted at a time". RFC 9114 §6.2: the transport
+parameters "SHOULD also provide at least 1,024 bytes of flow-control credit to each
+unidirectional stream." The arguments are the QUIC
 transport parameters initial_max_streams_bidi, initial_max_stream_data_bidi_remote
 and initial_max_stream_data_uni (RFC 9000 §18.2). -/
 def TransportParamsRecommended (role : Role) (initialMaxStreamsBidi

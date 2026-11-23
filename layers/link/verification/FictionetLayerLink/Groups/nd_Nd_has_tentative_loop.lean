@@ -94,37 +94,35 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   Result (fictionet_core.layer.Sending fictionet_interface_frames.Device
     fictionet_interface_datagrams.SendRefusal)
   := do
-  let (m, b) ←
-    match self.medium with
-    | Medium.Ethernet => ok (Medium.Ethernet, false)
-    | Medium.Ip => ok (Medium.Ip, true)
-  if b
+  let (self1, a, mtu) ←
+    match request.next_hop with
+    | fictionet_core.addresses.Address.V4 _ => ok (self, request.next_hop, MTU)
+    | fictionet_core.addresses.Address.V6 _ =>
+      ok (self, request.next_hop, self.nd.link_mtu)
+  if request.bytes > mtu
   then
-    ok (fictionet_core.layer.Sending.Now
-      { len := 0#usize, requested := (), least := 0#usize })
+    ok (fictionet_core.layer.Sending.Never
+      fictionet_interface_datagrams.SendRefusal.TooLarge)
   else
-    let (n, a, mtu) ←
-      match request.next_hop with
-      | fictionet_core.addresses.Address.V4 _ =>
-        ok (self.nd, request.next_hop, MTU)
-      | fictionet_core.addresses.Address.V6 _ =>
-        ok (self.nd, request.next_hop, self.nd.link_mtu)
-    if request.bytes > mtu
+    let (m, b) ←
+      match self1.medium with
+      | Medium.Ethernet => ok (Medium.Ethernet, false)
+      | Medium.Ip => ok (Medium.Ip, true)
+    if b
     then
-      ok (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.TooLarge)
+      ok (fictionet_core.layer.Sending.Now
+        { len := 0#usize, requested := (), least := 0#usize })
     else
       match a with
       | fictionet_core.addresses.Address.V4 _ =>
         let o ←
-          Link.destination memoryMemoryInst { self with medium := m, nd := n }
-            a
+          Link.destination memoryMemoryInst { self1 with medium := m } a
         let b1 := core.option.Option.is_some o
         if b1
         then
           let b2 ←
             Link.stale_would_fill_active memoryMemoryInst
-              { self with medium := m, nd := n } a
+              { self1 with medium := m } a
           if b2
           then ok fictionet_core.layer.Sending.Later
           else
@@ -132,9 +130,9 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
               { len := HEADER, requested := (), least := MIN_FRAME })
         else
           let b2 ←
-            Link.unheld_live memoryMemoryInst
-              { self with medium := m, nd := n } self.now
-          if (self.addresses_len = 0#usize) && (¬ b2)
+            Link.unheld_live memoryMemoryInst { self1 with medium := m }
+              self1.now
+          if (self1.addresses_len = 0#usize) && (¬ b2)
           then
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.LocalNetwork)
@@ -147,22 +145,21 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
             fictionet_interface_datagrams.SendRefusal.LocalNetwork)
         else
           let o ←
-            Link.destination memoryMemoryInst
-              { self with medium := m, nd := n } a
+            Link.destination memoryMemoryInst { self1 with medium := m } a
           let b1 := core.option.Option.is_some o
           if b1
           then
             let b2 ←
               Link.stale_would_fill_active memoryMemoryInst
-                { self with medium := m, nd := n } a
+                { self1 with medium := m } a
             if b2
             then ok fictionet_core.layer.Sending.Later
             else
               ok (fictionet_core.layer.Sending.Now
                 { len := HEADER, requested := (), least := MIN_FRAME })
           else
-            let i ← nd.Nd.assigned_source memoryMemoryInst n
-            let b2 ← nd.Nd.has_tentative memoryMemoryInst n
+            let i ← nd.Nd.assigned_source memoryMemoryInst self1.nd
+            let b2 ← nd.Nd.has_tentative memoryMemoryInst self1.nd
             if (i = 0#u128) && (¬ b2)
             then
               ok (fictionet_core.layer.Sending.Never

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpPartialEqAgreed_eq
+public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpPartialEqAgreed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

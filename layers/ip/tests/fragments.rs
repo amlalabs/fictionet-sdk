@@ -12,8 +12,15 @@ use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, Phase, Slot, Walked, header_ok4, layout, walk,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
 };
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::{ipv4, ipv6};
+
+/// The header the IPv4 codec reads of `p`, as a host it is for reads it.
+fn header4(p: &[u8]) -> Option<ipv4::Header> {
+    ipv4::decode(p, Direction::Deliver).ok()
+}
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -27,6 +34,8 @@ struct Heap;
 impl Memory for Heap {
     type Addresses4 = Vec<Cidr4>;
     type Addresses6 = Vec<Cidr6>;
+    type Routes4 = Vec<Route4>;
+    type Routes6 = Vec<Route6>;
     type Slots = Vec<Slot>;
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
@@ -39,6 +48,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
     Arenas {
         addresses4: vec![NO_CIDR4; need.addresses4],
         addresses6: vec![NO_CIDR6; need.addresses6],
+        routes4: vec![NO_ROUTE4; need.routes4],
+        routes6: vec![NO_ROUTE6; need.routes6],
         slots: vec![FREE; need.slots],
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
@@ -182,8 +193,11 @@ fn ipv4_fragments_are_reassembled_and_handed_up_from_the_layer() {
     let (protocol, d) = transport(l.held());
     assert_eq!((d.packet.len(), protocol, d.start, d.end), (44, 17, 20, 44));
     let d = l.reasm.held().to_vec();
-    let h = header_ok4(&d).expect("the whole datagram's header, its checksum right");
-    assert_eq!((h.total, h.fragment, h.protocol), (44, false, 17));
+    let h = header4(&d).expect("the whole datagram's header, its checksum right");
+    assert_eq!(
+        (h.total_len, h.more_fragments, h.fragment_offset, h.protocol),
+        (44, false, 0, 17)
+    );
     assert_eq!(&d[20..], &data[..]);
     l.release(5, None);
     assert!(l.held().is_none());
@@ -279,7 +293,7 @@ fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came()
     let out = drain(&mut l, 61_000);
     assert_eq!(out.len(), 1, "for the one whose fragment zero came");
     let m = &out[0];
-    let h = header_ok4(m).unwrap();
+    let h = header4(m).unwrap();
     assert_eq!((h.source, h.destination, h.protocol), (ME, YOU, 1));
     assert_eq!((m[20], m[21]), (11, 1));
     assert_eq!(&m[28..], &first[..28], "its header and eight octets");
@@ -432,14 +446,14 @@ fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
                     panic!("an error for a transport");
                 };
                 assert_eq!(protocol, 17);
-                assert_eq!(e.quoted, &sent[20..], "the quoted UDP header");
-                assert_eq!(e.original_header, &sent[..20]);
-                assert_eq!((e.control.header, e.control.bytes), (&p[..20], &p[20..]));
+                assert_eq!(e.quoted(), &sent[20..], "the quoted UDP header");
+                assert_eq!(e.original_header(), &sent[..20]);
+                assert_eq!((e.header(), e.bytes()), (&p[..20], &p[20..]));
                 assert_eq!(
-                    (e.control.source, e.control.destination),
+                    (e.source(), e.destination()),
                     (Address::v4(YOU), Address::v4(ME))
                 );
-                let m = e.message;
+                let m = e.message();
                 assert_eq!((m.kind, m.code, m.rest), (3, code, rest.to_be_bytes()));
             }
             other => panic!("up, not {other:?}"),
@@ -464,11 +478,11 @@ fn an_icmpv6_packet_too_big_goes_up_to_the_transport_it_quotes() {
         panic!("an error for a transport");
     };
     assert_eq!(protocol, 6);
-    assert_eq!(e.quoted, &sent[40..]);
-    assert_eq!(e.original_header, &sent[..40]);
-    let m = e.message;
+    assert_eq!(e.quoted(), &sent[40..]);
+    assert_eq!(e.original_header(), &sent[..40]);
+    let m = e.message();
     assert_eq!((m.kind, m.rest), (2, 1280u32.to_be_bytes()));
-    assert_eq!(e.control.source, Address::v6(YOU6));
+    assert_eq!(e.source(), Address::v6(YOU6));
     // A refusal of it earns no error (RFC 4443 section 2.4 (e.1)).
     l.refused(0, PairRefusal::Neither(r));
     assert!(drain(&mut l, 0).is_empty());
@@ -505,8 +519,146 @@ fn errors_are_rate_limited() {
 fn the_walk_names_the_next_header_field() {
     let mut hbh = vec![99, 0, 1, 4, 0, 0, 0, 0];
     hbh.extend_from_slice(&[0; 8]);
-    match walk(&v6(0, YOU6, ME6, &hbh)) {
-        Walked::Packet(h) => assert_eq!((h.protocol, h.field, h.start), (99, 40, 48)),
-        other => panic!("{other:?}"),
+    let h = ipv6::decode(&v6(0, YOU6, ME6, &hbh)).expect("a packet");
+    assert_eq!(
+        (h.tail, h.field),
+        (
+            ipv6::Tail::Upper {
+                protocol: 99,
+                at: 48
+            },
+            40
+        )
+    );
+}
+
+#[test]
+fn an_echo_from_the_unspecified_address_is_not_answered() {
+    // RFC 4443 4.2: the reply goes to the request's source, and the
+    // unspecified address is never a destination (RFC 4291 2.5.2).
+    let mut l = ip();
+    for source in [YOU6, 0] {
+        let mut echo = vec![128, 0, 0, 0, 0, 7, 0, 1, b'h', b'i'];
+        let sum = checksum6(source, ME6, 58, &echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let p = v6(58, source, ME6, &echo);
+        assert!(done(l.arrive(0, v6in(&p))));
+        assert_eq!(l.prepare(0).is_some(), source != 0);
+        if source != 0 {
+            let h = l.prepare(0).unwrap();
+            let mut out = vec![0u8; h.len];
+            l.emit(0, &mut out);
+        }
     }
+}
+
+#[test]
+fn tx_ipv4_fragmentation_roundtrips_through_rx_reassembly() {
+    use fictionet_core::Address;
+    use fictionet_interface_datagrams::{IpSend, SendRefusal};
+    use fictionet_layer_ip::{TxFrag, fragment_count, max_fragment_payload, plan_fragment};
+
+    // Sender configured with MTU 100 (max fragment payload = ((100 - 20) / 8) * 8 = 80).
+    let mut tx_ip = ip();
+    tx_ip.host.config.mtu = 100;
+    tx_ip.configured();
+    assert_eq!(max_fragment_payload(100), 80);
+    assert_eq!(fragment_count(200, 100), 3);
+
+    // 200-byte payload (> MTU 100): splits into 80 + 80 + 40 with offsets 0, 10, 20.
+    let payload: Vec<u8> = (0u8..200u8).collect();
+    let req = IpSend {
+        source: Address::V4(ME.to_be_bytes()),
+        destination: Address::V4(YOU.to_be_bytes()),
+        protocol: 17,
+        tos: 0x04,
+        hop_limit: Some(64),
+        dont_fragment: false,
+        initializing: false,
+        receiver_limit: None,
+        payload: payload.len() as u32,
+        options: (),
+    };
+
+    let mut tx = TxFrag::new(vec![0u8; 2048]);
+    let count = tx_ip
+        .host
+        .stage_ipv4_fragment(&mut tx, &req, &payload)
+        .expect("stage 200 bytes over MTU 100");
+    assert_eq!(count, 3);
+    assert!(tx.is_active());
+    assert_eq!(tx.remaining(), 3);
+
+    // Collect all 3 fragments and check RFC 791 §3.2 invariants.
+    let mut frags: Vec<Vec<u8>> = Vec::new();
+    let mut shared_id: Option<u16> = None;
+    for idx in 0..3 {
+        let frame = tx.next_frame().expect("next frame");
+        assert_eq!(frame.next_hop, Address::V4(YOU.to_be_bytes()));
+        assert_eq!(frame.tos, 0x04);
+        let plan = plan_fragment(200, 100, idx).unwrap();
+        assert_eq!(frame.bytes as usize, 20 + plan.data_len);
+        let mut buf = vec![0u8; frame.bytes as usize];
+        let written = tx.emit_next(&mut buf).expect("emit fragment");
+        assert_eq!(written, buf.len());
+        let h = ipv4::decode(&buf, Direction::Deliver).expect("valid IPv4 fragment");
+        assert_eq!(h.total_len, buf.len());
+        assert!(!h.dont_fragment);
+        assert_eq!(h.more_fragments, idx < 2);
+        assert_eq!(h.fragment_offset, plan.offset_units);
+        assert_eq!(h.protocol, 17);
+        assert_eq!(h.tos, 0x04);
+        assert_eq!(h.ttl, 64);
+        match shared_id {
+            None => shared_id = Some(h.identification),
+            Some(id) => assert_eq!(h.identification, id, "all fragments share one ID"),
+        }
+        frags.push(buf);
+    }
+    assert!(!tx.is_active());
+    assert_eq!(tx.remaining(), 0);
+    assert!(tx.next_frame().is_none());
+
+    // Feed all 3 fragments (out of order!) into a receiver IP layer and verify exact reassembly.
+    let limits = Limits::new(1500, 1504);
+    let mut rx_ip = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(rx_ip.host.add4(Cidr4 {
+        address: YOU,
+        prefix: 24,
+    }));
+    rx_ip.configured();
+    assert!(done(rx_ip.arrive(10, v4in(&frags[2]))));
+    assert!(done(rx_ip.arrive(20, v4in(&frags[0]))));
+    assert!(matches!(rx_ip.arrive(30, v4in(&frags[1])), Arrival::Held));
+    let Some(Up::Upward(Upward::Transport { d, .. })) = rx_ip.held() else {
+        panic!("expected reassembled transport datagram");
+    };
+    assert_eq!(d.datagram(), &payload[..]);
+
+    // DF = 1 must be refused with TooLarge (RFC 791 §3.2).
+    let df_req = IpSend {
+        dont_fragment: true,
+        ..req
+    };
+    assert_eq!(
+        tx_ip.host.stage_ipv4_fragment(&mut tx, &df_req, &payload),
+        Err(SendRefusal::TooLarge)
+    );
+
+    // 127/8 loopback destination must be refused with Arguments (RFC 1122 §3.2.1.3(g)).
+    let lb_req = IpSend {
+        destination: Address::V4([127, 0, 0, 1]),
+        ..req
+    };
+    assert_eq!(
+        tx_ip.host.stage_ipv4_fragment(&mut tx, &lb_req, &payload),
+        Err(SendRefusal::Arguments)
+    );
+
+    // MTU < 68 must be refused with TooLarge (RFC 791 §3.2 minimum MTU).
+    tx_ip.host.config.mtu = 60;
+    assert_eq!(
+        tx_ip.host.stage_ipv4_fragment(&mut tx, &req, &payload),
+        Err(SendRefusal::TooLarge)
+    );
 }

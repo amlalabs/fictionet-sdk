@@ -6,11 +6,11 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_begin
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_content
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_tail
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
 public import FictionetEngineHttp1.Groups.rules_Http1_gave_up
@@ -251,10 +251,7 @@ def rules.Http1.read_message
                   } event held.at
               ok (true, self1)
           else
-            let o ←
-              rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+            let o ← connection.Rules.oldest self.rules
             match o with
             | none =>
               let self1 ←
@@ -480,10 +477,7 @@ def rules.Http1.read_message
                 } event held.at
             ok (true, self1)
         else
-          let o ←
-            rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          let o ← connection.Rules.oldest self.rules
           match o with
           | none =>
             let self1 ←

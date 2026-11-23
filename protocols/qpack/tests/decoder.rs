@@ -1,8 +1,10 @@
 //! The decoder against RFC 9204 Appendix B, and inputs it must reject.
 
+mod memory;
+
 use fictionet_proto_qpack::decoder::{
-    Decoder, EncoderStreamError, Excess, Fail, Feedback, Held, Instruction, Limits, Lines, Outcome,
-    Scope, read_feedback,
+    EncoderStreamError, Excess, Fail, Feedback, Held, Instruction, Limits, Outcome, Scope,
+    read_feedback,
 };
 
 fn hex(text: &str) -> Vec<u8> {
@@ -26,11 +28,11 @@ const LIMITS: Limits = Limits {
     string_max: 4096,
 };
 
-fn decoder(max_capacity: usize, blocked_streams: usize) -> Decoder {
-    Decoder::new(max_capacity, blocked_streams, 8, LIMITS, Excess::Reject).expect("decoder")
+fn decoder(max_capacity: usize, blocked_streams: usize) -> memory::VecDecoder {
+    memory::decoder(max_capacity, blocked_streams, 8, LIMITS, Excess::Reject).expect("decoder")
 }
 
-fn lines(out: &Lines) -> Vec<(String, String, bool)> {
+fn lines(out: &memory::VecLines) -> Vec<(String, String, bool)> {
     (0..out.len())
         .map(|index| {
             let row = out.row(index).expect("row");
@@ -45,7 +47,7 @@ fn lines(out: &Lines) -> Vec<(String, String, bool)> {
 }
 
 /// The dynamic table, newest entry first.
-fn table(decoder: &Decoder) -> Vec<(String, String)> {
+fn table(decoder: &memory::VecDecoder) -> Vec<(String, String)> {
     let table = decoder.table();
     (0..table.len())
         .map(|index| {
@@ -75,7 +77,7 @@ fn plain(list: &[(&str, &str)]) -> Vec<(String, String, bool)> {
 }
 
 /// Applies a whole encoder stream chunk, which must end on an instruction.
-fn encoder(decoder: &mut Decoder, wire: &str) {
+fn encoder(decoder: &mut memory::VecDecoder, wire: &str) {
     let bytes = hex(wire);
     assert_eq!(decoder.encoder_stream(&bytes), Ok(bytes.len()));
 }
@@ -88,7 +90,7 @@ const B5_ENCODER: &str = "810d637573746f6d2d76616c756532";
 #[test]
 fn appendix_b1_literal_with_static_name() {
     let mut decoder = decoder(0, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     let section = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
     assert_eq!(
         decoder.decode_section(0, &section, &mut out),
@@ -101,7 +103,7 @@ fn appendix_b1_literal_with_static_name() {
 #[test]
 fn appendix_b2_to_b5_dynamic_table() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
 
     encoder(&mut decoder, B2_ENCODER);
     assert_eq!(decoder.capacity(), 220);
@@ -216,7 +218,7 @@ fn an_integer_at_the_octet_limit_waits_and_one_past_it_fails() {
 #[test]
 fn a_blocked_section_is_held_and_resumed() {
     let mut decoder = decoder(220, 1);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     let section = hex("0381 10 11");
     assert_eq!(
         decoder.decode_section(4, &section, &mut out),
@@ -275,7 +277,7 @@ fn a_blocked_section_is_held_and_resumed() {
 #[test]
 fn abandoning_a_stream_drops_its_sections() {
     let mut decoder = decoder(220, 2);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     let section = hex("0381 10 11");
     assert!(matches!(
         decoder.decode_section(4, &section, &mut out),
@@ -293,7 +295,7 @@ fn abandoning_a_stream_drops_its_sections() {
 #[test]
 fn rejects_an_index_past_the_table() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     encoder(&mut decoder, B2_ENCODER);
     // Required Insert Count 2, Base 2, relative index 2: absolute -1.
     assert_eq!(
@@ -361,7 +363,7 @@ fn a_refused_instruction_leaves_the_decoder() {
 #[test]
 fn rejects_an_evicted_entry() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     encoder(&mut decoder, B2_ENCODER);
     encoder(&mut decoder, B3_ENCODER);
     encoder(&mut decoder, B4_ENCODER);
@@ -376,7 +378,7 @@ fn rejects_an_evicted_entry() {
 #[test]
 fn rejects_a_bad_huffman_eos() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     // :path with a Huffman value of four octets of ones: EOS in the data.
     assert_eq!(
         decoder.decode_section(0, &hex("0000 5184 ffffffff"), &mut out),
@@ -396,7 +398,7 @@ fn rejects_a_bad_huffman_eos() {
 #[test]
 fn rejects_an_integer_overflow() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     let section = hex("0000 ff 80808080808080808001");
     assert_eq!(
         decoder.decode_section(0, &section, &mut out),
@@ -431,7 +433,7 @@ fn rejects_a_capacity_above_the_maximum() {
     assert_eq!(zero.encoder_stream(&hex("c000")), Err(EncoderStreamError));
 }
 
-fn decoder_zero() -> Decoder {
+fn decoder_zero() -> memory::VecDecoder {
     decoder(0, 0)
 }
 
@@ -447,7 +449,7 @@ fn rejects_an_entry_larger_than_the_capacity() {
 
 #[test]
 fn rejects_a_required_insert_count_that_is_too_high() {
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     // 2 * MaxEntries is 12 for a maximum of 220; 13 is no count.
     let mut decoder = decoder(220, 0);
     assert_eq!(
@@ -466,7 +468,7 @@ fn rejects_a_required_insert_count_that_is_too_high() {
         decoder.decode_section(0, &hex("0300 d1"), &mut out),
         Outcome::Failed(Scope::Connection)
     );
-    let mut lenient = Decoder::new(220, 0, 8, LIMITS, Excess::Accept).expect("decoder");
+    let mut lenient = memory::decoder(220, 0, 8, LIMITS, Excess::Accept).expect("decoder");
     encoder(&mut lenient, B2_ENCODER);
     assert_eq!(
         lenient.decode_section(0, &hex("0300 d1"), &mut out),
@@ -477,7 +479,7 @@ fn rejects_a_required_insert_count_that_is_too_high() {
 #[test]
 fn truncated_sections_fail() {
     let mut decoder = decoder(220, 0);
-    let mut out = Lines::with_budget(4096);
+    let mut out = memory::lines(4096);
     assert_eq!(
         decoder.decode_section(0, &[], &mut out),
         Outcome::Failed(Scope::Either)
@@ -497,12 +499,12 @@ fn the_budget_bounds_the_decoded_size() {
     let mut decoder = decoder(0, 0);
     let section = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
     // :path=/index.html is 5 + 11 + 32 = 48.
-    let mut small = Lines::with_budget(47);
+    let mut small = memory::lines(47);
     assert_eq!(
         decoder.decode_section(0, &section, &mut small),
         Outcome::TooLarge
     );
-    let mut exact = Lines::with_budget(48);
+    let mut exact = memory::lines(48);
     assert_eq!(
         decoder.decode_section(0, &section, &mut exact),
         Outcome::Decoded { required: 0 }

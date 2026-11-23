@@ -85,12 +85,12 @@ def alive.Conn.start_idle
     {
       self
         with
+        keep_alive_owed := conn.KeepAlive.No,
+        probes_unanswered := 0#u8,
+        probe_answered := conn.Answered.No,
         last_heard := self.now,
         keep_alive_from := self.now,
-        probes_unanswered := 0#u8,
-        keep_alive_owed := conn.KeepAlive.No,
-        outstanding_since := self.now,
-        probe_answered := conn.Answered.No
+        outstanding_since := self.now
     }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::heard]:
@@ -112,10 +112,10 @@ def alive.Conn.heard
       {
         self
           with
-          last_heard := now,
-          keep_alive_from := now,
+          keep_alive_owed := conn.KeepAlive.No,
           probes_unanswered := 0#u8,
-          keep_alive_owed := conn.KeepAlive.No
+          last_heard := now,
+          keep_alive_from := now
       }
   else ok self
 

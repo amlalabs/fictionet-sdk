@@ -1,0 +1,708 @@
+import UdpLayerSim
+
+/-! # The UDP layer in the call form
+
+The top theorem of `layers/udp` (`udp_meets_rfc`): the translated UDP layer
+(`FictionetLayerUdp`) meets `rfc/udp` (`Udp.Host.form`) in the call form
+(`Machines.Calls.MeetsRfc`), from any state built by the translated constructor
+`Udp.new`, for every lawful storage instance (`Machines.Storage.SliceLawful`,
+`Machines.Storage.RowsLawful`), with an API admitting every call
+(`admits := fun _ _ => True`), the shared reading `Udp.Host.udpReading`,
+and `backUp := fun _ _ => True` (any upper-layer refusal of an asynchronous
+upcall is handled by `Takes.refused`).
+
+* `pads_nothing`: UDP's header answers no least length beyond its own, in
+  every state (`Calls.PadsNothing`), which the joins need of every layer
+  above the link. UDP takes no unit from above through the trait (its
+  request is core's `NoUnit`, which has no value), so it never answers a
+  header at all.
+* `udp_meets_rfc`: `Machines.Calls.MeetsRfc` against `Udp.Host.form` with
+  bound `Udp.maxLength`, passing both `#rfc_acceptance` and `#stack_shape`
+  (Checks B and C). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpLayerSim UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerTop
+
+/-- UDP pads nothing behind it: no request reaches its `header`. -/
+theorem pads_nothing {X M P R : Type}
+    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (Pr : Udp X M P R → Prop) :
+    PadsNothing
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        ⟨refM, mutM, refP, mutP, rowsI⟩) Pr :=
+  fun _ rq _ _ _ => nomatch rq
+
+#print axioms pads_nothing
+
+/-! ## Bridge lemmas between `RfcFormUdpReading` and `UdpLayerSim` -/
+
+private theorem udpOcts_eq (l : List U8) : Udp.Host.udpOcts l = octs l := rfl
+
+private theorem udpAddrOcts_eq (a : fictionet_core.addresses.Address) :
+    Udp.Host.udpAddrOcts a = addrOcts a := by cases a <;> rfl
+
+private theorem udpToAddress_eq (a : fictionet_core.addresses.Address) :
+    Udp.Host.udpToAddress a = toAddress a := by cases a <;> rfl
+
+private theorem udpRemoteOf_eq (r : Option (fictionet_core.addresses.Address × U16)) :
+    Udp.Host.udpRemoteOf r = remoteOf r := by rcases r with _ | ⟨_ | _, _⟩ <;> rfl
+
+private theorem udpPortOfRec_eq (p : fictionet_interface_datagrams_with_ports.ReceivePort) :
+    Udp.Host.udpPortOfRec p = portOfRec p := by
+  rcases p with ⟨_ | ⟨_⟩ | ⟨_⟩, _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+
+private theorem udpHandlePort_eq (ups : List Up') (hd : Usize) :
+    Udp.Host.udpHandlePort ups hd = handlePort ups hd := by
+  unfold Udp.Host.udpHandlePort handlePort
+  have hfn : ∀ (acc : Udp.Host.ReceivePort) (t : Up'),
+      (match t with
+        | .answer (some (.Bound (.Bound p) (some h')), _) =>
+            if h' = hd then Udp.Host.udpPortOfRec p else acc
+        | .answer (some (.Closed h'), _) =>
+            if h' = hd then Udp.Host.udpNullPort else acc
+        | _ => acc) =
+      (match t with
+        | .answer (some (.Bound (.Bound p) (some h')), _) =>
+            if h' = hd then portOfRec p else acc
+        | .answer (some (.Closed h'), _) =>
+            if h' = hd then nullPort else acc
+        | _ => acc) := by
+    intro acc t
+    cases t with
+    | answer a =>
+      rcases a with ⟨_ | x, _⟩
+      · rfl
+      · cases x with
+        | Bound o h =>
+          cases o with
+          | Bound p =>
+            cases h with
+            | none => rfl
+            | some h' => simp only [udpPortOfRec_eq]
+          | Refused _ => rfl
+        | Closed _ => rfl
+        | _ => rfl
+    | _ => rfl
+  have hfold : ∀ (init : Udp.Host.ReceivePort) (l : List Up'),
+      l.foldl (fun acc t =>
+        match t with
+        | .answer (some (.Bound (.Bound p) (some h')), _) =>
+            if h' = hd then Udp.Host.udpPortOfRec p else acc
+        | .answer (some (.Closed h'), _) =>
+            if h' = hd then Udp.Host.udpNullPort else acc
+        | _ => acc) init =
+      l.foldl (fun acc t =>
+        match t with
+        | .answer (some (.Bound (.Bound p) (some h')), _) =>
+            if h' = hd then portOfRec p else acc
+        | .answer (some (.Closed h'), _) =>
+            if h' = hd then nullPort else acc
+        | _ => acc) init := by
+    intro init l
+    induction l generalizing init with
+    | nil => rfl
+    | cons t ts ih =>
+      simp only [List.foldl_cons, hfn]
+  exact hfold Udp.Host.udpNullPort ups
+
+private theorem udpIpPair_eq (s d : fictionet_core.addresses.Address) :
+    Udp.Host.udpIpPair s d = ipPair s d := by cases s <;> cases d <;> rfl
+
+private theorem udpIcmpOf_eq (e : fictionet_interface_datagrams.TransportError (Slice U8) Msg) :
+    Udp.Host.udpIcmpOf e = icmpOf e := by
+  rcases e with ⟨⟨s, d, hl, fh, hdr, sd, bs⟩, pr, oh, q, m⟩
+  cases s <;> cases d <;> (rcases sd with _ | ⟨_⟩ | ⟨_⟩ <;> rfl)
+
+private theorem udpErroredOf_eq (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    Udp.Host.udpErroredOf e = erroredOf e := rfl
+
+private theorem udpArrivalOf_eq (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    Udp.Host.udpArrivalOf dg = arrivalOf dg := rfl
+
+private theorem udpPathNoticeOf_eq (pn : fictionet_interface_datagrams.PathNotice) :
+    Udp.Host.udpPathNoticeOf pn = pathNoticeOf pn := by
+  rcases pn with ⟨_ | _, _ | _, _, _⟩ <;> rfl
+
+private theorem udpIpRefusalOf_eq (f : Nr) :
+    Udp.Host.udpIpRefusalOf f = ipSendRefusalOf f := by cases f <;> rfl
+
+private theorem udpSendRefusalOf_eq (r : fictionet_interface_datagrams_with_ports.SendRefusal) :
+    Udp.Host.udpSendRefusalOf r = udpSendRefusalOf r := by cases r <;> rfl
+
+private theorem udpReading_below_eq (ds : List (Item Rd Rf)) (b : Took Bl Nr) :
+    Udp.Host.udpReading.below ds b = belowOf b := by
+  cases b with
+  | never f => exact congrArg Udp.Host.FromIp.sendError (udpIpRefusalOf_eq f)
+  | record r =>
+    cases r with
+    | Upward u =>
+      cases u with
+      | Transport _ dg => exact congrArg Udp.Host.FromIp.arrival (udpArrivalOf_eq dg)
+      | Error _ e => exact congrArg Udp.Host.FromIp.icmp (udpErroredOf_eq e)
+    | PathMtu _ pn => exact congrArg Udp.Host.FromIp.pathMtu (udpPathNoticeOf_eq pn)
+    | ProbeDue _ pn => exact congrArg Udp.Host.FromIp.probeDue (udpPathNoticeOf_eq pn)
+
+private theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
+    Udp.Host.udpReading.above ups (.call qy) = callOf ups qy := by
+  rcases qy with ⟨c, out⟩
+  cases c with
+  | Bind r =>
+    rcases r with ⟨_ | ⟨_⟩ | ⟨_⟩, _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+  | Close hd =>
+    exact congrArg Udp.Host.Call.close (udpHandlePort_eq ups hd)
+  | Receive hd =>
+    exact congrArg (fun p => Udp.Host.Call.receive p (some out.length)) (udpHandlePort_eq ups hd)
+  | Send r =>
+    rcases r with ⟨sp, _ | ⟨_⟩ | ⟨_⟩, _ | _, dp, dt, opt, ttl, tos, df, co⟩ <;> rfl
+  | Query q =>
+    cases q with
+    | SrcAddr r t => cases r <;> rfl
+    | MaxSizes l r t => cases l <;> cases r <;> rfl
+    | Advise p l r t => cases l <;> cases r <;> rfl
+
+private theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
+    Udp.Host.udpReading.up t u ↔ upRel t u := by
+  cases t with
+  | record x =>
+    cases x with
+    | Icmp _ rp e => simp only [Udp.Host.udpReading, upRel, udpPortOfRec_eq, udpIcmpOf_eq]
+    | PathMtu n => simp only [Udp.Host.udpReading, upRel, udpPathNoticeOf_eq]
+    | IpResult _ sr =>
+      cases sr with
+      | Sent => simp [Udp.Host.udpReading, upRel]
+      | Refused f => cases f <;> simp [Udp.Host.udpReading, upRel, Udp.Host.udpIpRefusalOf, ipSendRefusalOf]
+    | Sent so =>
+      cases so with
+      | Sent _ _ => simp [Udp.Host.udpReading, upRel]
+      | Refused r => simp only [Udp.Host.udpReading, upRel, udpSendRefusalOf_eq]
+    | _ => simp [Udp.Host.udpReading, upRel]
+  | never _ => simp [Udp.Host.udpReading, upRel]
+  | answer a =>
+    rcases a with ⟨_ | x, out⟩
+    · simp [Udp.Host.udpReading, upRel, answerUp]
+    · cases x with
+      | Bound o h =>
+        cases o with
+        | Bound p => simp only [Udp.Host.udpReading, upRel, answerUp, outcomeOf, udpPortOfRec_eq]
+        | Refused r => cases r <;> simp [Udp.Host.udpReading, upRel, answerUp, outcomeOf, Udp.Host.udpBindRefusalOf]
+      | Closed _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | Sent so =>
+        cases so with
+        | Sent o rep =>
+          simp only [Udp.Host.udpReading, upRel, answerUp]
+          cases o.destination <;> (rcases rep with _ | ⟨_⟩ | ⟨_⟩ <;> rfl)
+        | Refused r => simp only [Udp.Host.udpReading, upRel, answerUp, udpSendRefusalOf_eq]
+      | Reply r =>
+        cases r with
+        | SrcAddr l => rcases l with _ | ⟨_⟩ | ⟨_⟩ <;> simp [Udp.Host.udpReading, upRel, answerUp, replyOf, Udp.Host.udpToAddress, Udp.Host.udpOcts, toAddress]
+        | MaxSizes _ _ => simp [Udp.Host.udpReading, upRel, answerUp, replyOf]
+        | Advise _ l r _ => cases l <;> cases r <;> simp [Udp.Host.udpReading, upRel, answerUp, replyOf, Udp.Host.udpToAddress, Udp.Host.udpOcts, toAddress]
+      | Received _ hl =>
+        cases hl with
+        | none => simp [Udp.Host.udpReading, upRel, answerUp]
+        | some h =>
+          simp only [Udp.Host.udpReading, upRel, answerUp, heldOf, udpPortOfRec_eq, udpIpPair_eq]
+          rcases h.datagram.specific_destination with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
+      | ReceiveTooSmall _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | Icmp _ _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | PathMtu _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | IpResult _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
+
+private theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
+    Udp.Host.udpReading.down d o ↔ downRel d o := by
+  cases d with
+  | unit rq oct =>
+    cases o with
+    | send s =>
+      simp only [Udp.Host.udpReading, downRel]
+      cases rq.source <;> cases rq.destination <;> rfl
+    | _ => simp [Udp.Host.udpReading, downRel]
+  | request rq =>
+    cases o with
+    | send s =>
+      simp only [Udp.Host.udpReading, downRel]
+      cases rq.source <;> cases rq.destination <;> rfl
+    | _ => simp [Udp.Host.udpReading, downRel]
+  | refusal pu =>
+    cases o with
+    | portUnreachable a => simp only [Udp.Host.udpReading, downRel, udpArrivalOf_eq]
+    | _ => simp [Udp.Host.udpReading, downRel]
+
+private theorem forall₂_append {α β : Type} {R : α → β → Prop}
+    {a1 a2 : List α} {b1 b2 : List β}
+    (h1 : List.Forall₂ R a1 b1) (h2 : List.Forall₂ R a2 b2) :
+    List.Forall₂ R (a1 ++ a2) (b1 ++ b2) := by
+  induction h1 with
+  | nil => exact h2
+  | cons hab _ ih => exact .cons hab ih
+
+private theorem kept_step {facts : Udp.Host.Facts}
+    {l es : List (Udp.Host.Ev Msg)} {q q' : Udp.Host.Run}
+    {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
+    (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+      (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
+    (k : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h)
+    (hsteps : RunSteps facts q es q')
+    (hb : es.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h xs)
+    (ha : es.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h xs)
+    (hu : List.Forall₂ Udp.Host.udpReading.up (ups xs) (es.flatMap Udp.Host.Ev.up))
+    (hd : List.Forall₂ Udp.Host.udpReading.down (downs xs) (es.flatMap Udp.Host.Ev.down)) :
+    Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ es) (h ++ xs) where
+  allowed := ⟨q', runs_of_runSteps hr hsteps⟩
+  below := by
+    have kb : l.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading [] h := k.below
+    show (l ++ es).flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading [] (h ++ xs)
+    rw [List.flatMap_append, kb, tookBelow_append, List.nil_append, hb]
+  above := by
+    have ka : l.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading [] h := k.above
+    show (l ++ es).flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading [] (h ++ xs)
+    rw [List.flatMap_append, ka, tookAbove_append, List.nil_append, ha]
+  up := by
+    show List.Forall₂ Udp.Host.udpReading.up (ups (h ++ xs)) ((l ++ es).flatMap Udp.Host.Ev.up)
+    rw [ups_append, List.flatMap_append]
+    exact forall₂_append k.up hu
+  down := by
+    show List.Forall₂ Udp.Host.udpReading.down (downs (h ++ xs)) ((l ++ es).flatMap Udp.Host.Ev.down)
+    rw [downs_append, List.flatMap_append]
+    exact forall₂_append k.down hd
+
+private theorem udpLayerFacts_eq {X M P R : Type}
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R) :
+    let c : Cfg :=
+      ⟨host.source4, host.source6, host.size4_max, host.size6_max,
+        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows⟩
+    let facts := Udp.Host.udpLayerFacts host.source4 host.source6 host.size4_max host.size6_max
+      config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
+      ephemeral_draw
+    facts.settings = { receiveBuffer := some c.cap } ∧
+    facts.sendBuffer = some c.cap ∧
+    facts.maxSendOptions = some 0 ∧
+    facts.maxPorts = some c.slotCount ∧
+    facts.hostAddresses = hostAddressesOf c ∧
+    facts.sendTunnelPorts = Udp.noTunnelPorts ∧
+    facts.localFragmentation = false ∧
+    facts.pathScope = .perFamilyMin ∧
+    facts.sendFacts = sendFactsOf c ∧
+    facts.host = hostViewOf c ∧
+    facts.ephemeral = ephemeralFacts ∧
+    facts.ephemeralDraw = ephemeralDrawOf c.ephemeralSeed := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  funext k ports req
+  unfold Udp.Host.udpLayerFacts ephemeralDrawOf
+  rfl
+
+private theorem ephemeralFacts_permitted : ephemeralFacts.Permitted := by
+  intro h _
+  rcases h with h | h
+  · cases h
+  · exact absurd (h 1024 ⟨by omega, by omega⟩) (by simp [ephemeralFacts])
+
+private theorem ephemeralDrawOf_valid (seed : U32) (k : Nat) (ports : List Udp.Host.ReceivePort)
+    (req : Udp.Host.BindRequest) :
+    (ephemeralDrawOf seed k ports req).Valid ephemeralFacts := by
+  classical
+  unfold ephemeralDrawOf Udp.Ephemeral.Draw.Valid ephemeralFacts
+  dsimp only
+  split
+  · rename_i h
+    exact (Classical.choose h).hBounds
+  · show (0 : Nat) < 2 ^ 32
+    omega
+
+/-! ## The top theorem -/
+
+/-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
+(`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
+built by `Udp.new`, for every lawful storage instance. -/
+theorem udp_meets_rfc {X M P R : Type}
+    (mem : memory.Memory X M P R)
+    (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R)
+    (s₀ : Udp X M P R)
+    (start : Udp.new mem config host arenas = ok (some s₀)) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        ({ call := fun s now qy => do
+             let (x, s', out') ← Udp.call mem s now qy.1 qy.2
+             ok ((x, out'), s')
+           admits := fun _ _ => True } :
+          Api (Udp X M P R)
+            (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
+            (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
+              fictionet_interface_datagrams.IcmpMessage) × Slice U8))
+        (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
+          (Udp.Host.udpLayerFacts host.source4 host.source6 host.size4_max host.size6_max
+            config.payload_bytes host.ephemeral_seed
+            (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
+            ephemeral_draw))
+        Udp.Host.udpReading
+        Udp.maxLength
+        Udp.Host.udpBack
+        (fun _ _ => True)
+        Rel := by
+  rcases mem with ⟨refM, mutM, refP, mutP, rowsI⟩
+  set c : Cfg :=
+    ⟨host.source4, host.source6, host.size4_max, host.size6_max,
+      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows⟩ with hcdef
+  set facts : Udp.Host.Facts :=
+    Udp.Host.udpLayerFacts host.source4 host.source6 host.size4_max host.size6_max
+      config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
+      ephemeral_draw with hfactsdef
+  obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_scope, hf_send, hf_view,
+      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas
+  have hM' : Lawful refM mutM := hM
+  have hP' : Lawful refP mutP := hP
+  have hRows' : RowsOk rowsI := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩
+  obtain ⟨n, hcfg, hsim0⟩ := new_sim refM mutM refP mutP rowsI hRows' config host arenas s₀ start
+  have hcoh : facts.Coherent :=
+    factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag hf_scope
+      hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
+      (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralSeed k ports req)
+  set Rel : Udp X M P R → List (Udp.Host.Ev Msg) →
+      List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) → Prop :=
+    fun s l h => ∃ q,
+      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+        (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q ∧
+      Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h ∧
+      Sim refM refP rowsI c s q (ups h) n with hReldef
+  refine ⟨Rel, ?_, ?_⟩
+  · refine ⟨{ host := { ports := [] }, sending := [], errors := [] },
+      Rfc.Runs.nil ⟨hcoh, rfl⟩,
+      ⟨⟨_, Rfc.Runs.nil ⟨hcoh, rfl⟩⟩, rfl, rfl, .nil, .nil⟩,
+      hsim0⟩
+  · refine
+      { kept := fun ⟨_, _, k, _⟩ => k
+        arrive := ?_
+        call := ?_
+        pull := ?_
+        header := fun rq _ => nomatch rq
+        want := fun _ rq _ => nomatch rq
+        prepare := ?_
+        wake := ?_ }
+    · -- arrive
+      intro s l h now b ⟨q, hrun, hk, hsim⟩
+      obtain ⟨a, s', harr, hneHeld, hhands, ev, q', hfact, hstep, hbel, habv, hup, hdn, hsim'⟩ :=
+        arrive_sim refM mutM refP mutP rowsI hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp
+      have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hstep⟩
+      let xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) :=
+        .below b :: answer a
+      have htb : [ev].flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h xs := by
+        have hta : tookBelow Udp.Host.udpReading (h ++ [.below b]) (answer a) = [] := by
+          cases a <;> rfl
+        simp only [xs, List.flatMap_cons, List.flatMap_nil, List.append_nil, hbel, tookBelow,
+          hta, udpReading_below_eq]
+      have hta : [ev].flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h xs := by
+        have hta' : tookAbove Udp.Host.udpReading (h ++ [.below b]) (answer a) = [] := by
+          cases a <;> rfl
+        simp only [xs, List.flatMap_cons, List.flatMap_nil, List.append_nil, habv, tookAbove, hta']
+      have hup' : List.Forall₂ Udp.Host.udpReading.up (ups xs) ([ev].flatMap Udp.Host.Ev.up) := by
+        have hu1 : ups xs = (match (generalizing := false) a with | .Up x => [.record x] | _ => []) := by
+          cases a <;> rfl
+        rw [hu1, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+        exact hup.imp (fun x y hxy => (udpReading_up_iff x y).2 hxy)
+      have hdn' : List.Forall₂ Udp.Host.udpReading.down (downs xs) ([ev].flatMap Udp.Host.Ev.down) := by
+        have hd1 : downs xs = (match (generalizing := false) a with | .Refused f => [.refusal f] | _ => []) := by
+          cases a <;> rfl
+        rw [hd1, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+        exact hdn.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy)
+      have hups_eq : ups (h ++ xs) =
+          ups h ++ (match (generalizing := false) a with | .Up x => [.record x] | _ => []) := by
+        rw [ups_append]; congr 1; cases a <;> rfl
+      have hk' := kept_step hrun hk (RunSteps.cons hfact hstep .nil) htb hta hup' hdn'
+      have hsim'' : Sim refM refP rowsI c s' q' (ups (h ++ xs)) n := by
+        rw [hups_eq]; exact hsim'
+      have hhands' : Hands Udp.Host.udpBack b a := hhands
+      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], ⟨q', hrun', hk', hsim''⟩,
+        (fun _ _ _ ht => nomatch ht),
+        (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
+        (fun hH => absurd hH hneHeld),
+        fun x _ why _ => ?_⟩⟩
+      have hfact_ref : (Udp.Host.Ev.upperRefusal : Udp.Host.Ev Msg).Factual facts q' := trivial
+      have hrstep_ref : Udp.Host.RunStep (Message := Msg) q' .upperRefusal q' := rfl
+      have hrun'' := Rfc.Runs.snoc hrun' ⟨hfact_ref, hrstep_ref⟩
+      have hk'' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading
+          ((l ++ [ev]) ++ [.upperRefusal]) ((h ++ xs) ++ [.above (.refusal why)]) :=
+        kept_step hrun' hk' (RunSteps.cons hfact_ref hrstep_ref .nil)
+          rfl rfl .nil .nil
+      have hsim''' : Sim refM refP rowsI c s' q' (ups ((h ++ xs) ++ [.above (.refusal why)])) n := by
+        rw [ups_append, show ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
+            (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
+          List.append_nil]
+        exact hsim''
+      exact ⟨s', [.upperRefusal], rfl, ⟨q', hrun'', hk'', hsim'''⟩,
+        (fun _ _ _ ht => nomatch ht),
+        (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
+    · -- call
+      intro s l h now qy _ ⟨q, hrun, hk, hsim⟩
+      rcases qy with ⟨cmd, out⟩
+      have hups_call : ∀ x out',
+          ups (h ++ [.above (.call (cmd, out)), .up (.answer (x, out'))]) =
+            ups h ++ [.answer (x, out')] := fun x out' => by
+        rw [ups_append]; rfl
+      cases cmd with
+      | Bind req =>
+        set d0 : Udp.Ephemeral.Draw := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
+        obtain ⟨x, s', hcall, r, host', hstep, hans, hsim'⟩ :=
+          bind_sim refM mutM refP mutP rowsI hRows' hcfg hsim now req out
+        set ev : Udp.Host.Ev Msg :=
+          .step (.bind (hostAddressesOf c) ephemeralFacts d0 (bindOf req) (some c.slotCount)) (.bind r)
+        set q' : Udp.Host.Run :=
+          { q with host := host',
+                   ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.ephemeralBinds
+                     (.bind (hostAddressesOf c) ephemeralFacts d0 (bindOf req) (some c.slotCount)) (.bind r) }
+        have hfact : ev.Factual facts q :=
+          ⟨hf_hosts.symm, hf_ef.symm, by rw [hf_draw], hf_maxp.symm⟩
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev q' :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI c s' q'
+            (ups (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨q', hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | Close hd =>
+        obtain ⟨x, s', hcall, host', hstep, hans, hsim'⟩ :=
+          close_sim refM mutM refP mutP rowsI hRows' hsim now hd out
+        set ev : Udp.Host.Ev Msg := .step (.close (handlePort (ups h) hd)) .closed
+        have hfact : ev.Factual facts q := trivial
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI c s' { q with host := host' }
+            (ups (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | Receive hd =>
+        obtain ⟨x, s', out', hcall, r, host', hstep, hans, hsim'⟩ :=
+          receive_sim refM mutM refP mutP rowsI hRows' hsim now hd out
+        set ev : Udp.Host.Ev Msg := .step (.receive (handlePort (ups h) hd) (some out.length)) r
+        have hfact : ev.Factual facts q := trivial
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI c s' { q with host := host' }
+            (ups (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out'), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | Query qy =>
+        obtain ⟨x, s', hcall, r, hstep, hans, hsim'⟩ :=
+          query_sim refM mutM refP mutP rowsI hcfg hsim now qy out
+        set ev : Udp.Host.Ev Msg := .step (.query (hostViewOf c) (queryOf qy)) (.reply r)
+        have hfact : ev.Factual facts q := hf_view.symm
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev q :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI c s' q
+            (ups (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨q, hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | Send req =>
+        obtain ⟨x, s', ev, q', hcall, hfact, hstep, hbel, habv, hup, hdn, hsim'⟩ :=
+          send_sim refM mutM refP mutP rowsI hM' hP' hRows' hcfg hsim now req out facts hf_send hf_maxp
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hstep .nil)
+            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hbel, tookBelow])
+            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, habv, tookAbove,
+              udpReading_above_call_eq, callOf])
+            (by
+              have hup0 : ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
+                  (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr)
+                  [.above (.call (.Send req, out)), .up (.answer (x, out))] =
+                [(x, out)].map Told.answer := rfl
+              rw [hup0, List.forall₂_map_left_iff]
+              simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+              exact hup.imp (fun a u h => (udpReading_up_iff (.answer a) u).2 h))
+            (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hdn, downs]; exact .nil)
+        have hsim'' : Sim refM refP rowsI c s' q'
+            (ups (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨q', hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+    · -- pull
+      intro s l h now ⟨q, hrun, hk, hsim⟩
+      obtain ⟨p, s', es, q', hpull, hfacts, hstep, hbel, habv, hup, hdn, hsim'⟩ :=
+        pull_sim refM mutM refP mutP rowsI hRows' hsim now facts hf_send
+      have hsteps : RunSteps facts q es q' := by
+        rcases hstep with ⟨rfl, rfl⟩ | ⟨e, rfl, hs1⟩
+        · exact .nil
+        · exact .cons (hfacts e List.mem_cons_self) hs1 .nil
+      have hrun' := runs_of_runSteps hrun hsteps
+      let px : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) := pulled p
+      have htb : es.flatMap Udp.Host.Ev.below = tookBelow Udp.Host.udpReading h px := by
+        rw [hbel]; cases p <;> rfl
+      have hta : es.flatMap Udp.Host.Ev.above = tookAbove Udp.Host.udpReading h px := by
+        rw [habv]; cases p <;> rfl
+      have hup' : List.Forall₂ Udp.Host.udpReading.up (ups px) (es.flatMap Udp.Host.Ev.up) := by
+        have hu1 : ups px = (match (generalizing := false) p with | .Up x => [.record x] | _ => []) := by
+          cases p <;> rfl
+        rw [hu1]
+        exact hup.imp (fun x y hxy => (udpReading_up_iff x y).2 hxy)
+      have hdn' : List.Forall₂ Udp.Host.udpReading.down (downs px) (es.flatMap Udp.Host.Ev.down) := by
+        have hd1 : downs px = [] := by cases p <;> rfl
+        rw [hd1, hdn]; exact .nil
+      have hk' := kept_step hrun hk hsteps htb hta hup' hdn'
+      have hups_eq : ups (h ++ px) =
+          ups h ++ (match (generalizing := false) p with | .Up x => [.record x] | _ => []) := by
+        rw [ups_append]; congr 1; cases p <;> rfl
+      have hsim'' : Sim refM refP rowsI c s' q' (ups (h ++ px)) n := by
+        rw [hups_eq]; exact hsim'
+      refine ⟨p, s', es, hpull, ⟨q', hrun', hk', hsim''⟩,
+        (fun _ _ _ ht => nomatch ht),
+        (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
+        fun x hp why _ => ?_⟩
+      subst hp
+      have hfact_ref : (Udp.Host.Ev.upperRefusal : Udp.Host.Ev Msg).Factual facts q' := trivial
+      have hrstep_ref : Udp.Host.RunStep (Message := Msg) q' .upperRefusal q' := rfl
+      have hrun'' := Rfc.Runs.snoc hrun' ⟨hfact_ref, hrstep_ref⟩
+      have hpx_eq : h ++ [.up (.record x), .above (.refusal why)] =
+          (h ++ px) ++ [.above (.refusal why)] := by
+        simp [px, pulled, List.append_assoc]
+      have hk'' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading
+          ((l ++ es) ++ [.upperRefusal]) (h ++ [.up (.record x), .above (.refusal why)]) := by
+        rw [hpx_eq]
+        exact kept_step hrun' hk' (RunSteps.cons hfact_ref hrstep_ref .nil)
+          rfl rfl .nil .nil
+      have hsim''' : Sim refM refP rowsI c s' q'
+          (ups (h ++ [.up (.record x), .above (.refusal why)])) n := by
+        rw [hpx_eq, ups_append,
+          show ups (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit) (Ur := Ur)
+            (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
+          List.append_nil]
+        exact hsim''
+      exact ⟨s', [.upperRefusal], rfl, ⟨q', hrun'', hk'', hsim'''⟩,
+        (fun _ _ _ ht => nomatch ht),
+        (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
+    · -- prepare
+      intro s l h now ⟨q, hrun, hk, hsim⟩
+      obtain ⟨o, s1, hprep, hsim1, hnone, hsome⟩ :=
+        prepare_sim refM mutM refP mutP rowsI hRows' hsim now
+      have hrun1 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+          (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
+        rw [List.append_nil]; exact hrun
+      have hk1 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ []) h := by
+        rw [List.append_nil]; exact hk
+      refine ⟨o, s1, [], hprep, ⟨q, hrun1, hk1, hsim1⟩,
+        (fun _ _ _ ht => nomatch ht),
+        fun hdh ho => ?_,
+        fun ho => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
+          fun _ _ _ hpullN _ => ?_⟩⟩
+      · obtain ⟨hle, hready⟩ := hsome hdh ho
+        refine ⟨hle, (fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _), ?_, ?_⟩
+        · -- emit
+          intro out hout
+          obtain ⟨s2, out', ev, q2, hemit, hout', hfact, hstep, hbe, hae, hue, hde, hsim2⟩ :=
+            emit_sim refM mutM refP mutP rowsI hRows' hsim1 hready now out hout facts hf_send
+          have hrun2 := Rfc.Runs.snoc hrun1 ⟨hfact, hstep⟩
+          have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ [ev])
+              (h ++ [.down (.unit hdh.requested out'.val)]) :=
+            kept_step hrun1 hk1 (RunSteps.cons hfact hstep .nil)
+              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hbe, tookBelow])
+              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hae, tookAbove])
+              (by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, hue, ups]; exact .nil)
+              (by
+                simp only [downs, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+                exact hde.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy))
+          have hsim2' : Sim refM refP rowsI c s2 q2
+              (ups (h ++ [.down (.unit hdh.requested out'.val)])) n := by
+            rw [ups_append, show ups [.down (.unit hdh.requested out'.val)] = [] from rfl,
+              List.append_nil]
+            exact hsim2
+          refine ⟨s2, out', [ev], hemit, hout',
+            ⟨q2, hrun2, hk2, hsim2'⟩,
+            (fun _ _ _ ht => nomatch ht),
+            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
+        · -- unsent
+          intro f
+          obtain ⟨s2, es', q2, hunsent, hsteps', hbu, hau, huu, hdu, hsim2⟩ :=
+            unsent_sim refM mutM refP mutP rowsI hRows' hsim1 hready now f facts hf_send
+          have hrun2 := runs_of_runSteps hrun1 hsteps'
+          have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ es')
+              (h ++ [.down (.request hdh.requested), .unsent f]) :=
+            kept_step hrun1 hk1 hsteps'
+              (by simp only [hbu, tookBelow, udpReading_below_eq, List.nil_append, List.append_nil])
+              (by simp only [hau, tookAbove, List.nil_append, List.append_nil])
+              (by simp only [huu, ups]; exact .nil)
+              (by
+                simp only [downs]
+                exact hdu.imp (fun x y hxy => (udpReading_down_iff x y).2 hxy))
+          have hsim2' : Sim refM refP rowsI c s2 q2
+              (ups (h ++ [.down (.request hdh.requested), .unsent f])) n := by
+            rw [ups_append, show ups [.down (.request hdh.requested), .unsent f] = [] from rfl,
+              List.append_nil]
+            exact hsim2
+          refine ⟨s2, es', hunsent,
+            ⟨q2, hrun2, hk2, hsim2'⟩,
+            (fun _ _ _ ht => nomatch ht),
+            (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
+      · -- o = none, pull = Nothing ⇒ Finished
+        obtain ⟨s'', hpullN⟩ := hpullN
+        exact ⟨q, hrun1, hnone ho _ s'' hpullN⟩
+    · -- wake
+      intro s l h ⟨q, hrun, _, hsim⟩
+      obtain ⟨w, hw⟩ := wake_sim refM mutM refP mutP rowsI hRows' hsim
+      exact ⟨w, hw, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
+
+#print axioms udp_meets_rfc
+
+end UdpLayerTop

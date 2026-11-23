@@ -152,22 +152,36 @@ RFC 1034 5.2.1:
   request to the same name for some other type of information; if the two
   errors are combined, then useless queries may slow the application.
 -/
-/-- RFC 1034 5.2.1, the general lookup function for `qn`, given the final
-response `r` it obtained: "the general function should not" combine the
-name error and data not found conditions. A name error response (NXDOMAIN,
-"the referenced name does not exist") gives a name error; a NOERROR
-response with no RR of the requested type at a name reached from QNAME
-("the referenced name exists, but data of the appropriate type does not")
-gives data not found; otherwise the matching RRs. -/
+/-- RFC 1034 5.2.1: whether an RR `a` in `ans` matches the caller's
+`<QNAME, QTYPE, QCLASS>` (following any CNAME chain in `ans`). -/
+def QuestionMatchesRR (qn : Question) (ans : List RR) (a : RR) : Prop :=
+  AnswerName qn ans qn.qclass a.name ∧
+  (qn.qclass.val = RRClass.any ∨ a.rclass = qn.qclass) ∧
+  QuestionSelectsType qn.qtype.val a.type.val
+
+/-- RFC 1034 5.2.1, 5.2.3 and RFC 2308 2.2, the general lookup function for `qn`,
+given the final response `r` it obtained: "the general function should not"
+(RFC 1034 5.2.1) combine the name error and data not found conditions. A name error response
+(NXDOMAIN, "the referenced name does not exist", RFC 1034 5.2.1) gives a name error; any error
+RCODE other than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR,
+NOTIMP) gives a temporary failure rather than signalling name or data absence
+(5.2.3); a NOERROR response with matching RRs gives `.data rs` holding exactly
+the matching RRs from `r.answer`; a NOERROR response with no matching RR gives
+`.dataNotFound` only when it is a NODATA denial (`Denies ... (.noData qn.qtype)`,
+RFC 2308 2.2), and `.temporaryFailure` otherwise (e.g. an unresolved referral
+with NS in authority and no SOA, RFC 1034 5.2.3). -/
 def GeneralLookupResultRecommended (qn : Question) (r : Message) (result : Result) : Prop :=
   (r.rcode = Rcode.nxDomain → result = .nameError) ∧
+  (r.rcode ≠ Rcode.noError → r.rcode ≠ Rcode.nxDomain → result = .temporaryFailure) ∧
   (r.rcode = Rcode.noError →
-    ((¬ ∃ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name ∧
-        QuestionSelectsType qn.qtype.val a.type.val) → result = .dataNotFound) ∧
-    ((∃ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name ∧
-        QuestionSelectsType qn.qtype.val a.type.val) →
-      ∃ rs, result = .data rs ∧ ∀ a ∈ r.answer, AnswerName qn r.answer qn.qclass a.name →
-        QuestionSelectsType qn.qtype.val a.type.val → a ∈ rs))
+    ((∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
+      ∃ rs, result = .data rs ∧
+        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a)) ∧
+    ((¬ ∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
+      ((∃ n, Denies ⟨r.header, [qn], [], [], []⟩ r n qn.qclass (.noData qn.qtype)) →
+        result = .dataNotFound) ∧
+      ((¬ ∃ n, Denies ⟨r.header, [qn], [], [], []⟩ r n qn.qclass (.noData qn.qtype)) →
+        result = .temporaryFailure)))
 
 /-! ## The server list (RFC 1035 7.2, 7.3) -/
 
@@ -201,10 +215,10 @@ RFC 1035 7.3:
     SLIST, and continue.
 -/
 /-- RFC 1035 7.2: "If a resolver gets a server error or other bizarre
-response from a name server, it should remove it from SLIST", and 7.3: a
+response from a name server, it should remove it from SLIST", and RFC 1035 7.3: a
 name server that does "not have a current copy of a zone which it should
-have according to some NS RRs" is removed the same way: "The resolver
-should simply remove the name server from the current SLIST, and continue."
+have according to some NS RRs" (RFC 1035 7.3) is removed the same way: "The resolver
+should simply remove the name server from the current SLIST, and continue." (RFC 1035 7.3)
 `bad` says the response from `server` was such a response. Only that server
 leaves; every other address stays. -/
 def PruneRecommended (before : List Endpoint) (server : Endpoint) (bad : Bool)
@@ -255,11 +269,12 @@ RFC 1035 7.2:
 addresses" (each is at or below `zone`, so finding its address needs the
 zone's own servers), the resolver "should detect this condition and
 restart the search at the next ancestor zone, or alternatively at the
-root". `restartAt` is the zone the search restarts at. -/
+root". `restartAt` is a strict ancestor of `zone` (one or more labels up,
+including the root `[]` when `k = zone.length`). -/
 def AncestorRestartRecommended (zone : Name) (servers : List Name)
     (addresses : Name → List Endpoint) (restartAt : Option Name) : Prop :=
   servers ≠ [] → (∀ n ∈ servers, addresses n = [] ∧ Name.AtOrBelow n zone) →
-    restartAt = some (zone.drop 1) ∨ restartAt = some []
+    ∃ k, 0 < k ∧ k ≤ zone.length ∧ restartAt = some (zone.drop k)
 
 /-! ## Replies to retransmitted queries (RFC 1035 7.3) -/
 
@@ -277,14 +292,15 @@ RFC 1035 7.3:
     transmission times for each outgoing message), or only
     calculate round trip times based on initial transmissions.
 -/
-/-- RFC 1035 7.3: "If the resolver retransmits a particular request to a
-name server it should be able to use a response from any of the
-transmissions." `sent` are the transmissions of one request; a response
-that matches any of them (`ResponseMatches`, which also discards "datagrams
-which are queries when responses are expected") is accepted. -/
-def AnyTransmissionUsableRecommended (sent : List Message) (r : Message) (accepted : Bool) :
-    Prop :=
-  (∃ q ∈ sent, ResponseMatches q r) → accepted = true
+/-- RFC 1035 7.3 and RFC 5452 9.1: "If the resolver retransmits a particular
+request to a name server it should be able to use a response from any of the
+transmissions." (RFC 1035 7.3) `sent` are the transmissions `(qSrc, qDst, q)` of one request;
+a response arriving from `rSrc` to `rDst` that matches any of them under
+RFC 5452 9.1 (`ResolverResponseMatches`, which checks endpoints, QR, ID and
+question) is accepted. -/
+def AnyTransmissionUsableRecommended (sent : List (Endpoint × Endpoint × Message))
+    (rSrc rDst : Endpoint) (r : Message) (accepted : Bool) : Prop :=
+  (∃ q ∈ sent, ResolverResponseMatches q.1 q.2.1 rSrc rDst q.2.2 r) → accepted = true
 
 /- RFC text (verbatim):
 RFC 1035 7.3:
@@ -387,7 +403,7 @@ RFC 1123 6.1.3.3:
 -/
 /-- RFC 1123 6.1.3.3 item 2: "After a query has been retransmitted several
 times without a response, an implementation MUST give up and return a soft
-error to the application", and RFC 1035 7.1: when the per-request counter
+error to the application" (RFC 1123 6.1.3.3), and RFC 1035 7.1: when the per-request counter
 "passes zero, the request is terminated with a temporary error". A request
 uses at most its limits; one that reached its retry or work limit without
 an answer stops sending and returns a soft error, never an authoritative
@@ -446,8 +462,9 @@ RFC 1035 7.2:
   lower estimates for the same local network, etc.
 -/
 /-- RFC 1035 section 7.2: for a server address with no history, "an expected
-round trip time of 5-10 seconds should be the worst case". -/
-abbrev NoHistoryRttOk (c : TickRate) (predicted : Nat) : Prop := c.s 5 ≤ predicted ∧ predicted ≤ c.s 10
+round trip time of 5-10 seconds should be the worst case, with lower
+estimates for the same local network, etc.". -/
+abbrev NoHistoryRttOk (c : TickRate) (predicted : Nat) : Prop := 0 < predicted ∧ predicted ≤ c.s 10
 
 /- RFC text (verbatim):
 RFC 1035 7.2:

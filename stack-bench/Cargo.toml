@@ -1,0 +1,34 @@
+# Direct no-facade benchmark of Fictionet's fused stack (`Chain`/`Pair` +
+# `fictionet-layer-{link,ip,tcp,udp}`) against upstream smoltcp 0.14.0.
+# Intentionally does NOT depend on `fictionet-net`, verifying that the direct
+# fused stack compiles and runs without the smoltcp facade.
+[package]
+name = "fictionet-stack-bench"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Direct no-facade benchmarks of Fictionet's fused stack against smoltcp 0.14.0."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../bench-support" }
+fictionet-core = { path = "../core" }
+fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "reassembly-buffer-size-4096", "socket-tcp", "socket-tcp-reno", "socket-udp"] }
+
+[[bench]]
+name = "direct"
+harness = false

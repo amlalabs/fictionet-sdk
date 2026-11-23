@@ -2,7 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_ReportSwitch
+public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
@@ -10,9 +15,14 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_timeout
+public import FictionetLayerTcp.Groups.congestion_cubic_timeout
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,40 +61,130 @@ def output.Conn.retransmit_timeout
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let flight ← congestion.flight self.send.una self.send.max
-  let c ← congestion.timeout self.congestion flight
-  let t ← fictionet_core.rtt.Tcp.expire self.rtt_config self.rtt syn
-  let i ← if syn
-            then ok self.send.iss
-            else ok self.send.una
-  let t1 ←
-    if self.send.window = 0#u64
-    then ok { self.timers with persist := now }
-    else ok self.timers
-  let i1 ←
-    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+  let elapsed ← seq.sub0 now self.retrans.una_since
+  let r2 ← if syn
+             then ok self.retrans.r2_syn_ms
+             else ok self.retrans.r2_ms
+  let b ←
+    match self.probe_answered with
+    | conn.Answered.No => ok false
+    | conn.Answered.Yes => ok true
+  if ((r2 < seq.FAR) && (elapsed >= r2)) && (¬ (((self.send.window = 0#u64) &&
+    b) && (¬ syn)))
+  then
+    let r ←
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self.send.buffer
+    let r1 ←
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self.recv.buffer
+    let e ← assemble.Early.clear self.recv.early
+    let e1 ← assemble.Early.clear self.send_cold.sacked
+    arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst
       {
         self
           with
           state := s,
-          send := { self.send with next := i },
-          timers := t1,
-          rtt := t,
-          congestion := c,
-          resend := conn.Resend.No
+          send := { self.send with buffer := r },
+          recv := { self.recv with buffer := r1, early := e },
+          reports :=
+            {
+              self.reports
+                with
+                close := conn.CloseReport.Aborted, pending := true
+            },
+          send_cold := { self.send_cold with sacked := e1 }
       }
-  let i2 ← lift (core.num.U64.saturating_add now i1)
-  ok
-    {
-      self
-        with
-        state := s,
-        send := { self.send with next := i },
-        timers := { t1 with retransmit := i2 },
-        rtt := t,
-        congestion := c,
-        resend := conn.Resend.No
-    }
+  else
+    let (b1, b2, r) ←
+      if (¬ self.retrans.r1_advised) && (elapsed >= self.retrans.r1_ms)
+      then
+        do
+        let b3 ←
+          match self.reports.enabled with
+          | conn.ReportSwitch.Off => ok false
+          | conn.ReportSwitch.On => ok true
+        let (b4, b5) ←
+          if b3
+          then ok (true, true)
+          else ok (self.reports.r1, self.reports.pending)
+        ok (true, true, { self.reports with r1 := b4, pending := b5 })
+      else
+        ok (self.retrans.r1_advised, self.retrans.negative_advice_owed,
+          self.reports)
+    let e ← assemble.Early.clear self.send_cold.sacked
+    let (e1, b3) ←
+      match self.agreed.ecn with
+      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+      | conn.Ecn.On => ok (conn.Ecn.On, true)
+    let (b4, i) ←
+      if b3
+      then ok (true, self.send.max)
+      else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
+    let self1 ←
+      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        {
+          self
+            with
+            state := s,
+            agreed := { self.agreed with ecn := e1 },
+            retrans :=
+              { self.retrans with r1_advised := b1, negative_advice_owed := b2
+              },
+            karn := { self.karn with active := false },
+            reports := r,
+            ecn :=
+              {
+                self.ecn
+                  with
+                  cwr_owed := b4, reduced_until := i, timer_hold := false
+              },
+            send_cold := { self.send_cold with sacked := e }
+        }
+    let flight ← congestion.flight self1.send.una self1.send.max
+    let (c, c1) ←
+      match self1.cc.algorithm with
+      | congestion.Algorithm.Reno =>
+        do
+        let c2 ← congestion.timeout self1.congestion flight
+        ok (c2, self1.cc.cubic)
+      | congestion.Algorithm.Cubic =>
+        congestion.cubic_timeout self1.congestion self1.cc.cubic flight
+    let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt syn
+    let i1 ← if syn
+               then ok self1.send.iss
+               else ok self1.send.una
+    let t1 ←
+      if self1.send.window = 0#u64
+      then ok { self1.timers with persist := now }
+      else ok self1.timers
+    let i2 ←
+      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        {
+          self1
+            with
+            resend := conn.Resend.No,
+            timers := t1,
+            send := { self1.send with next := i1 },
+            congestion := c,
+            rtt := t,
+            cc := { self1.cc with cubic := c1 }
+        }
+    let i3 ← lift (core.num.U64.saturating_add now i2)
+    ok
+      {
+        self1
+          with
+          resend := conn.Resend.No,
+          timers := { t1 with retransmit := i3 },
+          send := { self1.send with next := i1 },
+          congestion := c,
+          rtt := t,
+          cc := { self1.cc with cubic := c1 }
+      }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::tick]:
     Source: 'layers/tcp/src/output.rs'
@@ -105,11 +205,23 @@ def output.Conn.tick
     if b1
     then
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
+        coreconvertAsMutBSliceU8Inst
+        {
+          self
+            with
+            owes := true,
+            now := i,
+            reports :=
+              {
+                self.reports
+                  with
+                  close := conn.CloseReport.Normal, pending := true
+              }
+        }
     else
       let (b2, self1) ←
         alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with now := i, owes := true } now
+          coreconvertAsMutBSliceU8Inst { self with owes := true, now := i } now
       if b2
       then ok self1
       else
@@ -121,12 +233,12 @@ def output.Conn.tick
               coreconvertAsMutBSliceU8Inst self1 now
           else ok self1
         let b4 ← seq.reached self2.timers.ack now
-        let (i1, b5) ←
+        let (b5, i1) ←
           if b4
-          then ok (seq.FAR, true)
-          else ok (self2.timers.ack, self2.ack_owed)
+          then ok (true, seq.FAR)
+          else ok (self2.ack_owed, self2.timers.ack)
         let t ← conn.Timers.settle { self2.timers with ack := i1 }
-        ok { self2 with timers := t, ack_owed := b5 }
+        ok { self2 with ack_owed := b5, timers := t }
   else ok { self with now := i }
 
 end fictionet_layer_tcp

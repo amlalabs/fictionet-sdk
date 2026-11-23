@@ -1,0 +1,205 @@
+/-! # How a UDP queue lays its runs out in its ring of octets
+
+A queue of `layers/udp` keeps each entry's octets in one run of its ring of
+octets (`Queue.place`): while the runs have not wrapped, the next run goes
+right after the last one if it fits before the end, else at the start if it
+ends before the first run; once wrapped, the next run goes right after the
+last one if it ends before the first run. `Layout cap t rs` is that shape of
+the live runs `rs` (offset and length, oldest first) in `cap` octets with the
+tail at `t`: an unwrapped segment of contiguous runs from the oldest one,
+then, if wrapped, a segment of contiguous runs from offset zero that ends
+strictly before the oldest run.
+
+* `place_layout`: the run `place` chooses is disjoint from every live run,
+  and appending it keeps the shape.
+* `pop_layout`: dropping the oldest run keeps the shape.
+* `layout_bounds`: every live run lies inside the ring. -/
+
+namespace UdpRing
+
+/-- Each run starts where the one before it ends. -/
+def Contig : List (Nat × Nat) → Prop
+  | a :: b :: rest => b.1 = a.1 + a.2 ∧ Contig (b :: rest)
+  | _ => True
+
+/-- Where the last run ends; zero for none. -/
+def lastEnd : List (Nat × Nat) → Nat
+  | [] => 0
+  | [a] => a.1 + a.2
+  | _ :: b :: rest => lastEnd (b :: rest)
+
+/-- The shape the queue keeps its live runs in (see the module doc). -/
+def Layout (cap t : Nat) : List (Nat × Nat) → Prop
+  | [] => t = 0
+  | r :: rest => ∃ u w, r :: rest = u ++ w ∧ u ≠ [] ∧ Contig u ∧ lastEnd u ≤ cap ∧
+      ((w = [] ∧ t = lastEnd u) ∨ (∃ x w', w = x :: w' ∧ x.1 = 0 ∧ Contig w ∧ t = lastEnd w ∧
+        t < r.1))
+
+/-- Two runs share no octet. -/
+def Disjoint (a b : Nat × Nat) : Prop := a.1 + a.2 ≤ b.1 ∨ b.1 + b.2 ≤ a.1
+
+theorem contig_bounds : ∀ (a : Nat × Nat) (rs : List (Nat × Nat)), Contig (a :: rs) →
+    ∀ x ∈ a :: rs, a.1 ≤ x.1 ∧ x.1 + x.2 ≤ lastEnd (a :: rs)
+  | a, [], _, x, hx => by
+    simp only [List.mem_singleton] at hx; subst hx; simp [lastEnd]
+  | a, b :: rest, h, x, hx => by
+    obtain ⟨hb, hc⟩ := h
+    have ih := contig_bounds b rest hc
+    rcases List.mem_cons.1 hx with rfl | hx
+    · have := (ih b List.mem_cons_self).2
+      simp only [lastEnd]
+      omega
+    · obtain ⟨h1, h2⟩ := ih x hx
+      simp only [lastEnd]
+      omega
+
+theorem lastEnd_ge (a : Nat × Nat) (rs : List (Nat × Nat)) (h : Contig (a :: rs)) :
+    a.1 + a.2 ≤ lastEnd (a :: rs) :=
+  (contig_bounds a rs h a List.mem_cons_self).2
+
+theorem contig_snoc : ∀ (rs : List (Nat × Nat)) (l : Nat), rs ≠ [] → Contig rs →
+    Contig (rs ++ [(lastEnd rs, l)]) ∧ lastEnd (rs ++ [(lastEnd rs, l)]) = lastEnd rs + l
+  | [], _, h, _ => absurd rfl h
+  | [a], l, _, _ => by simp [Contig, lastEnd]
+  | a :: b :: rest, l, _, h => by
+    obtain ⟨hb, hc⟩ := h
+    obtain ⟨c', e'⟩ := contig_snoc (b :: rest) l (by simp) hc
+    refine ⟨?_, ?_⟩
+    · show Contig (a :: (b :: rest ++ [(lastEnd (a :: b :: rest), l)]))
+      simp only [List.cons_append] at c' ⊢
+      exact ⟨hb, by simpa [lastEnd] using c'⟩
+    · simp only [List.cons_append] at e' ⊢
+      simpa [lastEnd] using e'
+
+theorem contig_tail : ∀ (a : Nat × Nat) (rs : List (Nat × Nat)), Contig (a :: rs) → Contig rs
+  | _, [], _ => trivial
+  | _, _ :: _, h => h.2
+
+theorem lastEnd_cons (a b : Nat × Nat) (rs : List (Nat × Nat)) :
+    lastEnd (a :: b :: rs) = lastEnd (b :: rs) := rfl
+
+theorem head_of_contig (a b : Nat × Nat) (rs : List (Nat × Nat)) (h : Contig (a :: b :: rs)) :
+    b.1 = a.1 + a.2 := h.1
+
+/-- Every live run lies inside the ring. -/
+theorem layout_bounds {cap t : Nat} {rs : List (Nat × Nat)} (h : Layout cap t rs) :
+    ∀ x ∈ rs, x.1 + x.2 ≤ cap := by
+  cases rs with
+  | nil => intro x hx; cases hx
+  | cons r rest =>
+    obtain ⟨u, w, he, hu, cu, eu, hw⟩ := h
+    intro x hx
+    rw [he] at hx
+    rcases List.mem_append.1 hx with hx | hx
+    · obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+      have := (contig_bounds a us cu x hx).2
+      omega
+    · rcases hw with ⟨rfl, -⟩ | ⟨y, w', rfl, -, cw, ht, hlt⟩
+      · cases hx
+      · have := (contig_bounds y w' cw x hx).2
+        obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+        have ha : a = r := by simp at he; exact he.1.symm
+        subst ha
+        have := lastEnd_ge a us cu
+        omega
+
+/-- A run at `at` of `len` octets, where `place` puts it, given the oldest
+run's offset `h` (when there is one), the tail `t` and the capacity `cap`. -/
+def Placed (cap t len h : Nat) (nonempty : Bool) (at' : Nat) : Prop :=
+  (nonempty = false ∧ at' = 0 ∧ len ≤ cap) ∨
+  (nonempty = true ∧ h < t ∧ t + len ≤ cap ∧ at' = t) ∨
+  (nonempty = true ∧ h < t ∧ cap < t + len ∧ len < h ∧ at' = 0) ∨
+  (nonempty = true ∧ t ≤ h ∧ t + len < h ∧ at' = t)
+
+/-- The run `place` chooses shares no octet with a live run, and appending
+it keeps the shape, with the tail after it. -/
+theorem place_layout {cap t len at' : Nat} {rs : List (Nat × Nat)} (hl : Layout cap t rs)
+    (hp : Placed cap t len ((rs.head?.map Prod.fst).getD 0) (!rs.isEmpty) at') :
+    (∀ x ∈ rs, Disjoint (at', len) x) ∧ Layout cap (at' + len) (rs ++ [(at', len)]) := by
+  cases rs with
+  | nil =>
+    have hp' : at' = 0 ∧ len ≤ cap := by
+      rcases hp with ⟨-, h1, h2⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩
+      · exact ⟨h1, h2⟩
+      all_goals simp at h
+    obtain ⟨rfl, hle⟩ := hp'
+    refine ⟨fun x hx => by simp at hx, ?_⟩
+    exact ⟨[(0, len)], [], by simp, by simp, trivial, by simp [lastEnd]; omega,
+      Or.inl ⟨rfl, by simp [lastEnd]⟩⟩
+  | cons r rest =>
+    obtain ⟨u, w, he, hu, cu, eu, hw⟩ := hl
+    obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+    simp only [List.cons_append, List.cons.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    have hge := lastEnd_ge r us cu
+    have hbu := contig_bounds r us cu
+    simp only [List.head?_cons, Option.map_some, Option.getD_some, List.isEmpty_cons,
+      Bool.not_false] at hp
+    rcases hp with ⟨h, -⟩ | ⟨-, hlt, hfit, hat⟩ | ⟨-, hlt, hover, hsmall, hat⟩ |
+      ⟨-, hle, hfit, hat⟩
+    · cases h
+    · -- unwrapped, after the last run
+      subst at'
+      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, -, -, -, htlt⟩
+      · rw [List.append_nil]
+        refine ⟨fun x hx => ?_, ?_⟩
+        · right
+          have := (hbu x (by simpa using hx)).2
+          simp only; omega
+        · obtain ⟨c', e'⟩ := contig_snoc (r :: us) len (by simp) cu
+          rw [← ht] at c' e'
+          exact ⟨r :: us ++ [(t, len)], [], by simp, by simp, c', by omega,
+            Or.inl ⟨rfl, by rw [e']⟩⟩
+      · omega
+    · -- unwrapped, wrapping to the start
+      subst at'
+      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, -, -, -, htlt⟩
+      · rw [List.append_nil]
+        refine ⟨fun x hx => ?_, ?_⟩
+        · left
+          have := (hbu x (by simpa using hx)).1
+          simp only; omega
+        · exact ⟨r :: us, [(0, len)], by simp, by simp, cu, eu,
+            Or.inr ⟨(0, len), [], rfl, rfl, trivial, by simp [lastEnd], by simp; omega⟩⟩
+      · omega
+    · -- wrapped, after the last run
+      subst at'
+      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, hy0, cw, ht, htlt⟩
+      · omega
+      · have hbw := contig_bounds y w' cw
+        refine ⟨fun x hx => ?_, ?_⟩
+        · rcases List.mem_append.1 (by simpa using hx : x ∈ r :: us ++ y :: w') with hx | hx
+          · left; have := (hbu x hx).1; simp only; omega
+          · right; have := (hbw x hx).2; simp only; omega
+        · obtain ⟨c', e'⟩ := contig_snoc (y :: w') len (by simp) cw
+          rw [← ht] at c' e'
+          exact ⟨r :: us, y :: w' ++ [(t, len)], by simp, by simp, cu, eu,
+            Or.inr ⟨y, w' ++ [(t, len)], by simp, hy0, c', by rw [e'], by omega⟩⟩
+
+/-- Dropping the oldest run keeps the shape; the tail goes to zero with the
+last run. -/
+theorem pop_layout {cap t : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)}
+    (hl : Layout cap t (r :: rest)) : Layout cap (if rest = [] then 0 else t) rest := by
+  obtain ⟨u, w, he, hu, cu, eu, hw⟩ := hl
+  obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+  simp only [List.cons_append, List.cons.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  cases us with
+  | cons b us =>
+    have cu' := contig_tail r (b :: us) cu
+    have hb : b.1 = r.1 + r.2 := cu.1
+    simp only [List.cons_append, reduceCtorEq, ↓reduceIte]
+    refine ⟨b :: us, w, by simp, by simp, cu', by rwa [lastEnd_cons] at eu, ?_⟩
+    rcases hw with ⟨hw0, ht⟩ | ⟨y, w', hw', hy0, cw, ht, htlt⟩
+    · exact Or.inl ⟨hw0, by rw [ht]; rfl⟩
+    · exact Or.inr ⟨y, w', hw', hy0, cw, ht, by omega⟩
+  | nil =>
+    simp only [List.nil_append]
+    rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, hy0, cw, ht, htlt⟩
+    · simp [Layout]
+    · simp only [reduceCtorEq, ↓reduceIte]
+      refine ⟨y :: w', [], by simp, by simp, cw, ?_, Or.inl ⟨rfl, ht⟩⟩
+      simp [lastEnd] at eu
+      omega
+
+end UdpRing

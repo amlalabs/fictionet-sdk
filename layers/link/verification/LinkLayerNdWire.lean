@@ -4779,9 +4779,11 @@ theorem wrap_v6_eth_spec
         let self2 ← Link.wrapping6 Mem s now i out
         ok (self2, fictionet_core.addresses.Address.V6 a)) = ok (s1, .V6 a) := by
       simp only [lift, Std.bind_ok, hwrap6]
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
     rw [hmed, bind_pair_ok]
     simp only [Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, hdst, Std.bind_ok]
+    rw [hmed, bind_pair_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte, hs_eth]
     rw [hwrap_branch, bind_pair_ok]
     simp only [ether_type, Std.bind_ok, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by

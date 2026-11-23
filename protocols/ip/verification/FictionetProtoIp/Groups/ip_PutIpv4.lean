@@ -6,9 +6,9 @@ public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_check_v4_options_loop
 public import FictionetProtoIp.Groups.ip_Direction
 public import FictionetProtoIp.Groups.ip_security_level
-public import FictionetProtoIp.Groups.ip_check_v4_options_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

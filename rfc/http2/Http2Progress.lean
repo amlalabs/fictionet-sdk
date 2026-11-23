@@ -369,8 +369,8 @@ encoder (§4.3, RFC 7541 §2); the peer's SETTINGS_MAX_FRAME_SIZE is a value
 §6.5.2 allows; the streams it processed and the Last-Stream-ID it sent are
 31-bit values with the processed ones at or below the cutoff (§6.8); and the
 PING data it owes replies for is 8 octets (§6.7); and stream 0, which is for
-the connection as a whole (§5.1.1: "the stream identifier of zero cannot be
-used to establish a new stream"), never leaves the idle state. -/
+the connection as a whole (RFC 9113 §5.1.1: "the stream identifier of zero
+cannot be used to establish a new stream"), never leaves the idle state. -/
 structure Good (c : Conn) : Prop where
   views : c.localObserved ≤ c.localPending.length
   preface : c.prefaceSent = false → c.sendBlock = none

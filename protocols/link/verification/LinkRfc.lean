@@ -8,6 +8,8 @@ import LinkNdEmitRfc
 import LinkNdOptionRfc
 import LinkNdEncode
 import LinkNdReceive
+import LinkEthPort
+import LinkArpFrame
 
 /-! # The link codecs against `LinkProtoSpec`
 
@@ -343,7 +345,7 @@ theorem eth_encode_with_fcs_rfc (r : ethernet.Request) :
       | none => ∀ b, ¬ Link.Eth.EncodesWithFcs q b
       | some e => ∃ f, Link.Eth.Encodes q f ∧ Link.Eth.ZeroPadded q f ∧
           Link.Eth.EncodesWithFcs q (f ++ Link.Eth.fcsOctets f) ∧
-          writes⟦ethernet.FcsFrameEmitter.Insts.Fictionet_codecEmitEmit, e,
+          writes⟦ethernet.FcsEmitter.Insts.Fictionet_codecEmitEmit, e,
             (f ++ Link.Eth.fcsOctets f).map Link.toWire⟧ := by
   intro q
   obtain ⟨out, h, hv⟩ := LinkEthFcs.encode_with_fcs_refines r
@@ -373,7 +375,7 @@ theorem eth_encode_with_fcs_complete_rfc (p : Link.Eth.Request) (b : Link.Bytes)
       ethernet.encode_with_fcs r = ok (some e) ∧
       Link.Eth.Encodes p f ∧ Link.Eth.ZeroPadded p f ∧
       Link.Eth.EncodesWithFcs p (f ++ Link.Eth.fcsOctets f) ∧
-      writes⟦ethernet.FcsFrameEmitter.Insts.Fictionet_codecEmitEmit, e,
+      writes⟦ethernet.FcsEmitter.Insts.Fictionet_codecEmitEmit, e,
         (f ++ Link.Eth.fcsOctets f).map Link.toWire⟧ := by
   obtain ⟨f0, hf0, -⟩ := hb
   obtain ⟨r, -, -, hr, -, -, -⟩ := LinkEthEncode.ethEncodeComplete p ⟨f0, hf0⟩
@@ -1016,5 +1018,133 @@ theorem nd_put_message_rfc (env : ndp.Envelope) (H : ndp.Header) (options : Slic
     rw [← kindOf_eq H] at hle hdrop
     rw [← bodyOf_eq H]
     exact hspec hle s cause opts icmp hdrop
+
+/-! ## The frame check sequence (IEEE 802.3 clauses 3.2.9, 3.4, 4.2.4.2.1, 4.2.9) -/
+
+/-- The FCS of a frame of at least four octets (every frame has 60): the
+four octets of clause 3.2.9's CRC, x^31 first in transmission order. -/
+theorem eth_fcs_rfc (frame : Slice U8) (h : 4 ≤ frame.val.length) :
+    ∃ a, ethernet.fcs frame = ok a ∧
+      a.val.map Link.ofWire = Link.Eth.fcsOctets (frame.val.map Link.ofWire) :=
+  LinkEthFcs.fcs_spec frame h
+
+/-- The decoder of frames that end with their FCS, on every input: it gives
+what the spec's decoder with FCS at the envelope capacity gives
+(`Link.Eth.decodeWithFcs`): too short, too long, a bad FCS, in that order,
+and then the frame before the FCS as `Link.Eth.decode` reads it. A span is
+the octets of the input between its two ends. -/
+theorem eth_decode_with_fcs_rfc (sl : Slice U8) :
+    ∃ out, ethernet.decode_with_fcs sl = ok out ∧
+      (match out with
+        | .Ok f => .ok
+            { dst := Vector.ofFn fun i => Link.ofWire (f.destination.val.getD i.val 0#u8)
+              src := Vector.ofFn fun i => Link.ofWire (f.source.val.getD i.val 0#u8)
+              tag := f.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256)
+              payload := match f.payload with
+                | .Typed n s => .typed n.val
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire)
+                | .Llc s => .llc
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire) }
+        | .Err e => .error (match e with
+            | .Frame .TooShort => .tooShort
+            | .Frame .TooLong => .tooLong
+            | .Frame .UndefinedLengthType => .undefinedLengthType
+            | .Frame .LengthMismatch => .lengthMismatch
+            | .Frame .ReservedVid => .reservedVid
+            | .BadFcs => .badFcs) : Except Link.Eth.Error Link.Eth.Frame) =
+        Link.Eth.decodeWithFcs (sl.val.map Link.ofWire) := by
+  obtain ⟨out, h, hv⟩ := LinkEthFcs.decode_with_fcs_refines sl
+  refine ⟨out, h, ?_⟩
+  rw [← hv]
+  cases out with
+  | Ok f =>
+    rcases f with ⟨d, s, t, pl⟩
+    cases pl <;> rfl
+  | Err e => rcases e with (e | _) <;> try cases e
+             all_goals rfl
+
+/-- What the decoder of frames with FCS answers is a result IEEE 802.3
+permits a receiver (`Link.Eth.ReceivesWithFcs`). -/
+theorem eth_receives_with_fcs_rfc (sl : Slice U8) :
+    ∃ out, ethernet.decode_with_fcs sl = ok out ∧
+      Link.Eth.ReceivesWithFcs (sl.val.map Link.ofWire)
+        (match out with
+        | .Ok f => .ok
+            { dst := Vector.ofFn fun i => Link.ofWire (f.destination.val.getD i.val 0#u8)
+              src := Vector.ofFn fun i => Link.ofWire (f.source.val.getD i.val 0#u8)
+              tag := f.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256)
+              payload := match f.payload with
+                | .Typed n s => .typed n.val
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire)
+                | .Llc s => .llc
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire) }
+        | .Err e => .error (match e with
+            | .Frame .TooShort => .tooShort
+            | .Frame .TooLong => .tooLong
+            | .Frame .UndefinedLengthType => .undefinedLengthType
+            | .Frame .LengthMismatch => .lengthMismatch
+            | .Frame .ReservedVid => .reservedVid
+            | .BadFcs => .badFcs)) := by
+  obtain ⟨out, h, hv⟩ := eth_decode_with_fcs_rfc sl
+  exact ⟨out, h, .envelope, true, hv.symm⟩
+
+/-! ## The DEI at a port (IEEE 802.1Q-2014 clause 6.9.3) -/
+
+/-- The encoder at a port whose Use_DEI is `useDei`, for a service request
+whose drop_eligible is `de`, on every request: it refuses exactly the
+requests no frame encodes at the port (`Link.Eth.EncodesAtPort`), and for
+every other request it returns an emitter that writes a frame the request
+encodes at the port: the addresses, the client and the PCP and VID of the
+tag are the request's, and the DEI is drop_eligible when Use_DEI is true
+and zero when it is false. -/
+theorem eth_encode_at_port_rfc (r : ethernet.Request) (useDei de : Bool) :
+    let fits : Link.Eth.Request → Prop := fun q =>
+      q.dst = Vector.ofFn (fun i => Link.ofWire (r.destination.val.getD i.val 0#u8)) ∧
+      q.src = Vector.ofFn (fun i => Link.ofWire (r.source.val.getD i.val 0#u8)) ∧
+      q.body = (match r.body with
+        | .Typed k => .typed k.val (r.data.val.map Link.ofWire)
+        | .Llc => .llc (r.data.val.map Link.ofWire)) ∧
+      q.tag.map (fun t => (t.pcp, t.vid)) =
+        r.tag.map (fun v => ((Link.Eth.tciOf (v.val / 256) (v.val % 256)).pcp,
+          (Link.Eth.tciOf (v.val / 256) (v.val % 256)).vid))
+    ∃ out, ethernet.encode_at_port r useDei de = ok out ∧
+      match out with
+      | none => ∀ q b, fits q → ¬ Link.Eth.EncodesAtPort de q b useDei
+      | some e => ∃ q b, fits q ∧ Link.Eth.EncodesAtPort de q b useDei ∧
+          writes⟦ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit, e, b.map Link.toWire⟧ := by
+  intro fits
+  have hm : ∀ q, fits q ↔ LinkEthPort.Matches r q := by
+    intro q
+    simp only [fits, LinkEthPort.Matches, LinkEthEncode.requestOf, Option.map_map]
+    rfl
+  obtain ⟨out, h, hv⟩ := LinkEthPort.encode_at_port_refines r useDei de
+  refine ⟨out, h, ?_⟩
+  cases out with
+  | none => exact fun q b hq => hv q b ((hm q).mp hq)
+  | some e =>
+    obtain ⟨q, b, hq, he, hw⟩ := hv
+    exact ⟨q, b, (hm q).mpr hq, he, (writes_iff _ _ _).mp hw⟩
+
+/-! ## ARP on Ethernet (RFC 826 Packet format, RFC 7042 appendix B) -/
+
+/-- The Ethernet request `arp::ethernet_request` builds for an ARP packet,
+for every station address `sender`, destination and packet octets: from
+`sender`, to the broadcast address when no destination is given (a
+request) or to the given requester's address (a reply), of type 0x0806
+and untagged, carrying the octets of every packet they spell
+(`Link.Arp.EthFrameFor`). -/
+theorem arp_eth_frame_rfc (sender : Array U8 6#usize) (toHw : Option (Array U8 6#usize))
+    (packet : Slice U8) :
+    ∃ r, arp.ethernet_request sender toHw packet = ok r ∧ r.tag = none ∧
+      ∀ p : Link.Arp.Packet, Link.Arp.bytes p = packet.val.map Link.ofWire →
+        Link.Arp.EthFrameFor (sender.val.map Link.ofWire) p
+          (toHw.map fun h => h.val.map Link.ofWire)
+          ⟨Vector.ofFn fun i => Link.ofWire (r.destination.val.getD i.val 0#u8),
+            Vector.ofFn fun i => Link.ofWire (r.source.val.getD i.val 0#u8),
+            r.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256),
+            match r.body with
+            | .Typed k => .typed k.val (r.data.val.map Link.ofWire)
+            | .Llc => .llc (r.data.val.map Link.ofWire)⟩ :=
+  LinkArpFrame.ethernet_request_refines sender toHw packet
 
 end LinkRfc

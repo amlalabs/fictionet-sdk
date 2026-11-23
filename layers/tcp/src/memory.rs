@@ -37,9 +37,9 @@ pub struct Config {
     pub receive_bytes: usize,
     /// The octets of each connection's send buffer.
     pub send_bytes: usize,
-    /// How many resets the host holds for sending at once. One more is not
-    /// sent, as if lost (RFC 9293 section 3.10.7.1 makes no promise of
-    /// delivery).
+    /// How many resets the host holds for sending at once, at least one.
+    /// While it holds this many it takes no segment, so no reset it owes
+    /// is lost.
     pub resets: usize,
 }
 

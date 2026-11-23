@@ -1338,8 +1338,7 @@ theorem withdraw4_loop_spec (len : Usize) (hlen : len.val ≤ 4) :
     rfl
 
 theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request)
-    (hadm : linkApi.admits s (.Address4 rq)) :
+    (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q', fictionet_layer_link.Link.address4 Mem s rq = ok s' ∧
       _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
       StateInv c s' q' := by
@@ -1356,51 +1355,67 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hlen4 : s.addresses.to_slice.len = 4#usize := by
         apply UScalar.eq_of_val_eq
         simp [Slice.len, Slice.length, Array.val_to_slice, addrs_len_4]
-      have hlt4 : s.addresses_len.val < 4 := by
-        rcases hadm with ⟨i, hi, hget⟩ | hlt
-        · exfalso; apply hmem
-          have hget' : (s.addresses.val.take s.addresses_len.val)[i]? = some addr := by
-            rw [List.getElem?_take_of_lt hi]; exact hget
-          exact List.mem_of_getElem? hget'
-        · exact hlt
-      have hlt : s.addresses_len < 4#usize := by scalar_tac
-      obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
-        (Slice.update_spec s.addresses.to_slice s.addresses_len addr
-          (by simp [Slice.length, Array.val_to_slice, addrs_len_4]; omega))
-      obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
-      let s1 : ArrayLink := { s with addresses := arrayMutBack s.addresses pl1, addresses_len := len1 }
-      obtain ⟨due1, hdue1, -, hdue1_pos⟩ := next_arp_spec s1
-      let s' : ArrayLink := { s1 with arp_due := due1 }
-      have hrun : (let (places, as_mut_back) := (s.addresses.to_slice, arrayMutBack s.addresses)
-          if s.addresses_len < places.len then do
-            let places1 ← places.update s.addresses_len addr
-            let i1 ← s.addresses_len + 1#usize
-            let i2 ← fictionet_layer_link.Link.next_arp Mem { s with addresses := as_mut_back places1, addresses_len := i1 }
-            ok { s with addresses := as_mut_back places1, addresses_len := i1, arp_due := i2 }
-          else ok { s with addresses := as_mut_back places }) = ok s' := by
-        dsimp only; rw [hlen4, ite_eq_left_of_eq_true _ _ (eq_true hlt), hpl1, Std.bind_ok, hlen1, Std.bind_ok, hdue1, Std.bind_ok]
-      have hnot_in : (0x0800, bytes4 addr) ∉ q.addrs4 := fun h => hmem ((ours_iff_mem_addrs4 inv addr).mp h)
-      let q' : _root_.Link.Calls.State := { q with addrs4 := q.addrs4 ++ [(0x0800, bytes4 addr)] }
-      have htake_eq : s'.addresses.val.take s'.addresses_len.val =
-          s.addresses.val.take s.addresses_len.val ++ [addr] := by
-        have hbv : s'.addresses.val = s.addresses.val.set s.addresses_len.val addr := by
-          change (arrayMutBack s.addresses pl1).val = _
-          have hpl1_val : pl1.val = s.addresses.val.set s.addresses_len.val addr := by
-            rw [hpl1v, slice_set_val, Array.val_to_slice]
-          rw [arrayMutBack_val s.addresses pl1 (by rw [hpl1_val, List.length_set, addrs_len_4]; rfl), hpl1_val]
-        have hl1 : s'.addresses_len.val = s.addresses_len.val + 1 := by scalar_tac
-        rw [hbv, hl1, List.take_set,
-            List.take_succ_eq_append_getElem (by rw [addrs_len_4]; omega)]
-        exact list_take_append_set s.addresses.val s.addresses_len.val _ addr (by rw [addrs_len_4]; omega)
-      refine ⟨s', q', hrun, ?_, ?_⟩
-      · simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hnot_in, q', _root_.Link.Eth.etherTypeIPv4]
-      · exact
-          { inv with
-            addrs4_len := by change len1.val ≤ 4; scalar_tac
-            addrs4_nodup := by rw [htake_eq, List.nodup_append]; exact ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => by simp at hy; subst hy; exact fun e => hmem (e ▸ hx)⟩
-            addrs4_eq := by rw [htake_eq, List.map_append, List.map_singleton, ← inv.addrs4_eq]
-            arp_due_bound := fun _ => (hdue1_pos (by change len1.val > 0; scalar_tac)).1 }
+      have hqlen : q.addrs4.length = s.addresses_len.val := by
+        rw [inv.addrs4_eq, List.length_map, List.length_take, addrs_len_4]
+        exact Nat.min_eq_left inv.addrs4_len
+      by_cases hlt4 : s.addresses_len.val < 4
+      · have hlt : s.addresses_len < 4#usize := by scalar_tac
+        obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
+          (Slice.update_spec s.addresses.to_slice s.addresses_len addr
+            (by simp [Slice.length, Array.val_to_slice, addrs_len_4]; omega))
+        obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
+        let s1 : ArrayLink := { s with addresses := arrayMutBack s.addresses pl1, addresses_len := len1 }
+        obtain ⟨due1, hdue1, -, hdue1_pos⟩ := next_arp_spec s1
+        let s' : ArrayLink := { s1 with arp_due := due1 }
+        have hrun : (let (places, as_mut_back) := (s.addresses.to_slice, arrayMutBack s.addresses)
+            if s.addresses_len < places.len then do
+              let places1 ← places.update s.addresses_len addr
+              let i1 ← s.addresses_len + 1#usize
+              let i2 ← fictionet_layer_link.Link.next_arp Mem { s with addresses := as_mut_back places1, addresses_len := i1 }
+              ok { s with addresses := as_mut_back places1, addresses_len := i1, arp_due := i2 }
+            else ok { s with addresses := as_mut_back places }) = ok s' := by
+          dsimp only; rw [hlen4, ite_eq_left_of_eq_true _ _ (eq_true hlt), hpl1, Std.bind_ok, hlen1, Std.bind_ok, hdue1, Std.bind_ok]
+        have hnot_in : (0x0800, bytes4 addr) ∉ q.addrs4 := fun h => hmem ((ours_iff_mem_addrs4 inv addr).mp h)
+        let q' : _root_.Link.Calls.State := { q with addrs4 := q.addrs4 ++ [(0x0800, bytes4 addr)] }
+        have htake_eq : s'.addresses.val.take s'.addresses_len.val =
+            s.addresses.val.take s.addresses_len.val ++ [addr] := by
+          have hbv : s'.addresses.val = s.addresses.val.set s.addresses_len.val addr := by
+            change (arrayMutBack s.addresses pl1).val = _
+            have hpl1_val : pl1.val = s.addresses.val.set s.addresses_len.val addr := by
+              rw [hpl1v, slice_set_val, Array.val_to_slice]
+            rw [arrayMutBack_val s.addresses pl1 (by rw [hpl1_val, List.length_set, addrs_len_4]; rfl), hpl1_val]
+          have hl1 : s'.addresses_len.val = s.addresses_len.val + 1 := by scalar_tac
+          rw [hbv, hl1, List.take_set,
+              List.take_succ_eq_append_getElem (by rw [addrs_len_4]; omega)]
+          exact list_take_append_set s.addresses.val s.addresses_len.val _ addr (by rw [addrs_len_4]; omega)
+        have hcap_f : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = false := by
+          rw [inv.maxAddrs4_eq, hqlen]; simp; omega
+        refine ⟨s', q', hrun, ?_, ?_⟩
+        · simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hnot_in, hcap_f, q', _root_.Link.Eth.etherTypeIPv4]
+        · exact
+            { inv with
+              addrs4_len := by change len1.val ≤ 4; scalar_tac
+              addrs4_nodup := by rw [htake_eq, List.nodup_append]; exact ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => by simp at hy; subst hy; exact fun e => hmem (e ▸ hx)⟩
+              addrs4_eq := by rw [htake_eq, List.map_append, List.map_singleton, ← inv.addrs4_eq]
+              arp_due_bound := fun _ => (hdue1_pos (by change len1.val > 0; scalar_tac)).1 }
+      · have hnot_lt : ¬ (s.addresses_len < 4#usize) := by intro h; exact hlt4 (by scalar_tac)
+        have hback_id : arrayMutBack s.addresses s.addresses.to_slice = s.addresses := by
+          apply Subtype.ext
+          rw [arrayMutBack_val s.addresses s.addresses.to_slice (by simp [Array.val_to_slice, s.addresses.property])]
+          rfl
+        have hrun : (let (places, as_mut_back) := (s.addresses.to_slice, arrayMutBack s.addresses)
+            if s.addresses_len < places.len then do
+              let places1 ← places.update s.addresses_len addr
+              let i1 ← s.addresses_len + 1#usize
+              let i2 ← fictionet_layer_link.Link.next_arp Mem { s with addresses := as_mut_back places1, addresses_len := i1 }
+              ok { s with addresses := as_mut_back places1, addresses_len := i1, arp_due := i2 }
+            else ok { s with addresses := as_mut_back places }) = ok s := by
+          dsimp only; rw [hlen4, ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), hback_id]
+        have hcap_t : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = true := by
+          rw [inv.maxAddrs4_eq, hqlen]; simp; have := inv.addrs4_len; omega
+        refine ⟨s, q, hrun, ?_, inv⟩
+        simp [_root_.Link.Calls.Step, readAddress4Request, hcap_t]
   | Withdraw addr =>
     unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4
     obtain ⟨idx, hidx, hidx_le, hne, heq⟩ := place4_spec s addr inv.addrs4_len

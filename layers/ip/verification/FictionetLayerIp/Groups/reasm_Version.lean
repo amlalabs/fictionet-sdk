@@ -30,10 +30,10 @@ inductive reasm.Version where
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 structure reasm.Key where
-  version : reasm.Version
   source : Std.U128
   destination : Std.U128
-  protocol : Std.U8
   id : Std.U32
+  version : reasm.Version
+  protocol : Std.U8
 
 end fictionet_layer_ip

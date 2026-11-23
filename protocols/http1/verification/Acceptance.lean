@@ -4,6 +4,12 @@ import Http1RfcEncodeWitness
 import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
+import Http1RfcBodyWitness
+import Http1RfcRequestLine
+import Http1RfcH16
+import Http1RfcScheme
+import Http1RfcClass
+import Http1RfcSendBodyWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -138,6 +144,17 @@ open Http1Spec Http1Rfc
     cases this)
   (pin := 15130962290719504123)
 
+#rfc_acceptance port_rfc
+  (witness := ⟨Witness.port80, 0#usize, trivial⟩)
+  (mutant http1.uri.port := fun _ _ => ok 0#usize)
+  (refutes := fun claim => by
+    obtain ⟨e, he, hiff⟩ := claim Witness.port80 0#usize
+    simp only [ok.injEq] at he
+    subst he
+    exact absurd ((hiff 2 (by decide) Witness.port80_bound).mp
+      ((port_iff_digits _).mpr Witness.port80_digits)) (by decide))
+  (pin := 2803512914578882358)
+
 #rfc_acceptance media_type_rfc
   (witness := ⟨Witness.textPlain, trivial⟩)
   (mutant http1.send.media_type := fun _ => ok false)
@@ -170,6 +187,37 @@ open Http1Spec Http1Rfc
   (mutant http1.encoder.Encoder.field := fun _ e out _ _ => ok (.Ok (), e, out))
   (refutes := fun claim => Witness.field_encode_refuted claim)
   (pin := 321634093590403196)
+
+/-! ## The body the encoder sends (RFC 9112 7.1; RFC 9110 2.3) -/
+
+#rfc_acceptance chunked_send_encode
+  (witness := by
+    obtain ⟨e0, e', o, w, hst, hl, hf, hidle⟩ := Witness.chunked_finish
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, hst,
+      by rw [hl]; exact ⟨rfl, rfl⟩, [(e', Witness.room64, o, o.val.take w.val, [], none)],
+      fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hf, rfl, rfl, rfl⟩))),
+      fun y hy => by simp at hy, hidle, trivial⟩)
+  (mutant http1.encoder.Encoder.finish := fun _ e out =>
+    ok (.Ok 0#usize, { e with state := .Idle }, out))
+  (refutes := fun claim => by
+    obtain ⟨e0, hst, -, hl⟩ := Witness.chunked_encoder
+    obtain ⟨cb, hcs, -⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 hst
+      (by rw [hl]; exact ⟨rfl, rfl⟩)
+      [({ e0 with state := .Idle }, Witness.room64, Witness.room64, [], [], none)]
+      (fun x hx => by
+        simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
+          List.mem_singleton] at hx
+        subst hx
+        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨0#usize, rfl, rfl, rfl, rfl⟩))))
+      (fun y hy => by simp at hy) rfl
+    obtain ⟨parts, last, tlines, hs, -⟩ := hcs
+    have := congrArg List.length hs
+    simp [CRLF] at this)
+  (pin := 9702207252574435611)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -382,6 +430,92 @@ open Http1Spec Http1Rfc
     exact absurd (hiff.mpr Witness.ab_persists) (by simp))
   (pin := 13138058624925618366)
 
+/-! ## Chunk extensions, and closing after a response (RFC 9112 7.1.1, 6.1, 9.3) -/
+
+#rfc_acceptance chunk_ext_rfc
+  (witness := by
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    exact ⟨strictChoices, 16#u64, s, hs, [49], [bSemi, 97], Witness.ext_hex, Witness.ext_head,
+      by decide, by decide, Witness.extL, Witness.extL_map, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (some (.Err .Malformed), s))
+  (refutes := fun claim => by
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    obtain ⟨s1, s2, v, -, hn⟩ := (claim strictChoices 16#u64 s hs [49] [bSemi, 97] Witness.ext_hex
+      Witness.ext_head (by decide) (by decide) Witness.extL Witness.extL_map).mpr Witness.ext_exts
+    simp at hn)
+  (pin := 15026457812998496281)
+
+#rfc_acceptance close_required_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
+    true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]),
+    Witness.one_fit Witness.abL (by simp [Witness.abL]), Witness.v11Line, 0#usize,
+    http1.head.RequestHead.EMPTY, trivial⟩)
+  (mutant http1.head.request_facts := fun _ _ _ _ _ read => ok { read with close := true })
+  (refutes := fun claim => by
+    obtain ⟨out, rows', -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize Witness.keepChoices
+      Witness.keep_lines rfl true [Witness.spec Witness.abL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+      (Witness.one_fit Witness.abL (by simp [Witness.abL])) Witness.v11Line 0#usize
+      http1.head.RequestHead.EMPTY
+    obtain ⟨read', hr, hiff⟩ := hall _ Witness.ab_section_keep
+    simp only [ok.injEq] at hr
+    subst hr
+    exact Witness.ab_not_close (hiff.mp rfl))
+  (pin := 6462355643247374022)
+
+#rfc_acceptance request_line_fits_method
+  (witness := by
+    obtain ⟨r0, hr0, hv0, -⟩ := request_line_rfc Witness.getLine false
+    exact ⟨Witness.getLine, false, r0, hr0, hv0.mpr Witness.getLine_valid, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with target := { r.target with form := http1.start.Form.Authority } })
+  (refutes := fun claim => Witness.fits_method_refuted claim)
+  (pin := 9374681666065166815)
+
+#rfc_acceptance request_line_version_valid
+  (witness := by
+    obtain ⟨r0, hr0, hv0, -⟩ := request_line_rfc Witness.getLine false
+    exact ⟨Witness.getLine, false, r0, hr0, hv0.mpr Witness.getLine_valid, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with version := { r.version with major := 10#u8 } })
+  (refutes := fun claim => Witness.version_refuted claim)
+  (pin := 15054708861609347225)
+/-! ## The IPv6 pieces (RFC 3986 3.2.2: `h16 ":"`) -/
+
+#rfc_acceptance Http1Rfc.H16.piece_h16c
+  (witness := ⟨Http1Rfc.H16.aColon, trivial⟩)
+  (mutant http1.uri.piece := fun _ _ => ok { «at» := 2#usize, count := 1#usize, compressed := false, «open» := false, done := false, refused := true })
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff⟩ := claim Http1Rfc.H16.aColon
+    simp only [ok.injEq] at hr
+    subst hr
+    exact absurd (hiff.mpr Http1Rfc.H16.aColon_h16c).1 (by decide))
+  (pin := 16809107114253632360)
+
+/-! ## The ABNF core rules DIGIT and HEXDIG (RFC 5234 B.1) -/
+
+#rfc_acceptance digit_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_digit := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isDigit (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 5474130310749356842)
+
+#rfc_acceptance hexdig_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_hex := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isHexdig (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 4902141695781656714)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -403,10 +537,10 @@ The rules not covered yet, and what each needs:
   needs the head and the body above.
 * `ChunkStrict`, `ChunkedStrict`, `SendFields`, `SendBody`, `RequestSendOk`,
   `ResponseSendOk`: a whole message as the encoder writes it; each field
-  line (`field_encode`), the status-line and the chunk-size lines are
-  covered, the body's moves are bridged against this package's own
-  description (`Http1BridgeEncoderBody`), and `send::known_field`, the
-  check of `KnownFieldsGrammar` these require, has no proof yet.
+  line (`field_encode`), the status-line, the chunk-size lines and the
+  chunked body after a head (`chunked_send_encode`, `ChunkedSend`) are
+  covered, and `send::known_field`, the check of `KnownFieldsGrammar` these
+  require, has no proof yet.
 * `TransferCodingParse`: the codec reads each transfer coding (name and
   parameters) only to decide whether the value is a list of them, how many
   there are, which are chunked, and whether a chunked or a compression coding
@@ -419,17 +553,18 @@ The rules not covered yet, and what each needs:
 The other rules of `Http1ProtoSpec`, listed after those above, are not
 covered either, for these reasons, group by group:
 
-* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`, `DIGIT`,
+* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`,
   `RWS`, `BWS` and the like): no rule of their own; the grammars the
   accepted theorems state are built from them.
-* Parts of start-lines and URIs (`scheme`, `host`, `port`, `regName`, the IP
+* Parts of start-lines and URIs (`scheme`, `host`, `regName`, the IP
   address grammars, the paths, `query`, `Authority.Valid`, `AbsUri.Valid`,
-  `AbsUri.httpHostOk`, `Target.Valid`, `Target.fitsMethod`, `Version.Valid`,
-  `reasonPhrase`): decided only inside `RequestLine.Valid`,
-  `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
+  `AbsUri.httpHostOk`, `Target.Valid`, `reasonPhrase`): decided only inside
+  `RequestLine.Valid`, `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
   `status_line_rfc`, `host_value_rfc`). The readers of `uri.rs` for each
   part are bridged to this package's scanners, with no theorem stating one
-  part against its rule alone.
+  part against its rule alone, except `port` (`port_rfc`). `Target.fitsMethod`
+  and `Version.Valid` have their own theorems (`request_line_fits_method`,
+  `request_line_version_valid`).
 * Value grammars: `QuotedString`, `TokenOrQuoted`, `parameter(s)`,
   `TransferParameter` and `TransferCodingParseB` are read only inside
   `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
@@ -441,7 +576,7 @@ covered either, for these reasons, group by group:
   `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
 * What a sender generates (`SenderList`, `SenderTransferEncoding`,
   `KnownFieldsGrammar`, `NoForbiddenRepeats`, `ConnectionOptionsOk`,
-  `SpareFields`, `ChunkedSend`, `Request/ResponseSendWith`,
+  `SpareFields`, `Request/ResponseSendWith`,
   `Request/ResponseSendRecommended`, `upgradeList`, `acceptableCoding`): the
   checks in `send.rs` (`known_field`, `repeats`, `connection_options`) have
   no proof yet, as for `RequestSendOk`. Its check of Content-Range is covered
@@ -456,6 +591,22 @@ covered either, for these reasons, group by group:
   persistence after errors, `hasObsFold` and the other `Inevitably` errors,
   what is delivered, status treatment, `Server*` and `Client*`): decided by
   `engines/http1` over a connection, not by this codec. -/
+
+/-! ## The scheme reader (RFC 3986 3.1) -/
+
+#rfc_acceptance scheme_rfc
+  (witness := ⟨Http1Rfc.SchemeWitness.httpW, 0#usize, trivial⟩)
+  (mutant http1.uri.scheme := fun _ frm => ok frm)
+  (refutes := fun claim => by
+    obtain ⟨r, hr, -, hmax⟩ := claim Http1Rfc.SchemeWitness.httpW 0#usize
+    change ok (0#usize) = ok r at hr
+    simp only [ok.injEq] at hr
+    subst hr
+    have h4 := hmax 4 (by decide)
+      (by rw [Http1Rfc.SchemeWitness.httpW, Http1Rfc.SchemeWitness.slice_val]; decide)
+      Http1Rfc.SchemeWitness.http_scheme
+    simp at h4)
+  (pin := 18281069963536695668)
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
@@ -544,22 +695,22 @@ covered either, for these reasons, group by group:
   Http1Spec.opt => not covered
   Http1Spec.OptElem => not covered
   Http1Spec.ALPHA => not covered
-  Http1Spec.DIGIT => not covered
-  Http1Spec.HEXDIG => not covered
+  Http1Spec.DIGIT => digit_rfc
+  Http1Spec.HEXDIG => hexdig_rfc
   Http1Spec.RWS => not covered
   Http1Spec.BWS => not covered
   -- parts of start-lines and URIs
-  Http1Spec.scheme => not covered
+  Http1Spec.scheme => scheme_rfc
   Http1Spec.userinfo => not covered
   Http1Spec.host => not covered
-  Http1Spec.port => not covered
+  Http1Spec.port => port_rfc
   Http1Spec.regName => not covered
   Http1Spec.ipLiteral => not covered
   Http1Spec.ipv4address => not covered
   Http1Spec.ipv6address => not covered
   Http1Spec.ipvFuture => not covered
   Http1Spec.h16 => not covered
-  Http1Spec.h16c => not covered
+  Http1Spec.h16c => Http1Rfc.H16.piece_h16c
   Http1Spec.h16pre => not covered
   Http1Spec.ls32 => not covered
   Http1Spec.dcolon => not covered
@@ -577,8 +728,8 @@ covered either, for these reasons, group by group:
   Http1Spec.AbsUri.Valid => not covered
   Http1Spec.AbsUri.httpHostOk => not covered
   Http1Spec.Target.Valid => not covered
-  Http1Spec.Target.fitsMethod => not covered
-  Http1Spec.Version.Valid => not covered
+  Http1Spec.Target.fitsMethod => request_line_fits_method
+  Http1Spec.Version.Valid => request_line_version_valid
   Http1Spec.reasonPhrase => not covered
   -- value grammars read inside a covered rule, or not read
   Http1Spec.QuotedString => not covered
@@ -588,8 +739,8 @@ covered either, for these reasons, group by group:
   Http1Spec.parameters => not covered
   Http1Spec.TransferParameter => not covered
   Http1Spec.TransferCodingParseB => not covered
-  Http1Spec.ChunkExtItem => not covered
-  Http1Spec.ChunkExts => not covered
+  Http1Spec.ChunkExtItem => chunk_ext_rfc
+  Http1Spec.ChunkExts => chunk_ext_rfc
   Http1Spec.TEValue => not covered
   Http1Spec.TEMemberParse => not covered
   Http1Spec.TEMemberParseB => not covered
@@ -609,7 +760,7 @@ covered either, for these reasons, group by group:
   Http1Spec.NoForbiddenRepeats => not covered
   Http1Spec.ConnectionOptionsOk => not covered
   Http1Spec.SpareFields => not covered
-  Http1Spec.ChunkedSend => not covered
+  Http1Spec.ChunkedSend => chunked_send_encode
   Http1Spec.RequestSendWith => not covered
   Http1Spec.ResponseSendWith => not covered
   Http1Spec.RequestSendRecommended => not covered
@@ -640,8 +791,8 @@ covered either, for these reasons, group by group:
   Http1Spec.RequestEnd => not covered
   Http1Spec.bodyPending => not covered
   Http1Spec.canFinish => not covered
-  Http1Spec.closeRequired => not covered
-  Http1Spec.framingForbidsReuse => not covered
+  Http1Spec.closeRequired => close_required_recv
+  Http1Spec.framingForbidsReuse => close_required_recv
   Http1Spec.contentFollows => not covered
   Http1Spec.expectsContinue => not covered
   Http1Spec.headPending => not covered

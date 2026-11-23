@@ -38,3 +38,7 @@ package dnsSpec where
 @[default_target] lean_lib DnsDecodedNames
 
 @[default_target] lean_lib DnsRoles
+
+@[default_target] lean_lib DnsAuditWitnesses
+
+@[default_target] lean_lib DnsAuditClaudeWitnesses

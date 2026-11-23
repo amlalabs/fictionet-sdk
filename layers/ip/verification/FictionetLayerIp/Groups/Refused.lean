@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
@@ -91,8 +90,7 @@ impl_def Refused.Insts.CoreCmpEq : core.cmp.Eq Refused := {
 def refusal_of
   (why : fictionet_core.layer.PairRefusal (fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage))
+  (fictionet_interface_datagrams.Errored (Slice Std.U8)))
   (fictionet_interface_datagrams.PortUnreachable
   (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) :
   Result (Option ((fictionet_interface_datagrams.Datagram (Slice Std.U8)) ×
@@ -106,12 +104,8 @@ def refusal_of
       | fictionet_interface_datagrams.Upward.Transport _ d =>
         ok (some (d, Refused.Protocol))
       | fictionet_interface_datagrams.Upward.Error _ _ => ok none
-      | fictionet_interface_datagrams.Upward.None => ok none
-    | fictionet_interface_datagrams.Up.Done _ _ => ok none
-    | fictionet_interface_datagrams.Up.Answer _ _ => ok none
     | fictionet_interface_datagrams.Up.PathMtu _ _ => ok none
     | fictionet_interface_datagrams.Up.ProbeDue _ _ => ok none
-    | fictionet_interface_datagrams.Up.RefusedSetting _ _ => ok none
   | fictionet_core.layer.PairRefusal.Refused pu =>
     ok (some (pu.datagram, Refused.Port))
 

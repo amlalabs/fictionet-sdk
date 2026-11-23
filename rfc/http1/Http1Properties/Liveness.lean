@@ -96,21 +96,58 @@ theorem server_answers_continue_premise :
       ServerEvent.continueDue strictChoices (serverRun.take 1) 0 :=
   ⟨serverRun_stopOk, put_continueDue⟩
 
+/-- A response that ends the connection still ends it after more events. -/
+theorem closesAfter_append {ch : Choices} {pre more : List ServerEvent} {i s : Nat} {c : Bool}
+    (h : ServerEvent.closesAfter ch pre i s c) : ServerEvent.closesAfter ch (pre ++ more) i s c := by
+  rcases h with h | ⟨hi, ⟨m, v, fs, hm, hc⟩ | ⟨m, v, fs, hm, hc⟩⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨hi, Or.inl ⟨m, v, fs, List.mem_append_left _ hm, hc⟩⟩
+  · exact Or.inr ⟨hi, Or.inr ⟨m, v, fs, List.mem_append_left _ hm, hc⟩⟩
+
+/-- The first close in a list of events. -/
+theorem first_close (q r : List ServerEvent) :
+    ∃ q' r', q ++ .close :: r = q' ++ .close :: r' ∧ ServerEvent.close ∉ q' := by
+  induction q with
+  | nil => exact ⟨[], r, rfl, by simp⟩
+  | cons x q ih =>
+    by_cases hx : x = .close
+    · subst hx
+      exact ⟨[], q ++ .close :: r, rfl, by simp⟩
+    · obtain ⟨q', r', h, hn⟩ := ih
+      exact ⟨x :: q', r', by simp [h], by simp [hn, Ne.symm hx]⟩
+
 /-- RFC 9112 9.6, 6.1, 9.3: after a response that ends the connection, the
-server's next event is its close. -/
+server closes; before its close only the client's close of the connection may
+come (RFC 9112 9.5). -/
 theorem server_closes_after_response {ch : Choices} {persistent : Bool} {safe : Bytes → Bool}
     {es pre post : List ServerEvent} {i s : Nat} {c : Bool}
     (h : ServerStopOk ch persistent safe es) (hs : es = pre ++ .sendResponse i s c :: post)
-    (hcl : c = true ∨ (isInformational s = false ∧
-      (ServerEvent.reqCloses pre i ∨ ServerEvent.reqMustClose ch pre i))) :
-    post.head? = some .close := by
-  have hstep := h.1 pre _ post hs
-  rcases hstep.2.2.2.2.2.2.1 i s c rfl hcl with h' | rfl
-  · exact h'
-  · exfalso
-    refine h.2 ⟨?_, Or.inl ⟨pre, i, s, c, hs, hcl⟩⟩
-    rw [hs]
-    simpa using hstep.1
+    (hcl : ServerEvent.closesAfter ch pre i s c) :
+    ∃ q r, post = q ++ .close :: r ∧ ∀ e ∈ q, e = .peerClosed := by
+  have hpre : ServerEvent.close ∉ pre := fun hc =>
+    nomatch ((h.1 pre _ post hs).1 hc).1
+  have hmem : ServerEvent.close ∈ post := by
+    refine Classical.byContradiction fun hno => ?_
+    refine h.2 ⟨?_, Or.inl ⟨i, s, c, by simp [hs], ?_⟩⟩
+    · simp [hs, hpre, hno]
+    · rw [hs, show pre ++ ServerEvent.sendResponse i s c :: post =
+        pre ++ (ServerEvent.sendResponse i s c :: post) from rfl]
+      exact closesAfter_append hcl
+  obtain ⟨q, r, hq, hnot⟩ : ∃ q r, post = q ++ .close :: r ∧ ServerEvent.close ∉ q := by
+    obtain ⟨q, r, hq⟩ := List.append_of_mem hmem
+    obtain ⟨q', r', h', hn⟩ := first_close q r
+    exact ⟨q', r', hq.trans h', hn⟩
+  refine ⟨q, r, hq, fun e he => ?_⟩
+  obtain ⟨q1, q2, hq1⟩ := List.append_of_mem he
+  have hsplit : es = (pre ++ ServerEvent.sendResponse i s c :: q1) ++ e :: (q2 ++ .close :: r) := by
+    simp [hs, hq, hq1]
+  rcases (h.1 _ _ _ hsplit).2.2.2.2.2.2.1
+      ⟨i, s, c, by simp, by
+        rw [show pre ++ ServerEvent.sendResponse i s c :: q1 =
+          pre ++ (ServerEvent.sendResponse i s c :: q1) from rfl]
+        exact closesAfter_append hcl⟩ with hc | hp
+  · exact absurd (hc ▸ he) hnot
+  · exact hp
 
 theorem server_closes_after_response_premise :
     ServerStopOk strictChoices true (fun _ => false) serverRun ∧
@@ -139,8 +176,8 @@ not persist, the client's next event is its close. -/
 theorem client_closes_after_response {ch : Choices} {retry persistent : Bool}
     {es pre post : List ClientEvent} {m : Bytes} {s : Nat} {v : Version} {fs : List Field}
     {t : Bool} (h : ClientStopOk ch retry persistent es)
-    (hs : es = pre ++ .recvResponse m s v fs t :: post) (he : responseEnds ch v fs t) :
-    post.head? = some .close := by
+    (hs : es = pre ++ .recvResponse m s v fs t :: post)
+    (he : responseClosesAfter ch s v fs t) : post.head? = some .close := by
   have hstep := h.1 pre _ post hs
   rcases (hstep.2.2.2.2.1 m s v fs t rfl).2 he with h' | rfl
   · exact h'
@@ -169,10 +206,10 @@ theorem client_closes_premise :
     ClientStopOk strictChoices false true clientRun ∧
       clientRun = clientRun.take 4 ++
         .recvResponse (str "GET") 200 http11 respCloseFields false :: [.close] ∧
-      responseEnds strictChoices http11 respCloseFields false ∧
+      responseClosesAfter strictChoices 200 http11 respCloseFields false ∧
       ClientEvent.sendRequest (str "GET") true ∈ clientRun.take 4 ∧
       sends (clientRun.take 4) = finals (clientRun.take 4) + 1 :=
-  ⟨clientRun_stopOk, rfl, respClose_ends, by simp [clientRun],
+  ⟨clientRun_stopOk, rfl, Or.inr (Or.inl respClose_closes), by simp [clientRun],
     by simp [clientRun, sends, finals, isInformational]⟩
 
 /-- RFC 9112 6.3 item 6: when the sender closes or the recipient times out

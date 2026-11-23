@@ -18,8 +18,10 @@ enum Reading {
     /// MTU in the low sixteen of the four octets), or Packet Too Big
     /// (`ICMPv6` type 2, all thirty-two): the MTU reported.
     TooBig(u32),
-    /// Protocol or Port Unreachable (ICMP type 3, codes 2 and 3; `ICMPv6`
-    /// type 1, code 4): the hard errors of RFC 1122 section 4.2.3.9.
+    /// Protocol or Port Unreachable (ICMP type 3, codes 2 and 3): hard
+    /// errors (RFC 9293 section 3.9.2.2: "For ICMP these include
+    /// Destination Unreachable -- codes 2-4"; code 4 is read as `TooBig`).
+    /// RFC 9293 names no `ICMPv6` hard error, so none is read as one.
     Hard,
     /// Any other error: soft.
     Soft,
@@ -32,9 +34,6 @@ const fn reading(message: IcmpMessage, v6: bool) -> Reading {
         if message.kind == 2 {
             let mtu = ((r[0] as u32) << 24) | ((r[1] as u32) << 16) | ((r[2] as u32) << 8);
             return Reading::TooBig(mtu | r[3] as u32);
-        }
-        if (message.kind == 1) & (message.code == 4) {
-            return Reading::Hard;
         }
         return Reading::Soft;
     }
@@ -81,10 +80,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// 5927 section 4.1). Then: a Source Quench is discarded (RFC 6633
     /// section 3); fragmentation needed or Packet Too Big lowers
     /// Eff.snd.MSS to the reported MTU (RFC 1191 section 6.1, RFC 8201
-    /// section 5.2, with RFC 9293 section 3.7.1's formula); Protocol and
-    /// Port Unreachable abort a connection in SYN-SENT (RFC 1122 section
-    /// 4.2.3.9: "These are hard error conditions, so TCP SHOULD abort the
-    /// connection"; RFC 5461 section 4 keeps them soft once synchronized);
+    /// section 5.2, with RFC 9293 section 3.7.1's formula); ICMP Protocol
+    /// and Port Unreachable abort a connection in SYN-SENT (RFC 9293 section
+    /// 3.9.2.2: "These are hard error conditions, so TCP implementations
+    /// SHOULD abort the connection (SHLD-26)"; RFC 5461 section 4 keeps
+    /// them soft once synchronized), and nothing else aborts it;
     /// every other error is soft: the connection goes on and keeps it for
     /// the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
     /// connection, and it SHOULD make the information available to the
@@ -111,6 +111,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Effect::Abort;
         }
         self.soft_error = Some(message);
+        let enabled = self.reports.enabled;
+        if matches!(enabled, crate::conn::ReportSwitch::On) {
+            self.reports.icmp = crate::conn::IcmpReport {
+                active: true,
+                ipv6: v6,
+                kind: message.kind,
+                code: message.code,
+            };
+            self.reports.pending = true;
+        }
         self.changed = true;
         Effect::Kept
     }

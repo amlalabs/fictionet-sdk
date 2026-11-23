@@ -1883,8 +1883,9 @@ SCID Len, SCID, the type-specific fields, Length, Packet Number, Payload.
 def LongPnImage (v : Version) (t : LongType) (reserved : Nat) (dcid scid typeSpecific : Bytes)
     (pnLen pn : Nat) (payload : Bytes) (bs : Bytes) (pnOff : Nat) : Prop :=
   reserved < 4 ∧ 1 ≤ pnLen ∧ pnLen ≤ 4 ∧ pn < 2 ^ (8 * pnLen) ∧
-  -- 17.2: "In QUIC version 1, this value MUST NOT exceed 20 bytes" (RFC 9369
-  -- 3: version 2 implements version 1 except for listed differences).
+  -- RFC 9369 3: version 2 implements version 1 except for listed
+  -- differences, and RFC 9000 17.2: "In QUIC version 1, this value MUST NOT
+  -- exceed 20 bytes".
   dcid.length ≤ 20 ∧ scid.length ≤ 20 ∧
   -- Figures 15-17: Packet Payload (8..), at least one byte.
   1 ≤ payload.length ∧
@@ -3744,9 +3745,10 @@ example : ¬ VersionInformationParsed .server ⟨1, []⟩
 
 /-! ## Transport parameters (RFC 9000 section 18)
 
-"The extension_data field of the quic_transport_parameters extension defined
-in [QUIC-TLS] contains the QUIC transport parameters. They are encoded as a
-sequence of transport parameters" (section 18; RFC 9001 section 8.2). This
+The quic_transport_parameters extension is RFC 9001 section 8.2. RFC 9000
+section 18: "The extension_data field of the quic_transport_parameters
+extension defined in [QUIC-TLS] contains the QUIC transport parameters. They
+are encoded as a sequence of transport parameters". This
 section states that sequence and the value of each parameter section 18.2
 /- RFC 9000 §18.2, verbatim:
 

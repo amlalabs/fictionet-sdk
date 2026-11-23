@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzFromWire2_from_wire
+public import FictionetPz.Groups.split
 public import FictionetProtoUdp.Groups.udp_Header
+public import FictionetProtoUdp.Groups.udp_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,5 +47,23 @@ def udp.Header.pz_read (a : Array Std.U8 8#usize) : Result udp.Header := do
     fictionet_pz.byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire
       (Array.make 2#usize [ i6, i7 ])
   ok { source := u, destination := u1, length := u2, checksum := u3 }
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::parse]:
+    Source: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.parse
+  (source : Slice Std.U8) :
+  Result (core.result.Result (udp.Header × (Slice Std.U8)) udp.Error)
+  := do
+  let o ← fictionet_pz.split 8#usize source
+  match o with
+  | none => ok (core.result.Result.Err udp.Error.Short)
+  | some p =>
+    let (a, rest) := p
+    let v ← udp.Header.pz_read a
+    let r ← udp.Header.validate v
+    match r with
+    | core.result.Result.Ok _ => ok (core.result.Result.Ok (v, rest))
+    | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 end fictionet_proto_udp

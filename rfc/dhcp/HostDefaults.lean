@@ -204,36 +204,40 @@ RFC 1256 5.1:
   Default: 224.0.0.2 if the host supports IP multicast on
   the interface, else 255.255.255.255
 
-RFC 2131 3.4:
-     3.4 Obtaining parameters with externally configured network
-         address . . . . . . . . . . . . . . . . . . . . . . . . . . . 20
-     3.5 Client parameters in DHCP . . . . . . . . . . . . . . . . . . 21
-     3.6 Use of DHCP in clients with multiple interfaces . . . . . . . 22
-     3.7 When clients should use DHCP. . . . . . . . . . . . . . . . . 22
-     4.  Specification of the DHCP client-server protocol. . . . . . . 22
-     4.1 Constructing and sending DHCP messages. . . . . . . . . . . . 22
-     4.2 DHCP server administrative controls . . . . . . . . . . . . . 25
-     4.3 DHCP server behavior. . . . . . . . . . . . . . . . . . . . . 26
-     4.4 DHCP client behavior. . . . . . . . . . . . . . . . . . . . . 34
-     5.  Acknowledgments. . . . . . . . . . . . . . . . . . . . . . . .42
-     6.  References . . . . . . . . . . . . . . . . . . . . . . . . . .42
-     7.  Security Considerations. . . . . . . . . . . . . . . . . . . .43
-     8.  Author's Address . . . . . . . . . . . . . . . . . . . . . . .44
-     A.  Host Configuration Parameters  . . . . . . . . . . . . . . . .45
-  List of Figures
-     1. Format of a DHCP message . . . . . . . . . . . . . . . . . . .  9
-     2. Format of the 'flags' field. . . . . . . . . . . . . . . . . . 11
-     3. Timeline diagram of messages exchanged between DHCP client and
-        servers when allocating a new network address. . . . . . . . . 15
-     4. Timeline diagram of messages exchanged between DHCP client and
-        servers when reusing a previously allocated network address. . 18
-     5. State-transition diagram for DHCP clients. . . . . . . . . . . 34
-  List of Tables
-     1. Description of fields in a DHCP message. . . . . . . . . . . . 10
-     2. DHCP messages. . . . . . . . . . . . . . . . . . . . . . . . . 14
-     3. Fields and options used by DHCP servers. . . . . . . . . . . . 28
-     4. Client messages from various states. . . . . . . . . . . . . . 33
-     5. Fields and options used by DHCP clients. . . . . . . . . . . . 37
+RFC 2131 Appendix A:
+  Host Configuration Parameters
+
+     IP-layer_parameters,_per_host:_
+
+     Be a router                     on/off                 HRC 3.1
+     Non-local source routing        on/off                 HRC 3.3.5
+     Policy filters for
+     non-local source routing        (list)                 HRC 3.3.5
+     Maximum reassembly size         integer                HRC 3.3.2
+     Default TTL                     integer                HRC 3.2.1.7
+     PMTU aging timeout              integer                MTU 6.6
+     MTU plateau table               (list)                 MTU 7
+     IP-layer_parameters,_per_interface:_
+     IP address                      (address)              HRC 3.3.1.6
+     Subnet mask                     (address mask)         HRC 3.3.1.6
+     MTU                             integer                HRC 3.3.3
+     All-subnets-MTU                 on/off                 HRC 3.3.3
+     Broadcast address flavor        0x00000000/0xffffffff  HRC 3.3.6
+     Perform mask discovery          on/off                 HRC 3.2.2.9
+     Be a mask supplier              on/off                 HRC 3.2.2.9
+     Perform router discovery        on/off                 RD 5.1
+     Router solicitation address     (address)              RD 5.1
+     Default routers, list of:
+             router address          (address)              HRC 3.3.1.6
+             preference level        integer                HRC 3.3.1.6
+     Static routes, list of:
+             destination             (host/subnet/net)      HRC 3.3.1.2
+             destination mask        (address mask)         HRC 3.3.1.2
+             type-of-service         integer                HRC 3.3.1.2
+             first-hop router        (address)              HRC 3.3.1.2
+             ignore redirects        on/off                 HRC 3.3.1.2
+             PMTU                    integer                MTU 6.6
+             perform PMTU discovery  on/off                 MTU 6.6
 -/
 /-- RFC 1256 section 5.1, referenced by RFC 2131 Appendix A, in addition
 to the Host Requirements defaults. Capabilities are actual capabilities,

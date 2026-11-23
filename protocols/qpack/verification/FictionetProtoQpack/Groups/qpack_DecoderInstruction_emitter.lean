@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoQpack.Groups.qpack_DecoderInstruction
 public import FictionetProtoQpack.Groups.qpack_Put
 @[expose] public section
@@ -21,9 +20,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::DecoderInstruction}::emitter]:

@@ -210,8 +210,13 @@ def discovery.Link.request
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   match request with
-  | fictionet_interface_packets.AddressRequest.Install address anycast _ _ =>
-    discovery.Link.install memoryMemoryInst self now address anycast
+  | fictionet_interface_packets.AddressRequest.Install address anycast
+    preferred_lifetime valid_lifetime =>
+    let b := core.option.Option.is_some preferred_lifetime
+    let b1 := core.option.Option.is_some valid_lifetime
+    if b || b1
+    then ok self
+    else discovery.Link.install memoryMemoryInst self now address anycast
   | fictionet_interface_packets.AddressRequest.Withdraw address =>
     discovery.Link.withdraw memoryMemoryInst self address
 

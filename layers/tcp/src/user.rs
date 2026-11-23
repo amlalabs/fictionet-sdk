@@ -3,12 +3,13 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_proto_tcp::segment::{Decoded, Network};
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
-    Bound, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ends, Fin, Isn, MSS_V4, MSS_V6, Opened, Reset,
-    Stamps, State, Timers,
+    Bound, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin,
+    IcmpReport, Isn, MSS_V4, MSS_V6, Opened, RecvCold, ReopenState, Reset, Sack, SendCold, Stamps,
+    State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::CYCLE;
@@ -35,6 +36,15 @@ pub enum CallError {
     /// an invalid remote IP address (e.g., a broadcast or multicast
     /// address) (MUST-46)").
     InvalidRemote,
+    /// "error: insufficient resources" (sections 3.10.1, 3.10.2 and
+    /// 3.10.3): an OPEN with no row to hold the connection, or a SEND of
+    /// more octets than the send buffer has room for ("If there is
+    /// insufficient space to remember this buffer, simply return "error:
+    /// insufficient resources"").
+    InsufficientResources,
+    /// A passive OPEN conflicted with an existing non-SYN connection record
+    /// on the same local port (RFC 9293 section 3.9.1.1, MUST-42).
+    PortInUse,
 }
 
 /// What a RECEIVE finds (section 3.10.3).
@@ -195,9 +205,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.window = 0;
         self.send.max_window = 0;
         self.send.fin = Fin::None;
+        self.send_cold = SendCold::EMPTY;
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
+        self.recv_cold = RecvCold::EMPTY;
         self.recv.unacknowledged = 0;
         self.recv.fin = false;
         self.timers = Timers::NONE;
@@ -205,8 +217,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.agreed.stamps = Stamps::Off;
         self.agreed.send_shift = 0;
         self.agreed.scaling = crate::conn::Scaling::Off;
+        self.agreed.sack = Sack::Off;
+        self.agreed.ecn = Ecn::Off;
         self.agreed.receive_shift = shift_for(self.recv.buffer.capacity());
+        self.retrans.una_since = self.now;
+        self.retrans.r1_advised = false;
+        self.retrans.negative_advice_owed = false;
+        self.karn.active = false;
+        let ecn_on = self.ecn.enabled;
+        self.ecn = EcnState {
+            enabled: ecn_on,
+            ..EcnState::OFF
+        };
+        self.cc.cubic = crate::congestion::Cubic::INITIAL;
+        self.reports.close = CloseReport::None;
+        self.reports.urgent = false;
+        self.reports.icmp = IcmpReport::NONE;
+        self.reports.r1 = false;
+        self.reports.pending = false;
         self.start_idle();
+        self.refresh_cold_mask();
     }
 
     /// Whether the row's ISS is still to be chosen: its first SYN is still
@@ -251,7 +281,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Err(e);
         }
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.opened = Opened::Active;
+        self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
         let mss = Self::mss_for(&ends.network);
@@ -259,7 +294,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.agreed.send_mss = mss.1;
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
+        self.recv_cold.consumed = CYCLE;
+        self.reopen = ReopenState::NONE;
         self.state = State::SynSent;
+        self.refresh_cold_mask();
         self.changed = true;
         Ok(())
     }
@@ -280,6 +318,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ends.remote_port = 0;
         self.bound = bound;
         self.opened = Opened::Passive;
+        self.generation = self.generation.wrapping_add(1);
         self.listen_again();
         Ok(())
     }
@@ -287,18 +326,41 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
     /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
     /// ISN chosen then.
-    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, now: u64) {
+    #[cold]
+    #[inline(never)]
+    pub fn accept_syn(
+        &mut self,
+        mss: Option<u16>,
+        window_scale: Option<u8>,
+        sack_permitted: segment::Permitted,
+        seg: Seg,
+        ends: Ends,
+        now: u64,
+    ) {
         self.owes = true;
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
         let shift = self.agreed.receive_shift;
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
+        self.recv_cold.consumed = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
-        self.agree(decoded, shift);
+        self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
+        let ecn_enabled = self.ecn.enabled;
+        if matches!(ecn_enabled, Ecn::On)
+            & crate::arrive::has(seg.flags, crate::arrive::ECE)
+            & crate::arrive::has(seg.flags, crate::arrive::CWR)
+        {
+            self.agreed.ecn = Ecn::On;
+        }
+        self.refresh_cold_mask();
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -354,18 +416,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
-        self.recv.buffer.consume(count);
-        let room = self.room();
+        if (count >= self.recv.buffer.len) & (self.recv.early.len == 0) {
+            self.recv.buffer.clear();
+        } else {
+            self.recv.buffer.consume(count);
+        }
+        if (self.cold_mask & COLD_RX) != 0 {
+            self.consume_cold();
+        }
         let offered = self.receive_window();
-        let step = self.update_step();
-        let small = 2 * offered <= self.recv.buffer.capacity() as u64;
-        let synchronized = matches!(
-            self.state,
-            State::Established | State::FinWait1 | State::FinWait2
-        );
-        if synchronized & small & (room >= offered + step) {
-            self.ack_owed = true;
-            self.owes = true;
+        let cap = self.recv.buffer.capacity() as u64;
+        if 2 * offered <= cap {
+            let synchronized = matches!(
+                self.state,
+                State::Established | State::FinWait1 | State::FinWait2
+            );
+            if synchronized && (self.room() >= offered + self.update_step()) {
+                self.ack_owed = true;
+                self.owes = true;
+            }
+        }
+    }
+
+    /// Updates cold urgent-consumption state when `COLD_RX` is active.
+    #[cold]
+    #[inline(never)]
+    const fn consume_cold(&mut self) {
+        let held = (self.recv.buffer.len as u64) + (self.recv.fin as u64);
+        self.recv_cold.consumed = crate::seq::sub0(self.recv.next, held);
+        if self.recv_cold.consumed >= self.recv.urgent {
+            self.recv_cold.urgent_signaled = false;
+            self.refresh_cold_mask();
         }
     }
 
@@ -389,7 +470,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let state = self.state;
         match state {
-            State::Listen | State::SynSent => self.close_row(),
+            State::Listen => self.close_row(),
+            State::SynSent => {
+                if self.send.buffer.len > 0 {
+                    self.reports.close = CloseReport::Closing;
+                    self.reports.pending = true;
+                }
+                self.send.buffer.clear();
+                self.close_row();
+            }
             State::SynReceived => {
                 self.send.fin = Fin::Queued;
                 if self.send.buffer.len == 0 {
@@ -451,6 +540,60 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn commit(&mut self, count: usize) {
         self.owes = true;
         self.send.buffer.commit(count);
+    }
+
+    /// SEND of `count` octets the user wrote in place, in the send buffer's
+    /// free room (section 3.10.2): held for sending.
+    ///
+    /// # Errors
+    ///
+    /// As `send_refusal`; `InsufficientResources` when the room holds fewer
+    /// than `count` ("If there is insufficient space to remember this
+    /// buffer, simply return "error: insufficient resources"").
+    pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
+        self.send_written_urgent(count, false)
+    }
+
+    /// SEND of `count` octets written in place, with the URGENT flag
+    /// (RFC 9293 section 3.8.5 MUST-30/31, section 3.10.2).
+    ///
+    /// # Errors
+    ///
+    /// As `send_written`.
+    pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
+        self.owes = true;
+        if let Some(e) = self.send_refusal() {
+            return Err(e);
+        }
+        if count > self.send.buffer.room() {
+            return Err(CallError::InsufficientResources);
+        }
+        self.send.buffer.commit(count);
+        if urgent {
+            let end = self.send.una.saturating_add(self.send.buffer.len as u64);
+            self.send_cold.urgent = end;
+            self.send_cold.urgent_active = true;
+            self.refresh_cold_mask();
+        }
+        Ok(())
+    }
+
+    /// RECEIVE of `count` ready octets the user read in place (section
+    /// 3.10.3): their room is free again (`consume`).
+    ///
+    /// # Errors
+    ///
+    /// `ConnectionClosing` once the peer's FIN came and every octet before
+    /// it was read; `ConnectionDoesNotExist` in CLOSED.
+    pub fn receive_read(&mut self, count: usize) -> Result<(), CallError> {
+        match self.receive() {
+            Receive::Ready => {
+                self.consume(count);
+                Ok(())
+            }
+            Receive::Closing => Err(CallError::ConnectionClosing),
+            Receive::DoesNotExist => Err(CallError::ConnectionDoesNotExist),
+        }
     }
 
     /// The octets in the send buffer: sent and not acknowledged, and not

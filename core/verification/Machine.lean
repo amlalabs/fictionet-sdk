@@ -119,6 +119,35 @@ theorem lex_cases {r₁ : Rank K₁} {r₂ : Rank K₂} {x y : K₁ × K₂}
     · exact Or.inr ⟨e, Or.inl h⟩
   · exact Or.inr ⟨rfl, Or.inr rfl⟩
 
+/-- A pair is lower when its first part is no higher and its second part is
+lower. -/
+theorem lex_lt_of_le_of_lt {r₁ : Rank K₁} {r₂ : Rank K₂} {x y : K₁ × K₂}
+    (h₁ : r₁.le x.1 y.1) (h₂ : r₂.lt x.2 y.2) : (lex r₁ r₂).lt x y := by
+  rcases h₁ with h₁ | e
+  · exact lex_lt_of_fst h₁
+  · exact lex_lt_of_snd e h₂
+
+/-- The rank on pairs in which neither part is higher and one is lower. -/
+def prod (r₁ : Rank K₁) (r₂ : Rank K₂) : Rank (K₁ × K₂) where
+  lt x y := r₁.le x.1 y.1 ∧ r₂.le x.2 y.2 ∧ (r₁.lt x.1 y.1 ∨ r₂.lt x.2 y.2)
+  wf := Subrelation.wf (r := (lex r₁ r₂).lt) (by
+    rintro x y ⟨h₁, h₂, h⟩
+    rcases h with h | h
+    · exact lex_lt_of_fst h
+    · exact lex_lt_of_le_of_lt h₁ h) (lex r₁ r₂).wf
+  trans := by
+    rintro x y z ⟨a₁, a₂, a⟩ ⟨b₁, b₂, -⟩
+    refine ⟨le_trans a₁ b₁, le_trans a₂ b₂, ?_⟩
+    rcases a with a | a
+    · exact Or.inl (lt_of_lt_of_le a b₁)
+    · exact Or.inr (lt_of_lt_of_le a b₂)
+
+theorem prod_le_both {r₁ : Rank K₁} {r₂ : Rank K₂} {x y : K₁ × K₂}
+    (h : (prod r₁ r₂).le x y) : r₁.le x.1 y.1 ∧ r₂.le x.2 y.2 := by
+  rcases h with ⟨h₁, h₂, -⟩ | rfl
+  · exact ⟨h₁, h₂⟩
+  · exact ⟨Or.inr rfl, Or.inr rfl⟩
+
 end Rank
 
 /-! ## Pulls -/

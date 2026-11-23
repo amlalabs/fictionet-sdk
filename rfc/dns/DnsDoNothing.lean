@@ -16,8 +16,8 @@ fails the spec:
   1123 6.1.3.3: "MUST give up and return a soft error");
 * a resolver that, given a reply with TC set, does not ask again on a larger
   channel (RFC 2181 9);
-* a caching resolver that does not cache an authoritative name error (RFC
-  2308 8: "if a resolver caches anything it must also cache negative
+* a caching resolver that does not cache an authoritative name error
+  (RFC 2308 8: "if a resolver caches anything it must also cache negative
   answers");
 * a middlebox that passes nothing (RFC 6891 6.2.6: "MUST NOT limit DNS
   messages over UDP to 512 bytes").
@@ -32,30 +32,34 @@ open Dns.Run Dns.Resolver Dns.Satisfiable
 
 /-- A responder that sends nothing back for a query the RFC requires it to
 answer with FORMERR fails `ServedOk`, whatever else it is. -/
-theorem served_needs_formErr {p : Responder} {s : Served} (h : MustReplyFormErr p.opq s.query)
+theorem served_needs_formErr {p : Responder} {s : Served}
+    (hsess : ∀ c, s.on = .tcp c → s.sessionUnavailable = false)
+    (h : MustReplyFormErr p.opq s.query)
     (hn : s.reply = none) : ¬ ServedOk p s := by
   intro hs
-  have := hs.1 h
+  have := hs.1 hsess h
   rw [hn] at this
   cases this
 
 /-- A responder that sends nothing back for a query with an EDNS version it
 does not implement fails `ServedOk`. -/
 theorem served_needs_badVers {p : Responder} {s : Served} {q : Message}
+    (hsess : ∀ c, s.on = .tcp c → s.sessionUnavailable = false)
     (hd : decodeWith p.opq s.query = .ok q) (hq : q.header.qr = false) {o : Opt}
     (ho : q.opt? = some o) (hv : o.version.val ≠ 0) (hn : s.reply = none) : ¬ ServedOk p s := by
   intro hs
-  have := hs.2.1 q hd hq ⟨o, ho, hv⟩
+  have := hs.2.1 hsess q hd hq ⟨o, ho, hv⟩
   rw [hn] at this
   cases this
 
 /-- The world's server, silent for the query with two OPT records. -/
 theorem silent_formErr : ¬ ServedOk responder { s3 with reply := none } :=
-  served_needs_formErr mustReply_q3 rfl
+  served_needs_formErr (fun _ h => by cases h) mustReply_q3 rfl
 
 /-- The world's server, silent for the query with EDNS version 1. -/
 theorem silent_badVers : ¬ ServedOk responder { s4 with reply := none } :=
-  served_needs_badVers decT_q4 rfl (o := ⟨1232, 0, 1, false, 0, []⟩) rfl (by decide) rfl
+  served_needs_badVers (fun _ h => by cases h) decT_q4 rfl (o := ⟨1232, 0, 1, false, 0, []⟩)
+    rfl (by decide) rfl
 
 /-- The world's run with every reply withheld fails `ResponderRunOk`. -/
 theorem silent_run :
@@ -80,7 +84,7 @@ theorem untaken_pipeline (p : Responder) : ¬ ResponderRunOk p ⟨[], [(1, strea
 theorem silent_lookup {p : Requestor} {l : Lookup} (hs : 0 < l.transmissions)
     (hu : l.used = none) (hr : l.result = none) : ¬ LookupOk p l := by
   intro h
-  have := h.2.2.2.2.2.1 hs hu
+  have := (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hs hu).1
   rw [hr] at this
   cases this
 
@@ -91,14 +95,15 @@ theorem silent_l5 : ¬ LookupOk requestor { l5 with result := none } :=
 /-- The `big.ex.` lookup that, given the truncated UDP reply, stops there
 with a soft error instead of asking again over TCP. -/
 def tcIgnored : Lookup :=
-  ⟨bigQ, [.sent .udp (client 40002) server (b q5), .received .udp server (client 40002) (b r5)],
+  ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
+      .received 1020 .udp server (client 40002) (b r5)],
     none, some .temporaryFailure, 1020, ([e1], [e1]), ([n1], [n1])⟩
 
 theorem tcIgnored_fails : ¬ LookupOk requestor tcIgnored := by
   intro h
   have ha : tcIgnored.Answers true 1 0 q5 r5 :=
     answers_of (by decide +kernel)
-  obtain ⟨on, ⟨qs, qd, hq⟩, ht | ⟨hw, -⟩⟩ := h.2.2.1 1 0 q5 r5 ha rfl
+  obtain ⟨on, ⟨qs, qd, hq⟩, ht | ⟨hw, -⟩⟩ := h.2.2.2.2.2.2.2.2.2.1 1 0 q5 r5 ha rfl
   swap
   · exact absurd hw (by decide +kernel)
   have hq0 : tcIgnored.queryAt 0 = some (.udp, client 40002, server, q5) := by decide +kernel
@@ -116,7 +121,7 @@ def noNegativeCache : Lookup := { l2 with negative := ([], []) }
 theorem noNegativeCache_fails : ¬ LookupOk requestor noNegativeCache := by
   intro h
   have ha : noNegativeCache.Answers true 1 0 q2 r2 := answers_of (by decide +kernel)
-  have hn := (h.2.2.2.2.2.2.2.1 1 rfl 0 q2 r2 ha).2
+  have hn := (h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 rfl 0 q2 r2 ha).2
   obtain ⟨e, he, _⟩ := hn.2.2 rfl rfl rfl nxN 1 .nameError
     ⟨by decide, nxQ, by simp, rfl, .question _ rfl, fun ⟨c, hc, _⟩ => by simp at hc⟩
     ⟨soaSent, by simp, rfl, rfl, by decide⟩ (fun _ h => by cases h)

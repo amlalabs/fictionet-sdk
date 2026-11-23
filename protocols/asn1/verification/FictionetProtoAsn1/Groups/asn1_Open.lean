@@ -4,17 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
 public import FictionetCodec.Groups.machine_Source
+public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_is_empty
-public import FictionetProtoAsn1.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoAsn1.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoAsn1.Groups.core_option_Option_Insts_CoreCloneClone_clone
-public import FictionetProtoAsn1.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_MAX_DEPTH
 public import FictionetProtoAsn1.Groups.asn1_Rules
@@ -43,9 +39,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::Open]
@@ -180,29 +173,8 @@ def asn1.Value.Insts.CoreCloneClone.clone
   :
   Result (asn1.Value UNIVERSAL ORDERED)
   := do
-  let r ← asn1.Rules.Insts.CoreCloneClone.clone self.rules
   let gh ← asn1.GetHeader.Insts.CoreCloneClone.clone self.header
-  let a ←
-    core.array.CloneArray.clone asn1.Open.Insts.CoreCloneClone self.open
-  let i ← lift (core.clone.impls.CloneUsize.clone self.depth)
-  let i1 ← lift (core.clone.impls.CloneUsize.clone self.position)
-  let b ← lift (core.clone.impls.CloneBool.clone self.given)
-  let o ←
-    core.option.Option.Insts.CoreCloneClone.clone
-      (core.result.Result.Insts.CoreCloneClone
-      (fictionet_codec.parse.Fed.Insts.CoreCloneClone
-      asn1.Event.Insts.CoreCloneClone) asn1.Error.Insts.CoreCloneClone)
-      self.out
-  ok
-    {
-      rules := r,
-      header := gh,
-      «open» := a,
-      depth := i,
-      position := i1,
-      given := b,
-      out := o
-    }
+  ok { self with header := gh }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}]
     Source: 'protocols/asn1/src/asn1.rs' -/
@@ -1302,8 +1274,8 @@ def asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
 @[rust_loop]
 def asn1.Value.validate_loop
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
-  (piece : fictionet_core.piece.Piece (Slice Std.U8)) (done1 : Bool)
-  (result : core.result.Result Unit asn1.Error) :
+  (piece : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed)
+  (done1 : Bool) (result : core.result.Result Unit asn1.Error) :
   Result ((core.result.Result Unit asn1.Error) × (asn1.Value UNIVERSAL
     ORDERED))
   := do
@@ -1316,8 +1288,8 @@ def asn1.Value.validate_loop
       if self.given
       then
         let b1 ←
-          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+          fictionet_core.piece.Piece.is_empty
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece
         if b1
         then
           asn1.Value.validate_loop self piece true (core.result.Result.Ok ())
@@ -1328,8 +1300,8 @@ def asn1.Value.validate_loop
         let (o, self1, piece1) ←
           asn1.Value.Insts.Fictionet_codecMachineSMU8.step
             (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) self 0#u64 piece
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) self
+            0#u64 piece
         let progress := core.option.Option.is_some o
         let (o1, self2) ←
           asn1.Value.Insts.Fictionet_codecMachineSourceResultFedEventError.next
@@ -1354,8 +1326,8 @@ def asn1.Value.validate
     ORDERED))
   := do
   let piece ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) input
+    fictionet_core.piece.Piece.new
+      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 input
   asn1.Value.validate_loop self piece false (core.result.Result.Ok ())
 
 end fictionet_proto_asn1

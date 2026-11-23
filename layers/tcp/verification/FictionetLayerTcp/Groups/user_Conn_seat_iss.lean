@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.addresses_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,7 +36,6 @@ def user.Conn.seat_iss
     {
       self
         with
-        isn := conn.Isn.Seated,
         send :=
           {
             self.send
@@ -47,7 +45,8 @@ def user.Conn.seat_iss
               next := start,
               max := start,
               wl2 := start
-          }
+          },
+        isn := conn.Isn.Seated
     }
 
 end fictionet_layer_tcp

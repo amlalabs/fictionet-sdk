@@ -969,6 +969,7 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-streams",
  "fictionet-proto-http1",
 ]
 
@@ -1094,6 +1095,7 @@ dependencies = [
 name = "fictionet-interface-streams"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-byte-stream",
 ]
@@ -1110,6 +1112,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-interface-datagrams",
  "fictionet-interface-packets",
+ "fictionet-proto-ip",
 ]
 
 [[package]]
@@ -1152,7 +1155,10 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
+ "fictionet-engine-dhcp",
+ "fictionet-engine-dns",
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-frames",
@@ -1161,7 +1167,11 @@ dependencies = [
  "fictionet-layer-link",
  "fictionet-layer-tcp",
  "fictionet-layer-udp",
+ "fictionet-proto-dhcp",
+ "fictionet-proto-dns",
  "fictionet-proto-tcp",
+ "fictionet-proto-udp",
+ "fictionet-stack",
  "smoltcp",
 ]
 
@@ -1187,6 +1197,7 @@ dependencies = [
  "der 0.7.10",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-proto-charsets",
  "octets",
 ]
 
@@ -1516,6 +1527,57 @@ dependencies = [
 [[package]]
 name = "fictionet-simd"
 version = "0.1.0"
+
+[[package]]
+name = "fictionet-stack"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-layer-tcp",
+ "fictionet-layer-udp",
+ "fictionet-proto-udp",
+]
+
+[[package]]
+name = "fictionet-stack-bench"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-layer-tcp",
+ "fictionet-layer-udp",
+ "fictionet-proto-tcp",
+ "smoltcp",
+]
+
+[[package]]
+name = "fictionet-stack-compose"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-core-examples",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-layer-tcp",
+ "fictionet-layer-udp",
+ "fictionet-proto-tcp",
+]
 
 [[package]]
 name = "find-msvc-tools"

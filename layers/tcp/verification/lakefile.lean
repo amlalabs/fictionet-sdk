@@ -4,6 +4,7 @@ open Lake DSL
 -- The Aeneas translation (`cargo xtask aeneas layer-tcp`).
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
+require rfcForm from "../../../core/verification/rfc-form"
 require codecProofs from "../../../codec/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceStreams from "../../../interfaces/streams/verification"
@@ -26,3 +27,43 @@ package layerTcp where
 
 -- The ISN the layer seats: M + F (RFC 9293 3.4.1, RFC 6528 3).
 @[default_target] lean_lib TcpLayerIsn
+
+-- RFC 9293 section 3.10.7.4, RFC 7323 section 5.3, RFC 5961: an arriving
+-- segment in the synchronized states and SYN-RECEIVED against rfc/tcp.
+@[default_target] lean_lib TcpLayerArrive
+
+-- RFC 9293 sections 3.1 and 3.8.6.2.1: the segment a pull writes against rfc/tcp.
+@[default_target] lean_lib TcpLayerSegmentOut
+
+-- The host: SYNs the address rules ignore, no room while resets fill the queue, no padding.
+@[default_target] lean_lib TcpLayerHost
+
+-- The reset queue stays in its arena; every call of the host keeps it.
+@[default_target] lean_lib TcpLayerQueue
+
+-- RFC 9293 section 3.9.2.2: an ICMP error on a connection against rfc/tcp.
+@[default_target] lean_lib TcpLayerIcmp
+
+-- RFC 9293 sections 3.3.1, 3.5.2, 3.9.1.1, 3.10.7.1-2: host dispatch, CLOSED and LISTEN.
+@[default_target] lean_lib TcpLayerDispatch
+
+-- RFC 9293 section 3.10.7.3 and RFC 7323 section 2.2: SYN-SENT arrival against rfc/tcp.
+@[default_target] lean_lib TcpLayerSynSent
+
+-- RFC 5681 sections 3.1, 3.2 and 4.1: congestion control against rfc/tcp.
+@[default_target] lean_lib TcpLayerCongestion
+
+-- Host-level API, ingress dispatch, and egress reset pipeline against rfc/tcp.
+@[default_target] lean_lib TcpLayerCalls
+
+-- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
+@[default_target] lean_lib TcpLayerCubic
+
+-- RFC 2018 / RFC 6675 SACK and RFC 3168 ECN against rfc/tcp.
+@[default_target] lean_lib TcpLayerSackEcn
+
+-- Tier-1 RFC gaps 1-6 (R1/R2, Karn RTT, TOS/TTL, upward reports/URG, host OPEN, challenge-ACK/TW reuse).
+@[default_target] lean_lib TcpLayerTier1
+
+-- Whole-layer TCP top theorems against TcpProtoSpec.HostCalls.form (MeetsRfc + PadsNothing).
+@[default_target] lean_lib TcpLayerTop

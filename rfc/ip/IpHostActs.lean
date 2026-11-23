@@ -123,21 +123,32 @@ def specific4 : BitVec 32 := 0xC0000202
 /-- The Echo Reply is an allowed action for the unicast Echo Request: the
 Echo server rule can be met. -/
 theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (receivedAt transmittedAt : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (receivedAt transmittedAt : Option Nat)
     (receivedClock transmittedClock : Nat) (timestampImplemented : Bool)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32)) :
-    Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific4 none receivedAt transmittedAt
+    Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific4 none receivedAt transmittedAt
       receivedClock transmittedClock timestampImplemented ipEchoRequests echoRequest4
       (.echo 0 1 1 [0x68, 0x69]) (.reply echoReply4) := by
   have dst : echoRequest4.header.dst = 0xC0000202 := by
     unfold echoRequest4 meaningOf; decide +kernel
-  refine ⟨rfl, fun _ => dst.symm, echoRequest_payload, Or.inl ⟨echoReply4, rfl, ?_⟩⟩
-  refine ⟨⟨_, echoReply_encodes⟩, ?_, ?_, ?_, ?_, 0, 1, 1, [0x68, 0x69], [0x68, 0x69],
+  have rsrc : echoReply4.header.src = 0xC0000202 := by unfold echoReply4; decide +kernel
+  have rdst : echoReply4.header.dst = 0xC0000201 := by unfold echoReply4; decide +kernel
+  have rttl : echoReply4.header.ttl = 64 := by unfold echoReply4; decide +kernel
+  refine ⟨fun _ => rfl, fun _ => dst.symm, echoRequest_payload,
+    Or.inl ⟨echoReply4, rfl, ?_, by unfold host4; rw [rdst]; decide, ?_⟩⟩
+  · unfold Ipv4HostMaySend
+    simp only [rsrc, rdst, rttl, host4, v4IsThisNetwork, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback]
+    decide +kernel
+  refine ⟨⟨_, echoReply_encodes⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, [0x68, 0x69], [0x68, 0x69],
     echoRequest_payload, ?_, ?_, echoReply_payload ▸ echoReplyMessage_encodes, rfl, ?_⟩
   · unfold Ipv4Whole echoReply4; decide +kernel
   · unfold echoReply4; decide +kernel
   · unfold v4IsThisNetwork echoRequest4 meaningOf; decide +kernel
   · unfold v4IsThisNetwork echoReply4; decide +kernel
+  · unfold v4IsLoopback echoReply4; decide +kernel
+  · unfold v4IsLimitedBroadcast echoReply4; decide +kernel
+  · unfold v4IsMulticast echoReply4; decide +kernel
+  · unfold v4IsClassE v4IsLimitedBroadcast echoReply4; decide +kernel
   · unfold echoReply4 specific4; decide +kernel
   · unfold echoReply4; decide +kernel
   · have opts : echoRequest4.header.options = [] := by unfold echoRequest4 meaningOf; decide +kernel
@@ -149,14 +160,14 @@ theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
 /-- The host that does nothing with the unicast Echo Request breaks the Echo
 server rule: discarding it is not an allowed action. -/
 theorem echo_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
-    (currentGateway : BitVec 32 → Option (BitVec 32)) (emtuS : Option Nat)
+    (isCurrentGateway : BitVec 32 → BitVec 32 → Prop) (emtuS : Option Nat)
     (receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
     (timestampImplemented : Bool) (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
     (specific : BitVec 32) :
-    ¬ Icmp4AllowedAction host4 onArrivalNetwork currentGateway specific emtuS receivedAt
+    ¬ Icmp4AllowedAction host4 onArrivalNetwork isCurrentGateway specific emtuS receivedAt
       transmittedAt receivedClock transmittedClock timestampImplemented ipEchoRequests
       echoRequest4 (.echo 0 1 1 [0x68, 0x69]) .discard := by
-  rintro ⟨-, -, -, ⟨out, eq, -⟩ | ⟨-, group | thisNet⟩⟩
+  rintro ⟨-, -, -, ⟨out, eq, -⟩ | ⟨-, group | thisNet | forb⟩⟩
   · cases eq
   · have dst : echoRequest4.header.dst = 0xC0000202 := by
       unfold echoRequest4 meaningOf; decide +kernel
@@ -165,20 +176,29 @@ theorem echo_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
     simp at group
   · unfold v4IsThisNetwork echoRequest4 meaningOf at thisNet
     revert thisNet; decide +kernel
+  · have tgt : v4ReplyTarget echoRequest4 = 0xC0000201 := by
+      unfold v4ReplyTarget echoRequest4 meaningOf; decide +kernel
+    rw [tgt] at forb
+    unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast
+      v4IsMulticast v4IsClassE host4 at forb
+    simp only [v4IsLimitedBroadcast] at forb
+    revert forb; decide +kernel
 
 /-- RFC 4443 4.1: "Every node MUST implement an ICMPv6 Echo responder
 function". A node that does nothing with a unicast Echo Request from a
 specified source breaks `Icmp6MessageAction`: discarding is allowed only for a
-multicast or own anycast destination, or the unspecified source (4.2). -/
+multicast or own anycast destination, or an invalid source (4.2). -/
 theorem echo6_discard_not_allowed (cfg : Ipv6Config) (recognizesType : Nat → Bool)
     (n : Ipv6NodeAddresses) (notAnycast : ¬ n.ownAnycast doc6b) :
     ¬ Icmp6MessageAction cfg recognizesType n doc6a doc6b echo6 (.echoRequest 0 1 1 [0x68, 0x69])
       .discard := by
-  rintro ⟨-, ⟨out, eq, -⟩ | ⟨-, mc | any | uns⟩⟩
+  rintro ⟨-, ⟨out, eq, -⟩ | ⟨-, mc | any | uns | srcMc | srcLoop⟩⟩
   · cases eq
   · revert mc; decide +kernel
   · exact notAnycast any
   · revert uns; unfold v6Unspecified; decide +kernel
+  · revert srcMc; decide +kernel
+  · revert srcLoop; unfold v6Loopback; decide +kernel
 
 end Witness
 end FictionetSpec.Ip

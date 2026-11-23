@@ -80,7 +80,7 @@ inductive FromIp (Message : Type) where
   | pathMtuConfirmed (transportLimit : Nat)
   | pathProbeRequested (seq : UInt32) (transportLimit : Nat)
   | interfaceMtus (mtus : List Nat)
-  | sourceSelected (address : Nat)
+  | sourceSelected (address : AddressesRoutes.Address)
   | memoryLost
 
 /-- What TCP tells the application. -/
@@ -239,19 +239,50 @@ def AllLive (P : Conn Message → Prop) : List (Conn Message) → Prop
   | [] => True
   | c :: rest => (¬ Superseded rest → P c) ∧ AllLive P rest
 
+/- RFC 9293 §3.10.7.1, verbatim:
+
+   3.10.7.1.  CLOSED STATE
+
+      If the state is CLOSED (i.e., TCB does not exist), then
+
+         all data in the incoming segment is discarded.  An incoming
+         segment containing a RST is discarded.  An incoming segment not
+         containing a RST causes a RST to be sent in response.
+-/
+
+/- RFC 9293 §3.6.1, verbatim:
+
+   When a connection is closed actively, it MUST linger in the TIME-WAIT
+   state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+   However, it MAY accept a new SYN from the remote TCP endpoint to
+   reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+   (1)  assigns its initial sequence number for the new connection to be
+        larger than the largest sequence number it used on the previous
+        connection incarnation, and
+
+   (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+        duplicate.
+-/
+
 /-- The part's events `log` read as the connection logs `cs`: the first
 starts fresh, each later one follows the one before, the reopened ones meet
-`ReopenOk`, the part's events are the logs' own events in order, the events
-this reading adds meet `Ev.Ok`, and every connection log is a correct
-endpoint log for its agreed values. -/
+`ReopenOk`, the part's events are the logs' own events in order with
+non-decreasing timestamps across incarnations, the events this reading adds
+meet `Ev.Ok`, and every connection log is a correct endpoint log for its
+agreed values (with `reopened := (c.start == .reopened)`, so only incarnations
+reopened directly from TIME-WAIT may process an initial SYN without an OPEN). -/
 def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
     Prop :=
   (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
   Linked none cs ∧ Reopens cfgOf secret net tolPpm cs ∧
+  (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c = .fresh) ∧
   log = (cs.map Conn.own).flatten ∧
+  List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+    (c.start == .reopened)
 
 /-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
 part: its events read as connection logs (`Reads`). The log is finished
@@ -262,12 +293,56 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     Rfc (Ev Message) (FromIp Message) ToUser UserCall ToIp where
   Allowed log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
-    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)) cs
+    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+      (c.start == .reopened)) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
   down := Ev.down
   time := Ev.time
+
+/- RFC 9293 §3.9.2, verbatim:
+
+  When received options are passed up to TCP from the IP layer, a TCP
+  implementation MUST ignore options that it does not understand (MUST-
+  50).
+-/
+
+/-- The IP options passed up on any incoming segment event (`.received`,
+`.dropped`, or `.reset`). -/
+def Ev.ipOptions? : Ev Message → Option (List (Nat × Bytes))
+  | .entry (.received _ m) => some m.ipOptions
+  | .dropped _ s _ | .reset _ s _ => some s.ip.ipOptions
+  | _ => none
+
+/-- Replace the IP options on an incoming segment event. -/
+def Ev.setIpOptions (opts : List (Nat × Bytes)) : Ev Message → Ev Message
+  | .entry (.received x m) => .entry (.received x { m with ipOptions := opts })
+  | .dropped t s e => .dropped t { s with ip := { s.ip with ipOptions := opts } } e
+  | .reset t s e => .reset t { s with ip := { s.ip with ipOptions := opts } } e
+  | ev => ev
+
+/-- MUST-50 safety hyperproperty on `Ev` logs (lifted from `IpOptionsIgnored`):
+changing, adding, or removing IP options TCP does not understand on any
+incoming segment (`.received`, `.dropped`, or `.reset`) leaves a log the
+implementation can produce. -/
+def FormIpOptionsIgnored (runs : List (Ev Message) → Prop) : Prop :=
+  ∀ log i ev old opts, runs log → log[i]? = some ev → ev.ipOptions? = some old →
+    opts.filter ipOptionUnderstood = old.filter ipOptionUnderstood →
+    runs (log.set i (ev.setIpOptions opts))
+
+/-- Endless-run liveness MUST obligations of `rfc/tcp` that accompany `form`:
+MUST-60 (`NoIndefiniteBuffering`), MUST-35/MUST-36 (`ZeroWindowProbed`),
+RFC 6298 §5 / RFC 9293 §3.10.8 (`RetransmittedInRun`), RFC 9293 §§3.10.1/4/5
+(`CallsCarriedOutInRun`), and RFC 9293 §3.10.7 (`RepliesSent`). -/
+def EndpointRunOk (cfg : EndpointConfig) (net : Network) (a : Agreed)
+    (r : Nat → Entry Message) : Prop :=
+  NoIndefiniteBuffering cfg net a r ∧
+  ZeroWindowProbed a r ∧
+  RetransmittedInRun a r ∧
+  CallsCarriedOutInRun net a r ∧
+  ∀ ev : Nat → Event, (∀ n, (List.range n).map ev = proj ((List.range n).map r)) →
+    RepliesSent a ev
 
 /-- A finished log is an allowed one. -/
 theorem form_finished_allowed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -283,11 +358,15 @@ theorem form_allowed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} (a : Agreed)
     (h : EndpointTrace cfgOf secret net tolPpm cfg a ([] : List (Entry Message))) :
     (form Message cfgOf secret net tolPpm cfg).Allowed [] := by
-  refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, rfl,
-    fun _ he => by simp at he, fun c hc => ?_⟩⟩
-  simp only [List.mem_singleton] at hc
-  subst hc
-  exact h
+  refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, ?_, rfl,
+    List.Pairwise.nil, fun _ he => by simp at he, fun c hc => ?_⟩⟩
+  · intro d hd hend
+    simp only [List.getLast?_singleton, Option.some.injEq] at hd
+    subst hd
+    cases hend
+  · simp only [List.mem_singleton] at hc
+    subst hc
+    exact h
 
 /-- A new connection log may start where one is deleted: after a log that
 ended other than by returning to LISTEN or reopening, the part may go on
@@ -297,17 +376,25 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     {c : Conn Message} (b : Agreed) (more : List (Ev Message))
     (h : Reads cfgOf secret net tolPpm cfg log [c]) (over : ended c.proto = true)
     (deleted : nextStart c = .fresh) (ok : ∀ e ∈ more, e.Ok net)
-    (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more)) :
+    (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more))
+    (hmoreTime : List.Pairwise (fun x y => ∀ tx ty, x.time = some tx → y.time = some ty → tx ≤ ty) more)
+    (hcrossTime : ∀ x ∈ log, ∀ y ∈ more, ∀ tx ty, x.time = some tx → y.time = some ty → tx ≤ ty)
+    (hlast : ended (proj (entries more)) = true → nextStart ⟨.fresh, b, [], more⟩ = .fresh) :
     Reads cfgOf secret net tolPpm cfg (log ++ more) [c, ⟨.fresh, b, [], more⟩] := by
-  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, hlog, okLog, traces⟩ := h
+  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, -, hlog, hlogTime, okLog, traces⟩ := h
   simp only [List.cons.injEq] at hc
   obtain ⟨rfl, rfl⟩ := hc
   have linked : Linked none [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨⟨over, deleted.symm, rfl⟩, trivial⟩
   have reopens : Reopens cfgOf secret net tolPpm [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨fun h => Start.noConfusion h, trivial⟩
-  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_⟩
+  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_, ?_, ?_⟩
+  · intro d hd hend
+    simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at hd
+    subst hd
+    exact hlast hend
   · simp [hlog]
+  · exact List.pairwise_append.mpr ⟨hlogTime, hmoreTime, hcrossTime⟩
   · intro e he
     rcases List.mem_append.mp he with he | he
     · exact okLog e he
@@ -316,6 +403,6 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl
     · exact traces _ List.mem_cons_self
-    · simpa [Conn.log] using trace
+    · simpa [Conn.log, show (Start.fresh == Start.reopened) = false from rfl] using trace
 
 end TcpProtoSpec

@@ -38,7 +38,7 @@ theorem icmp_low_ignored {before after : Nat} {m : IcmpPtb} (low : m.claimedMaxD
   h.2 low
 
 /-- RFC 9000 14.2.1: "An endpoint MUST NOT increase the PMTU based on ICMP
-messages." -/
+messages; see Item 6 in Section 3 of [DPLPMTUD]." -/
 theorem icmp_never_raises {before after : Nat} {m : IcmpPtb} (h : MaxDatagramAfterIcmpOk before after m) :
     after ≤ before :=
   h.1
