@@ -28,16 +28,22 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
   then
     if self.addresses6 = other.addresses6
     then
-      if self.slots = other.slots
+      if self.routes4 = other.routes4
       then
-        if self.data_max = other.data_max
+        if self.routes6 = other.routes6
         then
-          if self.reassembly_bytes = other.reassembly_bytes
+          if self.slots = other.slots
           then
-            if self.messages = other.messages
+            if self.data_max = other.data_max
             then
-              if self.message_bytes = other.message_bytes
-              then ok (self.messages_bytes = other.messages_bytes)
+              if self.reassembly_bytes = other.reassembly_bytes
+              then
+                if self.messages = other.messages
+                then
+                  if self.message_bytes = other.message_bytes
+                  then ok (self.messages_bytes = other.messages_bytes)
+                  else ok false
+                else ok false
               else ok false
             else ok false
           else ok false

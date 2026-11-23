@@ -33,9 +33,9 @@ def ascii (s : String) : Bytes := s.toUTF8.toList
 -/
 
 /-- RFC 9110 §5.1: the values of the fields named exactly `name`, in order
-    ("Field names are case-insensitive"; RFC 9113 §8.2: "field names MUST be
-    converted to lowercase when constructing an HTTP/2 message", so a lookup
-    by the lowercase name finds them). -/
+    (RFC 9110 §5.1: "Field names are case-insensitive". RFC 9113 §8.2:
+    "Field names MUST be converted to lowercase when constructing an HTTP/2
+    message", so a lookup by the lowercase name finds them). -/
 def values (fs : List Field) («name» : String) : List Bytes :=
   (fs.filter (fun f => f.name == ascii «name»)).map (·.value)
 
@@ -333,11 +333,11 @@ def ecdheSuite (suite : String) : Bool :=
     TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 [TLS-ECDHE] with the P-256
     elliptic curve [RFC8422]."
 
-    2048 and 224 bits are lower limits ("the lower limits"): a stack supports
-    "sizes of at least 2048 bits" when it can use some DHE size of at least
-    2048 bits. A client accepts every DHE size from 2048 up to 4096 bits
-    (smaller sizes may be refused). A stack without TLS 1.2 meets these
-    through SNI alone. -/
+    2048 and 224 bits are lower limits (RFC 9113 §9.2.1: "the lower limits"):
+    a stack supports "sizes of at least 2048 bits" (RFC 9113 §9.2.1) when it
+    can use some DHE size of at least 2048 bits. A client accepts every DHE
+    size from 2048 up to 4096 bits (smaller sizes may be refused). A stack
+    without TLS 1.2 meets these through SNI alone. -/
 def Supports (role : Role) (tls12Deployed : Bool) (t : TlsSupport) : Prop :=
   t.serverName = true ∧
   (tls12Deployed = true →
@@ -421,9 +421,9 @@ def tlsError (role : Role) (peerPrefaceReceived : Bool) : TlsEvent → Option Er
    (Section 5.4.1) of type PROTOCOL_ERROR.
 -/
 
-/-- §9.2.1: "any renegotiation MUST occur prior to sending the connection
-    preface". §9.2.3: "HTTP/2 servers MUST NOT send post-handshake TLS 1.3
-    CertificateRequest messages." An endpoint starts a renegotiation only
+/-- RFC 9113 §9.2.1: "any renegotiation MUST occur prior to sending the
+    connection preface". RFC 9113 §9.2.3: "HTTP/2 servers MUST NOT send
+    post-handshake TLS 1.3 CertificateRequest messages." An endpoint starts a renegotiation only
     before its own preface is written (`ownPrefaceWritten`), and never sends
     a post-handshake CertificateRequest (a server must not; a client never
     does, RFC 8446 §4.3.2). -/
@@ -890,11 +890,11 @@ def DebugDataProtected (authorized : Nat → Bool) (readers : List Nat) : Prop :
 /-- RFC 7541 §6.2.3: "A literal header field never-indexed representation
     results in appending a header field to the decoded header list without
     altering the dynamic table. Intermediaries MUST use the same
-    representation for encoding this header field." §7.1.3: "An intermediary
-    MUST NOT re-encode a value that uses the never-indexed literal
-    representation with another representation that would index it. If
-    HPACK is used for re-encoding, the never-indexed literal representation
-    MUST be used."
+    representation for encoding this header field". RFC 7541 §7.1.3: "An
+    intermediary MUST NOT re-encode a value that uses the never-indexed
+    literal representation with another representation that would index it.
+    If HPACK is used for re-encoding, the never-indexed literal
+    representation MUST be used."
 
     `received` is the list the decoder gave for a received field block.
     `sent` is the list the encoder is given for a field block this endpoint

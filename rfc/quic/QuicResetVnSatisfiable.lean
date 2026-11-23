@@ -237,8 +237,9 @@ theorem vn_abandon : vnRecv .abandon :=
     subst hv
     simp [Version.wire] at m⟩
 
-/-- RFC 9000 6.2: "A client that supports only this version MUST abandon the
-current connection attempt." It may not discard the packet, and has no
+/-- RFC 9000 6.2: "A client that supports only this version of QUIC MUST
+abandon the current connection attempt if it receives a Version Negotiation
+packet, with the following two exceptions." It may not discard the packet, and has no
 version to negotiate. -/
 theorem vn_must_abandon : ¬ vnRecv .discard ∧ ¬ vnRecv .negotiate := by
   refine ⟨?_, fun ⟨_, p, dp, _, listed⟩ => ?_⟩

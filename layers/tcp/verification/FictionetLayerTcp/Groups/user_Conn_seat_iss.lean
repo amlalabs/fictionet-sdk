@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.ISS_PER_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

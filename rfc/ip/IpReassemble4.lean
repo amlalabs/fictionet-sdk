@@ -6,8 +6,8 @@ import IpReceive4
 `build` reassembles a list of fragments the way RFC 791 3.2's procedure does:
 the header of the fragment at offset zero with More Fragments and the offset
 cleared and Total Length set from the total data length, which a fragment with
-More Fragments clear gives ("IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)"); each
-data octet from a fragment that holds it; the ECN field by RFC 3168 5.3 (CE if
+More Fragments clear gives ("IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)",
+RFC 791 3.2); each data octet from a fragment that holds it; the ECN field by RFC 3168 5.3 (CE if
 any fragment has CE, otherwise the offset-zero fragment's).
 
 The main theorem, `build_reassembles`, is the RFC's promise that a complete

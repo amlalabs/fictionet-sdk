@@ -218,7 +218,7 @@ variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
 
 /-- The TCP layer's two traits. -/
 local notation "tcpTakes " a:max =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
 
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
@@ -230,8 +230,8 @@ theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
     ∃ r, send_of n len = ok r := by
   obtain ⟨p, hp⟩ := length_ok len
   cases n with
-  | V4 s d => exact ⟨_, by unfold send_of; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
-  | V6 s d => exact ⟨_, by unfold send_of; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
+  | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
+  | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
 
 /-- The call form's room rule (`MeetsRfc.arrive`, its second case) for TCP:
 while the host holds as many resets as its owed arena has places,

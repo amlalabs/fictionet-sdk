@@ -29,5 +29,6 @@ inductive user.CallError where
 | RemoteSocketUnspecified : user.CallError
 | InvalidRemote : user.CallError
 | InsufficientResources : user.CallError
+| PortInUse : user.CallError
 
 end fictionet_layer_tcp

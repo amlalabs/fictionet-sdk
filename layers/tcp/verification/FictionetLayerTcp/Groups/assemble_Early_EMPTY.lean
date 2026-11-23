@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Early
+public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +28,13 @@ def assemble.Early.EMPTY : assemble.Early :=
   let a := Array.repeat 4#usize 0#u64
   let a1 := Array.repeat 4#usize 0#u64
   { starts := a, ends := a1, len := 0#usize }
+
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::SendCold}::EMPTY]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def conn.SendCold.EMPTY : conn.SendCold :=
+  { urgent := seq.CYCLE, urgent_active := false, sacked := assemble.Early.EMPTY
+  }
 
 end fictionet_layer_tcp

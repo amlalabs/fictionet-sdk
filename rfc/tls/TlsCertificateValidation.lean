@@ -414,7 +414,8 @@ RFC 3279 2.2.3:
    The ASN.1 object identifier used to identify ECDSA with SHA-1 is:
 -/
 /-- §4.4.2.4: a certificate signature algorithm "using an MD5 hash"
-(`hash = md5Oid`) or "using a SHA-1 hash" (`hash = sha1Oid`): the RSA,
+(RFC 8446 §4.4.2.4) (`hash = md5Oid`) or "using a SHA-1 hash"
+(RFC 8446 §4.4.2.4) (`hash = sha1Oid`): the RSA,
 DSA and ECDSA signature algorithms of RFC 3279 built on that hash, and
 RSASSA-PSS (RFC 4055) with that hash in its parameters. -/
 def UsesHash (hash : Oid) (alg : AlgorithmIdentifier) : Prop :=

@@ -130,8 +130,8 @@ RFC 9651 3.1.2:
      still required to correctly handle the true value when it appears in
      a parameter.
 -/
-/-- §5.1: `created` and `expires` have "no associated value when sent as a
-    signature request", which RFC 9651 §3.1.2 reads as Boolean true. `nonce`,
+/-- `created` and `expires` have "no associated value when sent as a signature
+    request" (RFC 9421 §5.1). RFC 9651 §3.1.2 reads that as Boolean true. `nonce`,
     `alg`, `keyid` and `tag` carry the String the signer is asked to use. -/
 def requestParameterValid (name : String) (value : StructuredFields.Bare) : Bool :=
   let defined := if ["created", "expires"].contains name then value == .boolean true

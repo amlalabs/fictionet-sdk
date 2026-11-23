@@ -6,10 +6,11 @@ public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Early_clear
-public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Name
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.bounds_overlap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,27 +84,39 @@ def Tcp.listen
   Result ((core.result.Result Name user.CallError) × (Tcp M Clause0_Buffer
     Clause0_Rows Clause0_Owed))
   := do
-  let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
-      self.rows «at»
-  match o with
-  | none =>
-    let t := row_mut_back none
-    ok (core.result.Result.Err user.CallError.InsufficientResources,
-      { self with rows := t })
-  | some row =>
-    let (r, row1) ←
-      user.Conn.open_passive
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row port bound
-    match r with
-    | core.result.Result.Ok _ =>
-      let t := row_mut_back (some row1)
-      ok (core.result.Result.Ok
-        { row := «at», generation := row1.generation },
-        { self with rows := t })
-    | core.result.Result.Err e =>
-      let t := row_mut_back (some row1)
-      ok (core.result.Result.Err e, { self with rows := t })
+  let o ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
+      «at»
+  let b := core.option.Option.is_none o
+  if b
+  then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
+  else
+    let b1 ← Tcp.listen_conflicts memoryMemoryInst self «at» port bound
+    if b1
+    then ok (core.result.Result.Err user.CallError.PortInUse, self)
+    else
+      let (o1, row_mut_back) ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+          self.rows «at»
+      match o1 with
+      | none =>
+        let t := row_mut_back none
+        ok (core.result.Result.Err user.CallError.InsufficientResources,
+          { self with rows := t })
+      | some row =>
+        let (r, row1) ←
+          user.Conn.open_passive
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row port
+            bound
+        match r with
+        | core.result.Result.Ok _ =>
+          let t := row_mut_back (some row1)
+          ok (core.result.Result.Ok
+            { row := «at», generation := row1.generation },
+            { self with rows := t })
+        | core.result.Result.Err e =>
+          let t := row_mut_back (some row1)
+          ok (core.result.Result.Err e, { self with rows := t })
 
 end fictionet_layer_tcp
