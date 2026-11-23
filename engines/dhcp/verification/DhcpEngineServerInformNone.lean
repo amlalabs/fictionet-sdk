@@ -52,7 +52,7 @@ theorem ctrl_bounds (r : server.request.Request) (w : List U8) (hw : w.length = 
 refuses. -/
 theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key)
     (r : server.request.Request) (m : Dhcp.Message) (rx : Dhcp.IPv4) (out out' : Slice U8)
-    (hp : ReplyPremises c p k r m rx out) (htype : m.msgType = some .inform) (hci : m.ciaddr ≠ 0)
+    (hp : ReplyPremises c p k r m rx out)
     (h : server.receive.parameters_only c r p k server.Params.EMPTY out = ok (none, out')) :
     ∃ id, m.opts 61 = some id ∧ (Dhcp.Kind.decode .clientId id).isNone := by
   by_contra hne
@@ -106,6 +106,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   have hcnt2 : d2.count.val = (ctrlItems r w).length := by rw [← itemsOf_length d2 hok2, hitems2]
   have hused2 : d2.used.val = usedOf (ctrlItems r w) := by rw [hok2.used, hitems2]
   obtain ⟨b3, d3, hc3, hok3, hi3, hcomp3⟩ := parameters_spec hsel d2 hok2
+  rw [← hctx] at hi3 hcomp3
   have hb3 := hcomp3 (by omega) (by omega)
   subst hb3
   rw [hc3, bind_ok₂] at h
@@ -146,7 +147,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
           unfold ctrlItems closingItems at hq
           have := hreq.clientIdLen
           split at hq <;> simp [msgText] at hq <;>
-            rcases hq with rfl | rfl | rfl | rfl <;> simp [hwl] <;> omega
+            rcases hq with rfl | rfl | rfl | rfl <;> simp [hwl]
         rcases hcode with hc | hc | ⟨hc, _⟩ | hc <;> rw [hc] <;> exact ⟨by decide, by decide, by decide, hlen⟩
       · obtain ⟨hw', hs⟩ := hparam q hq
         have hr := selected_range _ hs
@@ -222,7 +223,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
 theorem inform_reply_contract : DhcpServerStep.InformReplyContract := by
   intro c p k r m rx db out res out' hp htype hci h
   cases res with
-  | none => exact inform_reply_none c p k r m rx out out' hp htype hci h
+  | none => exact inform_reply_none c p k r m rx out out' hp h
   | some x =>
     obtain ⟨len, dest⟩ := x
     exact inform_reply_some c p k r m rx db out len dest out' hp htype hci h
