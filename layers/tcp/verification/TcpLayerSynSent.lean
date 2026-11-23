@@ -96,6 +96,8 @@ private theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Sl
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   exact (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ h).2.2
 
 private theorem sample_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))

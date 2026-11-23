@@ -180,7 +180,7 @@ theorem refresh_cold_mask_eq {B E : Type}
             || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
             c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || (¬ b3)))
           let i1 ← lift (UScalar.cast_fromBool .U8 ((((((c.send_cold.urgent_active ||
-            (c.send_cold.sacked.len > 0#usize)) || c.reopen.from_tw) ||
+            (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
             c.retrans.r1_advised) || b4) || (¬ b5)) ||
             c.recv_cold.urgent_signaled))
           let i2 ← i1 <<< 1#i32
@@ -323,7 +323,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c'.send.buffer.len = 0#usize ∧
       c'.recv.buffer.len = 0#usize ∧
       c'.recv.early.len = 0#usize ∧
-      c'.send_cold.sacked.len = 0#usize) ∧
+      c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
     ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
       c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed) →
@@ -376,7 +376,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   split at h
   · rename_i hcond
     have hcond_p := hcond_iff.mp hcond
-    simp only [ring.Ring.clear, assemble.Early.clear, arrive.Conn.close_row, bind_ok] at h
+    simp only [ring.Ring.clear, assemble.Runs.clear, arrive.Conn.close_row, bind_ok] at h
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
@@ -607,8 +607,8 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
 
 /-- Zero-cost steady-state `Takes::pull` fast path: when `reports_owed = false`,
 `Takes::pull` returns `Pulled.Nothing` without scanning any rows. -/
-theorem takes_pull_fast_path_rfc {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (now : U64)
+theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (h : s.reports_owed = false) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) := by
@@ -1023,9 +1023,9 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
 and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
 and `icmp_error` soft-error upward reporting against `TcpProtoSpec`. -/
-theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (now : U64)
-    (c c_rep c_urg c_wr c_icmp : conn.Conn Bf)
+theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (c c_rep c_urg c_wr c_icmp : conn.Conn Bf Rn)
     (rep : Option conn.Report) (seg : arrive.Seg) (base up rem : U64)
     (count : Usize) (plan : output.Plan) (window : U16)
     (out : fictionet_proto_tcp.segment.Outgoing)
@@ -1033,26 +1033,26 @@ theorem upward_reports_and_urgent_rfc {M Bf Rw Ow Message : Type}
     (eff : icmp.Effect) (e : TcpProtoSpec.IcmpError Message)
     (h_rep : conn.Conn.take_report
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c = ok (rep, c_rep))
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok (rep, c_rep))
     (h_up : seq.lift_seq base
       (core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)) = ok up)
     (h_note : arrive.Conn.note_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c seg base = ok c_urg)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c seg base = ok c_urg)
     (h_rem : conn.Conn.urgent_remaining
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c_urg = ok rem)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c_urg = ok rem)
     (h_wr : user.Conn.send_written_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c count true = ok (.Ok (), c_wr))
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c count true = ok (.Ok (), c_wr))
     (h_out : output.Conn.outgoing
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c plan window = ok out)
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c plan window = ok out)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
     (hpos : seq.lift_seq c.send.una q = ok pos)
     (h_icmp : icmp.Conn.icmp_error
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst c m v6 q = ok (eff, c_icmp)) :
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q = ok (eff, c_icmp)) :
     (s.reports_owed = false →
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now = ok (.Nothing, s)) ∧
@@ -1140,13 +1140,13 @@ theorem row_listen_conflicts_rfc {B E : Type} (row : conn.Conn B E) (port : U16)
     have hne' : (row.ends.local_port != port) = true := by simp [hne]
     simp [hne']
 
-private theorem listen_conflicts_loop_true {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize) (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
       Tcp.listen_conflicts_loop mem t skip port bound count i = ok true →
       ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
           r.state = .Listen ∧ r.ends.local_port = port ∧
           bounds_overlap r.bound bound = ok true := by
@@ -1203,8 +1203,8 @@ private theorem listen_conflicts_loop_true {M Bf Rw Ow : Type}
     · rw [ite_eq_right hlt] at h
       exact absurd (ok_inj h) (by decide)
 
-private theorem listen_conflicts_loop_no_listener {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
@@ -1250,8 +1250,8 @@ private theorem listen_conflicts_loop_no_listener {M Bf Rw Ow : Type}
         exact ih i1 (by omega)
     · rw [ite_eq_right hlt]
 
-private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
+private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
     (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
@@ -1259,7 +1259,7 @@ private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
     ∀ i : Usize, count.val - i.val ≤ k →
       ∃ b : Bool, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
         (b = true ↔ ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
-          ∃ r : conn.Conn Bf,
+          ∃ r : conn.Conn Bf Rn,
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
             r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ r.ends = ends) := by
   induction k with
@@ -1402,20 +1402,20 @@ private theorem connect_conflicts_loop_iff {M Bf Rw Ow : Type}
 - `Tcp.connect` refuses with `CallError.ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
-theorem host_open_collision_rfc {M Bf Rw Ow : Type}
-    (mem : memory.Memory M Bf Rw Ow) (s : Tcp M Bf Rw Ow) (count : Usize)
+theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (bound : conn.Bound) (ends : conn.Ends) (now : U64)
-    (rowAt : conn.Conn Bf)
+    (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows atIdx = ok (some rowAt)) :
-    (∀ (r : conn.Conn Bf),
+    (∀ (r : conn.Conn Bf Rn),
       (r.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
       (r.state = .Listen → r.ends.local_port = port →
         row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
     (Tcp.listen_conflicts mem s atIdx port bound = ok true →
       Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
           r.state = .Listen ∧ r.state ≠ .SynSent ∧ r.state ≠ .SynReceived ∧
           r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
@@ -1426,7 +1426,7 @@ theorem host_open_collision_rfc {M Bf Rw Ow : Type}
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
-        ∃ r : conn.Conn Bf,
+        ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
           r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ r.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
@@ -1649,7 +1649,7 @@ theorem restore_time_wait_reset_rfc {B E : Type}
     unfold arrive.Conn.restore_time_wait at h_rst
     obtain ⟨w, hw⟩ := timers_settle_eq { conn.Timers.NONE with time_wait := c.reopen.saved.time_wait_at }
     rw [hw, bind_ok] at h_rst
-    simp only [ring.Ring.clear, assemble.Early.clear, bind_ok] at h_rst
+    simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok] at h_rst
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask, bind_ok] at h_rst
     have hc := ok_inj h_rst
@@ -1956,6 +1956,8 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     obtain ⟨i3, hi3, hagree⟩ := bind_ok_inv hagree
     obtain ⟨i4, hi4, hagree⟩ := bind_ok_inv hagree
     obtain ⟨cg, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨repair, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨cgn, -, hagree⟩ := bind_ok_inv hagree
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hagree
     obtain rfl := ok_inj hagree
