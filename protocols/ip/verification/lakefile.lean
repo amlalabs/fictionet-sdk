@@ -64,3 +64,5 @@ package protoIp where
 @[default_target] lean_lib Ipv6Fragment
 
 @[default_target] lean_lib Ipv4Rows
+
+@[default_target] lean_lib Ipv6Carries

@@ -468,6 +468,50 @@ pub const fn upper(q: &[u8], next: u8, at: usize) -> Option<(u8, usize)> {
     }
 }
 
+/// How far into `p`, a packet of at least forty octets, its headers are
+/// read to tell whether it carries an `ICMPv6` error (`rfc/ip`'s
+/// `v6ErrorInspectLength`): to the end of its payload (a jumbogram's from
+/// its Jumbo Payload option) within `p`, or all of `p` when its Payload
+/// Length is zero with Hop-by-Hop Options and no Jumbo Payload Length
+/// greater than 65,535, since then no length bounds it.
+const fn inspect_length(p: &[u8]) -> usize {
+    let base = be16(p, 4) as usize;
+    let payload = payload_length(p, base);
+    if (base == 0) & (p[6] == HOP_BY_HOP) & (payload <= PAYLOAD_MAX) {
+        return p.len();
+    }
+    if payload > p.len() - HEADER {
+        return p.len();
+    }
+    HEADER + payload
+}
+
+/// Whether the packet `p` carries an `ICMPv6` error message or a Redirect
+/// (type 137) as its upper layer (RFC 4443 section 2.4 (e.1), (e.2): no
+/// `ICMPv6` error is sent for one; `rfc/ip`'s
+/// `carriesIcmp6ErrorOrRedirect`). Its headers are skipped by their
+/// lengths ([`upper`]), not checked, since the packets that call for an
+/// error usually break a rule, over the octets up to the end of its
+/// payload; the type is the upper-layer header's first octet there.
+#[must_use]
+pub fn carries_icmp6_error_or_redirect(p: &[u8]) -> bool {
+    if p.len() < HEADER {
+        return false;
+    }
+    let limit = inspect_length(p);
+    let Some((next, at)) = upper(&p[..limit], p[6], HEADER) else {
+        return false;
+    };
+    if next != ICMPV6 {
+        return false;
+    }
+    if at >= limit {
+        return false;
+    }
+    let kind = p[at];
+    (kind < 128) | (kind == 137)
+}
+
 /// The Fragment Offset of the Fragment header at `at` of the quote `q`,
 /// its octets read as zero past the end of `q`; `at` is at most `q.len()`.
 const fn fragment_offset(q: &[u8], at: usize) -> u16 {
@@ -928,6 +972,39 @@ mod tests {
         );
         let d = decode(&packet(59, &[1, 2, 3])).unwrap();
         assert_eq!(d.tail, Tail::NoNext { at: 40 });
+    }
+
+    #[test]
+    fn an_icmp6_error_or_redirect_is_seen_through_its_headers() {
+        // Destination Unreachable, Redirect: carried; Echo Request: not.
+        assert!(carries_icmp6_error_or_redirect(&packet(58, &[1, 0, 0, 0])));
+        assert!(carries_icmp6_error_or_redirect(&packet(
+            58,
+            &[137, 0, 0, 0]
+        )));
+        assert!(!carries_icmp6_error_or_redirect(&packet(
+            58,
+            &[128, 0, 0, 0]
+        )));
+        // Through a Destination Options header, and through a first fragment.
+        let mut dst = eight(&[58]);
+        dst.extend_from_slice(&[3, 0, 0, 0]);
+        assert!(carries_icmp6_error_or_redirect(&packet(60, &dst)));
+        let mut first = eight(&[58, 0, 0, 1]);
+        first.extend_from_slice(&[2, 0, 0, 0]);
+        assert!(carries_icmp6_error_or_redirect(&packet(44, &first)));
+        // A later fragment, another protocol, ESP: no upper layer to read.
+        let mut later = eight(&[58, 0, 0, 9]);
+        later.extend_from_slice(&[2, 0, 0, 0]);
+        assert!(!carries_icmp6_error_or_redirect(&packet(44, &later)));
+        assert!(!carries_icmp6_error_or_redirect(&packet(17, &[1, 0, 0, 0])));
+        assert!(!carries_icmp6_error_or_redirect(&packet(50, &[1, 0, 0, 0])));
+        // The type octet past the Payload Length, and a packet cut short.
+        let mut cut = packet(58, &[1, 0, 0, 0]);
+        cut[4..6].copy_from_slice(&[0, 0]);
+        cut[6] = 58;
+        assert!(!carries_icmp6_error_or_redirect(&cut));
+        assert!(!carries_icmp6_error_or_redirect(&[0x60; 39]));
     }
 
     #[test]
