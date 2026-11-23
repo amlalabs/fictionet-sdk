@@ -120,3 +120,16 @@ public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetProtoIp.Groups.ipv6_Fragment
 public import FictionetProtoIp.Groups.ipv6_rejoin
+public import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
+public import FictionetProtoIp.Groups.ipv6_EXTENSION_MAX
+public import FictionetProtoIp.Groups.ipv6_RSVP
+public import FictionetProtoIp.Groups.ipv6_ALERT_RSVP
+public import FictionetProtoIp.Groups.ipv6_Shape
+public import FictionetProtoIp.Groups.ipv6_kind
+public import FictionetProtoIp.Groups.ipv6_names
+public import FictionetProtoIp.Groups.ipv6_put_fields
+public import FictionetProtoIp.Groups.ipv6_Seen
+public import FictionetProtoIp.Groups.ipv6_zeros_loop
+public import FictionetProtoIp.Groups.ipv6_fragment_follows_loop
+public import FictionetProtoIp.Groups.ipv6_tail_start
+public import FictionetProtoIp.Groups.ipv6_jumbo_fragmented
