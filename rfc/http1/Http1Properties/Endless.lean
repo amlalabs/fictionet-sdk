@@ -239,11 +239,11 @@ endless run meets the server connection rules. -/
 theorem endlessRun_traceOk : EndlessTraceOk strictChoices true (fun _ => false) endlessRun := by
   intro n pre e post hs
   obtain ⟨k, rfl, rfl, -⟩ := range_map_split hs
-  change ServerEvent.close ∉ runPre k ∧ _
+  change (ServerEvent.close ∈ runPre k → _) ∧ _
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro h
     obtain ⟨j, -, he⟩ := mem_runPre.mp h
-    exact run_ne_close j he
+    exact absurd he (run_ne_close j)
   · rintro ⟨i, s, c, hm, hs⟩
     exact absurd hs (not_switchesAt hm)
   · intro i s c he

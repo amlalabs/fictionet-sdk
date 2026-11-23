@@ -37,11 +37,8 @@ theorem serverRun_no_switch :
   rcases hm with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
     rcases hs with h | ⟨h, v, fs, hc⟩ <;>
     first
+    | simp [serverRun, connect_ne_put, connect_ne_get] at hc
     | cases h
-    | (simp only [serverRun, List.mem_cons, ServerEvent.recvRequest.injEq, reduceCtorEq, false_or,
-        or_false, List.not_mem_nil] at hc
-       rcases hc with ⟨_, h', _⟩ | ⟨_, h', _⟩ <;> first | exact connect_ne_put h'.symm |
-         exact connect_ne_get h'.symm)
 
 /-- Positive: the client's close after the server's close meets the rules, and
 the run may stop there. -/
@@ -50,8 +47,7 @@ theorem serverStaged_stopOk : ServerStopOk strictChoices true (fun _ => false) s
     fun h => h.1 (by simp [serverStaged, serverRun])⟩
   refine ⟨fun _ => ⟨rfl, serverRun_no_peerClosed⟩, fun h => absurd h serverRun_no_switch,
     fun _ _ _ he => (by cases he), fun _ _ _ _ he => (by cases he), fun _ he => (by cases he),
-    fun _ he => (by cases he), ?_, fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-      (Or.inr (Or.inr rfl))))))⟩
+    fun _ he => (by cases he), ?_, fun _ _ => by simp⟩
   rintro ⟨pre, i, s, c, hs, -⟩
   have := congrArg List.getLast? hs
   simp [serverRun] at this
@@ -83,23 +79,23 @@ theorem clientSwitch_stopOk : ClientStopOk strictChoices false true clientSwitch
   have h0 : ClientTraceOk strictChoices false true [] := clientTraceOk_nil _ _ _
   have h1 := (clientTraceOk_snoc _ _ _ [] (.sendRequest (str "GET") false)).2 ⟨h0, by
     refine ⟨by simp, fun ⟨_, _, _, _, _, h, _⟩ => by simp at h, fun _ _ _ => ⟨by simp, by simp,
-      by simp [sends], fun h => by cases h⟩, fun h => by cases h, fun _ _ _ _ _ h => by cases h,
+      by simp [sends], fun h => (by cases h)⟩, fun h => (by cases h), fun _ _ _ _ _ h => (by cases h),
       ?_⟩
     rintro ⟨pre, _, _, _, _, _, h, _⟩
     have := congrArg List.length h
     simp at this⟩
   have h2 := (clientTraceOk_snoc _ _ _ [.sendRequest (str "GET") false]
     (.recvResponse (str "GET") 101 http11 [] false)).2 ⟨h1, by
-    refine ⟨by simp, fun ⟨_, _, _, _, _, h, _⟩ => by simp at h, fun _ _ h => by cases h,
-      fun h => by cases h, fun m s v fs t h => ?_, ?_⟩
+    refine ⟨by simp, fun ⟨_, _, _, _, _, h, _⟩ => by simp at h, fun _ _ h => (by cases h),
+      fun h => (by cases h), fun m s v fs t h => ?_, ?_⟩
     · cases h
       simp [outstandingMethods]
     · rintro ⟨pre, _, _, _, _, _, h, _⟩
       have := congrArg List.getLast? h
       simp at this⟩
   exact (clientTraceOk_snoc _ _ _ _ .close).2 ⟨h2, by
-    refine ⟨by simp, fun _ => rfl, fun _ _ h => by cases h, fun h => by cases h,
-      fun _ _ _ _ _ h => by cases h, fun _ => rfl⟩⟩
+    refine ⟨by simp, fun _ => rfl, fun _ _ h => (by cases h), fun h => (by cases h),
+      fun _ _ _ _ _ h => (by cases h), fun _ => rfl⟩⟩
 
 /-- Negative: after the 101, another HTTP/1.1 request is not sent on the
 connection: "HTTP ends at closure or switch". -/

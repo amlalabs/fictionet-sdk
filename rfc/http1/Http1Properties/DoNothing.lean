@@ -20,7 +20,7 @@ theorem silentOnContinue_traceOk :
   rw [splits_iff]
   simp only [allSplits, silentOnContinue]
   refine ⟨?_, trivial⟩
-  simp only [List.not_mem_nil, not_false_eq_true, true_and]
+  simp only [List.not_mem_nil, not_false_eq_true, true_and, false_implies]
   refine ⟨fun h => ?_, by simp, ?_⟩
   · obtain ⟨_, _, _, h, _⟩ := h
     cases h
