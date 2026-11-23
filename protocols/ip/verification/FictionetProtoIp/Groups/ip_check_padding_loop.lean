@@ -442,32 +442,35 @@ def ip.PutExtension.new
       ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Fragment 8#usize
         data family
   | ip.Extension.Authentication next_header spi sequence icv =>
-    let fixed1 ← Array.update fixed 0#usize next_header
-    let (s, index_mut_back) ←
-      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed1
-        { start := 4#usize, «end» := 8#usize }
-    let a ← lift (core.num.U32.to_be_bytes spi)
-    let s1 ← lift (Array.to_slice a)
-    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let fixed2 := index_mut_back s2
-    let (s3, index_mut_back1) ←
-      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed2
-        { start := 8#usize, «end» := 12#usize }
-    let a1 ← lift (core.num.U32.to_be_bytes sequence)
-    let s4 ← lift (Array.to_slice a1)
-    let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-    let o ← fictionet_codec.parse.Span.of icv backing
-    let r ← core.option.Option.ok_or o ip.Error.Span
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let fixed3 := index_mut_back1 s5
-      ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Authentication
-        12#usize val family
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ip.PutExtension (core.convert.FromSame ip.Error) residual
+    if spi < 256#u32
+    then ok (core.result.Result.Err ip.Error.Reserved)
+    else
+      let fixed1 ← Array.update fixed 0#usize next_header
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed1
+          { start := 4#usize, «end» := 8#usize }
+      let a ← lift (core.num.U32.to_be_bytes spi)
+      let s1 ← lift (Array.to_slice a)
+      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+      let fixed2 := index_mut_back s2
+      let (s3, index_mut_back1) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed2
+          { start := 8#usize, «end» := 12#usize }
+      let a1 ← lift (core.num.U32.to_be_bytes sequence)
+      let s4 ← lift (Array.to_slice a1)
+      let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+      let o ← fictionet_codec.parse.Span.of icv backing
+      let r ← core.option.Option.ok_or o ip.Error.Span
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let fixed3 := index_mut_back1 s5
+        ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Authentication
+          12#usize val family
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          ip.PutExtension (core.convert.FromSame ip.Error) residual
 
 end fictionet_proto_ip
