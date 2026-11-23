@@ -1739,7 +1739,8 @@ private theorem find_loop_spec (count : Usize) (key : reasm.Key) (slots : Slice 
             rw [Bool.and_eq_true]
             exact ⟨by rw [hslv]; exact hact, hbiff.mpr (by rw [hslv]; exact heqk)⟩
           · exact hprev j (by rw [hk1v]; omega) hj2 hjl hact heqk
-    · refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _, fun j h1 h2 => by omega,
+    · have hge : count.val ≤ k.val := by scalar_tac
+      refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _, fun j h1 h2 => by omega,
         fun h => by omega⟩
 
 theorem reasm_find_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -1861,7 +1862,8 @@ private theorem first_free_loop_spec (count : Usize) (slots : Slice reasm.Slot)
         by_cases hjk : j = k.val
         · subst hjk; rw [← hslv, hph] at hfr; cases hfr
         · exact hprev j (by rw [hk1v]; omega) hj2 hjl hfr
-    · refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _,
+    · have hge : count.val ≤ k.val := by scalar_tac
+      refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _,
         fun j h1 h2 => by omega, fun h => by omega⟩
 
 theorem reasm_first_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
