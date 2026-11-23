@@ -241,9 +241,10 @@ def AllLive (P : Conn Message → Prop) : List (Conn Message) → Prop
 
 /-- The part's events `log` read as the connection logs `cs`: the first
 starts fresh, each later one follows the one before, the reopened ones meet
-`ReopenOk`, the part's events are the logs' own events in order, the events
-this reading adds meet `Ev.Ok`, and every connection log is a correct
-endpoint log for its agreed values. -/
+`ReopenOk`, the part's events are the logs' own events in order with
+non-decreasing timestamps across incarnations, the events this reading adds
+meet `Ev.Ok`, and every connection log is a correct endpoint log for its
+agreed values. -/
 def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
     Prop :=
@@ -251,6 +252,7 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
   Linked none cs ∧ Reopens cfgOf secret net tolPpm cs ∧
   (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c = .fresh) ∧
   log = (cs.map Conn.own).flatten ∧
+  List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
 
@@ -328,7 +330,7 @@ theorem form_allowed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     (h : EndpointTrace cfgOf secret net tolPpm cfg a ([] : List (Entry Message))) :
     (form Message cfgOf secret net tolPpm cfg).Allowed [] := by
   refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, ?_, rfl,
-    fun _ he => by simp at he, fun c hc => ?_⟩⟩
+    List.Pairwise.nil, fun _ he => by simp at he, fun c hc => ?_⟩⟩
   · intro d hd hend
     simp only [List.getLast?_singleton, Option.some.injEq] at hd
     subst hd
@@ -346,21 +348,24 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     (h : Reads cfgOf secret net tolPpm cfg log [c]) (over : ended c.proto = true)
     (deleted : nextStart c = .fresh) (ok : ∀ e ∈ more, e.Ok net)
     (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more))
+    (hmoreTime : List.Pairwise (fun x y => ∀ tx ty, x.time = some tx → y.time = some ty → tx ≤ ty) more)
+    (hcrossTime : ∀ x ∈ log, ∀ y ∈ more, ∀ tx ty, x.time = some tx → y.time = some ty → tx ≤ ty)
     (hlast : ended (proj (entries more)) = true → nextStart ⟨.fresh, b, [], more⟩ = .fresh) :
     Reads cfgOf secret net tolPpm cfg (log ++ more) [c, ⟨.fresh, b, [], more⟩] := by
-  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, -, hlog, okLog, traces⟩ := h
+  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, -, hlog, hlogTime, okLog, traces⟩ := h
   simp only [List.cons.injEq] at hc
   obtain ⟨rfl, rfl⟩ := hc
   have linked : Linked none [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨⟨over, deleted.symm, rfl⟩, trivial⟩
   have reopens : Reopens cfgOf secret net tolPpm [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨fun h => Start.noConfusion h, trivial⟩
-  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_, ?_, ?_⟩
   · intro d hd hend
     simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at hd
     subst hd
     exact hlast hend
   · simp [hlog]
+  · exact List.pairwise_append.mpr ⟨hlogTime, hmoreTime, hcrossTime⟩
   · intro e he
     rcases List.mem_append.mp he with he | he
     · exact okLog e he

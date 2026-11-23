@@ -327,7 +327,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
   intro k t r h
   wit_at k h
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨peerSynAck, recvMore, by decide, rfl, by decide +kernel, 2, openSyn, sendMore, by decide, rfl,
+    refine ⟨3, peerSynAck, recvMore, by decide, rfl, rfl, by decide +kernel, 2, openSyn, sendMore, by decide, rfl,
       by decide +kernel, ⟨1000, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj3 : j < 3 := hj
@@ -336,7 +336,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
       exact hz
     wit_at j hz'
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨helloAcked, recvMore, by decide, rfl, by decide +kernel, 7, hello, sendMore, by decide, rfl,
+    refine ⟨8, helloAcked, recvMore, by decide, rfl, rfl, by decide +kernel, 7, hello, sendMore, by decide, rfl,
       by decide +kernel, ⟨1001, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj8 : j < 8 := hj
@@ -348,7 +348,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
       obtain ⟨rfl, rfl⟩ := hz'
       exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨finAcked, recvMore, by decide, rfl, by decide +kernel, 14, ourFin, sendMore, by decide, rfl,
+    refine ⟨15, finAcked, recvMore, by decide, rfl, rfl, by decide +kernel, 14, ourFin, sendMore, by decide, rfl,
       by decide +kernel, ⟨1006, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj15 : j < 15 := hj
@@ -438,11 +438,15 @@ theorem wit_ecnResponse : EcnResponseOk agreed wit := by
   all_goals exact absurd hece (by decide +kernel)
 
 theorem wit_cwndReduced : CwndReducedOk agreed wit := by
-  refine ⟨?_, fun i t h => by wit_at i h⟩
-  intro i t c pc h hpc
-  wit_at i h
-  obtain ⟨rfl, rfl⟩ := h
-  exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
+  refine ⟨?_, fun i t h => by wit_at i h, ?_, fun i t h => by wit_at i h⟩
+  · intro i t c pc h hpc
+    wit_at i h
+    obtain ⟨rfl, rfl⟩ := h
+    exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
+  · intro i x m pc h _ hece
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hece (by decide +kernel)
 
 theorem wit_urgentReport : UrgentReportOk agreed wit := by
   intro i x m h _ _ _ _ _ _ uOff hu
@@ -577,7 +581,7 @@ theorem wit_refused : RefusedOk exNet agreed wit := by
 
 theorem wit_closeCall : CloseCallOk agreed wit := by
   refine ⟨fun i t h => by wit_at i h, ?_⟩
-  intro i t h _ _ hph
+  intro i t h _ hph
   wit_at i h
   all_goals exact absurd hph (by decide +kernel)
 
@@ -611,16 +615,22 @@ theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
-  · intro i t h _ _ hph
+  · intro i t h _ hph
     wit_at i h
     all_goals exact absurd hph (by decide +kernel)
   · intro i x m h hrep
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m _ _ hx _ _ _ _
-    wit_at j hx
-    all_goals decide
+  · intro i j s n x m hij hs hx _ _ _
+    wit_at i hs <;> wit_at j hx
+    all_goals obtain ⟨rfl, rfl⟩ := hs
+    all_goals obtain ⟨rfl, rfl⟩ := hx
+    all_goals
+      first
+      | exact ⟨4, by decide, by decide, _, _, rfl⟩
+      | exact ⟨9, by decide, by decide, _, _, rfl⟩
+      | exact ⟨16, by decide, by decide, _, _, rfl⟩
 
 /-- **Satisfiable, finished.** The connection is complete with nothing left
 to do: its protocol log is finished, and the application's CLOSE was

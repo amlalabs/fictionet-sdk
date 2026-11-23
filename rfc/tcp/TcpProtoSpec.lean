@@ -2391,8 +2391,10 @@ def TsClockOk (c : TsClock) (tolPpm : Nat) (bytesSent : Nat → Nat) (mslMs : Na
 
 /-- The segment that triggered an ACK: its accepted/trimmed data span
 (`firstSeq`, `len`), whether it advanced the Acknowledgment Number, its
-untrimmed raw data span (`rawFirstSeq`, `rawLen`) for RFC 2883 D-SACK, and
-whether it was taken into the receive state. -/
+untrimmed raw data span (`rawFirstSeq`, `rawLen`) for RFC 2883 D-SACK,
+whether it was taken into the receive state, the pre-arrival `RCV.NXT`
+(`priorRcvNxt`), and whether an ACK was already sent after this arrival
+(`alreadyAcked`, RFC 2883 §4 (2)). -/
 structure AckTrigger where
   firstSeq : UInt32
   len : Nat
@@ -2400,6 +2402,8 @@ structure AckTrigger where
   rawFirstSeq : UInt32 := firstSeq
   rawLen : Nat := len
   taken : Bool := true
+  priorRcvNxt : UInt32 := firstSeq
+  alreadyAcked : Bool := false
 deriving DecidableEq, Repr
 
 /-- What the data receiver has when it builds a SACK option: `held x` is
@@ -2614,20 +2618,26 @@ def SackBlockOk (st : SackState) (ack : UInt32) (b : SackBlock) : Prop :=
 def SackBlock.within (f b : SackBlock) : Bool :=
   decide ((f.left - b.left).toNat + (f.right - f.left).toNat ≤ (b.right - b.left).toNat)
 
-/-- A valid RFC 2883 §4 D-SACK first block: non-empty, contained within the
-untrimmed data span of the duplicate segment that triggered the ACK, and
-either at or below the cumulative acknowledgment number `ack`, or above `ack`
-for data already held before the triggering arrival (genuinely duplicate) and
-reported in an out-of-order block (whose full contiguous block RFC 2883 §4 (4)
-reports in the second SACK block). -/
+/-- A valid RFC 2883 §4 D-SACK first block: non-empty, not already reported on
+an earlier ACK after the same triggering arrival (RFC 2883 §4 (2)), contained
+within the untrimmed data span of the duplicate segment that triggered the ACK,
+and reporting only genuinely duplicate octets — either at or below the
+cumulative acknowledgment number `ack` where every octet was already received
+before this segment arrived (`lt32 y tr.priorRcvNxt` or `st.priorHeld y`), or
+above `ack` for data already held before the triggering arrival and reported in
+an out-of-order block (whose full contiguous block RFC 2883 §4 (4) reports in
+the second SACK block). -/
 def DsackBlockOk (st : SackState) (ack : UInt32) (b : SackBlock) : Prop :=
   match st.trigger with
   | none => False
   | some tr =>
+      tr.alreadyAcked = false ∧
       lt32 b.left b.right = true ∧
       (∀ y, inRange32 b.left (b.right - b.left).toNat y = true →
         inRange32 tr.rawFirstSeq tr.rawLen y = true) ∧
-      (le32 b.right ack = true ∨
+      ((le32 b.right ack = true ∧
+          ∀ y, inRange32 b.left (b.right - b.left).toNat y = true →
+            lt32 y tr.priorRcvNxt = true ∨ st.priorHeld y = true) ∨
         (lt32 ack b.left = true ∧
           ∀ y, inRange32 b.left (b.right - b.left).toNat y = true →
             st.priorHeld y = true ∧ st.reported y = true))
@@ -4166,8 +4176,24 @@ deriving DecidableEq, Repr
   CLOSED -  represents no connection state at all.
 -/
 
+/-- The sequence number a FIN occupies: the last of the segment. -/
+def finSeqOf (s : Segment) : UInt32 := s.header.seq + UInt32.ofNat (s.segLen - 1)
+
+/-- The sequence number of this side's FIN, once sent. -/
+def ourFinSeq (tr : List Event) : Option UInt32 :=
+  ((txs tr).find? fun t => t.seg.header.flags.fin && !t.seg.header.flags.rst).map (finSeqOf ·.seg)
+
+/- RFC 9293 §3.10.4, verbatim:
+
+   SYN-RECEIVED STATE
+
+   *  If no SENDs have been issued and there is no pending data to send,
+      then form a FIN segment and send it, and enter FIN-WAIT-1 state;
+      otherwise, queue for processing after entering ESTABLISHED state.
+-/
+
 def phase (a : Agreed) (tr : List Event) : Phase :=
-  if established a tr then .synchronized
+  if established a tr || ((peerSyn tr).isSome && (ourFinSeq tr).isSome) then .synchronized
   else if (peerSyn tr).isSome then .synReceived
   else if (ourSyns tr).isEmpty then .start
   else .synSent
@@ -4342,13 +4368,6 @@ def ReceiveQueueOk (a : Agreed) (p : List Event) (r : Rx) : Prop :=
   match receiveArrival a p (receiveState a p) r with
   | none => r.d.queued = []
   | some q => ∀ y ∈ r.d.queued, y ∈ q.queued
-
-/-- The sequence number a FIN occupies: the last of the segment. -/
-def finSeqOf (s : Segment) : UInt32 := s.header.seq + UInt32.ofNat (s.segLen - 1)
-
-/-- The sequence number of this side's FIN, once sent. -/
-def ourFinSeq (tr : List Event) : Option UInt32 :=
-  ((txs tr).find? fun t => t.seg.header.flags.fin && !t.seg.header.flags.rst).map (finSeqOf ·.seg)
 
 /-- The sequence number of the peer's FIN, once a segment carrying it was
 taken. -/
@@ -4652,21 +4671,28 @@ def RcvNxtOk (a : Agreed) (tr : List Event) (n : UInt32) : Prop :=
 /-- The segment that triggered the next ACK, for the SACK and D-SACK rules:
 the newest segment received when the receiver took it (recording both the
 accepted in-window data span and the untrimmed raw span), or an out-of-window
-non-RST non-SYN data segment answered with `.replyAck` (for RFC 2883 §4
-below-cumulative-ACK D-SACK blocks). -/
+non-RST non-SYN data segment answered with `.replyAck` or processed on a
+zero window (for RFC 2883 §4 below-cumulative-ACK D-SACK blocks), along with
+pre-arrival `RCV.NXT` and whether an ACK was already sent after that arrival. -/
 def sackTrigger (a : Agreed) (tr : List Event) : Option AckTrigger :=
   match (withPrefix tr).filterMap (fun pe => pe.2.rx?.map (pe.1, ·)) |>.getLast? with
   | some (p, r) =>
+    let acked := (tr.drop (p.length + 1)).any fun e => match e with
+      | .sent t => t.seg.header.flags.ack && !t.seg.header.flags.rst
+      | _ => false
     if r.taken then
       let qs := (receivePositions a p r).filter
         (fun y => inRange32 r.seg.firstDataSeq r.seg.data.length y)
       some { firstSeq := qs.headD r.seg.firstDataSeq, len := qs.length,
              advancedAck := inRange32 r.seg.firstDataSeq r.seg.data.length r.d.rcvNxt,
-             rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := true }
-    else if r.d.verdict == .outsideWindow && r.d.action == .replyAck &&
+             rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := true,
+             priorRcvNxt := r.d.rcvNxt, alreadyAcked := acked }
+    else if r.d.verdict == .outsideWindow &&
+        (r.d.action == .replyAck || r.d.action == .process) &&
         !r.seg.header.flags.rst && !r.seg.header.flags.syn && 0 < r.seg.data.length then
       some { firstSeq := r.seg.firstDataSeq, len := 0, advancedAck := true,
-             rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := false }
+             rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := false,
+             priorRcvNxt := r.d.rcvNxt, alreadyAcked := acked }
     else none
   | none => none
 
@@ -6021,15 +6047,12 @@ TCP connection because any segment lacks an expected TSopt"). -/
   for both PAWS and RTTM simplifies the implementation.
 -/
 
-/-- The last TSval from a validated processed non-RST segment on the
-connection (RFC 6191 §2; RFC 7323 §5.2 excludes `<RST>`, PAWS-rejected,
-and out-of-window unaccepted segments from updating connection timestamp
-state). -/
-def lastTsVal (p : List Event) : Option UInt32 :=
-  (((rxs p).filter fun r =>
-      r.d.action == .process && !r.seg.header.flags.rst &&
-      r.d.verdict != .rejectSendAck && r.d.verdict != .dropMissingTs).filterMap
-    fun r => r.seg.tsValues.head?.map (·.1)).getLast?
+/-- The saved monotonically non-decreasing timestamp on the connection
+(`TS.Recent`, RFC 7323 §5.2, §4.3; RFC 6191 §2): excludes `<RST>`,
+PAWS-rejected, and out-of-window segments, uses the PAWS-selected `r.d.tsVal`,
+and never moves backwards on reordered segments. -/
+def lastTsVal (a : Agreed) (p : List Event) : Option UInt32 :=
+  (tsState a p).map (·.st.tsRecent)
 
 /-- RFC 6191 §2 decision for an incoming SYN in TIME-WAIT: whether the
 connection request is honored (`true`) or silently dropped (`false`). -/
@@ -6038,7 +6061,7 @@ def rfc6191Honor (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment) :
   let synTs := s.tsValues.head?.map (·.1)
   let seqGreater := (peerFinSeq a p).any fun f => lt32 f s.header.seq
   if tsOkNow a p then
-    (newTs && (match lastTsVal p, synTs with
+    (newTs && (match lastTsVal a p, synTs with
       | some l, some t => lt32 l t || (l == t && seqGreater)
       | _, _ => false)) || (!newTs && seqGreater)
   else newTs || seqGreater
@@ -6194,12 +6217,23 @@ def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
      <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
 -/
 
+/- RFC 9293 §3.8.5, verbatim:
+
+   The method employs an urgent field that is carried in all segments
+   transmitted.  The URG control flag indicates that the urgent field is
+   meaningful and must be added to the segment sequence number to yield
+   the urgent pointer.  The absence of this flag indicates that there is
+   no urgent data outstanding.
+-/
+
 /-- A sent segment is the reply `r` after the log `p`, with every field the
-RFC fixes. -/
+RFC fixes. For `.ack`, `URG` is governed by `SendRules` and `SendUrgentOk`
+so reply ACKs carry the urgent pointer when urgent data is outstanding
+(RFC 9293 §3.8.5) and clear `URG` otherwise. -/
 def ReplyOk (a : Agreed) (p : List Event) (s : Segment) : Reply → Prop
   | .ack rcvNxt =>
     s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧
-    s.header.flags.fin = false ∧ s.header.flags.urg = false ∧ s.header.flags.psh = false ∧
+    s.header.flags.fin = false ∧ s.header.flags.psh = false ∧
     s.data = [] ∧ s.header.seq = (sndState a p).nxt ∧
     le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack
   | .ackData =>
@@ -6369,6 +6403,13 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
      packets and (marked) CE packets.  This is illustrated in [Floyd98].
 -/
 
+/- RFC 5961 §3.2, verbatim:
+
+      After sending the challenge ACK, TCP MUST drop the unacceptable
+      segment and stop processing the incoming packet further.  Further
+      segments destined to this connection will be processed as normal.
+-/
+
 /-- The decision on an arriving segment `x` after the log `p` is allowed.
 
 * The octets decode as the segment (`Received`).
@@ -6390,9 +6431,11 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   (`RcvNxtOk`); RCV.WND is one the window field can announce (RFC 7323
   §2.3, SEG.WND = RCV.WND >> Rcv.Wind.Shift in 16 bits). Before them a
   segment is in window exactly when it is a SYN.
-* ECN (RFC 3168 §6.1.1, §6.1.3, §6.1.5): a CE mark can be honored only if
-  present; on an accepted data segment it MUST be honored when
-  `ecnRequired`; out of window it may be ignored ("SHOULD ignore the CE
+* ECN (RFC 3168 §6.1.1, §6.1.3, §6.1.5; RFC 5961 §§3.2, 4.2, 5.2): a CE mark
+  can be honored only if present on a non-RST segment; on an accepted and
+  processed (`action = .process`) data segment it MUST be honored when
+  `ecnRequired`; rejected/dropped segments stop processing and do not force CE
+  honoring; out-of-window segments may be ignored ("SHOULD ignore the CE
   codepoint on out-of-window packets"). -/
 def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let sy := synced a p
@@ -6408,15 +6451,15 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   (if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
     x.d.action = .dropSilent
    else ActionOk cfg a p x) ∧
-  (x.d.ceHonored = true → x.ce = true ∧ sy = true) ∧
+  (x.d.ceHonored = true → x.ce = true ∧ sy = true ∧ x.seg.header.flags.rst = false) ∧
   (sy = false → x.d.inWindow = x.seg.isSyn) ∧
   (sy = true →
     InWindowOk { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
       x.seg x.d.inWindow ∧
     RcvNxtOk a p x.d.rcvNxt ∧
     x.d.rcvWnd < 65536 * 2 ^ rcvShiftNow a p ∧
-    (x.ce = true → x.d.verdict = .accept → x.seg.data ≠ [] → ecnRequired p = true →
-      x.d.ceHonored = true))
+    (x.ce = true → x.d.verdict = .accept → x.d.action = .process → x.seg.data ≠ [] →
+      ecnRequired p = true → x.d.ceHonored = true))
 
 /-! ## Sending rules -/
 
@@ -6794,8 +6837,7 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
   (f.cwr = true → probe = false) ∧
   (ectEver p = true → cwrPending a p = true → f.syn = false → newData a p s = true →
       probe = false → f.cwr = true) ∧
-  (ectEver p = true → f.syn = false →
-      (cwrPending a p = false ∨ newData a p s = false) → f.cwr = false) ∧
+  (ectEver p = true → f.syn = false → cwrPending a p = false → f.cwr = false) ∧
   (f.syn = false → f.ack = true → f.rst = false →
       (f.ece = true → eceOn p = true) ∧
       (ecnRequired p = true → eceOn p = true → f.ece = true))
@@ -7604,6 +7646,24 @@ def AckPromptOk (v : IpVersion) (a : Agreed) (tr : List Event) : Prop :=
     ∃ k t, i < k ∧ k ≤ j ∧ tr[k]? = some (.sent t) ∧ acksRx a (tr.take i) r t = true ∧
       ∀ m, i < m → m < k → ∃ r', tr[m]? = some (.received r')
 
+/- RFC 3168 §6.1.2, verbatim:
+
+   Thus, the
+   CWR bit in the TCP header SHOULD NOT be set on retransmitted packets.
+
+   When the TCP data sender is ready to set the CWR bit after reducing
+   the congestion window, it SHOULD set the CWR bit only on the first
+   new data packet that it transmits.
+-/
+
+/-- RFC 3168 §6.1.2: "the CWR bit in the TCP header SHOULD NOT be set on
+retransmitted packets. When the TCP data sender is ready to set the CWR bit
+after reducing the congestion window, it SHOULD set the CWR bit only on the
+first new data packet that it transmits." -/
+def CwrRetransmitOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
+  ectEver p = true → x.seg.header.flags.syn = false → newData a p x.seg = false →
+    x.seg.header.flags.cwr = false
+
 /-- A log that follows the MUST rules (`ValidTrace`) and the SHOULD rules
 above. -/
 def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
@@ -7614,7 +7674,7 @@ def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   ∀ pe ∈ withPrefix tr,
     match pe.2 with
     | .sent x =>
-      WindowKeptOk a pe.1 x ∧ EctKeptOffOk pe.1 x ∧
+      WindowKeptOk a pe.1 x ∧ EctKeptOffOk pe.1 x ∧ CwrRetransmitOk a pe.1 x ∧
       SackFullOk a ((txs tr).any fun t => !t.seg.sackValues.isEmpty) pe.1 x
     | _ => True
 

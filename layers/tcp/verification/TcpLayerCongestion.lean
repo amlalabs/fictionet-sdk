@@ -160,7 +160,16 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     intro bytes una next c' tr x m hlast hacks hloss hrec h
     unfold congestion.new_ack at h
     unfold TcpProtoSpec.CongestionStepOk
-    simp only [hlast, hacks, hloss, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hrec]
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.received x m]) =
+        some (pre.length, TcpProtoSpec.Entry.received x m) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hacks hloss hrec
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hacks, hloss, Option.isSome_none, hrec]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr, bind_ok, ↓reduceIte] at h
@@ -209,7 +218,19 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
     unfold TcpProtoSpec.CongestionStepOk
-    simp only [hlast, hacks, hdup, hrec, hcnt, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.received x m]) =
+        some (pre.length, TcpProtoSpec.Entry.received x m) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hacks hdup hrec hfl
+    have htake : (pre ++ [TcpProtoSpec.Entry.received x m]).take (pre.length + 1) =
+        pre ++ [TcpProtoSpec.Entry.received x m] :=
+      List.take_of_length_le (by simp)
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', htake, hacks, hdup, hrec, hcnt]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr, bind_ok, ↓reduceIte] at h
@@ -233,17 +254,17 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         have hmul := mul_ok_val hi1
         have hadd := add_ok_val hi2
         have h3 : c.duplicate_acks.val + 1 = 3 := by rw [← hiv, hi3]; rfl
-        refine ⟨Or.inr ⟨trivial, h3⟩, ?_⟩
+        refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
         simp only [h3, Nat.reduceLeDiff, false_and, ↓reduceIte, and_self]
         constructor
         · show th.val ≤ TcpProtoSpec.lossThreshold
-              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
-                TcpProtoSpec.limitedSent a tr.dropLast) c.mss.val
+              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
+                TcpProtoSpec.limitedSent a pre) c.mss.val
           rw [hthv]
           unfold TcpProtoSpec.lossThreshold
           have hdiv : flight.val / 2 ≤
-              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
-                TcpProtoSpec.limitedSent a tr.dropLast) / 2 := Nat.div_le_div_right hfl
+              (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
+                TcpProtoSpec.limitedSent a pre) / 2 := Nat.div_le_div_right hfl
           omega
         · show i2.val ≤ th.val + 3 * c.mss.val
           have h3v : (3#u64 : U64).val = 3 := rfl
@@ -259,32 +280,41 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
         by_cases hle2 : c.duplicate_acks.val + 1 ≤ 2
         · simp only [hle2, and_self, ↓reduceIte]
-        · simp only [hle2, hne3, false_and, ↓reduceIte]
-          exact ⟨by omega, Nat.le_refl _⟩
+        · simp only [hle2, hne3, false_and, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   · -- timeout
     intro flight c' tr t hlast hres hfl h
     unfold congestion.timeout at h
     unfold TcpProtoSpec.CongestionStepOk
-    simp only [hlast, hres]
+    obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
+    have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.timerExpired t]) =
+        some (pre.length, TcpProtoSpec.Entry.timerExpired t) := by
+      simpa using TcpProtoSpec.lastTrigger_of_getLast
+        (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.timerExpired t)) rfl
+    have hdrop : (pre ++ [TcpProtoSpec.Entry.timerExpired t]).drop (pre.length + 1) = [] := by
+      exact List.drop_eq_nil_of_le (by simp)
+    simp only [List.dropLast_concat] at hres hfl
+    simp only [hlt, hdrop, List.any_nil, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hres]
     cases hr : c.recovery with
     | Timeout =>
       simp only [hr, bind_ok, ↓reduceIte] at h
       have e := ok_inj h
       subst e
-      exact ⟨Or.inr trivial, Nat.le_refl _, rfl⟩
+      exact ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, rfl⟩
     | None | Fast =>
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨th, hth, h⟩ := bind_ok_inv h
       have e := ok_inj h
       subst e
       have hthv := loss_threshold_rfc flight c.mss th hth
-      refine ⟨Or.inr trivial, Nat.le_refl _, ?_⟩
+      refine ⟨Or.inr ⟨rfl, trivial⟩, Nat.le_refl _, ?_⟩
       show th.val ≤ TcpProtoSpec.lossThreshold
-          (TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast)) c.mss.val
+          (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre)) c.mss.val
       rw [hthv]
       unfold TcpProtoSpec.lossThreshold
       have hdiv : flight.val / 2 ≤
-          TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) / 2 := Nat.div_le_div_right hfl
+          TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) / 2 := Nat.div_le_div_right hfl
       omega
   · -- idle_restart
     intro idle_ms rto_ms c' h
