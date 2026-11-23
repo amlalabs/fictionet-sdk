@@ -1367,7 +1367,11 @@ RFC 7519 7.2:
      validated, unless the algorithms used in the JWT are acceptable to
      the application, it SHOULD reject the JWT.
 -/
-/- Erratum text (verbatim), rfc-editor.org RFC 7519 Errata ID 8225:
+/- The record of RFC 7519 erratum 8225 as https://www.rfc-editor.org/errata/eid8225
+shows it. It is an erratum report with status Reported, not RFC 7519 text. Its
+copy of what Section 7.2 says is left out here; that RFC 7519 7.2 text is
+quoted above.
+
   Errata-ID: 8225
 
   Status:

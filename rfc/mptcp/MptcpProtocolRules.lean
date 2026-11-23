@@ -2798,13 +2798,13 @@ inductive RstCause where
       MP_TCPRST option (Section 3.6) with a "Middlebox interference"
       reason code.
 -/
-/-- The MP_TCPRST reason code the RFC names for a cause, where it names one:
-§3.3.3 "an MP_TCPRST (Section 3.6) error code for 'too much outstanding
-data'"; §3.3.6 "A RST for this purpose SHOULD be accompanied by an
-'Unacceptable performance' MP_TCPRST option"; §3.6 "Lack of resources"; §3.3
-"the reason code for an 'MPTCP-specific error'"; §3.7 "a 'Middlebox
-interference' reason code" for an ACK without a Data ACK and for a subflow
-with no mapping. §3.3.2, §3.5 and §3.7's checksum failure (a RST with
+/-- The MP_TCPRST reason code the RFC names for a cause, where it names one.
+RFC 8684 §3.3.3: “an MP_TCPRST (Section 3.6) error code for "too much
+outstanding data"”. RFC 8684 §3.3.6: “A RST for this purpose SHOULD be
+accompanied by an "Unacceptable performance" MP_TCPRST option”. RFC 8684 §3.6:
+"Lack of resources". RFC 8684 §3.3: “the reason code for an "MPTCP-
+specific error"”. RFC 8684 §3.7: “a "Middlebox interference" reason code”, for
+an ACK without a Data ACK and for a subflow with no mapping. §3.3.2, §3.5 and §3.7's checksum failure (a RST with
 MP_FAIL) name none, and so do RFC 9293's ABORT call and R2 give-up. -/
 def RstCause.reason? : RstCause → Option TcpRstReason
   | .outstandingAfterDataFin => some .tooMuchOutstandingData
@@ -2866,10 +2866,10 @@ def RemoveAddrCloseOk (pathInUse closes : Bool) : Prop :=
 
 /-! ## TCP validity checks (§3, §3.4.1, §3.4.2)
 
-§3: "standard TCP validity checks (such as ensuring that the sequence number
-and acknowledgment number are within the window) MUST be undertaken before
-processing any MPTCP signals, as described in [RFC5961]". §3.4.1 repeats it for
-ADD_ADDR ("the receiver MUST undertake standard TCP validity checks, e.g., per
+RFC 8684 §3: "standard TCP validity checks (such as ensuring that the sequence
+number and acknowledgment number are within the window) MUST be undertaken
+before processing any MPTCP signals, as described in [RFC5961]". RFC 8684
+§3.4.1 repeats it for ADD_ADDR ("the receiver MUST undertake standard TCP validity checks, e.g., per
 [RFC5961], before acting upon it"), §3.4.2 for REMOVE_ADDR. The checks are
 RFC 9293 §3.10.7 with RFC 5961's stricter RST (§3.2), SYN (§4.2) and ACK (§5.2)
 tests. -/
@@ -2938,9 +2938,9 @@ def seqAcceptable (v : TcpView) (s : TcpSegment) : Bool :=
    (MUST-66).
 -/
 /-- RFC 9293 §3.10.7.4: at a zero receive window, "special allowance should be
-made to accept valid ACKs, URGs, and RSTs"; §3.4: "A TCP receiver MUST process
-the RST and URG fields of all incoming segments, even when the receive window
-is zero (MUST-66)". A segment without SYN that starts at RCV.NXT carries those
+made to accept valid ACKs, URGs, and RSTs". RFC 9293 §3.4: "A TCP receiver
+MUST process the RST and URG fields of all incoming segments, even when the
+receive window is zero (MUST-66)". A segment without SYN that starts at RCV.NXT carries those
 fields even when its data does not fit the zero window: TCP processes its ACK
 and URG and drops the data, as `TcpProtoSpec.ActionOk` reads it, so its MPTCP
 options pass the TCP checks too (§3 of RFC 8684: the checks come before the
@@ -3078,7 +3078,7 @@ def ProcessSignalsOk (v : TcpView) (s : TcpSegment) (processed : Bool) : Prop :=
    [RFC5961], and initial subflow sequence numbers SHOULD be generated
    according to the recommendations in [RFC6528].
 -/
-/-- §3: the "standard TCP validity checks" are TCP's own (RFC 9293 §3.10.7
+/-- RFC 8684 §3: the "standard TCP validity checks" are TCP's own (RFC 9293 §3.10.7
 with RFC 5961, and RFC 7323's PAWS and missing-TSopt checks where timestamps
 are in use), as the TCP specification states them: the action TCP takes on
 an arriving segment (`TcpProtoSpec.RxDecision.action`, allowed by
@@ -3187,10 +3187,10 @@ def ProcessSignalsAfterTcpOk (d : TcpProtoSpec.RxDecision) (processed : Bool) : 
    that this is the reason for mandating that duplicate ACKs with MPTCP
    options not be taken as a signal of congestion.
 -/
-/-- §3: "an MPTCP implementation receiving a duplicate ACK that contains an
-MPTCP option MUST NOT treat it as a signal of congestion". §3.4.1: "an MPTCP
-implementation MUST NOT treat duplicate ACKs with any MPTCP option, with the
-exception of the DSS option, as indications of congestion". `isDupAck` is
+/-- RFC 8684 §3: "an MPTCP implementation receiving a duplicate ACK that contains
+an MPTCP option MUST NOT treat it as a signal of congestion". RFC 8684 §3.4.1:
+"an MPTCP implementation MUST NOT treat duplicate ACKs with any MPTCP option,
+with the exception of the DSS option, as indications of congestion". `isDupAck` is
 RFC 5681 §2's duplicate ACK.
 
 The §3.4.1 sentence opens with "As discussed earlier", so it restates the §3
@@ -3238,10 +3238,10 @@ def DupAckCongestionOk (isDupAck : Bool) (opts : List MptcpOption)
    [RFC5681], and an MPTCP implementation SHOULD NOT send more than two
    duplicate ACKs in a row for signaling purposes.
 -/
-/-- §3: "an MPTCP implementation SHOULD NOT send more than two duplicate ACKs
-in a row for the purposes of sending MPTCP options alone, in order to ensure
-that no middleboxes misinterpret this as a sign of congestion" (§3.4.1
-repeats it "for signaling purposes"). `run` is the segments a host sends on a
+/-- RFC 8684 §3: "an MPTCP implementation SHOULD NOT send more than two duplicate
+ACKs in a row for the purposes of sending MPTCP options alone, in order to
+ensure that no middleboxes misinterpret this as a sign of congestion". RFC 8684
+§3.4.1 repeats it "for signaling purposes". `run` is the segments a host sends on a
 subflow, in order; an entry is true when the segment is a duplicate ACK
 (RFC 5681 §2) sent only to carry MPTCP signaling options. No three in a row
 are. The handshake ACKs of §3.1 and §3.2 and the retransmitted MP_FASTCLOSE
@@ -3898,7 +3898,7 @@ def BackupUseOk (subflows : List Nat) (backup usable : Nat → Bool) (on : Nat) 
 using single-path TCP at shared bottlenecks, beyond the impact that would
 occur from another single-path TCP flow. Multiple Multipath TCP flows on a
 shared bottleneck MUST share bandwidth between each other with similar
-fairness to that which occurs at a shared bottleneck with single-path TCP."
+fairness to that which occurs at a shared bottleneck with single-path TCP".
 RFC 8684 §3.3.7 gives the measure: a coupled congestion control is "safe" when
 "it does not take up more capacity on any one path than if it was a single
 path flow using only that route". Both MUSTs are this bound at every shared

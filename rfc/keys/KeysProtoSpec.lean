@@ -177,8 +177,9 @@ those sets; it may pick any of them when several rules are broken.
   states what the plaintext must be.
 * The type-specific contents of attribute values, and of the parameters of
   algorithms outside the scope. Reason: RFC 5958 leaves
-  OneAsymmetricKeyAttributes and PrivateKeyAlgorithms as open sets "for local
-  profiles" and defines no attribute type; such values are kept as
+  OneAsymmetricKeyAttributes and PrivateKeyAlgorithms as open sets (its
+  ASN.1 module marks both "For local profiles") and defines no attribute
+  type; such values are kept as
   transmitted TLV trees. Universal-tag intrinsic encoding rules still
   apply; additional constraints imposed by a local attribute or algorithm
   declaration require that external profile.
@@ -7079,7 +7080,8 @@ RFC 8017 3.1:
 -/
 /-- RFC 8017 Section 3.1: "the RSA modulus n is a product of u distinct odd
 primes r_i, i = 1, 2, ..., u, where u >= 2, and the RSA public exponent e is
-an integer between 3 and n - 1 satisfying GCD(e, λ(n)) = 1". -/
+an integer between 3 and n - 1 satisfying GCD(e,\lambda(n)) = 1", where
+λ(n) is the RFC's \lambda(n). -/
 def RsaPublicMath (n e : Int) (ps : List Nat) : Prop :=
   2 ≤ ps.length ∧ ps.Nodup ∧ (∀ p ∈ ps, p.Prime ∧ p % 2 = 1) ∧ n = (ps.prod : Nat) ∧
   3 ≤ e ∧ e ≤ n - 1 ∧ Int.gcd e (carmichael ps) = 1
@@ -7665,9 +7667,9 @@ RFC 8017 A.2.1:
 -/
 /-- The hash function inside id-mgf1 parameters: RFC 8017 A.2.1, "The
 parameters field associated with id-mgf1 SHALL be an algorithm ID with an OID
-in the set OAEP-PSSDigestAlgorithms"; Appendix C, "When id-mgf1 is used in an
-AlgorithmIdentifier, the parameters MUST be present and MUST be a
-HashAlgorithm". -/
+in the set OAEP-PSSDigestAlgorithms". RFC 8017 Appendix C, an ASN.1
+comment: "When id-mgf1 is used in an AlgorithmIdentifier, the parameters
+-- MUST be present and MUST be a HashAlgorithm". -/
 def Mgf1HashOf (m : AlgId) (h : AlgId) : Prop := ∃ p, m.parameters = some p ∧ AlgIdTlv p h
 
 /- RFC text (verbatim):
@@ -8276,7 +8278,7 @@ def AlgMust (r : Rules) (a : AlgId) : Error → Prop
   | .algorithmParameters =>
       match classify a.algorithm with
       -- RFC 8017 A.1: the parameters "SHALL have a value of type NULL";
-      -- Appendix C (comment on rsaEncryption): "the parameters MUST be
+      -- RFC 8017 Appendix C (comment on rsaEncryption): "the parameters MUST be
       -- present and MUST be NULL".
       | .rsa => ¬ ∃ p, a.parameters = some p ∧ NullNode p
       -- RFC 8017 Appendix C requires present RSASSA-PSS-params.
@@ -8340,7 +8342,7 @@ RFC 5480 2.1.1:
      be located.  If the elliptic curve domain parameters are not present,
      then clients MUST reject the certificate.
 -/
-/-- RFC 5958 Appendix A: PrivateKeyAlgorithms is an open set ("for local
+/-- RFC 5958 Appendix A: PrivateKeyAlgorithms is an open set ("For local
 profiles"); a decoder may reject an algorithm it does not support. RFC 5480
 Section 2.1.1: namedCurve is any OBJECT IDENTIFIER and Section 2.1.1.1 lists
 more curves than the scope, with no receiver rule on unlisted ones; a decoder
@@ -9356,9 +9358,9 @@ RFC 8017 3.1:
 /-- RFC 8017 A.1: rsaEncryption "identifies RSA public and private keys as
 defined in Appendices A.1.1 and A.1.2", so the publicKey of an rsaEncryption
 OneAsymmetricKey is an RSAPublicKey in a whole number of octets. The same
-holds for id-RSASSA-PSS keys (RFC 8446 Section 4.2.3: "RSASSA-PSS algorithms
-with public key OID RSASSA-PSS"; RFC 8017 Section 3.1 defines one RSA public
-key form). The contents are read as BER (see the header). -/
+holds for id-RSASSA-PSS keys: RFC 8446 Section 4.2.3 names "RSASSA-PSS
+algorithms with public key OID RSASSA-PSS". RFC 8017 Section 3.1 defines one
+RSA public key form. The contents are read as BER (see the header). -/
 def RsaPubOfBits (bits : List Bool) (pk : RsaPublicKey) : Prop :=
   bits.length % 8 = 0 ∧ ∃ t, NodeEncodes .ber t (bitsToBytes bits) ∧ RsaPublicKeyTlv t pk
 
@@ -9665,9 +9667,10 @@ RFC 5915 4:
      -----BEGIN EC PRIVATE KEY-----
      -----END EC PRIVATE KEY-----
 -/
-/-- RFC 5915 Section 4 for an ECPrivateKey inside privateKey: generators
-SHOULD use DER and receivers "SHOULD be prepared to handle BER", so a receiver
-may reject an inner ECPrivateKey that is BER but not DER. -/
+/-- RFC 5915 Section 4 for an ECPrivateKey inside privateKey: "generators
+SHOULD use Distinguished Encoding Rules (DER) [X.690] and receivers SHOULD be
+prepared to handle Basic Encoding Rules (BER) [X.690] and DER [X.690]", so a
+receiver may reject an inner ECPrivateKey that is BER but not DER. -/
 def EcInnerDer (b : Bytes) : Prop := ∃ t ek, NodeEncodes .der t b ∧ EcPrivateKeyTlv .der t ek
 
 /- RFC text (verbatim):
@@ -10813,10 +10816,10 @@ RFC 4055 3.1:
                              sha1Identifier, mgf1SHA1Identifier, 20, 1}
 -/
 /-- Two HashAlgorithm values name the same hash: equal, or the same listed
-hash with absent or NULL parameters, which RFC 8017 B.1 makes equivalent
-("implementations MUST accept AlgorithmIdentifier values both without
-parameters and with NULL parameters"; RFC 4055 Section 3.1, MGF1: "an
-(optional) parameter of NULL"). -/
+hash with absent or NULL parameters, which RFC 8017 B.1 makes equivalent:
+"implementations MUST accept AlgorithmIdentifier values both without
+parameters and with NULL parameters". RFC 4055 Section 3.1, MGF1: "an
+(optional) parameter of NULL". -/
 def HashSame (a b : AlgId) : Prop :=
   a = b ∨ ∃ d, digestOf a = some d ∧ digestOf b = some d ∧ HashParamsOk a ∧ HashParamsOk b
 
@@ -11070,7 +11073,7 @@ RFC 4055 3.1:
 parameters in the signature structure algorithm identifier MUST match the
 parameters in the key structure algorithm identifier except the saltLength
 field. The saltLength field in the signature parameters MUST be greater or
-equal to that in the key parameters field." Both sides have their defaults
+equal to that in the key parameters field". Both sides have their defaults
 applied (RFC 4055 Section 3.1: an absent field and its default value
 explicitly present mean the same). -/
 def PssParamsAllow (k sig : PssParams) : Prop :=
@@ -11531,7 +11534,7 @@ RFC 4055 3.3:
 /-- What a key's algorithm identifier allows it to be used for.
 RFC 4055 Section 1.2: rsaEncryption is used "when the RSA private key owner
 does not wish to limit the use of the public key", and id-RSASSA-PSS when the
-owner "wishes to limit the use of the public key exclusively to RSASSA-PSS";
+owner "wishes to limit the use of the public key exclusively to RSASSA-PSS".
 RFC 5958 Section 2: privateKeyAlgorithm "identifies the private-key
 algorithm", so the same identifier states the same limit on the key pair.
 RFC 4055 Section 3.3: for an rsaEncryption key (scenario 1) and an
@@ -13100,10 +13103,11 @@ RFC 8017 Appendix C:
      -- (see Section 9.2), the parameters field associated with id-sha1,
      -- id-sha224, id-sha256, id-sha384, id-sha512, id-sha512-224, and
 -/
-/-- RFC 8017 Appendix C: "When id-sha1, id-sha224, id-sha256, id-sha384,
-id-sha512, id-sha512-224, and id-sha512-256 are used in an
-AlgorithmIdentifier, the parameters (which are optional) SHOULD be omitted"
-(B.1: "should generally be omitted"). -/
+/-- RFC 8017 Appendix C, an ASN.1 comment: "When id-sha1, id-sha224,
+id-sha256, id-sha384, id-sha512,
+-- id-sha512-224, and id-sha512-256 are used in an
+-- AlgorithmIdentifier, the parameters (which are optional) SHOULD be
+-- omitted". RFC 8017 B.1: "should generally be omitted". -/
 def HashParamsRecommended (h : AlgId) : Prop := digestOf h ≠ none → h.parameters = none
 
 /- RFC text (verbatim):
@@ -13655,8 +13659,9 @@ RFC 5915 4:
      -----END EC PRIVATE KEY-----
 -/
 /-- The SHOULD rules for a generator of OneAsymmetricKey: DER (RFC 5958
-Section 2); version v1 when publicKey is absent (Section 2, "version is set
-to v1"; Appendix A, "else the version should be v1"); for an EC key (any
+Section 2); version v1 when publicKey is absent ("version is set to v1"
+(RFC 5958 Section 2); "else the version should be
+-- v1" (RFC 5958 Appendix A)); for an EC key (any
 named curve), the ECPrivateKey publicKey field (RFC 5915 Section 3, "SHOULD
 always include") and DER for the inner ECPrivateKey (RFC 5915 Section 4,
 "generators SHOULD use Distinguished Encoding Rules (DER)"); and for an

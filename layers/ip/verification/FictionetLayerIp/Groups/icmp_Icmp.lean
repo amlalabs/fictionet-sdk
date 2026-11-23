@@ -22,8 +22,9 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
-  (Clause0_Addresses6 : Type _) (Clause0_Slots : Type _) (Clause0_Reassembly :
-  Type _) (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
+  (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
+  Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
+  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
   queue : Clause0_Messages
   bytes : Clause0_MessageBytes
   count : Std.Usize

@@ -409,7 +409,7 @@ RFC 9421 4.1:
      The member's key is the label that uniquely identifies the message
      signature within the HTTP message.  The member's value is the covered
      components ordered set serialized as an Inner List, including all
-     signature metadata parameters identified by the label.
+     signature metadata parameters identified by the label:
 
 RFC 9421 4.2:
      The Signature field is a Dictionary Structured Field (defined in
@@ -418,7 +418,7 @@ RFC 9421 4.2:
      message.  The member's key is the label that uniquely identifies the
      message signature within the HTTP message.  The member's value is a
      Byte Sequence containing the signature value for the message
-     signature identified by the label.
+     signature identified by the label:
 -/
 /-- The target message with one signature added as header fields
 (§§4.1–4.2). -/

@@ -365,7 +365,7 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   have hlen := resetTx_length net o (lastTime tr)
   have hpl := pathLimit_valid hv
   have hmax : 20 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
-  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
     show 20 ≤ pathLimit (cfgOf secret) tr ∧ (resetTx net o (lastTime tr)).bytes.length + 0 ≤ _
@@ -381,9 +381,6 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   · unfold SegmentSizeOk
     rw [(resetTx_seg net o _).2.2.1]
     exact Nat.zero_le _
-  · intro hs
-    rw [(resetTx_seg net o _).1] at hs
-    cases hs
 
 /-! ## An arrival left unprocessed leaves the closing states as they were -/
 

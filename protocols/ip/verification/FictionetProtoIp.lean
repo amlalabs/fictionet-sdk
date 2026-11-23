@@ -22,6 +22,11 @@ public import FictionetProtoIp.Groups.icmp_echo_at
 public import FictionetProtoIp.Groups.icmp_next_hop_mtu
 public import FictionetProtoIp.Groups.icmp_seal4
 public import FictionetProtoIp.Groups.icmp_quads
+public import FictionetProtoIp.Groups.icmp_read_v4
+public import FictionetProtoIp.Groups.icmp_read_v6
+public import FictionetProtoIp.Groups.icmp_valid_v4_quote
+public import FictionetProtoIp.Groups.icmp_reportable_v4_bad_ihl
+public import FictionetProtoIp.Groups.icmp_encode_v6
 public import FictionetProtoIp.Groups.icmp_PutHeader_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetProtoIp.Groups.ip_protocol_HOP_BY_HOP
 public import FictionetProtoIp.Groups.ip_protocol_ICMP

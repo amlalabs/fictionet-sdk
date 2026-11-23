@@ -41,7 +41,7 @@ def tick.Dns.expire
       let self1 ← tick.Dns.finish self «at» Failure.Timeout
       ok (true, self1)
     else
-      if p.remaining = 0#u32
+      if (p.remaining = 0#u32) && (p.next <= self.now)
       then
         let self1 ← tick.Dns.finish self «at» Failure.Exhausted
         ok (true, self1)

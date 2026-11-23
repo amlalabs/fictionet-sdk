@@ -25,16 +25,18 @@ Properties of the server step of `DhcpBehavior` (RFC 2131 §3.1, §3.2, §3.4,
 namespace Dhcp
 
 /-- The database after a DHCPDECLINE: if the message names this server
-(option 54), mark the declined address not available (§4.3.3) and mark any
-matching binding released; otherwise leave the database unchanged. -/
-noncomputable def declined (self : IPv4 → Prop) (db : ServerDb) (k : ClientKey) (req : Message) :
-    ServerDb :=
+(option 54), mark the declined address not available (§4.3.3) with timestamp
+`now` and mark any matching binding released; otherwise leave the database
+unchanged. -/
+noncomputable def declined (self : IPv4 → Prop) (now : Nat) (db : ServerDb) (k : ClientKey)
+    (req : Message) : ServerDb :=
   open Classical in
   match req.serverId with
   | some sid =>
     if self sid then
       { db with
         unavailable := fun a => db.unavailable a ∨ req.requestedIp = some a
+        declinedAt := fun a => if req.requestedIp = some a then some now else db.declinedAt a
         binding := fun k' =>
           if k' = k then
             match db.binding k with
@@ -71,7 +73,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
   have silent : ∀ db', ServerStep self cfg now iface db req none db' →
       ∃ reply db'', ServerStepOk self cfg now iface db req reply db'' :=
     fun db' h => ⟨none, db', h, fun _ hx => by cases hx⟩
-  have same : db.sameLeases db := ⟨rfl, rfl⟩
+  have same : db.sameLeases db := ⟨rfl, rfl, rfl⟩
   cases hop : req.op with
   | bootReply =>
     apply silent db
@@ -99,7 +101,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
         · simp [same]
         · cases hs : req.serverId <;> simp [same]
       | decline =>
-        apply silent (declined self db (cfg.key req iface) req)
+        apply silent (declined self now db (cfg.key req iface) req)
         unfold ServerStep; rw [hop, hmt]
         refine ⟨rfl, ?_⟩
         cases hs : req.serverId with
@@ -108,7 +110,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
           refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, same]⟩
           unfold declined; rw [hs]
           simp only [hself, ↓reduceIte]
-          refine ⟨fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
+          refine ⟨fun _ => trivial, fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
           cases hb : db.binding (cfg.key req iface) with
           | none => simp
           | some b =>
@@ -126,7 +128,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
           refine ⟨fun hself => ?_, fun hn => by unfold released; rw [hs]; simp [hn, same]⟩
           unfold released; rw [hs]
           simp only [hself, ↓reduceIte]
-          refine ⟨trivial, ?_, fun k' hk => by simp [hk]⟩
+          refine ⟨trivial, trivial, ?_, fun k' hk => by simp [hk]⟩
           cases hb : db.binding (cfg.key req iface) with
           | none => simp
           | some b =>
@@ -211,7 +213,7 @@ theorem discover_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (no
     (ht : req.msgType = some .discover) : ServerStepOk self cfg now iface db req none db := by
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, ht]
-  exact ⟨⟨rfl, rfl⟩, Or.inl rfl⟩
+  exact ⟨⟨rfl, rfl, rfl⟩, Or.inl rfl⟩
 
 /-- §4.2: silence on a DHCPREQUEST meets the rules. -/
 theorem request_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat)
@@ -222,11 +224,11 @@ theorem request_silence_allowed (self : IPv4 → Prop) (cfg : ServerConfig) (now
   dsimp only
   cases h54 : req.has 54
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨fun _ _ _ => rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+    exact ⟨fun _ _ _ => rfl, Or.inl ⟨rfl, rfl, rfl, rfl⟩⟩
   · simp only [↓reduceIte]
     cases hs : req.serverId with
-    | some sid => exact ⟨fun _ => Or.inl ⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
-    | none => exact ⟨rfl, rfl, rfl⟩
+    | some sid => exact ⟨fun _ => Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+    | none => exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- §4.3.2: "If the DHCP server has no record of this client, then it MUST
 remain silent": an INIT-REBOOT DHCPREQUEST from a client with no binding, for

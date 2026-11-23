@@ -25,19 +25,25 @@ mod ring;
 mod seq;
 mod user;
 
-pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
+pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Early, RUNS};
-pub use congestion::{Congestion, Recovery};
+pub use congestion::{
+    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, cubic_duplicate_ack,
+    cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
+    cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
+};
 pub use conn::{
-    Agreed, Answered, Bound, Conn, Ends, Fin, Idle, Isn, KeepAlive, MSL_MS, Nagle, Opened, Reset,
-    Scaling, Stamps, State, Timers,
+    Agreed, Answered, Bound, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport, Conn,
+    DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport,
+    Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, RecvCold, ReopenState,
+    Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Stamps, State,
+    TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, Memory, layout};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
-pub use seq::reached;
-pub use seq::{CYCLE, FAR, lift_seq, wire};
+pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
 pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
@@ -61,18 +67,37 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
 pub type ToIp = IpSend<u32, ()>;
 
-/// What TCP tells the layer above of a stream (`interfaces/streams`): the
-/// octets ready where they sit, its reports, a refused call. The rows'
-/// calls carry it today; nothing goes up through the trait.
-pub type ToUser<'a> = Notice<&'a [u8], CallError>;
+/// A report handed up asynchronously by `Tcp::pull`, tagged with the
+/// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowReport {
+    /// The connection's local name.
+    pub name: Name,
+    /// The asynchronous report.
+    pub report: Report,
+}
+
+/// Additional parameters for `Call::Send` (RFC 9293 section 3.9.1.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendParams {
+    /// URGENT flag (RFC 9293 section 3.8.5, MUST-30/31).
+    pub urgent: bool,
+}
+
+impl SendParams {
+    /// Default SEND parameters (non-urgent).
+    pub const NONE: Self = Self { urgent: false };
+}
+
+/// What TCP tells the layer above of a stream (`interfaces/streams`): its
+/// asynchronous reports (`Notice::Report`) and refused calls.
+pub type ToUser = Notice<RowReport, CallError>;
 
 /// A call on a stream from the layer above (`interfaces/streams`).
 ///
-/// RFC 9293 3.9.1: SEND and RECEIVE of octets written and read in place,
-/// CLOSE, ABORT. The rows take them as calls, outside the layer's trait:
-/// nothing above TCP sends a unit through it (its `Request` is
-/// `NoRequest`).
-pub type FromUser = Call<()>;
+/// RFC 9293 3.9.1: SEND (with optional URGENT flag) and RECEIVE of octets
+/// written and read in place, CLOSE, ABORT.
+pub type FromUser = Call<SendParams>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// What IP's facts about a datagram let TCP do with a SYN it carries
@@ -213,6 +238,9 @@ pub struct Tcp<M: Memory> {
     /// The row's segment `prepare` chose, built, kept in place for `emit`
     /// to write.
     pub built: Built,
+    /// Fast-path flag: true only when at least one row has a pending upward
+    /// report for `pull` (0 extra work on steady-state hot path).
+    pub reports_owed: bool,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -372,13 +400,20 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
 /// segment written in place behind IP's header.
 #[must_use]
 pub const fn send_of(network: &Network, len: usize) -> ToIp {
+    send_of_with(network, len, 0, None)
+}
+
+/// The SEND of a segment over `network` with per-connection `tos` (Diffserv /
+/// ECN, RFC 9293 MUST-48, RFC 3168) and `hop_limit` (TTL, RFC 9293 MUST-49).
+#[must_use]
+pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Option<u8>) -> ToIp {
     let (source, destination) = addresses_of(network);
     IpSend {
         source,
         destination,
         protocol: PROTOCOL,
-        tos: 0,
-        hop_limit: None,
+        tos,
+        hop_limit,
         dont_fragment: true,
         options: (),
         payload: length(len),
@@ -444,6 +479,7 @@ impl<M: Memory> Tcp<M> {
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
+            reports_owed: false,
         })
     }
 
@@ -570,12 +606,18 @@ impl<M: Memory> Tcp<M> {
         };
         let message = e.message();
         let v6 = e.ipv6();
-        if let Some(row) = self.rows.row_mut(at)
-            && matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort)
-        {
-            // A hard error in SYN-SENT: the connection is aborted (RFC 1122
-            // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
-            let _ = row.abort();
+        let reported = if let Some(row) = self.rows.row_mut(at) {
+            if matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort) {
+                // A hard error in SYN-SENT: the connection is aborted (RFC 1122
+                // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
+                let _ = row.abort();
+            }
+            row.reports.pending
+        } else {
+            false
+        };
+        if reported {
+            self.reports_owed = true;
         }
     }
 
@@ -644,9 +686,9 @@ impl<M: Memory> Tcp<M> {
             let window = (w3 & 0xffff) as u16;
             let w4 = be32(bytes, 16);
             let header_len = data_offset * 4;
-            if ((data_offset == 8) | (data_offset == 5))
+            if ((data_offset == 5) | (data_offset == 8))
                 & (header_len <= bytes.len())
-                & ((flags & (SYN | RST | FIN | URG | ACK)) == ACK)
+                & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
                 && let Some(at) = self.find_for(network, source_port, destination_port)
                 && let Some(row) = self.rows.row_mut(at)
                 && (bytes.len() <= row.tx_max_len)
@@ -662,21 +704,21 @@ impl<M: Memory> Tcp<M> {
                     let o1 = be32(bytes, 24);
                     let o2 = be32(bytes, 28);
                     let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
-                    if o0 == 0x0101_080a {
-                        (true, sum, Some((o1, o2)))
+                    let (ok_ts, ts) = if o0 == 0x0101_080a {
+                        (true, Some((o1, o2)))
                     } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
                         (
                             true,
-                            sum,
                             Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
                         )
                     } else {
-                        (false, 0, None)
-                    }
+                        (false, None)
+                    };
+                    (ok_ts & !row.paws_rejects_fields(flags, ts), sum, ts)
                 } else {
                     (true, 0, None)
                 };
-                if opt_ok & !row.paws_rejects_fields(flags, stamps) {
+                if opt_ok {
                     let hdr_total = row.tx_base_sum
                         + (bytes.len() as u64)
                         + u64::from(seq_wire)
@@ -702,12 +744,11 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.heard(now);
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
                             }
-                            row.update_window(row.recv.next, row.send.una, window);
+                            row.update_window_scaled(row.recv.next, row.send.una, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                             {
@@ -739,13 +780,12 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.heard(now);
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
                             }
                             row.advance_una(ack, stamps);
-                            row.update_window(row.recv.next, ack, window);
+                            row.update_window_scaled(row.recv.next, ack, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                             {
@@ -768,14 +808,40 @@ impl<M: Memory> Tcp<M> {
                 }
             }
         }
-        self.take_general(network, bytes, syns, now)
+        self.take_general(network, bytes, syns, false, now)
+    }
+
+    /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
+    /// (RFC 3168 section 6.1).
+    pub fn take_with_ce(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
+        if !ce {
+            return self.take(network, bytes, syns, now);
+        }
+        if self.owed_len == self.owed.as_ref().len() {
+            return Arrived::Untaken;
+        }
+        self.take_general(network, bytes, syns, true, now)
     }
 
     /// General RFC 9293 segment reception path for handshake, control,
     /// out-of-order, non-standard option, and unmatched segments.
     #[cold]
     #[inline(never)]
-    fn take_general(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+    fn take_general(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+    ) -> Arrived {
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };
@@ -790,20 +856,26 @@ impl<M: Memory> Tcp<M> {
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
-        let reply = match self.rows.row_mut(at) {
-            Some(row) => arrive_row(
-                row,
-                decoded.options.mss,
-                decoded.options.window_scale,
-                seg,
-                bytes,
-                network,
-                source_port,
-                destination_port,
-                now,
-            ),
-            None => Reply::None,
+        let (reply, reported) = match self.rows.row_mut(at) {
+            Some(row) => {
+                let r = arrive_row_with(
+                    row,
+                    &decoded,
+                    seg,
+                    bytes,
+                    network,
+                    source_port,
+                    destination_port,
+                    ce,
+                    now,
+                );
+                (r, row.reports.pending)
+            }
+            None => (Reply::None, false),
         };
+        if reported {
+            self.reports_owed = true;
+        }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
             self.owe(ends, reply);
@@ -877,6 +949,9 @@ impl<M: Memory> Tcp<M> {
         };
         if reached(row.timers.wake, now) {
             row.tick(now);
+            if row.reports.pending {
+                self.reports_owed = true;
+            }
         }
         if !row.owes {
             return None;
@@ -1027,13 +1102,61 @@ impl<M: Memory> Tcp<M> {
         wake
     }
 
+    /// Whether another row (excluding `skip`) already holds an active TCB
+    /// with `ends`.
+    #[must_use]
+    pub fn connect_conflicts(&self, skip: usize, ends: &Ends) -> bool {
+        let count = self.rows.count();
+        let mut i = 0;
+        while i < count {
+            if i != skip
+                && let Some(row) = self.rows.row(i)
+            {
+                let st = row.state;
+                if !matches!(st, State::Closed | State::Listen) & same_ends(&row.ends, ends) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Whether another row (excluding `skip`) conflicts with a passive OPEN
+    /// on `(port, bound)` (RFC 9293 section 3.9.1.1, MUST-41 and MUST-42):
+    /// conflicts only with an existing listener on overlapping `(port, bound)`
+    /// (rows in `SYN-SENT` or `SYN-RECEIVED` on `port` are explicitly
+    /// permitted by MUST-42).
+    #[must_use]
+    pub fn listen_conflicts(&self, skip: usize, port: u16, bound: Bound) -> bool {
+        let count = self.rows.count();
+        let mut i = 0;
+        while i < count {
+            if i != skip
+                && let Some(row) = self.rows.row(i)
+                && row_listen_conflicts(row, port, bound)
+            {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
     /// Opens the row at `at` actively to `ends` at `now`.
     ///
     /// # Errors
     ///
     /// As `Conn::open_active`; `InsufficientResources` when there is no
-    /// such row to hold the connection.
+    /// such row to hold the connection; `ConnectionAlreadyExists` when
+    /// another row already holds `ends`.
     pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<Name, CallError> {
+        if self.rows.row(at).is_none() {
+            return Err(CallError::InsufficientResources);
+        }
+        if self.connect_conflicts(at, &ends) {
+            return Err(CallError::ConnectionAlreadyExists);
+        }
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
@@ -1047,13 +1170,20 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// A passive OPEN on the row at `at`, on the local port `port` for
-    /// connections to `bound` (section 3.10.1).
+    /// connections to `bound` (section 3.10.1, MUST-41, MUST-42).
     ///
     /// # Errors
     ///
     /// As `Conn::open_passive`; `InsufficientResources` when there is no
-    /// such row to hold the connection.
+    /// such row to hold the connection; `PortInUse` when another live
+    /// non-SYN row already holds the port with overlapping address binding.
     pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
+        if self.rows.row(at).is_none() {
+            return Err(CallError::InsufficientResources);
+        }
+        if self.listen_conflicts(at, port, bound) {
+            return Err(CallError::PortInUse);
+        }
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
@@ -1068,12 +1198,16 @@ impl<M: Memory> Tcp<M> {
 
     /// A call of the application on the connection `name` at `now` (RFC
     /// 9293 sections 3.9.1.2 to 3.9.1.4 and 3.9.1.6, `interfaces/streams`'
-    /// `Call`): SEND of the octets written in place, RECEIVE of the octets
-    /// read in place, CLOSE, ABORT. Answered `Taken` when carried out,
-    /// `Refused` with RFC 9293 section 3.10's error when refused, `Gone`
-    /// when the name names no connection (its row was opened again or
-    /// does not exist).
-    pub fn call(&mut self, now: u64, name: &Name, call: &Call<()>) -> Called<Call<()>, CallError> {
+    /// `Call`): SEND of the octets written in place (with optional URGENT
+    /// flag), RECEIVE of the octets read in place, CLOSE, ABORT. Answered
+    /// `Taken` when carried out, `Refused` with RFC 9293 section 3.10's
+    /// error when refused, `Gone` when the name names no connection.
+    pub fn call(
+        &mut self,
+        now: u64,
+        name: &Name,
+        call: &Call<SendParams>,
+    ) -> Called<Call<SendParams>, CallError> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
@@ -1084,15 +1218,48 @@ impl<M: Memory> Tcp<M> {
             row.now = now;
         }
         let done = match call {
-            Call::Send { count, .. } => row.send_written(*count as usize),
+            Call::Send { count, params } => row.send_written_urgent(*count as usize, params.urgent),
             Call::Receive { count } => row.receive_read(*count as usize),
             Call::Close => row.close(),
             Call::Abort => row.abort(),
         };
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
         match done {
             Ok(()) => Called::Taken,
             Err(e) => Called::Refused(e),
         }
+    }
+
+    /// Pulls the next pending upward asynchronous report across all rows
+    /// (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8). Out of line so
+    /// steady-state `Takes::pull` pays zero cycles when `!self.reports_owed`.
+    #[cold]
+    #[inline(never)]
+    pub fn pull_report(&mut self) -> Pulled<ToUser> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at)
+                && row.reports.pending
+            {
+                let generation = row.generation;
+                if let Some(report) = row.take_report() {
+                    return Pulled::Up(Notice::Report(RowReport {
+                        name: Name {
+                            row: at,
+                            generation,
+                        },
+                        report,
+                    }));
+                }
+            }
+            at += 1;
+        }
+        self.reports_owed = false;
+        Pulled::Nothing
     }
 
     /// Runs every row's timers due at `now`.
@@ -1100,13 +1267,45 @@ impl<M: Memory> Tcp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(row) = self.rows.row_mut(at)
+            let reported = if let Some(row) = self.rows.row_mut(at)
                 && reached(row.timers.wake, now)
             {
                 row.tick(now);
+                row.reports.pending
+            } else {
+                false
+            };
+            if reported {
+                self.reports_owed = true;
             }
             at += 1;
         }
+    }
+}
+
+/// Whether two listening address bindings overlap.
+#[must_use]
+pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
+    match (a, b) {
+        (Bound::Any, _) | (_, Bound::Any) => true,
+        (Bound::V4(x), Bound::V4(y)) => x == y,
+        (Bound::V6(x), Bound::V6(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Whether `row` conflicts with a passive OPEN on `(port, bound)` under
+/// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
+/// SYN-RECEIVED never conflict).
+#[must_use]
+pub const fn row_listen_conflicts<B>(row: &Conn<B>, port: u16, bound: Bound) -> bool {
+    if row.ends.local_port != port {
+        return false;
+    }
+    let st = row.state;
+    match st {
+        State::Listen => bounds_overlap(row.bound, bound),
+        _ => false,
     }
 }
 
@@ -1220,6 +1419,21 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
     }
 }
 
+/// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
+/// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
+#[cold]
+#[inline(never)]
+fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32], now: u64) {
+    let mut iss = isn(key, &row.ends, now);
+    if row.reopen.from_tw {
+        let prev_last = wire(sub0(row.reopen.prev_max, 1));
+        if !lt32(prev_last, iss) {
+            iss = wire(row.reopen.prev_max).wrapping_add(1);
+        }
+    }
+    row.seat_iss(iss);
+}
+
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
 /// it into `built`: answers whether there is one. A row found to owe none
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
@@ -1233,7 +1447,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
 ) -> bool {
     if row.syn_unsent() {
-        row.seat_iss(isn(key, &row.ends, now));
+        seat_syn_iss(row, key, now);
     }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
@@ -1261,22 +1475,20 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     true
 }
 
-/// The segment for `row`, by its state.
+/// The segment for `row`, by its state, with decoded options and IP's CE flag.
 #[allow(
-    clippy::inline_always,
     clippy::too_many_arguments,
-    reason = "inlining into Tcp::take lets DSE eliminate Decoded and avoids constructing Ends on established segments"
+    reason = "cold general arrival path avoids constructing Ends until needed"
 )]
-#[inline(always)]
-fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
+fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
-    mss: Option<u16>,
-    window_scale: Option<u8>,
+    decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
     network: &Network,
     source_port: u16,
     destination_port: u16,
+    ce: bool,
     now: u64,
 ) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
@@ -1291,14 +1503,31 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     match row.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
-            listen(row, mss, window_scale, seg, ends, now)
+            listen(
+                row,
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                ends,
+                now,
+            )
         }
         State::SynSent => {
             let shift = row.agreed.receive_shift;
-            row.arrive_syn_sent(mss, window_scale, seg, shift)
+            row.arrive_syn_sent(
+                decoded.options.mss,
+                decoded.options.window_scale,
+                decoded.options.sack_permitted,
+                seg,
+                shift,
+            )
         }
         State::Closed => arrive::reset_for(seg),
-        _ => row.arrive_open(seg, bytes),
+        _ => {
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
     }
 }
 
@@ -1310,6 +1539,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
     mss: Option<u16>,
     window_scale: Option<u8>,
+    sack_permitted: segment::Permitted,
     seg: Seg,
     ends: Ends,
     now: u64,
@@ -1321,9 +1551,35 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(mss, window_scale, seg, ends, now);
+        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
     }
     Reply::None
+}
+
+/// Whether the IP header of `d` carries the ECN Congestion Experienced
+/// codepoint (`0b11`, RFC 3168 section 5).
+#[inline]
+const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
+    let p = d.packet;
+    if p.len() < 2 {
+        return false;
+    }
+    let tos = match network {
+        Network::V4 { .. } => p[1],
+        Network::V6 { .. } => ((p[0] & 0x0f) << 4) | (p[1] >> 4),
+    };
+    (tos & 3) == 3
+}
+
+/// Computes per-connection IP TOS and Hop Limit for a row with `COLD_TX` set,
+/// outlined off the steady-state TX path and returning scalars in registers.
+#[cold]
+#[inline(never)]
+const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &Conn<B>,
+    plan: &Plan,
+) -> (u8, Option<u8>) {
+    (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)
 }
 
 /// TCP as a layer over IP: it takes segments with their datagram's
@@ -1332,7 +1588,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// calls go to its rows.
 impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Below = FromIp<'a>;
-    type Above = ToUser<'a>;
+    type Above = ToUser;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = CallError;
 
@@ -1348,13 +1604,17 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         &mut self,
         now: u64,
         below: FromIp<'a>,
-    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination) {
                     let syns = syns_of(&d);
-                    let _ = self.take(&network, d.datagram(), syns, now);
+                    if ce_of(&network, &d) {
+                        let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
+                    } else {
+                        let _ = self.take(&network, d.datagram(), syns, now);
+                    }
                 }
             }
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
@@ -1365,20 +1625,25 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
 
     fn refused(&mut self, _now: u64, _why: CallError) {}
 
-    fn held(&'a self) -> Option<ToUser<'a>> {
+    fn held(&'a self) -> Option<ToUser> {
         None
     }
 
     fn held_refused(&self, _why: CallError) {}
 
-    /// What TCP hands up with no segment, it answers to calls.
+    /// Asynchronous upward reports (MUST-12 close cause, MUST-32 urgent,
+    /// MUST-47 soft ICMP and R1 excessive retransmission). Fast-path check
+    /// on `reports_owed` costs zero cycles when no report is pending.
     #[allow(
         clippy::inline_always,
-        reason = "asked before every prepare: it answers nothing and must cost nothing"
+        reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[inline(always)]
-    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
-        Pulled::Nothing
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser> {
+        if !self.reports_owed {
+            return Pulled::Nothing;
+        }
+        self.pull_report()
     }
 }
 
@@ -1407,7 +1672,14 @@ impl<M: Memory> Layer for Tcp<M> {
         };
         let requested = match self.prepared {
             Prepared::Row(at) => match self.rows.row(at) {
-                Some(row) => send_of(&row.ends.network, len),
+                Some(row) => {
+                    let (tos, hop_limit) = if (row.cold_mask & COLD_TX) != 0 {
+                        tx_ip_fields(row, &self.built.plan)
+                    } else {
+                        (0, None)
+                    };
+                    send_of_with(&row.ends.network, len, tos, hop_limit)
+                }
                 None => return None,
             },
             Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network, len),
