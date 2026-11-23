@@ -77,8 +77,7 @@ def v4.arrive
       then v4.fragment memoryMemoryInst ip now link p
       else
         let (a, h1) ←
-          v4.deliver memoryMemoryInst ip.host now h
-            { cast, link, fragments := false } p
+          v4.deliver memoryMemoryInst ip.host now h { cast, link } p
         ok (a, { ip with host := h1 })
 
 end fictionet_layer_ip

@@ -12,7 +12,7 @@ public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
 @[expose] public section

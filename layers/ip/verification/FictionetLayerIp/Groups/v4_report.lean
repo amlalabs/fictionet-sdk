@@ -7,7 +7,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.v4_is_query
+public import FictionetLayerIp.Groups.v4_is_icmp_error
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
@@ -55,28 +55,46 @@ def v4.report
     if h.fragment_offset != 0#u16
     then ok host
     else
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) d
-          { start := h.header_len }
-      let b1 ← v4.is_query s
-      if (h.protocol = v4.ICMP) && (¬ b1)
-      then ok host
+      if h.protocol = v4.ICMP
+      then
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) d
+            { start := h.header_len }
+        let b1 ← v4.is_icmp_error s
+        if b1
+        then ok host
+        else
+          let (b2, l) ← icmp.Limit.take host.limit4 now
+          if b2
+          then
+            let i := Slice.len d
+            let i1 ← h.header_len + 8#usize
+            let quoted ← if i < i1
+                           then ok (Slice.len d)
+                           else ok i1
+            let s1 ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                { «end» := quoted }
+            v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
+              h.source) error s1
+          else ok { host with limit4 := l }
       else
-        let (b2, l) ← icmp.Limit.take host.limit4 now
-        if b2
+        let (b1, l) ← icmp.Limit.take host.limit4 now
+        if b1
         then
           let i := Slice.len d
           let i1 ← h.header_len + 8#usize
           let quoted ← if i < i1
                          then ok (Slice.len d)
                          else ok i1
-          let s1 ←
+          let s ←
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
               { «end» := quoted }
           v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
-            h.source) error s1
+            h.source) error s
         else ok { host with limit4 := l }
   else ok host
 

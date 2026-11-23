@@ -35,7 +35,6 @@ namespace fictionet_layer_ip
 structure v4.Arrived where
   cast : v4.Cast4
   link : fictionet_interface_packets.LinkCast
-  fragments : Bool
 
 /-- [fictionet_layer_ip::v4::quoted]:
     Source: 'layers/ip/src/v4.rs' -/
@@ -103,7 +102,7 @@ def v4.quoted
             «end» := i8,
             protocol,
             hop_limit := h.ttl,
-            fragment_header := arrived.fragments,
+            fragment_header := false,
             specific := s1
           })))
 

@@ -897,6 +897,7 @@ def PathsInv (c : Config) (redir : Option (U32 × U32 × U8 × U32)) (st : HostP
         e.gateway = natBytes 4 rg.val) ∨
       (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val))) ∧
   (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
+    c.gateway4 ≠ 0#u32 ∧
     st.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
       some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩)
 
@@ -1057,8 +1058,9 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           rcases he with rfl | hm
           · exact ⟨fun h => by simp [k] at h, fun _ => Or.inr ⟨hg, rfl⟩⟩
           · exact hrt e hm
-        · have hst_r := hred rs rd rt rg hr
+        · obtain ⟨hgw4, hst_r⟩ := hred rs rd rt rg hr
           have hne := hkey_ne_red rs rd rt rg hr
+          refine ⟨hgw4, ?_⟩
           unfold HostPaths.route at hst_r ⊢
           simp only [st', List.find?_cons]
           simp [hne, hst_r]
@@ -1069,13 +1071,58 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       by_cases hmatch : rs = src ∧ rd = dst ∧ rt = tos
       · obtain ⟨rfl, rfl, rfl⟩ := hmatch
         simp only [and_self, ↓reduceIte]
-        have hst_r := hred rs rd rt rg rfl
+        obtain ⟨_, hst_r⟩ := hred rs rd rt rg rfl
         have hfh : FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 rg.val) :=
           FirstHop.cached ⟨k, natBytes 4 rg.val⟩ hdf hst_r (hrep _)
         exact ⟨hfh, st, ⟨rfl, rfl, rfl, fun _ h => Or.inl h, fun _ => hst_r⟩,
           ⟨hf, hpa, hrt, hred⟩⟩
       · simp only [hmatch, ↓reduceIte]
         exact hdefault (fun rs' rd' rt' rg' h => by cases h; exact hmatch)
+
+/-- If `hop4For` returns `none` for any TOS under `PathsInv`, then `c.gateway4 = 0` and
+`redir = none`, so NO `FirstHop` exists for `(src, dst)` at ANY `tos : Nat`! -/
+theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
+    (st : HostPaths) (hp : PathsInv c redir st) (src dst : U32) (tos0 : U8)
+    (hnone : hop4For c e4 redir src dst tos0 = none) (tos : Nat) :
+    ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ hop := by
+  obtain ⟨hf, _, hrt, hred⟩ := hp
+  have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
+      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+    simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
+  have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+    cases h : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+    | false => rfl
+    | true => unfold hop4For at hnone; simp [h] at hnone
+  have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+    hd_eq.trans hdf_b
+  have hgw0 : c.gateway4 = 0#u32 := by
+    unfold hop4For at hnone; rw [hdf_b] at hnone
+    cases redir with
+    | none => by_contra hg; simp [hg] at hnone
+    | some q =>
+      rcases q with ⟨rs, rd, rt, rg⟩
+      exact absurd (hred rs rd rt rg rfl).1 (by
+        by_contra hne; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
+        split at hnone
+        · cases hnone
+        · cases hnone)
+  have hred_none : redir = none := by
+    cases h : redir with
+    | none => rfl
+    | some q => rcases q with ⟨rs, rd, rt, rg⟩; exact absurd hgw0 (hred rs rd rt rg h).1
+  rintro ⟨hop, hfh⟩
+  cases hfh with
+  | onLink h => rw [hdf] at h; exact Bool.noConfusion h
+  | cached e _ found _ =>
+    have hmem := List.mem_of_find?_eq_some found
+    have hpred := List.find?_some found
+    simp only [decide_eq_true_eq] at hpred
+    rcases (hrt e hmem).2 (by rw [hpred]) with ⟨rs, rd, rt, rg, hr, _, _⟩ | ⟨hne, _⟩
+    · rw [hred_none] at hr; cases hr
+    · exact hne hgw0
+  | byDefault g _ _ listed _ =>
+    simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] at listed
 
 /-! ## `next_hop6`, `direct6`, and `firstHop6_of_hop6` -/
 
@@ -1333,7 +1380,8 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         rcases he with rfl | hm
         · exact ⟨fun _ => ⟨hg, rfl⟩, fun h => by simp [k] at h⟩
         · exact hrt e hm
-      · have hst_r := hred rs rd rt rg hr
+      · obtain ⟨hgw4, hst_r⟩ := hred rs rd rt rg hr
+        refine ⟨hgw4, ?_⟩
         unfold HostPaths.route at hst_r ⊢
         simp only [st', List.find?_cons]
         have hne : k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := by

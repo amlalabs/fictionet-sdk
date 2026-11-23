@@ -674,7 +674,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         ((∃ n z, Finished r n z) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
-         (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish)) ∧
+         (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
+         (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
@@ -750,7 +751,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         (r.abandoned = true ∨ r.TooLong ∨
          (∃ n z, Finished r n z) ∨
-         (¬ ∃ code, ReassemblyEcn r.fragments code)) ∧
+         (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
+         (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
