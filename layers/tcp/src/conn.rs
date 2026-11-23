@@ -358,6 +358,12 @@ pub struct Sending<B> {
     pub buffer: Ring<B>,
     /// This end's FIN.
     pub fin: Fin,
+}
+
+/// Cold sending-side state (RFC 9293 urgent pointer, RFC 2018 / 6675 SACK
+/// scoreboard), kept at the tail of `Conn` off the bulk cache lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendCold {
     /// SND.UP, lifted (RFC 9293 section 3.8.5, 3.10.2).
     pub urgent: u64,
     /// Whether urgent data is outstanding (`SND.UP` active).
@@ -365,6 +371,15 @@ pub struct Sending<B> {
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
     pub sacked: Early,
+}
+
+impl SendCold {
+    /// Empty cold send state.
+    pub const EMPTY: Self = Self {
+        urgent: CYCLE,
+        urgent_active: false,
+        sacked: Early::EMPTY,
+    };
 }
 
 /// The receiving side: IRS, RCV.NXT, the right edge of the window last
@@ -391,6 +406,12 @@ pub struct Receiving<B> {
     pub fin: bool,
     /// The runs of early text held in the buffer's room.
     pub early: Early,
+}
+
+/// Cold receiving-side state (urgent signaling and SACK trigger block index),
+/// kept at the tail of `Conn` off the bulk cache lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecvCold {
     /// The lifted position up to which the application has consumed data.
     pub consumed: u64,
     /// Whether the application has been signaled for the current urgent span.
@@ -398,6 +419,15 @@ pub struct Receiving<B> {
     /// Index in `early` of the most recently inserted/merged run, for RFC
     /// 2018 section 4 first-SACK-block ordering.
     pub early_last: usize,
+}
+
+impl RecvCold {
+    /// Empty cold receive state.
+    pub const EMPTY: Self = Self {
+        consumed: CYCLE,
+        urgent_signaled: false,
+        early_last: 0,
+    };
 }
 
 /// Whether window scaling was agreed (RFC 7323 section 2.2): both sides
@@ -620,6 +650,10 @@ pub struct Conn<B> {
     pub keep_alive_owed: KeepAlive,
     /// TS.Recent (RFC 7323 section 4.3).
     pub ts_recent: u32,
+    /// Hot-line summary mask (`COLD_TX` | `COLD_RX`): zero on steady-state
+    /// Reno, Timestamped, non-ECN, non-URG, in-order segments so the bulk
+    /// fast path skips all cold tail cache lines.
+    pub cold_mask: u8,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub now: u64,
@@ -708,10 +742,38 @@ pub struct Conn<B> {
     pub reopen: ReopenState,
     /// RFC 3168 ECN runtime state.
     pub ecn: EcnState,
-    /// Selected congestion control algorithm (Reno default, or RFC 9438 CUBIC).
+    /// Cold send-side urgent and SACK state.
+    pub send_cold: SendCold,
+    /// Cold receive-side urgent and SACK state.
+    pub recv_cold: RecvCold,
+    /// Congestion control algorithm selection and RFC 9438 CUBIC state.
+    pub cc: Cc,
+}
+
+/// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
+/// SACK blocks, non-Timestamp Karn RTT, or non-Reno congestion control).
+pub const COLD_TX: u8 = 0x01;
+/// Bit in `Conn::cold_mask`: cold RX/ACK features active (URG, `SACKed`
+/// scoreboard, TIME-WAIT reopen, R1 advised, non-Timestamp Karn RTT, ECN,
+/// or non-Reno congestion control).
+pub const COLD_RX: u8 = 0x02;
+
+/// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
+/// 9438 CUBIC) and per-connection CUBIC state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cc {
+    /// Selected congestion control algorithm.
     pub algorithm: Algorithm,
     /// RFC 9438 CUBIC state (used when `algorithm == Algorithm::Cubic`).
     pub cubic: Cubic,
+}
+
+impl Cc {
+    /// Default congestion control state (RFC 5681 Reno).
+    pub const DEFAULT: Self = Self {
+        algorithm: Algorithm::Reno,
+        cubic: Cubic::INITIAL,
+    };
 }
 
 /// Default R1 retransmission threshold in milliseconds (RFC 9293 section 3.8.3).
@@ -760,9 +822,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sending<B> {
             max_window: 0,
             buffer: Ring::new(tx),
             fin: Fin::None,
-            urgent: CYCLE,
-            urgent_active: false,
-            sacked: Early::EMPTY,
         }
     }
 }
@@ -774,12 +833,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
             next: CYCLE,
             edge: CYCLE,
             urgent: CYCLE,
-            consumed: CYCLE,
-            urgent_signaled: false,
             fin: false,
             buffer: Ring::new(rx),
             early: Early::EMPTY,
-            early_last: 0,
             unacknowledged: 0,
         }
     }
@@ -812,6 +868,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 ecn: Ecn::Off,
             },
             ts_recent: 0,
+            cold_mask: COLD_TX | COLD_RX,
             last_ack_sent: CYCLE,
             timers: Timers::NONE,
             rtt: Estimator::new(&rtt_config),
@@ -846,9 +903,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             challenge: ChallengeLimit::DEFAULT,
             reopen: ReopenState::NONE,
             ecn: EcnState::OFF,
-            algorithm: Algorithm::Reno,
-            cubic: Cubic::INITIAL,
+            send_cold: SendCold::EMPTY,
+            recv_cold: RecvCold::EMPTY,
+            cc: Cc::DEFAULT,
         }
+    }
+
+    /// Recomputes the hot-line `cold_mask` summary bits from all cold fields.
+    #[allow(
+        clippy::redundant_pattern_matching,
+        reason = "pattern match avoids Option::is_some in Aeneas translation"
+    )]
+    pub const fn refresh_cold_mask(&mut self) {
+        let tx = (self.tos != 0)
+            | matches!(self.hop_limit, Some(_))
+            | matches!(self.ecn.enabled, Ecn::On)
+            | matches!(self.agreed.ecn, Ecn::On)
+            | self.ecn.timer_hold
+            | self.ecn.ece_owed
+            | self.ecn.cwr_owed
+            | self.send_cold.urgent_active
+            | (self.recv.early.len > 0)
+            | matches!(self.agreed.stamps, Stamps::Off)
+            | self.karn.active
+            | !matches!(self.cc.algorithm, Algorithm::Reno);
+        let rx = self.send_cold.urgent_active
+            | (self.send_cold.sacked.len > 0)
+            | self.reopen.from_tw
+            | self.retrans.r1_advised
+            | matches!(self.agreed.stamps, Stamps::Off)
+            | self.karn.active
+            | matches!(self.agreed.ecn, Ecn::On)
+            | !matches!(self.cc.algorithm, Algorithm::Reno)
+            | self.recv_cold.urgent_signaled;
+        self.cold_mask = (tx as u8) | ((rx as u8) << 1);
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
@@ -874,6 +962,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// 3.9.1.9, MUST-48).
     pub const fn set_tos(&mut self, tos: u8) {
         self.tos = tos;
+        self.refresh_cold_mask();
     }
 
     /// Sets the per-connection IP TTL / Hop Limit (RFC 9293 section 3.9.2,
@@ -885,6 +974,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return false;
         }
         self.hop_limit = hop_limit;
+        self.refresh_cold_mask();
         true
     }
 
@@ -905,18 +995,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Enables or disables ECN negotiation (RFC 3168).
     pub const fn set_ecn(&mut self, enabled: bool) {
         self.ecn.enabled = if enabled { Ecn::On } else { Ecn::Off };
+        self.refresh_cold_mask();
     }
 
     /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
     pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
-        self.algorithm = algorithm;
+        self.cc.algorithm = algorithm;
+        self.refresh_cold_mask();
     }
 
     /// Urgent octets remaining to be read by the application (RFC 9293
     /// section 3.8.5, MUST-33).
     #[must_use]
     pub const fn urgent_remaining(&self) -> u64 {
-        sub0(self.recv.urgent, self.recv.consumed)
+        sub0(self.recv.urgent, self.recv_cold.consumed)
     }
 
     /// The IP TOS octet for an outgoing segment: the connection's Diffserv

@@ -13,7 +13,9 @@ use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary
 
 use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::congestion::{self, Algorithm, Resend};
-use crate::conn::{Answered, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State};
+use crate::conn::{
+    Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
+};
 use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
@@ -196,12 +198,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Planned::Segment(self.plan_resend());
         }
         let unsent = self.unsent();
-        let text = if (unsent > 0) & !self.ecn.timer_hold {
+        let hold = ((self.cold_mask & COLD_TX) != 0) && self.ecn.timer_hold;
+        let text = if (unsent > 0) & !hold {
             self.sendable_unsent(unsent)
         } else {
             0
         };
-        let fin = if self.ecn.timer_hold {
+        let fin = if hold {
             false
         } else {
             self.fin_goes(text, unsent)
@@ -258,8 +261,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     const fn plan_resend(&self) -> Plan {
         let s = &self.send;
         let sack_on = matches!(self.agreed.sack, Sack::On);
-        let (start, avail) = if sack_on & (s.sacked.len > 0) {
-            let (h_start, h_end) = s.sacked.first_hole(s.una, s.max);
+        let (start, avail) = if sack_on & (self.send_cold.sacked.len > 0) {
+            let (h_start, h_end) = self.send_cold.sacked.first_hole(s.una, s.max);
             if h_start < h_end {
                 let off = sub0(h_start, s.una);
                 let buf_rem = sub0(s.buffer.len as u64, off);
@@ -295,8 +298,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     const fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
         let max_blocks = if stamps_on { 3usize } else { 4usize };
         let len = self.recv.early.len;
-        let first = if self.recv.early_last < len {
-            self.recv.early_last
+        let first = if self.recv_cold.early_last < len {
+            self.recv_cold.early_last
         } else {
             0
         };
@@ -378,12 +381,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// 20/32-byte established header writer.
     #[inline]
     const fn needs_full_header(&self, plan: &Plan) -> bool {
-        let syn = plan.flags & SYN != 0;
+        if plan.flags & SYN != 0 {
+            return true;
+        }
+        if (self.cold_mask & COLD_TX) == 0 {
+            return false;
+        }
         let sack = matches!(self.agreed.sack, Sack::On)
             & (plan.flags & ACK != 0)
             & (self.recv.early.len > 0);
         let ecn = matches!(self.agreed.ecn, Ecn::On) & (self.ecn.ece_owed | self.ecn.cwr_owed);
-        syn | sack | ecn | self.send.urgent_active
+        sack | ecn | self.send_cold.urgent_active
     }
 
     /// The header of the planned segment with window field `window`,
@@ -418,13 +426,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 flags |= CWR;
             }
         }
-        let urgent = if self.send.urgent_active
+        let urgent = if self.send_cold.urgent_active
             & !syn
             & (plan.seq >= self.send.una)
-            & (self.send.urgent > plan.seq)
+            & (self.send_cold.urgent > plan.seq)
         {
             flags |= URG;
-            min64(self.send.urgent - plan.seq, 65535) as u16
+            min64(self.send_cold.urgent - plan.seq, 65535) as u16
         } else {
             0u16
         };
@@ -549,18 +557,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[cold]
     #[inline(never)]
     const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
-        let algo = self.algorithm;
+        let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
                 self.congestion = congestion::idle_restart(self.congestion, idle, rto);
             }
             Algorithm::Cubic => {
                 let (c, cb) =
-                    congestion::cubic_idle_restart(self.congestion, self.cubic, idle, rto);
+                    congestion::cubic_idle_restart(self.congestion, self.cc.cubic, idle, rto);
                 self.congestion = c;
-                self.cubic = cb;
+                self.cc.cubic = cb;
             }
         }
+    }
+
+    /// Cold post-send housekeeping (ECN CWR clear, Karn RTT tracking),
+    /// outlined off the bulk fast path.
+    #[cold]
+    #[inline(never)]
+    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, occupies: bool, now: u64) {
+        if self.ecn.cwr_owed
+            & matches!(self.agreed.ecn, Ecn::On)
+            & (plan.flags & SYN == 0)
+            & (plan.text > 0)
+            & (plan.seq >= prev_max)
+            & (self.send.window > 0)
+        {
+            self.ecn.cwr_owed = false;
+        }
+        if occupies & (matches!(self.agreed.stamps, Stamps::Off) | self.karn.active) {
+            self.sent_karn(plan.seq, end, prev_max, now);
+        }
+        self.refresh_cold_mask();
     }
 
     /// Updates Karn non-Timestamp RTT tracking on an occupying segment.
@@ -590,22 +618,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if matches!(self.resend, Resend::First) {
             self.resend = Resend::No;
         }
-        if self.ecn.cwr_owed
-            & matches!(self.agreed.ecn, Ecn::On)
-            & (plan.flags & SYN == 0)
-            & (plan.text > 0)
-            & (plan.seq >= prev_max)
-            & (self.send.window > 0)
-        {
-            self.ecn.cwr_owed = false;
-        }
         let fin = u64::from(plan.flags & FIN != 0);
         let syn = u64::from(plan.flags & SYN != 0);
         let occupies = (plan.text + syn + fin) > 0;
-        if occupies & (prev_max == self.send.una) {
-            self.retrans.una_since = now;
-            self.retrans.r1_advised = false;
-        }
         let idle = self.idle_on();
         let mut timer_changed = idle;
         if idle {
@@ -616,8 +631,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.after_fin_sent();
         }
         let end = plan.seq + plan.text + syn + fin;
-        if occupies & (matches!(self.agreed.stamps, Stamps::Off) | self.karn.active) {
-            self.sent_karn(plan.seq, end, prev_max, now);
+        if (self.cold_mask & COLD_TX) != 0 {
+            self.sent_cold(plan, prev_max, end, occupies, now);
         }
         if end > self.send.next {
             self.send.next = end;
@@ -652,6 +667,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 }
             }
             if occupies & (self.timers.retransmit == FAR) {
+                self.retrans.una_since = now;
+                self.retrans.r1_advised = false;
                 self.timers.retransmit = now.saturating_add(rto);
                 timer_changed = true;
             }
@@ -778,7 +795,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.buffer.clear();
             self.recv.buffer.clear();
             self.recv.early.clear();
-            self.send.sacked.clear();
+            self.send_cold.sacked.clear();
             self.close_row();
             return;
         }
@@ -791,23 +808,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 self.reports.pending = true;
             }
         }
-        self.send.sacked.clear();
+        self.send_cold.sacked.clear();
         self.karn.active = false;
         self.ecn.timer_hold = false;
         if matches!(self.agreed.ecn, Ecn::On) {
             self.ecn.cwr_owed = true;
             self.ecn.reduced_until = self.send.max;
         }
+        self.refresh_cold_mask();
         let flight = congestion::flight(self.send.una, self.send.max);
-        let algo = self.algorithm;
+        let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
                 self.congestion = congestion::timeout(self.congestion, flight);
             }
             Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_timeout(self.congestion, self.cubic, flight);
+                let (c, cb) = congestion::cubic_timeout(self.congestion, self.cc.cubic, flight);
                 self.congestion = c;
-                self.cubic = cb;
+                self.cc.cubic = cb;
             }
         }
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);

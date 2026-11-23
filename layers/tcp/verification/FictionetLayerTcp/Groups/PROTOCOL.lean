@@ -27,11 +27,12 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[global_simps, irreducible] def PROTOCOL : Std.U8 := 6#u8
 
-/-- [fictionet_layer_tcp::send_of]:
+/-- [fictionet_layer_tcp::send_of_with]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-def send_of
-  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize) :
+def send_of_with
+  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize)
+  (tos : Std.U8) (hop_limit : Option Std.U8) :
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
   let (source, destination) ← addresses_of network
@@ -41,13 +42,22 @@ def send_of
       source,
       destination,
       protocol := PROTOCOL,
-      tos := 0#u8,
-      hop_limit := none,
+      tos,
+      hop_limit,
       dont_fragment := true,
       options := (),
       payload := i,
       receiver_limit := none,
       initializing := false
     }
+
+/-- [fictionet_layer_tcp::send_of]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def send_of
+  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize) :
+  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  := do
+  send_of_with network len 0#u8 none
 
 end fictionet_layer_tcp

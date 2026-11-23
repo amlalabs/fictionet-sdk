@@ -57,7 +57,9 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       match o1 with
       | none => ok (none, self1)
       | some row =>
-        let requested ← send_of row.ends.network len
+        let requested ←
+          send_of_with row.ends.network len self1.chosen_tos
+            self1.chosen_hop_limit
         ok (some { len, requested, least := 0#usize }, self1)
 
 end fictionet_layer_tcp

@@ -7,8 +7,9 @@ use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
-    Bound, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport,
-    Isn, MSS_V4, MSS_V6, Opened, ReopenState, Reset, Sack, Stamps, State, Timers,
+    Bound, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin,
+    IcmpReport, Isn, MSS_V4, MSS_V6, Opened, RecvCold, ReopenState, Reset, Sack, SendCold, Stamps,
+    State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::CYCLE;
@@ -204,16 +205,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.window = 0;
         self.send.max_window = 0;
         self.send.fin = Fin::None;
-        self.send.urgent = CYCLE;
-        self.send.urgent_active = false;
-        self.send.sacked.clear();
+        self.send_cold = SendCold::EMPTY;
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
-        self.recv.early_last = 0;
+        self.recv_cold = RecvCold::EMPTY;
         self.recv.unacknowledged = 0;
         self.recv.fin = false;
-        self.recv.urgent_signaled = false;
         self.timers = Timers::NONE;
         self.ack_owed = false;
         self.agreed.stamps = Stamps::Off;
@@ -231,13 +229,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             enabled: ecn_on,
             ..EcnState::OFF
         };
-        self.cubic = crate::congestion::Cubic::INITIAL;
+        self.cc.cubic = crate::congestion::Cubic::INITIAL;
         self.reports.close = CloseReport::None;
         self.reports.urgent = false;
         self.reports.icmp = IcmpReport::NONE;
         self.reports.r1 = false;
         self.reports.pending = false;
         self.start_idle();
+        self.refresh_cold_mask();
     }
 
     /// Whether the row's ISS is still to be chosen: its first SYN is still
@@ -295,9 +294,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.agreed.send_mss = mss.1;
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
-        self.recv.consumed = CYCLE;
+        self.recv_cold.consumed = CYCLE;
         self.reopen = ReopenState::NONE;
         self.state = State::SynSent;
+        self.refresh_cold_mask();
         self.changed = true;
         Ok(())
     }
@@ -349,7 +349,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
-        self.recv.consumed = self.recv.next;
+        self.recv_cold.consumed = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
@@ -360,6 +360,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         {
             self.agreed.ecn = Ecn::On;
         }
+        self.refresh_cold_mask();
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -415,18 +416,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
-        let taken = if count <= self.recv.buffer.len {
-            count
-        } else {
-            self.recv.buffer.len
-        };
         self.recv.buffer.consume(count);
-        self.recv.consumed = self.recv.consumed.saturating_add(taken as u64);
-        if self.recv.consumed >= self.recv.urgent {
-            self.recv.urgent_signaled = false;
-        }
         if (self.recv.buffer.len == 0) & (self.recv.early.len == 0) {
             self.recv.buffer.start = 0;
+        }
+        if (self.cold_mask & COLD_RX) != 0 {
+            self.consume_cold();
         }
         let room = self.room();
         let offered = self.receive_window();
@@ -439,6 +434,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if synchronized & small & (room >= offered + step) {
             self.ack_owed = true;
             self.owes = true;
+        }
+    }
+
+    /// Updates cold urgent-consumption state when `COLD_RX` is active.
+    #[cold]
+    #[inline(never)]
+    const fn consume_cold(&mut self) {
+        let held = (self.recv.buffer.len as u64) + (self.recv.fin as u64);
+        self.recv_cold.consumed = crate::seq::sub0(self.recv.next, held);
+        if self.recv_cold.consumed >= self.recv.urgent {
+            self.recv_cold.urgent_signaled = false;
+            self.refresh_cold_mask();
         }
     }
 
@@ -563,8 +570,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.buffer.commit(count);
         if urgent {
             let end = self.send.una.saturating_add(self.send.buffer.len as u64);
-            self.send.urgent = end;
-            self.send.urgent_active = true;
+            self.send_cold.urgent = end;
+            self.send_cold.urgent_active = true;
+            self.refresh_cold_mask();
         }
         Ok(())
     }

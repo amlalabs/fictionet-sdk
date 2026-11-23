@@ -7,8 +7,8 @@ use fictionet_proto_tcp::segment::{Decoded, Permitted};
 
 use crate::congestion::{self, Algorithm, Resend};
 use crate::conn::{
-    CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened, Sack,
-    Scaling, Stamps, State, TimeWaitSaved,
+    COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
+    Sack, Scaling, Stamps, State, TimeWaitSaved,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -196,6 +196,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         };
         self.agreed.send_mss = sub0(min64(peer, ours), options);
         self.congestion = congestion::Congestion::new(self.agreed.send_mss);
+        self.refresh_cold_mask();
     }
 
     /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
@@ -231,7 +232,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
-        self.recv.consumed = self.recv.next;
+        self.recv_cold.consumed = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
         let ecn_enabled = matches!(self.ecn.enabled, Ecn::On);
@@ -240,6 +241,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if ecn_enabled & (syn_ack_ecn | sim_syn_ecn) {
             self.agreed.ecn = Ecn::On;
         }
+        self.refresh_cold_mask();
         self.send.window = u64::from(seg.window) << self.agreed.send_shift;
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
@@ -369,8 +371,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.buffer.clear();
             self.recv.buffer.clear();
             self.recv.early.clear();
-            self.send.sacked.clear();
+            self.send_cold.sacked.clear();
         }
+        self.refresh_cold_mask();
         self.changed = true;
     }
 
@@ -396,6 +399,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
+        self.refresh_cold_mask();
         self.changed = true;
     }
 
@@ -458,6 +462,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.reopen.saved = saved;
         self.reopen.from_tw = true;
         self.reopen.prev_max = prev_max;
+        self.refresh_cold_mask();
     }
 
     /// SEGMENT ARRIVES with decoded options and IP CE flag: handles RFC 6191
@@ -485,11 +490,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if ce & matches!(self.agreed.ecn, Ecn::On) & !has_rst {
             self.ecn.ece_owed = true;
+            self.refresh_cold_mask();
         }
         reply
     }
 
-    /// Records incoming SACK blocks in `send.sacked` (RFC 2018 / RFC 6675).
+    /// Records incoming SACK blocks in `send_cold.sacked` (RFC 2018 / RFC 6675).
     #[cold]
     #[inline(never)]
     const fn ingest_sack(&mut self, decoded: &Decoded) {
@@ -501,10 +507,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             let left = lift_seq(self.send.una, block.left);
             let right = lift_seq(self.send.una, block.right);
             if (left > self.send.una) & (left < right) & (right <= self.send.max) {
-                let _ = self.send.sacked.add(left, right);
+                let _ = self.send_cold.sacked.add(left, right);
             }
             i += 1;
         }
+        self.refresh_cold_mask();
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
@@ -901,10 +908,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.ecn.timer_hold = true;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
+            self.refresh_cold_mask();
             return;
         }
         let flight = congestion::flight(self.send.una, self.send.max);
-        let algo = self.algorithm;
+        let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
                 let threshold = congestion::loss_threshold(flight, self.congestion.mss);
@@ -912,11 +920,50 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 self.congestion.cwnd = max64(self.congestion.cwnd / 2, self.congestion.mss);
             }
             Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_on_ece(self.congestion, self.cubic, flight);
+                let (c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
                 self.congestion = c;
-                self.cubic = cb;
+                self.cc.cubic = cb;
             }
         }
+        self.refresh_cold_mask();
+    }
+
+    /// Cold advancing-ACK housekeeping (urgent clear, SACK prune, TIME-WAIT
+    /// reopen clear, R1 clear, Karn RTT, CUBIC growth), outlined off the
+    /// default Reno + Timestamps bulk fast path.
+    #[cold]
+    #[inline(never)]
+    fn advance_una_cold(
+        &mut self,
+        una: u64,
+        ack: u64,
+        acked: u64,
+        stamps: Option<(u32, u32)>,
+        ece_block: bool,
+    ) {
+        if self.send_cold.urgent_active & (ack >= self.send_cold.urgent) {
+            self.send_cold.urgent_active = false;
+        }
+        if self.send_cold.sacked.len > 0 {
+            self.send_cold.sacked.prune_below(ack);
+        }
+        if self.reopen.from_tw {
+            self.reopen.from_tw = false;
+            self.reopen.saved = TimeWaitSaved::NONE;
+        }
+        self.retrans.r1_advised = false;
+        self.sample_from_ack(stamps, ack);
+        if !ece_block {
+            let next = self.send.max;
+            let algo = self.cc.algorithm;
+            match algo {
+                Algorithm::Reno => {
+                    self.congestion = congestion::new_ack(self.congestion, acked, una, next);
+                }
+                Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
+            }
+        }
+        self.refresh_cold_mask();
     }
 
     /// RFC 9438 CUBIC new-ACK congestion window growth, outlined off the
@@ -932,14 +979,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let app_limited = (self.unsent() == 0) & (flight < self.congestion.cwnd);
         let (c, cb) = congestion::cubic_new_ack(
             self.congestion,
-            self.cubic,
+            self.cc.cubic,
             acked,
             rtt_ms,
             self.now,
             app_limited,
         );
         self.congestion = c;
-        self.cubic = cb;
+        self.cc.cubic = cb;
     }
 
     /// An ACK that moves SND.UNA to `ack`: the acknowledged text leaves the
@@ -980,27 +1027,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send.next < ack {
             self.send.next = ack;
         }
-        if self.send.urgent_active & (ack >= self.send.urgent) {
-            self.send.urgent_active = false;
-        }
-        if self.send.sacked.len > 0 {
-            self.send.sacked.prune_below(ack);
-        }
-        if self.reopen.from_tw {
-            self.reopen.from_tw = false;
-            self.reopen.saved = TimeWaitSaved::NONE;
-        }
-        self.retrans.r1_advised = false;
-        self.sample_from_ack(stamps, ack);
-        if !ece_block {
-            let next = self.send.max;
-            let algo = self.algorithm;
-            match algo {
-                Algorithm::Reno => {
-                    self.congestion = congestion::new_ack(self.congestion, acked, una, next);
-                }
-                Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
+        if ((self.cold_mask & COLD_RX) != 0) | ece_block {
+            self.advance_una_cold(una, ack, acked, stamps, ece_block);
+        } else {
+            if let Some((_, echo)) = stamps {
+                self.sample(echo);
             }
+            let next = self.send.max;
+            self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         }
         if ack >= self.send.max {
             self.set_retransmit(FAR);
@@ -1025,7 +1059,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return;
         }
         let flight = congestion::flight(self.send.una, self.send.max);
-        let algo = self.algorithm;
+        let algo = self.cc.algorithm;
         let resend = match algo {
             Algorithm::Reno => {
                 let (c, r) = congestion::duplicate_ack(self.congestion, flight);
@@ -1033,9 +1067,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 r
             }
             Algorithm::Cubic => {
-                let (c, cb, r) = congestion::cubic_duplicate_ack(self.congestion, self.cubic, flight);
+                let (c, cb, r) =
+                    congestion::cubic_duplicate_ack(self.congestion, self.cc.cubic, flight);
                 self.congestion = c;
-                self.cubic = cb;
+                self.cc.cubic = cb;
                 r
             }
         };
@@ -1046,6 +1081,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 self.ecn.cwr_owed = true;
                 self.ecn.reduced_until = self.send.max;
             }
+            self.refresh_cold_mask();
         }
     }
 
@@ -1066,19 +1102,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// asynchronous `Report::Urgent` when urgent data is ahead of consumed
     /// data and either not yet signaled or advanced (RFC 9293 section 3.8.5,
     /// MUST-32, MUST-33; section 3.10.7.4 Sixth Check).
+    #[cold]
+    #[inline(never)]
     const fn note_urgent(&mut self, seg: &Seg, base: u64) {
+        let held = (self.recv.buffer.len as u64) + (self.recv.fin as u64);
+        self.recv_cold.consumed = sub0(self.recv.next, held);
         let up = lift_seq(base, seg.seq.wrapping_add(seg.urgent as u32));
         let prev = self.recv.urgent;
         if up > self.recv.urgent {
             self.recv.urgent = up;
         }
-        if up > self.recv.consumed {
-            let notify = (!self.recv.urgent_signaled) | (up > prev);
+        if up > self.recv_cold.consumed {
+            let notify = (!self.recv_cold.urgent_signaled) | (up > prev);
             if notify {
-                self.recv.urgent_signaled = true;
+                self.recv_cold.urgent_signaled = true;
                 self.reports.urgent = true;
-                self.reports.urgent_remaining = self.recv.urgent - self.recv.consumed;
+                self.reports.urgent_remaining = self.recv.urgent - self.recv_cold.consumed;
                 self.reports.pending = true;
+                self.refresh_cold_mask();
             }
         }
     }
@@ -1159,11 +1200,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let count = min64(text as u64, limit - offset);
         if let Some(idx) = self.recv.early.add_at(position, position + count) {
-            self.recv.early_last = idx;
+            self.recv_cold.early_last = idx;
             let count = count as usize;
             self.recv
                 .buffer
                 .write_at(offset as usize, &bytes[at..at + count]);
+            self.refresh_cold_mask();
         }
     }
 
@@ -1184,6 +1226,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if end > next {
             self.recv.buffer.extend((end - next) as usize);
             self.recv.next = end;
+            self.refresh_cold_mask();
         }
     }
 

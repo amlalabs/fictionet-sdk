@@ -92,7 +92,10 @@ def Tcp.new
               key,
               turn := 0#usize,
               prepared := Prepared.Nothing,
-              built := output.Built.NONE
+              built := output.Built.NONE,
+              reports_owed := false,
+              chosen_tos := 0#u8,
+              chosen_hop_limit := none
             })
         else ok none
 
