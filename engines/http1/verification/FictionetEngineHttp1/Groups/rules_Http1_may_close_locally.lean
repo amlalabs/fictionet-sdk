@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
@@ -36,7 +37,7 @@ def rules.Http1.may_close_locally
   Result Bool
   := do
   if self.server
-  then ok (self.errors = 0#usize)
+  then connection.Rules.may_close self.rules
   else ok true
 
 end fictionet_engine_http1
