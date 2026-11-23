@@ -490,7 +490,7 @@ theorem ipv4_header_write (out : Slice U8) (o : ipv4.Outgoing) :
     have hav : out.val.length = out.length := rfl
     have plen : ((wire out.val).drop 20).length = out.length - 20 := by
       simp only [List.length_drop, List.length_map]
-    obtain ⟨d, enc, dtos, did, drsv, ddf, dmf, dfo, dttl, dproto, dsrc, ddst, dpay⟩ :=
+    obtain ⟨d, enc, dtos, did, drsv, ddf, dmf, dfo, dttl, dproto, dsrc, ddst, dpay, -, -, -⟩ :=
       Ipv4Encode.encodes_of 69#u8 o.tos t1 t0 i1 i0 f1 f0 o.ttl o.protocol c0 c1 S D []
         ((wire out.val).drop 20) o.dont_fragment false 0 hS hD (by simp) (by simp) (by simp)
         (by rw [ht, plen]; simp; omega) (by rw [hf]; simp) (by omega) (by simp) hc
