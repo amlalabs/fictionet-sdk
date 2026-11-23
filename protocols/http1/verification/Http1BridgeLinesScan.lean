@@ -1,5 +1,6 @@
 import Http1BridgeLinesStep
 import Http1BridgeLinesRefScan
+import Http1BridgeDecoder
 
 /-! # Bridge: `lines.rs`, the translated scanner finds the reference's lines
 
@@ -39,6 +40,16 @@ theorem bounds_shape (limits : http1.head.Limits) (server head : Bool) (bd : htt
   unfold http1.decoder.bounds at h
   cases head <;> cases server <;> simp at h <;> subst h <;>
     simp [Shape, LB.Profile, lbOf]
+
+/-- The row table of a decoder whose sizes `fn fits` accepts holds the field
+lines of every section within its limit. -/
+theorem bounds_capacity (limits : http1.head.Limits) (server head : Bool) (bd : http1.lines.Bounds)
+    (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits HEAD LINES)
+    (h : http1.decoder.bounds limits server head = ok bd) :
+    (lbOf head bd).maxSection < 3 * LINES := by
+  obtain ⟨_, _, _, h1, h2, _⟩ := hfits
+  unfold http1.decoder.bounds at h
+  cases head <;> cases server <;> simp at h <;> subst h <;> simp [lbOf] <;> omega
 
 /-! ## Octets that grow -/
 
@@ -245,5 +256,6 @@ theorem scans_ref {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
 end Http1BridgeLines
 
 #print axioms Http1BridgeLines.bounds_shape
+#print axioms Http1BridgeLines.bounds_capacity
 #print axioms Http1BridgeLines.scan_step
 #print axioms Http1BridgeLines.scans_ref
