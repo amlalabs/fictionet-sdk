@@ -88,7 +88,8 @@ theorem served_t1 : NonEdnsServedOk plainResponder t1 := by
   simp only [t1, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
   refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
-    fun _ => ⟨re, enc_re, ?_, ?_⟩, ?_⟩
+    fun _ => ⟨re, enc_re, by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl, by show (b re).length ≤ 512; decide +kernel, ?_, ?_⟩, ?_⟩
   · intro q hq
     have : decodeWith false (b qe) = .ok qe := dec_qe
     simp only [plainResponder, t1, this, Except.ok.injEq] at hq
@@ -112,7 +113,8 @@ theorem served_t2 : NonEdnsServedOk plainResponder t2 := by
   obtain ⟨e, he⟩ := dec_q3
   have he' : decodeWith false (b q3) = .error e := he
   refine ⟨(fun _ => by simp +decide [UdpReplyAddressing, plainResponder]), (fun _ h => by cases h),
-    fun _ => ⟨re3, enc_re3, ?_, fun _ => ?_⟩, ?_⟩
+    fun _ => ⟨re3, enc_re3, by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl, by show (b re3).length ≤ 512; decide +kernel, ?_, fun _ => ?_⟩, ?_⟩
   · intro q hq
     simp only [plainResponder, t2, he'] at hq
     cases hq
@@ -202,7 +204,7 @@ theorem sr_rR : SenderRules rR := by sender_rules
 theorem enc_rR : Encodes rR (b rR) := ⟨⟨rR, dec_rR, rfl⟩, lit_rR, sr_rR⟩
 
 theorem rt_qR_rR : ResponseTo qR rR := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rR⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rR⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
 theorem tr_qR : Truncation 512 qR rR (some (b rR)) rR (b rR) :=
@@ -293,8 +295,12 @@ theorem not_contains_wwwSub {n : Name} (h : Name.Equiv n wwwSubN) : ¬ zoneP.Con
   decide
 
 theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
-  refine ⟨zoneStructureP, ?_, ?_⟩
+  refine ⟨zoneStructureP, ?_, ?_, ?_⟩
   · rintro _ ⟨qn, hqn, hz, -⟩
+    simp at hqn
+    subst hqn
+    exact absurd hz (not_contains_wwwSub rfl)
+  · intro qn hqn _ hz
     simp at hqn
     subst hqn
     exact absurd hz (not_contains_wwwSub rfl)
@@ -349,7 +355,7 @@ def referralResponder : Responder := ⟨true, fun _ => False, fun _ => True, [se
 def sR : Served := ⟨.udp, client 40400, server4, b qR, some (server4, client 40400, b rR)⟩
 
 theorem served_sR : ServedOk referralResponder sR := by
-  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, _⟩ => ?_, ?_⟩
+  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, _⟩ => ?_, fun _ _ _ _ => rfl, ?_⟩
   · exfalso
     obtain ⟨-, -, h⟩ := h
     have hc : (optScan true (b qR)).count = 0 := by decide +kernel
@@ -429,17 +435,17 @@ theorem lit_rf : rf.literalSpelling (b rf) = true := by decide +kernel
 theorem sr_qf' : SenderRules qf' := by sender_rules
 theorem enc_qf' : Encodes qf' (b qf') := ⟨⟨qf', dec_qf', rfl⟩, lit_qf', sr_qf'⟩
 theorem qsr_qf' : QuerySenderRules qf' :=
-  ⟨sr_qf', rfl, by decide, fun o h => by simp at h; subst h; rfl⟩
+  ⟨sr_qf', rfl, by decide, fun o h => by simp at h; subst h; rfl, fun r hr => by simp at hr⟩
 theorem sr_rf' : SenderRules rf' := by sender_rules
 theorem enc_rf' : Encodes rf' (b rf') := ⟨⟨rf', dec_rf', rfl⟩, lit_rf', sr_rf'⟩
 theorem sr_rf : SenderRules rf := by sender_rules
 theorem enc_rf : Encodes rf (b rf) := ⟨⟨rf, dec_rf, rfl⟩, lit_rf, sr_rf⟩
 
 theorem rt_qf'_rf' : ResponseTo qf' rf' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf'⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf'⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_qf_rf : ResponseTo qf rf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_rf⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
 theorem tr_qf' : Truncation 4096 qf' rf' (some (b rf')) rf' (b rf') :=
@@ -459,7 +465,7 @@ def f2 : Served := ⟨.udp, fwdOut, server, b qf', some (server, fwdOut, b rf')�
 
 theorem served_f1 : ServedOk fwdResponder f1 := by
   have hd : decodeWith false (b qf) = .ok qf := dec_qf
-  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, hv⟩ => ?_, ?_⟩
+  refine ⟨fun h => ?_, fun q hq _ ⟨o, ho, hv⟩ => ?_, fun _ _ _ _ => rfl, ?_⟩
   · exfalso
     obtain ⟨-, -, h⟩ := h
     have hc : (optScan false (b qf)).count = 1 := by decide +kernel
@@ -485,7 +491,7 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
     exact ⟨rf, some (b rf), rf, tr_qf, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_f2 : ServedOk responder f2 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [f2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h

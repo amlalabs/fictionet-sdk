@@ -269,17 +269,25 @@ theorem tail_of_dropLast {α : Type} (l : List α) (p : α → Bool)
 reads. -/
 theorem senderRules_of {m : Message} (h1 : m.header.z.val < 4)
     (h2 : m.rcode ≤ Rcode.baseLimit m.header.qr ∨
+      (m.header.qr = true ∧ m.rcode = 9) ∨
       (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome))
     (h3 : ∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31)
     (h4 : ∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false)
     (h5 : ∀ r ∈ m.records, r.type.val ≠ 33)
     (h6 : ∀ r ∈ m.additional, ∀ x, r = .rr x → x.rclass.val ≠ RRClass.any)
     (h7 : ∀ r ∈ m.answer ++ m.authority, r.rclass.val ≠ RRClass.any)
+    (h7a : ∀ r ∈ m.answer ++ m.authority, r.type.val ≠ 250)
+    (h7b : ∀ r ∈ m.additionalRRs, r.type.val ≠ 250)
+    (h7c : ∀ r ∈ m.records, r.type.val ≠ 257)
+    (h7d : ∀ r ∈ m.records, r.type.val ≠ 47)
     (h8 : ∀ o ∈ m.opt?.toList, o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535)
     (h9 : ∀ x ∈ m.additional.dropLast, isTsigOrSig0 x = false)
     (h10 : m.header.opcode.val = 0 → m.question.length ≤ 1) : SenderRules m :=
-  ⟨h1, h2, h3, h4, fun r hr h => absurd h (h5 r hr),
-    fun r hr x hx hc => absurd hc (h6 r hr x hx), h7,
+  ⟨h1, h2, h3, h4, fun r hr h _ => absurd h (h5 r hr),
+    fun r hr x hx hc => absurd hc (h6 r hr x hx), h7, h7a,
+    fun r hr h => absurd h (h7b r hr),
+    fun r hr h => absurd h (h7c r hr),
+    fun r hr h => absurd h (h7d r hr),
     fun o ho => h8 o (by rw [ho]; exact List.mem_singleton.mpr rfl), tail_of_dropLast _ _ h9, h10⟩
 
 macro "sender_rules" : tactic =>
@@ -399,34 +407,34 @@ theorem enc_r11 : Encodes r11 (b r11) := ⟨⟨r11, dec_r11, rfl⟩, lit_r11, sr
 /-! ## Responses -/
 
 theorem rt_q1_r1 : ResponseTo q1 r1 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r1⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r1⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q2_r2 : ResponseTo q2 r2 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r2⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r2⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q4_r4 : ResponseTo q4 r4 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r4⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r4⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q5_full5 : ResponseTo q5 full5 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_full5⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_full5⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q5_r5 : ResponseTo q5 r5 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r5⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r5⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q6_r6 : ResponseTo q6 r6 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r6⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r6⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q7_r7 : ResponseTo q7 r7 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r7⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r7⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q8_r8 : ResponseTo q8 r8 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r8⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r8⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q10_r10 : ResponseTo q10 r10 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r10⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r10⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 theorem rt_q11_r11 : ResponseTo q11 r11 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r11⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sr_r11⟩ <;>
     simp +decide [ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
 /-- A response that fits goes out whole with TC clear (RFC 1035 4.2.1, RFC
@@ -435,7 +443,8 @@ theorem truncation_whole {limit : Nat} {q full : Message} {fb : Bytes}
     (hr : ResponseTo q full) (htc : full.header.tc = false) (he : Encodes full fb)
     (hl : fb.length ≤ limit) : Truncation limit q full (some fb) full fb := by
   refine ⟨hr, htc, he, hr, he, hl, fun _ _ _ => rfl, fun h => by simp [htc] at h,
-    ⟨rfl, List.Sublist.refl _, List.Sublist.refl _, List.Sublist.refl _, List.Sublist.refl _⟩,
+    ⟨rfl, List.Sublist.refl _, List.Sublist.refl _, List.Sublist.refl _,
+      ⟨List.Sublist.refl _, fun o ho => ⟨o, ho, rfl, rfl, rfl, rfl, rfl, List.Sublist.refl _⟩⟩⟩,
     ?_, fun r hr hn => absurd hr hn⟩
   simp only [htc, Bool.false_eq_true, false_iff, not_exists, not_and]
   intro r hr _ hn
@@ -468,7 +477,7 @@ theorem tr_q5 : Truncation 512 q5 full5 (some (b full5)) r5 (b r5) := by
   · have : RequiredPart q5 full5 = full5 := by simp [RequiredPart]
     rw [this]
     exact Or.inr ⟨b full5, enc_full5, by decide +kernel⟩
-  · refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> simp
+  · refine ⟨rfl, by simp, by simp, by simp, ⟨by simp, by simp⟩⟩
   · simp only [r5, hdr, true_iff]
     exact ⟨bigTxt, by simp, Or.inl (by simp), by simp⟩
   · intro r _ _
@@ -479,19 +488,23 @@ theorem tr_q5 : Truncation 512 q5 full5 (some (b full5)) r5 (b r5) := by
 
 theorem count_q3 : (optScan true (b q3)).count = 2 := by decide +kernel
 theorem rq_q3 : receivedQuestions (b q3) = some [wwwQ] := by decide +kernel
+theorem recOpt_q3 : recoveredOpt true (b q3) = none := by decide +kernel
 
 theorem mustReply_q3 : MustReplyFormErr true (b q3) :=
   ⟨by decide +kernel, by decide +kernel, Or.inl (by rw [count_q3])⟩
 
 theorem formErr_q3 : FormErrReply true (b q3) r3 := by
   refine ⟨by decide +kernel, by decide +kernel, decT_q3, rfl, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide, ?_, ?_, ?_, sr_r3⟩
+    by decide +kernel, by decide, ?_, ?_, ?_, ?_, sr_r3⟩
   · intro qs h
     rw [rq_q3] at h
     cases h
     exact Or.inl (by decide)
   · intro _
     exact ⟨⟨1232, 0, 0, false, 0, []⟩, by simp, rfl⟩
+  · intro qo h
+    rw [recOpt_q3] at h
+    cases h
   · intro h
     rw [count_q3] at h
     cases h
@@ -499,7 +512,7 @@ theorem formErr_q3 : FormErrReply true (b q3) r3 := by
 /-! ## The responder's run -/
 
 theorem served_s1 : ServedOk responder s1 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s1, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -512,7 +525,7 @@ theorem served_s1 : ServedOk responder s1 := by
   exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s2 : ServedOk responder s2 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -525,7 +538,7 @@ theorem served_s2 : ServedOk responder s2 := by
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s4 : ServedOk responder s4 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s4, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -538,7 +551,7 @@ theorem served_s4 : ServedOk responder s4 := by
   exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s5 : ServedOk responder s5 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s5, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -551,7 +564,7 @@ theorem served_s5 : ServedOk responder s5 := by
   exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s6 : ServedOk responder s6 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s6, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -564,7 +577,7 @@ theorem served_s6 : ServedOk responder s6 := by
   exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s7 : ServedOk responder s7 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s7, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -577,7 +590,7 @@ theorem served_s7 : ServedOk responder s7 := by
   exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s8 : ServedOk responder s8 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s8, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -590,13 +603,16 @@ theorem served_s8 : ServedOk responder s8 := by
   exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl⟩
 
 theorem served_s3 : ServedOk responder s3 := by
-  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [s3, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
   obtain ⟨e, he⟩ := decT_q3
   refine ⟨fun _ => (by simp +decide [UdpReplyAddressing, responder]), fun _ h => (by cases h),
-    fun _ _ => ⟨r3, enc_r3, formErr_q3⟩, ?_⟩
+    fun _ _ => ⟨r3, enc_r3, formErr_q3,
+      by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
+      adResponseRule_of_ad_false _ rfl,
+      by show (b r3).length ≤ _; rw [show responder.opq = true from rfl, show s3.query = b q3 from rfl, recOpt_q3]; decide +kernel⟩, ?_⟩
   intro q h
   simp only [responder, s3] at h
   rw [he] at h
@@ -777,17 +793,17 @@ theorem cacheUpdate_keep {c : Bool} {now : Nat} {old : List CacheEntry} {m : Mes
 /-! ## The resolver's lookups -/
 
 theorem qsr_q1 : QuerySenderRules q1 :=
-  ⟨sr_q1, rfl, by decide, fun o h => by simp at h; subst h; rfl⟩
+  ⟨sr_q1, rfl, by decide, fun o h => by simp at h; subst h; rfl, fun r hr => by simp at hr⟩
 theorem qsr_q2 : QuerySenderRules q2 :=
-  ⟨sr_q2, rfl, by decide, fun o h => by simp at h⟩
+  ⟨sr_q2, rfl, by decide, fun o h => by simp at h, fun r hr => by simp at hr⟩
 theorem qsr_q5 : QuerySenderRules q5 :=
-  ⟨sr_q5, rfl, by decide, fun o h => by simp at h⟩
+  ⟨sr_q5, rfl, by decide, fun o h => by simp at h, fun r hr => by simp at hr⟩
 theorem qsr_q6 : QuerySenderRules q6 :=
-  ⟨sr_q6, rfl, by decide, fun o h => by simp at h⟩
+  ⟨sr_q6, rfl, by decide, fun o h => by simp at h, fun r hr => by simp at hr⟩
 theorem qsr_q7 : QuerySenderRules q7 :=
-  ⟨sr_q7, rfl, by decide, fun o h => by simp at h⟩
+  ⟨sr_q7, rfl, by decide, fun o h => by simp at h, fun r hr => by simp at hr⟩
 theorem qsr_q9 : QuerySenderRules q9 :=
-  ⟨sr_q9, rfl, by decide, fun o h => by simp at h⟩
+  ⟨sr_q9, rfl, by decide, fun o h => by simp at h, fun r hr => by simp at hr⟩
 
 theorem sendOk_of {q : Message} {qn : Question} {on : Transport} {src dst : Endpoint} {bs : Bytes}
     (he : Encodes q bs) (hs : QuerySenderRules q) (hq : q.question = [qn])
@@ -873,7 +889,7 @@ theorem cacheUpdate_l1 : CacheUpdate false 1000 [] r1 [e1] := by
   · intro e he _ h
     rw [List.mem_singleton] at he
     subst he
-    cases h
+    rcases h with h | h <;> cases h
 
 /-- A response with the question's type at the question's name is a
 completed answer in every class: no denial (RFC 2308 2). -/
@@ -897,6 +913,22 @@ theorem negUpdate_l1 : NegativeCacheUpdate true 1000 [] q1 r1 [] :=
   ⟨fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil,
     fun _ _ _ n cls d hd => absurd hd (not_denies_of_terminal (by decide) terminal_r1 n cls d)⟩
 
+theorem generalLookup_single {qn : Question} {r : Message} {a : RR}
+    (hrc : r.rcode = Rcode.noError) (hans : r.answer = [a])
+    (hn : Name.Equiv a.name qn.qname) (hc : a.rclass = qn.qclass) (ht : qn.qtype.val = a.type.val) :
+    GeneralLookupResultRecommended qn r (.data [a]) := by
+  have hm : QuestionMatchesRR qn r.answer a := ⟨.question _ hn, Or.inr hc, Or.inl ht⟩
+  refine ⟨fun h => absurd (hrc.symm.trans h) (by decide), fun h => absurd hrc h, fun _ => ?_⟩
+  refine ⟨fun hno => absurd ⟨a, by simp [hans], hm⟩ hno, fun _ => ⟨[a], rfl, fun x => ?_⟩⟩
+  constructor
+  · intro hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    exact ⟨by simp [hans], hm⟩
+  · rintro ⟨hx, -⟩
+    rw [hans] at hx
+    exact hx
+
 theorem lookup_l1 : LookupOk requestor l1 := by
   have ans : ∀ {i j q r}, l1.Answers true i j q r → i = 1 ∧ j = 0 ∧ q = q1 ∧ r = r1 := by
     intro i j q r h
@@ -907,7 +939,7 @@ theorem lookup_l1 : LookupOk requestor l1 := by
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
   refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
-    fun _ h => (by cases h), ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
+    Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l1] at hm
@@ -922,6 +954,9 @@ theorem lookup_l1 : LookupOk requestor l1 := by
   · intro i j q r h htc
     obtain ⟨-, -, -, rfl⟩ := ans h
     cases htc
+  · intro i j q r hi h
+    obtain ⟨-, -, -, rfl⟩ := ans h
+    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
   · intro res _
     show TemporaryFailureNotAbsence (l1.usedReply true) res
     rw [used_l1]
@@ -1007,7 +1042,7 @@ theorem lookup_l2 : LookupOk requestor l2 := by
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
   refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
-    fun _ h => (by cases h), ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
+    Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l2] at hm
@@ -1022,6 +1057,9 @@ theorem lookup_l2 : LookupOk requestor l2 := by
   · intro i j q r h htc
     obtain ⟨-, -, -, rfl⟩ := ans h
     cases htc
+  · intro i j q r hi h
+    obtain ⟨-, -, -, rfl⟩ := ans h
+    exact ⟨.nameError, rfl, ⟨fun _ => rfl, fun _ hne => absurd rfl hne, fun h0 => absurd h0 (by decide)⟩⟩
   · intro res _
     show TemporaryFailureNotAbsence (l2.usedReply true) res
     rw [used_l2]
@@ -1052,7 +1090,7 @@ theorem lookup_l3 : LookupOk requestor l3 := by
         exact Or.inr ⟨hij.1, hij.2, rfl, rfl⟩
       · cases this
   refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
-    fun _ h => (by cases h), ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
+    Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l3] at hm
@@ -1075,6 +1113,11 @@ theorem lookup_l3 : LookupOk requestor l3 := by
       exact Or.inl
         ⟨by decide, fun n h => by cases h; decide, fun _ => ⟨rfl, fun _ => ⟨_, rfl, by decide⟩⟩⟩
     · cases htc
+  · intro i j q r hi h
+    cases hi
+    rcases ans h with ⟨h1, -⟩ | ⟨-, -, -, rfl⟩
+    · cases h1
+    exact ⟨.data [bigTxt], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
   · intro res _
     show TemporaryFailureNotAbsence (l3.usedReply true) res
     rw [used_l3]
@@ -1133,7 +1176,7 @@ theorem cacheUpdate_l4 : CacheUpdate false 1020 [e1] r7 [e1] := by
   · intro e he _ h
     rw [List.mem_singleton] at he
     subst he
-    cases h
+    rcases h with h | h <;> cases h
 
 theorem lookup_l4 : LookupOk requestor l4 := by
   have ans : ∀ {i j q r}, l4.Answers true i j q r → i = 1 ∧ j = 0 ∧ q = q7 ∧ r = r7 := by
@@ -1145,7 +1188,7 @@ theorem lookup_l4 : LookupOk requestor l4 := by
       exact ⟨hij.1, hij.2, rfl, rfl⟩
     · cases this
   refine ⟨?_, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide),
-    fun _ h => (by cases h), ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
+    Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l4] at hm
@@ -1159,6 +1202,9 @@ theorem lookup_l4 : LookupOk requestor l4 := by
   · intro i j q r h htc
     obtain ⟨-, -, -, rfl⟩ := ans h
     cases htc
+  · intro i j q r hi h
+    obtain ⟨-, -, -, rfl⟩ := ans h
+    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
   · intro res _
     show TemporaryFailureNotAbsence (l4.usedReply true) res
     rw [used_l4]
@@ -1175,7 +1221,8 @@ theorem lookup_l5 : LookupOk requestor l5 := by
     have := answers_table (n := 4) (by decide) tab_l5 h
     cases this
   refine ⟨?_, fun i h => (by cases h), fun i j q r h => absurd h ans, by decide,
-    fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide), fun _ _ => rfl, ?_,
+    fun _ _ _ => Nat.le_trans (sendsOf_le _ _ _ _) (by decide), Or.inl (by decide),
+    fun _ _ => rfl, fun _ _ _ _ hi => (by cases hi), ?_,
     fun i h => (by cases h), fun _ => ⟨rfl, rfl⟩, fun h => (by cases h)⟩
   · intro i on src dst bs h
     have hm := List.mem_of_getElem? h
@@ -1285,11 +1332,24 @@ theorem a6PadsOnLoad : ∀ r ∈ configured, A6PadsOnLoad r := by
 /-- No RR of the zone is a wildcard, so no name has a wildcard source
 (RFC 1034 4.3.3). -/
 theorem no_wildcard (n src : Name) : ¬ WildcardSource zone 1 configured n src := by
-  rintro ⟨-, -, k, -, -, -, -, rfl, w, hw, -, he⟩
+  rintro ⟨-, -, k, -, -, -, -, rfl, w, hw, -, -, hab⟩
+  have hmem : Label.canon wildcardLabel ∈ Name.canon w.name :=
+    hab.subset (List.mem_cons_self ..)
   simp [configured] at hw
   rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp [Name.Equiv, Name.canon, wildcardLabel, Label.canon] at he <;>
-    exact absurd he.1 (by decide)
+    revert hmem <;> decide
+
+theorem wildcard_of {q r : Message} {qn : Question} (hq : q.question = [qn])
+    (habsent : ¬ zone.NameExists 1 configured qn.qname → r.rcode = Rcode.nxDomain ∧ r.header.aa = true)
+    (hexist : zone.NameExists 1 configured qn.qname → r.rcode ≠ Rcode.nxDomain)
+    (hfrom : ∀ x ∈ r.answer, Name.Equiv x.name qn.qname → x.rclass = 1 → ∃ a ∈ configured, SameRR a x) :
+    ZoneWildcardRules zone 1 configured q r := by
+  intro qn' hqn' _ _
+  rw [hq, List.mem_singleton] at hqn'
+  subst hqn'
+  refine ⟨fun hne _ => ⟨fun ⟨src, hw⟩ => absurd hw (no_wildcard _ _),
+    fun src hw => absurd hw (no_wildcard _ _), fun _ => habsent hne⟩,
+    fun he => ⟨hexist he, fun x hx heq hc => Or.inl (hfrom x hx heq hc)⟩⟩
 
 /-- The negative SOA rule binds only negative answers (RFC 2308 3): a reply
 that is neither NXDOMAIN nor NODATA in any class, or the NXDOMAIN of `r2`
@@ -1323,15 +1383,10 @@ theorem additional_of {r : Message} (h : ∀ x ∈ r.answer ++ r.authority, addi
   cases ht
 
 theorem zoneAnswer_r1 : ZoneAnswerComplete zone 1 configured q1 r1 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r1 : ZoneWildcardRules zone 1 configured q1 r1 := by
-  intro qn hqn hc hz
-  simp only [q1, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r1 : ZoneWildcardRules zone 1 configured q1 r1 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_r1 : NegativeSoaTtl zone configured q1 r1 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1353,15 +1408,10 @@ theorem axfr_r1 (on : Transport) : AxfrTransportOk q1 on (some r1) := by
   simp at ht
 
 theorem zoneAnswer_r2 : ZoneAnswerComplete zone 1 configured q2 r2 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r2 : ZoneWildcardRules zone 1 configured q2 r2 := by
-  intro qn hqn hc hz
-  simp only [q2, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r2 : ZoneWildcardRules zone 1 configured q2 r2 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem aaOnly_r2 : AaOnlyForServedZones [(zone, 1)] r2 := aaOnly_of (by decide) (by decide)
 
@@ -1380,15 +1430,10 @@ theorem axfr_r2 (on : Transport) : AxfrTransportOk q2 on (some r2) := by
   simp at ht
 
 theorem zoneAnswer_r4 : ZoneAnswerComplete zone 1 configured q4 r4 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r4 : ZoneWildcardRules zone 1 configured q4 r4 := by
-  intro qn hqn hc hz
-  simp only [q4, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r4 : ZoneWildcardRules zone 1 configured q4 r4 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_r4 : NegativeSoaTtl zone configured q4 r4 := negSoa_of_not (by decide)
   (fun _ => Or.inr (by decide))
@@ -1410,15 +1455,10 @@ theorem axfr_r4 (on : Transport) : AxfrTransportOk q4 on (some r4) := by
   simp at ht
 
 theorem zoneAnswer_full5 : ZoneAnswerComplete zone 1 configured q5 full5 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_full5 : ZoneWildcardRules zone 1 configured q5 full5 := by
-  intro qn hqn hc hz
-  simp only [q5, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_full5 : ZoneWildcardRules zone 1 configured q5 full5 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_full5 : NegativeSoaTtl zone configured q5 full5 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1440,15 +1480,10 @@ theorem axfr_full5 (on : Transport) : AxfrTransportOk q5 on (some full5) := by
   simp at ht
 
 theorem zoneAnswer_r6 : ZoneAnswerComplete zone 1 configured q6 r6 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r6 : ZoneWildcardRules zone 1 configured q6 r6 := by
-  intro qn hqn hc hz
-  simp only [q6, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r6 : ZoneWildcardRules zone 1 configured q6 r6 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_r6 : NegativeSoaTtl zone configured q6 r6 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1470,15 +1505,10 @@ theorem axfr_r6 (on : Transport) : AxfrTransportOk q6 on (some r6) := by
   simp at ht
 
 theorem zoneAnswer_r7 : ZoneAnswerComplete zone 1 configured q7 r7 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r7 : ZoneWildcardRules zone 1 configured q7 r7 := by
-  intro qn hqn hc hz
-  simp only [q7, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r7 : ZoneWildcardRules zone 1 configured q7 r7 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_r7 : NegativeSoaTtl zone configured q7 r7 := negSoa_of_not (by decide)
   (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
@@ -1500,15 +1530,10 @@ theorem axfr_r7 (on : Transport) : AxfrTransportOk q7 on (some r7) := by
   simp at ht
 
 theorem zoneAnswer_r8 : ZoneAnswerComplete zone 1 configured q8 r8 := by
-  refine ⟨zoneStructure, ?_, ?_⟩ <;> decide
+  refine ⟨zoneStructure, ?_, ?_, ?_⟩ <;> decide
 
-theorem wildcard_r8 : ZoneWildcardRules zone 1 configured q8 r8 := by
-  intro qn hqn hc hz
-  simp only [q8, List.mem_singleton] at hqn
-  subst hqn
-  refine ⟨fun hne => ⟨fun src hw => absurd hw (no_wildcard _ _), fun _ => ?_⟩, fun _ => ?_⟩
-  · revert hne; decide
-  · exact fromZone (by decide)
+theorem wildcard_r8 : ZoneWildcardRules zone 1 configured q8 r8 :=
+  wildcard_of rfl (by decide) (by decide) (by decide)
 
 theorem negSoa_r8 : NegativeSoaTtl zone configured q8 r8 := negSoa_of_not (by decide)
   (fun _ => Or.inr (by decide))
@@ -1576,7 +1601,7 @@ theorem udpTr_q8 : UdpTruncation q8 r8 (some (b r8)) r8 (b r8) := by
   unfold UdpTruncation; rw [this]; exact tr_q8
 
 theorem negTr_q2 : NegativeTruncation 512 q2 r2 (some (b r2)) r2 (b r2) :=
-  ⟨⟨soaSent, by simp, rfl, Or.inl ⟨rfl, Or.inl (by decide)⟩⟩, tr_q2⟩
+  ⟨⟨soaSent, by simp, rfl, Or.inl ⟨Or.inl rfl, Or.inl (by decide)⟩⟩, tr_q2⟩
 
 theorem notImp_q8 : NotImpResponse q8 r8 :=
   ⟨rt_q8_r8, fun ⟨o, h, _⟩ => by simp at h, fun _ => by decide⟩

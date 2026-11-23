@@ -1769,10 +1769,10 @@ def rdataFormat (type cls : Nat) : RDataFormat :=
   else if type = 21 then .rt
   else if type = 24 then .sig
   else if type = 25 ∨ type = 48 ∨ type = 60 then .key
-  else if type = 26 then .px
+  else if type = 26 then (if cls = RRClass.inet then .px else .unknown)
   else if type = RRType.aaaa then (if cls = RRClass.inet then .aaaa else .unknown)
   else if type = 30 then .nxt
-  else if type = 33 then .srv
+  else if type = 33 then (if cls = RRClass.inet then .srv else .unknown)
   else if type = 35 then .naptr
   else if type = 36 then (if cls = RRClass.inet then .kx else .unknown)
   else if type = 38 then (if cls = RRClass.inet then .a6 else .unknown)
@@ -1780,7 +1780,7 @@ def rdataFormat (type cls : Nat) : RDataFormat :=
   else if type = 43 ∨ type = 59 then .ds
   else if type = 46 then .rrsig
   else if type = 47 then .nsec
-  else if type = 64 ∨ type = 65 then .svcb
+  else if type = 64 ∨ type = 65 then (if cls = RRClass.inet then .svcb else .unknown)
   else if type = 250 then .tsig
   else if type = 257 then .caa
   else .unknown
@@ -3945,109 +3945,6 @@ decreasing_by omega
 --      referred to by an RT.
 --
 --      The concrete encoding is identical to the MX RR.
---
---   REFERENCES and BIBLIOGRAPHY
---
---      [1] Stahl, M., "Domain Administrators Guide", RFC 1032, Network
---          Information Center, SRI International, November 1987.
---
---      [2] Lottor, M., "Domain Administrators Operations Guide", RFC 1033,
---          Network Information Center, SRI International, November, 1987.
---
---      [3] Mockapetris, P., "Domain Names - Concepts and Facilities", RFC
---          1034, USC/Information Sciences Institute, November 1987.
---
---      [4] Mockapetris, P., "Domain Names - Implementation and
---          Specification", RFC 1035, USC/Information Sciences Institute,
---          November 1987.
---
---      [5] Spector A., and M. Kazar, "Uniting File Systems", UNIX Review,
---          7(3), pp. 61-69, March 1989.
---
---      [6] Zahn, et al., "Network Computing Architecture", Prentice-Hall,
---          1989.
---
---      [7] International Telegraph and Telephone Consultative Committee,
---          "Numbering Plan for the International Telephone Service", CCITT
---          Recommendations E.163., IXth Plenary Assembly, Melbourne, 1988,
---          Fascicle II.2 ("Blue Book").
---
---      [8] International Telegraph and Telephone Consultative Committee,
---          "Numbering Plan for the ISDN Era", CCITT Recommendations E.164.,
---          IXth Plenary Assembly, Melbourne, 1988, Fascicle II.2 ("Blue
---          Book").
---
---      [9] International Telegraph and Telephone Consultative Committee.
---          "Numbering Plan Interworking in the ISDN Era", CCITT
---          Recommendations E.166., IXth Plenary Assembly, Melbourne, 1988,
---          Fascicle II.2 ("Blue Book").
---
---     [10] International Telegraph and Telephone Consultative Committee,
---          "International Numbering Plan for the Public Data Networks",
---          CCITT Recommendations X.121., IXth Plenary Assembly, Melbourne,
---          1988, Fascicle VIII.3 ("Blue Book"); provisional, Geneva, 1978;
---          amended, Geneva, 1980, Malaga-Torremolinos, 1984 and Melborne,
---          1988.
---
---     [11] Korb, J., "Standard for the Transmission of IP datagrams Over
---          Public Data Networks", RFC 877, Purdue University, September
---          1983.
---
---     [12] Ullmann, R., "SMTP on X.25", RFC 1090, Prime Computer, February
---          1989.
---
---     [13] Ullmann, R., "TP/IX: The Next Internet", Prime Computer
---          (unpublished), July 1990.
---
---     [14] Mockapetris, P., "DNS Encoding of Network Names and Other Types",
---          RFC 1101, USC/Information Sciences Institute, April 1989.
---
---   Security Considerations
---
---      Security issues are not addressed in this memo.
---
---   Authors' Addresses
---
---      Craig F. Everhart
---      Transarc Corporation
---      The Gulf Tower
---      707 Grant Street
---      Pittsburgh, PA  15219
---
---      Phone: +1 412 338 4467
---
---      EMail: Craig_Everhart@transarc.com
---
---
---      Louis A. Mamakos
---      Network Infrastructure Group
---      Computer Science Center
---      University of Maryland
---      College Park, MD 20742-2411
---
---      Phone: +1-301-405-7836
---
---      Email: louie@Sayshell.UMD.EDU
---
---
---      Robert Ullmann 10-30
---      Prime Computer, Inc.
---      500 Old Connecticut Path
---      Framingham, MA 01701
---
---      Phone: +1 508 620 2800 ext 1736
---
---      Email: Ariel@Relay.Prime.COM
---
---
---      Paul Mockapetris
---      USC Information Sciences Institute
---      4676 Admiralty Way
---      Marina del Rey, CA 90292
---
---      Phone: 213-822-1511
---
---      EMail: pvm@isi.edu
 --
 -- RFC 2535 4.1:
 --   The RDATA portion of a SIG RR is as shown below.  The integrity of
@@ -6921,9 +6818,54 @@ def isTsigOrSig0 : AdditionalRecord → Bool
   | .opt _ => false
 
 /- RFC text (verbatim):
+RFC 4034 4.1.2:
+  Bits representing pseudo-types MUST be clear, as they do not appear
+  in zone data.
+-/
+/-- RFC 4034 4.1.2: every window in an NSEC Type Bit Maps tail leaves
+pseudo-types clear (in window 0: OPT = 41 at octet 5 bit 6, and TSIG/QTYPEs
+250..255 at octet 31 low 6 bits). -/
+def typeBitmapsNoPseudo (tail : Bytes) (p : Nat := 0) : Bool :=
+  if _h : p < tail.length then
+    let w := octet tail p
+    let n := octet tail (p + 1)
+    if p + 2 ≤ tail.length ∧ 1 ≤ n ∧ n ≤ 32 ∧ p + 2 + n ≤ tail.length then
+      let okW :=
+        if w == 0 then
+          (n ≤ 5 || (octet tail (p + 2 + 5) / 64) % 2 == 0) &&
+          (n ≤ 31 || octet tail (p + 2 + 31) % 64 == 0)
+        else true
+      okW && typeBitmapsNoPseudo tail (p + 2 + n)
+    else false
+  else p == tail.length
+termination_by tail.length - p
+decreasing_by omega
+
+/- RFC text (verbatim):
 RFC 1035 4.1.1:
   Z               Reserved for future use.  Must be zero in all queries
                   and responses.
+
+RFC 8945 4.2:
+  TYPE:  This MUST be TSIG (250: Transaction SIGnature).
+
+  CLASS:  This MUST be ANY.
+
+  TTL:  This MUST be 0.
+
+  Error:  in responses, an unsigned 16-bit integer containing the
+     extended RCODE covering TSIG processing.  In requests, this MUST
+     be zero.
+
+RFC 8945 5.2:
+  If any of the checks fail, the server MUST generate an error response
+  with RCODE 9 (NOTAUTH) and include a TSIG RR with the appropriate
+  error code.
+
+RFC 8659 4.1:
+  To ensure compatibility with future extensions to CAA, DNS records
+  compliant with this version of the CAA specification MUST clear (set
+  to "0") all reserved flag bits.
 -/
 /-- Sender-only rules: what every sent message, query or response, must also
 satisfy. -/
@@ -6937,23 +6879,34 @@ def SenderRules (m : Message) : Prop :=
   m.header.z.val < 4 ∧
   -- RFC 1035 section 4.1.1 (RCODE "is set as part of responses": a query
   -- carries 0, in the header and in the OPT extension), RFC 6672 section 3.2
-  -- (YXDOMAIN on a response), and RFC 6891 sections 6.1.3 and 9 (BADVERS is
-  -- a responder's code and needs an OPT record).
+  -- (YXDOMAIN on a response), RFC 8945 section 5.2 (NOTAUTH = 9 on TSIG
+  -- error responses), and RFC 6891 sections 6.1.3 and 9 (BADVERS is a
+  -- responder's code and needs an OPT record).
   (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
+    (m.header.qr = true ∧ m.rcode = 9) ∨
     (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
   -- RFC 2181 section 8: TTLs are sent in the low 31 bits, sign bit zero.
   (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
   -- RFC 1035 3.2.3: AXFR, MAILB, MAILA and `*` are QTYPEs, which "appear in
   -- the question part of a query", not TYPEs of RRs.
   (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
-  -- RFC 2782 Target and RFC 3597 section 4: parsed SRV has exactly one
-  -- target. Sender decoding independently prohibits compressed emission.
-  (∀ r ∈ m.records, r.type.val = 33 →
+  -- RFC 2782 Target and RFC 3597 section 2/4: SRV is IN-class specific and
+  -- has exactly one target. Sender decoding independently prohibits compressed emission.
+  (∀ r ∈ m.records, r.type.val = 33 → r.rclass.val = RRClass.inet →
     ∃ fixed n, r.rdata = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid) ∧
   -- RFC 1035 3.2.4, 3.2.5: 255 is a QCLASS, not a CLASS. The only RRs sent
   -- with it are the TSIG and SIG(0) meta-RRs that RFC 6891 6.1.1 names.
   (∀ r ∈ m.additional, (∀ x, r = .rr x → x.rclass.val = RRClass.any → isTsigOrSig0 r = true)) ∧
   (∀ r ∈ m.answer ++ m.authority, r.rclass.val ≠ RRClass.any) ∧
+  -- RFC 8945 4.1, 4.2: TSIG appears only in the additional section, with
+  -- CLASS = ANY and TTL = 0.
+  (∀ r ∈ m.answer ++ m.authority, r.type.val ≠ 250) ∧
+  (∀ r ∈ m.additionalRRs, r.type.val = 250 → r.rclass.val = RRClass.any ∧ r.ttlRaw.val = 0) ∧
+  -- RFC 8659 4.1: CAA reserved flag bits (low 7 bits of flags octet) MUST be 0.
+  (∀ r ∈ m.records, r.type.val = 257 → ∀ f ns t, r.rdata = .fields f ns t → octet f 0 % 128 = 0) ∧
+  -- RFC 4034 4.1.2: NSEC type bit maps leave pseudo-type bits clear.
+  (∀ r ∈ m.records, r.type.val = 47 → ∀ f ns t, r.rdata = .fields f ns t →
+    typeBitmapsNoPseudo t = true) ∧
   -- RFC 6891 6.1.4: Z set to zero by senders. Section 9: option code 65535 is
   -- reserved.
   (∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535) ∧
@@ -6971,6 +6924,11 @@ RFC 1035 4.1.1:
   OPCODE          A four bit field that specifies kind of query in this
                   message.  This value is set by the originator of a query
                   and copied into the response.  The values are:
+
+RFC 8945 4.2:
+  Error:  in responses, an unsigned 16-bit integer containing the
+     extended RCODE covering TSIG processing.  In requests, this MUST
+     be zero.
 -/
 /-- RFC 1035 4.1.1, a query the stack originates: QR is 0 and OPCODE is one
 the RFC defines (3-15 are "reserved for future use"; OPCODE is "set by the
@@ -6983,7 +6941,10 @@ def QuerySenderRules (m : Message) : Prop :=
   -- version '0'."; section 7: OPT in a request indicates "that the requestor
   -- fully implements the given version of EDNS". The requestor here
   -- implements this specification, so it sets version 0.
-  (∀ o, m.opt? = some o → o.version.val = 0)
+  (∀ o, m.opt? = some o → o.version.val = 0) ∧
+  -- RFC 8945 4.2: TSIG Error field MUST be 0 in requests.
+  (∀ r ∈ m.additionalRRs, r.type.val = 250 → ∀ f ns t, r.rdata = .fields f ns t →
+    be16 t (10 + be16 t 8 + 2) = 0)
 
 /-! ### AD and CD (RFC 2535 6.1, RFC 4035, RFC 6840)
 
@@ -8585,8 +8546,10 @@ authoritative only answer RRs owned by one of those names; RRs in the
 authority and additional sections are not covered by it. -/
 def AaCovers (m : Message) (a : RR) : Prop :=
   m.header.aa = true ∧ a ∈ m.answer ∧
-  ((∃ q ∈ m.question, Name.Equiv a.name q.qname) ∨
-   (∃ f, m.answer.head? = some f ∧ Name.Equiv a.name f.name))
+  if m.question = [] then
+    ∃ f, m.answer.head? = some f ∧ Name.Equiv a.name f.name
+  else
+    ∃ q ∈ m.question, Name.Equiv a.name q.qname
 
 /- RFC text (verbatim):
 RFC 2181 5.2:
@@ -9880,6 +9843,12 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   -- Section 7.1 excludes QCLASS ANY: such an answer cannot be authoritative.
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
     (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true) ∧
+  -- RFC 1034 4.3.2 step 3a, RFC 4592 2.2.2, RFC 8020 3.1: existing names
+  -- (including empty non-terminals) in this zone MUST NOT receive NXDOMAIN.
+  (∀ qn ∈ q.question, qn.qclass = cls → z.Contains qn.qname →
+    (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
+      Name.AtOrBelow r.name qn.qname) →
+    full.rcode ≠ Rcode.nxDomain) ∧
   (full.rcode = Rcode.noError → ∀ qn ∈ q.question, z.Contains qn.qname →
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
     -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
@@ -10056,14 +10025,30 @@ RFC 1034 4.3.3:
   Note that the contents of the wildcard RRs are not modified when used to
   synthesize RRs.
 -/
-/-- RFC 1034 4.3.2 step 3c and 4.3.3: the wildcard node `src` a query name
-`n` of zone `z` matches. The search for `n` stops at the first label that
-does not exist (`n` itself does not exist); the closest existing node
-above it is `n.drop k`, and no name between it and `n` exists ("When the
-query name or a name between the wildcard domain and the query name is know
-to exist", wildcards do not apply). The "*" label exists there: `src` is
-`*.<n.drop k>` and the zone has RRs owned by it. Delegation cancels the
-wildcard ("When the query is in another zone"): `n` is in `z`. The
+/- RFC text (verbatim):
+RFC 6672 2.4:
+  Resource records MUST NOT exist at any subdomain of the owner of a
+  DNAME RR.
+-/
+/-- RFC 6672 2.4 and 3.2: `n` is a strict subdomain of a DNAME RR in zone `z`. -/
+def Zone.DnameMatch (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (n : Name) : Prop :=
+  ∃ d ∈ configured, d.rclass = cls ∧ d.type.val = 39 ∧
+    Name.AtOrBelow d.name z.origin ∧ Name.AtOrBelow n d.name ∧ ¬ Name.Equiv n d.name
+
+/- RFC text (verbatim):
+RFC 4592 2.2.2:
+  Empty non-terminals [RFC2136, section 7.16] are domain names that own
+  no resource records but have subdomains that do.
+-/
+/-- RFC 1034 4.3.2 step 3c, 4.3.3 and RFC 4592 2.2.2, 3.3.2: the wildcard node
+`src` a query name `n` of zone `z` matches. The search for `n` stops at the
+first label that does not exist (`n` itself does not exist); the closest
+existing node above it is `n.drop k`, and no name between it and `n` exists
+("When the query name or a name between the wildcard domain and the query name
+is know to exist", wildcards do not apply). The "*" label exists there
+(including when `*.<n.drop k>` is itself an empty non-terminal, RFC 4592 3.3.2):
+`src` is `*.<n.drop k>` and `z.NameExists cls configured src`. Delegation
+cancels the wildcard ("When the query is in another zone"): `n` is in `z`. The
 wildcard applies to descendants of `<anydomain>`, never to `<anydomain>`
 itself, so `0 < k`. -/
 def WildcardSource (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (n src : Name) : Prop :=
@@ -10071,7 +10056,7 @@ def WildcardSource (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (n src
   ∃ k, 0 < k ∧ k ≤ n.length ∧ z.NameExists cls configured (n.drop k) ∧
     (∀ j, 0 < j → j < k → ¬ z.NameExists cls configured (n.drop j)) ∧
     src = wildcardLabel :: n.drop k ∧
-    ∃ w ∈ configured, w.rclass = cls ∧ Name.Equiv w.name src
+    z.NameExists cls configured src
 
 /- RFC text (verbatim):
 RFC 1034 4.3.2:
@@ -10178,14 +10163,16 @@ synthesized from one of the zone's DNAMEs (RFC 6672 3.2). -/
 def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
     (q full : Message) : Prop :=
   ∀ qn ∈ q.question, qn.qclass = cls → z.Contains qn.qname →
-    (¬ z.NameExists cls configured qn.qname →
+    (¬ z.NameExists cls configured qn.qname → ¬ z.DnameMatch cls configured qn.qname →
+      ((∃ src, WildcardSource z cls configured qn.qname src) → full.rcode ≠ Rcode.nxDomain) ∧
       (∀ src, WildcardSource z cls configured qn.qname src → full.rcode = Rcode.noError →
         ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
-          QuestionSelectsType qn.qtype.val a.type.val →
+          (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
           ∃ x ∈ full.answer, SameRR x { a with name := qn.qname }) ∧
       ((¬ ∃ src, WildcardSource z cls configured qn.qname src) →
         full.rcode = Rcode.nxDomain ∧ full.header.aa = true)) ∧
     (z.NameExists cls configured qn.qname →
+      full.rcode ≠ Rcode.nxDomain ∧
       ∀ x ∈ full.answer, Name.Equiv x.name qn.qname → x.rclass = cls →
         (∃ a ∈ configured, SameRR a x) ∨ (∃ d ∈ configured, CnameSynthesizable d x))
 
@@ -11046,96 +11033,6 @@ RFC 3225 3:
      DNSSEC security RRs and SHOULD retry the query without EDNS0 in
      accordance with section 5.3 of [RFC2671].
 
-  Security Considerations
-
-     The absence of DNSSEC data in response to a query with the DO bit set
-     MUST NOT be taken to mean no security information is available for
-     that zone as the response may be forged or a non-forged response of
-     an altered (DO bit cleared) query.
-
-  IANA Considerations
-
-     EDNS0 [RFC2671] defines 16 bits as extended flags in the OPT record,
-     these bits are encoded into the TTL field of the OPT record (RFC2671
-     section 4.6).
-
-     This document reserves one of these bits as the OK bit.  It is
-     requested that the left most bit be allocated.  Thus the USE of the
-     OPT record TTL field would look like
-
-                  +0 (MSB)                +1 (LSB)
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        0: |   EXTENDED-RCODE      |       VERSION         |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        2: |DO|                    Z                       |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-
-  Acknowledgements
-
-     This document is based on a rough draft by Bob Halley with input from
-     Olafur Gudmundsson, Andreas Gustafsson, Brian Wellington, Randy Bush,
-     Rob Austein, Steve Bellovin, and Erik Nordmark.
-
-  References
-
-     [RFC1034] Mockapetris, P., "Domain Names - Concepts and Facilities",
-               STD 13, RFC 1034, November 1987.
-
-     [RFC1035] Mockapetris, P., "Domain Names - Implementation and
-               Specifications", STD 13, RFC 1035, November 1987.
-
-     [RFC2119] Bradner, S., "Key words for use in RFCs to Indicate
-               Requirement Levels", BCP 14, RFC 2119, March 1997.
-
-     [RFC2535] Eastlake, D., "Domain Name System Security Extensions", RFC
-               2535, March 1999.
-
-     [RFC2671] Vixie, P., "Extension Mechanisms for DNS (EDNS0)", RFC
-               2671, August 1999.
-
-  Author's Address
-
-     David Conrad
-     Nominum Inc.
-     950 Charter Street
-     Redwood City, CA 94063
-     USA
-
-     Phone: +1 650 381 6003
-     EMail: david.conrad@nominum.com
-  Full Copyright Statement
-
-     Copyright (C) The Internet Society (2001).  All Rights Reserved.
-
-     This document and translations of it may be copied and furnished to
-     others, and derivative works that comment on or otherwise explain it
-     or assist in its implementation may be prepared, copied, published
-     and distributed, in whole or in part, without restriction of any
-     kind, provided that the above copyright notice and this paragraph are
-     included on all such copies and derivative works.  However, this
-     document itself may not be modified in any way, such as by removing
-     the copyright notice or references to the Internet Society or other
-     Internet organizations, except as needed for the purpose of
-     developing Internet standards in which case the procedures for
-     copyrights defined in the Internet Standards process must be
-     followed, or as required to translate it into languages other than
-     English.
-
-     The limited permissions granted above are perpetual and will not be
-     revoked by the Internet Society or its successors or assigns.
-
-     This document and the information contained herein is provided on an
-     "AS IS" basis and THE INTERNET SOCIETY AND THE INTERNET ENGINEERING
-     TASK FORCE DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING
-     BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE INFORMATION
-     HEREIN WILL NOT INFRINGE ANY RIGHTS OR ANY IMPLIED WARRANTIES OF
-     MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
-
-  Acknowledgement
-
-     Funding for the RFC Editor function is currently provided by the
-     Internet Society.
-
 RFC 9619 4:
   A DNS message with OPCODE = 0 MUST NOT include a QDCOUNT parameter
   whose value is greater than 1.  It follows that the Question section
@@ -11154,11 +11051,11 @@ RFC 9619 4:
   further guidance.
 -/
 /-- RFC 1035 4.1.1, RFC 1034 6.2.1, RFC 5452 4.2, RFC 6891 6.1.1, 6.1.3,
-section 7, and RFC 3225 section 3: a response `r` to a decoded query `q` from
-a responder that implements EDNS version 0. -/
+section 7, RFC 3225 section 3, and RFC 9619 section 4: a response `r` to a
+decoded query `q` from a responder that implements EDNS version 0. -/
 def ResponseTo (q r : Message) : Prop :=
-  -- 4.1.1: response bit, ID copied, OPCODE copied, RD copied.
-  r.header.qr = true ∧ r.header.id = q.header.id ∧
+  -- 4.1.1: query bit on query, response bit, ID copied, OPCODE copied, RD copied.
+  q.header.qr = false ∧ r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
   -- RFC 1034 6.2.1: "The question section of the response matches the
   -- question section of the query." RFC 5452 4.2: "DNS packets, both
@@ -11168,6 +11065,9 @@ def ResponseTo (q r : Message) : Prop :=
   -- record"). So the question is echoed with or without OPT, subject to the
   -- sender prohibition of RFC 9619 section 4 (`ResponseQuestions`).
   ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+  -- RFC 9619 section 4: OPCODE = 0 with QDCOUNT > 1 MUST receive FORMERR,
+  -- whether or not the query carries OPT, and precedes EDNS version negotiation.
+  (StandardQuestionOverflow q → r.rcode = Rcode.formErr) ∧
   -- RFC 6891 7: no OPT in the request means no OPT in the response.
   (q.opt? = none → r.opt? = none) ∧
   -- RFC 6891 6.1.1: OPT in the request means OPT in the response; 6.1.3:
@@ -11179,10 +11079,7 @@ def ResponseTo (q r : Message) : Prop :=
   -- query MUST be copied in the response."
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧ o'.dnssecOk = o.dnssecOk) ∧
-    -- RFC 9619 section 4's format error precedes EDNS version negotiation:
-    -- an incorrectly formatted standard query cannot also receive BADVERS.
-    (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
-      else (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
+    (¬ StandardQuestionOverflow q → (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
   SenderRules r
@@ -11623,11 +11520,18 @@ RFC 2181 9:
 -/
 /-- Every entry of `full`'s sections is kept in `sent`, in order: the
 question and the RRs that went out are drawn from the response the
-responder built. Header fields other than TC are unchanged. -/
+responder built, and any OPT keeps its header/flags while permitting optional
+EDNS0 options to be stripped for a minimal truncated response (RFC 6891 7).
+Header fields other than TC are unchanged. -/
 def Truncates (full sent : Message) : Prop :=
   sent.header = { full.header with tc := sent.header.tc } ∧
   sent.question.Sublist full.question ∧ sent.answer.Sublist full.answer ∧
-  sent.authority.Sublist full.authority ∧ sent.additional.Sublist full.additional
+  sent.authority.Sublist full.authority ∧
+  sent.additionalRRs.Sublist full.additionalRRs ∧
+  (∀ o, sent.opt? = some o → ∃ fo, full.opt? = some fo ∧
+    o.udpPayloadSize = fo.udpPayloadSize ∧ o.extendedRcode = fo.extendedRcode ∧
+    o.version = fo.version ∧ o.dnssecOk = fo.dnssecOk ∧ o.z = fo.z ∧
+    o.options.Sublist fo.options)
 
 /- RFC text (verbatim):
 RFC 1035 4.2.2:
@@ -12499,15 +12403,23 @@ RFC 2308 3:
   If the containing zone is signed [RFC2065] the SOA and appropriate
   NXT and SIG records MUST be added.
 -/
-/-- RFC 1034 section 4.3.2 step 3b, RFC 2181 sections 5.1 and 9, and
-RFC 2308 sections 2 and 3: derive authority obligations from the actual
-full response. A referral requires its delegation NS RRSets. A negative
-answer requires its SOA, including NODATA and negative answers following
-a CNAME. Optional NS data accompanying a completed positive answer is not
-required. AA is deliberately irrelevant: an authoritative CNAME can precede
-a referral. There is no caller-supplied requirement predicate. -/
+/-- DNSSEC authority record types required in signed negative or delegation
+responses when the requestor set DO=1 (RFC 2308 3, RFC 4035 3.1.1/3.1.3):
+SIG (24), NXT (30), DS (43), RRSIG (46), NSEC (47), NSEC3 (50). -/
+def isDnssecAuthorityType (t : Nat) : Bool :=
+  t == 24 || t == 30 || t == 43 || t == 46 || t == 47 || t == 50
+
+/-- RFC 1034 section 4.3.2 step 3b, RFC 2181 sections 5.1 and 9, RFC 2308
+sections 2 and 3, and RFC 4035 sections 3.1.1 and 3.1.3: derive authority
+obligations from the actual full response. A referral requires its delegation
+NS RRSets (and DNSSEC DS/NSEC/RRSIG records when DO is set). A negative answer
+requires its SOA (and DNSSEC denial/signature records when DO is set),
+including NODATA and negative answers following a CNAME. Optional NS data
+accompanying a completed positive answer is not required. AA is deliberately
+irrelevant: an authoritative CNAME can precede a referral. There is no
+caller-supplied requirement predicate. -/
 def AuthorityRequired (q full : Message) (r : RR) : Prop :=
-  (r.type.val = RRType.soa ∧
+  ((r.type.val = RRType.soa ∨ (q.opt?.any Opt.dnssecOk = true ∧ isDnssecAuthorityType r.type.val = true)) ∧
     (full.rcode = Rcode.nxDomain ∨
       (full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full r.rclass))) ∨
   (r.type.val = RRType.ns ∧ full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full r.rclass ∧
@@ -12567,11 +12479,20 @@ RFC 2308 4:
   for negative responses, is the new defined meaning of the SOA minimum
   field.
 -/
-/-- RFC 2308 section 3: the authoritative zone's SOA must accompany an
-authoritative NXDOMAIN or NODATA response, including after a CNAME chain.
-Its transmitted TTL is the minimum of the SOA TTL and SOA.MINIMUM. The
-server chooses the actual terminal zone; no cache or timer is needed to
-state this per-message encoder obligation. -/
+/- RFC text (verbatim):
+RFC 2181 8:
+  Implementations should treat TTL values received with the most
+  significant bit set as if the entire value received was zero.
+-/
+/-- RFC 2181 section 8: a 32-bit TTL with its most significant bit set is
+treated as zero. -/
+def ttlClamp (v : Nat) : Nat := if v < 2 ^ 31 then v else 0
+
+/-- RFC 2308 section 3 and RFC 2181 section 8: the authoritative zone's SOA
+must accompany an authoritative NXDOMAIN or NODATA response, including after a
+CNAME chain. Its transmitted TTL is the minimum of the SOA TTL and
+`ttlClamp SOA.MINIMUM`. The server chooses the actual terminal zone; no cache
+or timer is needed to state this per-message encoder obligation. -/
 def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) : Prop :=
   ∀ source ∈ configured, source.type.val = RRType.soa → Name.Equiv source.name z.origin →
     (full.rcode = Rcode.nxDomain ∨
@@ -12584,7 +12505,8 @@ def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) : Prop :
           Name.Equiv c.name n) →
     ∃ mn rn serial refresh retry expire minimum,
       source.rdata = .soa mn rn serial refresh retry expire minimum ∧
-      ∃ sent ∈ full.authority, SameRR source sent ∧ sent.ttlRaw.val = min source.ttl minimum.val
+      ∃ sent ∈ full.authority, SameRR source sent ∧
+        sent.ttlRaw.val = min source.ttl (ttlClamp minimum.val)
 
 /- RFC text (verbatim):
 RFC 9471 2.1:
@@ -13920,17 +13842,83 @@ def optScan (opq : Bool) (b : Bytes) : OptScan :=
         | (n3, x3, rest) => ⟨n1 + n2 + n3, x1 || x2 || x3, rest.isSome⟩
 
 /- RFC text (verbatim):
-RFC 1035 3.3.13:
-  Most of these fields are pertinent only for name server maintenance
-  operations.  However, MINIMUM is used in all query operations that
-  retrieve RRs from a zone.  Whenever a RR is sent in a response to a
-  query, the TTL field is set to the maximum of the TTL field from the RR
-  and the MINIMUM field in the appropriate SOA.  Thus MINIMUM is a lower
-  bound on the TTL field for all RRs in a zone.  Note that this use of
-  MINIMUM should occur when the RRs are copied into the response and not
-  when the zone is loaded from a master file or via a zone transfer.  The
-  reason for this provison is to allow future dynamic update facilities to
-  change the SOA RR with known semantics.
+RFC 6891 6.1.1:
+  An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the
+  additional data section of a request.
+
+  The OPT RR has RR type 41.
+
+  If an OPT record is present in a received request, compliant
+  responders MUST include an OPT record in their respective responses.
+
+  An OPT record does not carry any DNS data.  It is used only to
+  contain control information pertaining to the question-and-answer
+  sequence of a specific transaction.  OPT RRs MUST NOT be cached,
+  forwarded, or stored in or loaded from master files.
+
+  The OPT RR MAY be placed anywhere within the additional data section.
+  When an OPT RR is included within any DNS message, it MUST be the
+  only OPT RR in that message.  If a query message with more than one
+  OPT RR is received, a FORMERR (RCODE=1) MUST be returned.  The
+  placement flexibility for the OPT RR does not override the need for
+  the TSIG or SIG(0) RRs to be the last in the additional section
+  whenever they are present.
+
+RFC 6891 7:
+  If there is a problem with processing the OPT record itself, such as
+  an option value that is badly formatted or that includes out-of-range
+  values, a FORMERR MUST be returned.  If this occurs, the response
+  MUST include an OPT record.  This is intended to allow the requestor
+  to distinguish between servers that do not implement EDNS and format
+  errors within EDNS.
+
+  The minimal response MUST be the DNS header, question section, and an
+  OPT record.  This MUST also occur when a truncated response (using
+  the DNS header's TC bit) is returned.
+-/
+/-- Retain a decoded additional OPT even if a subsequent record fails.
+An undecodable record terminates recovery; its octets cannot supply OPT
+fields. Multiplicity is checked separately by `optScan`. -/
+def recoverAdditionalOpt (msg : Bytes) (opq : Bool) : Nat → Table → Nat → Option Opt
+  | 0, _, _ => none
+  | k + 1, tbl, pos =>
+    match decodeRecord msg opq tbl pos with
+    | .error _ => none
+    | .ok (.opt o, _, _) => some o
+    | .ok (.rr _, pos', tbl') => recoverAdditionalOpt msg opq k tbl' pos'
+
+/- RFC text (verbatim):
+RFC 3225 3:
+  Setting the DO bit to one in a query indicates to the server that the
+  resolver is able to accept DNSSEC security RRs.  The DO bit cleared
+  (set to zero) indicates the resolver is unprepared to handle DNSSEC
+  security RRs and those RRs MUST NOT be returned in the response
+  (unless DNSSEC security RRs are explicitly queried for).  The DO bit
+  of the query MUST be copied in the response.
+-/
+/-- The OPT recoverable from octets that fail message decoding (RFC 6891
+sections 6.1.1 and 7, RFC 3225 section 3). The preceding sections must
+decode and the OPT scan must identify exactly one OPT. A later record's
+failure cannot erase that OPT's safely decoded DO bit or payload size. -/
+def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
+  if b.length < 12 then none else
+  match decodeQuestions b (be16 b 4) [] 12 with
+  | .error _ => none
+  | .ok (_, p, tbl) =>
+    match decodeRecords b opq (be16 b 6) tbl p with
+    | .error _ => none
+    | .ok (_, p, tbl) =>
+      match decodeRecords b opq (be16 b 8) tbl p with
+      | .error _ => none
+      | .ok (_, p, tbl) =>
+        if (optScan opq b).count = 1 then
+          recoverAdditionalOpt b opq (be16 b 10) tbl p
+        else none
+
+/- RFC text (verbatim):
+RFC 1035 4.1.1:
+  1               Format error - The name server was
+                  unable to interpret the query.
 
 RFC 1035 4.1.1:
   RD              Recursion Desired - this bit may be set in a query and
@@ -13953,6 +13941,14 @@ RFC 6891 7:
   specification and that the responder MUST NOT include an OPT record
   in its response.
 
+RFC 3225 3:
+  Setting the DO bit to one in a query indicates to the server that the
+  resolver is able to accept DNSSEC security RRs.  The DO bit cleared
+  (set to zero) indicates the resolver is unprepared to handle DNSSEC
+  security RRs and those RRs MUST NOT be returned in the response
+  (unless DNSSEC security RRs are explicitly queried for).  The DO bit
+  of the query MUST be copied in the response.
+
 RFC 1034 6.2.1:
   The header of the response looks like the header of the query, except
   that the RESPONSE bit is set, indicating that this message is a
@@ -13961,9 +13957,9 @@ RFC 1034 6.2.1:
   authoritative data.  The question section of the response matches the
   question section of the query.
 -/
-/-- RFC 1035 4.1.1 (FORMERR), RFC 6891 6.1.1 and 7: the reply to a query `b`
-that does not decode, read with the receiver's table `opq`. ID, OPCODE and
-RD are copied from the received header (RFC 1035 4.1.1: OPCODE "copied into
+/-- RFC 1035 4.1.1 (FORMERR), RFC 6891 6.1.1 and 7, RFC 3225 3: the reply to a
+query `b` that does not decode, read with the receiver's table `opq`. ID, OPCODE
+and RD are copied from the received header (RFC 1035 4.1.1: OPCODE "copied into
 the response", RD "is copied into the response"); RCODE is FORMERR. OPT
 presence follows the received octets, for every error:
 * an OPT record was received: "If an OPT record is present in a received
@@ -13972,7 +13968,8 @@ presence follows the received octets, for every error:
   section 7 also says so for a problem in the OPT record itself, and "The
   minimal response MUST be the DNS header, question section, and an OPT
   record": an OPT record is only found after the question section has
-  decoded;
+  decoded. When a single OPT is recovered (`recoveredOpt`), RFC 3225 section 3
+  requires copying its DO bit into the response OPT;
 * every RR decoded and none was OPT: "Lack of presence of an OPT record in a
   request MUST be taken as an indication that ... the responder MUST NOT
   include an OPT record in its response" (7);
@@ -13991,6 +13988,7 @@ def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   (∀ qs, receivedQuestions b = some qs →
     ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
   (1 ≤ (optScan opq b).count → ∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
+  (∀ qo, recoveredOpt opq b = some qo → ∃ ro, r.opt? = some ro ∧ ro.dnssecOk = qo.dnssecOk) ∧
   ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
   SenderRules r
 
@@ -16587,7 +16585,7 @@ noncomputable def CacheUpdate (configured : Bool) (now : Nat) (old : List CacheE
   (∀ e ∈ new, ∀ o ∈ old, ∀ p ∈ received, SameRR o.rr e.rr → SameRR p.1 e.rr →
     identical e → o.trust.rank < p.2.rank → e.trust = p.2 ∧ fromM e p) ∧
   (∀ e ∈ new, e.trust = .least → e.answerable = false) ∧
-  (∀ e ∈ new, e.answerable = true → e.rr.type.val = 24 →
+  (∀ e ∈ new, e.answerable = true → (e.rr.type.val = 24 ∨ e.rr.type.val = 46) →
     (∃ o ∈ old, o.answerable = true ∧ SameRR o.rr e.rr) ∨ (∃ r ∈ m.answer, SameRR r e.rr))
 
 /- RFC text (verbatim):
@@ -17397,102 +17395,23 @@ RFC 3225 3:
      to a query that has the DO bit set, the resolver SHOULD NOT expect
      DNSSEC security RRs and SHOULD retry the query without EDNS0 in
      accordance with section 5.3 of [RFC2671].
-
-  Security Considerations
-
-     The absence of DNSSEC data in response to a query with the DO bit set
-     MUST NOT be taken to mean no security information is available for
-     that zone as the response may be forged or a non-forged response of
-     an altered (DO bit cleared) query.
-
-  IANA Considerations
-
-     EDNS0 [RFC2671] defines 16 bits as extended flags in the OPT record,
-     these bits are encoded into the TTL field of the OPT record (RFC2671
-     section 4.6).
-
-     This document reserves one of these bits as the OK bit.  It is
-     requested that the left most bit be allocated.  Thus the USE of the
-     OPT record TTL field would look like
-
-                  +0 (MSB)                +1 (LSB)
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        0: |   EXTENDED-RCODE      |       VERSION         |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        2: |DO|                    Z                       |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-
-  Acknowledgements
-
-     This document is based on a rough draft by Bob Halley with input from
-     Olafur Gudmundsson, Andreas Gustafsson, Brian Wellington, Randy Bush,
-     Rob Austein, Steve Bellovin, and Erik Nordmark.
-
-  References
-
-     [RFC1034] Mockapetris, P., "Domain Names - Concepts and Facilities",
-               STD 13, RFC 1034, November 1987.
-
-     [RFC1035] Mockapetris, P., "Domain Names - Implementation and
-               Specifications", STD 13, RFC 1035, November 1987.
-
-     [RFC2119] Bradner, S., "Key words for use in RFCs to Indicate
-               Requirement Levels", BCP 14, RFC 2119, March 1997.
-
-     [RFC2535] Eastlake, D., "Domain Name System Security Extensions", RFC
-               2535, March 1999.
-
-     [RFC2671] Vixie, P., "Extension Mechanisms for DNS (EDNS0)", RFC
-               2671, August 1999.
-
-  Author's Address
-
-     David Conrad
-     Nominum Inc.
-     950 Charter Street
-     Redwood City, CA 94063
-     USA
-
-     Phone: +1 650 381 6003
-     EMail: david.conrad@nominum.com
-  Full Copyright Statement
-
-     Copyright (C) The Internet Society (2001).  All Rights Reserved.
-
-     This document and translations of it may be copied and furnished to
-     others, and derivative works that comment on or otherwise explain it
-     or assist in its implementation may be prepared, copied, published
-     and distributed, in whole or in part, without restriction of any
-     kind, provided that the above copyright notice and this paragraph are
-     included on all such copies and derivative works.  However, this
-     document itself may not be modified in any way, such as by removing
-     the copyright notice or references to the Internet Society or other
-     Internet organizations, except as needed for the purpose of
-     developing Internet standards in which case the procedures for
-     copyrights defined in the Internet Standards process must be
-     followed, or as required to translate it into languages other than
-     English.
-
-     The limited permissions granted above are perpetual and will not be
-     revoked by the Internet Society or its successors or assigns.
-
-     This document and the information contained herein is provided on an
-     "AS IS" basis and THE INTERNET SOCIETY AND THE INTERNET ENGINEERING
-     TASK FORCE DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING
-     BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE INFORMATION
-     HEREIN WILL NOT INFRINGE ANY RIGHTS OR ANY IMPLIED WARRANTIES OF
-     MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
-
-  Acknowledgement
-
-     Funding for the RFC Editor function is currently provided by the
-     Internet Society.
 -/
 /-- RFC 3225 section 3: the query says the requestor accepts DNSSEC security
 RRs (an OPT record with DO set). -/
 def Message.dnssecOk (q : Message) : Bool := q.opt?.any Opt.dnssecOk
 
 /- RFC text (verbatim):
+RFC 2308 5:
+  As with normal caching, it is sensible for a resolver to limit for
+  how long it will cache a negative response.  As a default, a value of
+  1-3 hours is recommended.
+
+RFC 2181 8:
+  Implementations are always free to place an upper bound on any TTL
+  received, and treat any larger values as if they were that upper
+  bound.  The TTL specifies a maximum time to live, not a mandatory
+  time to live.
+
 RFC 2308 6:
   When a server, in answering a query, encounters a cached negative
   response it MUST add the cached SOA record to the authority section
@@ -17523,14 +17442,16 @@ RFC 3225 3:
   (unless DNSSEC security RRs are explicitly queried for).  The DO bit
   of the query MUST be copied in the response.
 -/
-/-- RFC 2308 6: a response `r` a server sends at time `now` to the query `q`
-from the entry `e` of its negative cache `c`.
+/-- RFC 2308 5, 6 and RFC 2181 8: a response `r` a server sends at time `now`
+to the query `q` from the entry `e` of its negative cache `c`.
 * The entry is alive and covers every question (`NegativeEntry.Covers`).
 * The RCODE is the denial's: NXDOMAIN for a name error, NOERROR with no
   answer of the type for NODATA (RFC 2308 2.1, 2.2).
 * "it MUST add the cached SOA record to the authority section of the
   response with the TTL decremented by the amount of time it was stored in
-  the cache."
+  the cache", bounded by the entry's remaining lifetime `e.expires - now`
+  (respecting local TTL capping under RFC 2308 5 and RFC 2181 8, matching
+  `CacheServes`).
 * "If a NXT record was cached along with SOA record it MUST be added to the
   authority section", and RFC 8020 2: the "resolver MUST return these NSEC or
   NSEC3 records in the response to the triggering query if the query had the
@@ -17543,7 +17464,7 @@ def NegativeCacheServes (now : Nat) (c : List NegativeEntry) (e : NegativeEntry)
   (match e.denial with
     | .nameError => r.rcode = Rcode.nxDomain
     | .noData _ => r.rcode = Rcode.noError ∧ ¬ TerminalAnswer q r e.rclass) ∧
-  (∃ s ∈ r.authority, SameRR s e.soa ∧ s.ttlRaw.val = e.soa.ttl - (now - e.cached)) ∧
+  (∃ s ∈ r.authority, SameRR s e.soa ∧ s.ttlRaw.val ≤ e.expires - now) ∧
   (q.dnssecOk = true → ∀ x ∈ e.denialRecords, ∃ y ∈ r.authority, SameRR y x) ∧
   (q.dnssecOk = false →
     (∀ qn ∈ q.question, ¬ QuestionSelectsType qn.qtype.val 24 ∧
@@ -17896,24 +17817,49 @@ def UdpReplyAddressing (permitted : Bytes → Prop) (serverAddrs : List Bytes)
 /-! ### Forgery resilience (RFC 5452 section 9) -/
 
 /- RFC text (verbatim):
+RFC 1035 7.3:
+  - Check the header for reasonableness.  Discard datagrams which
+    are queries when responses are expected.
+
 RFC 5452 4.2:
   DNS packets, both queries and responses, contain a question section.
   Incoming responses should be verified to have a question section that
   is equivalent to that of the outgoing query.
+
+RFC 5452 9.1:
+  A resolver implementation MUST match responses to all of the
+  following attributes of the query:
+
+  o  Source address against query destination address
+
+  o  Destination address against query source address
+
+  o  Destination port against query source port
+
+  o  Query ID
+
+  o  Query name
+
+  o  Query class and type
+
+  before applying DNS trustworthiness rules (see Section 5.4.1 of
+  [RFC2181]).
+
+  A mismatch and the response MUST be considered invalid.
 -/
-/-- RFC 5452 9.1: "A resolver implementation MUST match responses to all of
-the following attributes of the query: Source address against query
-destination address; Destination address against query source address;
-Destination port against query source port; Query ID; Query name; Query
-class and type". `qSrc` and `qDst` are the endpoints the query `q` went from
-and to, `rSrc` and `rDst` those the response `r` came from and to. The query
-name, class and type are those of the question section, which every
-response carries (RFC 5452 4.2: "DNS packets, both queries and responses,
-contain a question section. Incoming responses should be verified to have a
-question section that is equivalent to that of the outgoing query"); names
-compare without ASCII case (RFC 1035 2.3.3). A response with no question
+/-- RFC 1035 7.3 and RFC 5452 9.1: the outgoing message `q` is a query (`QR = 0`),
+the incoming message `r` is a response (`QR = 1`; RFC 1035 7.3: "Discard
+datagrams which are queries when responses are expected"), and `r` matches all
+attributes RFC 5452 9.1 requires: Source address against query destination
+address; Destination address against query source address; Destination port
+against query source port; Query ID; Query name; Query class and type. `qSrc`
+and `qDst` are the endpoints the query `q` went from and to, `rSrc` and `rDst`
+those the response `r` came from and to. The query name, class and type are
+those of the question section, which every response carries (RFC 5452 4.2);
+names compare without ASCII case (RFC 1035 2.3.3). A response with no question
 section therefore matches no query that has one. -/
 def ResolverResponseMatches (qSrc qDst rSrc rDst : Endpoint) (q r : Message) : Prop :=
+  q.header.qr = false ∧ r.header.qr = true ∧
   rSrc.addr = qDst.addr ∧ rDst.addr = qSrc.addr ∧ rDst.port = qSrc.port ∧
   r.header.id = q.header.id ∧
   Pairwise₂ QuestionMatches q.question r.question
@@ -19018,7 +18964,9 @@ example : let a : RR := ⟨[[97]], 1, 1, 60, .a 1⟩
     exact AnswerName.question _ (by rfl)
   intro required
   rcases required with required | required
-  · exact (by decide : sampleNs.type.val ≠ RRType.soa) required.1
+  · rcases required.1 with h | ⟨-, h⟩
+    · exact (by decide : sampleNs.type.val ≠ RRType.soa) h
+    · exact (by decide : isDnssecAuthorityType sampleNs.type.val ≠ true) h
   · exact required.2.2.1 terminal
 
 /-- CLASS ANY can combine a positive answer in one class and a referral in
@@ -19644,276 +19592,6 @@ theorem readFrame_deframe (s : Bytes) :
   split <;> rfl
 
 #print axioms readFrame_deframe
-
-/- RFC text (verbatim):
-RFC 6891 6.1.1:
-  An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the
-  additional data section of a request.
-
-  The OPT RR has RR type 41.
-
-  If an OPT record is present in a received request, compliant
-  responders MUST include an OPT record in their respective responses.
-
-  An OPT record does not carry any DNS data.  It is used only to
-  contain control information pertaining to the question-and-answer
-  sequence of a specific transaction.  OPT RRs MUST NOT be cached,
-  forwarded, or stored in or loaded from master files.
-
-  The OPT RR MAY be placed anywhere within the additional data section.
-  When an OPT RR is included within any DNS message, it MUST be the
-  only OPT RR in that message.  If a query message with more than one
-  OPT RR is received, a FORMERR (RCODE=1) MUST be returned.  The
-  placement flexibility for the OPT RR does not override the need for
-  the TSIG or SIG(0) RRs to be the last in the additional section
-  whenever they are present.
-
-RFC 6891 7:
-  The presence of an OPT pseudo-RR in a request should be taken as an
-  indication that the requestor fully implements the given version of
-  EDNS and can correctly understand any response that conforms to that
-  feature's specification.
-
-  Lack of presence of an OPT record in a request MUST be taken as an
-  indication that the requestor does not implement any part of this
-  specification and that the responder MUST NOT include an OPT record
-  in its response.
-
-  Extended agents MUST be prepared for handling interactions with
-  unextended clients in the face of new protocol elements and fall back
-  gracefully to unextended DNS when needed.
-
-  Responders that choose not to implement the protocol extensions
-  defined in this document MUST respond with a return code (RCODE) of
-  FORMERR to messages containing an OPT record in the additional
-  section and MUST NOT include an OPT record in the response.
-
-  If there is a problem with processing the OPT record itself, such as
-  an option value that is badly formatted or that includes out-of-range
-  values, a FORMERR MUST be returned.  If this occurs, the response
-  MUST include an OPT record.  This is intended to allow the requestor
-  to distinguish between servers that do not implement EDNS and format
-  errors within EDNS.
-
-  The minimal response MUST be the DNS header, question section, and an
-  OPT record.  This MUST also occur when a truncated response (using
-  the DNS header's TC bit) is returned.
--/
-/-- Retain a decoded additional OPT even if a subsequent record fails.
-An undecodable record terminates recovery; its octets cannot supply OPT
-fields. Multiplicity is checked separately by `optScan`. -/
-def recoverAdditionalOpt (msg : Bytes) (opq : Bool) : Nat → Table → Nat → Option Opt
-  | 0, _, _ => none
-  | k + 1, tbl, pos =>
-    match decodeRecord msg opq tbl pos with
-    | .error _ => none
-    | .ok (.opt o, _, _) => some o
-    | .ok (.rr _, pos', tbl') => recoverAdditionalOpt msg opq k tbl' pos'
-
-/- RFC text (verbatim):
-RFC 6891 6.1.1:
-  An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the
-  additional data section of a request.
-
-  The OPT RR has RR type 41.
-
-  If an OPT record is present in a received request, compliant
-  responders MUST include an OPT record in their respective responses.
-
-  An OPT record does not carry any DNS data.  It is used only to
-  contain control information pertaining to the question-and-answer
-  sequence of a specific transaction.  OPT RRs MUST NOT be cached,
-  forwarded, or stored in or loaded from master files.
-
-  The OPT RR MAY be placed anywhere within the additional data section.
-  When an OPT RR is included within any DNS message, it MUST be the
-  only OPT RR in that message.  If a query message with more than one
-  OPT RR is received, a FORMERR (RCODE=1) MUST be returned.  The
-  placement flexibility for the OPT RR does not override the need for
-  the TSIG or SIG(0) RRs to be the last in the additional section
-  whenever they are present.
-
-RFC 6891 7:
-  The presence of an OPT pseudo-RR in a request should be taken as an
-  indication that the requestor fully implements the given version of
-  EDNS and can correctly understand any response that conforms to that
-  feature's specification.
-
-  Lack of presence of an OPT record in a request MUST be taken as an
-  indication that the requestor does not implement any part of this
-  specification and that the responder MUST NOT include an OPT record
-  in its response.
-
-  Extended agents MUST be prepared for handling interactions with
-  unextended clients in the face of new protocol elements and fall back
-  gracefully to unextended DNS when needed.
-
-  Responders that choose not to implement the protocol extensions
-  defined in this document MUST respond with a return code (RCODE) of
-  FORMERR to messages containing an OPT record in the additional
-  section and MUST NOT include an OPT record in the response.
-
-  If there is a problem with processing the OPT record itself, such as
-  an option value that is badly formatted or that includes out-of-range
-  values, a FORMERR MUST be returned.  If this occurs, the response
-  MUST include an OPT record.  This is intended to allow the requestor
-  to distinguish between servers that do not implement EDNS and format
-  errors within EDNS.
-
-  The minimal response MUST be the DNS header, question section, and an
-  OPT record.  This MUST also occur when a truncated response (using
-  the DNS header's TC bit) is returned.
-
-RFC 3225 3:
-     The mechanism chosen for the explicit notification of the ability of
-     the client to accept (if not understand) DNSSEC security RRs is using
-     the most significant bit of the Z field on the EDNS0 OPT header in
-     the query.  This bit is referred to as the "DNSSEC OK" (DO) bit.  In
-     the context of the EDNS0 OPT meta-RR, the DO bit is the first bit of
-     the third and fourth bytes of the "extended RCODE and flags" portion
-     of the EDNS0 OPT meta-RR, structured as follows:
-
-                  +0 (MSB)                +1 (LSB)
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        0: |   EXTENDED-RCODE      |       VERSION         |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        2: |DO|                    Z                       |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-
-     Setting the DO bit to one in a query indicates to the server that the
-     resolver is able to accept DNSSEC security RRs.  The DO bit cleared
-     (set to zero) indicates the resolver is unprepared to handle DNSSEC
-     security RRs and those RRs MUST NOT be returned in the response
-     (unless DNSSEC security RRs are explicitly queried for).  The DO bit
-     of the query MUST be copied in the response.
-
-     More explicitly, DNSSEC-aware nameservers MUST NOT insert SIG, KEY,
-     or NXT RRs to authenticate a response as specified in [RFC2535]
-     unless the DO bit was set on the request.  Security records that
-     match an explicit SIG, KEY, NXT, or ANY query, or are part of the
-     zone data for an AXFR or IXFR query, are included whether or not the
-     DO bit was set.
-
-     A recursive DNSSEC-aware server MUST set the DO bit on recursive
-     requests, regardless of the status of the DO bit on the initiating
-     resolver request.  If the initiating resolver request does not have
-     the DO bit set, the recursive DNSSEC-aware server MUST remove DNSSEC
-     security RRs before returning the data to the client, however cached
-     data MUST NOT be modified.
-
-     In the event a server returns a NOTIMP, FORMERR or SERVFAIL response
-     to a query that has the DO bit set, the resolver SHOULD NOT expect
-     DNSSEC security RRs and SHOULD retry the query without EDNS0 in
-     accordance with section 5.3 of [RFC2671].
-
-  Security Considerations
-
-     The absence of DNSSEC data in response to a query with the DO bit set
-     MUST NOT be taken to mean no security information is available for
-     that zone as the response may be forged or a non-forged response of
-     an altered (DO bit cleared) query.
-
-  IANA Considerations
-
-     EDNS0 [RFC2671] defines 16 bits as extended flags in the OPT record,
-     these bits are encoded into the TTL field of the OPT record (RFC2671
-     section 4.6).
-
-     This document reserves one of these bits as the OK bit.  It is
-     requested that the left most bit be allocated.  Thus the USE of the
-     OPT record TTL field would look like
-
-                  +0 (MSB)                +1 (LSB)
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        0: |   EXTENDED-RCODE      |       VERSION         |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-        2: |DO|                    Z                       |
-           +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-
-  Acknowledgements
-
-     This document is based on a rough draft by Bob Halley with input from
-     Olafur Gudmundsson, Andreas Gustafsson, Brian Wellington, Randy Bush,
-     Rob Austein, Steve Bellovin, and Erik Nordmark.
-
-  References
-
-     [RFC1034] Mockapetris, P., "Domain Names - Concepts and Facilities",
-               STD 13, RFC 1034, November 1987.
-
-     [RFC1035] Mockapetris, P., "Domain Names - Implementation and
-               Specifications", STD 13, RFC 1035, November 1987.
-
-     [RFC2119] Bradner, S., "Key words for use in RFCs to Indicate
-               Requirement Levels", BCP 14, RFC 2119, March 1997.
-
-     [RFC2535] Eastlake, D., "Domain Name System Security Extensions", RFC
-               2535, March 1999.
-
-     [RFC2671] Vixie, P., "Extension Mechanisms for DNS (EDNS0)", RFC
-               2671, August 1999.
-
-  Author's Address
-
-     David Conrad
-     Nominum Inc.
-     950 Charter Street
-     Redwood City, CA 94063
-     USA
-
-     Phone: +1 650 381 6003
-     EMail: david.conrad@nominum.com
-  Full Copyright Statement
-
-     Copyright (C) The Internet Society (2001).  All Rights Reserved.
-
-     This document and translations of it may be copied and furnished to
-     others, and derivative works that comment on or otherwise explain it
-     or assist in its implementation may be prepared, copied, published
-     and distributed, in whole or in part, without restriction of any
-     kind, provided that the above copyright notice and this paragraph are
-     included on all such copies and derivative works.  However, this
-     document itself may not be modified in any way, such as by removing
-     the copyright notice or references to the Internet Society or other
-     Internet organizations, except as needed for the purpose of
-     developing Internet standards in which case the procedures for
-     copyrights defined in the Internet Standards process must be
-     followed, or as required to translate it into languages other than
-     English.
-
-     The limited permissions granted above are perpetual and will not be
-     revoked by the Internet Society or its successors or assigns.
-
-     This document and the information contained herein is provided on an
-     "AS IS" basis and THE INTERNET SOCIETY AND THE INTERNET ENGINEERING
-     TASK FORCE DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING
-     BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE INFORMATION
-     HEREIN WILL NOT INFRINGE ANY RIGHTS OR ANY IMPLIED WARRANTIES OF
-     MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
-
-  Acknowledgement
-
-     Funding for the RFC Editor function is currently provided by the
-     Internet Society.
--/
-/-- The OPT recoverable from octets that fail message decoding (RFC 6891
-sections 6.1.1 and 7, RFC 3225 section 3). The preceding sections must
-decode and the OPT scan must identify exactly one OPT. A later record's
-failure cannot erase that OPT's safely decoded DO bit or payload size. -/
-def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
-  if b.length < 12 then none else
-  match decodeQuestions b (be16 b 4) [] 12 with
-  | .error _ => none
-  | .ok (_, p, tbl) =>
-    match decodeRecords b opq (be16 b 6) tbl p with
-    | .error _ => none
-    | .ok (_, p, tbl) =>
-      match decodeRecords b opq (be16 b 8) tbl p with
-      | .error _ => none
-      | .ok (_, p, tbl) =>
-        if (optScan opq b).count = 1 then
-          recoverAdditionalOpt b opq (be16 b 10) tbl p
-        else none
 
 /- RFC text (verbatim):
 RFC 1035 4.2.2:
