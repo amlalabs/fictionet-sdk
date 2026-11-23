@@ -7,6 +7,7 @@
 //! and right-associated transmit planning and emission in pure safe Rust
 //! without closures or heap allocation.
 
+pub mod facade;
 mod tx;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Takes};
