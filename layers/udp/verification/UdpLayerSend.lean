@@ -69,7 +69,7 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
       (match remote with
         | .V4 _ => true
         | .V6 _ => false))
-    (hlen : req.data.length = len.val) (hopt : req.options = [])
+    (hlen : req.data.length = len.val) (hopt : req.options = []) (hroute : f.route = [])
     (hsrc : req.srcPort < 65536) (hdst : req.dstPort < 65536)
     (hfrag : f.localFragmentation = false)
     (hmms : f.mmsS =
@@ -78,8 +78,9 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
         | .V6 _ => size6.val)) :
     ∃ b, fits_family remote len size4 size6 = ok b ∧ (b = true ↔ Udp.Host.SendFits f req) := by
   unfold fits_family Udp.Host.SendFits Udp.Datagram.Fits Udp.Host.lengthLimit
-  simp only [hlen, hopt, hfrag, List.length_nil, Nat.add_zero, Nat.sub_zero, Udp.headerLen,
-    Udp.maxLength, true_or, forall_const]
+    Udp.Host.effectiveOptionLen Udp.Host.paddedOptionLen Udp.Host.routingHeaderLen
+  simp only [hlen, hopt, hroute, hfrag, List.length_nil, List.isEmpty_nil, Bool.or_true,
+    ↓reduceIte, Nat.add_zero, Udp.headerLen, Udp.maxLength, true_or, forall_const]
   cases remote with
   | V4 a =>
     simp only at hfam hmms
