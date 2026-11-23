@@ -25,7 +25,8 @@ theorem request_facts_fields (bytes : Slice U8) (rows : Slice http1.lines.Row)
     read'.method = read.method ∧ read'.target = read.target ∧ read'.form = read.form ∧
       read'.version = read.version ∧ read'.kind = read.kind ∧ read'.codings = read.codings ∧
       (∀ fi cn, http1.head.first_of sec http1.field.CONNECTION = ok fi →
-        http1.field.connection bytes rows fi false = ok cn → read'.connection_close = cn.close) ∧
+        http1.field.connection bytes rows fi false = ok cn →
+          read'.connection_close = cn.close ∧ read'.connection_upgrade = cn.upgrade) ∧
       (∀ fi b, http1.head.first_of sec http1.field.UPGRADE = ok fi →
         http1.field.upgrade bytes rows fi = ok b → read'.upgrade = b) ∧
       (∀ fi ex, http1.head.first_of sec http1.field.EXPECT = ok fi →
@@ -51,7 +52,8 @@ theorem request_facts_fields (bytes : Slice U8) (rows : Slice http1.lines.Row)
 request head `request_head` delivered, in the spec's words: for a complete
 head that decodes as `rl` and `fs` and frames as `kind`, the version is the
 request-line's, the kind is `framingF`'s with its codings, `close` is
-`closeRequired`, `connection_close` the option "close", `upgrade` the Upgrade
+`closeRequired`, `connection_close` the option "close", `connection_upgrade`
+the option "upgrade", `upgrade` the Upgrade
 field naming a protocol, `expect_continue` the expectation 100-continue. The
 hypotheses are those of `request_head_verdict`. -/
 theorem request_head_facts (bytes : Slice U8) (lines : http1.lines.Scanner)
@@ -86,6 +88,7 @@ theorem request_head_facts (bytes : Slice U8) (lines : http1.lines.Scanner)
       read'.codings.val = (codingsOf kind).length ∧
       (read'.close = true ↔ closeRequired ch rl.version fs) ∧
       (read'.connection_close = true ↔ hasConnectionOption fs (str "close")) ∧
+      (read'.connection_upgrade = true ↔ hasConnectionOption fs (str "upgrade")) ∧
       (read'.upgrade = true ↔ ∃ v ps, combinedValue fs (str "Upgrade") = some v ∧
         UpgradeValue v ps ∧ ps ≠ []) ∧
       (read'.expect_continue = true ↔ hasExpect100 fs) := by
@@ -147,7 +150,7 @@ theorem request_head_facts (bytes : Slice U8) (lines : http1.lines.Scanner)
     | _ => rfl
   have hkind := hFA.kind
   rw [hex, hk] at hkind
-  refine ⟨by rw [hv, hv1]; exact hla.version, by rw [hkd]; exact hkind, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨by rw [hv, hv1]; exact hla.version, by rw [hkd]; exact hkind, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hcod]; exact hFA.codings kind rfl
   · obtain ⟨sec4, rows4, hsec4, hclose⟩ := close_required_recv bytes rows lines.count ch
       hS.toStrictLines hka true fls hlen hsmall hn hrows6 hfit r (UScalar.cast .Usize lines.start.start)
@@ -168,8 +171,16 @@ theorem request_head_facts (bytes : Slice U8) (lines : http1.lines.Scanner)
     simp only [Result.ok.injEq, Prod.mk.injEq] at hsec5
     obtain ⟨rfl, rfl⟩ := hsec5
     obtain ⟨cn, hcn1, -, hclose, -⟩ := hcn fs hrecv
-    rw [hconnF fi cn hfi hcn1]
+    rw [(hconnF fi cn hfi hcn1).1]
     exact hclose
+  · obtain ⟨sec5, rows5, fi, hsec5, hfi, hcn⟩ := connection_recv bytes rows lines.count ch
+      hS.toStrictLines true fls hlen hsmall hn hrows6
+    rw [hsec] at hsec5
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hsec5
+    obtain ⟨rfl, rfl⟩ := hsec5
+    obtain ⟨cn, hcn1, -, -, -, hupg⟩ := hcn fs hrecv
+    rw [(hconnF fi cn hfi hcn1).2]
+    exact hupg
   · obtain ⟨sec6, rows6, fi, hsec6, hfi, hup⟩ := upgrade_recv bytes rows lines.count ch
       hS.toStrictLines true fls hlen hsmall hn hrows6 hfit
     rw [hsec] at hsec6
@@ -591,6 +602,7 @@ structure RequestHeadReads (ch : Choices) (bytes : Slice U8) (read : http1.head.
   host : read.host_info.map (spanOctets bytes) = hostInfoOf rl.target fs
   close : read.close = true ↔ closeRequired ch rl.version fs
   connection_close : read.connection_close = true ↔ hasConnectionOption fs (str "close")
+  connection_upgrade : read.connection_upgrade = true ↔ hasConnectionOption fs (str "upgrade")
   upgrade : read.upgrade = true ↔ ∃ v ps, combinedValue fs (str "Upgrade") = some v ∧
     UpgradeValue v ps ∧ ps ≠ []
   expect_continue : read.expect_continue = true ↔ hasExpect100 fs
@@ -641,7 +653,7 @@ theorem request_head_reads (bytes : Slice U8) (lines : http1.lines.Scanner)
     obtain ⟨row, h1, h2, h3, h4, h5, h6, -⟩ := hrows k hk
     exact ⟨row, h1, h2, h3, h4, h5, h6⟩
   have hdd := (decodeHead_some start fls rl fs).mp hd
-  obtain ⟨hv, hk, hc, hcl, hcc, hup, hex⟩ := request_head_facts bytes lines rows config extent read
+  obtain ⟨hv, hk, hc, hcl, hcc, hcu, hup, hex⟩ := request_head_facts bytes lines rows config extent read
     ch hS hinv hka start fls hstarted hs1 hs2 hstart hlen hsmall hn hrows hfit rl fs kind hd hf
     hlen' h
   obtain ⟨hm, ht, hfo⟩ := request_head_words bytes lines rows config extent read start hstarted
@@ -650,4 +662,4 @@ theorem request_head_reads (bytes : Slice U8) (lines : http1.lines.Scanner)
     hlen hsmall hn hrows6 rl fs hd h
   obtain ⟨hrl, hcount, hfl⟩ := request_head_rows bytes lines rows config extent read ch hS fls hlen
     hsmall hn hrows6 fs hdd.2 h
-  exact ⟨⟨hm, ht, hfo, hv, hk, hc, hho, hcl, hcc, hup, hex, hfl⟩, hcount, hrl⟩
+  exact ⟨⟨hm, ht, hfo, hv, hk, hc, hho, hcl, hcc, hcu, hup, hex, hfl⟩, hcount, hrl⟩

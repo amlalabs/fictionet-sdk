@@ -17,7 +17,7 @@ use fictionet_proto_http1::http1::{After, Asked, BodyKind, Version};
 
 use crate::connection::{ExpectState, Info, Owed, RequestTraits, Work};
 use crate::fields::{
-    Facts, Head, exact, facts_of, line, lists_protocol, member, offers_all, part, same, tail,
+    Facts, Head, exact, facts_of, lists_protocol, member, offers_all, part, same, tail,
 };
 use crate::{
     Below, Command, Error, Event, Exchange, Handoff, Held, Http1, Is, Read, ReceiveBoundary,
@@ -489,26 +489,6 @@ impl<
     }
 
     // ---- The current head ----
-
-    /// The connection facts of the head the decoder just read.
-    fn head_facts(&self) -> Facts {
-        let octets = self.octets();
-        let count = self.decoder.fields();
-        let mut facts = Facts::NONE;
-        let mut i = 0usize;
-        while i < count {
-            facts = match self.decoder.field(i) {
-                Some(field) => line(
-                    facts,
-                    part(octets, field.name.start, field.name.end),
-                    part(octets, field.value.start, field.value.end),
-                ),
-                None => facts,
-            };
-            i += 1;
-        }
-        facts
-    }
 
     /// Build the application's view once; accessors then resolve fields
     /// by index without rescanning or copying their octets.
@@ -1135,7 +1115,6 @@ impl<
     /// the application by `Event::RequestHead`.
     fn server_head(&mut self) {
         let head = *self.decoder.request_head();
-        let facts = self.head_facts();
         let (asked, safe, idempotent) =
             method_facts(part(self.octets(), head.method.start, head.method.end));
         let modern = head.version.at_least_11();
@@ -1146,7 +1125,7 @@ impl<
             close: head.close,
             received: empty,
             work: Work::Waiting,
-            upgrade: facts.connection.upgrade,
+            upgrade: head.connection_upgrade,
             error: None,
             traits: RequestTraits {
                 modern,
@@ -1424,13 +1403,12 @@ impl<
         let Some(exchange) = self.rules.oldest() else {
             return;
         };
-        let facts = self.head_facts();
         let status = head.status;
         let modern = head.version.at_least_11();
         // RFC 9112 6.1 (`faultyReuse`): Transfer-Encoding in HTTP/1.0.
-        let faulty = facts.coded && (head.version.minor == 0);
+        let faulty = head.transfer_encoding && (head.version.minor == 0);
         if status == 101 {
-            let offered = exchange.upgrade & facts.connection.upgrade & facts.protocols;
+            let offered = exchange.upgrade & head.connection_upgrade & head.upgrade;
             if offered & self.selects_offered() {
                 self.client_upgrade();
             } else {
@@ -1442,21 +1420,21 @@ impl<
             // RFC 9112 9.3: no further requests after an HTTP/1.0 response
             // without "keep-alive"; the connection stays open for the
             // final response (RFC 9110 15.2).
-            self.client_interim(status, modern, facts.connection.close, faulty, head.after);
+            self.client_interim(status, modern, head.connection_close, faulty, head.after);
             return;
         }
         if matches!(head.kind, BodyKind::Tunnel) {
             self.client_tunnel(status);
             return;
         }
-        let closes = matches!(head.after, After::Close) | facts.connection.close | faulty;
+        let closes = matches!(head.after, After::Close) | head.connection_close | faulty;
         self.client_final(
             exchange,
             status,
             head.kind,
             modern,
             closes,
-            facts.connection.close,
+            head.connection_close,
         );
     }
 
