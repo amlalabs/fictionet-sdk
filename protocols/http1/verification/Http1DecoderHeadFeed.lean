@@ -1,4 +1,4 @@
-import Http1DecoderHeadRead
+import Http1DecoderHead
 import Http1DecoderBody
 
 /-! # The head of a message, fed in segments cut anywhere
