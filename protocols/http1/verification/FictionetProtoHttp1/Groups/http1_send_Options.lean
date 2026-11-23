@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
@@ -47,6 +48,7 @@ structure http1.send.Kept where
     Visibility: public -/
 structure http1.encoder.Encoder (K : Type _) (LINES : Std.Usize) where
   knowledge : K
+  limits : http1.head.Limits
   state : http1.encoder.Sending
   request : Bool
   connect : Bool

@@ -2068,6 +2068,50 @@ fn a_trailer_section_over_the_limit_leaves_the_response_incomplete() {
     }
 }
 
+/// RFC 9110 2.3: the engine generates a trailer section only within the
+/// limits its own decoder reads. A section past `max_trailer` is refused,
+/// so no end of the body goes out; one within it goes through.
+#[test]
+fn a_trailer_section_past_the_own_limit_is_not_sent() {
+    let host = pairs(&[("Host", "h")]);
+    // Three lines of 127 octets and their CRLFs: 387 octets, over 256.
+    let value = vec![b't'; 120];
+    let long: Pairs = vec![
+        (b"X-Sum".to_vec(), value.clone()),
+        (b"X-Sum".to_vec(), value.clone()),
+        (b"X-Sum".to_vec(), value),
+    ];
+    let mut pair = Pair::new(4096);
+    pair.ask("PUT", "/", &host, &Body::Chunked(pieces(b"hello", 5), long));
+    pair.settle();
+    assert!(pair.client.seen.contains(&Seen::Refused("invalid")));
+    assert!(
+        !pair
+            .server
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::End { .. }))
+    );
+    let short = pairs(&[("X-Sum", "17")]);
+    let mut pair = Pair::new(4096);
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: Vec::new(),
+        body: Body::Fixed(Vec::new()),
+    });
+    pair.ask(
+        "PUT",
+        "/",
+        &host,
+        &Body::Chunked(pieces(b"hello", 5), short.clone()),
+    );
+    pair.settle();
+    assert!(pair.server.seen.contains(&Seen::End {
+        number: 0,
+        trailers: short
+    }));
+}
+
 /// Items stay small enough to move cheaply.
 #[test]
 fn items_are_under_128_bytes() {

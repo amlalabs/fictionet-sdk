@@ -11,7 +11,8 @@ use super::field::{
     CONNECTION, CONTENT_LENGTH, EXPECT, HOST, TRANSFER_ENCODING, connection, expect, known_name,
 };
 use super::head::{
-    Asked, BodyKind, Section, bodiless, first_of, framing, host_ok, lines_of, written_section,
+    Asked, BodyKind, Limits, Section, bodiless, first_of, framing, host_ok, lines_of,
+    written_section,
 };
 use super::lines::{Row, set_row};
 use super::send::{
@@ -61,6 +62,9 @@ struct HeadFacts {
 /// lines a head or a trailer section can have.
 pub struct Encoder<K: Knowledge, const LINES: usize> {
     knowledge: K,
+    /// The limits this side's own decoder reads within. A trailer section
+    /// and each of its lines are generated within them (RFC 9110 2.3).
+    limits: Limits,
     state: Sending,
     /// The head being written is a request's.
     request: bool,
@@ -188,10 +192,12 @@ fn framed_as(bytes: &[u8], rows: &[Row], section: &Section, request: bool, kind:
 }
 
 impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
-    /// An encoder between messages.
-    pub fn new(knowledge: K) -> Self {
+    /// An encoder between messages that generates within `limits`, the
+    /// limits its own side reads within (RFC 9110 2.3).
+    pub fn new(knowledge: K, limits: Limits) -> Self {
         Self {
             knowledge,
+            limits,
             state: Sending::Idle,
             request: true,
             connect: false,
@@ -348,7 +354,9 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
     /// unless the name is a token and the value holds only HTAB, SP, VCHAR
     /// and obs-text and neither starts nor ends with whitespace (RFC 9110
     /// 5.5). The name "Close" is reserved (RFC 9112 9.6), and a trailer
-    /// section takes no field that is only a header (RFC 9110 6.5.1).
+    /// section takes no field that is only a header (RFC 9110 6.5.1), no
+    /// line longer than this side's `max_field_line` and no line that would
+    /// make the section longer than its `max_trailer` (RFC 9110 2.3).
     pub fn field(&mut self, out: &mut [u8], name: &[u8], value: &[u8]) -> Result<(), Refused> {
         let trailer = matches!(self.state, Sending::Trailers);
         if !(trailer | matches!(self.state, Sending::Head)) {
@@ -382,6 +390,9 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         };
         match write(out, end, b"\r\n") {
             Some(next) => {
+                if trailer & !self.within(start, end, next) {
+                    return Err(self.refuse(Refused::Invalid));
+                }
                 // The row the decoder's `field_line` reads from this line:
                 // the name, then ": ", then a value with no whitespace
                 // around it.
@@ -400,6 +411,17 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             }
             None => Err(self.refuse(Refused::Room)),
         }
+    }
+
+    /// Whether a trailer line written from `start` to `end`, its CRLF
+    /// ending at `next`, keeps the line and the trailer section so far
+    /// within this side's own limits (RFC 9110 2.3; `ChunkedSend`). The
+    /// trailer section starts after the last chunk, `"0" CRLF`, its three
+    /// octets at the start of the room.
+    fn within(&self, start: usize, end: usize, next: usize) -> bool {
+        let line = end.wrapping_sub(start);
+        let section = next.wrapping_sub(3);
+        (line <= self.limits.max_field_line) & (section <= self.limits.max_trailer)
     }
 
     /// The checks of a head every message shares (`KnownFieldsGrammar` for
