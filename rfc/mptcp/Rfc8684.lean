@@ -5,7 +5,7 @@ Addresses), as rfc-editor.org publishes it, in one comment. The rules in
 `MptcpProtoSpec` and `MptcpProtocolRules` cite its sections and quote its
 sentences; this is the text they are read against. -/
 
-/-
+/- RFC 8684, verbatim:
 ﻿
 
 
