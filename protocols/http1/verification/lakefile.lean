@@ -289,6 +289,10 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1DecoderResponse
 
+@[default_target] lean_lib Http1DecoderResponseWitness
+
+@[default_target] lean_lib Http1DecoderResponseRfc
+
 @[default_target] lean_lib Http1DecoderChunkedEnd
 
 @[default_target] lean_lib Http1TrailerOctets
