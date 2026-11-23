@@ -41,5 +41,6 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
   turn : Std.Usize
   prepared : Prepared
   built : output.Built
+  reports_owed : Bool
 
 end fictionet_layer_tcp

@@ -4,7 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_EcnState
+public import FictionetLayerTcp.Groups.conn_ChallengeLimit
+public import FictionetLayerTcp.Groups.conn_CloseReport
+public import FictionetLayerTcp.Groups.conn_KarnRtt
+public import FictionetLayerTcp.Groups.conn_RetransLimits
+public import FictionetLayerTcp.Groups.conn_RecvCold
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
@@ -68,6 +75,7 @@ structure conn.Conn (B : Type _) where
   resend : conn.Resend
   keep_alive_owed : conn.KeepAlive
   ts_recent : Std.U32
+  cold_mask : Std.U8
   now : Std.U64
   last_ack_sent : Std.U64
   last_send : Std.U64
@@ -97,6 +105,18 @@ structure conn.Conn (B : Type _) where
   user_timeout_at : Std.U64
   soft_error : Option fictionet_interface_datagrams.IcmpMessage
   generation : Std.U64
+  retrans : conn.RetransLimits
+  karn : conn.KarnRtt
+  tos : Std.U8
+  hop_limit : Option Std.U8
+  reports : conn.Reports
+  challenge : conn.ChallengeLimit
+  reopen : conn.ReopenState
+  ecn : conn.EcnState
+  send_cold : conn.SendCold
+  recv_cold : conn.RecvCold
+  cc : conn.Cc
+  offer_timestamps : Bool
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
     Source: 'layers/tcp/src/alive.rs'

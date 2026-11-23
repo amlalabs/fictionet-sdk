@@ -6,9 +6,9 @@ import TcpProtoSpec.Wire
 RFC 9293 §3.1 (Figure 1) lays out the header, §3.2 the options, and §3.1
 the checksum. `encode` writes a segment in that layout: the twenty header
 octets, the options one after another with zero padding to a 32-bit
-boundary ("The TCP header padding is used to ensure that the TCP header
-ends, and data begins, on a 32-bit boundary. The padding is composed of
-zeros."), the Data Offset that counts them, the reserved bits zero, and the
+boundary (RFC 793 §3.1: "The TCP header padding is used to ensure that
+the TCP header ends and data begins on a 32 bit boundary.  The padding is
+composed of zeros."), the Data Offset that counts them, the reserved bits zero, and the
 checksum field holding the computed checksum (MUST-2).
 
 * `encode_encodes`: for every segment whose options have encodings and
@@ -112,7 +112,7 @@ def sackBytes : List SackBlock → Bytes
   | nil => rfl
   | cons b r ih => simp [sackBytes, be4, ih]; omega
 
-/-- One option: kind, length, data (RFC 9293 §3.2 "Case 2: An octet of
+/-- One option: kind, length, data (RFC 9293 §3.1 "Case 2: An octet of
 option-kind (Kind), an octet of option-length, and the actual
 option-data octets"). -/
 def encodeOption : TcpOption → Bytes
@@ -243,7 +243,7 @@ theorem parseOptions_encodeOption (o : TcpOption) (ho : OptionEncodable o) (rest
 /-- The options one after another. -/
 def optionBytes (os : List TcpOption) : Bytes := os.flatMap encodeOption
 
-/-- The option area: the options, then zeros to a 32-bit boundary (RFC 9293
+/-- The option area: the options, then zeros to a 32-bit boundary (RFC 793
 §3.1, "The padding is composed of zeros"). -/
 def optionAreaOf (os : List TcpOption) : Bytes :=
   optionBytes os ++ List.replicate ((4 - (optionBytes os).length % 4) % 4) 0

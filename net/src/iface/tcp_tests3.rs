@@ -1676,7 +1676,11 @@ fn test_nagle() {
 /// is full-sized, and goes with data outstanding.
 #[test]
 fn test_nagle_works_with_reduced_payload_from_options() {
+    const fn ts_gen() -> u32 {
+        0
+    }
     let mut s = socket_with_buffer_sizes(256, 64);
+    s.set_tsval_generator(Some(ts_gen));
     s.listen(LISTEN_END).unwrap();
     s.send(
         0,
@@ -1786,7 +1790,11 @@ fn test_listen_on_address() {
 /// 3.2), once both SYNs carried the option.
 #[test]
 fn test_tsval_established_connection() {
+    const fn ts_gen() -> u32 {
+        0
+    }
     let mut s = socket_with_buffer_sizes(64, 64);
+    s.set_tsval_generator(Some(ts_gen));
     s.listen(LISTEN_END).unwrap();
     s.send(
         0,
@@ -1852,9 +1860,8 @@ fn test_tsval_disabled_in_remote_client() {
     recv(&mut s, 0, &[text(0, b"abcdef")]);
 }
 
-/// smoltcp's `test_tsval_disabled_in_local_server`: this end always takes
-/// up timestamps a SYN offers (the owner keeps them on); smoltcp's test
-/// has them off.
+/// smoltcp's `test_tsval_disabled_in_local_server`: timestamps are off by
+/// default, so a peer SYN offering timestamps is answered without them.
 #[test]
 fn test_tsval_disabled_in_local_server() {
     let mut s = socket_listen();
@@ -1873,7 +1880,7 @@ fn test_tsval_disabled_in_local_server() {
             seq_number: LOCAL_SEQ,
             ack_number: Some(REMOTE_SEQ + 1),
             max_seg_size: Some(BASE_MSS),
-            timestamp: Some((0, 500)),
+            timestamp: None,
             ..RECV_TEMPL
         }],
     );
@@ -1885,12 +1892,26 @@ fn test_tsval_disabled_in_local_server() {
         },
     );
     assert_eq!(s.state(), State::Established);
+    s.send_slice(b"abcdef").unwrap();
+    recv(&mut s, 0, &[text(0, b"abcdef")]);
 }
 
 #[test]
 fn test_tsval_disabled_in_remote_server() {
-    let mut s = socket_syn_sent();
-    recv(&mut s, 0, &[our_syn(0)]);
+    const fn ts_gen() -> u32 {
+        0
+    }
+    let mut s = socket_with_buffer_sizes(64, 64);
+    s.set_tsval_generator(Some(ts_gen));
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 0)),
+            ..our_syn(0)
+        }],
+    );
     s.send(
         0,
         &Repr {
@@ -1907,8 +1928,9 @@ fn test_tsval_disabled_in_remote_server() {
     recv(&mut s, 0, &[text(0, b"abcdef")]);
 }
 
-/// smoltcp's `test_tsval_disabled_in_local_client`: this end's SYN offers
-/// timestamps, so a SYN,ACK with them agrees them (RFC 7323 section 3.2).
+/// smoltcp's `test_tsval_disabled_in_local_client`: timestamps are off by
+/// default, so our SYN omits them and a SYN,ACK carrying them does not enable
+/// timestamps on subsequent segments.
 #[test]
 fn test_tsval_disabled_in_local_client() {
     let mut s = socket_syn_sent();
@@ -1925,21 +1947,7 @@ fn test_tsval_disabled_in_local_client() {
             ..SEND_TEMPL
         },
     );
-    recv(
-        &mut s,
-        0,
-        &[Repr {
-            timestamp: Some((0, 500)),
-            ..ours(0, 0)
-        }],
-    );
+    recv(&mut s, 0, &[ours(0, 0)]);
     s.send_slice(b"abcdef").unwrap();
-    recv(
-        &mut s,
-        0,
-        &[Repr {
-            timestamp: Some((0, 500)),
-            ..text(0, b"abcdef")
-        }],
-    );
+    recv(&mut s, 0, &[text(0, b"abcdef")]);
 }

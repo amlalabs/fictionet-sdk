@@ -774,7 +774,8 @@ theorem prefixFreeCheck_true : prefixFreeCheck = true := by decide +kernel
 
 /-- The code is prefix-free: no symbol's code is a prefix of another's. This is
 what makes "the bitwise concatenation of the codes" decodable (RFC 7541
-Section 5.2, "using a Huffman code"; Appendix B, "a canonical Huffman code"). -/
+Section 5.2, "using a Huffman code"). RFC 7541 Appendix B: "a canonical Huffman
+code". -/
 theorem prefix_free (a b : Sym) (h : symBits a <+: symBits b) : a = b := by
   have hc := prefixFreeCheck_true
   simp only [prefixFreeCheck, List.all_eq_true, List.mem_finRange, true_implies,

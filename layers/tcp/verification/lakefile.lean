@@ -4,6 +4,7 @@ open Lake DSL
 -- The Aeneas translation (`cargo xtask aeneas layer-tcp`).
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
+require rfcForm from "../../../core/verification/rfc-form"
 require codecProofs from "../../../codec/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceStreams from "../../../interfaces/streams/verification"
@@ -54,3 +55,15 @@ package layerTcp where
 
 -- Host-level API, ingress dispatch, and egress reset pipeline against rfc/tcp.
 @[default_target] lean_lib TcpLayerCalls
+
+-- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
+@[default_target] lean_lib TcpLayerCubic
+
+-- RFC 2018 / RFC 6675 SACK and RFC 3168 ECN against rfc/tcp.
+@[default_target] lean_lib TcpLayerSackEcn
+
+-- Tier-1 RFC gaps 1-6 (R1/R2, Karn RTT, TOS/TTL, upward reports/URG, host OPEN, challenge-ACK/TW reuse).
+@[default_target] lean_lib TcpLayerTier1
+
+-- Whole-layer TCP top theorems against TcpProtoSpec.HostCalls.form (MeetsRfc + PadsNothing).
+@[default_target] lean_lib TcpLayerTop

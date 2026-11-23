@@ -10,10 +10,10 @@ sequence: s = socket(); bind(s, IP_address, port = *); In some BSD-derived
 systems, the call to bind() will result in the selection of an ephemeral
 port number."
 
-Each rule quotes the RFC sentence it states, copied from the RFC text. RFC
-6056 1: "The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL
-NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this
-document are to be interpreted as described in RFC 2119 [RFC2119]."
+Each rule quotes the RFC sentence it states, copied from the RFC text.
+RFC 6056 1 states that the key words MUST, MUST NOT, REQUIRED, SHALL,
+SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, MAY, and OPTIONAL are to be
+interpreted as described in RFC 2119.
 
 A selection is described by what it may give: a port, or the pseudocode's
 `ERROR` (`none`). `Selects` states every result the RFC allows, given the
@@ -24,20 +24,20 @@ allocate), and `Facts.Recommended` adds the SHOULDs.
 
 | RFC section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
-| 6056 5 | "Systems that support numerous applications resulting in large lists of unavailable ports, or that use the IANA Registered Ports without modification, MUST NOT use Algorithm 1." | `Facts.Permitted`, `Selects` |
-| 6056 2.2 | "the selection of ephemeral port numbers must result in a unique five-tuple" (lower case, the definition the algorithms check with check_suitable_port) | `SuitableCheck`, `Selects` |
-| 6056 2.2, 3.3.1 to 3.3.5 | A selection tries num_ephemeral ports of the range in its algorithm's order and gives the first that check_suitable_port accepts, or ERROR | `Candidates`, `Selects` |
+| RFC 6056 5 | "Systems that support numerous applications resulting in large lists of unavailable ports, or that use the IANA Registered Ports without modification, MUST NOT use Algorithm 1." | `Facts.Permitted`, `Selects` |
+| RFC 6056 2.2 | "the selection of ephemeral port numbers must result in a unique five-tuple" (lower case, the definition the algorithms check with check_suitable_port) | `SuitableCheck`, `Selects` |
+| RFC 6056 2.2, 3.3.1 to 3.3.5 | A selection tries num_ephemeral ports of the range in its algorithm's order and gives the first that check_suitable_port accepts, or ERROR | `Candidates`, `Selects` |
 
 ## SHOULD and MAY index
 
 | RFC section | Recommendation or option | Definition stating it |
 | --- | --- | --- |
-| 6056 3.2 | "ephemeral port selection algorithms should use the whole range 1024-65535"; "Ephemeral port selection algorithms SHOULD use the largest possible port range" | `Facts.Recommended` (`Range.whole`) |
-| 6056 3.2 | "port numbers that may be needed for providing a particular service at the local host SHOULD NOT be included in the pool of port numbers available for ephemeral port randomization" | `Facts.Recommended` (`services`) |
-| 6056 3.2 | "administrators should identify services that may be offered by the local host and SHOULD exclude only the corresponding registered ports" | `Facts.Recommended` (`Registered`) |
-| 6056 3.3 | "Ephemeral port selection algorithms SHOULD obfuscate the selection of their ephemeral ports" | `Facts.Recommended` (`Algorithm.Obfuscates`) |
-| 6056 2.2 | check_suitable_port "may, in addition, check that the port number is not in use for a connection in the LISTEN or CLOSED states and that the port number is not in the list of port numbers that should not be allocated as ephemeral ports" | `SuitableCheck` |
-| 6056 3.3.1 to 3.3.5 | The algorithms that "could be implemented in order to obfuscate the selection of ephemeral port numbers" | `Algorithm`, `Candidates` |
+| RFC 6056 3.2 | "ephemeral port selection algorithms should use the whole range 1024-65535" (RFC 6056 3.2); "Ephemeral port selection algorithms SHOULD use the largest possible port range" (RFC 6056 3.2) | `Facts.Recommended` (`Range.whole`) |
+| RFC 6056 3.2 | "port numbers that may be needed for providing a particular service at the local host SHOULD NOT be included in the pool of port numbers available for ephemeral port randomization" | `Facts.Recommended` (`services`) |
+| RFC 6056 3.2 | "administrators should identify services that may be offered by the local host and SHOULD exclude only the corresponding registered ports" | `Facts.Recommended` (`Registered`) |
+| RFC 6056 3.3 | "Ephemeral port selection algorithms SHOULD obfuscate the selection of their ephemeral ports" | `Facts.Recommended` (`Algorithm.Obfuscates`) |
+| RFC 6056 2.2 | check_suitable_port "may, in addition, check that the port number is not in use for a connection in the LISTEN or CLOSED states and that the port number is not in the list of port numbers that should not be allocated as ephemeral ports" (RFC 6056 2.2) | `SuitableCheck` |
+| RFC 6056 3.3 | The algorithms that "could be implemented in order to obfuscate the selection of ephemeral port numbers" | `Algorithm`, `Candidates` |
 
 ## Left out, with the reason
 
@@ -53,8 +53,8 @@ allocate), and `Facts.Recommended` adds the SHOULDs.
 * RFC 6056 3.4, the secret key of F() and G(): "the secret key should be of
   a reasonable length. Key lengths of 128 bits should be adequate", and when
   to change it. F() and G() are the host's ("The function F() should be a
-  cryptographic hash function like MD5"); a selection here takes their
-  values, any value the variables hold (`Candidates`).
+  cryptographic hash function like MD5", RFC 6056 3.3.3); a selection here
+  takes their values, any value the variables hold (`Candidates`).
 * RFC 6056 3.5's "Transport protocols implementing Algorithm 3 or Algorithm
   4 should consider using Algorithm 2 when facing the scenario just
   described" and its "lazy binding" alternative: lower case advice, not an
@@ -74,13 +74,13 @@ namespace Udp.Ephemeral
 /-! ## The ephemeral port range (RFC 6056 2.1, 3.2) -/
 
 /-- The range ephemeral ports are selected from: the pseudocode's
-`min_ephemeral` and `max_ephemeral`, both included. A port is 16 bits (RFC
-6056 2.1: "the 16-bit port range of TCP and UDP"), and port 0 is never an
-allocated ephemeral port:
-RFC 768 Fields: "Source Port is an optional field, when meaningful, it
-indicates the port of the sending process, and may be assumed to be the port
-to which a reply should be addressed in the absence of any other information.
-If not used, a value of zero is inserted."
+`min_ephemeral` and `max_ephemeral`, both included. A port is 16 bits
+("the 16-bit port range of TCP and UDP", RFC 6056 2.1), and port 0 is never
+an allocated ephemeral port:
+"Source Port is an optional field, when meaningful, it indicates the port of
+the sending process, and may be assumed to be the port to which a reply
+should be addressed in the absence of any other information. If not used, a
+value of zero is inserted." (RFC 768 Fields).
 RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
 
 RFC 6056 2.1: "IANA has reserved the following use of the 16-bit port range
@@ -136,16 +136,16 @@ def Random (x : Nat) : Prop := x < 2 ^ 32
 /-- The algorithms of RFC 6056 2.2 and 3.3. RFC 6056 3.3: "The following
 subsections describe a number of algorithms that could be implemented in
 order to obfuscate the selection of ephemeral port numbers."
-* `traditional`: 2.2, "Traditional BSD Port Selection Algorithm".
-* `simple`: 3.3.1, "Algorithm 1: Simple Port Randomization Algorithm".
-* `random`: 3.3.2, "Algorithm 2: Another Simple Port Randomization
+* `traditional`: RFC 6056 2.2, "Traditional BSD Port Selection Algorithm".
+* `simple`: RFC 6056 3.3.1, "Algorithm 1: Simple Port Randomization Algorithm".
+* `random`: RFC 6056 3.3.2, "Algorithm 2: Another Simple Port Randomization
   Algorithm".
-* `hash`: 3.3.3, "Algorithm 3: Simple Hash-Based Port Selection Algorithm".
-* `doubleHash`: 3.3.4, "Algorithm 4: Double-Hash Port Selection Algorithm".
-* `randomIncrements n`: 3.3.5, "Algorithm 5: Random-Increments Port
-  Selection Algorithm", with `N = n`: "the value of "N" should be
+* `hash`: RFC 6056 3.3.3, "Algorithm 3: Simple Hash-Based Port Selection Algorithm".
+* `doubleHash`: RFC 6056 3.3.4, "Algorithm 4: Double-Hash Port Selection Algorithm".
+* `randomIncrements n`: RFC 6056 3.3.5, "Algorithm 5: Random-Increments Port
+  Selection Algorithm", with `N = n`: “the value of "N" should be
   configurable so that system administrators can make the trade-off for
-  themselves." -/
+  themselves.” -/
 inductive Algorithm where
   | traditional
   | simple
@@ -170,14 +170,14 @@ inductive Algorithm where
   that use the IANA Registered Ports without modification".
 * `bits`: the width of the algorithms' unsigned variables, at least 16 bits so
   the variables can hold every 16-bit port number without collapsing the
-  offset. RFC 6056 3.3.1: "All the variables (in this and all the algorithms
-  discussed in this document) are unsigned integers." RFC 6056 3.3.3: "Both
-  the "offset" and "next_ephemeral" variables may take any value within the
-  storage type range since we are restricting the resulting port in a similar
-  way as in Algorithm 1 (described in Section 3.3.1). This allows us to simply
+  offset. "All the variables (in this and all the algorithms discussed in this
+  document) are unsigned integers." (RFC 6056 3.3.1). “Both the "offset" and
+  "next_ephemeral" variables may take any value within the storage type
+  range since we are restricting the resulting port in a similar way as in
+  Algorithm 1 (described in Section 3.3.1). This allows us to simply
   increment the "next_ephemeral" variable and rely on the unsigned integer to
-  wrap around." RFC 6056 3.3.4: "The system would keep an array of
-  TABLE_LENGTH short integers" (16 bits). -/
+  wrap around.” (RFC 6056 3.3.3). RFC 6056 3.3.4: "The system would keep an
+  array of TABLE_LENGTH short integers" (16 bits). -/
 structure Facts where
   range : Range
   algorithm : Algorithm
@@ -352,12 +352,12 @@ def incrementPorts (r : Range) (bits n : Nat) : Nat → List Nat → List Nat
 algorithm's persisted state (`next`, `entry`), the outputs of `random()`
 (`rand`, `rands`), and the host's secret-keyed offset `F()` (`offset`).
 
-RFC 6056 3.3.1: "random() is a function that returns a 32-bit pseudo-random
-unsigned integer number.  Note that the output needs to be unpredictable, and
-typical implementations of POSIX random() function do not necessarily meet
-this requirement."
-RFC 6056 3.3.3: "The remote IP address is the primary separator and must be
-included in the offset calculation."
+"random() is a function that returns a 32-bit pseudo-random unsigned integer
+number.  Note that the output needs to be unpredictable, and typical
+implementations of POSIX random() function do not necessarily meet this
+requirement." (RFC 6056 3.3.1).
+"The remote IP address is the primary separator and must be included in the
+offset calculation." (RFC 6056 3.3.3).
 
 Passing `Draw` as an external environment input (`SelectsFor`) prevents an
 implementation from picking zero entropy (`x = 0`, `offset = 0`, or all-zero
@@ -508,7 +508,8 @@ instance (a : Algorithm) : Decidable a.Obfuscates := by
   list (`unavailable`) is not in that pool.
 * RFC 6056 3.2: "Rather than naively excluding all the registered ports,
   administrators should identify services that may be offered by the local
-  host and SHOULD exclude only the corresponding registered ports."
+  host and SHOULD exclude only the corresponding registered ports." (RFC 6056
+  3.2).
 * RFC 6056 3.3: "Ephemeral port selection algorithms SHOULD obfuscate the
   selection of their ephemeral ports, since this helps to mitigate a number
   of attacks that depend on the attacker's ability to guess or know the

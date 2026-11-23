@@ -1,0 +1,22 @@
+rule: RFC 768: a computed checksum of zero is transmitted as all ones (0xFFFF); the mutant transmits 0xFF00, one byte wrong
+counterexample: a datagram whose computed checksum is 0: RFC 768 transmits 0xFFFF, transmitted_rfc requires it; the mutant writes 0xFF00
+crate: proto-udp
+package: protocols/udp/verification
+package: layers/udp/verification
+theorem: UdpDatagram.transmitted_rfc
+theorem: UdpDatagram.write_rfc
+theorem: UdpLayerRfc.send_rfc
+
+diff --git a/protocols/udp/src/datagram.rs b/protocols/udp/src/datagram.rs
+index a56e9108f2..8004b1725b 100644
+--- a/protocols/udp/src/datagram.rs
++++ b/protocols/udp/src/datagram.rs
+@@ -205,7 +205,7 @@ pub fn computed(addresses: &Addresses, octets: &[u8]) -> u16 {
+ /// 768 Fields; RFC 8200 section 8.1).
+ #[must_use]
+ pub const fn transmitted(computed: u16) -> u16 {
+-    if computed == 0 { 0xffff } else { computed }
++    if computed == 0 { 0xff00 } else { computed }
+ }
+ 
+ /// Whether the datagram `octets` between `addresses` carries its checksum.

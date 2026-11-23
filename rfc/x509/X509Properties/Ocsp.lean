@@ -14,9 +14,10 @@ import X509OcspValidation
   for it.
 * `ocspRejectAll_meets_spec`: a client that rejects every response also
   meets `OcspClientSpec`. RFC 6960 §3.2 states only what a client confirms
-  before it accepts, and §4.2.2.2 lets it apply "additional acceptance or
-  rejection criteria", so no RFC 6960 MUST makes a client accept a
-  response.
+  before it accepts, and RFC 6960 §4.2.2.2 says "Additional acceptance or
+  rejection criteria may apply to either the response itself or to the
+  certificate used to validate the signature on the response". So no
+  RFC 6960 MUST makes a client accept a response.
 -/
 
 namespace X509Spec
