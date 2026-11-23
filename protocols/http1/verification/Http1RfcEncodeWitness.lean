@@ -48,8 +48,9 @@ theorem writes_status :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize, e.state = .Idle ∧
     ∃ e' o, http1.encoder.Encoder.status_line KnownInst e room64 v11 200#u16 reasonOK =
         ok (.Ok (), e', o) ∧ e'.state = .Head ∧ e'.count.val = 0 ∧ e'.filled.val = 17 ∧
-        o.val.length = 64 := by
-  obtain ⟨e, -, hst⟩ := fresh_encoder
+        o.val.length = 64 ∧ e'.limits = limits64 := by
+  obtain ⟨e, -, -, hlim, hst, -⟩ :=
+    Http1Bridge.Encoder.new_spec (LINES := 4#usize) KnownInst () limits64
   have hv : (Http1Bridge.Encoder.versionOf v11 == http11 ||
       Http1Bridge.Encoder.versionOf v11 == http10) = true := by decide
   obtain ⟨L, r, e1, o1, hr, hL, -, -, -, hok⟩ :=
@@ -68,25 +69,26 @@ theorem writes_status :
     rw [reasonOK, slice_val]
     decide
   obtain ⟨w, hr1, hw, ho, he⟩ := hok (by omega) hp
-  refine ⟨e, hst, e1, o1, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨e, hst, e1, o1, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hr, hr1]
   · rw [he]
   · rw [he]; rfl
   · rw [he]; simp only; omega
   · rw [ho, Http1Bridge.Encoder.overwrite_length, hroom]
+  · rw [he]; exact hlim
 
 /-- After `HTTP/1.1 200 OK`, the encoder takes the field `a: b`. -/
 theorem writes_field :
     ∃ e : http1.encoder.Encoder http1.send.Known 4#usize, e.state = .Head ∧
     ∃ out e' o, http1.encoder.Encoder.field KnownInst e out hostA valueB = ok (.Ok (), e', o) := by
-  obtain ⟨-, -, e, o, -, hst, hc, hf, hl⟩ := writes_status
-  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, -, -, hok⟩ :=
+  obtain ⟨-, -, e, o, -, hst, hc, hf, hl, hlim⟩ := writes_status
+  obtain ⟨L, r, e1, o1, hr, hLdef, -, -, -, -, -, -, -, hok⟩ :=
     Http1Bridge.Encoder.field_spec KnownInst e false (Or.inl ⟨hst, rfl⟩) o hostA valueB
   have hfo : Http1Bridge.Encoder.fieldOk false ⟨Http1Bridge.sb hostA, Http1Bridge.sb valueB⟩ = true := by
     simp only [Http1Bridge.sb, hostA, valueB, slice_val]; decide
   have hLl : L.length = 4 := by rw [hLdef, hostA, valueB, slice_val, slice_val]; rfl
   obtain ⟨-, -, -, -, -, hr1, -⟩ := hok hfo (by rw [hc]; decide) (by omega) (by omega)
-    (fun h => by cases h)
+    (fun h => by cases h) (fun _ => by rw [hLl, hlim]; decide)
   exact ⟨e, hst, o, e1, o1, by rw [hr, hr1]⟩
 
 /-- `status_line_encode` with a `status_line` that claims it wrote and wrote

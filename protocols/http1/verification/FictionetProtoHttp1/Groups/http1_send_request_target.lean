@@ -321,8 +321,16 @@ def http1.encoder.Encoder.head
       if facts.valid && b1
       then http1.send.Kept.keep self.accepted head
       else ok self.accepted
-    if facts.valid
+    let section1 ←
+      lift (core.num.Usize.wrapping_sub self.filled self.start_end)
+    if (¬ facts.valid) || (section1 > self.limits.max_header)
     then
+      let (r, self1) ←
+        http1.encoder.Encoder.refuse sendKnowledgeInst
+          { self with state := s, rows := a, accepted := k, head_names := n }
+          http1.encoder.Refused.Invalid
+      ok (core.result.Result.Err r, self1, out)
+    else
       let s5 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
       let (o, out1) ← http1.encoder.write out self.filled s5
       match o with
@@ -455,12 +463,6 @@ def http1.encoder.Encoder.head
                   trace := facts.trace,
                   has_clock := facts.has_clock
               }, out1)
-    else
-      let (r, self1) ←
-        http1.encoder.Encoder.refuse sendKnowledgeInst
-          { self with state := s, rows := a, accepted := k, head_names := n }
-          http1.encoder.Refused.Invalid
-      ok (core.result.Result.Err r, self1, out)
   else
     let (r, self1) ←
       http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
