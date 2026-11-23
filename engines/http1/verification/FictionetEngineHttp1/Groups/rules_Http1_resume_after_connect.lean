@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
@@ -45,7 +46,8 @@ def rules.Http1.resume_after_connect
     | Read.Ended => ok (Read.Ended, false)
   if connect && b
   then
-    if self.requests.stop_requests
+    let b1 ← connection.Rules.impl.stop_requests self.rules
+    if b1
     then ok { self with read := Read.Discard }
     else ok { self with read := Read.Head }
   else ok { self with read := r }

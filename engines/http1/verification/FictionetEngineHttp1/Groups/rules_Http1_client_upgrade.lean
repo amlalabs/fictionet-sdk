@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
@@ -9,7 +10,7 @@ public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
+public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,15 +42,18 @@ def rules.Http1.client_upgrade
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let number ← connection.Rules.impl.first self.rules
+  let r ← connection.Rules.switched self.rules
   let self1 ←
-    rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+    rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+      { self with rules := r }
   let self2 ←
     rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-      (Event.Interim self.first 101#u16 101#u16)
+      (Event.Interim number 101#u16 101#u16)
   let (w, b) ←
     match self2.write with
     | Write.Ready => ok (Write.Ready, true)
@@ -60,13 +64,8 @@ def rules.Http1.client_upgrade
     rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      {
-        self2
-          with
-          read := Read.Paused,
-          write := w,
-          requests := { self2.requests with stop_requests := true }
-      } { number := self.first, tunnel := false }
+      { self2 with read := Read.Paused, write := w }
+      { number, tunnel := false }
   else
     ok
       {
@@ -74,8 +73,7 @@ def rules.Http1.client_upgrade
           with
           read := Read.Paused,
           write := w,
-          pending_handoff := (some { number := self.first, tunnel := false }),
-          requests := { self2.requests with stop_requests := true }
+          pending_handoff := (some { number, tunnel := false })
       }
 
 end fictionet_engine_http1
