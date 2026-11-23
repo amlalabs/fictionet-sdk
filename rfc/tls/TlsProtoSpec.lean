@@ -302,16 +302,16 @@ RFC 7919 Appendix A.
   (§4.1.2 "Servers MUST ignore unrecognized extensions"), and a client,
   never having offered them, rejects them in any server message with
   "unsupported_extension" (§4.2), which this spec states.
-* X.509 certificate contents and path validation (RFC 5280): §4.4.2.4 puts
-  "detailed certificate validation procedures" out of scope for TLS; the
+* X.509 certificate contents and path validation (RFC 5280): RFC 8446 §4.4.2.4
+  puts "detailed certificate validation procedures" out of scope for TLS; the
   certificate bytes are opaque here, and the outcomes the RFC gives for
   validation results are stated over a validation result input
-  (`ChainResult`). What that input is for an X.509 chain (RFC 5280 §6.1
-  path validation, RFC 9525 §6 reference identity, and §4.4.2.4's MD5 and
-  SHA-1 cases) is stated in `TlsCertificateValidation`. The TLS rules on
-  which certificates an endpoint sends (§4.4.2, §4.4.2.2, §4.4.2.3, §4.2.5)
-  are in scope and stated over the facts about certificate contents they
-  refer to (`CertFacts`).
+  (`ChainResult`). What that input is for an X.509 chain (RFC 5280 §6.1 path
+  validation, RFC 9525 §6 reference identity, and §4.4.2.4's MD5 and SHA-1
+  cases) is stated in `TlsCertificateValidation`. The TLS rules on which
+  certificates an endpoint sends (§4.4.2, §4.4.2.2, §4.4.2.3, §4.2.5) are in
+  scope and stated over the facts about certificate contents they refer to
+  (`CertFacts`).
 * Key generation and the internal scalar multiplication and clamping of
   RFC 7748 remain obligations of the supplied cryptographic primitives:
   independently generated key shares cannot be certified by checking one
@@ -324,7 +324,7 @@ RFC 7919 Appendix A.
   Unknown incoming offer values and extensions retain the RFC 8446 ignore
   rules. Future or private algorithm semantics are supplied by their own
   cryptographic primitives.
-* RFC 8701 GREASE is in scope (section "RFC 8701 GREASE" below and the
+* RFC 8701 GREASE is in scope (the section titled RFC 8701 GREASE below and the
   rows of the MUST table that cite it). The values are `IsGrease`,
   `IsGreasePskMode` and `IsGreaseAlpn` (§2). Senders: a ClientHello may
   carry GREASE cipher suites, extensions, groups (with shares of any
@@ -4094,10 +4094,11 @@ RFC 5246 7.4.1.4.1:
     SignatureAlgorithm;
 -/
 /-- §4.2.3: the TLS 1.2 hash/signature pairs (hash 0..6, signature 0..3,
-RFC 5246 §7.4.1.4.1) that TLS 1.3 left unallocated: "These algorithms are
-deprecated as of TLS 1.3. They MUST NOT be offered or negotiated by any
-implementation. In particular, MD5 [SLOTH], SHA-224, and DSA MUST NOT be
-used." The allocated pairs are the PKCS1 and ECDSA code points above. -/
+RFC 5246 §7.4.1.4.1) that TLS 1.3 left unallocated, of which RFC 8446 §4.2.3
+says: "These algorithms are deprecated as of TLS 1.3. They MUST NOT be offered
+or negotiated by any implementation. In particular, MD5 [SLOTH], SHA-224, and
+DSA MUST NOT be used." The allocated pairs are the PKCS1 and ECDSA code points
+above. -/
 def IsUnallocatedLegacyPair (s : UInt16) : Prop :=
   s.toNat / 256 ≤ 6 ∧ s.toNat % 256 ≤ 3 ∧
   s ≠ rsaPkcs1Sha1 ∧ s ≠ ecdsaSha1 ∧ s ≠ rsaPkcs1Sha256 ∧
@@ -4842,7 +4843,7 @@ RFC 9001 8.2:
   contains a value that is defined by the version of QUIC that is in
   use.
 -/
-/-- RFC 9001 §8.2: "endpoints MUST send the quic_transport_parameters
+/-- RFC 9001 §8.2: "Endpoints MUST send the quic_transport_parameters
 extension" in the ClientHello and EncryptedExtensions when the handshake is
 carried by QUIC, and "MUST NOT send this extension" otherwise. Its
 extension_data is "defined by the version of QUIC", so this spec states no
@@ -5670,8 +5671,8 @@ RFC 6066 3:
   server hello.  The "extension_data" field of this extension SHALL be
   empty.
 -/
-/-- RFC 6066 §3: the server's "server_name" extension: "The extension_data
-field of this extension SHALL be empty." -/
+/-- RFC 6066 §3: the server's "server_name" extension, whose extension_data
+field the RFC requires to be empty (the text above). -/
 def serverNameEE : Grammar Unit := emptyG
 
 /- RFC text (verbatim):
@@ -5930,8 +5931,8 @@ RFC 8446 4.4.2.1:
   response, the body of its "status_request" extension MUST be a
   CertificateStatus structure as defined in [RFC6066].
 -/
-/-- RFC 8446 §4.4.2.1: in a CertificateRequest the server asks for OCSP "by
-sending an empty status_request extension". -/
+/-- RFC 8446 §4.4.2.1: in a CertificateRequest the server asks for OCSP by
+sending an empty status_request extension (the text above). -/
 def statusRequestCR : Grammar Unit := emptyG
 
 /- RFC text (verbatim):
@@ -6022,8 +6023,8 @@ RFC 7685 3:
   The client MUST fill the padding extension completely with zero
   bytes, although the padding extension_data field may be empty.
 -/
-/-- RFC 7685 §3: "The extension_data for the extension consists of an
-arbitrary number of zero bytes." -/
+/-- RFC 7685 §3: the extension_data of the padding extension consists of
+an arbitrary number of zero bytes (the text above). -/
 def PaddingBody (d : Bytes) : Prop := ∀ x ∈ d, x = 0
 
 /- RFC text (verbatim):
@@ -7926,7 +7927,8 @@ RFC 5903 3.1:
 /-- §4.2.8.2: a valid P-curve public value: "(1) verify that Q is not the
 point at infinity (O), (2) verify that for Q = (x, y) both integers x and y
 are in the correct interval, and (3) ensure that (x, y) is a correct
-solution to the elliptic curve equation" `y^2 = x^3 - 3x + b` (RFC 5903 §3).
+solution to the elliptic curve equation" (RFC 8446 §4.2.8.2), the equation
+being `y^2 = x^3 - 3x + b` (RFC 5903 §3).
 The uncompressed form cannot encode the point at infinity, so (1) holds of
 every decoded point. -/
 def OnCurve (p b x y : Nat) : Prop :=
@@ -8865,11 +8867,12 @@ inductive ExtBlockFault (recog : Recognition) (k : MsgKind)
     implementation SHOULD provide a way to facilitate logging the sending
     and receiving of alerts.
   -/
-  /-- RFC 8701 §3.1: "the client MUST fail the connection if a GREASE value
-  appears in any of the following: ... Any ServerHello extension; Any
+  /-- RFC 8701: "the client MUST fail the connection if a GREASE value
+  appears in any of the following: ... Any ServerHello extension ... Any
   HelloRetryRequest, EncryptedExtensions, or Certificate extension in TLS
-  1.3"; §4.1: "the server MUST fail the connection if a GREASE value
-  appears in any of the following: Any Certificate extension in TLS 1.3".
+  1.3" (RFC 8701 §3.1); "the server MUST fail the connection if a GREASE
+  value appears in any of the following: ... Any Certificate extension in
+  TLS 1.3" (RFC 8701 §4.1).
   This holds even when the receiver sent that GREASE type itself (§3.1, §4.1
   let it), where the §4.2 unsolicited rule would not fire. RFC 8701 names no
   alert, so any error alert may be sent (§6.2 of RFC 8446). -/
@@ -9846,10 +9849,11 @@ RFC 8446 6.2:
     [QUIC-TRANSPORT].  The resulting value is sent in a QUIC
     CONNECTION_CLOSE frame of type 0x1c.
   -/
-  /-- RFC 9001 §8.2: "If the quic_transport_parameters extension is absent,
-  the endpoint MUST close the connection with an error of type 0x016d
-  (equivalent to a fatal TLS missing_extension alert" for a handshake
-  carried by QUIC. -/
+  /-- RFC 9001 §8.2: "endpoints that receive ClientHello or
+  EncryptedExtensions messages without the quic_transport_parameters
+  extension MUST close the connection with an error of type 0x016d
+  (equivalent to a fatal TLS missing_extension alert, see Section 4.8)",
+  for a handshake carried by QUIC. -/
   | quicParametersMissing :
       ctx.transport = .quic → ¬ HasExt ch.exts ExtType.quicTransportParameters →
       ClientHelloFault ctx ch .must Alert.missingExtension
@@ -11909,9 +11913,10 @@ inductive EncryptedExtensionsFault (ctx : ClientEeCtx) (es : List Extension) :
     semantically invalid (e.g., a DHE share of p - 1, or an invalid enum)
     MUST terminate the connection with an "illegal_parameter" alert.
   -/
-  /-- RFC 7301 §3.1: the server's list "MUST contain exactly one
-  ProtocolName", and §3.2: the server "will only select a protocol if the
-  client supports it". Otherwise semantically invalid (§6). -/
+  /-- RFC 7301: the server's ProtocolNameList "MUST contain exactly one"
+  (RFC 7301 §3.1) ProtocolName, and the server "will only select a protocol if
+  the client supports it" (RFC 7301 §3.2). Otherwise semantically invalid
+  (§6). -/
   | alpnCount (ns : List Bytes) :
       ExtIs es ExtType.alpn protocolNameListG ns → ns.length ≠ 1 →
       EncryptedExtensionsFault ctx es .must Alert.illegalParameter
@@ -14106,16 +14111,16 @@ RFC 8410 3:
 /-- §4.2.3: the public key a signature scheme is defined for, as a
 SubjectPublicKeyInfo carries it.
 
-* RSASSA-PSS RSAE: "If the public key is carried in an X.509 certificate,
-  it MUST use the rsaEncryption OID", whose parameters "MUST be present and
-  MUST be NULL" (RFC 8017 Appendix C, RFC 4055 §1.2).
-* RSASSA-PSS PSS: "If the public key is carried in an X.509 certificate, it
-  MUST use the RSASSA-PSS OID".
+* RSASSA-PSS RSAE (RFC 8446 §4.2.3): "If the public key is carried in an X.509
+  certificate, it MUST use the rsaEncryption OID", whose parameters "MUST be
+  present and MUST be NULL" (RFC 8017 Appendix C, RFC 4055 §1.2).
+* RSASSA-PSS PSS (RFC 8446 §4.2.3): "If the public key is carried in an
+  X.509 certificate, it MUST use the RSASSA-PSS OID".
 * RSASSA-PKCS1-v1_5: an RSA key under rsaEncryption with NULL parameters; a
   key under id-RSASSA-PSS is limited to RSASSA-PSS (RFC 4055 §1.2).
-* ECDSA: "the corresponding curve as defined in ANSI X9.62 [ECDSA] and
-  FIPS 186-4": an id-ecPublicKey key whose parameters, which "MUST always
-  be present", are a namedCurve (RFC 5480 §2.1.1: "implicitCurve and
+* ECDSA (RFC 8446 §4.2.3): "the corresponding curve as defined in ANSI X9.62
+  [ECDSA] and FIPS 186-4": an id-ecPublicKey key whose parameters, which "MUST
+  always be present", are a namedCurve (RFC 5480 §2.1.1: "implicitCurve and
   specifiedCurve MUST NOT be used in PKIX"), and that namedCurve is the
   scheme's curve. The legacy ecdsa_sha1 names no curve.
 * EdDSA: an id-Ed25519 or id-Ed448 key, whose parameters "MUST be absent"
@@ -14426,8 +14431,9 @@ RFC 8446 4.4.2.4:
 -/
 /-- Facts about the contents of a certificate (`cert_data`, an X.509
 certificate, RFC 5280) that the TLS rules of §4.4.2.2, §4.4.2.3 and §4.2.5
-refer to. Reading them out of the DER is RFC 5280's business (§4.4.2.4:
-"detailed certificate validation procedures are out of scope for TLS"), so
+refer to. Reading them out of the DER is RFC 5280's business (RFC 8446
+§4.4.2.4: "detailed certificate validation procedures are out of scope for
+TLS"), so
 they are inputs; the TLS rules over them are stated here. -/
 structure CertFacts where
   /- RFC text (verbatim):
@@ -14960,8 +14966,8 @@ structure CertFacts where
         entity authentication service, a data origin authentication
         service, and/or an integrity service.
   -/
-  /-- §4.4.2.2: "the digitalSignature bit MUST be set if the Key Usage
-  extension is present". digitalSignature is bit 0 of KeyUsage (RFC 5280
+  /-- RFC 8446 §4.4.2.2: "the digitalSignature bit MUST be set if the Key
+  Usage extension is present". digitalSignature is bit 0 of KeyUsage (RFC 5280
   §4.2.1.3); `keyUsage` lists the asserted bits. -/
   signingAllowedKeyUsage : ∀ cert scheme, signingAllowed cert scheme →
     ∀ present, keyUsage cert = some present → 0 ∈ present
@@ -16126,12 +16132,12 @@ inductive CertificateVerifyFault (ctx : CertificateVerifyCtx) (cv : CertificateV
      implementation SHOULD provide a way to facilitate logging the sending
      and receiving of alerts.
   -/
-  /-- RFC 8701 §3.1: the client "MUST fail the connection if a GREASE value
-  appears in ... The signature algorithm in a server CertificateVerify
-  signature in TLS 1.3"; §4.1: the server "MUST fail the connection if a
-  GREASE value appears in ... The signature algorithm in a client
-  CertificateVerify signature". The receiver may have offered the value
-  (§3.1, §4.1). No alert is named. -/
+  /-- RFC 8701: the client "MUST fail the connection if a GREASE value appears
+  in ... The signature algorithm in a server CertificateVerify signature in
+  TLS 1.3" (RFC 8701 §3.1); the server "MUST fail the connection if a GREASE
+  value appears in ... The signature algorithm in a client CertificateVerify
+  signature" (RFC 8701 §4.1). The receiver may have offered the value (§3.1,
+  §4.1). No alert is named. -/
   | grease (a : UInt8) :
       IsGrease cv.algorithm →
       CertificateVerifyFault ctx cv .must a
@@ -19985,8 +19991,8 @@ RFC 9001 8.3:
 -/
 /-- The client's key a server reads with, by the server's receive state:
 unprotected ClientHellos; the client's early key for accepted 0-RTT data
-up to EndOfEarlyData (§4.5 "the following records are protected under
-handshake traffic keys"; §2 Figure 4), a state never reached
+up to EndOfEarlyData (RFC 8446 §4.5 "the following records are protected
+under handshake traffic keys"; §2 Figure 4), a state never reached
 over QUIC (`HandshakeProgress.afterServerFinished`) (RFC 9001 §8.3: QUIC does not rely on EndOfEarlyData "to signal
 the change to Handshake keys"); the client's handshake key for its
 Certificate, CertificateVerify and Finished (§2 Figure 1, also after
@@ -21176,8 +21182,8 @@ def TraceOk (earlyDataOffered : Bool) (maxEarlyData : Option UInt32) (tr : List 
   -- application_data messages, if any, have been transmitted" (§4.5), and
   -- at a HelloRetryRequest, after which "A client MUST NOT include the
   -- "early_data" extension in its followup ClientHello" (§4.2.10), so no
-  -- 0-RTT is offered any more. §4.2.11.3 "Clients are permitted to
-  -- "stream" 0-RTT data until they receive the server's Finished", so it
+  -- 0-RTT is offered any more. RFC 8446 §4.2.11.3: clients are permitted to
+  -- stream 0-RTT data until they receive the server's Finished, so it
   -- also ends there, whether the server accepted 0-RTT or not; over QUIC,
   -- which has no EndOfEarlyData (RFC 9001 §8.3), this is the end.
   (∀ (j len : Nat), tr[j]? = some (.sendApplicationData len) →
@@ -22619,13 +22625,13 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   -- §4.2.1 "Implementations of this specification MUST send this
   -- extension in the ClientHello containing all versions of TLS which they
   -- are prepared to negotiate (for this specification, that means
-  -- minimally 0x0304"; a TLS 1.3-only client lists no older version
-  -- (§9.3). §4.1.2 "TLS 1.3 ClientHellos are identified as having ... a
-  -- supported_versions extension present with 0x0304 as the highest
-  -- version indicated therein." RFC 8701 §3.1 "A client MAY select one or
-  -- more GREASE version values and advertise them in the
-  -- "supported_versions" extension"; they are not versions, so "highest"
-  -- is among the others.
+  -- minimally 0x0304"; a TLS 1.3-only client lists no older version (§9.3).
+  -- §4.1.2 "TLS 1.3 ClientHellos are identified as having ... a
+  -- supported_versions extension present with 0x0304 as the highest version
+  -- indicated therein." (RFC 8446 §4.1.2) RFC 8701 §3.1 "A client MAY select
+  -- one or more GREASE version values and advertise them in the
+  -- "supported_versions" extension"; they are not versions, so "highest" is
+  -- among the others.
   (∃ vs, ExtIs ch.exts ExtType.supportedVersions supportedVersionsCH vs ∧
     Version.tls13 ∈ vs ∧
     ∀ v ∈ vs, v = Version.tls13 ∨ IsGrease v) ∧
@@ -24504,13 +24510,12 @@ def HelloRetryRequestOk (pol : ServerPolicy) (ch : ClientHello) (hrr : ServerHel
   (HasExt hrr.exts ExtType.keyShare ∨
     (∃ e ∈ hrr.exts, e.etype = ExtType.cookie ∧ e ∉ ch.exts) ∨
     HasExt ch.exts ExtType.earlyData ∨ HasExt ch.exts ExtType.preSharedKey) ∧
-  -- §4.2.8 selected_group: "The mutually supported group the server
-  -- intends to negotiate", not one the client already sent a share for;
-  -- §4.1.1 "If the server selects an (EC)DHE group and the client did not
-  -- offer a compatible "key_share" extension in the initial ClientHello,
-  -- the server MUST respond with a HelloRetryRequest"; RFC 8701 §3.2
-  -- "Servers MUST NOT negotiate any GREASE value when offered in a
-  -- ClientHello."
+  -- §4.2.8 selected_group: "The mutually supported group the server intends
+  -- to negotiate" (RFC 8446 §4.2.8), not one the client already sent a share
+  -- for; §4.1.1: a server that selects an (EC)DHE group for which the client
+  -- offered no compatible key_share in the initial ClientHello responds with
+  -- a HelloRetryRequest (RFC text below); RFC 8701 §3.2 "Servers MUST NOT
+  -- negotiate any GREASE value when offered in a ClientHello."
   (∀ g, ExtIs hrr.exts ExtType.keyShare keyShareHRR g →
     InClientGroups ch g ∧ g ∈ pol.groups ∧ ¬ InClientShares ch g ∧ ¬ IsGrease g)
 
@@ -24802,12 +24807,11 @@ def EncryptedExtensionsOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt1
       ∃ t, ExtIs es ExtType.clientCertificateType certificateTypeG t ∧ t ∈ sup) ∧
     ((pol.requestsClientCertificate = false ∨ ∀ t ∈ ts, t ∉ sup) →
       ¬ HasExt es ExtType.clientCertificateType)) ∧
-  -- RFC 6066 §3: a server using the client's "server_name" to select its
-  -- certificate or security policy "SHALL include an extension of type
-  -- "server_name" in the (extended) server hello. The "extension_data"
-  -- field of this extension SHALL be empty." In TLS 1.3 that reply is in
-  -- EncryptedExtensions (RFC 8446 §4.2 table: server_name is CH, EE); the
-  -- empty body is `serverNameEE` through the rule below.
+  -- RFC 6066 §3: a server using the client's server_name to select its
+  -- certificate or security policy SHALL include a server_name extension in
+  -- the (extended) server hello, with empty extension_data. In TLS 1.3 that
+  -- reply is in EncryptedExtensions (RFC 8446 §4.2 table: server_name is CH,
+  -- EE); the empty body is `serverNameEE` through the rule below.
   (pol.usesSni ch = true → HasExt es ExtType.serverName) ∧
   -- §4.2: only responses to extensions the client sent, and only those
   -- the EE column allows; §4.4.2.1 never "status_request_v2"; RFC 9001
@@ -25579,11 +25583,12 @@ RFC 8446 9.2:
      the types of certificates the client is able to process when provided
      by the server in a subsequent certificate payload.
   -/
-  /-- §4.4.2.2: a server that authenticates with an X.509 certificate (it
-  selected no PSK, and RawPublicKey cannot be negotiated for its
-  certificate, RFC 7250 §4.2) and "cannot produce a certificate chain that
-  is signed only via the indicated supported algorithms" "SHOULD continue
-  the handshake by sending the client a certificate chain of its choice".
+  /-- RFC 8446 §4.4.2.2: a server that authenticates with an X.509 certificate
+  (it selected no PSK, and RawPublicKey cannot be negotiated for its
+  certificate, RFC 7250 §4.2) and, by RFC 8446 §4.4.2.2, "cannot produce a
+  certificate chain that is signed only via the indicated supported
+  algorithms" "SHOULD continue the handshake by sending the client a
+  certificate chain of its choice".
   A SHOULD, so aborting instead conforms to the MUST rules and not to the
   SHOULD rules (`shouldNot`). §4.4.2.2 names no alert; the alerts §4.1.1
   gives when the server "is unable to negotiate a supported set of
@@ -25786,9 +25791,9 @@ def ServerReplyOk (pol : ServerPolicy) (retried : Option ServerHello) (ch : Clie
       ServerHelloOk ch retried suite k sh ∧
       EncryptedExtensionsOk pol ch suite k alpn early ee ∧
       -- RFC 7301 §3.2: a server supporting none of the client's protocols
-      -- "SHALL respond with a fatal "no_application_protocol" alert", so it
-      -- may not continue; with an overlap it "MAY return a suitable
-      -- protocol selection", so selecting none is allowed.
+      -- "SHALL respond with a fatal" no_application_protocol alert, so it
+      -- may not continue; with an overlap, by RFC 7301 §3.1, it "MAY return
+      -- a suitable protocol selection", so selecting none is allowed.
       ¬ ServerAbort pol ch .must Alert.noApplicationProtocol ∧
       -- RFC 7250 §4.2 outcome 2: with no server certificate type in common
       -- "the server terminates the session with a fatal alert of type
@@ -26539,9 +26544,9 @@ def CertificateVerifyOk (fromServer : Bool) (offered : List UInt16)
   -- and DSA MUST NOT be used." This holds also under the
   -- `unsupportedChainOnly` exception.
   ¬ Sig.IsUnallocatedLegacyPair cv.algorithm ∧
-  -- RFC 8701 §3.2 "Servers MUST NOT negotiate any GREASE value when
-  -- offered in a ClientHello"; §4.2 "Clients MUST NOT negotiate any GREASE
-  -- value when offered by the server." Also under the
+  -- RFC 8701: "Servers MUST NOT negotiate any GREASE value when offered in
+  -- a ClientHello" (RFC 8701 §3.2); "Clients MUST NOT negotiate any GREASE
+  -- value when offered by the server" (RFC 8701 §4.2). Also under the
   -- `unsupportedChainOnly` exception.
   ¬ IsGrease cv.algorithm ∧
   keyCompatible cv.algorithm ∧
@@ -26755,9 +26760,10 @@ a HelloRetryRequest; EndOfEarlyData "If the server sent an "early_data"
 extension in EncryptedExtensions" (and "MUST NOT" otherwise), except over
 QUIC (`quic`: quic_transport_parameters was negotiated), where "Clients
 MUST NOT send the EndOfEarlyData message" (RFC 9001 §8.3); Certificate
-"if and only if the server has requested client authentication";
-CertificateVerify when the Certificate is non-empty; Finished
-"regardless of whether the Certificate message is empty". -/
+(RFC 8446 §4.4.2) "if and only if the server has requested client
+authentication"; CertificateVerify when the Certificate is non-empty;
+Finished (RFC 8446 §4.4.2) "regardless of whether the Certificate message
+is empty". -/
 def ClientFlight (retried earlyAccepted quic certRequested certNonEmpty : Bool) : List UInt8 :=
   [HsType.clientHello] ++
   (if retried then [HsType.clientHello] else []) ++
@@ -27685,12 +27691,12 @@ RFC 9001 8.3:
 the ClientHello is unprotected (§5.1: records are protected only "Once
 record protection has started"; Figures 1–4 show it bare), EndOfEarlyData
 "is encrypted under keys derived from the client_early_traffic_secret"
-(§4.5), and is never sent over QUIC (`quic`: quic_transport_parameters
+(RFC 8446 §4.5), and is never sent over QUIC (`quic`: quic_transport_parameters
 was negotiated; RFC 9001 §8.3 "Clients MUST NOT send the EndOfEarlyData
 message"), and Certificate, CertificateVerify and Finished under the client
-handshake key (§2 Figures 1, 4: "{Certificate*} {CertificateVerify*}
-{Finished}"; §4.5 "the following records are protected under handshake
-traffic keys"). -/
+handshake key (§2 Figures 1, 4 show them in braces, as {Certificate*},
+{CertificateVerify*} and {Finished}; RFC 8446 §4.5 "the following records
+are protected under handshake traffic keys"). -/
 def ClientMainKey (quic : Prop) (m : HsKind) (key : TrafficKey) : Prop :=
   (m = .msg HsType.clientHello ∧ key = .plaintext) ∨
   (m = .msg HsType.endOfEarlyData ∧ ¬ quic ∧ key = .early) ∨
@@ -27803,11 +27809,11 @@ post-ServerHello messages in the clear or with the early data keys". So
 after the ServerHello and before the server's Finished, the client writes
 in the clear when it has no early key in use (no 0-RTT offered, or a
 HelloRetryRequest), and under its early key when 0-RTT was offered and not
-retried. Until EndOfEarlyData is sent its early key stays in use while
-0-RTT may be accepted. The handshake key is allowed after the ServerHello
-except while accepted 0-RTT still holds the early key (§4.5: EndOfEarlyData
+retried. Until EndOfEarlyData is sent its early key stays in use while 0-RTT
+may be accepted. The handshake key is allowed after the ServerHello except
+while accepted 0-RTT still holds the early key (RFC 8446 §4.5: EndOfEarlyData
 marks that "the following records are protected under handshake traffic
-keys"). Over QUIC there is no EndOfEarlyData (RFC 9001 §8.3), so the
+keys"). Over QUIC there is no EndOfEarlyData (RFC 9001 §8.3), so the RFC 8446
 Appendix A.1 change "K_send = handshake" happens on receiving the server's
 Finished; `earlyEnded` is either change. -/
 def ClientAlertKey (earlyOffered : Bool) (tr : List SendEv) (j : Nat) (key : TrafficKey) : Prop :=
@@ -33124,7 +33130,7 @@ def RuntimeStopOk (fromServer transportContinues : Bool) (client : ClientPolicy)
   RuntimeTraceOk fromServer transportContinues client tr ∧ ¬ RuntimeStep.owes fromServer tr
 
 
-/-! ## RFC 8879 certificate compression is left out (see "Left out, with reasons") -/
+/-! ## RFC 8879 certificate compression is left out (see Left out, with reasons) -/
 
 /-- compress_certificate (27) is neither in scope nor in the §4.2 table. -/
 theorem compressCertificate_unknown : ¬ InScope 27 ∧ ¬ InTable 27 := by
